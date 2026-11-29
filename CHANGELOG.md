@@ -1,3 +1,13 @@
+## [0.58.0](https://github.com/udibo/oauth2/compare/0.57.0...0.58.0) (2026-11-29)
+
+### ⚠ BREAKING CHANGES
+
+* bind cookie-store keys to a keyContext and keep an active lock's end (#214)
+
+### Features
+
+* bind cookie-store keys to a keyContext and keep an active lock's end ([#214](https://github.com/udibo/oauth2/issues/214)) ([14f8d93](https://github.com/udibo/oauth2/commit/14f8d933a15ef7f6ec82d7b98cb5d1cab14d4a77)), closes [#191](https://github.com/udibo/oauth2/issues/191) [#151](https://github.com/udibo/oauth2/issues/151)
+
 ## [0.57.0](https://github.com/udibo/oauth2/compare/0.56.0...0.57.0) (2026-11-29)
 
 ### Features
