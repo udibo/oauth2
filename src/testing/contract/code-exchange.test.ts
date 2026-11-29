@@ -91,3 +91,41 @@ describe("runCodeExchangeContractTests with default options", () => {
     ).toStrictEqual([]);
   });
 });
+
+describe("runCodeExchangeContractTests catches a store whose racing call arrives late", () => {
+  const cases: [fault: string, failing: string[]][] = [
+    [
+      "code-replay",
+      [
+        "a store without a code lock whose replay reaches revokeCode late leaves no live token when the code is replayed through the grant while its exchange is in flight",
+        "a store without a code lock whose replay reaches revokeCode late rolls the claim back when the insert fails after it",
+      ],
+    ],
+    [
+      "code-racing-exchange",
+      [
+        "a store without a code lock that claims at commit and whose exchange arrives late leaves no live token when the code is replayed through the grant while its exchange is in flight",
+        "a store without a code lock that claims at commit and whose exchange arrives late refuses a second exchange that starts while the first is held after its claim",
+      ],
+    ],
+  ];
+
+  for (const [fault, failing] of cases) {
+    it(`fails ${fault} when the call reaches the store 99 ms into the 100 ms hold`, async () => {
+      const run = await runSuiteInChild(
+        "src/testing/contract/_test_late_racing_calls.ts",
+        { LATE_FAULT: fault },
+      );
+      expect(
+        run.exitCode,
+        `the suite must fail this store:\n${run.output}`,
+      ).not.toBe(0);
+      expect(
+        run.tests
+          .filter((test) => test.status === "failed")
+          .map((test) => test.fullName)
+          .sort(),
+      ).toStrictEqual([...failing].sort());
+    });
+  }
+});

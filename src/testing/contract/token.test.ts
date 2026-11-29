@@ -200,19 +200,36 @@ describe("runTokenServiceContractTests revokeCode client check", () => {
 });
 
 describe("runTokenServiceContractTests single-use claims", () => {
-  const cases: [fault: string, failing: string][] = [
+  const cases: [fault: string, failing: string[]][] = [
     [
       "token-revoke",
-      "a token store without rotate or revokeRotated whose revoke reads then deletes revoke claims a saved refresh token for exactly one of 8 concurrent callers",
+      [
+        "a token store without rotate or revokeRotated whose revoke reads then deletes revoke claims a saved refresh token for exactly one of 8 concurrent callers",
+      ],
+    ],
+    [
+      "token-revoke-with-rotate",
+      [
+        "a token store with an atomic rotate whose revoke reads then deletes revoke claims a saved refresh token for exactly one of 8 concurrent callers",
+      ],
     ],
     [
       "token-revoke-rotated",
-      "a token store without rotate whose revokeRotated reads then deletes revokeRotated claims a saved refresh token for exactly one of 8 concurrent callers",
+      [
+        "a token store without rotate whose revokeRotated reads then deletes revokeRotated claims a saved refresh token for exactly one of 8 concurrent callers",
+      ],
+    ],
+    [
+      "token-revoke-rotated-answers-saved",
+      [
+        "a token store without rotate whose revokeRotated answers whether the token was saved revokeRotated answers true only for the call that claimed a live refresh token",
+        "a token store without rotate whose revokeRotated answers whether the token was saved revokeRotated claims a saved refresh token for exactly one of 8 concurrent callers",
+      ],
     ],
   ];
 
   for (const [fault, failing] of cases) {
-    it(`fails ${fault} at its concurrent claim`, async () => {
+    it(`fails ${fault} at its claim`, async () => {
       const run = await runSuiteInChild(
         "src/testing/contract/_test_read_then_delete_claims.ts",
         { CLAIM_FAULT: fault },
@@ -224,8 +241,9 @@ describe("runTokenServiceContractTests single-use claims", () => {
       expect(
         run.tests
           .filter((test) => test.status === "failed")
-          .map((test) => test.fullName),
-      ).toStrictEqual([failing]);
+          .map((test) => test.fullName)
+          .sort(),
+      ).toStrictEqual([...failing].sort());
     });
   }
 });

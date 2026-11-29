@@ -123,7 +123,13 @@ export interface DeviceCodeExchangeContractOptions<
   exchangeAwaitsBarrier?: boolean;
   /**
    * Milliseconds the suite lets a call run against a held exchange before it
-   * releases the exchange. Defaults to 100.
+   * releases the exchange; a call that has not settled by then is taken to
+   * be waiting on it. Defaults to 100.
+   * The suite cannot see a call blocked inside your store, so it waits
+   * this long and releases early only when the call settles. A store whose
+   * call needs longer than this to reach its lock or its read gets released
+   * before the call lands, and passes the case even without a lock: raise
+   * it well above that latency for a store backed by a remote database.
    */
   blockedAfterMs?: number;
   /** Overrides the name passed to the outer `describe` block. */

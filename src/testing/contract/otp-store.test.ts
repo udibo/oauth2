@@ -25,6 +25,10 @@ describe("runOtpStoreContractTests rejects faulty stores", () => {
       ["faulty OtpStore consume leaves other emails and other purposes active"],
     ],
     [
+      "consume-retires-newer-in-other-pairs",
+      ["faulty OtpStore consume leaves other emails and other purposes active"],
+    ],
+    [
       "find-active-by-insertion",
       [
         "faulty OtpStore create / findActive returns the greatest createdAt, not the last inserted",

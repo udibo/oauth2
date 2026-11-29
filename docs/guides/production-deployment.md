@@ -112,23 +112,27 @@ credential and the save of its successor are one atomic step, and serialize it
 with `revokeFamily`, for example with a lock per family taken first in both;
 `runTokenRotationContractTests`, with your store's barrier wired, checks both.
 Keep replay tombstones if you enable reuse detection. Without `rotate`, the
-library's calls are separate storage operations: `revokeRotated` (or the
-fallback `revoke`) must return `true` only to the caller that consumed the old
-credential, which `runTokenServiceContractTests` checks by racing eight callers
-on one refresh token through each, your adapter must account for competing writes and failures, and
+library's calls are separate storage operations: `revokeRotated`, or `revoke`
+when it is absent, must return `true` only to the caller that consumed the old
+credential, your adapter must account for competing writes and failures, and
 `revokeFamily` must record the revoked family so a racing save cannot restore
 it.
+
+Every store's `revoke`, for tokens and for authorization codes, must be an
+atomic compare-and-delete that returns `true` only to the caller that removed
+the record, whether or not the store implements `rotate`, `revokeRotated` or
+`exchangeCode`. `runTokenServiceContractTests` races eight callers on one
+refresh token through `revoke` and, when present, `revokeRotated`, and
+`runAuthorizationCodeServiceContractTests` races eight callers on one code.
 
 For authorization codes, implement `exchangeCode` so the claim of the code and
 the save of its token are one atomic step, persist `codeVerifierHash` with
 the token, and have `revokeCode` honor the client and the `codeVerifierHash` it
 is given; `runCodeExchangeContractTests` and
 `runTokenServiceContractTests` check them. Without `exchangeCode`, the grant
-claims the code through `AuthorizationCodeServiceInterface.revoke`, which must
-return `true` only to the caller that removed the code;
-`runAuthorizationCodeServiceContractTests` checks it by racing eight callers on
-one code. A code replayed between that claim and the save still leaves the
-token saved next live.
+claims the code through `AuthorizationCodeServiceInterface.revoke`, and a code
+replayed between that claim and the save still leaves the token saved next
+live.
 
 For the device authorization grant, implement `exchangeDeviceCode` so the claim
 of an approved device code and the save of its token are one atomic step.

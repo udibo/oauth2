@@ -112,3 +112,37 @@ describe("runTokenRotationContractTests with default options", () => {
     ).toStrictEqual([]);
   });
 });
+
+describe("runTokenRotationContractTests catches a store whose racing call arrives late", () => {
+  const cases: [fault: string, failing: string[]][] = [
+    [
+      "rotation-revoke-family",
+      [
+        "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the family is revoked while a rotation is in flight",
+        "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the code that issued the family is replayed while a rotation is in flight",
+        "a store whose rotate takes no family lock and whose revokeFamily arrives late answers a replay that arrives while a rotation is held after its claim with invalid_grant, without revoking the family",
+        "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves the parent live and persists nothing when the successor cannot be persisted",
+        "a store whose rotate takes no family lock and whose revokeFamily arrives late rolls the claim back when the insert fails after it",
+      ],
+    ],
+  ];
+
+  for (const [fault, failing] of cases) {
+    it(`fails ${fault} when the call reaches the store 99 ms into the 100 ms hold`, async () => {
+      const run = await runSuiteInChild(
+        "src/testing/contract/_test_late_racing_calls.ts",
+        { LATE_FAULT: fault },
+      );
+      expect(
+        run.exitCode,
+        `the suite must fail this store:\n${run.output}`,
+      ).not.toBe(0);
+      expect(
+        run.tests
+          .filter((test) => test.status === "failed")
+          .map((test) => test.fullName)
+          .sort(),
+      ).toStrictEqual([...failing].sort());
+    });
+  }
+});

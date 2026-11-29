@@ -46,6 +46,7 @@ class SaveThenRevokeTokenService extends MemoryTokenService<
   >;
   readonly #barriers: DeviceCodeExchangeBarriers;
   readonly #locks: DeviceCodeLocks | undefined;
+  readonly #awaitsBarrier: boolean;
 
   constructor(
     services: {
@@ -55,11 +56,13 @@ class SaveThenRevokeTokenService extends MemoryTokenService<
     devices: MemoryDeviceAuthorizationService<TestClient, TestUser, BasicScope>,
     barriers: DeviceCodeExchangeBarriers,
     locks: DeviceCodeLocks | undefined,
+    awaitsBarrier: boolean,
   ) {
     super(services);
     this.#devices = devices;
     this.#barriers = barriers;
     this.#locks = locks;
+    this.#awaitsBarrier = awaitsBarrier;
   }
 
   override readonly exchangeDeviceCode = (
@@ -70,7 +73,7 @@ class SaveThenRevokeTokenService extends MemoryTokenService<
       if (!(await this.#devices.getByDeviceCode(authorization.deviceCode))) {
         return undefined;
       }
-      if (this.#locks) await this.#barriers.afterClaim();
+      if (this.#awaitsBarrier) await this.#barriers.afterClaim();
       await this.save(token);
       if (!(await this.#devices.revoke(authorization.deviceCode))) {
         return undefined;
@@ -90,11 +93,13 @@ class SaveThenRevokeTokenService extends MemoryTokenService<
  * per-device-code lock and awaits the barrier inside it, which satisfies
  * `runDeviceCodeExchangeContractTests`. `{ locksDeviceCodes: false }` drops the
  * lock and the barrier, so concurrent exchanges each persist a token before
- * one wins the revoke, to prove the suite fails such a store.
+ * one wins the revoke, to prove the suite fails such a store. Adding
+ * `awaitsBarrier: true` keeps the barrier without the lock, so an exchange
+ * held there leaves the authorization claimable by an overlapping one.
  */
 export function lockingDeviceCodeExchangeServices(
   barriers: DeviceCodeExchangeBarriers,
-  shape: { locksDeviceCodes?: boolean } = {},
+  shape: { locksDeviceCodes?: boolean; awaitsBarrier?: boolean } = {},
 ): DeviceCodeExchangeContractServices<TestClient, TestUser> {
   const userService = new MemoryUserService<TestUser>();
   const clientService = new MemoryClientService<TestClient, TestUser>(
@@ -110,6 +115,7 @@ export function lockingDeviceCodeExchangeServices(
     deviceAuthorizationService,
     barriers,
     (shape.locksDeviceCodes ?? true) ? new DeviceCodeLocks() : undefined,
+    shape.awaitsBarrier ?? shape.locksDeviceCodes ?? true,
   );
   return {
     userService,

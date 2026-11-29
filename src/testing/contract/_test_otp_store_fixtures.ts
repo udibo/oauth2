@@ -5,6 +5,7 @@ export type OtpStoreFault =
   | "consume-retires-newer"
   | "failed-consume-retires"
   | "consume-retires-every-pair"
+  | "consume-retires-newer-in-other-pairs"
   | "find-active-by-insertion";
 
 export class ManyCodeOtpStore implements OtpStore {
@@ -50,17 +51,21 @@ export class ManyCodeOtpStore implements OtpStore {
       this.#fault !== "consume-keeps-older" &&
       (claimed || this.#fault === "failed-consume-retires");
     if (record && retires) {
-      const candidates =
-        this.#fault === "consume-retires-every-pair"
-          ? this.#allActive()
-          : this.#activeFor(record.email, record.purpose);
+      const crossesPairs =
+        this.#fault === "consume-retires-every-pair" ||
+        this.#fault === "consume-retires-newer-in-other-pairs";
+      const candidates = crossesPairs
+        ? this.#allActive()
+        : this.#activeFor(record.email, record.purpose);
       for (const other of candidates) {
-        if (
+        const samePair =
+          other.email === record.email && other.purpose === record.purpose;
+        const retires =
           this.#fault === "consume-retires-newer" ||
-          other.createdAt <= record.createdAt
-        ) {
-          this.#active.delete(other.id);
-        }
+          (this.#fault === "consume-retires-newer-in-other-pairs" && !samePair
+            ? other.createdAt >= record.createdAt
+            : other.createdAt <= record.createdAt);
+        if (retires) this.#active.delete(other.id);
       }
     }
     return Promise.resolve(claimed);

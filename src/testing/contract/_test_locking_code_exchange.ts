@@ -75,6 +75,7 @@ class LockingCodeExchangeTokenService extends MemoryTokenService<
   readonly #barriers: CodeExchangeBarriers;
   readonly #awaitsBarrier: boolean;
   readonly #locksCodes: boolean;
+  readonly #claimsAtCommit: boolean;
 
   constructor(
     services: {
@@ -84,7 +85,11 @@ class LockingCodeExchangeTokenService extends MemoryTokenService<
     codes: LockingAuthorizationCodeService,
     locks: CodeLocks,
     barriers: CodeExchangeBarriers,
-    shape: { awaitsBarrier: boolean; locksCodes: boolean },
+    shape: {
+      awaitsBarrier: boolean;
+      locksCodes: boolean;
+      claimsAtCommit: boolean;
+    },
   ) {
     super(services);
     this.#codes = codes;
@@ -92,6 +97,7 @@ class LockingCodeExchangeTokenService extends MemoryTokenService<
     this.#barriers = barriers;
     this.#awaitsBarrier = shape.awaitsBarrier;
     this.#locksCodes = shape.locksCodes;
+    this.#claimsAtCommit = shape.claimsAtCommit;
   }
 
   override readonly exchangeCode = (
@@ -100,7 +106,7 @@ class LockingCodeExchangeTokenService extends MemoryTokenService<
   ): Promise<TestToken | undefined> =>
     this.#locked(authorizationCode.code, async () => {
       const pending = { ...token };
-      if (this.#locksCodes) {
+      if (this.#claimsAtCommit) {
         if (!(await this.#codes.get(authorizationCode.code))) return undefined;
       } else if (!(await this.#codes.revokeHeld(authorizationCode.code))) {
         return undefined;
@@ -114,7 +120,7 @@ class LockingCodeExchangeTokenService extends MemoryTokenService<
         );
       }
       await this.save(pending);
-      if (this.#locksCodes)
+      if (this.#claimsAtCommit)
         await this.#codes.revokeHeld(authorizationCode.code);
       return token;
     });
@@ -141,10 +147,16 @@ class LockingCodeExchangeTokenService extends MemoryTokenService<
  * the code store's `revoke` serialize on a per-code lock. `shape` drops the
  * lock, so the claim is visible before the insert, or leaves the barrier
  * unwired, to prove `runCodeExchangeContractTests` fails such a store.
+ * `claimsAtCommit` keeps the claim invisible until the insert without a
+ * lock, so an overlapping exchange claims the code too.
  */
 export function lockingCodeExchangeServices(
   barriers: CodeExchangeBarriers,
-  shape: { awaitsBarrier?: boolean; locksCodes?: boolean } = {},
+  shape: {
+    awaitsBarrier?: boolean;
+    locksCodes?: boolean;
+    claimsAtCommit?: boolean;
+  } = {},
 ): CodeExchangeContractServices<TestClient, TestUser> {
   const userService = new MemoryUserService<TestUser>();
   const clientService = new MemoryClientService<TestClient, TestUser>(
@@ -163,6 +175,7 @@ export function lockingCodeExchangeServices(
     {
       awaitsBarrier: shape.awaitsBarrier ?? true,
       locksCodes: shape.locksCodes ?? true,
+      claimsAtCommit: shape.claimsAtCommit ?? shape.locksCodes ?? true,
     },
   );
   return { userService, clientService, authorizationCodeService, tokenService };

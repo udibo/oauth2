@@ -65,6 +65,8 @@ const EMAIL = "user@example.com";
 const OTHER_EMAIL = "other@example.com";
 const PURPOSE = "signin";
 const OTHER_PURPOSE = "step-up";
+const THIRD_EMAIL = "third@example.com";
+const THIRD_PURPOSE = "email-change";
 
 function record(overrides: Partial<OtpRecord> = {}): OtpRecord {
   const now = Date.now();
@@ -260,28 +262,22 @@ export function runOtpStoreContractTests(
       it("leaves other emails and other purposes active", async () => {
         const now = Date.now();
         const claimed = record({ createdAt: now });
-        const otherEmail = record({
-          email: OTHER_EMAIL,
-          createdAt: now - 1000,
-        });
-        const otherPurpose = record({
-          purpose: OTHER_PURPOSE,
-          createdAt: now - 1000,
-        });
-        await store.create(otherEmail);
-        await store.create(otherPurpose);
+        const others = [
+          record({ email: OTHER_EMAIL, createdAt: now - 1000 }),
+          record({ email: THIRD_EMAIL, createdAt: now + 1000 }),
+          record({ purpose: OTHER_PURPOSE, createdAt: now - 1000 }),
+          record({ purpose: THIRD_PURPOSE, createdAt: now + 1000 }),
+        ];
+        for (const other of others) await store.create(other);
         await store.create(claimed);
         expect(await store.consume(claimed.id)).toBe(true);
-        expect(
-          (await store.findActive(OTHER_EMAIL, PURPOSE))?.id,
-          "the codes a claim retires are the claimed pair's older ones; an " +
-            "older code for another email is not among them",
-        ).toBe(otherEmail.id);
-        expect(
-          (await store.findActive(EMAIL, OTHER_PURPOSE))?.id,
-          "the codes a claim retires are the claimed pair's older ones; an " +
-            "older code for another purpose is not among them",
-        ).toBe(otherPurpose.id);
+        for (const other of others) {
+          expect(
+            (await store.findActive(other.email, other.purpose))?.id,
+            "a claim retires only the claimed pair's older codes; a code " +
+              "for another email or purpose, older or newer, stays active",
+          ).toBe(other.id);
+        }
       });
 
       it("is a no-op for an unknown id", async () => {

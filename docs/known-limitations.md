@@ -338,7 +338,8 @@ should not be enabled for new deployments.
     only when `revokeCode` honors `client`.
   - Without `exchangeCode`, the grant claims the code and saves its token in
     two calls. The claim is `AuthorizationCodeServiceInterface.revoke`, which
-    must answer `true` to one caller only;
+    every code store must make an atomic compare-and-delete that answers
+    `true` to one caller only;
     `runAuthorizationCodeServiceContractTests` races eight callers on one code
     to check it. A replay that lands between them finds the code claimed but no
     token yet, so it is refused and the token saved next stays live. With
@@ -676,7 +677,8 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 - **Without `rotate`, a refresh that races another refresh of the same token
   can sign the person out.** The refresh grant then claims the presented token
   and saves its successor in two storage calls. The claim is `revokeRotated`,
-  or `revoke` when it is absent, and must answer `true` to one caller only;
+  or `revoke` when it is absent; every token store must make both answer
+  `true` to one caller only;
   `runTokenServiceContractTests` races eight callers on one refresh token
   through each. A second request that presents
   the token between them finds it revoked with no live successor, and reuse
