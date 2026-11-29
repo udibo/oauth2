@@ -58,7 +58,12 @@ export {
  *
  * `protect` refuses a request whose URL names another host than its `Host`
  * header, as an absolute-form request target does, with `400
- * invalid_request` before `resolve` runs; `authenticate` throws it.
+ * invalid_request` before `resolve` runs; `authenticate` throws it. Under
+ * `@hono/node-server` it also refuses an absolute-form target that arrives
+ * with no `Host` header; a request built in process, such as
+ * `app.request("/path")`, is not refused. The scheme is never compared, and
+ * a middleware that rebuilds `c.req.raw` with a public URL must set its
+ * `Host` header to the same host.
  */
 export class HonoResourceServer<
   Client extends ClientInterface,

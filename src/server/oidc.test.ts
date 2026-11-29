@@ -526,6 +526,31 @@ describe("RP-Initiated Logout", () => {
     expect(calls[0].client?.id).toStrictEqual("client-1");
   });
 
+  it("marks the logout redirect, fallback and bare 204 no-store, over a caching header from endSession", async () => {
+    const { server } = await createLogoutServer({
+      endSession: () => ({
+        headers: { "Cache-Control": "public, max-age=600" },
+        fallback: "/signed-out",
+      }),
+    });
+    const { server: bare } = await createLogoutServer({
+      endSession: () => undefined,
+    });
+
+    const redirected = await server.handleEndSessionRequest(
+      logout({ client_id: "client-1", post_logout_redirect_uri: POST_LOGOUT }),
+    );
+    const fellBack = await server.handleEndSessionRequest(logout({}));
+    const noContent = await bare.handleEndSessionRequest(logout({}));
+
+    expect(redirected.status).toBe(302);
+    expect(redirected.headers.get("Cache-Control")).toBe("no-store");
+    expect(fellBack.headers.get("location")).toBe("/signed-out");
+    expect(fellBack.headers.get("Cache-Control")).toBe("no-store");
+    expect(noContent.status).toBe(204);
+    expect(noContent.headers.get("Cache-Control")).toBe("no-store");
+  });
+
   it("accepts the same request over POST", async () => {
     const { server, calls } = await createLogoutServer();
     const response = await server.handleEndSessionRequest(

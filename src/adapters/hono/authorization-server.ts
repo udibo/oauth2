@@ -55,9 +55,9 @@ import {
 import { oauth2ErrorResponse } from "../../server/_error-response.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
 import { isOAuth2Error } from "../../errors.ts";
-import { assertRequestAuthority } from "../../utils/_request-authority.ts";
 
 import {
+  assertHonoRequestAuthority,
   authenticateHonoRequest,
   createProtectMiddleware,
   createRequireMiddleware,
@@ -87,9 +87,11 @@ import {
  *
  * The second argument, always passed, carries the request's validated
  * `prompt`, `max_age` and `acr_values`, and the `client`, `requestedScope`
- * and `redirectUri` the server validated. Name the client and the scope on a
- * sign-in page from those fields, not from `c.req.query()`, so the page and
- * the issued code cannot disagree. The server answers `login_required`
+ * and `redirectUri` the server validated. Name the client on a sign-in page
+ * from those fields, not from `c.req.query()`, so the page and the issued
+ * code cannot disagree about it. `requestedScope` is only what was asked
+ * for; the code may be issued for another scope, so show the granted scope
+ * from `handleConsent`. The server answers `login_required`
  * when the returned user fails `satisfiesAuthenticationRequest`, so send the
  * user to sign in again whenever the session cannot meet it.
  */
@@ -175,7 +177,14 @@ export type HonoAuthorizeHandlerOptions<
  * Every endpoint handler and `protect` refuse a request whose URL names
  * another host than its `Host` header, as an absolute-form request target
  * does, with `400 invalid_request` before `resolve` runs (thrown instead
- * under `throwOnError`). `authenticate` throws it.
+ * under `throwOnError`). `authenticate` throws it. Under `@hono/node-server`
+ * they also refuse an absolute-form target that arrives with no `Host`
+ * header, read from `c.env.incoming.url`; a request built in process, such
+ * as `app.request("/path")`, has no `Host` header and is not refused. The
+ * scheme is never compared: it is whatever the runtime or proxy
+ * configuration put in the URL, so `resolve` takes the public origin from
+ * trusted configuration. A middleware that rebuilds `c.req.raw` with a
+ * public URL must set its `Host` header to the same host.
  */
 export class HonoAuthorizationServer<
   Client extends ClientInterface,
@@ -243,7 +252,7 @@ export class HonoAuthorizationServer<
   ): Handler {
     return (c) => {
       try {
-        assertRequestAuthority(c.req.raw);
+        assertHonoRequestAuthority(c);
       } catch (error) {
         if (this.throwOnError || !isOAuth2Error(error)) throw error;
         return oauth2ErrorResponse(error);

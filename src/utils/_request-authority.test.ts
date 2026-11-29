@@ -57,4 +57,29 @@ describe("assertRequestAuthority", () => {
     );
     expect(error.status).toBe(400);
   });
+
+  it("refuses an absolute-form wire target that arrives with no Host header", () => {
+    thrown(
+      () =>
+        assertRequestAuthority(
+          new Request("http://evil.example/a"),
+          "http://evil.example/a",
+        ),
+      InvalidRequestError,
+      "request target names a host but the request has no Host header",
+    );
+  });
+
+  it("accepts an origin-form wire target with no Host header, whose host the server supplied", () => {
+    assertRequestAuthority(new Request("http://localhost/a"), "/a");
+  });
+
+  it("does not compare the scheme: an https URL passes for the Host it names", () => {
+    assertRequestAuthority(
+      new Request("https://app.example/a", {
+        headers: { host: "app.example" },
+      }),
+      "https://app.example/a",
+    );
+  });
 });

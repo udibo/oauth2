@@ -95,8 +95,13 @@ export interface ResourceServerOptions<
    * sends an absolute-form one, and either is chosen by the caller. Before
    * keying a tenant, an issuer or a set of services on it, check it against
    * trusted configuration such as an allowlist of hosts, and never echo it
-   * into an issuer or endpoint URL unchecked. The Hono and Express adapters
-   * refuse a request whose URL names another host than its `Host` header.
+   * into an issuer or endpoint URL unchecked. Its scheme is whatever the
+   * adapter or proxy configuration says (the socket's, a trusted
+   * `X-Forwarded-Proto`, or the one an absolute-form target names), so take
+   * the public origin, scheme included, from trusted configuration. The Hono
+   * and Express adapters refuse a request whose URL names another host than
+   * its `Host` header, and one whose absolute-form target arrives with no
+   * `Host` header; they compare the host and port, never the scheme.
    */
   resolve: (
     request: Request,

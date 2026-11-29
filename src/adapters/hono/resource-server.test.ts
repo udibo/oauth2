@@ -3,7 +3,11 @@ import { Hono } from "hono";
 
 import { InvalidRequestError, InvalidTokenError } from "../../errors.ts";
 import { rejection } from "../../_test_assert.ts";
-import { requestTarget, serve } from "../../_test_server.ts";
+import {
+  requestTarget,
+  requestTargetHttp10,
+  serve,
+} from "../../_test_server.ts";
 import { BasicScope } from "../../models/scope.ts";
 import {
   MemoryClientService,
@@ -561,6 +565,36 @@ describe("HonoResourceServer request target authority", () => {
     expect(refused.status).toBe(400);
     expect(JSON.parse(refused.body).error).toBe("invalid_request");
     expect(resolved).toStrictEqual([]);
+  });
+
+  it("refuses an absolute-form target sent with no Host header before resolving services", async () => {
+    const { server, resolved } = await setup();
+    const app = new Hono();
+    app.use("/api/*", server.protect());
+    app.get("/api/me", (c) => c.text(new URL(c.req.url).host));
+    await using listening = await serve(app.fetch);
+
+    const refused = await requestTargetHttp10(
+      listening.origin,
+      "http://evil.example/api/me",
+      { headers },
+    );
+
+    expect(refused.status, refused.body).toBe(400);
+    expect(JSON.parse(refused.body).error).toBe("invalid_request");
+    expect(resolved).toStrictEqual([]);
+  });
+
+  it("serves an in-process request built from a path through protect", async () => {
+    const { server, resolved } = await setup();
+    const app = new Hono();
+    app.use("/api/*", server.protect());
+    app.get("/api/me", (c) => c.text("ok"));
+
+    const served = await app.request("/api/me", { headers });
+
+    expect(served.status).toBe(200);
+    expect(resolved).toStrictEqual(["http://localhost/api/me"]);
   });
 
   it("serves an absolute-form target that names the host in the Host header", async () => {

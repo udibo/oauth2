@@ -1,5 +1,5 @@
 import { request as httpRequest, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, connect } from "node:net";
 import { serve as serveNode } from "@hono/node-server";
 
 /** An HTTP server bound to an ephemeral loopback port for one test. */
@@ -76,4 +76,32 @@ export function requestTarget(
     request.on("error", reject);
     request.end();
   });
+}
+
+/**
+ * Sends an HTTP/1.0 request whose only headers are `headers`, so a test can
+ * send a request target with no `Host` header, which HTTP/1.0 permits. The
+ * socket stays open for writing until the server closes it, since a
+ * half-closed socket is torn down before an asynchronous handler answers.
+ */
+export async function requestTargetHttp10(
+  origin: string,
+  target: string,
+  init: { method?: string; headers?: Record<string, string> } = {},
+): Promise<{ status: number; body: string }> {
+  const { hostname, port } = new URL(origin);
+  const socket = connect(Number(port), hostname);
+  const headerLines = Object.entries(init.headers ?? {})
+    .map(([name, value]) => `${name}: ${value}\r\n`)
+    .join("");
+  socket.write(
+    `${init.method ?? "GET"} ${target} HTTP/1.0\r\n${headerLines}\r\n`,
+  );
+  let response = "";
+  for await (const chunk of socket) response += String(chunk);
+  const [head, ...rest] = response.split("\r\n\r\n");
+  return {
+    status: Number(head.split(" ", 2)[1]),
+    body: rest.join("\r\n\r\n"),
+  };
 }

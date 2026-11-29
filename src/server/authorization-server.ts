@@ -276,8 +276,13 @@ export interface AuthorizationServerOptions<
    * sends an absolute-form one, and either is chosen by the caller. Before
    * keying a tenant, an issuer or a set of services on it, check it against
    * trusted configuration such as an allowlist of hosts, and never echo it
-   * into an issuer or endpoint URL unchecked. The Hono and Express adapters
-   * refuse a request whose URL names another host than its `Host` header.
+   * into an issuer or endpoint URL unchecked. Its scheme is whatever the
+   * adapter or proxy configuration says (the socket's, a trusted
+   * `X-Forwarded-Proto`, or the one an absolute-form target names), so take
+   * the public origin, scheme included, from trusted configuration. The Hono
+   * and Express adapters refuse a request whose URL names another host than
+   * its `Host` header, and one whose absolute-form target arrives with no
+   * `Host` header; they compare the host and port, never the scheme.
    */
   resolve: (
     request: Request,
@@ -505,8 +510,9 @@ export interface RotatedOutRevocationEvent<
  * Connect authentication controls, plus the client, requested scope and
  * redirect URI the server has already validated. The server reads the query
  * with `URLSearchParams`, taking the first value of each parameter; these
- * fields are that reading, so a page built from them names the same client
- * and scope the code will be issued for.
+ * fields are that reading, so a page built from them names the client the
+ * code will be issued to. The scope is only the one requested: show the
+ * scope being granted from `handleConsent`.
  */
 export interface AuthorizeAuthenticationRequest<
   Client extends ClientInterface = ClientInterface,
@@ -516,8 +522,10 @@ export interface AuthorizeAuthenticationRequest<
   readonly client: Client;
   /**
    * The scope the request asked for, parsed; absent when it named none. The
-   * token service's `acceptedScope` and the consent handler can still narrow
-   * what the code is issued for.
+   * code may be issued for a different scope: the token service's
+   * `acceptedScope` can return any scope in its place, including a default
+   * for a request that named none, and the consent handler can return
+   * another. Present the granted scope from `handleConsent`, not this one.
    */
   readonly requestedScope?: S;
   /**
@@ -1485,7 +1493,9 @@ export class AuthorizationServer<
    * a 400 `invalid_request` (OIDC RP-Initiated Logout 1.0 §2). `state` rides
    * along only to a URI that passed authorization. A POST body over
    * {@linkcode AuthorizationServerOptions.maxBodyBytes} is a 413
-   * `invalid_request`, refused before `endSession` runs.
+   * `invalid_request`, refused before `endSession` runs. The redirect and the
+   * 204 carry `Cache-Control: no-store`, replacing any `Cache-Control` among
+   * the headers `endSession` returned.
    *
    * Wire the app's session teardown through the `endSession` **constructor
    * option**; this method answers 404 without it, and the discovery document
@@ -1520,6 +1530,7 @@ export class AuthorizationServer<
         })) ?? {};
 
       const headers = new Headers(result.refused ? undefined : result.headers);
+      headers.set("Cache-Control", "no-store");
       const authorized = result.refused
         ? undefined
         : this.#postLogoutRedirect(client, params);
