@@ -57,11 +57,13 @@ describe("runOtpStoreContractTests rejects faulty stores", () => {
     ],
   ];
 
+  const clocks = ["frozen", "ticking"] as const;
+
   for (const [fault, failing] of cases) {
-    it(fault, async () => {
+    it.for(clocks)(`${fault} with a %s clock`, async (clock) => {
       const run = await runSuiteInChild(
         "src/testing/contract/_test_otp_store_faults.ts",
-        { OTP_STORE_FAULT: fault },
+        { OTP_STORE_FAULT: fault, OTP_STORE_CLOCK: clock },
       );
       expect(
         run.exitCode,

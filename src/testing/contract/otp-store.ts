@@ -258,19 +258,30 @@ export function runOtpStoreContractTests(
       }
 
       it("leaves other emails and other purposes active", async () => {
-        const claimed = record();
-        const otherEmail = record({ email: OTHER_EMAIL });
-        const otherPurpose = record({ purpose: OTHER_PURPOSE });
-        await store.create(claimed);
+        const now = Date.now();
+        const claimed = record({ createdAt: now });
+        const otherEmail = record({
+          email: OTHER_EMAIL,
+          createdAt: now - 1000,
+        });
+        const otherPurpose = record({
+          purpose: OTHER_PURPOSE,
+          createdAt: now - 1000,
+        });
         await store.create(otherEmail);
         await store.create(otherPurpose);
+        await store.create(claimed);
         expect(await store.consume(claimed.id)).toBe(true);
-        expect((await store.findActive(OTHER_EMAIL, PURPOSE))?.id).toBe(
-          otherEmail.id,
-        );
-        expect((await store.findActive(EMAIL, OTHER_PURPOSE))?.id).toBe(
-          otherPurpose.id,
-        );
+        expect(
+          (await store.findActive(OTHER_EMAIL, PURPOSE))?.id,
+          "the codes a claim retires are the claimed pair's older ones; an " +
+            "older code for another email is not among them",
+        ).toBe(otherEmail.id);
+        expect(
+          (await store.findActive(EMAIL, OTHER_PURPOSE))?.id,
+          "the codes a claim retires are the claimed pair's older ones; an " +
+            "older code for another purpose is not among them",
+        ).toBe(otherPurpose.id);
       });
 
       it("is a no-op for an unknown id", async () => {

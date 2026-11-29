@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import { runOtpStoreContractTests } from "./otp-store.ts";
 import {
   ManyCodeOtpStore,
@@ -7,6 +8,14 @@ import {
 
 const fault = process.env.OTP_STORE_FAULT;
 const describeName = "faulty OtpStore";
+
+const clockStart = Date.now();
+if (process.env.OTP_STORE_CLOCK === "ticking") {
+  let reads = 0;
+  vi.spyOn(Date, "now").mockImplementation(() => clockStart + reads++);
+} else if (process.env.OTP_STORE_CLOCK === "frozen") {
+  vi.spyOn(Date, "now").mockReturnValue(clockStart);
+}
 
 if (fault === "one-code-store-as-many") {
   runOtpStoreContractTests({
