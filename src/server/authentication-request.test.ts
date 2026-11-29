@@ -40,6 +40,11 @@ const client: TestClient = {
   grants: ["authorization_code"],
   redirectUris: [CALLBACK],
 };
+const VALIDATED_REQUEST = {
+  client,
+  requestedScope: new BasicScope("openid"),
+  redirectUri: CALLBACK,
+};
 
 function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
@@ -203,6 +208,7 @@ describe("prompt=none", () => {
     expect(authenticateUser.mock.calls[0]?.[1]).toStrictEqual({
       prompt: ["none"],
       acrValues: [],
+      ...VALIDATED_REQUEST,
     });
   });
 
@@ -479,6 +485,7 @@ describe("max_age", () => {
       prompt: [],
       maxAge: 600,
       acrValues: [],
+      ...VALIDATED_REQUEST,
     });
   });
 });
@@ -594,6 +601,7 @@ describe("prompt values", () => {
     expect(authenticateUser.mock.calls[0]?.[1]).toStrictEqual({
       prompt: [],
       acrValues: [],
+      ...VALIDATED_REQUEST,
     });
   });
 

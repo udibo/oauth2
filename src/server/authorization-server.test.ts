@@ -19,7 +19,10 @@ import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { DeviceAuthorizationGrant } from "./grants/device-authorization.ts";
-import type { HandleConsentFn } from "./authorization-server.ts";
+import type {
+  AuthenticateUserFn,
+  HandleConsentFn,
+} from "./authorization-server.ts";
 import {
   AuthorizationServer,
   type AuthorizationServerOptions,
@@ -125,6 +128,11 @@ function createTestServer(
       token: Token<TestClient, TestUser, BasicScope>,
     ) => Record<string, unknown>;
     subjectOf?: (user: TestUser) => string;
+    claimsSupported?: string[];
+    discoveryCacheControl?: string;
+    resolveExtra?: () => {
+      claimsSupported?: string[];
+    };
   } = { isPublicSuffix },
 ) {
   const services = createTestServices();
@@ -160,12 +168,15 @@ function createTestServer(
         tokenService: services.tokenService,
       },
       issuer: "https://auth.example.com",
+      ...options.resolveExtra?.(),
     }),
     grants: {
       client_credentials: clientCredentialsGrant,
       refresh_token: refreshTokenGrant,
       authorization_code: authorizationCodeGrant,
     },
+    claimsSupported: options.claimsSupported,
+    discoveryCacheControl: options.discoveryCacheControl,
     isPublicSuffix: options.isPublicSuffix,
     introspectionClaims: options.introspectionClaims,
     canIntrospectToken: options.canIntrospectToken,
@@ -677,6 +688,10 @@ describe("AuthorizationServer", () => {
   describe("handleAuthorizeRequest", () => {
     let server: ReturnType<typeof createTestServer>["server"];
     let clientService: MemoryClientService<TestClient, TestUser>;
+    let authorizationCodeService: MemoryAuthorizationCodeService<
+      TestClient,
+      TestUser
+    >;
 
     const authenticateUser = () =>
       Promise.resolve({
@@ -688,7 +703,120 @@ describe("AuthorizationServer", () => {
       const result = createTestServer();
       server = result.server;
       clientService = result.clientService;
+      authorizationCodeService = result.authorizationCodeService;
       await setupTestData(result);
+    });
+
+    it("forbids storing the redirect that carries the code", async () => {
+      const response = await server.handleAuthorizeRequest(
+        new Request(
+          "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
+        ),
+        authenticateUser,
+      );
+
+      expect(response.status).toBe(302);
+      expect(
+        new URL(response.headers.get("Location")!).searchParams.has("code"),
+      ).toBe(true);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+    });
+
+    it("forbids storing the redirect that carries an error", async () => {
+      const response = await server.handleAuthorizeRequest(
+        new Request(
+          "http://localhost/authorize?response_type=token&client_id=client-1&state=xyz",
+        ),
+        authenticateUser,
+      );
+
+      expect(response.status).toBe(302);
+      expect(
+        new URL(response.headers.get("Location")!).searchParams.get("error"),
+      ).toBe("unsupported_response_type");
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+    });
+
+    describe("what authenticateUser is told about the request", () => {
+      const trusted: TestClient = {
+        id: "trusted",
+        grants: ["authorization_code"],
+        redirectUris: ["https://trusted.example.com/callback"],
+      };
+      const other: TestClient = {
+        id: "other",
+        grants: ["authorization_code"],
+        redirectUris: [
+          "https://other.example.com/callback",
+          "https://other.example.com/second",
+        ],
+      };
+
+      type SignIn = AuthenticateUserFn<TestUser, TestClient, BasicScope>;
+
+      beforeEach(async () => {
+        await clientService.add(trusted);
+        await clientService.add(other);
+      });
+
+      it("passes the validated client, requested scope and redirect URI", async () => {
+        const signIn = vi.fn<SignIn>(authenticateUser);
+        const response = await server.handleAuthorizeRequest(
+          new Request(
+            "http://localhost/authorize?response_type=code&client_id=other&state=xyz&scope=write%20read&redirect_uri=https%3A%2F%2Fother.example.com%2Fsecond",
+          ),
+          signIn,
+        );
+
+        expect(response.status).toBe(302);
+        const authentication = signIn.mock.calls[0]?.[1];
+        expect(authentication?.client).toStrictEqual(other);
+        expect(authentication?.requestedScope?.toString()).toBe("write read");
+        expect(authentication?.redirectUri).toBe(
+          "https://other.example.com/second",
+        );
+      });
+
+      it("names the registered redirect URI the code will go to when the request omits it, and no scope when none was asked", async () => {
+        const signIn = vi.fn<SignIn>(authenticateUser);
+        await server.handleAuthorizeRequest(
+          new Request(
+            "http://localhost/authorize?response_type=code&client_id=other&state=xyz",
+          ),
+          signIn,
+        );
+
+        const authentication = signIn.mock.calls[0]?.[1];
+        expect(authentication?.redirectUri).toBe(
+          "https://other.example.com/callback",
+        );
+        expect(authentication?.requestedScope).toBeUndefined();
+      });
+
+      it("names the client and scope the code is issued for when bracketed look-alike parameters lead the query", async () => {
+        const filler = Array.from(
+          { length: 998 },
+          (_, index) => `f${index}=x`,
+        ).join("&");
+        const signIn = vi.fn<SignIn>(authenticateUser);
+        const response = await server.handleAuthorizeRequest(
+          new Request(
+            `http://localhost/authorize?client_id%5B%5D=trusted&scope%5B%5D=read&${filler}&response_type=code&client_id=other&redirect_uri=https%3A%2F%2Fother.example.com%2Fcallback&scope=read%20write&state=xyz`,
+          ),
+          signIn,
+        );
+
+        const authentication = signIn.mock.calls[0]?.[1];
+        expect(authentication?.client.id).toBe("other");
+        expect(authentication?.requestedScope?.toString()).toBe("read write");
+        const code = new URL(
+          response.headers.get("Location")!,
+        ).searchParams.get("code");
+        const issued = await authorizationCodeService.get(code ?? "");
+        expect(issued?.client.id).toBe("other");
+        expect(issued?.scope?.toString()).toBe("read write");
+        expect(issued?.redirectUri).toBe(authentication?.redirectUri);
+      });
     });
 
     it("should require client_id", async () => {
@@ -1957,6 +2085,46 @@ describe("AuthorizationServer", () => {
 
       expect(response.status).toBe(200);
       expect(typeof (await response.json()).access_token).toBe("string");
+    });
+
+    describe("claims_supported", () => {
+      const request = new Request(
+        "http://localhost/.well-known/oauth-authorization-server",
+      );
+
+      it("is left out when neither the server nor the request context names claims", async () => {
+        const { server } = createTestServer();
+        expect(
+          server.getMetadata(await server.authorizationContext(request)),
+        ).not.toHaveProperty("claims_supported");
+      });
+
+      it("advertises the server-wide claimsSupported option", async () => {
+        const { server } = createTestServer({
+          claimsSupported: ["sub", "email", "auth_time"],
+        });
+        expect(
+          server.getMetadata(await server.authorizationContext(request))
+            .claims_supported,
+        ).toStrictEqual(["sub", "email", "auth_time"]);
+      });
+
+      it("prefers the request context's claimsSupported, including an empty list", async () => {
+        let claimsSupported = ["sub", "acr"];
+        const { server } = createTestServer({
+          claimsSupported: ["sub", "email"],
+          resolveExtra: () => ({ claimsSupported }),
+        });
+        expect(
+          server.getMetadata(await server.authorizationContext(request))
+            .claims_supported,
+        ).toStrictEqual(["sub", "acr"]);
+        claimsSupported = [];
+        expect(
+          server.getMetadata(await server.authorizationContext(request))
+            .claims_supported,
+        ).toStrictEqual([]);
+      });
     });
 
     describe("device_authorization_endpoint", () => {
@@ -3276,6 +3444,34 @@ describe("AuthorizationServer", () => {
   });
 
   describe("handleMetadataRequest", () => {
+    const metadataRequest = new Request(
+      "http://localhost/.well-known/oauth-authorization-server",
+    );
+
+    it("forbids storing the document unless the host chooses a policy", async () => {
+      const { server } = createTestServer();
+      const response = await server.handleMetadataRequest(metadataRequest);
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+    });
+
+    it("sends the discoveryCacheControl the host configured, with the document as built", async () => {
+      const { server } = createTestServer({
+        claimsSupported: ["sub", "auth_time"],
+        discoveryCacheControl: "public, max-age=300, must-revalidate",
+      });
+      const response = await server.handleMetadataRequest(metadataRequest);
+
+      expect(response.headers.get("Cache-Control")).toBe(
+        "public, max-age=300, must-revalidate",
+      );
+      expect((await response.json()).claims_supported).toStrictEqual([
+        "sub",
+        "auth_time",
+      ]);
+    });
+
     it("should return server metadata", async () => {
       const services = createTestServices();
       await setupTestData(services);

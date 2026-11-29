@@ -45,13 +45,17 @@ import type { ClientInterface } from "../../models/client.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import {
   type AuthenticateUserFn,
+  type AuthorizeAuthenticationRequest,
   AuthorizationServer,
   type AuthorizationServerOptions,
   ENDPOINT_METHODS,
   ENDPOINT_PATHS,
   type HandleConsentFn,
 } from "../../server/authorization-server.ts";
+import { oauth2ErrorResponse } from "../../server/_error-response.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
+import { isOAuth2Error } from "../../errors.ts";
+import { assertRequestAuthority } from "../../utils/_request-authority.ts";
 
 import {
   authenticateHonoRequest,
@@ -82,13 +86,20 @@ import {
  *   `login_required` instead.
  *
  * The second argument, always passed, carries the request's validated
- * `prompt`, `max_age` and `acr_values`. The server answers `login_required`
+ * `prompt`, `max_age` and `acr_values`, and the `client`, `requestedScope`
+ * and `redirectUri` the server validated. Name the client and the scope on a
+ * sign-in page from those fields, not from `c.req.query()`, so the page and
+ * the issued code cannot disagree. The server answers `login_required`
  * when the returned user fails `satisfiesAuthenticationRequest`, so send the
  * user to sign in again whenever the session cannot meet it.
  */
-export type HonoAuthenticateUserFn<User> = (
+export type HonoAuthenticateUserFn<
+  User,
+  Client extends ClientInterface = ClientInterface,
+  S extends AbstractScope = AbstractScope,
+> = (
   c: Context,
-  authentication?: AuthenticationRequest,
+  authentication?: AuthorizeAuthenticationRequest<Client, S>,
 ) => Promise<
   | {
       user: User;
@@ -138,7 +149,7 @@ export interface HonoRoutesOptions<
   S extends AbstractScope,
 > {
   /** Authenticates the resource owner at the authorize endpoint. */
-  authenticateUser: HonoAuthenticateUserFn<User>;
+  authenticateUser: HonoAuthenticateUserFn<User, Client, S>;
   /** Collects consent for the requested scope. Omit to auto-consent. */
   handleConsent?: HonoHandleConsentFn<Client, S>;
 }
@@ -160,6 +171,11 @@ export type HonoAuthorizeHandlerOptions<
  * reads directly off the auth-server instance, so mutating those fields
  * after construction propagates without the need to rewire any companion
  * objects.
+ *
+ * Every endpoint handler and `protect` refuse a request whose URL names
+ * another host than its `Host` header, as an absolute-form request target
+ * does, with `400 invalid_request` before `resolve` runs (thrown instead
+ * under `throwOnError`). `authenticate` throws it.
  */
 export class HonoAuthorizationServer<
   Client extends ClientInterface,
@@ -222,12 +238,26 @@ export class HonoAuthorizationServer<
     return readContext<Client, User, S>(c, "HonoAuthorizationServer");
   }
 
+  #endpoint(
+    handle: (request: Request, c: Context) => Promise<Response>,
+  ): Handler {
+    return (c) => {
+      try {
+        assertRequestAuthority(c.req.raw);
+      } catch (error) {
+        if (this.throwOnError || !isOAuth2Error(error)) throw error;
+        return oauth2ErrorResponse(error);
+      }
+      return handle(c.req.raw, c);
+    };
+  }
+
   /**
    * Handler for the token endpoint (RFC 6749 Section 3.2).
    * Mount at `POST /token`.
    */
   tokenHandler(): Handler {
-    return (c) => this.handleTokenRequest(c.req.raw);
+    return this.#endpoint((request) => this.handleTokenRequest(request));
   }
 
   /**
@@ -238,15 +268,17 @@ export class HonoAuthorizationServer<
     options: HonoAuthorizeHandlerOptions<Client, User, S>,
   ): Handler {
     const { authenticateUser, handleConsent } = options;
-    return (c) => {
-      const auth: AuthenticateUserFn<User> = (_request, authentication) =>
-        authenticateUser(c, authentication);
+    return this.#endpoint((request, c) => {
+      const auth: AuthenticateUserFn<User, Client, S> = (
+        _request,
+        authentication,
+      ) => authenticateUser(c, authentication);
       const consent: HandleConsentFn<Client, S> | undefined = handleConsent
         ? (client, requestedScope, user, authentication) =>
             handleConsent(c, client, requestedScope, user, authentication)
         : undefined;
-      return this.handleAuthorizeRequest(c.req.raw, auth, consent);
-    };
+      return this.handleAuthorizeRequest(request, auth, consent);
+    });
   }
 
   /**
@@ -254,7 +286,7 @@ export class HonoAuthorizationServer<
    * Mount at `POST /revoke`.
    */
   revocationHandler(): Handler {
-    return (c) => this.handleRevocationRequest(c.req.raw);
+    return this.#endpoint((request) => this.handleRevocationRequest(request));
   }
 
   /**
@@ -262,7 +294,9 @@ export class HonoAuthorizationServer<
    * Mount at `POST /introspect`.
    */
   introspectionHandler(): Handler {
-    return (c) => this.handleIntrospectionRequest(c.req.raw);
+    return this.#endpoint((request) =>
+      this.handleIntrospectionRequest(request),
+    );
   }
 
   /**
@@ -270,7 +304,7 @@ export class HonoAuthorizationServer<
    * Mount at `GET /.well-known/oauth-authorization-server`.
    */
   metadataHandler(): Handler {
-    return (c) => this.handleMetadataRequest(c.req.raw);
+    return this.#endpoint((request) => this.handleMetadataRequest(request));
   }
 
   /**
@@ -279,7 +313,7 @@ export class HonoAuthorizationServer<
    * is not configured.
    */
   oidcMetadataHandler(): Handler {
-    return (c) => this.handleOidcMetadataRequest(c.req.raw);
+    return this.#endpoint((request) => this.handleOidcMetadataRequest(request));
   }
 
   /**
@@ -287,7 +321,7 @@ export class HonoAuthorizationServer<
    * Mount at `GET /jwks`. 404s when OIDC issuance is not configured.
    */
   jwksHandler(): Handler {
-    return (c) => this.handleJwksRequest(c.req.raw);
+    return this.#endpoint((request) => this.handleJwksRequest(request));
   }
 
   /**
@@ -295,7 +329,7 @@ export class HonoAuthorizationServer<
    * Mount at `GET`/`POST /userinfo`.
    */
   userInfoHandler(): Handler {
-    return (c) => this.handleUserInfoRequest(c.req.raw);
+    return this.#endpoint((request) => this.handleUserInfoRequest(request));
   }
 
   /**
@@ -304,7 +338,7 @@ export class HonoAuthorizationServer<
    * constructed with an `endSession` callback.
    */
   endSessionHandler(): Handler {
-    return (c) => this.handleEndSessionRequest(c.req.raw);
+    return this.#endpoint((request) => this.handleEndSessionRequest(request));
   }
 
   /**
@@ -312,7 +346,9 @@ export class HonoAuthorizationServer<
    * Mount at `POST /device_authorization`.
    */
   deviceAuthorizationHandler(): Handler {
-    return (c) => this.handleDeviceAuthorizationRequest(c.req.raw);
+    return this.#endpoint((request) =>
+      this.handleDeviceAuthorizationRequest(request),
+    );
   }
 
   /**

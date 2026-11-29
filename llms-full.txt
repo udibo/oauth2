@@ -1353,6 +1353,24 @@ login form authenticates the user it sends the browser back to
 `null` for "the user said no" — it redirects to the client's `redirect_uri` with
 `error=access_denied`.
 
+The callback's second argument carries what the server has already validated:
+the `client`, the `requestedScope` and the `redirectUri` the response will go
+to, next to the request's `prompt`, `max_age` and `acr_values`. A sign-in page
+that says "Client X wants scope Y" takes both from there, not from its own
+parse of the query string. The server takes the first value of each parameter
+as `URLSearchParams` gives it; a framework's query parser can read a crafted
+query differently and show the user one client while the code goes to another.
+The scope is the one requested: your token service's `acceptedScope` and your
+consent handler can still narrow what is granted.
+
+A deployment that serves several hosts picks its issuer and services in
+`resolve`, from `request.url`. Treat that URL's authority as caller-supplied:
+it comes from the `Host` header, or from the request target itself when a
+client sends an absolute-form one (`GET http://other.example/… HTTP/1.1`).
+Check it against a list of hosts you trust before keying anything on it. The
+Hono adapters answer `400 invalid_request`, before `resolve` runs, when the
+URL names another host than the `Host` header.
+
 The well-known documents are registered relative to the mount, so the layout
 above serves discovery at `/oauth2/.well-known/oauth-authorization-server`.
 Mount `routes()` at the root, or mount the individual handler factories
@@ -1435,6 +1453,14 @@ forward the original `Host` header. The URL keeps the request's percent-encoding
 Express decodes route params, so a `resolve` that keys on a path segment should
 decode it the same way.
 
+`authenticateUser` receives the validated `client`, `requestedScope` and
+`redirectUri` as fields of its third argument. Build anything you show the user
+from those, never from `req.query`: Express's query parser stops at 1000
+parameters and reads `client_id[]=` as `client_id`, so a crafted query can make
+`req.query` name one client and scope while the code is issued for another. Use
+`handleConsent`, which receives the same validated client and scope, for a
+consent page.
+
 ## Security defaults
 
 These protections are on by default, deliberately stricter than RFC 6749:
@@ -1442,6 +1468,10 @@ These protections are on by default, deliberately stricter than RFC 6749:
 - **`state` is required** at the authorize endpoint. Requests without it are
   rejected with `invalid_request` rather than degrading CSRF protection to
   optional.
+- **The authorize redirects are never stored.** The redirect that carries the
+  `code`, and the one that carries an error, are sent with
+  `Cache-Control: no-store`, which replaces a caching header earlier
+  middleware set on the Express response.
 - **A request authenticates its client by exactly one method.** The token,
   revocation, introspection and device authorization endpoints refuse a request
   that combines HTTP Basic with a body `client_secret` or `client_assertion`, or
@@ -2089,6 +2119,20 @@ count — so registering an extra method advertises it and dropping `S256`
 un-advertises it, and the field is omitted entirely when no authorization-code
 grant is registered. It reports what the server will actually accept rather than
 a fixed string.
+
+`claims_supported` is yours to state: the server does not derive it. Set
+`claimsSupported` on the server options, or return it from `resolve` to vary
+it per request, exactly as `scopesSupported` works; the context's value wins,
+including an empty array, and the field is omitted when neither is set. List
+every claim your ID tokens and UserInfo responses can carry: `sub`, the ones
+your `userClaims` adds, and `auth_time`, `acr` and `amr` when you report them.
+
+Both discovery documents are sent with `Cache-Control: no-store` unless you set
+`discoveryCacheControl` on the server options, for example
+`"public, max-age=300, must-revalidate"`. The default is conservative because
+`resolve` can answer differently per request; choose a shared-cache policy once
+the URL alone determines the document. With the two options a host has no
+reason to parse and re-serialize the document.
 
 `device_authorization_endpoint` is listed only when a device authorization
 grant is registered, or when your resolved context sets
@@ -3944,6 +3988,13 @@ yourself:
   `WWW-Authenticate: Bearer
   realm="Example API", error="insufficient_scope", scope="write"`,
   naming the scope the route required.
+- **A request target that names another host** → `400 invalid_request` from
+  the Hono adapter, before `resolve` runs, when the request URL's host differs
+  from the `Host` header, as an absolute-form target
+  (`GET http://other.example/… HTTP/1.1`) produces. The Express adapter passes
+  an error to `next` for the same request. A `resolve` that keys on
+  `request.url` should still check its host against a list you trust: the
+  `Host` header is the caller's to choose too.
 
 The challenge carries an `error` code only for the three codes RFC 6750 §3.1
 registers — `invalid_request`, `invalid_token`, `insufficient_scope`. Any other
@@ -9058,7 +9109,7 @@ validated, a redirect to the client with `error=…`).
 | --------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | introspection-authorization | `canIntrospectToken` (`AuthorizationServerOptions`)                  | After client authentication and live-token lookup, before claims enrichment                | no (omit → all admitted clients may inspect any token) | blocks          | false → inactive response; throw → error response                                                                                    |
 | services-resolver           | `resolve` (`AuthorizationServerOptions`)                             | Top of every endpoint, to resolve per-request services                                     | yes                                                    | blocks          | Converted to an error response on token/authorize/revoke/introspect/device, and on the metadata and JWKS discovery endpoints         |
-| authenticate                | `AuthenticateUserFn` (`handleAuthorizeRequest` arg)                  | `GET /authorize`, after client/PKCE and `prompt`/`max_age`/`acr_values` validation         | yes                                                    | blocks          | `null` → `access_denied`; a `Response` short-circuits (`login_required` under `prompt=none`); a user failing `prompt=login`/`max_age` → `login_required`; an OAuth2 error redirects to the client, other throws → direct error response |
+| authenticate                | `AuthenticateUserFn` (`handleAuthorizeRequest` arg)                  | `GET /authorize`, after client/PKCE and `prompt`/`max_age`/`acr_values` validation; receives the validated client, requested scope and redirect URI | yes                                                    | blocks          | `null` → `access_denied`; a `Response` short-circuits (`login_required` under `prompt=none`); a user failing `prompt=login`/`max_age` → `login_required`; an OAuth2 error redirects to the client, other throws → direct error response |
 | consent                     | `HandleConsentFn` (`handleAuthorizeRequest` arg)                     | `GET /authorize`, when the requested scope needs consent or the request has `prompt=consent` | no (omit → auto-grant; `prompt=consent` → `consent_required`) | blocks          | `{ approved: false }` denies; a `Response` under `prompt=none` → `consent_required`; same redirect/error conversion as authenticate |
 | token-claims                | `userClaims` (`AuthorizationServerOptions`)                          | Assembling id_token and UserInfo claims (never the access token)                           | no                                                     | blocks          | Converted to a token-endpoint / UserInfo error response                                                                              |
 | subject                     | `subjectOf` (`AuthorizationServerOptions`)                           | Assembling the `sub` for id_token and UserInfo                                             | no (defaults to `user.id`)                             | blocks          | Converted to a token-endpoint / UserInfo error response                                                                              |

@@ -543,6 +543,13 @@ yourself:
   `WWW-Authenticate: Bearer
   realm="Example API", error="insufficient_scope", scope="write"`,
   naming the scope the route required.
+- **A request target that names another host** → `400 invalid_request` from
+  the Hono adapter, before `resolve` runs, when the request URL's host differs
+  from the `Host` header, as an absolute-form target
+  (`GET http://other.example/… HTTP/1.1`) produces. The Express adapter passes
+  an error to `next` for the same request. A `resolve` that keys on
+  `request.url` should still check its host against a list you trust: the
+  `Host` header is the caller's to choose too.
 
 The challenge carries an `error` code only for the three codes RFC 6750 §3.1
 registers — `invalid_request`, `invalid_token`, `insufficient_scope`. Any other

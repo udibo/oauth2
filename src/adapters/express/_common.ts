@@ -16,6 +16,10 @@ import type { ClientInterface } from "../../models/client.ts";
 import type { AbstractScope } from "../../models/scope.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
 import { ResourceServer } from "../../server/resource-server.ts";
+import {
+  assertRequestAuthority,
+  urlAuthorityMatchesHost,
+} from "../../utils/_request-authority.ts";
 
 /**
  * Key under which the authenticated OAuth2 context is stored on
@@ -140,7 +144,7 @@ function requestUrl(req: ExpressRequestLike): URL {
   }
   const target = req.originalUrl ?? req.url ?? "/";
   const url = new URL(target, origin);
-  if (!target.startsWith("/") || url.origin !== origin.origin) {
+  if (!target.startsWith("/") || !urlAuthorityMatchesHost(url, host)) {
     throw new Error("The request target is not a path on this host.");
   }
   if (!isPlainPath(target)) {
@@ -321,6 +325,8 @@ function assertingMiddleware<
 /**
  * Authenticates an Express request or a raw {@link Request} with the base
  * {@link ResourceServer.authenticate}, bypassing the adapters' override.
+ * Rejects with `InvalidRequestError` for a raw request whose URL names
+ * another host than its `Host` header.
  */
 export function authenticateExpressRequest<
   Client extends ClientInterface,
@@ -331,8 +337,16 @@ export function authenticateExpressRequest<
   req: ExpressRequestLike | Request,
   requiredScope?: S | string,
 ): Promise<AuthenticatedContext<Client, User, S>> {
-  const request = req instanceof Request ? req : toFetchRequest(req, "parsed");
-  return baseAuthenticate(server, request, requiredScope);
+  if (!(req instanceof Request)) {
+    return baseAuthenticate(
+      server,
+      toFetchRequest(req, "parsed"),
+      requiredScope,
+    );
+  }
+  return Promise.resolve()
+    .then(() => assertRequestAuthority(req))
+    .then(() => baseAuthenticate(server, req, requiredScope));
 }
 
 // Base method on purpose: the Express subclasses' override would recurse.

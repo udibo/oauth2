@@ -218,6 +218,12 @@ export interface AuthorizationServerContext<
    * server-wide default, including when set to an empty array.
    */
   scopesSupported?: string[];
+  /**
+   * Claim names advertised for this request as `claims_supported` in
+   * discovery metadata. Overrides the server-wide default, including when set
+   * to an empty array.
+   */
+  claimsSupported?: string[];
   /** URL of the authorization endpoint. Defaults to `${issuer}/authorize`. */
   authorizationEndpoint?: string;
   /** URL of the token endpoint. Defaults to `${issuer}/token`. */
@@ -264,6 +270,14 @@ export interface AuthorizationServerOptions<
    * applications a business operates. This is the only services seam: for a
    * single deployment it is a constant function returning the same context
    * every time.
+   *
+   * `request.url` is whatever the host or adapter built. Its authority comes
+   * from the `Host` header, or from the request target itself when a client
+   * sends an absolute-form one, and either is chosen by the caller. Before
+   * keying a tenant, an issuer or a set of services on it, check it against
+   * trusted configuration such as an allowlist of hosts, and never echo it
+   * into an issuer or endpoint URL unchecked. The Hono and Express adapters
+   * refuse a request whose URL names another host than its `Host` header.
    */
   resolve: (
     request: Request,
@@ -277,6 +291,26 @@ export interface AuthorizationServerOptions<
    * does not supply scopesSupported.
    */
   scopesSupported?: string[];
+  /**
+   * Default claim names advertised as `claims_supported` in the discovery
+   * metadata when the request context does not supply claimsSupported. The
+   * server does not derive the list: name every claim your ID tokens and
+   * UserInfo responses can carry, such as `sub`, the ones `userClaims` adds
+   * and `auth_time`, `acr` and `amr`. Omitted from the document when neither
+   * is set.
+   */
+  claimsSupported?: string[];
+  /**
+   * `Cache-Control` sent with the two discovery documents, the RFC 8414
+   * metadata and the OpenID configuration. Defaults to `no-store`, because
+   * `resolve` can answer differently per request and the server cannot tell
+   * whether the URL alone determines the document. Set a shared-cache policy
+   * such as `public, max-age=300, must-revalidate` when it does. Error
+   * responses from those endpoints do not carry it.
+   *
+   * @default "no-store"
+   */
+  discoveryCacheControl?: string;
   /**
    * OIDC issuance keys. Configuring this turns the OIDC provider surface on:
    * the token endpoint mints an `id_token` for user-bound grants with the
@@ -467,6 +501,34 @@ export interface RotatedOutRevocationEvent<
 }
 
 /**
+ * What `authenticateUser` is told about the authorization request: its OpenID
+ * Connect authentication controls, plus the client, requested scope and
+ * redirect URI the server has already validated. The server reads the query
+ * with `URLSearchParams`, taking the first value of each parameter; these
+ * fields are that reading, so a page built from them names the same client
+ * and scope the code will be issued for.
+ */
+export interface AuthorizeAuthenticationRequest<
+  Client extends ClientInterface = ClientInterface,
+  S extends AbstractScope = AbstractScope,
+> extends AuthenticationRequest {
+  /** The registered client the request named, allowed the code grant. */
+  readonly client: Client;
+  /**
+   * The scope the request asked for, parsed; absent when it named none. The
+   * token service's `acceptedScope` and the consent handler can still narrow
+   * what the code is issued for.
+   */
+  readonly requestedScope?: S;
+  /**
+   * The redirect URI the response will be sent to: the request's
+   * `redirect_uri`, which matched a registration, or the client's first
+   * literal registration when the request omitted it.
+   */
+  readonly redirectUri: string;
+}
+
+/**
  * Function to authenticate the user during authorization.
  *
  * Return one of:
@@ -496,16 +558,24 @@ export interface RotatedOutRevocationEvent<
  *   `login_required` instead of returning it.
  *
  * The second argument carries the request's validated `prompt`, `max_age` and
- * `acr_values`; the server always passes it. Before issuing a code the server
+ * `acr_values`, and the client, requested scope and redirect URI the server
+ * validated ({@linkcode AuthorizeAuthenticationRequest}); the server always
+ * passes it. Render a sign-in page that names the client or the scope from
+ * those fields, never from your framework's own parse of the query string,
+ * which can read a crafted query differently from the server. Before issuing a code the server
  * checks the returned user against it with
  * {@linkcode satisfiesAuthenticationRequest} and answers `login_required` when
  * the check fails, so send the user to sign in again (return a `Response`)
  * whenever the session cannot meet it. Report the `acr` the login achieved in
  * `authenticationContext`, never the requested one.
  */
-export type AuthenticateUserFn<User> = (
+export type AuthenticateUserFn<
+  User,
+  Client extends ClientInterface = ClientInterface,
+  S extends AbstractScope = AbstractScope,
+> = (
   request: Request,
-  authentication?: AuthenticationRequest,
+  authentication?: AuthorizeAuthenticationRequest<Client, S>,
 ) => Promise<
   | {
       user: User;
@@ -763,7 +833,10 @@ function authorizationResponseRedirect(target: {
   issuer?: string;
 }): Response {
   if (target.issuer) target.url.searchParams.set("iss", target.issuer);
-  return Response.redirect(target.url.toString(), 302);
+  return new Response(null, {
+    status: 302,
+    headers: { Location: target.url.toString(), "Cache-Control": "no-store" },
+  });
 }
 
 interface ResolvedToken<
@@ -843,6 +916,10 @@ export class AuthorizationServer<
   grants: AuthorizationServerGrants<Client, User, S>;
   /** Scopes advertised in RFC 8414 metadata, if configured. */
   scopesSupported?: string[];
+  /** Claim names advertised as `claims_supported`, if configured. */
+  claimsSupported?: string[];
+  /** `Cache-Control` sent with the discovery documents. */
+  discoveryCacheControl: string;
   /** OIDC signing keys; the OIDC surface is active when set. */
   signingKeys?: SigningKeyProvider;
   #endSession?: EndSessionFn<Client>;
@@ -908,6 +985,8 @@ export class AuthorizationServer<
       }
     }
     this.scopesSupported = options.scopesSupported;
+    this.claimsSupported = options.claimsSupported;
+    this.discoveryCacheControl = options.discoveryCacheControl ?? "no-store";
     this.signingKeys = options.signingKeys;
     this.#endSession = options.endSession;
     if (options.requireOidc && !this.signingKeys) {
@@ -1572,7 +1651,8 @@ export class AuthorizationServer<
    * Every redirect to the client, the code and the error alike, carries `iss`
    * set to the request's resolved issuer (RFC 9207), replacing any `iss` the
    * registered `redirect_uri` itself carries. A request that resolves no
-   * `issuer` sends none.
+   * `issuer` sends none. Each of those redirects is sent with
+   * `Cache-Control: no-store`.
    *
    * When the authorization code grant enables `resourceIndicators`, the
    * request may carry one `resource` (RFC 8707). A malformed or repeated value,
@@ -1582,7 +1662,9 @@ export class AuthorizationServer<
    * resource was named, and the accepted value is stored with the code. The
    * policy's fifth argument is `{ grantType: "authorization_code" }`, and
    * `authenticateUser` and `handleConsent` receive the named resource as
-   * `authentication.resource`.
+   * `authentication.resource`. `authenticateUser` also receives the validated
+   * client, requested scope and redirect URI
+   * ({@linkcode AuthorizeAuthenticationRequest}).
    * A code returned without the accepted resource, such as from a
    * `generateAuthorizationCode` override that drops it, is never sent: the
    * request fails with `server_error`.
@@ -1598,7 +1680,7 @@ export class AuthorizationServer<
    */
   async handleAuthorizeRequest(
     request: Request,
-    authenticateUser: AuthenticateUserFn<User>,
+    authenticateUser: AuthenticateUserFn<User, Client, S>,
     handleConsent?: HandleConsentFn<Client, S>,
   ): Promise<Response> {
     const target: AuthorizeRedirectTarget = { url: null };
@@ -1617,7 +1699,7 @@ export class AuthorizationServer<
   async #authorize(
     request: Request,
     target: AuthorizeRedirectTarget,
-    authenticateUser: AuthenticateUserFn<User>,
+    authenticateUser: AuthenticateUserFn<User, Client, S>,
     handleConsent?: HandleConsentFn<Client, S>,
   ): Promise<Response> {
     const params = this.parseAuthorizeParameters(request);
@@ -1629,7 +1711,8 @@ export class AuthorizationServer<
       services,
     );
 
-    const redirectUrl = this.#resolveRedirectTarget(client, params.redirectUri);
+    const redirectUri = this.#resolveRedirectUri(client, params.redirectUri);
+    const redirectUrl = new URL(redirectUri);
     target.url = redirectUrl;
     target.issuer = issuer;
 
@@ -1649,8 +1732,13 @@ export class AuthorizationServer<
       new URL(request.url).searchParams,
       this.#promptValuesSupported,
     );
-    const authentication: AuthenticationRequest =
-      resource === undefined ? requested : { ...requested, resource };
+    const authentication: AuthorizeAuthenticationRequest<Client, S> = {
+      ...requested,
+      ...(resource === undefined ? {} : { resource }),
+      client,
+      ...(requestedScope ? { requestedScope } : {}),
+      redirectUri,
+    };
     const silent = authentication.prompt.includes("none");
 
     const authResult = await authenticateUser(request, authentication);
@@ -1806,7 +1894,7 @@ export class AuthorizationServer<
     return client;
   }
 
-  #resolveRedirectTarget(client: Client, redirectUri?: string): URL {
+  #resolveRedirectUri(client: Client, redirectUri?: string): string {
     if (!client.redirectUris?.length) {
       throw new UnauthorizedClientError("no authorized redirect_uri");
     }
@@ -1826,7 +1914,7 @@ export class AuthorizationServer<
       );
     }
 
-    return new URL(redirectUri ?? defaultRedirectUri!);
+    return redirectUri ?? defaultRedirectUri!;
   }
 
   #validateResponseType(responseType?: string): void {
@@ -2305,6 +2393,10 @@ export class AuthorizationServer<
     if (scopesSupported) {
       metadata.scopes_supported = scopesSupported;
     }
+    const claimsSupported = context.claimsSupported ?? this.claimsSupported;
+    if (claimsSupported) {
+      metadata.claims_supported = claimsSupported;
+    }
 
     if (this.signingKeys) {
       this.#advertiseEndpoints(metadata, endpoints, true);
@@ -2343,7 +2435,8 @@ export class AuthorizationServer<
   /**
    * Handles a metadata request (GET /.well-known/oauth-authorization-server).
    *
-   * Returns the authorization server metadata as JSON per RFC 8414.
+   * Returns the authorization server metadata as JSON per RFC 8414, with the
+   * `Cache-Control` set by `discoveryCacheControl` (`no-store` by default).
    *
    * @see https://datatracker.ietf.org/doc/html/rfc8414
    */
@@ -2355,6 +2448,7 @@ export class AuthorizationServer<
         status: 200,
         headers: {
           "Content-Type": "application/json;charset=UTF-8",
+          "Cache-Control": this.discoveryCacheControl,
         },
       });
     } catch (error) {

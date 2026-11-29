@@ -240,6 +240,15 @@ describe("OIDC issuance", () => {
     expect(metadata.subject_types_supported).toStrictEqual(["public"]);
   });
 
+  it("forbids storing the OpenID configuration unless the host chooses a policy", async () => {
+    const { server } = await createOidcServer();
+    const response = await server.handleOidcMetadataRequest(
+      new Request("https://auth.example.com/.well-known/openid-configuration"),
+    );
+    expect(response.status).toStrictEqual(200);
+    expect(response.headers.get("Cache-Control")).toStrictEqual("no-store");
+  });
+
   it("serves only public key material from the JWKS endpoint", async () => {
     const { server, signingKey } = await createOidcServer();
     const response = await server.handleJwksRequest(

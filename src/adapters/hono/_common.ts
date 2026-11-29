@@ -15,6 +15,7 @@ import type { RequireConditions } from "../../models/authorization.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
 import { ResourceServer } from "../../server/resource-server.ts";
+import { assertRequestAuthority } from "../../utils/_request-authority.ts";
 
 /**
  * Key under which the authenticated OAuth2 context is stored on the Hono
@@ -59,6 +60,7 @@ export function createProtectMiddleware<
 ): MiddlewareHandler {
   return async (c, next) => {
     try {
+      assertRequestAuthority(c.req.raw);
       const ctx = await baseAuthenticate(server, c.req.raw, requiredScope);
       c.set(OAUTH2_CONTEXT_KEY, ctx);
       await next();
@@ -126,8 +128,11 @@ export function createRequireMiddleware<
  * Authenticates a Hono {@link Context} or raw {@link Request} with the base
  * {@link ResourceServer.authenticate}, bypassing the adapters'
  * Context-accepting override.
+ *
+ * @throws {InvalidRequestError} When the request URL names another host than
+ * the `Host` header.
  */
-export function authenticateHonoRequest<
+export async function authenticateHonoRequest<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
@@ -137,7 +142,8 @@ export function authenticateHonoRequest<
   requiredScope?: S | string,
 ): Promise<AuthenticatedContext<Client, User, S>> {
   const request = c instanceof Request ? c : c.req.raw;
-  return baseAuthenticate(server, request, requiredScope);
+  assertRequestAuthority(request);
+  return await baseAuthenticate(server, request, requiredScope);
 }
 
 // Base method on purpose: the Hono subclasses' override would recurse.

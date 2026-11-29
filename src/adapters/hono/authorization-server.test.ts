@@ -2,6 +2,7 @@ import { assert, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 
 import { BasicScope } from "../../models/scope.ts";
+import { requestTarget, serve } from "../../_test_server.ts";
 import {
   challengeMethods,
   generateCodeChallenge,
@@ -213,6 +214,37 @@ describe("HonoAuthorizationServer", () => {
       expect(location?.includes("code=")).toStrictEqual(true);
       expect(location?.includes("state=xyz")).toStrictEqual(true);
       expect(contextSeen).toBe(true);
+    });
+
+    it("authorizeHandler: passes the validated client, requested scope and redirect URI to authenticateUser", async () => {
+      const app = new Hono();
+      const seen: unknown[] = [];
+      app.route(
+        "/oauth2",
+        server.routes({
+          authenticateUser: (_c, authentication) => {
+            seen.push({
+              client: authentication?.client.id,
+              requestedScope: authentication?.requestedScope?.toString(),
+              redirectUri: authentication?.redirectUri,
+            });
+            return Promise.resolve({ user: testUser });
+          },
+        }),
+      );
+
+      const res = await app.request(
+        "/oauth2/authorize?response_type=code&client_id=client-1&state=xyz&scope=read%20write",
+      );
+
+      expect(res.status).toBe(302);
+      expect(seen).toStrictEqual([
+        {
+          client: "client-1",
+          requestedScope: "read write",
+          redirectUri: "https://example.com/callback",
+        },
+      ]);
     });
 
     it("authorizeHandler: passes the Hono context to handleConsent", async () => {
@@ -923,5 +955,80 @@ describe("HonoAuthorizationServer", () => {
         write.headers.get("WWW-Authenticate")?.includes("insufficient_scope"),
       ).toStrictEqual(true);
     });
+  });
+});
+
+describe("HonoAuthorizationServer request target authority", () => {
+  function createRecordingServer() {
+    const services = createTestServices();
+    const resolved: string[] = [];
+    const server = new HonoAuthorizationServer({
+      resolve: (request) => {
+        resolved.push(request.url);
+        return {
+          services: {
+            clientService: services.clientService,
+            tokenService: services.tokenService,
+          },
+          issuer: new URL(request.url).origin,
+        };
+      },
+      grants: {
+        client_credentials: new ClientCredentialsGrant({
+          resolve: () => ({
+            clientService: services.clientService,
+            tokenService: services.tokenService,
+          }),
+        }),
+      },
+    });
+    const app = server.routes({
+      authenticateUser: () => Promise.resolve({ user: testUser }),
+    });
+    app.get("/api/me", server.protect(), (c) => c.text("ok"));
+    return { app, resolved };
+  }
+
+  const endpoints = Object.entries(ENDPOINT_PATHS).map(([key, path]) => ({
+    path,
+    method: ENDPOINT_METHODS[key as keyof typeof ENDPOINT_PATHS][0],
+  }));
+
+  it.each([...endpoints, { path: "/api/me", method: "GET" }])(
+    "refuses $method $path sent as an absolute-form target naming another host",
+    async ({ path, method }) => {
+      const { app, resolved } = createRecordingServer();
+      await using listening = await serve(app.fetch);
+
+      const refused = await requestTarget(
+        listening.origin,
+        `http://evil.example${path}`,
+        { method },
+      );
+
+      expect(refused.status, refused.body).toBe(400);
+      expect(JSON.parse(refused.body)).toStrictEqual({
+        error: "invalid_request",
+        error_description:
+          "request target names a different host than the Host header",
+      });
+      expect(resolved).toStrictEqual([]);
+    },
+  );
+
+  it("serves metadata for the host in the Host header from an absolute-form target that names it", async () => {
+    const { app, resolved } = createRecordingServer();
+    await using listening = await serve(app.fetch);
+
+    const served = await requestTarget(
+      listening.origin,
+      `${listening.origin}${ENDPOINT_PATHS.metadata}`,
+    );
+
+    expect(served.status).toBe(200);
+    expect(JSON.parse(served.body).issuer).toBe(listening.origin);
+    expect(resolved).toStrictEqual([
+      `${listening.origin}${ENDPOINT_PATHS.metadata}`,
+    ]);
   });
 });

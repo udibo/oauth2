@@ -55,6 +55,10 @@ export {
  * Hono-specific wrapper around {@link ResourceServer}. Construction options
  * are identical to the core server; the subclass only adds Hono middleware
  * helpers.
+ *
+ * `protect` refuses a request whose URL names another host than its `Host`
+ * header, as an absolute-form request target does, with `400
+ * invalid_request` before `resolve` runs; `authenticate` throws it.
  */
 export class HonoResourceServer<
   Client extends ClientInterface,
