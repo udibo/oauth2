@@ -43,6 +43,7 @@ import {
   MemoryTokenStorage,
 } from "./storage.ts";
 import { MAX_RESPONSE_BYTES, REQUEST_TIMEOUT_MS } from "./_http.ts";
+import { MemoryDiscoveryCache } from "./discovery-cache.ts";
 import { controlTimeouts } from "../_test_timeouts.ts";
 import { serveNoHeaders, serveStalledBody } from "./_test_interrupted_body.ts";
 import type { OAuth2ClientEvent } from "./events.ts";
@@ -328,6 +329,69 @@ describe("DirectClient", () => {
         );
       },
     );
+
+    const lookalikeParams = [
+      "redirect.uri",
+      " redirect_uri",
+      "redirect uri",
+      "redirect[uri",
+      "state ",
+      "client.id",
+      "",
+    ];
+
+    it.each(lookalikeParams)(
+      "refuses a per-call extraParams entry named %j, which a server may read as a client-owned name",
+      async (name) => {
+        const authRequestStorage = new MemoryAuthRequestStorage();
+        using stored = vi.spyOn(authRequestStorage, "set");
+        const client = publicClient({ authRequestStorage });
+        await rejection(
+          () => client.login({ extraParams: { [name]: "attacker-chosen" } }),
+          TypeError,
+          `extraParams may not use ${JSON.stringify(name)} as an authorize-parameter name`,
+        );
+        expect(stored).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(lookalikeParams)(
+      "refuses a default authorizationParams entry named %j at construction",
+      (name) => {
+        thrown(
+          () => publicClient({ authorizationParams: { [name]: "pinned" } }),
+          TypeError,
+          `authorizationParams may not use ${JSON.stringify(name)} as an authorize-parameter name`,
+        );
+      },
+    );
+
+    it("drops every client-owned name from the configured authorization endpoint's own query", async () => {
+      const client = new DirectClient({
+        authRequestStorage: new MemoryAuthRequestStorage(),
+        refreshTokenStorage: new MemoryRefreshTokenStorage(),
+        clientId: testPublicClient.id,
+        endpoints: {
+          authorization:
+            `${AUTHORIZE_URL}?tenant=acme&redirect_uri=https%3A%2F%2Fevil.example%2Fcb` +
+            "&nonce=n&request_uri=urn%3Ax&request=jwt&scope=admin&State=fixed" +
+            "&code_challenge=weak&code_challenge_method=plain&CLIENT_ID=other" +
+            "&response_type=token",
+          token: TOKEN_URL,
+        },
+      });
+      const { url, state } = await client.login();
+      const params = new URL(url).searchParams;
+      expect(Object.fromEntries(params)).toStrictEqual({
+        tenant: "acme",
+        response_type: "code",
+        client_id: testPublicClient.id,
+        state,
+        code_challenge: params.get("code_challenge"),
+        code_challenge_method: "S256",
+      });
+      expect(params.get("code_challenge")).not.toBe("weak");
+    });
 
     it("keeps the minted state, PKCE challenge and redirect_uri beside ordinary extra parameters", async () => {
       const client = publicClient({
@@ -2769,6 +2833,162 @@ describe("DirectClient construction guards", () => {
     } finally {
       delete globals.document;
     }
+  });
+});
+
+describe("DirectClient endpoint URL schemes", () => {
+  const endpointNames = [
+    "authorization",
+    "token",
+    "revocation",
+    "introspection",
+    "deviceAuthorization",
+    "userInfo",
+    "endSession",
+  ] as const;
+  const refusedUrls = [
+    "javascript:alert(document.domain)",
+    "data:text/html,<script>alert(1)</script>",
+    "http://auth.example.com/endpoint",
+    "http://127.evil.example/endpoint",
+    "http://localhost.evil.example/endpoint",
+    "/relative/endpoint",
+  ];
+
+  it.each(
+    endpointNames.flatMap((name) => refusedUrls.map((url) => [name, url])),
+  )("refuses a configured %s endpoint of %s at construction", (name, url) => {
+    thrown(
+      () =>
+        new DirectClient({
+          clientId: "spa",
+          endpoints: { token: TOKEN_URL, [name]: url },
+        }),
+      TypeError,
+      `endpoints.${name}`,
+    );
+  });
+
+  it.each([
+    "https://auth.example.com/token",
+    "http://localhost:8080/token",
+    "http://app.localhost/token",
+    "http://127.0.0.1:9000/token",
+    "http://[::1]:9000/token",
+  ])("accepts a configured endpoint of %s", (url) => {
+    const client = new DirectClient({
+      clientId: "spa",
+      endpoints: { token: url },
+    });
+    expect(client.isConfidential).toBe(false);
+  });
+
+  const metadataNames = [
+    ["authorization_endpoint", "authorization"],
+    ["token_endpoint", "token"],
+    ["revocation_endpoint", "revocation"],
+    ["introspection_endpoint", "introspection"],
+    ["device_authorization_endpoint", "deviceAuthorization"],
+    ["userinfo_endpoint", "userInfo"],
+    ["end_session_endpoint", "endSession"],
+  ] as const;
+
+  function discoveryFetch(metadata: Record<string, unknown>): {
+    fetch: typeof fetch;
+    requested: string[];
+  } {
+    const requested: string[] = [];
+    return {
+      requested,
+      fetch: ((input: RequestInfo | URL) => {
+        const url = urlOf(input);
+        requested.push(url);
+        return Promise.resolve(
+          url.startsWith(`${ISSUER}/.well-known/`)
+            ? Response.json({ issuer: ISSUER, ...metadata })
+            : new Response(null, { status: 404 }),
+        );
+      }) as typeof fetch,
+    };
+  }
+
+  it.each(
+    metadataNames.flatMap(([field]) => refusedUrls.map((url) => [field, url])),
+  )(
+    "refuses a discovery document whose %s is %s, adopting none of it",
+    async (field, url) => {
+      const { fetch, requested } = discoveryFetch({
+        authorization_endpoint: AUTHORIZE_URL,
+        token_endpoint: TOKEN_URL,
+        end_session_endpoint: `${ISSUER}/logout`,
+        [field]: url,
+      });
+      const client = new DirectClient({
+        authRequestStorage: new MemoryAuthRequestStorage(),
+        refreshTokenStorage: new MemoryRefreshTokenStorage(),
+        clientId: "spa",
+        issuer: ISSUER,
+        redirectUri: REDIRECT_URI,
+        fetch,
+      });
+      await rejection(() => client.discover(), ServerError, field);
+      await rejection(() => client.login(), ServerError, field);
+      expect(client.endSessionEndpoint).toBeUndefined();
+      expect(client.metadata).toBeUndefined();
+      expect(
+        requested.every((seen) => seen.startsWith(`${ISSUER}/.well-known/`)),
+        "nothing but discovery may be fetched",
+      ).toBe(true);
+    },
+  );
+
+  it("keeps an unsafe discovery document out of a shared discovery cache", async () => {
+    const { fetch, requested } = discoveryFetch({
+      authorization_endpoint: "javascript:alert(1)",
+      token_endpoint: TOKEN_URL,
+    });
+    const discoveryCache = new MemoryDiscoveryCache();
+    const build = (): DirectClient =>
+      new DirectClient({
+        clientId: "spa",
+        issuer: ISSUER,
+        discoveryCache,
+        fetch,
+      });
+    await rejection(() => build().discover(), ServerError);
+    await rejection(() => build().discover(), ServerError);
+    expect(
+      requested.length,
+      "a cached copy would be handed to every client sharing the cache",
+    ).toBe(2);
+  });
+
+  it("refuses unsafe endpoints handed back by a shared discovery cache", async () => {
+    const client = new DirectClient({
+      authRequestStorage: new MemoryAuthRequestStorage(),
+      refreshTokenStorage: new MemoryRefreshTokenStorage(),
+      clientId: "spa",
+      issuer: ISSUER,
+      discoveryCache: {
+        resolve: () =>
+          Promise.resolve({
+            metadata: {
+              issuer: ISSUER,
+              authorization_endpoint: "javascript:alert(1)",
+              token_endpoint: TOKEN_URL,
+            },
+            expiresAt: Date.now() + 60_000,
+          }),
+      } as unknown as NonNullable<
+        ConstructorParameters<typeof DirectClient>[0]["discoveryCache"]
+      >,
+    });
+    await rejection(
+      () => client.login(),
+      ServerError,
+      "authorization_endpoint",
+    );
+    expect(client.metadata).toBeUndefined();
   });
 });
 

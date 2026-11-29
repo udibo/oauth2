@@ -74,7 +74,13 @@ import {
   type TokenStorage,
 } from "./storage.ts";
 
-/** Endpoints resolved via discovery or provided explicitly by the caller. */
+/**
+ * Endpoints resolved via discovery or provided explicitly by the caller. Each
+ * must be an `https:` URL; `http:` is accepted for a loopback host only
+ * (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`). The constructor
+ * refuses any other configured URL, and discovery refuses a document that
+ * names one.
+ */
 export interface AuthorizationServerEndpoints {
   /** URL of the authorization endpoint (required for the auth-code flow). */
   authorization?: string;
@@ -111,11 +117,88 @@ const CLIENT_OWNED_AUTHORIZE_PARAMS = [
 
 const CLIENT_OWNED_AUTHORIZE_PARAM_SET = new Set(CLIENT_OWNED_AUTHORIZE_PARAMS);
 
+const AUTHORIZE_PARAM_NAME = /^[A-Za-z0-9_-]+$/;
+
+const ENDPOINT_METADATA_FIELDS = {
+  authorization: "authorization_endpoint",
+  token: "token_endpoint",
+  revocation: "revocation_endpoint",
+  introspection: "introspection_endpoint",
+  deviceAuthorization: "device_authorization_endpoint",
+  userInfo: "userinfo_endpoint",
+  endSession: "end_session_endpoint",
+} as const satisfies Record<
+  keyof AuthorizationServerEndpoints,
+  keyof AuthorizationServerMetadata
+>;
+
+function isLoopbackHost(hostname: string): boolean {
+  return (
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname === "[::1]" ||
+    /^127(?:\.\d{1,3}){3}$/.test(hostname)
+  );
+}
+
+function unsafeEndpointReason(value: unknown): string | undefined {
+  if (typeof value !== "string" || !URL.canParse(value)) {
+    return "is not an absolute URL";
+  }
+  const url = new URL(value);
+  if (url.protocol === "https:") return undefined;
+  if (url.protocol === "http:" && isLoopbackHost(url.hostname)) {
+    return undefined;
+  }
+  return "must use https; plain http is accepted for a loopback host only";
+}
+
+function assertSafeConfiguredEndpoints(
+  endpoints: AuthorizationServerEndpoints | undefined,
+): void {
+  for (const [name, value] of Object.entries(endpoints ?? {})) {
+    if (value === undefined) continue;
+    const reason = unsafeEndpointReason(value);
+    if (reason) {
+      throw new TypeError(
+        `endpoints.${name} ${JSON.stringify(value)} ${reason}. The client ` +
+          "sends credentials to its endpoints and navigates the browser to " +
+          "two of them.",
+      );
+    }
+  }
+}
+
+function assertSafeDiscoveredEndpoints(
+  meta: AuthorizationServerMetadata,
+): void {
+  for (const field of Object.values(ENDPOINT_METADATA_FIELDS)) {
+    const value: unknown = meta[field];
+    if (value === undefined || value === null || value === "") continue;
+    const reason = unsafeEndpointReason(value);
+    if (reason) {
+      throw new ServerError(
+        `the discovery document's ${field} ${JSON.stringify(value)} ` +
+          `${reason}. None of the document was adopted.`,
+      );
+    }
+  }
+}
+
 function assertNoClientOwnedAuthorizeParams(
   params: Record<string, string> | undefined,
   option: string,
 ): void {
   for (const name of Object.keys(params ?? {})) {
+    if (!AUTHORIZE_PARAM_NAME.test(name)) {
+      throw new TypeError(
+        `${option} may not use ${JSON.stringify(name)} as an ` +
+          "authorize-parameter name: a name is letters, digits, `_` and `-` " +
+          "only. An authorization server may fold a dot, a space or a " +
+          "bracket onto `_`, or trim padding, and read the name as one the " +
+          "client owns.",
+      );
+    }
     if (!CLIENT_OWNED_AUTHORIZE_PARAM_SET.has(name.toLowerCase())) continue;
     throw new TypeError(
       `${option} may not set the authorize parameter ${JSON.stringify(name)}. ` +
@@ -240,6 +323,10 @@ export interface LoginOptions extends BaseLoginOptions {
    * `scope` has its own option, which is also the value recorded with the
    * pending request; `nonce` is neither sent nor verified by this client; and
    * `request` / `request_uri` (RFC 9101) would supersede all of the above.
+   * A name with any character other than letters, digits, `_` and `-` is
+   * refused too, since a server may fold `redirect.uri` or `" state"` onto an
+   * owned name. The same owned names are dropped from the configured
+   * authorization endpoint's own query string.
    */
   extraParams?: Record<string, string>;
   /**
@@ -433,8 +520,10 @@ export class DirectClient extends OAuth2ClientBase {
    * `clientSecret` for a confidential client; **omit the property entirely**
    * for a public one.
    * @throws {TypeError} when both `endpoints` and `issuer` are supplied (they
-   * are mutually exclusive), when `clientSecret` is an empty string, or when
-   * `authorizationParams` names a parameter the client owns.
+   * are mutually exclusive), when `clientSecret` is an empty string, when
+   * `authorizationParams` names a parameter the client owns or uses a name
+   * with characters other than letters, digits, `_` and `-`, or when an
+   * `endpoints` URL is not `https:` (`http:` is accepted for a loopback host).
    * @throws {Error} when a secret is supplied in a document context, where it
    * would ship to every visitor in the bundle.
    */
@@ -448,6 +537,7 @@ export class DirectClient extends OAuth2ClientBase {
       options.authorizationParams,
       "authorizationParams",
     );
+    assertSafeConfiguredEndpoints(options.endpoints);
     this.#authorizationParams = { ...options.authorizationParams };
     this.#clientId = options.clientId;
     this.#clientSecret = options.clientSecret;
@@ -507,6 +597,9 @@ export class DirectClient extends OAuth2ClientBase {
    * @throws {OAuth2Error} the last attempt's error when both well-known paths
    * fail otherwise: the server answers non-OK or with something other than a
    * JSON object, or reports an `issuer` other than the configured one.
+   * @throws {ServerError} when the document names an endpoint that is not an
+   * `https:` URL (`http:` is accepted for a loopback host). Nothing from such
+   * a document is adopted or cached.
    *
    * @example
    * ```ts
@@ -556,6 +649,7 @@ export class DirectClient extends OAuth2ClientBase {
     metadata: AuthorizationServerMetadata,
     expiresAt: number,
   ): AuthorizationServerMetadata {
+    assertSafeDiscoveredEndpoints(metadata);
     this.#metadata = metadata;
     this.#metadataExpiresAt = expiresAt;
     this.#endpoints = {
@@ -576,6 +670,7 @@ export class DirectClient extends OAuth2ClientBase {
       ".well-known/openid-configuration",
     ];
     let lastError: unknown;
+    let document: AuthorizationServerMetadata | undefined;
     for (const path of wellKnownPaths) {
       const url = new URL(path, issuerBase).toString();
       try {
@@ -588,12 +683,15 @@ export class DirectClient extends OAuth2ClientBase {
         );
         const meta = await receiveJson(res, "discovery endpoint");
         assertIssuer(meta, issuer);
-        return meta as unknown as AuthorizationServerMetadata;
+        document = meta as unknown as AuthorizationServerMetadata;
+        break;
       } catch (error) {
         lastError = error;
       }
     }
-    throw lastError ?? new ServerError("discovery failed");
+    if (!document) throw lastError ?? new ServerError("discovery failed");
+    assertSafeDiscoveredEndpoints(document);
+    return document;
   }
 
   /** Last-seen authorization server metadata, if discovery has run. */
@@ -693,7 +791,8 @@ export class DirectClient extends OAuth2ClientBase {
    * @returns The authorize URL and the `state` the callback will echo back.
    * @throws {TypeError} outside a browser when neither the client nor this
    * call has an `authRequestStorage`, or when `extraParams` names a parameter
-   * the client owns.
+   * the client owns or uses a name with characters other than letters,
+   * digits, `_` and `-`.
    * @throws {Error} when no authorization endpoint is configured or
    * discoverable.
    *
@@ -732,6 +831,11 @@ export class DirectClient extends OAuth2ClientBase {
     });
 
     const url = new URL(authEndpoint);
+    for (const name of new Set(url.searchParams.keys())) {
+      if (CLIENT_OWNED_AUTHORIZE_PARAM_SET.has(name.toLowerCase())) {
+        url.searchParams.delete(name);
+      }
+    }
     url.searchParams.set("response_type", "code");
     url.searchParams.set("client_id", this.#clientId);
     url.searchParams.set("state", state);

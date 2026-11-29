@@ -245,10 +245,37 @@ describe("useAuthorization under OAuth2Provider", () => {
     expect(screen.getByTestId("role").textContent).toBe("false");
   });
 
-  it("keeps ID-token claims UserInfo does not repeat, and lets UserInfo win where both answer", async () => {
+  it("treats a role, permission or org role UserInfo omits as absent, whatever the ID token says", async () => {
     const { client } = signedInDirectClient({
-      idTokenClaims: { sub: "u1", roles: ["editor"], permissions: [] },
-      userInfo: () => ({ sub: "u1", permissions: ["posts:write"] }),
+      idTokenClaims: { sub: "u1", ...editorClaims },
+      userInfo: () => ({ sub: "u1", org_id: "org-1", org_slug: "acme" }),
+    });
+    function OrgRoleProbe(): ReactNode {
+      const authorization = useAuthorization();
+      return (
+        <span data-testid="org-role">
+          {String(authorization.hasOrgRole("admin"))}
+        </span>
+      );
+    }
+    await act(async () => {
+      render(
+        <OAuth2Provider client={client}>
+          <AuthorizationProbe />
+          <OrgRoleProbe />
+        </OAuth2Provider>,
+      );
+    });
+    expect(screen.getByTestId("org").textContent).toBe("true");
+    expect(screen.getByTestId("role").textContent).toBe("false");
+    expect(screen.getByTestId("can").textContent).toBe("false");
+    expect(screen.getByTestId("org-role").textContent).toBe("false");
+  });
+
+  it("lets UserInfo's claims win over the ID token's", async () => {
+    const { client } = signedInDirectClient({
+      idTokenClaims: { sub: "u1", roles: ["viewer"], permissions: [] },
+      userInfo: () => ({ sub: "u1", ...editorClaims }),
     });
     await act(async () => {
       render(
@@ -259,6 +286,71 @@ describe("useAuthorization under OAuth2Provider", () => {
     });
     expect(screen.getByTestId("role").textContent).toBe("true");
     expect(screen.getByTestId("can").textContent).toBe("true");
+  });
+
+  it("answers nothing from the ID token while UserInfo is still pending", async () => {
+    const client = createMockDirectClient({
+      user: { sub: "u1", ...editorClaims },
+    });
+    const pending = Promise.withResolvers<Record<string, unknown>>();
+    using _userInfo = vi
+      .spyOn(client, "getUserInfo")
+      .mockReturnValue(pending.promise);
+    await act(async () => {
+      render(
+        <OAuth2Provider client={client}>
+          <Probe />
+          <AuthorizationProbe />
+        </OAuth2Provider>,
+      );
+    });
+    expect(screen.getByTestId("user").textContent).toBe("u1");
+    expect(
+      screen.getByTestId("can").textContent,
+      "a claim shown now would vanish if UserInfo omits it",
+    ).toBe("false");
+    expect(screen.getByTestId("role").textContent).toBe("false");
+
+    await act(async () => {
+      pending.resolve({ sub: "u1", roles: ["editor"] });
+      await pending.promise;
+    });
+    expect(screen.getByTestId("role").textContent).toBe("true");
+    expect(screen.getByTestId("can").textContent).toBe("false");
+  });
+
+  it("drops the previous client's UserInfo answer when the client prop changes", async () => {
+    const first = createMockDirectClient({ user: { sub: "u1" } });
+    using _firstUserInfo = vi
+      .spyOn(first, "getUserInfo")
+      .mockResolvedValue({ sub: "u1", ...editorClaims });
+    const second = createMockDirectClient({
+      isAuthenticated: true,
+      user: null,
+    });
+    const tree = (client: typeof first): ReactNode => (
+      <OAuth2Provider client={client}>
+        <Probe />
+        <AuthorizationProbe />
+      </OAuth2Provider>
+    );
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(tree(first));
+    });
+    expect(screen.getByTestId("role").textContent).toBe("true");
+
+    act(() => view.rerender(tree(second)));
+    expect(
+      screen.getByTestId("role").textContent,
+      "the first client's answer must go with the first client",
+    ).toBe("false");
+    await act(async () => {});
+    expect(screen.getByTestId("auth").textContent).toBe("true");
+    expect(screen.getByTestId("user").textContent).toBe("none");
+    expect(screen.getByTestId("role").textContent).toBe("false");
+    expect(screen.getByTestId("can").textContent).toBe("false");
+    expect(screen.getByTestId("org").textContent).toBe("false");
   });
 
   it("discards a UserInfo answer whose sub is not the ID token's", async () => {
@@ -324,6 +416,40 @@ describe("useAuthorization under OAuth2Provider", () => {
     });
     expect(screen.getByTestId("can").textContent).toBe("true");
     expect(screen.getByTestId("role").textContent).toBe("true");
+  });
+
+  it("drops the previous client's UserInfo answer when a server-seeded session outlives the client", async () => {
+    const first = createMockDirectClient();
+    using _firstUserInfo = vi
+      .spyOn(first, "getUserInfo")
+      .mockResolvedValue({ ...editorClaims });
+    const second = createMockDirectClient();
+    using _secondUserInfo = vi
+      .spyOn(second, "getUserInfo")
+      .mockReturnValue(new Promise(() => {}));
+    const tree = (client: typeof first): ReactNode => (
+      <OAuth2Provider
+        client={client}
+        initialState={{ isAuthenticated: true, user: null }}
+      >
+        <Probe />
+        <AuthorizationProbe />
+      </OAuth2Provider>
+    );
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(tree(first));
+    });
+    expect(screen.getByTestId("role").textContent).toBe("true");
+
+    await act(async () => {
+      view.rerender(tree(second));
+    });
+    expect(screen.getByTestId("auth").textContent).toBe("true");
+    expect(screen.getByTestId("user").textContent).toBe("none");
+    expect(screen.getByTestId("role").textContent).toBe("false");
+    expect(screen.getByTestId("can").textContent).toBe("false");
+    expect(screen.getByTestId("org").textContent).toBe("false");
   });
 
   it("shows none of the previous user's claims once another user signs in with no sign-out", async () => {
@@ -582,6 +708,94 @@ describe("MockOAuth2Provider + useOAuth2", () => {
       await first.promise;
     });
     expect(screen.getByTestId("user").textContent).toBe("u-new");
+  });
+
+  it("hides the previous user's claims while a second sign-in's lookup is pending", async () => {
+    const client = createMockOAuth2Client({ user: { sub: "u-first" } });
+    await act(async () => {
+      render(
+        <OAuth2Provider client={client}>
+          <Probe />
+        </OAuth2Provider>,
+      );
+    });
+    expect(screen.getByTestId("user").textContent).toBe("u-first");
+
+    const lookup = Promise.withResolvers<{ sub: string } | null>();
+    using _getUser = vi
+      .spyOn(client, "getUser")
+      .mockReturnValue(lookup.promise);
+    act(() => client.signIn({ sub: "u-second" }));
+    expect(screen.getByTestId("auth").textContent).toBe("true");
+    expect(
+      screen.getByTestId("user").textContent,
+      "the first user's claims must not stand in for the second user's",
+    ).toBe("none");
+
+    await act(async () => {
+      lookup.resolve({ sub: "u-second" });
+      await lookup.promise;
+    });
+    expect(screen.getByTestId("user").textContent).toBe("u-second");
+  });
+
+  it("hides the previous client's session while the new client's probe is pending", async () => {
+    const first = createMockOAuth2Client({ user: { sub: "u-first" } });
+    const second = createMockOAuth2Client({ user: { sub: "u-second" } });
+    const probe =
+      Promise.withResolvers<Awaited<ReturnType<typeof second.getSession>>>();
+    using _getSession = vi
+      .spyOn(second, "getSession")
+      .mockReturnValue(probe.promise);
+    const tree = (client: typeof first): ReactNode => (
+      <OAuth2Provider client={client}>
+        <Probe />
+      </OAuth2Provider>
+    );
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(tree(first));
+    });
+    expect(screen.getByTestId("user").textContent).toBe("u-first");
+
+    act(() => view.rerender(tree(second)));
+    expect(screen.getByTestId("user").textContent).toBe("none");
+    expect(screen.getByTestId("auth").textContent).toBe("false");
+    expect(screen.getByTestId("loading").textContent).toBe("true");
+
+    await act(async () => {
+      probe.resolve({
+        isAuthenticated: true,
+        user: { sub: "u-second" },
+        sessionExpiresIn: null,
+        logoutUrl: null,
+      });
+      await probe.promise;
+    });
+    expect(screen.getByTestId("user").textContent).toBe("u-second");
+    expect(screen.getByTestId("loading").textContent).toBe("false");
+  });
+
+  it("re-seeds from initialState when the client prop changes", async () => {
+    const first = createMockOAuth2Client();
+    const second = createMockOAuth2Client();
+    const tree = (client: typeof first): ReactNode => (
+      <OAuth2Provider
+        client={client}
+        initialState={{ isAuthenticated: true, user: { sub: "u-seeded" } }}
+      >
+        <Probe />
+      </OAuth2Provider>
+    );
+    const view = render(tree(first));
+    await act(async () => {
+      first.signIn({ sub: "u-first" });
+    });
+    expect(screen.getByTestId("user").textContent).toBe("u-first");
+
+    act(() => view.rerender(tree(second)));
+    expect(screen.getByTestId("user").textContent).toBe("u-seeded");
+    expect(screen.getByTestId("loading").textContent).toBe("false");
   });
 
   it("shows the user once an on-demand refresh revives a reloaded session", async () => {
@@ -867,8 +1081,8 @@ describe("OAuth2Callback defaults", () => {
     const client = new DirectClient({
       clientId: "spa",
       endpoints: {
-        authorization: "http://idp.test/authorize",
-        token: "http://idp.test/token",
+        authorization: "https://idp.test/authorize",
+        token: "https://idp.test/token",
       },
     });
     using _exchange = vi
@@ -1298,6 +1512,34 @@ describe("OAuth2Provider renew timer", () => {
       await time.tickAsync(1);
     });
     expect(client.renewCount, "100 s less a 5% draw is 95 s").toBe(1);
+  });
+
+  it("waits the longest delay a timer can hold for an expiry beyond it, instead of renewing at once", async () => {
+    using time = new FakeTime();
+    using _random = vi.spyOn(Math, "random").mockReturnValue(0);
+    const client = createMockOAuth2Client({
+      user: { sub: "u1" },
+      sessionExpiresIn: 3_000_000,
+    });
+    await act(async () => {
+      render(
+        <OAuth2Provider client={client}>
+          <Probe />
+        </OAuth2Provider>,
+      );
+    });
+
+    await act(async () => {
+      await time.tickAsync(2_147_483_646);
+    });
+    expect(
+      client.renewCount,
+      "a delay past 2^31-1 ms overflows the timer and fires immediately",
+    ).toBe(0);
+    await act(async () => {
+      await time.tickAsync(1);
+    });
+    expect(client.renewCount).toBe(1);
   });
 
   it("counts a renewal whose expiry is only 0.5 s later as stale", async () => {

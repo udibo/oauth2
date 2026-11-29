@@ -67,8 +67,17 @@ its own `extraParams` (through `useDirectClient().login(...)`) overrides a
 default of the same name. Both refuse the parameters the client owns:
 `response_type`, `client_id`, `redirect_uri`, `state`, `code_challenge`,
 `code_challenge_method`, `scope`, `nonce`, `request` and `request_uri`. Set
-`scope` and `redirectUri` through their own options. Behind a `HonoBff`, pin
-extra parameters in the BFF's `extraParams` instead.
+`scope` and `redirectUri` through their own options. A parameter name may hold
+letters, digits, `_` and `-` only, since a server may read `redirect.uri` or a
+padded name as one of those. The same names are dropped from the configured
+authorization endpoint's own query string. Behind a `HonoBff`, pin extra
+parameters in the BFF's `extraParams` instead.
+
+Every `DirectClient` endpoint, configured or discovered, must be an `https:`
+URL. Plain `http:` is accepted for a loopback host only (`localhost`,
+`*.localhost`, `127.0.0.0/8`, `[::1]`). The constructor refuses any other
+configured endpoint, and discovery fails on a document that names one, before
+the browser is sent anywhere.
 
 ## Show or hide by permission
 
@@ -88,14 +97,16 @@ export function PostActions() {
 Behind a `BffClient` the claims come from the BFF session. Behind a
 `DirectClient` the provider reads the UserInfo endpoint once per sign-in and
 `useAuthorization()` answers from that, because a server may leave `roles`,
-`permissions` and `org_roles` out of the ID token. A claim UserInfo carries
-wins over the ID token's, and a claim only the ID token carries is kept. Until
-UserInfo answers, and when the server has no UserInfo endpoint or the request
-fails, the checks answer from the ID-token claims alone, which is every check
-`false` for a server that sends none. A UserInfo answer whose `sub` differs
-from the ID token's is discarded. The claims clear on sign-out and when another
-user signs in, and they are not re-read on a token refresh: a role granted
-mid-session shows after the next sign-in or reload.
+`permissions` and `org_roles` out of the ID token. Once UserInfo has answered
+it decides those three claims: one it omits is absent, whatever the ID token
+says. Until it answers, every check is `false`. The checks fall back to the
+ID-token claims only when the server has no UserInfo endpoint, the request
+fails, or the answer's `sub` differs from the ID token's. The claims clear on
+sign-out, when another user signs in and when the provider is given a
+different client, and they are not re-read on a token refresh: a role granted
+mid-session shows after the next sign-in or reload. A server that issues no ID
+token has its UserInfo endpoint read twice per sign-in, once for `user` and
+once for these checks.
 
 With a `HonoBff`, `bff.readSession(c)` gives the server the answer
 `GET /auth/session` gives the browser, without tokens. Pass it to the provider

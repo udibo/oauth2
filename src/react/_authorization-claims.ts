@@ -6,11 +6,12 @@ export const AuthorizationClaimsContext: Context<
   UserInfoClaims | null | undefined
 > = createContext<UserInfoClaims | null | undefined>(undefined);
 
-export interface LoadedUserInfo {
-  client: unknown;
+export interface UserInfoAnswer {
   identity: number;
-  claims: UserInfoClaims;
+  claims: UserInfoClaims | null;
 }
+
+const USERINFO_OWNED_CLAIMS = ["permissions", "roles", "org_roles"];
 
 export function resolveAuthorizationClaims(
   idClaims: UserInfoClaims | null,
@@ -21,5 +22,9 @@ export function resolveAuthorizationClaims(
   if (idClaims.sub !== undefined && userInfo.sub !== idClaims.sub) {
     return idClaims;
   }
-  return { ...idClaims, ...userInfo };
+  const claims: UserInfoClaims = { ...idClaims, ...userInfo };
+  for (const name of USERINFO_OWNED_CLAIMS) {
+    if (!(name in userInfo)) delete claims[name];
+  }
+  return claims;
 }

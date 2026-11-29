@@ -26,7 +26,7 @@ import { toOAuth2Error } from "../errors.ts";
 
 import {
   AuthorizationClaimsContext,
-  type LoadedUserInfo,
+  type UserInfoAnswer,
   resolveAuthorizationClaims,
 } from "./_authorization-claims.ts";
 import { type LogoutTracker, LogoutTrackerContext } from "./_logout.ts";
@@ -68,6 +68,7 @@ const DEFAULT_STATE: OAuth2State = {
 const RENEW_SKEW_SECONDS = 30;
 const MIN_RENEW_MS = 5_000;
 const MAX_RENEW_BACKOFF_MS = 300_000;
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 const RENEW_JITTER = 0.1;
 
@@ -101,7 +102,8 @@ function renewDelayMs(expiresIn: number, staleRenewals: number): number {
     staleRenewals === 0
       ? (expiresIn - RENEW_SKEW_SECONDS) * 1000
       : Math.min(MAX_RENEW_BACKOFF_MS, MIN_RENEW_MS * 2 ** staleRenewals);
-  return Math.max(MIN_RENEW_MS, base * (1 - RENEW_JITTER * Math.random()));
+  const jittered = base * (1 - RENEW_JITTER * Math.random());
+  return Math.min(MAX_TIMER_DELAY_MS, Math.max(MIN_RENEW_MS, jittered));
 }
 
 function expiresInFrom(tokens: TokenBundle): number | null {
@@ -118,7 +120,12 @@ function expiresInFrom(tokens: TokenBundle): number | null {
  *
  * Behind a `DirectClient` it also reads the UserInfo endpoint once per
  * sign-in, for `useAuthorization()`: authorization claims a server leaves
- * out of the ID token are found there.
+ * out of the ID token are found there. That read is in addition to the one
+ * `client.getUser()` makes when the server issues no ID token.
+ *
+ * A sign-in clears `user` until the new session's claims load, and a changed
+ * `client` prop resets the state to `initialState` or to a fresh session
+ * probe, so one user's claims are never shown for another.
  *
  * While authenticated it renews the session on a timer shortly before the
  * access token expires (at least 5 seconds apart, after a random shortening
@@ -145,8 +152,17 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
   const reportedExpiry = useRef<ReportedExpiry | null>(null);
   const [logoutsInFlight, setLogoutsInFlight] = useState(0);
   const [identity, setIdentity] = useState(0);
-  const [userLookupPending, setUserLookupPending] = useState(false);
-  const [userInfo, setUserInfo] = useState<LoadedUserInfo | null>(null);
+  const [userInfo, setUserInfo] = useState<UserInfoAnswer | null>(null);
+  const [stateClient, setStateClient] = useState(client);
+  if (stateClient !== client) {
+    setStateClient(client);
+    setState(
+      initialState
+        ? { ...DEFAULT_STATE, isLoading: false, ...initialState }
+        : DEFAULT_STATE,
+    );
+    setUserInfo(null);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -156,7 +172,6 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
       if (event.type === "authenticated" || event.type === "logged_out") {
         identityChanges++;
         setIdentity((count) => count + 1);
-        setUserLookupPending(event.type === "authenticated");
       }
       if (event.type === "authenticated") {
         const lookup = identityChanges;
@@ -164,7 +179,6 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
           (user: UserInfoClaims | null) => {
             if (cancelled || lookup !== identityChanges) return;
             setState((prev) => ({ ...prev, user }));
-            setUserLookupPending(false);
           },
           () => {},
         );
@@ -283,34 +297,24 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
     let cancelled = false;
     client.getUserInfo().then(
       (claims) => {
-        if (!cancelled) setUserInfo({ client, identity, claims });
+        if (!cancelled) setUserInfo({ identity, claims });
       },
-      () => {},
+      () => {
+        if (!cancelled) setUserInfo({ identity, claims: null });
+      },
     );
     return () => {
       cancelled = true;
     };
   }, [client, state.isAuthenticated, hasUsableToken, identity]);
 
-  const authorizationClaims = useMemo(
-    () =>
-      resolveAuthorizationClaims(
-        userLookupPending ? null : state.user,
-        state.isAuthenticated &&
-          userInfo?.client === client &&
-          userInfo.identity === identity
-          ? userInfo.claims
-          : null,
-      ),
-    [
-      client,
-      state.user,
-      state.isAuthenticated,
-      userLookupPending,
-      userInfo,
-      identity,
-    ],
-  );
+  const awaitsUserInfo =
+    client instanceof DirectClient && state.isAuthenticated;
+  const authorizationClaims = useMemo(() => {
+    if (!awaitsUserInfo) return state.user;
+    if (userInfo?.identity !== identity) return null;
+    return resolveAuthorizationClaims(state.user, userInfo.claims);
+  }, [awaitsUserInfo, state.user, userInfo, identity]);
 
   useEffect(() => {
     if (!isBrowser()) return;
@@ -363,6 +367,7 @@ function reduce(prev: OAuth2State, event: OAuth2ClientEvent): OAuth2State {
         ...prev,
         isAuthenticated: true,
         isLoading: false,
+        user: null,
         error: null,
         sessionExpiresIn: expiresInFrom(event.tokens),
       };
