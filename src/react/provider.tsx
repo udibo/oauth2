@@ -15,14 +15,20 @@ import {
   useState,
 } from "react";
 
-import type {
-  OAuth2ClientBase,
-  OAuth2ClientEvent,
-  TokenBundle,
-  UserInfoClaims,
+import {
+  DirectClient,
+  type OAuth2ClientBase,
+  type OAuth2ClientEvent,
+  type TokenBundle,
+  type UserInfoClaims,
 } from "../client/mod.ts";
 import { toOAuth2Error } from "../errors.ts";
 
+import {
+  AuthorizationClaimsContext,
+  type LoadedUserInfo,
+  resolveAuthorizationClaims,
+} from "./_authorization-claims.ts";
 import { type LogoutTracker, LogoutTrackerContext } from "./_logout.ts";
 import {
   OAuth2Context,
@@ -93,9 +99,9 @@ function isLaterExpiry(
 function renewDelayMs(expiresIn: number, staleRenewals: number): number {
   const base =
     staleRenewals === 0
-      ? Math.max(MIN_RENEW_MS, (expiresIn - RENEW_SKEW_SECONDS) * 1000)
+      ? (expiresIn - RENEW_SKEW_SECONDS) * 1000
       : Math.min(MAX_RENEW_BACKOFF_MS, MIN_RENEW_MS * 2 ** staleRenewals);
-  return base * (1 - RENEW_JITTER * Math.random());
+  return Math.max(MIN_RENEW_MS, base * (1 - RENEW_JITTER * Math.random()));
 }
 
 function expiresInFrom(tokens: TokenBundle): number | null {
@@ -110,9 +116,13 @@ function expiresInFrom(tokens: TokenBundle): number | null {
  * Provider — install once near the root of your app. Children read the
  * state via `useOAuth2()`.
  *
+ * Behind a `DirectClient` it also reads the UserInfo endpoint once per
+ * sign-in, for `useAuthorization()`: authorization claims a server leaves
+ * out of the ID token are found there.
+ *
  * While authenticated it renews the session on a timer shortly before the
- * access token expires (at least 5 seconds apart), re-arming after each
- * renew. A renew that fails, or reports no later expiry than the one before,
+ * access token expires (at least 5 seconds apart, after a random shortening
+ * of up to 10%), re-arming after each renew. A renew that fails, or reports no later expiry than the one before,
  * as a `BffClient` session does (`sessionExpiresIn: 0`) until a proxied call
  * refreshes the token, backs off instead: the wait doubles after each one, up
  * to one renew every 5 minutes. A renew or client event that reports a later
@@ -134,6 +144,9 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
   const staleRenewals = useRef(0);
   const reportedExpiry = useRef<ReportedExpiry | null>(null);
   const [logoutsInFlight, setLogoutsInFlight] = useState(0);
+  const [identity, setIdentity] = useState(0);
+  const [userLookupPending, setUserLookupPending] = useState(false);
+  const [userInfo, setUserInfo] = useState<LoadedUserInfo | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -142,6 +155,8 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
       setState((prev) => reduce(prev, event));
       if (event.type === "authenticated" || event.type === "logged_out") {
         identityChanges++;
+        setIdentity((count) => count + 1);
+        setUserLookupPending(event.type === "authenticated");
       }
       if (event.type === "authenticated") {
         const lookup = identityChanges;
@@ -149,6 +164,7 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
           (user: UserInfoClaims | null) => {
             if (cancelled || lookup !== identityChanges) return;
             setState((prev) => ({ ...prev, user }));
+            setUserLookupPending(false);
           },
           () => {},
         );
@@ -257,6 +273,45 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
     };
   }, [client, state.isAuthenticated, state.sessionExpiresIn, renewCount]);
 
+  const hasUsableToken = state.sessionExpiresIn !== 0;
+  useEffect(() => {
+    if (!(client instanceof DirectClient) || !state.isAuthenticated) {
+      setUserInfo(null);
+      return;
+    }
+    if (!hasUsableToken) return;
+    let cancelled = false;
+    client.getUserInfo().then(
+      (claims) => {
+        if (!cancelled) setUserInfo({ client, identity, claims });
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [client, state.isAuthenticated, hasUsableToken, identity]);
+
+  const authorizationClaims = useMemo(
+    () =>
+      resolveAuthorizationClaims(
+        userLookupPending ? null : state.user,
+        state.isAuthenticated &&
+          userInfo?.client === client &&
+          userInfo.identity === identity
+          ? userInfo.claims
+          : null,
+      ),
+    [
+      client,
+      state.user,
+      state.isAuthenticated,
+      userLookupPending,
+      userInfo,
+      identity,
+    ],
+  );
+
   useEffect(() => {
     if (!isBrowser()) return;
     const onPageShow = (event: PageTransitionEvent) => {
@@ -293,7 +348,9 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
   return (
     <OAuth2Context.Provider value={value}>
       <LogoutTrackerContext.Provider value={logoutTracker}>
-        {children}
+        <AuthorizationClaimsContext.Provider value={authorizationClaims}>
+          {children}
+        </AuthorizationClaimsContext.Provider>
       </LogoutTrackerContext.Provider>
     </OAuth2Context.Provider>
   );

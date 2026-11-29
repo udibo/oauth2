@@ -96,6 +96,38 @@ export interface AuthorizationServerEndpoints {
   endSession?: string;
 }
 
+const CLIENT_OWNED_AUTHORIZE_PARAMS = [
+  "response_type",
+  "client_id",
+  "redirect_uri",
+  "state",
+  "code_challenge",
+  "code_challenge_method",
+  "scope",
+  "nonce",
+  "request",
+  "request_uri",
+];
+
+const CLIENT_OWNED_AUTHORIZE_PARAM_SET = new Set(CLIENT_OWNED_AUTHORIZE_PARAMS);
+
+function assertNoClientOwnedAuthorizeParams(
+  params: Record<string, string> | undefined,
+  option: string,
+): void {
+  for (const name of Object.keys(params ?? {})) {
+    if (!CLIENT_OWNED_AUTHORIZE_PARAM_SET.has(name.toLowerCase())) continue;
+    throw new TypeError(
+      `${option} may not set the authorize parameter ${JSON.stringify(name)}. ` +
+        `The client owns ${CLIENT_OWNED_AUTHORIZE_PARAMS.join(", ")}: it ` +
+        "mints or derives them for each sign-in, and a value supplied beside " +
+        "them could redirect the authorization code, break the PKCE binding " +
+        "or replace the state the callback is matched on. Use the `scope` " +
+        "and `redirectUri` options for those two.",
+    );
+  }
+}
+
 /** Options accepted by {@link DirectClient}. */
 export interface DirectClientOptions extends BaseOptions {
   /** OAuth2 client identifier. */
@@ -121,6 +153,20 @@ export interface DirectClientOptions extends BaseOptions {
   redirectUri?: string;
   /** Default scope string to request when none is passed explicitly. */
   scope?: string;
+  /**
+   * Extra query parameters every {@link DirectClient.login} sends on the
+   * authorize URL, such as an API `audience` or an RFC 8707 `resource`. They
+   * reach every sign-in the client starts, including the ones `<RequireAuth>`
+   * and `useOAuth2().login()` start, which cannot pass per-call parameters.
+   * A call's own {@link LoginOptions.prompt} and
+   * {@link LoginOptions.extraParams} win over a default of the same name.
+   *
+   * The names {@link LoginOptions.extraParams} reserves are refused here too,
+   * when the client is constructed. Behind a `HonoBff`, pin `max_age` in the
+   * BFF's own `extraParams` instead, which is where the callback's
+   * `auth_time` check reads it from.
+   */
+  authorizationParams?: Record<string, string>;
   /**
    * Issuer URL. If provided, endpoints come from the issuer's discovery
    * document, fetched on first use and re-fetched once it expires (see
@@ -184,7 +230,17 @@ export interface LoginOptions extends BaseLoginOptions {
   scope?: string;
   /** OIDC `prompt` parameter. */
   prompt?: string;
-  /** Extra query parameters to append to the authorize URL. */
+  /**
+   * Extra query parameters to set on the authorize URL, over any
+   * {@link DirectClientOptions.authorizationParams} default of the same name.
+   *
+   * The parameters the client owns are refused, matched case-insensitively:
+   * `response_type`, `client_id`, `redirect_uri`, `state`, `code_challenge`
+   * and `code_challenge_method` are minted for the sign-in in progress;
+   * `scope` has its own option, which is also the value recorded with the
+   * pending request; `nonce` is neither sent nor verified by this client; and
+   * `request` / `request_uri` (RFC 9101) would supersede all of the above.
+   */
   extraParams?: Record<string, string>;
   /**
    * Override the origin (scheme + host) of the authorize endpoint and the
@@ -351,6 +407,7 @@ export class DirectClient extends OAuth2ClientBase {
   readonly #clientSecret?: string;
   readonly #redirectUri?: string;
   readonly #scope?: string;
+  readonly #authorizationParams: Readonly<Record<string, string>>;
   readonly #issuer?: string;
   readonly #discoveryCache?: DiscoveryCache;
   readonly #tokenStorage: TokenStorage;
@@ -376,7 +433,8 @@ export class DirectClient extends OAuth2ClientBase {
    * `clientSecret` for a confidential client; **omit the property entirely**
    * for a public one.
    * @throws {TypeError} when both `endpoints` and `issuer` are supplied (they
-   * are mutually exclusive), or when `clientSecret` is an empty string.
+   * are mutually exclusive), when `clientSecret` is an empty string, or when
+   * `authorizationParams` names a parameter the client owns.
    * @throws {Error} when a secret is supplied in a document context, where it
    * would ship to every visitor in the bundle.
    */
@@ -386,6 +444,11 @@ export class DirectClient extends OAuth2ClientBase {
       throw new TypeError("pass either `endpoints` or `issuer`, not both");
     }
     assertUsableSecret(options.clientSecret);
+    assertNoClientOwnedAuthorizeParams(
+      options.authorizationParams,
+      "authorizationParams",
+    );
+    this.#authorizationParams = { ...options.authorizationParams };
     this.#clientId = options.clientId;
     this.#clientSecret = options.clientSecret;
     this.#redirectUri = options.redirectUri;
@@ -629,7 +692,8 @@ export class DirectClient extends OAuth2ClientBase {
    * per-request store.
    * @returns The authorize URL and the `state` the callback will echo back.
    * @throws {TypeError} outside a browser when neither the client nor this
-   * call has an `authRequestStorage`.
+   * call has an `authRequestStorage`, or when `extraParams` names a parameter
+   * the client owns.
    * @throws {Error} when no authorization endpoint is configured or
    * discoverable.
    *
@@ -646,6 +710,7 @@ export class DirectClient extends OAuth2ClientBase {
    * ```
    */
   async login(options: LoginOptions = {}): Promise<AuthorizationRedirect> {
+    assertNoClientOwnedAuthorizeParams(options.extraParams, "extraParams");
     const authRequestStorage =
       options.authRequestStorage ?? this.#requireAuthRequestStorage();
     const baseAuthEndpoint = await this.#requireEndpoint("authorization");
@@ -674,8 +739,12 @@ export class DirectClient extends OAuth2ClientBase {
     url.searchParams.set("code_challenge_method", "S256");
     if (redirectUri) url.searchParams.set("redirect_uri", redirectUri);
     if (scope) url.searchParams.set("scope", scope);
-    if (options.prompt) url.searchParams.set("prompt", options.prompt);
-    for (const [key, value] of Object.entries(options.extraParams ?? {})) {
+    const extraParams = {
+      ...this.#authorizationParams,
+      ...(options.prompt ? { prompt: options.prompt } : {}),
+      ...options.extraParams,
+    };
+    for (const [key, value] of Object.entries(extraParams)) {
       url.searchParams.set(key, value);
     }
     return { url: url.toString(), state };

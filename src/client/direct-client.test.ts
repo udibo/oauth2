@@ -238,6 +238,126 @@ describe("DirectClient", () => {
       );
     });
 
+    function publicClient(
+      options: Partial<ConstructorParameters<typeof DirectClient>[0]> = {},
+    ): DirectClient {
+      return new DirectClient({
+        authRequestStorage: new MemoryAuthRequestStorage(),
+        refreshTokenStorage: new MemoryRefreshTokenStorage(),
+        clientId: testPublicClient.id,
+        redirectUri: REDIRECT_URI,
+        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        ...options,
+      });
+    }
+
+    it("sends the default authorizationParams on every authorize URL", async () => {
+      const client = publicClient({
+        authorizationParams: { audience: "https://api.example" },
+      });
+      const { url } = await client.login({ returnTo: "/dashboard" });
+      expect(new URL(url).searchParams.get("audience")).toBe(
+        "https://api.example",
+      );
+    });
+
+    it("lets a call's extraParams override a default authorizationParams entry", async () => {
+      const client = publicClient({
+        authorizationParams: {
+          audience: "https://api.example",
+          resource: "https://files.example",
+        },
+      });
+      const { url } = await client.login({
+        extraParams: { audience: "https://billing.example" },
+      });
+      const params = new URL(url).searchParams;
+      expect(params.getAll("audience")).toStrictEqual([
+        "https://billing.example",
+      ]);
+      expect(params.get("resource")).toBe("https://files.example");
+    });
+
+    it("lets a call's prompt override a default authorizationParams prompt", async () => {
+      const client = publicClient({ authorizationParams: { prompt: "login" } });
+      const silent = await client.login({ prompt: "none" });
+      expect(new URL(silent.url).searchParams.getAll("prompt")).toStrictEqual([
+        "none",
+      ]);
+      const plain = await client.login();
+      expect(new URL(plain.url).searchParams.get("prompt")).toBe("login");
+    });
+
+    const clientOwnedParams = [
+      "response_type",
+      "client_id",
+      "redirect_uri",
+      "state",
+      "code_challenge",
+      "code_challenge_method",
+      "scope",
+      "nonce",
+      "request",
+      "request_uri",
+      "State",
+      "REDIRECT_URI",
+    ];
+
+    it.each(clientOwnedParams)(
+      "refuses a per-call extraParams entry named %s and stores no pending request",
+      async (name) => {
+        const authRequestStorage = new MemoryAuthRequestStorage();
+        using stored = vi.spyOn(authRequestStorage, "set");
+        const client = publicClient({ authRequestStorage });
+        await rejection(
+          () => client.login({ extraParams: { [name]: "attacker-chosen" } }),
+          TypeError,
+          `extraParams may not set the authorize parameter "${name}"`,
+        );
+        expect(stored).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(clientOwnedParams)(
+      "refuses a default authorizationParams entry named %s at construction",
+      (name) => {
+        thrown(
+          () => publicClient({ authorizationParams: { [name]: "pinned" } }),
+          TypeError,
+          `authorizationParams may not set the authorize parameter "${name}"`,
+        );
+      },
+    );
+
+    it("keeps the minted state, PKCE challenge and redirect_uri beside ordinary extra parameters", async () => {
+      const client = publicClient({
+        authorizationParams: { audience: "https://api.example" },
+      });
+      const { url, state } = await client.login({
+        scope: "read",
+        extraParams: { organization: "acme" },
+      });
+      const params = new URL(url).searchParams;
+      expect(params.get("state")).toBe(state);
+      expect(params.get("redirect_uri")).toBe(REDIRECT_URI);
+      expect(params.get("client_id")).toBe(testPublicClient.id);
+      expect(params.get("response_type")).toBe("code");
+      expect(params.get("code_challenge_method")).toBe("S256");
+      expect(params.get("scope")).toBe("read");
+      expect(params.get("organization")).toBe("acme");
+      expect(params.get("audience")).toBe("https://api.example");
+    });
+
+    it("does not let a later change to the options object alter the defaults", async () => {
+      const authorizationParams: Record<string, string> = {
+        audience: "https://api.example",
+      };
+      const client = publicClient({ authorizationParams });
+      authorizationParams.state = "attacker-chosen";
+      const { url, state } = await client.login();
+      expect(new URL(url).searchParams.get("state")).toBe(state);
+    });
+
     it("performs a full auth-code round trip and persists the token bundle", async () => {
       const client = new DirectClient({
         authRequestStorage: new MemoryAuthRequestStorage(),

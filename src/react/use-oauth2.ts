@@ -47,7 +47,8 @@ export interface UseOAuth2Result {
    * Takes only what both clients understand. For a `DirectClient`'s per-call
    * `scope` / `prompt` / `extraParams`, go through
    * {@link useDirectClient}`().login(...)` — those options have no meaning to
-   * a BFF, which builds its own authorize request server-side.
+   * a BFF, which builds its own authorize request server-side. A
+   * `DirectClient`'s `authorizationParams` default is sent from here too.
    */
   login(opts?: BaseLoginOptions): Promise<{ url?: string }>;
   /**
