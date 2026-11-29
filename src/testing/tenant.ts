@@ -308,11 +308,12 @@ export interface FakeTenant {
    */
   defineOrganizationRole(role: FakeTenantOrganizationRole): string;
   /**
-   * Removes a permission key from the tenant's registry for the rest of its
-   * life, as an administrator deleting it does. Every role, person,
-   * membership and grant naming the key keeps it but confers it no more, and
-   * `member-roles` no longer lists a role for it under `?permission=`. The
-   * other keys a role carries still count.
+   * Removes a permission key from the tenant's registry, as an administrator
+   * deleting it does. Every role, person, membership and grant naming the key
+   * keeps it but confers it no more, and `member-roles` no longer lists a role
+   * for it under `?permission=`. The other keys a role carries still count.
+   * Re-registering a key is not modelled: the removal lasts for the fake's
+   * life, so name a key you deregister nowhere afterwards.
    */
   deregisterPermission(key: string): void;
   /** Registers a resource type, so `/api/check` accepts it. */

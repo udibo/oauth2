@@ -1426,12 +1426,20 @@ export function runTenantContractTests(options: TenantContractOptions): void {
 
         const sorted = (...ids: string[]) => [...ids].sort();
 
-        function refusedFields(reply: Reply<unknown>): string[] {
+        const emptyKeyRefusal = {
+          permission: "Name a permission key in every permission parameter",
+        };
+        const tooManyKeysRefusal = {
+          permission:
+            "Name at most 500 permission keys, as many as a tenant may register",
+        };
+
+        function refusal(reply: Reply<unknown>): Record<string, string> {
           expect(reply.status, JSON.stringify(reply.body)).toStrictEqual(400);
           const { fieldErrors } = reply.body as {
             fieldErrors?: Record<string, string>;
           };
-          return Object.keys(fieldErrors ?? {});
+          return fieldErrors ?? {};
         }
 
         it("lists every tenant-wide role when no permission key is named", async () => {
@@ -1488,18 +1496,21 @@ export function runTenantContractTests(options: TenantContractOptions): void {
             "?permission",
             `?permission=${encodeURIComponent(projectsRead)}&permission=`,
           ]) {
-            expect(
-              refusedFields(await memberRoles(query)),
-              query,
-            ).toStrictEqual(["permission"]);
+            expect(refusal(await memberRoles(query)), query).toStrictEqual(
+              emptyKeyRefusal,
+            );
           }
         });
 
         it("refuses more keys than a tenant may register, and accepts exactly that many", async () => {
           const keys = Array.from({ length: 501 }, (_, index) => `k${index}`);
-          expect(refusedFields(await memberRoles(naming(keys)))).toStrictEqual([
-            "permission",
-          ]);
+          expect(refusal(await memberRoles(naming(keys)))).toStrictEqual(
+            tooManyKeysRefusal,
+          );
+          expect(
+            refusal(await memberRoles(naming(["", ...keys.slice(1)]))),
+            "the key count is checked before an empty key",
+          ).toStrictEqual(tooManyKeysRefusal);
           expect(await offered(naming(keys.slice(0, 500)))).toStrictEqual([]);
         });
 
