@@ -43,6 +43,12 @@ export interface DevIdpClientConfig {
    * on `127.0.0.1` or `[::1]` also matches the same URI on any port.
    */
   redirectUris: string[];
+  /**
+   * Where the end-session endpoint may send the browser after a logout this
+   * client starts, matched as exact strings. Every entry of `redirectUris` is
+   * accepted as well, so list only the extra ones (a "signed out" page).
+   */
+  postLogoutRedirectUris?: string[];
   /** Grant types this client may use. */
   grants: string[];
   /**
@@ -82,6 +88,57 @@ export function jwtAudienceOf(client: DevIdpClientConfig): string | undefined {
 }
 
 /**
+ * Every URI the end-session endpoint accepts as this client's
+ * `post_logout_redirect_uri`: its `postLogoutRedirectUris`, then its
+ * `redirectUris`.
+ */
+export function postLogoutRedirectUrisOf(client: DevIdpClientConfig): string[] {
+  return [
+    ...new Set([
+      ...(client.postLogoutRedirectUris ?? []),
+      ...client.redirectUris,
+    ]),
+  ];
+}
+
+function webOriginOf(uri: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    return undefined;
+  }
+  return url.protocol === "http:" || url.protocol === "https:"
+    ? url.origin
+    : undefined;
+}
+
+function isExactWebOrigin(entry: string): boolean {
+  return !entry.includes("*") && webOriginOf(entry) === entry;
+}
+
+/**
+ * The browser origins the provider answers CORS for: the `http(s)` origin of
+ * every client redirect URI and post-logout redirect URI, plus each
+ * `corsOrigins` entry that is itself a bare `http(s)` origin. Compare a
+ * request's `Origin` header to these as exact strings; `null` and `*` are
+ * never members.
+ */
+export function corsOriginsOf(config: DevIdpConfig): Set<string> {
+  const origins = new Set<string>();
+  for (const client of config.clients) {
+    for (const uri of postLogoutRedirectUrisOf(client)) {
+      const origin = webOriginOf(uri);
+      if (origin !== undefined) origins.add(origin);
+    }
+  }
+  for (const entry of config.corsOrigins ?? []) {
+    if (isExactWebOrigin(entry)) origins.add(entry);
+  }
+  return origins;
+}
+
+/**
  * A fully resolved configuration. Every field the server needs is present:
  * {@link parseDevIdpConfig} fills the defaults so nothing downstream has to.
  */
@@ -114,6 +171,13 @@ export interface DevIdpConfig {
   users: DevIdpUserConfig[];
   /** Clients to register. */
   clients: DevIdpClientConfig[];
+  /**
+   * Browser origins allowed to call the discovery, token, revocation, UserInfo
+   * and JWKS endpoints cross-origin, beyond the origins of the clients'
+   * redirect URIs, which are always allowed. Each is a bare `http(s)` origin
+   * such as `http://localhost:4200`; the config parser refuses anything else.
+   */
+  corsOrigins?: string[];
 }
 
 const DEFAULT_PORT = 9000;
@@ -144,12 +208,14 @@ const CONFIG_FIELDS = [
   "signingKey",
   "users",
   "clients",
+  "corsOrigins",
 ];
 const USER_FIELDS = ["id", "username", "password", "claims"];
 const CLIENT_FIELDS = [
   "id",
   "secret",
   "redirectUris",
+  "postLogoutRedirectUris",
   "grants",
   "ownerUserId",
   "accessTokenFormat",
@@ -324,6 +390,14 @@ function parseClient(value: unknown, path: string): DevIdpClientConfig {
     id,
     secret: optionalString(source.secret, `${path}.secret`),
     redirectUris,
+    ...(source.postLogoutRedirectUris === undefined
+      ? {}
+      : {
+          postLogoutRedirectUris: stringArray(
+            source.postLogoutRedirectUris,
+            `${path}.postLogoutRedirectUris`,
+          ),
+        }),
     grants,
     ownerUserId: optionalString(source.ownerUserId, `${path}.ownerUserId`),
     accessTokenFormat,
@@ -339,6 +413,18 @@ function parseAccessTokenFormat(
     fail(path, 'must be "opaque" or "jwt"');
   }
   return value;
+}
+
+function parseCorsOrigins(value: unknown, path: string): string[] {
+  return stringArray(value, path).map((entry, index) => {
+    if (!isExactWebOrigin(entry)) {
+      fail(
+        `${path}[${index}]`,
+        'must be an http(s) origin with no path or wildcard, such as "http://localhost:3000"',
+      );
+    }
+    return entry;
+  });
 }
 
 function parseConsent(value: unknown, path: string): "auto" | "prompt" {
@@ -432,6 +518,10 @@ export function parseDevIdpConfig(value: unknown): DevIdpConfig {
         : parseSigningKey(source.signingKey, "config.signingKey"),
     users,
     clients,
+    corsOrigins:
+      source.corsOrigins === undefined
+        ? []
+        : parseCorsOrigins(source.corsOrigins, "config.corsOrigins"),
   };
 }
 

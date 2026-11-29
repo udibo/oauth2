@@ -226,7 +226,8 @@ export function statusPage(options: StatusPageOptions): string {
     <span class="mono">/revoke</span>,
     <span class="mono">/introspect</span></li>
   <li><span class="mono">/login</span>,
-    <span class="mono">/logout</span></li>
+    <span class="mono">/end_session</span>
+    (also served at <span class="mono">/logout</span>)</li>
 </ul>
 <h2>Users</h2>
 <ul>
