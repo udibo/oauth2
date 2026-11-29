@@ -7,15 +7,19 @@ are. Changing the authorization server then becomes a second, separate change.
 
 | Phase | What changes                                                | What stays                                        |
 | ----- | ----------------------------------------------------------- | ------------------------------------------------- |
-| A     | The code that speaks OAuth2 and OpenID Connect              | The issuer, users, sessions, client registrations |
-| B     | The issuer the app trusts, its clients, and where users are | The application code from phase A                 |
+| A     | The code that speaks OAuth2 and OpenID Connect              | The issuer, users and client registrations; a hosted provider's sessions |
+| B     | The issuer the app trusts, its clients, and where users are | The application code from phase A                                        |
 
 This guide covers phase A. Phase B is in
 [Move to another authorization server](migrate-from-another-provider.md#move-to-another-authorization-server).
 
 Doing phase A first keeps each change small enough to verify and to undo. If
-sign-in breaks, the cause is the new code, because nothing at the provider
-moved. When you later change issuers, the app is already tested on the code it
+sign-in breaks against a hosted provider, the cause is the new code, because
+nothing at the provider moved. When the provider is your own server, phase A
+replaces that server's protocol handling too, and changes some behavior on
+purpose; see
+[An authorization server built on another library](#an-authorization-server-built-on-another-library).
+When you later change issuers, the app is already tested on the code it
 will keep.
 
 - **[Before you change code](#before-you-change-code)**
@@ -178,16 +182,22 @@ On Express, the package's adapters take the place of the library's middleware:
 
 How a model written for those libraries maps onto the package's services:
 
-| Model method                                    | `@udibo/oauth2`                                                                        |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `getAccessToken`                                | `getToken` on the token service, which is all a resource server needs                  |
-| `getClient(id, secret)`                         | `ClientServiceInterface.get(id)` and `getAuthenticated(id, secret)`                    |
-| `saveToken`                                     | `save` for a first issuance, `exchangeCode` for the code grant, `rotate` for a refresh |
-| `revokeToken`                                   | `rotate` when a refresh replaces a token, `revoke` for the revocation endpoint         |
-| `saveAuthorizationCode`, `getAuthorizationCode` | `save` and `get` on the authorization code service                                     |
-| `revokeAuthorizationCode`                       | `revoke` on the authorization code service, or `exchangeCode` on the token service     |
-| `validateScope`                                 | `acceptedScope(client, user, scope)`                                                   |
-| `verifyScope`                                   | `protect(scope)` or `requireScope(scope)` in middleware                                |
+| Model method                                    | `@udibo/oauth2`                                                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `getAccessToken`                                | `getToken` on the token service, which is all a resource server needs                              |
+| `getRefreshToken`                               | `getRefreshToken` on the token service                                                             |
+| `getClient(id, secret)`                         | `ClientServiceInterface.get(id)` and `getAuthenticated(id, secret)`                                |
+| `saveToken`                                     | `save`, or the optional `exchangeCode` for the code grant and `rotate` for a refresh               |
+| `revokeToken`                                   | `revoke` for the revocation endpoint; without `rotate`, `revokeRotated` or `revoke` on a refresh   |
+| `saveAuthorizationCode`, `getAuthorizationCode` | `save` and `get` on the authorization code service                                                 |
+| `revokeAuthorizationCode`                       | `revoke` on the authorization code service, or the optional `exchangeCode` on the token service    |
+| No equivalent                                   | `revokeCode` on the token service, which revokes the tokens issued from a code presented twice     |
+| `validateScope`                                 | `acceptedScope(client, user, scope)`                                                               |
+| `verifyScope`                                   | `protect(scope)` or `requireScope(scope)` in middleware                                            |
+
+`rotate` and `exchangeCode` are optional. Each makes a refresh or a code
+exchange one atomic step; without them, the grants claim the old refresh token
+or the code and save the new token in two calls.
 
 [Host authorization for your app](become-an-oauth-provider.md) describes each
 service. Run your implementations through the package's contract suites before
@@ -198,8 +208,13 @@ redeeming one authorization code.
 Plan the cutover as its own step, since clients that work today may need to
 change first:
 
-- **PKCE.** The authorization code grant can require a `code_challenge` from
-  every client. Decide whether your clients send one before the switch.
+- **PKCE, `state` and grants.** The authorization code grant requires an S256
+  `code_challenge` from every client, confidential ones included, unless you
+  construct it with `requirePKCE: false`. The authorization endpoint refuses
+  any request without `state` and accepts only `response_type=code`, so an
+  implicit-flow client is refused. The password grant exists only as the
+  deprecated `PasswordGrant`. Find the clients that rely on any of these, and
+  move them, before the switch.
 - **Stored secrets and tokens.** If the new services store digests where the
   old model stored plain values, migrate the rows in one transaction, and
   treat backups from before the cutover as live credentials until the tokens
@@ -215,14 +230,18 @@ change first:
 An API does not have to move in phase A. If it verifies the provider's tokens
 with other middleware today, it can keep doing so while the client changes.
 The example's API stayed as it was at step 1 and changed only how it reads its
-issuer setting.
+issuer and audience settings.
 
 To move it, use a resource server with a token reader, as
 [Protect an API](protect-an-api.md) describes. `JwksTokenReader` checks JWT
 access tokens against the issuer's published keys. By default it accepts
 tokens in the RFC 9068 profile: a `typ` header of `at+jwt`, and `client_id`,
 `jti` and `sub` claims. For an issuer that deviates, `types`, `clientIdClaim`
-and `tokenIdClaim` name what it sends instead. A token that carries no unique
+and `tokenIdClaim` name what it sends instead. The reader checks only that
+those claims are present, so point `clientIdClaim` at a claim the issuer's ID
+tokens do not carry, and `tokenIdClaim` at one that is unique to each token.
+If you widen `types`, give the API an `audience` that is not a client ID,
+since an ID token's `aud` is one. A token that carries no unique
 identifier claim cannot be accepted, so check a real token from your provider
 before choosing this reader. For opaque tokens, use
 `IntrospectionTokenReader`, or your own `getToken` over the token table.

@@ -481,10 +481,11 @@ rarely move between authorization servers. Then move in this order:
 4. **Turn the old authorization server off** once the last client has moved
    and the refresh tokens it issued have expired or been revoked. Keep
    accepting its access tokens until the last one expires, then remove the
-   second reader.
+   second reader. If the old-token reader calls the old server, as
+   introspection does, remove that reader before you turn the server off.
 
 A resource server's `tokenService` is any object with a `getToken` method, so
-accepting both issuers needs no second deployment. Chain a `JwksTokenReader`
+accepting both issuers needs no second resource server. Chain a `JwksTokenReader`
 for the destination with the reader you already use for the old tokens:
 
 ```ts
@@ -511,12 +512,23 @@ const destinationTokens = new JwksTokenReader<Client, User>({
 
 export const tokenReader: TokenReaderInterface<Client, User> = {
   async getToken(accessToken) {
-    const token = await destinationTokens.getToken(accessToken);
-    if (token) return token;
-    const previous = await previousTokens.getToken(accessToken);
-    return previous && previousClientIds.includes(previous.client.id)
-      ? previous
-      : undefined;
+    let failure: unknown;
+    try {
+      const token = await destinationTokens.getToken(accessToken);
+      if (token) return token;
+    } catch (error) {
+      failure = error;
+    }
+    try {
+      const previous = await previousTokens.getToken(accessToken);
+      if (previous && previousClientIds.includes(previous.client.id)) {
+        return previous;
+      }
+    } catch (error) {
+      failure ??= error;
+    }
+    if (failure !== undefined) throw failure;
+    return undefined;
   },
 };
 ```
@@ -524,9 +536,13 @@ export const tokenReader: TokenReaderInterface<Client, User> = {
 Return `tokenReader` as the `tokenService` from the resource server's
 `resolve`, as in [Protect an API](protect-an-api.md).
 
-- **The destination's reader goes first.** `JwksTokenReader` returns
-  `undefined` for a token that is not a JWT without a network request, so only
-  tokens it did not accept reach the old store.
+- **The destination's reader goes first, and one issuer's outage must not
+  refuse the other's tokens.** `JwksTokenReader` returns `undefined` for a
+  token that is not a JWT without a network request. A JWT from the old issuer
+  still makes it load the destination's keys, though, and it throws when it
+  cannot. Catch each reader's error, try the other, and rethrow only when
+  neither accepted the token, so a down issuer is still reported as
+  unavailable rather than as a bad token.
 - **Check the audience on both branches.** `JwksTokenReader` requires the
   audience you configure. If the old tokens name no audience, limit that
   branch to the clients this API serves, as `previousClientIds` does.
