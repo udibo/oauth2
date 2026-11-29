@@ -7,6 +7,10 @@
  * pnpm psl:check    # fail when the bundled snapshot has drifted
  * ```
  *
+ * `pnpm psl:check --report=<file>` also writes the full list of changed rules
+ * to `<file>` as Markdown when the snapshot has drifted, and leaves no file
+ * otherwise, so a caller can tell drift from a fetch failure.
+ *
  * `check` is what the scheduled CI job runs. It compares the *parsed rules*
  * rather than the raw file, so an upstream comment or reordering does not fail
  * the gate — only a rule appearing, disappearing, or changing does.
@@ -18,6 +22,8 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
+import { isMain } from "./_main.ts";
 
 const SOURCE_URL = "https://publicsuffix.org/list/public_suffix_list.dat";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -130,41 +136,107 @@ async function update(): Promise<void> {
   );
 }
 
-async function check(): Promise<void> {
+/** The rules upstream gained and dropped relative to the bundled snapshot. */
+export interface RuleDrift {
+  added: string[];
+  removed: string[];
+}
+
+/** Compares two rule lists as sets, so a reordering is not drift. */
+export function diffRules(bundled: string[], upstream: string[]): RuleDrift {
+  const bundledSet = new Set(bundled);
+  const upstreamSet = new Set(upstream);
+  return {
+    added: upstream.filter((rule) => !bundledSet.has(rule)),
+    removed: bundled.filter((rule) => !upstreamSet.has(rule)),
+  };
+}
+
+function ruleList(rules: string[]): string {
+  return rules.length === 0
+    ? "None."
+    : rules.map((rule) => `\`${rule}\``).join(", ");
+}
+
+/**
+ * Renders every changed rule as Markdown for the reviewer of a snapshot
+ * refresh. Removed rules come first: they are the ones that can make a
+ * wildcard redirect URI acceptable that was refused before.
+ */
+export function renderDriftReport(
+  drift: RuleDrift,
+  snapshot: { retrieved: string; bundledCount: number; upstreamCount: number },
+): string {
+  return [
+    `The bundled Public Suffix List (retrieved ${snapshot.retrieved}, ` +
+      `${snapshot.bundledCount} rules) has drifted from ${SOURCE_URL} ` +
+      `(${snapshot.upstreamCount} rules).`,
+    "",
+    `### Removed (${drift.removed.length})`,
+    "",
+    ruleList(drift.removed),
+    "",
+    "A removed rule can make a wildcard redirect URI acceptable that was " +
+      "refused before. Check each one before merging.",
+    "",
+    `### Added (${drift.added.length})`,
+    "",
+    ruleList(drift.added),
+    "",
+  ].join("\n");
+}
+
+async function check(reportPath: string | undefined): Promise<void> {
   const [{ PUBLIC_SUFFIX_RULES, publicSuffixListInfo }, upstream] =
     await Promise.all([
       import("../src/server/public-suffix/rules.ts"),
       fetchSnapshot(),
     ]);
 
-  const bundled = new Set(PUBLIC_SUFFIX_RULES.split("\n"));
-  const fresh = new Set(upstream.rules);
-  const added = upstream.rules.filter((rule) => !bundled.has(rule));
-  const removed = [...bundled].filter((rule) => !fresh.has(rule));
+  const bundled = PUBLIC_SUFFIX_RULES.split("\n");
+  const drift = diffRules(bundled, upstream.rules);
 
-  if (added.length === 0 && removed.length === 0) {
+  if (drift.added.length === 0 && drift.removed.length === 0) {
     console.log(
       `psl: bundled snapshot (${publicSuffixListInfo.retrieved}) matches ` +
-        `${SOURCE_URL} — ${bundled.size} rules.`,
+        `${SOURCE_URL} — ${bundled.length} rules.`,
     );
     return;
+  }
+
+  if (reportPath) {
+    writeFileSync(
+      reportPath,
+      renderDriftReport(drift, {
+        retrieved: publicSuffixListInfo.retrieved,
+        bundledCount: bundled.length,
+        upstreamCount: upstream.rules.length,
+      }),
+    );
   }
 
   const sample = (rules: string[]) =>
     rules.slice(0, 20).join(", ") + (rules.length > 20 ? ", …" : "");
   console.error(
     `psl: the bundled Public Suffix List has drifted from ${SOURCE_URL}.\n` +
-      `  bundled: ${publicSuffixListInfo.retrieved}, ${bundled.size} rules\n` +
-      `  upstream: ${fresh.size} rules\n` +
-      `  ${added.length} added: ${sample(added)}\n` +
-      `  ${removed.length} removed: ${sample(removed)}\n` +
+      `  bundled: ${publicSuffixListInfo.retrieved}, ${bundled.length} rules\n` +
+      `  upstream: ${upstream.rules.length} rules\n` +
+      `  ${drift.added.length} added: ${sample(drift.added)}\n` +
+      `  ${drift.removed.length} removed: ${sample(drift.removed)}\n` +
       `Run \`pnpm psl:update\` and commit the result.`,
   );
   process.exit(1);
 }
 
-if (process.argv.slice(2).includes("--check")) {
-  await check();
-} else {
-  await update();
+if (isMain(import.meta.url)) {
+  const args = process.argv.slice(2);
+  if (args.includes("--check")) {
+    await check(
+      args
+        .find((arg) => arg.startsWith("--report="))
+        ?.slice("--report=".length),
+    );
+  } else {
+    await update();
+  }
 }
