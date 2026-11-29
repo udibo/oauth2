@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 import app from "./main.ts";
-import { delivery } from "./oauth2/identity.ts";
-import { bff, userService } from "./oauth2/server.ts";
+import { appSessions, delivery } from "./oauth2/identity.ts";
+import {
+  bff,
+  DEMO_CLIENT,
+  DEMO_CLIENT_SECRET,
+  sessionStore,
+  userService,
+} from "./oauth2/server.ts";
 
 function setCookieValue(res: Response, name: string): string | undefined {
   const setCookie = res.headers.get("set-cookie");
@@ -198,6 +204,86 @@ async function approveConsentToSession(
   const session = setCookieValue(callbackRes, "oauth2_session")!;
   expect(typeof session).toBe("string");
   return session;
+}
+
+interface AppSession {
+  session: string;
+  idpSession: string;
+  accessToken: string;
+  refreshToken: string;
+}
+
+async function appSession(username: string): Promise<AppSession> {
+  const { session, idpSession } = await signInThroughLoginForm({ username });
+  const stored = await sessionStore.read(session);
+  expect(stored?.refreshToken).toBeTypeOf("string");
+  return {
+    session,
+    idpSession,
+    accessToken: stored!.tokens.accessToken,
+    refreshToken: stored!.refreshToken!,
+  };
+}
+
+const clientAuthorization = `Basic ${btoa(`${DEMO_CLIENT.id}:${DEMO_CLIENT_SECRET}`)}`;
+
+async function tokenEndpoint(
+  path: string,
+  params: Record<string, string>,
+): Promise<Response> {
+  return await app.request(path, {
+    method: "POST",
+    headers: {
+      authorization: clientAuthorization,
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams(params).toString(),
+  });
+}
+
+async function refreshStatus(refreshToken: string): Promise<number> {
+  const res = await tokenEndpoint("/oauth2/token", {
+    grant_type: "refresh_token",
+    refresh_token: refreshToken,
+  });
+  await res.body?.cancel();
+  return res.status;
+}
+
+async function isActive(accessToken: string): Promise<boolean> {
+  const res = await tokenEndpoint("/oauth2/introspect", { token: accessToken });
+  expect(res.status).toBe(200);
+  return (await res.json()).active === true;
+}
+
+async function reportsSignedIn(session: string): Promise<boolean> {
+  const res = await app.request("/auth/session", {
+    headers: { cookie: `oauth2_session=${session}` },
+  });
+  return (await res.json()).isAuthenticated === true;
+}
+
+async function apiMeStatus(session: string): Promise<number> {
+  const res = await app.request("/api/me", {
+    headers: { cookie: `oauth2_session=${session}` },
+  });
+  await res.body?.cancel();
+  return res.status;
+}
+
+async function idpSessionIsLive(idpSession: string): Promise<boolean> {
+  const res = await app.request("/device", {
+    headers: { cookie: `idp_session=${idpSession}` },
+  });
+  await res.body?.cancel();
+  return res.status === 200;
+}
+
+async function expectSignedOut(session: AppSession): Promise<void> {
+  expect(await reportsSignedIn(session.session)).toBe(false);
+  expect(await apiMeStatus(session.session)).toBe(401);
+  expect(await refreshStatus(session.refreshToken)).toBe(400);
+  expect(await isActive(session.accessToken)).toBe(false);
 }
 
 describe("app-with-own-auth example", () => {
@@ -951,6 +1037,89 @@ describe("password reset flow", () => {
       body: new URLSearchParams({ token, password: "again-password-1" }),
     });
     expect(reuseRes.status).toBe(400);
+  });
+
+  async function resetPasswordFor(email: string, password: string) {
+    let resetUrl = "";
+    using _hook = vi
+      .spyOn(delivery, "sendPasswordReset")
+      .mockImplementation((message) => {
+        resetUrl = message.url!;
+      });
+    await app.request("/forgot-password", {
+      method: "POST",
+      body: new URLSearchParams({ email }),
+    });
+    const token = new URL(resetUrl).searchParams.get("token")!;
+    const res = await app.request("/reset-password", {
+      method: "POST",
+      body: new URLSearchParams({ token, password }),
+    });
+    expect(res.status).toBe(200);
+    await res.body?.cancel();
+  }
+
+  it("ends every app session and token the account held before the reset", async () => {
+    const username = `ends-${crypto.randomUUID().slice(0, 8)}`;
+    const email = `${username}@example.com`;
+    await createAccount({ username, email, password: "password" });
+    const first = await appSession(username);
+    const second = await appSession(username);
+    expect(await apiMeStatus(second.session)).toBe(200);
+
+    await resetPasswordFor(email, "new-password-12");
+
+    for (const session of [first, second]) {
+      await expectSignedOut(session);
+      expect(await idpSessionIsLive(session.idpSession)).toBe(false);
+    }
+  });
+
+  it("leaves another account's app session and tokens alone", async () => {
+    const username = `owner-${crypto.randomUUID().slice(0, 8)}`;
+    const email = `${username}@example.com`;
+    await createAccount({ username, email });
+    const bystanderName = `bystander-${crypto.randomUUID().slice(0, 8)}`;
+    await createAccount({
+      username: bystanderName,
+      email: `${bystanderName}@example.com`,
+      password: "password",
+    });
+    const bystander = await appSession(bystanderName);
+
+    await resetPasswordFor(email, "new-password-12");
+
+    expect(await reportsSignedIn(bystander.session)).toBe(true);
+    expect(await apiMeStatus(bystander.session)).toBe(200);
+    expect(await isActive(bystander.accessToken)).toBe(true);
+    expect(await idpSessionIsLive(bystander.idpSession)).toBe(true);
+    expect(await refreshStatus(bystander.refreshToken)).toBe(200);
+  });
+
+  it("signs out whoever registered the address once its owner resets the password", async () => {
+    const username = `squatter-${crypto.randomUUID().slice(0, 8)}`;
+    const email = `owner-${crypto.randomUUID().slice(0, 8)}@example.com`;
+    await createAccount({ username, email, password: "password" });
+    const squatter = await appSession(username);
+
+    await resetPasswordFor(email, "owners-own-secret");
+
+    await expectSignedOut(squatter);
+  });
+
+  it("revokeOthers keeps the named IDP session and ends every other session and token", async () => {
+    const username = `others-${crypto.randomUUID().slice(0, 8)}`;
+    await createAccount({ username, password: "password" });
+    const current = await appSession(username);
+    const other = await appSession(username);
+    const user = await userService.findByUsername(username);
+
+    await appSessions.revokeOthers(user!.id, current.idpSession);
+
+    expect(await idpSessionIsLive(current.idpSession)).toBe(true);
+    expect(await idpSessionIsLive(other.idpSession)).toBe(false);
+    await expectSignedOut(current);
+    await expectSignedOut(other);
   });
 
   it("rejects a too-short new password without burning the token", async () => {

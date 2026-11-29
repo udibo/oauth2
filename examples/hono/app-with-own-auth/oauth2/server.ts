@@ -31,6 +31,7 @@ import {
 } from "@udibo/oauth2/hono/bff";
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { DirectClient } from "@udibo/oauth2/client";
+import type { BasicScope } from "@udibo/oauth2/server";
 import {
   AuthorizationCodeGrant,
   ClientCredentialsGrant,
@@ -115,7 +116,71 @@ const authorizationCodeService = new MemoryAuthorizationCodeService<
   DemoClient,
   DemoUser
 >({ clientService, userService });
-const tokenService = new MemoryTokenService<DemoClient, DemoUser>({
+/**
+ * The in-memory token store plus the by-user index a password reset needs to
+ * revoke everything a user was issued. Every grant mints its tokens through
+ * the two `generate*` methods, so recording there sees each token. A
+ * database-backed token store gets the same from an index on the user id.
+ */
+class AppTokenService extends MemoryTokenService<DemoClient, DemoUser> {
+  readonly #issuedByUser = new Map<
+    string,
+    { accessTokens: Set<string>; refreshTokens: Set<string> }
+  >();
+
+  override async generateAccessToken(
+    client: DemoClient,
+    user: DemoUser,
+    scope?: BasicScope | null,
+  ): Promise<string> {
+    const accessToken = await super.generateAccessToken(client, user, scope);
+    if (user) this.#issued(user.id).accessTokens.add(accessToken);
+    return accessToken;
+  }
+
+  override async generateRefreshToken(
+    client: DemoClient,
+    user: DemoUser,
+    scope?: BasicScope | null,
+  ): Promise<string | undefined> {
+    const refreshToken = await super.generateRefreshToken(client, user, scope);
+    if (user && refreshToken) {
+      this.#issued(user.id).refreshTokens.add(refreshToken);
+    }
+    return refreshToken;
+  }
+
+  /** Revokes every token issued to `userId`, with their refresh-token families. */
+  async revokeAllByUser(userId: string): Promise<void> {
+    const issued = this.#issuedByUser.get(userId);
+    if (!issued) return;
+    this.#issuedByUser.delete(userId);
+    for (const refreshToken of issued.refreshTokens) {
+      const record =
+        (await this.getRefreshToken(refreshToken)) ??
+        (await this.getRevokedRefreshToken(refreshToken));
+      if (record?.familyId) await this.revokeFamily(record.familyId);
+      await this.revoke(refreshToken, "refresh_token");
+    }
+    for (const accessToken of issued.accessTokens) {
+      await this.revoke(accessToken);
+    }
+  }
+
+  #issued(userId: string): {
+    accessTokens: Set<string>;
+    refreshTokens: Set<string>;
+  } {
+    let issued = this.#issuedByUser.get(userId);
+    if (!issued) {
+      issued = { accessTokens: new Set(), refreshTokens: new Set() };
+      this.#issuedByUser.set(userId, issued);
+    }
+    return issued;
+  }
+}
+
+const tokenService = new AppTokenService({
   clientService,
   userService,
   authorizationCodeService,
@@ -184,9 +249,12 @@ export const resourceServer = new HonoResourceServer<DemoClient, DemoUser>({
   resolve: () => ({ services: { tokenService } }),
 });
 
+/** The BFF's server-side sessions, each holding one browser's tokens. */
+export const sessionStore = new MemorySessionStore();
+
 export const bff = new HonoBff({
   client: oauthClient,
-  sessionStore: new MemorySessionStore(),
+  sessionStore,
   authRequestStorage: new MemoryAuthRequestStorageFactory(),
   resourceServer,
   defaultReturnTo: "/",
@@ -203,3 +271,14 @@ export const bff = new HonoBff({
   cookie: { secure: false },
   csrf: false,
 });
+
+/**
+ * Signs `userId` out of the app everywhere: revokes every access and refresh
+ * token issued to them and destroys their BFF sessions, so a copied
+ * `oauth2_session` cookie or refresh token stops working. Returns the number
+ * of BFF sessions destroyed. The IDP login session is `sessions.ts`'s.
+ */
+export async function endAppSessions(userId: string): Promise<number> {
+  await tokenService.revokeAllByUser(userId);
+  return await sessionStore.destroyByLogout({ sub: userId });
+}

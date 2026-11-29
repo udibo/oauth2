@@ -31,6 +31,7 @@ import {
 } from "@udibo/oauth2/hono/bff";
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { DirectClient } from "@udibo/oauth2/client";
+import type { BasicScope } from "@udibo/oauth2/server";
 import {
   AuthorizationCodeGrant,
   localAuthServerFetch,
@@ -65,9 +66,9 @@ export interface AppClient {
 }
 
 /**
- * Demo account seeded in every non-production environment so the app runs with
- * zero signup: `demo@example.com` / `password`. Remove it (and this export)
- * once you have real account storage.
+ * Demo account seeded only for local development (`config.demoAccount`) so the
+ * app runs with zero signup: `demo@example.com` / `password`. Remove it (and
+ * this export) once you have real account storage.
  */
 export const DEMO_USER: AppUser = {
   id: "user-demo",
@@ -92,13 +93,77 @@ const authorizationCodeService = new MemoryAuthorizationCodeService<
   AppClient,
   AppUser
 >({ clientService, userService });
-const tokenService = new MemoryTokenService<AppClient, AppUser>({
+/**
+ * The in-memory token store plus the by-user index a password reset needs to
+ * revoke everything a user was issued. Every grant mints its tokens through
+ * the two `generate*` methods, so recording there sees each token. A
+ * database-backed token store gets the same from an index on the user id.
+ */
+class AppTokenService extends MemoryTokenService<AppClient, AppUser> {
+  readonly #issuedByUser = new Map<
+    string,
+    { accessTokens: Set<string>; refreshTokens: Set<string> }
+  >();
+
+  override async generateAccessToken(
+    client: AppClient,
+    user: AppUser,
+    scope?: BasicScope | null,
+  ): Promise<string> {
+    const accessToken = await super.generateAccessToken(client, user, scope);
+    if (user) this.#issued(user.id).accessTokens.add(accessToken);
+    return accessToken;
+  }
+
+  override async generateRefreshToken(
+    client: AppClient,
+    user: AppUser,
+    scope?: BasicScope | null,
+  ): Promise<string | undefined> {
+    const refreshToken = await super.generateRefreshToken(client, user, scope);
+    if (user && refreshToken) {
+      this.#issued(user.id).refreshTokens.add(refreshToken);
+    }
+    return refreshToken;
+  }
+
+  /** Revokes every token issued to `userId`, with their refresh-token families. */
+  async revokeAllByUser(userId: string): Promise<void> {
+    const issued = this.#issuedByUser.get(userId);
+    if (!issued) return;
+    this.#issuedByUser.delete(userId);
+    for (const refreshToken of issued.refreshTokens) {
+      const record =
+        (await this.getRefreshToken(refreshToken)) ??
+        (await this.getRevokedRefreshToken(refreshToken));
+      if (record?.familyId) await this.revokeFamily(record.familyId);
+      await this.revoke(refreshToken, "refresh_token");
+    }
+    for (const accessToken of issued.accessTokens) {
+      await this.revoke(accessToken);
+    }
+  }
+
+  #issued(userId: string): {
+    accessTokens: Set<string>;
+    refreshTokens: Set<string>;
+  } {
+    let issued = this.#issuedByUser.get(userId);
+    if (!issued) {
+      issued = { accessTokens: new Set(), refreshTokens: new Set() };
+      this.#issuedByUser.set(userId, issued);
+    }
+    return issued;
+  }
+}
+
+const tokenService = new AppTokenService({
   clientService,
   userService,
   authorizationCodeService,
 });
 
-if (!config.isProduction) {
+if (config.demoAccount) {
   await userService.add(DEMO_USER, DEMO_PASSWORD);
 }
 await clientService.add(APP_CLIENT, APP_CLIENT_SECRET);
@@ -154,10 +219,13 @@ export const resourceServer = new HonoResourceServer<AppClient, AppUser>({
   resolve: () => ({ services: { tokenService } }),
 });
 
+/** The BFF's server-side sessions, each holding one browser's tokens. */
+export const sessionStore = new MemorySessionStore();
+
 /** The Backend-For-Frontend the browser authenticates through (`/auth/*`). */
 export const bff = new HonoBff({
   client: oauthClient,
-  sessionStore: new MemorySessionStore(),
+  sessionStore,
   authRequestStorage: new MemoryAuthRequestStorageFactory(),
   resourceServer,
   defaultReturnTo: "/dashboard",
@@ -174,3 +242,14 @@ export const bff = new HonoBff({
   sessionMaxAgeMs: 14 * 24 * 60 * 60 * 1000,
   cookie: { secure: config.secureCookies },
 });
+
+/**
+ * Signs `userId` out of the app everywhere: revokes every access and refresh
+ * token issued to them and destroys their BFF sessions, so a copied
+ * `oauth2_session` cookie or refresh token stops working. Returns the number
+ * of BFF sessions destroyed. The issuer login session is `sessions.ts`'s.
+ */
+export async function endAppSessions(userId: string): Promise<number> {
+  await tokenService.revokeAllByUser(userId);
+  return await sessionStore.destroyByLogout({ sub: userId });
+}

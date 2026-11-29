@@ -5,8 +5,8 @@
   "description": "A Hono API gated by OAuth2 bearer tokens from an external identity provider.",
   "type": "module",
   "scripts": {
-    "start": "node serve.ts",
-    "dev": "node --watch serve.ts",
+    "start": "node --env-file=dev.env serve.ts",
+    "dev": "node --env-file=dev.env --watch serve.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

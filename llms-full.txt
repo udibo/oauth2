@@ -2946,6 +2946,20 @@ resets the password. `revokeOthers` powers "sign out everywhere else" on your
 own settings page: it keeps the session the user is sitting in and ends the
 rest, which is what someone who has just changed their password expects.
 
+Your login session is rarely the only thing that keeps someone signed in. When
+the app signs itself in through `@udibo/oauth2/hono/bff` against its own
+authorization server, each browser also holds a BFF session carrying an access
+and a refresh token. End those in the same call, or a cookie or refresh token
+copied before the reset keeps working until the session's maximum age: destroy
+the user's BFF sessions with the session store's `destroyByLogout({ sub })`,
+and revoke every token issued to the user in your token store (an index on the
+user id). The `TokenService` contract has no by-user revocation method, so that
+query is your store's. `EncryptedCookieSessionStore` keeps no server-side
+record and cannot end a user's sessions; revoking the tokens is then what stops
+`bff.protect()` accepting them. The
+[React Router template](https://github.com/udibo/oauth2/blob/main/templates/react-router/README.md) wires all of
+this into its `sessions` service.
+
 The reset token is consumed before the password is written, so two concurrent
 submissions of one link resolve to exactly one success and only that password is
 set. `revokeAllByUser` runs after the write; if it throws, `resetPassword` emits

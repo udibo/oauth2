@@ -3,13 +3,47 @@ import { describe, expect, it } from "vitest";
 import { ConfigError, loadConfig } from "./config.ts";
 
 describe("loadConfig", () => {
+  it("mounts the /dev routes only when DEV_ROUTES=1 asks for them", () => {
+    expect(loadConfig({}).devRoutes).toBe(false);
+    expect(loadConfig({ DEV_ROUTES: "true" }).devRoutes).toBe(false);
+    expect(loadConfig({ DEV_ROUTES: "1" }).devRoutes).toBe(true);
+    expect(
+      loadConfig({
+        DEV_ROUTES: "1",
+        HOST: "::1",
+        PUBLIC_URL: "http://127.0.0.1:8002",
+      }).devRoutes,
+    ).toBe(true);
+  });
+
+  it.each([
+    [{ PUBLIC_URL: "https://api.example.com" }, "PUBLIC_URL"],
+    [{ PUBLIC_URL: "http://localhost.example.com" }, "PUBLIC_URL"],
+    [{ HOST: "0.0.0.0" }, "HOST"],
+    [{ HOST: "192.168.1.10" }, "HOST"],
+  ])(
+    "refuses DEV_ROUTES=1 with %o",
+    (env: NodeJS.ProcessEnv, variable: string) => {
+      expect(() => loadConfig({ DEV_ROUTES: "1", ...env })).toThrow(
+        new RegExp(`DEV_ROUTES=1 requires a loopback ${variable}`),
+      );
+    },
+  );
+
+  it("listens on loopback unless HOST names another interface", () => {
+    expect(loadConfig({}).host).toBe("127.0.0.1");
+    expect(loadConfig({ HOST: "::" }).host).toBe("::");
+  });
+
   it("pairs with app-with-own-auth on localhost when nothing is set", () => {
     expect(loadConfig({})).toEqual({
       port: 8002,
+      host: "127.0.0.1",
       publicUrl: "http://localhost:8002",
       authServerUrl: "http://localhost:8001",
       clientId: "spa",
       clientSecret: "spa-secret",
+      devRoutes: false,
     });
   });
 
@@ -23,6 +57,7 @@ describe("loadConfig", () => {
     expect(
       loadConfig({
         PORT: "0",
+        HOST: "0.0.0.0",
         PUBLIC_URL: "https://api.example.com/ignored/path",
         AUTH_SERVER_URL: "https://idp.example.com",
         CLIENT_ID: "billing",
@@ -30,10 +65,12 @@ describe("loadConfig", () => {
       }),
     ).toEqual({
       port: 0,
+      host: "0.0.0.0",
       publicUrl: "https://api.example.com",
       authServerUrl: "https://idp.example.com",
       clientId: "billing",
       clientSecret: "s3cret",
+      devRoutes: false,
     });
   });
 

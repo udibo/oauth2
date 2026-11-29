@@ -20,21 +20,27 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
-/** Starts the example on `port` (default from config; `0` picks a free port). */
+/**
+ * Starts the example on `port` (default from config; `0` picks a free port),
+ * bound to `config.host`: loopback unless `HOST` names another interface.
+ */
 export function startServer(
   port: number = config.port,
 ): Promise<RunningServer> {
   return new Promise((resolve, reject) => {
-    const server = serve({ fetch: app.fetch, port }, (info: AddressInfo) => {
-      resolve({
-        server,
-        url: `http://localhost:${info.port}`,
-        close: () =>
-          new Promise<void>((done, fail) => {
-            server.close((error) => (error ? fail(error) : done()));
-          }),
-      });
-    });
+    const server = serve(
+      { fetch: app.fetch, port, hostname: config.host },
+      (info: AddressInfo) => {
+        resolve({
+          server,
+          url: `http://localhost:${info.port}`,
+          close: () =>
+            new Promise<void>((done, fail) => {
+              server.close((error) => (error ? fail(error) : done()));
+            }),
+        });
+      },
+    );
     server.once("error", reject);
   });
 }

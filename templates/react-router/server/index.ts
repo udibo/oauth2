@@ -17,6 +17,7 @@ import { createLoadContext } from "./load-context.ts";
 
 export default await createHonoServer({
   port: config.port,
+  hostname: config.host,
   defaultLogger: false,
   configure(app) {
     app.use(requestLogger());

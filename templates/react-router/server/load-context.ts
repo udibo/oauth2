@@ -16,7 +16,7 @@ export async function createLoadContext(
   const context = new RouterContextProvider();
   context.set(requestContext, {
     session: await bff.readSession(c),
-    demoAccount: !config.isProduction,
+    demoAccount: config.demoAccount,
   });
   return context;
 }

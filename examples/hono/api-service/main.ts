@@ -17,8 +17,10 @@
  *       - `GET /api/admin`   — token must carry `admin` scope.
  *   - `app.route("/dev", dev)` — dev-only redirect callback +
  *     token-endpoint proxy used by the homepage's in-browser runners
- *     (`routes/dev.ts`). Not part of how a real api-service pairs
- *     with an auth server; included so the example is self-contained.
+ *     (`routes/dev.ts`). Mounted only with `DEV_ROUTES=1` on loopback
+ *     (`config.ts`); `pnpm start` and `pnpm dev` set it from `dev.env`.
+ *     Not part of how a real api-service pairs with an auth server;
+ *     included so the example is self-contained.
  *
  * Run:
  *   Terminal 1: (in the app-with-own-auth example) pnpm start
@@ -30,6 +32,7 @@
 import { Hono } from "hono";
 
 import type { HonoResourceServerVariables } from "@udibo/oauth2/hono/resource-server";
+import { config } from "./config.ts";
 import { type ExampleClient, type ExampleUser } from "./oauth2/server.ts";
 import home from "./routes/home.ts";
 import api from "./routes/api.ts";
@@ -41,6 +44,6 @@ const app = new Hono<{
 
 app.route("/", home);
 app.route("/api", api);
-app.route("/dev", dev);
+if (config.devRoutes) app.route("/dev", dev);
 
 export default app;

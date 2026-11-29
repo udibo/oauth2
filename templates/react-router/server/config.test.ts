@@ -7,14 +7,54 @@ describe("parseConfig", () => {
     expect(parseConfig({})).toEqual({
       origin: "http://localhost:8000",
       port: 8000,
-      isProduction: false,
+      host: "127.0.0.1",
+      demoAccount: true,
       secureCookies: false,
       clientSecret: "dev-only-secret",
     });
   });
 
+  it("listens on loopback unless HOST names another interface", () => {
+    expect(parseConfig({}).host).toBe("127.0.0.1");
+    expect(parseConfig({ HOST: "0.0.0.0" }).host).toBe("0.0.0.0");
+  });
+
+  it.each([
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+    "http://[::1]:8000",
+  ])("seeds the demo account for the loopback origin %s", (origin) => {
+    expect(parseConfig({ ORIGIN: origin }).demoAccount).toBe(true);
+  });
+
+  it.each([
+    ["https://app.example.com", {}],
+    ["http://localhost.example.com", {}],
+    ["https://localhost:8000", {}],
+    ["http://localhost:8000", { APP_ENV: "production" }],
+  ])(
+    "does not seed the demo account for %s %o",
+    (origin, extra: NodeJS.ProcessEnv) => {
+      const config = parseConfig({
+        ORIGIN: origin,
+        OAUTH2_CLIENT_SECRET: "from-the-vault",
+        ...extra,
+      });
+      expect(config.demoAccount).toBe(false);
+    },
+  );
+
+  it("refuses the public fallback secret for an origin other than loopback", () => {
+    expect(() => parseConfig({ ORIGIN: "https://app.example.com" })).toThrow(
+      /OAUTH2_CLIENT_SECRET: must be set/,
+    );
+  });
+
   it("derives Secure cookies from an https origin and drops any path", () => {
-    const config = parseConfig({ ORIGIN: "https://app.example.com/ignored" });
+    const config = parseConfig({
+      ORIGIN: "https://app.example.com/ignored",
+      OAUTH2_CLIENT_SECRET: "from-the-vault",
+    });
     expect(config.origin).toBe("https://app.example.com");
     expect(config.secureCookies).toBe(true);
   });
@@ -30,7 +70,7 @@ describe("parseConfig", () => {
 
   it("refuses to start in production without a client secret", () => {
     expect(() => parseConfig({ APP_ENV: "production" })).toThrow(
-      /OAUTH2_CLIENT_SECRET: must be set when APP_ENV=production/,
+      /OAUTH2_CLIENT_SECRET: must be set/,
     );
   });
 
@@ -39,7 +79,7 @@ describe("parseConfig", () => {
       APP_ENV: "production",
       OAUTH2_CLIENT_SECRET: "from-the-vault",
     });
-    expect(config.isProduction).toBe(true);
+    expect(config.demoAccount).toBe(false);
   });
 
   it("lists every invalid variable in one error", () => {

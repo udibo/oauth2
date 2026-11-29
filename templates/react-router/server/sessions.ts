@@ -3,8 +3,10 @@
  * identity layer*. Distinct from the BFF's `oauth2_session` cookie, which
  * holds the OAuth2 tokens issued to the app.
  *
- * In production, replace the in-memory `Map` with a database/Redis store and
- * add session expiry + rotation.
+ * A session ends fourteen days after sign-in, matching the BFF's
+ * `sessionMaxAgeMs`, and over https its cookie carries the `__Host-` prefix so
+ * no subdomain can set or shadow it. In production, replace the in-memory
+ * `Map` with a database/Redis store that keeps the same expiry.
  *
  * @module
  */
@@ -14,7 +16,10 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 
 import { config } from "./config.ts";
 
-const SESSION_COOKIE_NAME = "idp_session";
+const SESSION_COOKIE_NAME = config.secureCookies
+  ? "__Host-idp_session"
+  : "idp_session";
+const SESSION_MAX_AGE_SECONDS = 14 * 24 * 60 * 60;
 
 /** A login session: who signed in, when, and for which authorize request. */
 export interface SessionRecord {
@@ -31,7 +36,13 @@ const sessions = new Map<string, SessionRecord>();
 export function readSession(c: Context): SessionRecord | undefined {
   const id = getCookie(c, SESSION_COOKIE_NAME);
   if (!id) return undefined;
-  return sessions.get(id);
+  const record = sessions.get(id);
+  if (!record) return undefined;
+  if (Date.now() / 1000 - record.authTime >= SESSION_MAX_AGE_SECONDS) {
+    sessions.delete(id);
+    return undefined;
+  }
+  return record;
 }
 
 /**
@@ -55,6 +66,7 @@ export function startSession(
     httpOnly: true,
     sameSite: "Lax",
     secure: config.secureCookies,
+    maxAge: SESSION_MAX_AGE_SECONDS,
   });
 }
 
@@ -62,7 +74,10 @@ export function startSession(
 export function endSession(c: Context): void {
   const id = getCookie(c, SESSION_COOKIE_NAME);
   if (id) sessions.delete(id);
-  deleteCookie(c, SESSION_COOKIE_NAME, { path: "/" });
+  deleteCookie(c, SESSION_COOKIE_NAME, {
+    path: "/",
+    secure: config.secureCookies,
+  });
 }
 
 /**

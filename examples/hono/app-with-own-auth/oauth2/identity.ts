@@ -6,7 +6,8 @@
  * store the login form and password grant authenticate against, so credentials
  * live in exactly one place) plus a local email index keyed case-insensitively.
  * Tokens are single-use and hashed at rest via `MemoryTokenFlowStore`; a
- * completed reset revokes the user's other IDP sessions.
+ * completed reset ends every session the user had: IDP sessions, BFF sessions
+ * and the access and refresh tokens issued to them.
  *
  * Two demo-store shortcuts a real store should not copy: `create` seeds
  * `MemoryUserService.add` with a throwaway password (its signature requires
@@ -29,6 +30,7 @@ import {
   IdentityService,
   type IdentityUserStore,
   MemoryTokenFlowStore,
+  type RevocableSessionService,
   TokenFlowService,
 } from "@udibo/oauth2/identity";
 
@@ -37,6 +39,7 @@ import { revokeUserSessions } from "../sessions.ts";
 import {
   ADMIN_USER,
   type DemoUser,
+  endAppSessions,
   STANDARD_USER,
   userService,
 } from "./server.ts";
@@ -105,15 +108,28 @@ export const delivery: DeliveryHooks = {
 /** Token flow shared with routes that `validate()` without consuming. */
 export const tokens = new TokenFlowService(new MemoryTokenFlowStore());
 
+/**
+ * Ends a user's sessions on a credential change: the IDP login sessions, the
+ * BFF sessions, and every token issued to the user, whichever client holds it.
+ * `revokeOthers` keeps the named IDP session, so that browser gets a fresh app
+ * session from its next sign-in without entering the password again.
+ */
+export const appSessions: RevocableSessionService = {
+  async revokeAllByUser(userId) {
+    return revokeUserSessions(userId) + (await endAppSessions(userId));
+  },
+  async revokeOthers(userId, keepSessionId) {
+    return (
+      revokeUserSessions(userId, keepSessionId) + (await endAppSessions(userId))
+    );
+  },
+};
+
 /** The example's own-auth orchestrator; routes call these flows directly. */
 export const identity = new IdentityService<DemoUser>({
   users: store,
   tokens,
-  sessions: {
-    revokeAllByUser: (userId) => Promise.resolve(revokeUserSessions(userId)),
-    revokeOthers: (userId, keepSessionId) =>
-      Promise.resolve(revokeUserSessions(userId, keepSessionId)),
-  },
+  sessions: appSessions,
   delivery,
   baseUrl: config.publicUrl,
   passwordPolicy: { minLength: 8 },

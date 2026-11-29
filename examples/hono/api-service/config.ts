@@ -15,6 +15,8 @@
 export interface Config {
   /** Port the HTTP server listens on. `0` picks a free port. */
   port: number;
+  /** Interface the HTTP server binds: loopback unless `HOST` names another. */
+  host: string;
   /** Public origin of this service; the redirect URI is derived from it. */
   publicUrl: string;
   /** Origin of the external authorization server (identity provider). */
@@ -23,6 +25,11 @@ export interface Config {
   clientId: string;
   /** Secret paired with {@linkcode Config.clientId}. */
   clientSecret: string;
+  /**
+   * Whether `main.ts` mounts the unauthenticated `/dev/*` demo routes: only
+   * with `DEV_ROUTES=1`, which also requires a loopback `PUBLIC_URL` and `HOST`.
+   */
+  devRoutes: boolean;
 }
 
 /** Thrown by {@linkcode loadConfig} listing every invalid variable at once. */
@@ -55,6 +62,16 @@ function origin(
   }
 }
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
+
+function isLoopbackHttpOrigin(origin: string): boolean {
+  const url = new URL(origin);
+  return (
+    url.protocol === "http:" &&
+    LOOPBACK_HOSTS.has(url.hostname.replace(/^\[(.*)\]$/, "$1"))
+  );
+}
+
 function text(env: NodeJS.ProcessEnv, name: string, fallback: string): string {
   return env[name]?.trim() || fallback;
 }
@@ -84,6 +101,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const listenPort = port(env, 8002, problems);
   const config: Config = {
     port: listenPort,
+    host: env.HOST?.trim() || "127.0.0.1",
     publicUrl: origin(
       env,
       "PUBLIC_URL",
@@ -98,7 +116,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ),
     clientId: text(env, "CLIENT_ID", "spa"),
     clientSecret: text(env, "CLIENT_SECRET", "spa-secret"),
+    devRoutes: env.DEV_ROUTES === "1",
   };
+  if (config.devRoutes) {
+    if (!isLoopbackHttpOrigin(config.publicUrl)) {
+      problems.push(
+        `DEV_ROUTES=1 requires a loopback PUBLIC_URL, got "${config.publicUrl}"`,
+      );
+    }
+    if (!LOOPBACK_HOSTS.has(config.host)) {
+      problems.push(
+        `DEV_ROUTES=1 requires a loopback HOST, got "${config.host}"`,
+      );
+    }
+  }
   if (problems.length > 0) throw new ConfigError(problems);
   return config;
 }

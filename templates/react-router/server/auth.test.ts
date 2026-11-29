@@ -11,8 +11,16 @@
 import { describe, expect, it, vi } from "vitest";
 
 import app from "./auth.ts";
-import { delivery } from "./oauth2/identity.ts";
-import { bff, DEMO_PASSWORD, DEMO_USER, userService } from "./oauth2/server.ts";
+import { config } from "./config.ts";
+import { appSessions, delivery, lockout } from "./oauth2/identity.ts";
+import {
+  APP_CLIENT,
+  bff,
+  DEMO_PASSWORD,
+  DEMO_USER,
+  sessionStore,
+  userService,
+} from "./oauth2/server.ts";
 
 function setCookieValue(res: Response, name: string): string | undefined {
   for (const value of res.headers.getSetCookie()) {
@@ -107,6 +115,111 @@ async function signUp(options: {
   });
 }
 
+async function requestResetToken(email: string): Promise<string> {
+  let resetUrl = "";
+  using _hook = vi
+    .spyOn(delivery, "sendPasswordReset")
+    .mockImplementation((message) => {
+      resetUrl = message.url!;
+    });
+  const request = await app.request("/identity/password/reset-request", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  expect(request.status).toBe(200);
+  await request.body?.cancel();
+  expect(resetUrl).toContain("/reset-password?token=");
+  return new URL(resetUrl).searchParams.get("token")!;
+}
+
+async function resetPassword(email: string, password: string): Promise<void> {
+  const token = await requestResetToken(email);
+  const reset = await app.request("/identity/password/reset", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token, password }),
+  });
+  expect(reset.status).toBe(200);
+  await reset.body?.cancel();
+}
+
+async function reportsSignedIn(bffSession: string): Promise<boolean> {
+  const probe = await app.request("/auth/session", {
+    headers: { cookie: `oauth2_session=${bffSession}`, "x-csrf": "1" },
+  });
+  expect(probe.status).toBe(200);
+  return (await probe.json()).isAuthenticated === true;
+}
+
+async function apiMeStatus(bffSession: string): Promise<number> {
+  const res = await app.request("/api/me", {
+    headers: { cookie: `oauth2_session=${bffSession}`, "x-csrf": "1" },
+  });
+  await res.body?.cancel();
+  return res.status;
+}
+
+interface AppSession extends SessionCookies {
+  accessToken: string;
+  refreshToken: string;
+}
+
+async function appSession(identityRes: Response): Promise<AppSession> {
+  const cookies = await followToSession(identityRes);
+  const stored = await sessionStore.read(cookies.bffSession);
+  expect(stored?.refreshToken).toBeTypeOf("string");
+  return {
+    ...cookies,
+    accessToken: stored!.tokens.accessToken,
+    refreshToken: stored!.refreshToken!,
+  };
+}
+
+const clientAuthorization = `Basic ${btoa(`${APP_CLIENT.id}:${config.clientSecret}`)}`;
+
+async function refreshStatus(refreshToken: string): Promise<number> {
+  const res = await app.request("/oauth2/token", {
+    method: "POST",
+    headers: {
+      authorization: clientAuthorization,
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+    }).toString(),
+  });
+  await res.body?.cancel();
+  return res.status;
+}
+
+async function isActive(accessToken: string): Promise<boolean> {
+  const res = await app.request("/oauth2/introspect", {
+    method: "POST",
+    headers: {
+      authorization: clientAuthorization,
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ token: accessToken }).toString(),
+  });
+  expect(res.status).toBe(200);
+  return (await res.json()).active === true;
+}
+
+async function issuerSessionIsLive(idpSession: string): Promise<boolean> {
+  const login = await app.request("/auth/login?return_to=/dashboard");
+  const authorize = await app.request(toPath(login.headers.get("location")!), {
+    headers: { cookie: `idp_session=${idpSession}` },
+  });
+  await authorize.body?.cancel();
+  return (authorize.headers.get("location") ?? "").includes("/auth/callback");
+}
+
+function uniqueEmail(prefix: string): string {
+  return `${prefix}-${crypto.randomUUID().slice(0, 8)}@example.com`;
+}
+
 describe("sign-in", () => {
   it("signs the demo user in end to end and reports the session", async () => {
     const { bffSession, landedOn } = await followToSession(
@@ -185,6 +298,34 @@ describe("sign-in", () => {
     });
     expect(res.status).toBe(403);
     await res.body?.cancel();
+  });
+});
+
+describe("sign-in throttling", () => {
+  it("answers 429 with Retry-After once an identifier spends its attempts", async () => {
+    const email = uniqueEmail("throttled");
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const res = await signIn({ email, password: "wrong-password" });
+      expect(res.status).toBe(401);
+      await res.body?.cancel();
+    }
+    const throttled = await signIn({ email, password: "wrong-password" });
+    expect(throttled.status).toBe(429);
+    expect(Number(throttled.headers.get("retry-after"))).toBeGreaterThan(0);
+    await throttled.body?.cancel();
+  });
+
+  it("locks an account after consecutive failed passwords", async () => {
+    const email = uniqueEmail("locked");
+    await (
+      await signUp({ name: "Locked", email, password: "long-enough-1" })
+    ).body?.cancel();
+    const user = await userService.findByUsername(email);
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const res = await signIn({ email, password: "wrong-password" });
+      await res.body?.cancel();
+    }
+    expect((await lockout.status(user!.id)).locked).toBe(true);
   });
 });
 
@@ -336,6 +477,33 @@ describe("sign-up", () => {
     expect(session.user.emailVerified).toBe(false);
   });
 
+  it("keeps only the name and email from the sign-up body", async () => {
+    const email = uniqueEmail("allowlist");
+    const res = await app.request("/identity/signup", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Allowlisted",
+        email,
+        password: "long-enough-1",
+        id: "user-demo",
+        username: DEMO_USER.email,
+        emailVerified: true,
+      }),
+    });
+    expect(res.status).toBe(302);
+    await res.body?.cancel();
+    const user = await userService.findByUsername(email);
+    expect(user).toMatchObject({
+      username: email,
+      name: "Allowlisted",
+      email,
+      emailVerified: false,
+    });
+    expect(user!.id).not.toBe("user-demo");
+    expect((await userService.get("user-demo"))?.email).toBe(DEMO_USER.email);
+  });
+
   it("rejects a duplicate email with identifier_taken", async () => {
     const res = await signUp({
       name: "Dupe",
@@ -453,6 +621,67 @@ describe("password reset", () => {
     await withOld.body?.cancel();
   });
 
+  it("ends every app session and token the account held before the reset", async () => {
+    const email = uniqueEmail("reset-ends");
+    const signedUp = await appSession(
+      await signUp({ name: "Owner", email, password: "long-enough-1" }),
+    );
+    const otherBrowser = await appSession(
+      await signIn({ email, password: "long-enough-1" }),
+    );
+    expect(await apiMeStatus(otherBrowser.bffSession)).toBe(200);
+
+    await resetPassword(email, "brand-new-secret");
+
+    for (const session of [signedUp, otherBrowser]) {
+      expect(await reportsSignedIn(session.bffSession)).toBe(false);
+      expect(await apiMeStatus(session.bffSession)).toBe(401);
+      expect(await refreshStatus(session.refreshToken)).toBe(400);
+      expect(await isActive(session.accessToken)).toBe(false);
+      expect(await issuerSessionIsLive(session.idpSession)).toBe(false);
+    }
+  });
+
+  it("leaves another account's app session and tokens alone", async () => {
+    const email = uniqueEmail("reset-owner");
+    await (
+      await signUp({ name: "Owner", email, password: "long-enough-1" })
+    ).body?.cancel();
+    const bystander = await appSession(
+      await signUp({
+        name: "Bystander",
+        email: uniqueEmail("reset-bystander"),
+        password: "long-enough-1",
+      }),
+    );
+
+    await resetPassword(email, "brand-new-secret");
+
+    expect(await reportsSignedIn(bystander.bffSession)).toBe(true);
+    expect(await apiMeStatus(bystander.bffSession)).toBe(200);
+    expect(await isActive(bystander.accessToken)).toBe(true);
+    expect(await issuerSessionIsLive(bystander.idpSession)).toBe(true);
+    expect(await refreshStatus(bystander.refreshToken)).toBe(200);
+  });
+
+  it("signs out whoever registered the address once its owner resets the password", async () => {
+    const email = uniqueEmail("reset-preregistered");
+    const squatter = await appSession(
+      await signUp({ name: "Squatter", email, password: "squatter-pass" }),
+    );
+    expect(await apiMeStatus(squatter.bffSession)).toBe(200);
+
+    await resetPassword(email, "owners-own-secret");
+
+    expect(await reportsSignedIn(squatter.bffSession)).toBe(false);
+    expect(await apiMeStatus(squatter.bffSession)).toBe(401);
+    expect(await refreshStatus(squatter.refreshToken)).toBe(400);
+    expect(await isActive(squatter.accessToken)).toBe(false);
+    const withOld = await signIn({ email, password: "squatter-pass" });
+    expect(withOld.status).toBe(401);
+    await withOld.body?.cancel();
+  });
+
   it("stays enumeration-safe for an unknown email", async () => {
     const res = await app.request("/identity/password/reset-request", {
       method: "POST",
@@ -461,6 +690,29 @@ describe("password reset", () => {
     });
     expect(res.status).toBe(200);
     expect((await res.json()).ok).toBe(true);
+  });
+});
+
+describe("signing out other sessions", () => {
+  it("keeps the named issuer session and ends every other session and token", async () => {
+    const email = uniqueEmail("revoke-others");
+    const current = await appSession(
+      await signUp({ name: "Owner", email, password: "long-enough-1" }),
+    );
+    const other = await appSession(
+      await signIn({ email, password: "long-enough-1" }),
+    );
+    const user = await userService.findByUsername(email);
+
+    await appSessions.revokeOthers(user!.id, current.idpSession);
+
+    expect(await issuerSessionIsLive(current.idpSession)).toBe(true);
+    expect(await issuerSessionIsLive(other.idpSession)).toBe(false);
+    for (const session of [current, other]) {
+      expect(await reportsSignedIn(session.bffSession)).toBe(false);
+      expect(await apiMeStatus(session.bffSession)).toBe(401);
+      expect(await refreshStatus(session.refreshToken)).toBe(400);
+    }
   });
 });
 
