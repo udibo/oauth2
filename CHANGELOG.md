@@ -1,3 +1,9 @@
+## [0.57.0](https://github.com/udibo/oauth2/compare/0.56.0...0.57.0) (2026-11-29)
+
+### Features
+
+* **cli:** serve RP-initiated logout and CORS from idp dev ([#215](https://github.com/udibo/oauth2/issues/215)) ([ea1cca0](https://github.com/udibo/oauth2/commit/ea1cca0f8159c9e891ebac8b3c5e55b6c2573d0e)), closes [#177](https://github.com/udibo/oauth2/issues/177) [#190](https://github.com/udibo/oauth2/issues/190) [#177](https://github.com/udibo/oauth2/issues/177) [#190](https://github.com/udibo/oauth2/issues/190)
+
 ## [0.56.0](https://github.com/udibo/oauth2/compare/0.55.3...0.56.0) (2026-11-29)
 
 ### Features
