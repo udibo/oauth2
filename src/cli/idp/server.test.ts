@@ -1613,20 +1613,82 @@ describe("dev identity provider RP-initiated logout", () => {
         { client_id: "spa" },
         { id_token_hint: idToken },
       ] as Record<string, string>[]) {
-        const response = await fetch(
+        const signedIn = new Browser();
+        await (await signIn(signedIn, idp, "/")).body?.cancel();
+
+        const response = await signedIn.fetch(
           endSessionUrl(idp, {
             ...identity,
             post_logout_redirect_uri: OTHER_POST_LOGOUT_URI,
           }),
-          { redirect: "manual" },
         );
-        await response.body?.cancel();
 
-        expect(response.status).toStrictEqual(400);
+        expect([identity, response.status]).toStrictEqual([identity, 400]);
         expect(response.headers.get("location")).toStrictEqual(null);
+        expect(await response.text()).toMatch(
+          /post_logout_redirect_uri must exactly match/,
+        );
+        expect(await showsSignInPage(signedIn, idp)).toStrictEqual(true);
       }
     });
   });
+
+  it("honours a registered post_logout_redirect_uri when the id_token_hint was signed by another key", async () => {
+    await withIdp({ config: { clients: endSessionClients() } }, async (idp) => {
+      let foreignIdToken = "";
+      await withIdp(
+        { config: { clients: endSessionClients() } },
+        async (restarted) => {
+          foreignIdToken = await signInForIdToken(
+            new Browser(),
+            restarted,
+            "spa",
+          );
+        },
+      );
+      const browser = new Browser();
+      await (await signIn(browser, idp, "/")).body?.cancel();
+
+      const response = await browser.fetch(
+        endSessionUrl(idp, {
+          id_token_hint: foreignIdToken,
+          post_logout_redirect_uri: OTHER_POST_LOGOUT_URI,
+          state: "abc",
+        }),
+      );
+      await response.body?.cancel();
+
+      expect(response.status).toStrictEqual(303);
+      expect(response.headers.get("location")).toStrictEqual(
+        `${OTHER_POST_LOGOUT_URI}?state=abc`,
+      );
+      expect(await showsSignInPage(browser, idp)).toStrictEqual(true);
+    });
+  });
+
+  for (const path of ["/end_session", "/logout"]) {
+    it(`answers 413 to a logout form over 64 KiB and keeps the session (${path})`, async () => {
+      await withIdp(
+        { config: { clients: endSessionClients() } },
+        async (idp) => {
+          const browser = new Browser();
+          await (await signIn(browser, idp, "/")).body?.cancel();
+          const prefix = `post_logout_redirect_uri=${encodeURIComponent(POST_LOGOUT_URI)}&client_id=spa&pad=`;
+
+          const response = await browser.fetch(`${idp.url}${path}`, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: `${prefix}${"x".repeat(64 * 1024 + 1 - prefix.length)}`,
+          });
+          await response.body?.cancel();
+
+          expect(response.status).toStrictEqual(413);
+          expect(response.headers.get("location")).toStrictEqual(null);
+          expect(await showsSignInPage(browser, idp)).toStrictEqual(false);
+        },
+      );
+    });
+  }
 
   it("refuses a client_id that contradicts the id_token_hint and keeps the session", async () => {
     await withIdp({ config: { clients: endSessionClients() } }, async (idp) => {
