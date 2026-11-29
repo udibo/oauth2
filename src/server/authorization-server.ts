@@ -339,7 +339,9 @@ export interface AuthorizationServerOptions<
    * returns. One the server leaves unset is not stripped — a `scope` for an
    * unscoped token reaches the response — except `sub` and `username`, which
    * are dropped for a token with no user so that their presence keeps meaning
-   * "there is a resource owner" (RFC 9700 §4.15.1).
+   * "there is a resource owner" (RFC 9700 §4.15.1). For a refresh token the
+   * token is the record `getRefreshToken` returned, whose `accessToken` may be
+   * empty.
    */
   introspectionClaims?: (
     token: Token<Client, User, S>,
@@ -348,7 +350,9 @@ export interface AuthorizationServerOptions<
    * Authorizes a client to introspect a resolved, unexpired token. A false
    * result returns only `{ active: false }`, without invoking
    * {@linkcode introspectionClaims}. An error fails the request closed.
-   * `tokenType` is the resolved kind, regardless of the request's hint.
+   * `tokenType` is the resolved kind, regardless of the request's hint. A
+   * resolved refresh token is the record `getRefreshToken` returned, whose
+   * `accessToken` may be empty.
    *
    * Omitted by default for compatibility with separately authorized resource
    * servers: every client admitted to the endpoint may introspect any token.

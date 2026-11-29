@@ -765,6 +765,7 @@ describe("app-with-own-auth example", () => {
     expect(tokenRes.status).toBe(200);
     const tokens = await tokenRes.json();
     expect(typeof tokens.access_token).toBe("string");
+    expect(tokens.scope).toBe("read write");
   });
 });
 

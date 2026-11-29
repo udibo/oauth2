@@ -2204,6 +2204,41 @@ describe("AuthorizationServer", () => {
     });
   });
 
+  describe("device_code token requests", () => {
+    it("answers a denied device code with 400 access_denied and no challenge to an authenticated client", async () => {
+      const { server, clientService, deviceAuthorizationService } =
+        createDeviceServer();
+      const deviceClient: TestClient = {
+        id: "device-denied",
+        confidential: true,
+        grants: [DEVICE_GRANT_TYPE],
+      };
+      await clientService.add(deviceClient, "device-secret");
+      await deviceAuthorizationService.save({
+        deviceCode: "denied-at-endpoint",
+        userCode: "DENY-0001",
+        expiresAt: new Date(Date.now() + 300000),
+        client: deviceClient,
+        interval: 5,
+        denied: true,
+      });
+
+      const response = await server.handleTokenRequest(
+        tokenRequest(
+          { grant_type: DEVICE_GRANT_TYPE, device_code: "denied-at-endpoint" },
+          basicAuthHeader("device-denied", "device-secret"),
+        ),
+      );
+
+      expect(response.status).toBe(400);
+      expect(response.headers.get("WWW-Authenticate")).toBeNull();
+      expect(await response.json()).toStrictEqual({
+        error: "access_denied",
+        error_description: "authorization request was denied",
+      });
+    });
+  });
+
   describe("client-authenticated endpoints", () => {
     const endpointClient: TestClient = {
       id: "endpoint-client",

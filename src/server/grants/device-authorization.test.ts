@@ -8,6 +8,7 @@ import {
   ExpiredTokenError,
   InvalidGrantError,
   InvalidRequestError,
+  InvalidScopeError,
   isOAuth2Error,
   SlowDownError,
 } from "../../errors.ts";
@@ -251,7 +252,121 @@ async function createExchangingGrant() {
   return { tokenService, deviceAuthorizationService, poll };
 }
 
+async function createApprovedGrant(options: { atomicExchange: boolean }) {
+  const userService = new MemoryUserService<TestUser>();
+  const clientService = new MemoryClientService<TestClient, TestUser>(
+    userService,
+  );
+  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
+    TestClient,
+    TestUser,
+    BasicScope
+  >({ clientService, userService });
+  const tokenService = new MemoryTokenService<TestClient, TestUser, BasicScope>(
+    options.atomicExchange
+      ? { clientService, userService, deviceAuthorizationService }
+      : { clientService, userService },
+  );
+  await userService.add(testUser, "password");
+  await clientService.add(testClient, "secret", testUser.id);
+  const grant = new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>({
+    resolve: () => ({
+      clientService,
+      tokenService,
+      deviceAuthorizationService,
+    }),
+  });
+  await deviceAuthorizationService.save({
+    deviceCode: "scoped-code",
+    userCode: "SCOP-1234",
+    expiresAt: new Date(Date.now() + 300000),
+    client: testClient,
+    interval: 0,
+    authorized: true,
+    user: testUser,
+    scope: new BasicScope("read admin"),
+  });
+  const poll = () =>
+    exchangeToken(
+      grant,
+      tokenRequest({
+        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+        device_code: "scoped-code",
+      }),
+      testClient,
+    );
+  return { tokenService, deviceAuthorizationService, poll };
+}
+
 describe("DeviceAuthorizationGrant", () => {
+  describe.each([
+    { path: "revoke then save", atomicExchange: false },
+    { path: "atomic exchangeDeviceCode", atomicExchange: true },
+  ])("scope policy ($path)", ({ atomicExchange }) => {
+    it("asks acceptedScope about the stored scope for the approving user", async () => {
+      const { tokenService, poll } = await createApprovedGrant({
+        atomicExchange,
+      });
+      using accepted = vi.spyOn(tokenService, "acceptedScope");
+
+      await poll();
+
+      expect(accepted).toHaveBeenCalledTimes(1);
+      const [client, user, scope] = accepted.mock.calls[0]!;
+      expect(client.id).toBe(testClient.id);
+      expect(user?.id).toBe(testUser.id);
+      expect(scope?.toString()).toBe("read admin");
+    });
+
+    it("refuses with invalid_scope, issues nothing and spends the approval when the policy refuses", async () => {
+      const { tokenService, deviceAuthorizationService, poll } =
+        await createApprovedGrant({ atomicExchange });
+      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      accepted.mockResolvedValue(false);
+      using save = vi.spyOn(tokenService, "save");
+      using generate = vi.spyOn(tokenService, "generateAccessToken");
+
+      await rejection(poll(), InvalidScopeError, "invalid scope");
+
+      expect(generate).not.toHaveBeenCalled();
+      expect(save).not.toHaveBeenCalled();
+      expect(
+        await deviceAuthorizationService.getByDeviceCode("scoped-code"),
+      ).toBe(undefined);
+    });
+
+    it("issues the narrowed scope when the policy narrows it", async () => {
+      const { tokenService, poll } = await createApprovedGrant({
+        atomicExchange,
+      });
+      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      accepted.mockResolvedValue(new BasicScope("read"));
+
+      const token = await poll();
+
+      expect(token.scope?.toString()).toBe("read");
+      expect(
+        (await tokenService.getToken(token.accessToken))?.scope?.toString(),
+      ).toBe("read");
+    });
+
+    it("keeps the approval claimable when the policy itself fails", async () => {
+      const { tokenService, deviceAuthorizationService, poll } =
+        await createApprovedGrant({ atomicExchange });
+      const failure = new Error("scope policy unavailable");
+      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      accepted.mockRejectedValueOnce(failure);
+
+      expect(await rejection(poll())).toBe(failure);
+
+      expect(
+        (await deviceAuthorizationService.getByDeviceCode("scoped-code"))
+          ?.authorized,
+      ).toBe(true);
+      expect((await poll()).scope?.toString()).toBe("read admin");
+    });
+  });
+
   describe("grantType", () => {
     it("should return the RFC 8628 grant type URI", async () => {
       const { grant } = await createTestGrant();

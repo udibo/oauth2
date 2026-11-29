@@ -547,9 +547,18 @@ These protections are on by default, deliberately stricter than RFC 6749:
   that authenticated but is not registered for the grant it asked for gets
   `400 unauthorized_client`, and one that presents an authorization code or a
   refresh token issued to another client gets `400 invalid_grant`
-  (RFC 6749 §5.2), so neither is told its own credentials are wrong. Another
+  (RFC 6749 §5.2), so neither is told its own credentials are wrong. A device
+  code the user denied is `400 access_denied` (RFC 8628 §3.5). Another
   client's refresh token stays live; another client's unspent code is consumed,
-  like any failed exchange.
+  like any failed exchange. An OAuth2 error your own service throws keeps the
+  status it was constructed with.
+- **`tokenService.acceptedScope` decides the scope of every user token.** The
+  authorization endpoint and the password and device grants call it for the
+  user the token is for, and the client-credentials grant for the client alone.
+  The device grant calls it when the device redeems an approved code, for the
+  user who approved it and the scope stored by `approve`, so your verification
+  page need not repeat the policy. A refusal answers `400 invalid_scope` and
+  spends the device code; a narrower scope is the one the device receives.
 - **PKCE is required** for the authorization-code grant, for all clients
   including confidential ones, matching OAuth 2.1. The only challenge method
   registered by default is `S256`. Set `requirePKCE: false` on the
@@ -845,7 +854,10 @@ A record returned from `getRefreshToken` or `getRevokedRefreshToken` may carry
 an empty `accessToken`. The server never reads the access token from those
 lookups, so a store that keeps only digests returns `""` there, as
 `MemoryTokenService` does; it hands the record back to your own `revoke`,
-`revokeRotated` and `rotate` unchanged. `save`, `rotate` and the exchange methods return the
+`revokeRotated` and `rotate` unchanged. A refresh token presented for
+introspection reaches your `canIntrospectToken` and `introspectionClaims` hooks
+as that same record, so those hooks may see an empty `accessToken` and must not
+rely on it. `save`, `rotate` and the exchange methods return the
 record they were given, access token included: that value becomes the
 response's `access_token`.
 

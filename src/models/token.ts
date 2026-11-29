@@ -73,7 +73,10 @@ export interface Token<
  * from `getRefreshToken` or `getRevokedRefreshToken`: the server never reads
  * it from those lookups, so a store that keeps only digests need not recover
  * it. The server hands such a record back to the service's own `revoke`,
- * `revokeRotated` and `rotate` unchanged. A record returned from `save`,
+ * `revokeRotated` and `rotate` unchanged, and a refresh token presented for
+ * introspection reaches the server's `canIntrospectToken` and
+ * `introspectionClaims` hooks as that same record, so those hooks may see an
+ * empty `accessToken`. A record returned from `save`,
  * `rotate` or an exchange method carries the real value, which becomes the
  * response's `access_token`.
  */
