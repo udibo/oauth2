@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { rejection, thrown } from "../../_test_assert.ts";
 import {
+  corsOriginsOf,
   defaultDevIdpConfig,
   loadDevIdpConfig,
   parseDevIdpConfig,
+  postLogoutRedirectUrisOf,
 } from "./config.ts";
 
 async function withConfigFile(
@@ -319,5 +321,122 @@ describe("loadDevIdpConfig", () => {
       Error,
     );
     expect(error.message).toMatch(/cannot read config \/nonexistent\/idp.json/);
+  });
+});
+
+describe("dev identity provider CORS origins", () => {
+  it("defaults corsOrigins to none and keeps the listed ones", () => {
+    expect(parseDevIdpConfig({}).corsOrigins).toStrictEqual([]);
+    expect(
+      parseDevIdpConfig({
+        corsOrigins: ["http://localhost:4200", "https://app.test"],
+      }).corsOrigins,
+    ).toStrictEqual(["http://localhost:4200", "https://app.test"]);
+  });
+
+  it("refuses a corsOrigins entry that is not a bare http(s) origin", () => {
+    for (const entry of [
+      "*",
+      "null",
+      "localhost:3000",
+      "http://localhost:3000/",
+      "http://localhost:3000/app",
+      "http://*.example.com",
+      "http://LOCALHOST:3000",
+      "http://localhost:80",
+      "com.example.app://callback",
+      "file:///tmp/app.html",
+    ]) {
+      thrown(
+        () => parseDevIdpConfig({ corsOrigins: ["http://ok.test", entry] }),
+        Error,
+        "config.corsOrigins[1] must be an http(s) origin with no path",
+      );
+    }
+    thrown(
+      () => parseDevIdpConfig({ corsOrigins: "http://localhost:3000" }),
+      Error,
+      "config.corsOrigins must be an array of strings",
+    );
+  });
+
+  it("derives the allowed origins from redirect URIs, post-logout URIs and corsOrigins", () => {
+    const config = parseDevIdpConfig({
+      clients: [
+        {
+          id: "spa",
+          redirectUris: [
+            "http://localhost:3000/callback",
+            "http://localhost:3000/silent",
+            "https://app.test/cb?x=1",
+          ],
+          postLogoutRedirectUris: ["http://localhost:3001/signed-out"],
+        },
+        { id: "native", redirectUris: ["com.example.app:/callback"] },
+      ],
+      corsOrigins: ["http://localhost:4200"],
+    });
+
+    expect([...corsOriginsOf(config)].sort()).toStrictEqual([
+      "http://localhost:3000",
+      "http://localhost:3001",
+      "http://localhost:4200",
+      "https://app.test",
+    ]);
+  });
+
+  it("ignores a corsOrigins entry that is not an origin when a caller skips the parser", () => {
+    const config = {
+      ...defaultDevIdpConfig(),
+      clients: [],
+      corsOrigins: [
+        "*",
+        "null",
+        "http://localhost:3000/app",
+        "http://*.a.test",
+        "http://a.test",
+      ],
+    };
+
+    expect([...corsOriginsOf(config)]).toStrictEqual(["http://a.test"]);
+  });
+});
+
+describe("dev identity provider post-logout redirect URIs", () => {
+  it("accepts a client's postLogoutRedirectUris alongside its redirect URIs", () => {
+    const [client] = parseDevIdpConfig({
+      clients: [
+        {
+          id: "spa",
+          redirectUris: ["http://localhost:3000/callback"],
+          postLogoutRedirectUris: ["http://localhost:3000/signed-out"],
+        },
+      ],
+    }).clients;
+
+    expect(client.postLogoutRedirectUris).toStrictEqual([
+      "http://localhost:3000/signed-out",
+    ]);
+    expect(postLogoutRedirectUrisOf(client)).toStrictEqual([
+      "http://localhost:3000/signed-out",
+      "http://localhost:3000/callback",
+    ]);
+  });
+
+  it("names the path of a mistyped postLogoutRedirectUris", () => {
+    thrown(
+      () =>
+        parseDevIdpConfig({
+          clients: [
+            {
+              id: "spa",
+              redirectUris: ["http://localhost:3000/callback"],
+              postLogoutRedirectUris: "http://localhost:3000/",
+            },
+          ],
+        }),
+      Error,
+      "clients[0].postLogoutRedirectUris must be an array of strings",
+    );
   });
 });

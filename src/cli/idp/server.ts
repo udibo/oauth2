@@ -1,7 +1,8 @@
 /**
  * The development identity provider itself: a real {@link AuthorizationServer}
  * over the in-memory services, served on a socket with a sign-in page, an
- * optional consent screen, and a test-control surface under `/__admin/`.
+ * optional consent screen, RP-initiated logout, CORS for the configured
+ * clients' origins, and a test-control surface under `/__admin/`.
  *
  * Everything here is packaging — the protocol behavior is the same code an
  * application runs in production. What makes it a development tool is the
@@ -40,6 +41,7 @@ import {
   type SigningKey,
   type SigningKeyProvider,
   StaticSigningKeyProvider,
+  verifyJwt,
 } from "../../server/signing-keys.ts";
 import {
   generateCodeChallenge,
@@ -57,7 +59,12 @@ import {
   MemoryUserService,
 } from "../../testing/services.ts";
 
-import { type DevIdpConfig, jwtAudienceOf } from "./config.ts";
+import {
+  corsOriginsOf,
+  type DevIdpConfig,
+  jwtAudienceOf,
+  postLogoutRedirectUrisOf,
+} from "./config.ts";
 import {
   consentPage,
   htmlResponse,
@@ -190,6 +197,7 @@ async function createState(
     BasicScope
   >({ clientService, userService });
   const signingKeys = new StaticSigningKeyProvider(signingKey);
+  const sessions = new Map<string, DevIdpSession>();
   const tokenService = new DevIdpTokenService(
     {
       clientService,
@@ -247,6 +255,13 @@ async function createState(
       preferred_username: user.username,
       ...user.claims,
     }),
+    endSession: ({ request }) => {
+      const sessionId = readCookie(request, SESSION_COOKIE);
+      if (sessionId) sessions.delete(sessionId);
+      return {
+        headers: { "set-cookie": cookie(SESSION_COOKIE, "", { maxAge: 0 }) },
+      };
+    },
   });
 
   const secrets = new Map<string, string>();
@@ -266,6 +281,7 @@ async function createState(
         id: client.id,
         grants: client.grants,
         redirectUris: client.redirectUris,
+        postLogoutRedirectUris: postLogoutRedirectUrisOf(client),
       },
       client.secret,
       client.ownerUserId,
@@ -277,7 +293,7 @@ async function createState(
     server,
     userService,
     clientService,
-    sessions: new Map(),
+    sessions,
     consents: new Map(),
     secrets,
   };
@@ -356,6 +372,38 @@ function rejectUnauthorizedAdmin(
     }
   }
   return undefined;
+}
+
+const CORS_PATHS = new Set([
+  "/.well-known/openid-configuration",
+  "/.well-known/oauth-authorization-server",
+  "/token",
+  "/revoke",
+  "/userinfo",
+  "/jwks",
+]);
+const CORS_PREFLIGHT_MAX_AGE = 600;
+
+function varyOnOrigin(headers: Headers): void {
+  headers.append("vary", "Origin");
+}
+
+function answerPreflight(origin: string, allowed: boolean): Response {
+  const headers = new Headers({ "cache-control": "no-store" });
+  varyOnOrigin(headers);
+  if (!allowed) {
+    return Response.json(
+      {
+        error: `origin ${origin} is not allowed; register a redirect URI on it or list it in "corsOrigins"`,
+      },
+      { status: 403, headers },
+    );
+  }
+  headers.set("access-control-allow-origin", origin);
+  headers.set("access-control-allow-methods", "GET, POST");
+  headers.set("access-control-allow-headers", "authorization, content-type");
+  headers.set("access-control-max-age", String(CORS_PREFLIGHT_MAX_AGE));
+  return new Response(null, { status: 204, headers });
 }
 
 function pathAndQuery(request: Request): string {
@@ -528,41 +576,66 @@ async function handleConsentSubmission(
   });
 }
 
-function handleLogout(
+async function endSessionParameters(
+  request: Request,
+): Promise<URLSearchParams> {
+  if (request.method !== "POST") return new URL(request.url).searchParams;
+  return new URLSearchParams(new TextDecoder().decode(await readBody(request)));
+}
+
+async function namesClient(
+  params: URLSearchParams,
+  signingKey: SigningKey,
+): Promise<boolean> {
+  if (params.get("client_id")) return true;
+  const hint = params.get("id_token_hint");
+  if (!hint) return false;
+  const claims = await verifyJwt(hint, signingKey.publicJwk, {
+    ignoreExpiration: true,
+  });
+  return claims !== undefined;
+}
+
+async function handleEndSession(
   state: DevIdpState,
   config: DevIdpConfig,
+  signingKey: SigningKey,
   request: Request,
-): Response {
-  const sessionId = readCookie(request, SESSION_COOKIE);
-  if (sessionId) state.sessions.delete(sessionId);
-
-  const expired = cookie(SESSION_COOKIE, "", { maxAge: 0 });
-  const postLogout = new URL(request.url).searchParams.get(
-    "post_logout_redirect_uri",
-  );
-  if (postLogout) {
-    const registered = config.clients.some((client) =>
-      client.redirectUris.includes(postLogout),
+): Promise<Response> {
+  const params = await endSessionParameters(request);
+  const requested = params.get("post_logout_redirect_uri");
+  if (requested && !(await namesClient(params, signingKey))) {
+    const registrant = config.clients.find((client) =>
+      postLogoutRedirectUrisOf(client).includes(requested),
     );
-    if (registered) {
-      return redirect(postLogout, { "set-cookie": expired });
-    }
-    return htmlResponse(
-      messagePage(
-        "Invalid logout request",
-        "post_logout_redirect_uri must exactly match a redirect URI registered by one of the configured clients.",
-      ),
-      400,
-    );
+    if (registrant) params.set("client_id", registrant.id);
   }
-  return new Response(messagePage("Signed out", "The session was dropped."), {
-    status: 200,
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-store",
-      "set-cookie": expired,
-    },
-  });
+
+  const url = new URL(request.url);
+  url.search = params.toString();
+  const response = await state.server.handleEndSessionRequest(
+    new Request(url, { headers: request.headers }),
+  );
+  if (response.status === 302) {
+    return new Response(null, { status: 303, headers: response.headers });
+  }
+  if (response.status !== 204) return response;
+
+  const headers = new Headers(response.headers);
+  headers.set("content-type", "text/html; charset=utf-8");
+  headers.set("cache-control", "no-store");
+  return requested
+    ? new Response(
+        messagePage(
+          "Invalid logout request",
+          "The session was dropped, but post_logout_redirect_uri must exactly match a redirect URI or post-logout redirect URI registered by the client the request names, or by any configured client when it names none.",
+        ),
+        { status: 400, headers },
+      )
+    : new Response(messagePage("Signed out", "The session was dropped."), {
+        status: 200,
+        headers,
+      });
 }
 
 async function readJsonBody(
@@ -806,8 +879,32 @@ export async function startDevIdentityProvider(
   const issuer = { value: config.issuer ?? "" };
   let state = await createState(config, signingKey, issuer);
 
+  const corsOrigins = corsOriginsOf(config);
+
   const handler = async (request: Request): Promise<Response> => {
     const { pathname } = new URL(request.url);
+    if (!CORS_PATHS.has(pathname)) return await route(request, pathname);
+
+    const origin = request.headers.get("origin");
+    const allowed = origin !== null && corsOrigins.has(origin);
+    if (
+      origin !== null &&
+      request.method === "OPTIONS" &&
+      request.headers.has("access-control-request-method")
+    ) {
+      return answerPreflight(origin, allowed);
+    }
+    const routed = await route(request, pathname);
+    const response = new Response(routed.body, routed);
+    varyOnOrigin(response.headers);
+    if (allowed) response.headers.set("access-control-allow-origin", origin);
+    return response;
+  };
+
+  const route = async (
+    request: Request,
+    pathname: string,
+  ): Promise<Response> => {
     const { method } = request;
 
     if (pathname.startsWith("/__admin/")) {
@@ -862,8 +959,9 @@ export async function startDevIdentityProvider(
         case "/consent":
           if (method !== "POST") return jsonError(405, "method must be POST");
           return await handleConsentSubmission(state, request);
+        case "/end_session":
         case "/logout":
-          return handleLogout(state, config, request);
+          return await handleEndSession(state, config, signingKey, request);
         case "/__admin/reset":
           if (method !== "POST") return jsonError(405, "method must be POST");
           state = await createState(config, signingKey, issuer);

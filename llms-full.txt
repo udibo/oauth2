@@ -7842,8 +7842,8 @@ Three things the server enforces rather than leaving to your discipline:
   it yourself with `--admin-token` or `IDP_ADMIN_TOKEN`), and every `/__admin/`
   request must carry it in the `x-admin-token` header. Because that is a custom
   header, a browser has to send a CORS preflight first, which this server never
-  answers — so a page you happen to visit while developing cannot drive the
-  admin API. Admin POSTs must also be `content-type: application/json`, which
+  answers under `/__admin/` — so a page you happen to visit while developing
+  cannot drive the admin API. Admin POSTs must also be `content-type: application/json`, which
   rules out the "simple" request shapes a cross-origin form can send, and any
   request arriving with an `Origin` header is refused outright.
 - **A non-loopback bind needs an explicit opt-in.** The default is `127.0.0.1`.
@@ -7891,7 +7891,8 @@ client library looks for it:
 | `/authorize`, `/token`                    | The authorization code flow     |
 | `/userinfo`, `/jwks`                      | OIDC issuance                   |
 | `/revoke`, `/introspect`                  | RFC 7009 / RFC 7662             |
-| `/login`, `/logout`, `/consent`           | The browser-facing pages        |
+| `/end_session` (also `/logout`)           | OIDC RP-Initiated Logout        |
+| `/login`, `/consent`                      | The browser-facing pages        |
 | `/__admin/*`                              | The test control surface        |
 | `/`                                       | A status page listing all of it |
 
@@ -7961,10 +7962,11 @@ Three traps the quickstart's app avoids:
   `Origin`, or `Referer` gets 403). For production, sign out with a `POST` that
   carries the `x-csrf: 1` header, the stronger path.
 
-Signing out of the app does not sign out of this provider. Its discovery
-document advertises no end-session endpoint, so the BFF's `rpInitiatedLogout`
-option only logs a warning, and the next sign-in is silent. `GET /logout` on the
-provider (see [Signing in](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md#signing-in)) ends its session too.
+Signing out of the app does not sign out of this provider unless the app asks
+it to: the provider keeps its own browser session, so the next sign-in is
+silent. The discovery document advertises an `end_session_endpoint`, so set
+`rpInitiatedLogout: true` on the BFF, or follow the URL `DirectClient.logout()`
+returns, to end both. See [Signing out](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md#signing-out).
 
 ## Configuration
 
@@ -8005,11 +8007,13 @@ npx udibo-oauth2 idp dev --config idp.json
       "id": "web-app",
       "secret": "dev-secret",
       "redirectUris": ["http://localhost:3000/callback"],
+      "postLogoutRedirectUris": ["http://localhost:3000/"],
       "grants": ["authorization_code", "refresh_token"],
       "accessTokenFormat": "jwt",
       "audience": "https://api.example.com"
     }
-  ]
+  ],
+  "corsOrigins": ["http://localhost:4200"]
 }
 ```
 
@@ -8026,10 +8030,12 @@ npx udibo-oauth2 idp dev --config idp.json
 | `users[].claims`         | `{}`                                  | Merged into the id_token and UserInfo response.                                                                                                                  |
 | `clients[].secret`       | none                                  | Omit for a public (PKCE-only) client, which cannot use `client_credentials`.                                                                                     |
 | `clients[].redirectUris` | none                                  | Matched **exactly** (no wildcard seam here) — list every URI. A loopback IP literal (`http://127.0.0.1`, `http://[::1]`) matches on any port, per RFC 8252 §7.3. |
+| `clients[].postLogoutRedirectUris` | none                        | Extra `post_logout_redirect_uri` values the client may send, matched as exact strings. Its `redirectUris` are always accepted too. See [Signing out](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md#signing-out). |
 | `clients[].grants`       | `authorization_code refresh_token`    | A grant the client does not list is rejected.                                                                                                                    |
 | `clients[].ownerUserId`  | none                                  | Puts a user on the client's `client_credentials` token. Omit it for a machine token with no user, whose subject is the client itself.                            |
 | `clients[].accessTokenFormat` | `"opaque"`                       | `"jwt"` issues signed RFC 9068 access tokens an API can verify offline. See [JWT access tokens](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md#jwt-access-tokens).                                             |
 | `clients[].audience`     | the client id                         | The `aud` claim of the client's JWT access tokens. Refused unless `accessTokenFormat` is `"jwt"`.                                                                |
+| `corsOrigins`            | `[]`                                  | Browser origins allowed to call the provider cross-origin, beyond the clients' redirect URI origins. Each is a bare `http(s)` origin; a path, a wildcard or `null` is refused. See [Browser apps and CORS](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md#browser-apps-and-cors). |
 
 Unknown fields are rejected rather than ignored, so a typo fails at startup
 instead of silently doing nothing. Flags (`--port`, `--hostname`, `--issuer`)
@@ -8167,10 +8173,62 @@ records that sign-in. `prompt=none` never shows a page: a signed-out browser
 goes back with `error=login_required`, and with `"consent": "prompt"` a pending
 approval goes back with `error=consent_required`.
 
-`GET /logout` drops the session. It honours `post_logout_redirect_uri` only when
-the value exactly matches a redirect URI one of the configured clients
-registered — an unregistered target is answered with a 400 rather than a
-redirect, so the endpoint cannot be used as an open redirect.
+## Signing out
+
+`/end_session` is the provider's OpenID Connect RP-Initiated Logout endpoint,
+advertised in both discovery documents as `end_session_endpoint`. `/logout` is
+the same endpoint under its earlier name. It takes `id_token_hint`, `client_id`,
+`post_logout_redirect_uri` and `state` from the query of a `GET` or the form
+body of a `POST`.
+
+Every request to it drops the browser's provider session, so the next
+`/authorize` shows the sign-in page. That includes a request with no
+`id_token_hint`, or one that no longer verifies: the provider does not ask the
+user to confirm. A page on another site can therefore sign a developer out of
+this provider by linking to it, which costs one sign-in and is why the same
+choice would be wrong for a production server. The one request that ends no
+session is a `client_id` that is not an audience of the `id_token_hint` sent
+with it, which is answered with a 400 `invalid_request`.
+
+What happens next depends on `post_logout_redirect_uri`:
+
+- **Absent**: a "Signed out" page, with status 200.
+- **Registered**: a 303 redirect to it, with `state` added to its query when
+  the request sent one. A value is registered when it is exactly one of the
+  client's `postLogoutRedirectUris` or `redirectUris`. The client is the one
+  `client_id` names, or the audience of a valid `id_token_hint`. A request that
+  names no client, or whose only hint does not verify (an ID token from before
+  a restart with an unpinned signing key), may use a value any configured
+  client registered.
+- **Anything else**: a 400 page and no redirect, so the endpoint cannot be used
+  as an open redirect. Comparison is by exact string: no prefix, no added
+  query, and no loopback port rule.
+
+## Browser apps and CORS
+
+A single-page app calls the provider from its own origin with `fetch`, so the
+browser needs CORS headers on the response. The provider sends
+`Access-Control-Allow-Origin` for the origin of every client's `redirectUris`
+and `postLogoutRedirectUris`, and for each entry in `corsOrigins`. With the
+default config an app on `http://localhost:3000`, `:5173` or `:8000` can
+discover, exchange a code, read UserInfo and revoke with no proxy.
+
+| Rule                 | Behavior                                                                                                                                              |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Endpoints            | Both discovery documents, `/token`, `/revoke`, `/userinfo` and `/jwks`. Nothing else sends a CORS header.                                              |
+| Origin match         | The request's `Origin` must equal an allowed origin exactly (scheme, host and port). No wildcard, no suffix or prefix match, never `null`.             |
+| Preflight            | `OPTIONS` from an allowed origin gets 204 allowing `GET, POST` with the `authorization` and `content-type` headers. Any other origin gets 403.         |
+| Credentials          | `Access-Control-Allow-Credentials` is never sent. These endpoints read no cookie, so call them without `credentials: "include"`.                       |
+| Caching              | Responses from these endpoints carry `Vary: Origin`.                                                                                                   |
+| Cookie-backed pages  | `/authorize`, `/login`, `/consent`, `/end_session` and `/logout` are browser navigations and never answer CORS.                                        |
+| `/__admin/`          | Still refuses every request that carries an `Origin` header, preflight included.                                                                       |
+
+A redirect URI on a loopback IP literal matches on any port at `/authorize`,
+but its CORS origin is the one written in the config. If your app's port
+changes per run, list each origin in `corsOrigins` or pin the port. A
+custom-scheme redirect URI (`com.example.app:/callback`) adds no origin.
+`/introspect` is for confidential clients and resource servers, so it is not
+reachable cross-origin.
 
 ## The test control surface
 
@@ -8346,8 +8404,11 @@ to any provider — this one included — see the BFF wiring in
 - [ ] `IDP_ADMIN_TOKEN` is set wherever a test needs the admin API, and is not
       shared outside that job.
 - [ ] `--issuer` matches the URL your application uses to reach the server.
-- [ ] Every redirect URI your app sends is listed on the client, exactly —
-      including any `post_logout_redirect_uri`.
+- [ ] Every redirect URI your app sends is listed on the client, exactly, and
+      any `post_logout_redirect_uri` is one of them or is listed in
+      `postLogoutRedirectUris`.
+- [ ] A browser app's origin is the origin of one of those URIs, or is listed
+      in `corsOrigins`.
 - [ ] `OIDC_SIGNING_KEY` is set wherever a token or a cached JWKS has to outlive
       a restart.
 - [ ] The application reads its endpoints from discovery, not from constants.

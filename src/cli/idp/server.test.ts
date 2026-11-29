@@ -2,6 +2,7 @@ import { connect } from "node:net";
 
 import { assert, describe, expect, it, vi } from "vitest";
 import { rejection } from "../../_test_assert.ts";
+import { DirectClient } from "../../client/direct-client.ts";
 import { JwksTokenReader } from "../../server/jwks-token-reader.ts";
 import {
   exportSigningKeyJwk,
@@ -1335,6 +1336,763 @@ describe("dev identity provider request body limit", () => {
       });
 
       expect(response.status).toStrictEqual(303);
+    });
+  });
+});
+
+const POST_LOGOUT_URI = "http://localhost:3000/signed-out";
+const OTHER_POST_LOGOUT_URI = "http://localhost:4100/bye";
+
+function endSessionClients(): DevIdpConfig["clients"] {
+  return [
+    {
+      id: "spa",
+      redirectUris: [REDIRECT_URI],
+      postLogoutRedirectUris: [POST_LOGOUT_URI],
+      grants: ["authorization_code", "refresh_token"],
+    },
+    {
+      id: "other",
+      redirectUris: ["http://localhost:4100/callback"],
+      postLogoutRedirectUris: [OTHER_POST_LOGOUT_URI],
+      grants: ["authorization_code"],
+    },
+  ];
+}
+
+async function signInForIdToken(
+  browser: Browser,
+  idp: DevIdentityProvider,
+  clientId: string,
+): Promise<string> {
+  const verifier = generateCodeVerifier();
+  const begin = authorizeUrl(idp, await generateCodeChallenge(verifier), {
+    client_id: clientId,
+  });
+  const signedIn = await signIn(browser, idp, pathOf(begin));
+  await signedIn.body?.cancel();
+  const authorized = await browser.fetch(begin);
+  await authorized.body?.cancel();
+  const code = new URL(authorized.headers.get("location")!).searchParams.get(
+    "code",
+  )!;
+  const response = await fetch(`${idp.url}/token`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: REDIRECT_URI,
+      client_id: clientId,
+      code_verifier: verifier,
+    }),
+  });
+  expect(response.status).toStrictEqual(200);
+  return (await response.json()).id_token;
+}
+
+async function showsSignInPage(
+  browser: Browser,
+  idp: DevIdentityProvider,
+): Promise<boolean> {
+  const response = await browser.fetch(
+    authorizeUrl(idp, await generateCodeChallenge(generateCodeVerifier()), {
+      client_id: "spa",
+    }),
+  );
+  return (
+    response.status === 200 &&
+    (await response.text()).includes('id="sign-in-form"')
+  );
+}
+
+function endSessionUrl(
+  idp: DevIdentityProvider,
+  params: Record<string, string>,
+  path = "/end_session",
+): string {
+  return `${idp.url}${path}?${new URLSearchParams(params)}`;
+}
+
+describe("dev identity provider RP-initiated logout", () => {
+  it("advertises end_session_endpoint in both discovery documents", async () => {
+    await withIdp({}, async (idp) => {
+      for (const path of [
+        "/.well-known/openid-configuration",
+        "/.well-known/oauth-authorization-server",
+      ]) {
+        const metadata = await (await fetch(`${idp.url}${path}`)).json();
+        expect(metadata.end_session_endpoint).toStrictEqual(
+          `${idp.url}/end_session`,
+        );
+      }
+    });
+  });
+
+  it("lets DirectClient resolve the end-session endpoint from discovery", async () => {
+    await withIdp({}, async (idp) => {
+      const client = new DirectClient({
+        clientId: "dev-public-client",
+        issuer: idp.url,
+      });
+      await client.discover();
+
+      expect(client.endSessionEndpoint).toStrictEqual(`${idp.url}/end_session`);
+    });
+  });
+
+  for (const path of ["/end_session", "/logout"]) {
+    it(`ends the session and returns state to a registered post_logout_redirect_uri (${path})`, async () => {
+      await withIdp(
+        { config: { clients: endSessionClients() } },
+        async (idp) => {
+          const browser = new Browser();
+          const idToken = await signInForIdToken(browser, idp, "spa");
+          expect(await showsSignInPage(browser, idp)).toStrictEqual(false);
+
+          const response = await browser.fetch(
+            endSessionUrl(
+              idp,
+              {
+                id_token_hint: idToken,
+                client_id: "spa",
+                post_logout_redirect_uri: POST_LOGOUT_URI,
+                state: "logout state&1",
+              },
+              path,
+            ),
+          );
+          await response.body?.cancel();
+
+          expect(response.status).toStrictEqual(303);
+          const location = new URL(response.headers.get("location")!);
+          expect(location.origin + location.pathname).toStrictEqual(
+            POST_LOGOUT_URI,
+          );
+          expect([...location.searchParams]).toStrictEqual([
+            ["state", "logout state&1"],
+          ]);
+          expect(await showsSignInPage(browser, idp)).toStrictEqual(true);
+        },
+      );
+    });
+  }
+
+  it("identifies the client from id_token_hint alone, as DirectClient sends it", async () => {
+    await withIdp({ config: { clients: endSessionClients() } }, async (idp) => {
+      const browser = new Browser();
+      const idToken = await signInForIdToken(browser, idp, "spa");
+
+      const response = await browser.fetch(
+        endSessionUrl(idp, {
+          id_token_hint: idToken,
+          post_logout_redirect_uri: POST_LOGOUT_URI,
+        }),
+      );
+      await response.body?.cancel();
+
+      expect(response.status).toStrictEqual(303);
+      expect(response.headers.get("location")).toStrictEqual(POST_LOGOUT_URI);
+    });
+  });
+
+  it("accepts the logout parameters in a POST form body", async () => {
+    await withIdp({ config: { clients: endSessionClients() } }, async (idp) => {
+      const browser = new Browser();
+      const idToken = await signInForIdToken(browser, idp, "spa");
+
+      const response = await browser.fetch(`${idp.url}/end_session`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          id_token_hint: idToken,
+          post_logout_redirect_uri: POST_LOGOUT_URI,
+          state: "s1",
+        }),
+      });
+      await response.body?.cancel();
+
+      expect(response.status).toStrictEqual(303);
+      expect(response.headers.get("location")).toStrictEqual(
+        `${POST_LOGOUT_URI}?state=s1`,
+      );
+      expect(await showsSignInPage(browser, idp)).toStrictEqual(true);
+    });
+  });
+
+  it("honours a registered post_logout_redirect_uri when the request names no client", async () => {
+    await withIdp({ config: { clients: endSessionClients() } }, async (idp) => {
+      for (const params of [
+        { post_logout_redirect_uri: OTHER_POST_LOGOUT_URI, state: "abc" },
+        {
+          post_logout_redirect_uri: OTHER_POST_LOGOUT_URI,
+          state: "abc",
+          id_token_hint: "not.a.token",
+        },
+      ] as Record<string, string>[]) {
+        const response = await fetch(endSessionUrl(idp, params), {
+          redirect: "manual",
+        });
+        await response.body?.cancel();
+
+        expect(response.status).toStrictEqual(303);
+        expect(response.headers.get("location")).toStrictEqual(
+          `${OTHER_POST_LOGOUT_URI}?state=abc`,
+        );
+      }
+    });
+  });
+
+  it("still accepts a client's redirect URI as its post_logout_redirect_uri", async () => {
+    await withIdp({ config: { clients: endSessionClients() } }, async (idp) => {
+      const response = await fetch(
+        endSessionUrl(idp, {
+          client_id: "spa",
+          post_logout_redirect_uri: REDIRECT_URI,
+        }),
+        { redirect: "manual" },
+      );
+      await response.body?.cancel();
+
+      expect(response.status).toStrictEqual(303);
+      expect(response.headers.get("location")).toStrictEqual(REDIRECT_URI);
+    });
+  });
+
+  for (const path of ["/end_session", "/logout"]) {
+    it(`refuses a post_logout_redirect_uri no client registered, without redirecting (${path})`, async () => {
+      await withIdp(
+        { config: { clients: endSessionClients() } },
+        async (idp) => {
+          for (const target of [
+            "https://evil.example/steal",
+            `${POST_LOGOUT_URI}/`,
+            `${POST_LOGOUT_URI}?next=https://evil.example`,
+            `${POST_LOGOUT_URI}#fragment`,
+            POST_LOGOUT_URI.replace("localhost", "LOCALHOST"),
+            "http://localhost:3000.evil.example/signed-out",
+            "http://localhost:3000@evil.example/signed-out",
+            "//evil.example/signed-out",
+            "/signed-out",
+          ]) {
+            for (const identity of [{}, { client_id: "spa" }] as Record<
+              string,
+              string
+            >[]) {
+              const browser = new Browser();
+              const signedIn = await signIn(browser, idp, "/");
+              await signedIn.body?.cancel();
+
+              const response = await browser.fetch(
+                endSessionUrl(
+                  idp,
+                  { ...identity, post_logout_redirect_uri: target, state: "x" },
+                  path,
+                ),
+              );
+
+              expect(response.status).toStrictEqual(400);
+              expect(response.headers.get("location")).toStrictEqual(null);
+              expect(await response.text()).toMatch(
+                /post_logout_redirect_uri must exactly match/,
+              );
+              expect(await showsSignInPage(browser, idp)).toStrictEqual(true);
+            }
+          }
+        },
+      );
+    });
+  }
+
+  it("refuses a post_logout_redirect_uri registered by a client other than the one named", async () => {
+    await withIdp({ config: { clients: endSessionClients() } }, async (idp) => {
+      const browser = new Browser();
+      const idToken = await signInForIdToken(browser, idp, "spa");
+
+      for (const identity of [
+        { client_id: "spa" },
+        { id_token_hint: idToken },
+      ] as Record<string, string>[]) {
+        const signedIn = new Browser();
+        await (await signIn(signedIn, idp, "/")).body?.cancel();
+
+        const response = await signedIn.fetch(
+          endSessionUrl(idp, {
+            ...identity,
+            post_logout_redirect_uri: OTHER_POST_LOGOUT_URI,
+          }),
+        );
+
+        expect([identity, response.status]).toStrictEqual([identity, 400]);
+        expect(response.headers.get("location")).toStrictEqual(null);
+        expect(await response.text()).toMatch(
+          /post_logout_redirect_uri must exactly match/,
+        );
+        expect(await showsSignInPage(signedIn, idp)).toStrictEqual(true);
+      }
+    });
+  });
+
+  it("honours a registered post_logout_redirect_uri when the id_token_hint was signed by another key", async () => {
+    await withIdp({ config: { clients: endSessionClients() } }, async (idp) => {
+      let foreignIdToken = "";
+      await withIdp(
+        { config: { clients: endSessionClients() } },
+        async (restarted) => {
+          foreignIdToken = await signInForIdToken(
+            new Browser(),
+            restarted,
+            "spa",
+          );
+        },
+      );
+      const browser = new Browser();
+      await (await signIn(browser, idp, "/")).body?.cancel();
+
+      const response = await browser.fetch(
+        endSessionUrl(idp, {
+          id_token_hint: foreignIdToken,
+          post_logout_redirect_uri: OTHER_POST_LOGOUT_URI,
+          state: "abc",
+        }),
+      );
+      await response.body?.cancel();
+
+      expect(response.status).toStrictEqual(303);
+      expect(response.headers.get("location")).toStrictEqual(
+        `${OTHER_POST_LOGOUT_URI}?state=abc`,
+      );
+      expect(await showsSignInPage(browser, idp)).toStrictEqual(true);
+    });
+  });
+
+  for (const path of ["/end_session", "/logout"]) {
+    it(`answers 413 to a logout form over 64 KiB and keeps the session (${path})`, async () => {
+      await withIdp(
+        { config: { clients: endSessionClients() } },
+        async (idp) => {
+          const browser = new Browser();
+          await (await signIn(browser, idp, "/")).body?.cancel();
+          const prefix = `post_logout_redirect_uri=${encodeURIComponent(POST_LOGOUT_URI)}&client_id=spa&pad=`;
+
+          const response = await browser.fetch(`${idp.url}${path}`, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: `${prefix}${"x".repeat(64 * 1024 + 1 - prefix.length)}`,
+          });
+          await response.body?.cancel();
+
+          expect(response.status).toStrictEqual(413);
+          expect(response.headers.get("location")).toStrictEqual(null);
+          expect(await showsSignInPage(browser, idp)).toStrictEqual(false);
+        },
+      );
+    });
+  }
+
+  it("refuses a client_id that contradicts the id_token_hint and keeps the session", async () => {
+    await withIdp({ config: { clients: endSessionClients() } }, async (idp) => {
+      const browser = new Browser();
+      const idToken = await signInForIdToken(browser, idp, "spa");
+
+      const response = await browser.fetch(
+        endSessionUrl(idp, {
+          id_token_hint: idToken,
+          client_id: "other",
+          post_logout_redirect_uri: OTHER_POST_LOGOUT_URI,
+        }),
+      );
+
+      expect(response.status).toStrictEqual(400);
+      expect(response.headers.get("location")).toStrictEqual(null);
+      expect((await response.json()).error).toStrictEqual("invalid_request");
+      expect(await showsSignInPage(browser, idp)).toStrictEqual(false);
+    });
+  });
+
+  it("ends the session with no id_token_hint and no redirect target", async () => {
+    await withIdp({}, async (idp) => {
+      const browser = new Browser();
+      const signedIn = await signIn(browser, idp, "/");
+      await signedIn.body?.cancel();
+
+      const response = await browser.fetch(`${idp.url}/end_session`);
+
+      expect(response.status).toStrictEqual(200);
+      expect(response.headers.get("location")).toStrictEqual(null);
+      expect(await response.text()).toMatch(/Signed out/);
+      const retry = await browser.fetch(
+        authorizeUrl(idp, await generateCodeChallenge(generateCodeVerifier())),
+      );
+      assert((await retry.text()).includes('id="sign-in-form"'));
+    });
+  });
+
+  it("keeps ending sessions through the end-session endpoint after an admin reset", async () => {
+    await withIdp({}, async (idp) => {
+      await (
+        await fetch(`${idp.url}/__admin/reset`, adminInit(idp, {}))
+      ).body?.cancel();
+      const browser = new Browser();
+      const signedIn = await signIn(browser, idp, "/");
+      await signedIn.body?.cancel();
+
+      await (await browser.fetch(`${idp.url}/end_session`)).body?.cancel();
+
+      const state = await (
+        await fetch(`${idp.url}/__admin/state`, adminInit(idp))
+      ).json();
+      expect(state.sessions).toStrictEqual(0);
+    });
+  });
+});
+
+const APP_ORIGIN = "http://localhost:3000";
+const BROWSER_ENDPOINTS: [path: string, method: string][] = [
+  ["/.well-known/openid-configuration", "GET"],
+  ["/.well-known/oauth-authorization-server", "GET"],
+  ["/jwks", "GET"],
+  ["/userinfo", "GET"],
+  ["/token", "POST"],
+  ["/revoke", "POST"],
+];
+const COOKIE_AND_SERVER_SIDE_PATHS = [
+  "/",
+  "/authorize",
+  "/login",
+  "/consent",
+  "/logout",
+  "/end_session",
+  "/introspect",
+];
+const CORS_RESPONSE_HEADERS = [
+  "access-control-allow-origin",
+  "access-control-allow-methods",
+  "access-control-allow-headers",
+  "access-control-allow-credentials",
+  "access-control-expose-headers",
+  "access-control-max-age",
+];
+
+function corsHeaders(response: Response): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const name of CORS_RESPONSE_HEADERS) {
+    const value = response.headers.get(name);
+    if (value !== null) found[name] = value;
+  }
+  return found;
+}
+
+function crossOriginRequest(
+  idp: DevIdentityProvider,
+  path: string,
+  method: string,
+  origin: string,
+): Promise<Response> {
+  return fetch(`${idp.url}${path}`, {
+    method,
+    redirect: "manual",
+    headers: {
+      origin,
+      ...(method === "POST"
+        ? { "content-type": "application/x-www-form-urlencoded" }
+        : {}),
+    },
+    ...(method === "POST" ? { body: "token=unknown&client_id=spa" } : {}),
+  });
+}
+
+function preflight(
+  idp: DevIdentityProvider,
+  path: string,
+  origin: string,
+  method = "POST",
+): Promise<Response> {
+  return fetch(`${idp.url}${path}`, {
+    method: "OPTIONS",
+    headers: {
+      origin,
+      "access-control-request-method": method,
+      "access-control-request-headers": "authorization,content-type",
+    },
+  });
+}
+
+function varies(response: Response): string[] {
+  return (response.headers.get("vary") ?? "")
+    .split(",")
+    .map((name) => name.trim().toLowerCase())
+    .filter((name) => name.length > 0);
+}
+
+describe("dev identity provider CORS", () => {
+  it("allows a configured client's redirect URI origin on each endpoint a browser calls", async () => {
+    await withIdp({}, async (idp) => {
+      for (const [path, method] of BROWSER_ENDPOINTS) {
+        const response = await crossOriginRequest(
+          idp,
+          path,
+          method,
+          APP_ORIGIN,
+        );
+        await response.body?.cancel();
+
+        expect([path, corsHeaders(response)]).toStrictEqual([
+          path,
+          { "access-control-allow-origin": APP_ORIGIN },
+        ]);
+        expect(varies(response)).toContain("origin");
+      }
+    });
+  });
+
+  it("answers the preflight for an allowed origin on each endpoint a browser calls", async () => {
+    await withIdp({}, async (idp) => {
+      for (const [path, method] of BROWSER_ENDPOINTS) {
+        const response = await preflight(idp, path, APP_ORIGIN, method);
+        await response.body?.cancel();
+
+        expect([path, response.status]).toStrictEqual([path, 204]);
+        expect(corsHeaders(response)).toStrictEqual({
+          "access-control-allow-origin": APP_ORIGIN,
+          "access-control-allow-methods": "GET, POST",
+          "access-control-allow-headers": "authorization, content-type",
+          "access-control-max-age": "600",
+        });
+        expect(varies(response)).toContain("origin");
+      }
+    });
+  });
+
+  it("sends no CORS header to an origin that is not configured", async () => {
+    await withIdp({}, async (idp) => {
+      for (const origin of [
+        "http://evil.example",
+        "https://localhost:3000",
+        "http://localhost:30000",
+        "http://localhost:300",
+        "http://localhost:3000.evil.example",
+        "http://evil.example.localhost:3000",
+        "http://sub.localhost:3000",
+        "http://LOCALHOST:3000",
+        "http://localhost:3000/",
+        "http://localhost",
+        "null",
+        "*",
+        idp.url,
+      ]) {
+        for (const [path, method] of BROWSER_ENDPOINTS) {
+          const response = await crossOriginRequest(idp, path, method, origin);
+          await response.body?.cancel();
+          expect([origin, path, corsHeaders(response)]).toStrictEqual([
+            origin,
+            path,
+            {},
+          ]);
+          expect(varies(response)).toContain("origin");
+
+          const preflighted = await preflight(idp, path, origin, method);
+          await preflighted.body?.cancel();
+          expect([origin, path, corsHeaders(preflighted)]).toStrictEqual([
+            origin,
+            path,
+            {},
+          ]);
+          expect(preflighted.status).toStrictEqual(403);
+          expect(varies(preflighted)).toContain("origin");
+        }
+      }
+    });
+  });
+
+  it("never allows the null origin, even when a client registers a custom-scheme redirect URI", async () => {
+    await withIdp(
+      {
+        config: {
+          clients: [
+            {
+              id: "native",
+              redirectUris: ["com.example.app:/callback"],
+              postLogoutRedirectUris: ["com.example.app:/signed-out"],
+              grants: ["authorization_code"],
+            },
+          ],
+          corsOrigins: ["null", "*", "http://localhost:3000/app"],
+        },
+      },
+      async (idp) => {
+        for (const origin of ["null", "*", "http://localhost:3000"]) {
+          const response = await crossOriginRequest(
+            idp,
+            "/.well-known/openid-configuration",
+            "GET",
+            origin,
+          );
+          await response.body?.cancel();
+          expect([origin, corsHeaders(response)]).toStrictEqual([origin, {}]);
+        }
+      },
+    );
+  });
+
+  it("allows the origins of post-logout redirect URIs and of corsOrigins", async () => {
+    await withIdp(
+      {
+        config: {
+          clients: endSessionClients(),
+          corsOrigins: ["http://localhost:5199"],
+        },
+      },
+      async (idp) => {
+        for (const origin of [
+          "http://localhost:3000",
+          "http://localhost:4100",
+          "http://localhost:5199",
+        ]) {
+          const response = await crossOriginRequest(
+            idp,
+            "/token",
+            "POST",
+            origin,
+          );
+          await response.body?.cancel();
+          expect(corsHeaders(response)).toStrictEqual({
+            "access-control-allow-origin": origin,
+          });
+        }
+      },
+    );
+  });
+
+  it("keeps CORS off the cookie-authenticated and server-side endpoints", async () => {
+    await withIdp({}, async (idp) => {
+      for (const path of COOKIE_AND_SERVER_SIDE_PATHS) {
+        const response = await crossOriginRequest(idp, path, "GET", APP_ORIGIN);
+        await response.body?.cancel();
+        expect([path, corsHeaders(response)]).toStrictEqual([path, {}]);
+
+        const preflighted = await preflight(idp, path, APP_ORIGIN);
+        await preflighted.body?.cancel();
+        expect([path, corsHeaders(preflighted)]).toStrictEqual([path, {}]);
+      }
+    });
+  });
+
+  it("refuses every admin request that carries an Origin, with no CORS headers", async () => {
+    await withIdp({ config: { corsOrigins: [APP_ORIGIN] } }, async (idp) => {
+      for (const path of [
+        "/__admin/state",
+        "/__admin/reset",
+        "/__admin/session",
+        "/__admin/tokens",
+        "/__admin/unknown",
+      ]) {
+        const requests: RequestInit[] = [
+          { method: "OPTIONS" },
+          { method: "GET" },
+          { method: "POST", body: "{}" },
+        ];
+        for (const init of requests) {
+          const response = await fetch(`${idp.url}${path}`, {
+            ...init,
+            headers: {
+              origin: APP_ORIGIN,
+              "access-control-request-method": "POST",
+              "access-control-request-headers": `${ADMIN_TOKEN_HEADER},content-type`,
+              [ADMIN_TOKEN_HEADER]: idp.adminToken,
+              "content-type": "application/json",
+            },
+          });
+          await response.body?.cancel();
+
+          expect([path, init.method, response.status]).toStrictEqual([
+            path,
+            init.method,
+            403,
+          ]);
+          expect(corsHeaders(response)).toStrictEqual({});
+        }
+      }
+      const state = await (
+        await fetch(`${idp.url}/__admin/state`, adminInit(idp))
+      ).json();
+      expect(state.sessions).toStrictEqual(0);
+    });
+  });
+
+  it("lets a browser page on a redirect URI origin discover, exchange a code and revoke", async () => {
+    await withIdp({}, async (idp) => {
+      const discovery = await crossOriginRequest(
+        idp,
+        "/.well-known/openid-configuration",
+        "GET",
+        APP_ORIGIN,
+      );
+      expect(
+        discovery.headers.get("access-control-allow-origin"),
+      ).toStrictEqual(APP_ORIGIN);
+      const metadata = await discovery.json();
+
+      const browser = new Browser();
+      const verifier = generateCodeVerifier();
+      const begin = authorizeUrl(idp, await generateCodeChallenge(verifier), {
+        client_id: "dev-public-client",
+      });
+      await (await signIn(browser, idp, pathOf(begin))).body?.cancel();
+      const authorized = await browser.fetch(begin);
+      await authorized.body?.cancel();
+      const code = new URL(
+        authorized.headers.get("location")!,
+      ).searchParams.get("code")!;
+
+      const exchanged = await fetch(metadata.token_endpoint, {
+        method: "POST",
+        headers: {
+          origin: APP_ORIGIN,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: REDIRECT_URI,
+          client_id: "dev-public-client",
+          code_verifier: verifier,
+        }),
+      });
+      expect(exchanged.status).toStrictEqual(200);
+      expect(
+        exchanged.headers.get("access-control-allow-origin"),
+      ).toStrictEqual(APP_ORIGIN);
+      const tokens = await exchanged.json();
+
+      const userinfo = await fetch(metadata.userinfo_endpoint, {
+        headers: {
+          origin: APP_ORIGIN,
+          authorization: `Bearer ${tokens.access_token}`,
+        },
+      });
+      expect(userinfo.status).toStrictEqual(200);
+      expect(userinfo.headers.get("access-control-allow-origin")).toStrictEqual(
+        APP_ORIGIN,
+      );
+      await userinfo.body?.cancel();
+
+      const revoked = await fetch(metadata.revocation_endpoint, {
+        method: "POST",
+        headers: {
+          origin: APP_ORIGIN,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          token: tokens.refresh_token,
+          client_id: "dev-public-client",
+        }),
+      });
+      expect(revoked.status).toStrictEqual(200);
+      expect(revoked.headers.get("access-control-allow-origin")).toStrictEqual(
+        APP_ORIGIN,
+      );
+      await revoked.body?.cancel();
     });
   });
 });
