@@ -303,9 +303,19 @@ export interface FakeTenant {
    * offer it, `member-roles` lists it, and an organization's manager may grant
    * it to a member. Returns its id. Defining a slug again changes its name
    * and permissions and keeps its id. Throws on a built-in slug, on an id
-   * another role holds, and on a new id for a slug already defined.
+   * another role holds, on a new id for a slug already defined, and on a key
+   * {@linkcode deregisterPermission} removed.
    */
   defineOrganizationRole(role: FakeTenantOrganizationRole): string;
+  /**
+   * Removes a permission key from the tenant's registry, as an administrator
+   * deleting it does. Every role, person, membership and grant naming the key
+   * keeps it but confers it no more, and `member-roles` no longer lists a role
+   * for it under `?permission=`. The other keys a role carries still count.
+   * Re-registering a key is not modelled: the removal lasts for the fake's
+   * life, so name a key you deregister nowhere afterwards.
+   */
+  deregisterPermission(key: string): void;
   /** Registers a resource type, so `/api/check` accepts it. */
   registerResourceType(type: string): void;
   /**
@@ -348,6 +358,7 @@ const PATHS = {
 } as const;
 
 const MAX_PERMISSIONS = 50;
+const MAX_REGISTERED_PERMISSIONS = 500;
 const MAX_BATCH_IDS = 100;
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -839,6 +850,7 @@ export async function createFakeTenant(
   const userMetadata = new Map<string, Record<string, unknown>>();
   const organizations = new Map<string, Organization>();
   const definedRoles = new Map<string, DefinedRole>();
+  const deregisteredPermissions = new Set<string>();
   const appRoles: AppRoleAssignment[] = [];
   const invitations = new Map<string, Invitation>();
   const resourceTypes = new Set<string>();
@@ -882,22 +894,26 @@ export async function createFakeTenant(
         assignment.userId === userId,
     );
 
+  const registered = (key: string) => !deregisteredPermissions.has(key);
+
   const appRolePermissions = (organizationId: string, userId: string) =>
     appRolesHeld(organizationId, userId).flatMap(
       (assignment) => definedRoleById(assignment.roleId)?.permissions ?? [],
     );
 
   const permissionsIn = (userId: string, organizationId?: string) =>
-    new Set([
-      ...(users.get(userId)?.permissions ?? []),
-      ...(isMember(organizationId, userId)
-        ? [
-            ...(organizations.get(organizationId!)!.permissions.get(userId) ??
-              []),
-            ...appRolePermissions(organizationId!, userId),
-          ]
-        : []),
-    ]);
+    new Set(
+      [
+        ...(users.get(userId)?.permissions ?? []),
+        ...(isMember(organizationId, userId)
+          ? [
+              ...(organizations.get(organizationId!)!.permissions.get(userId) ??
+                []),
+              ...appRolePermissions(organizationId!, userId),
+            ]
+          : []),
+      ].filter(registered),
+    );
 
   const organizationClaims = (userId: string, organizationId?: string) => {
     if (!organizationId || !isMember(organizationId, userId)) return {};
@@ -1069,7 +1085,8 @@ export async function createFakeTenant(
         grant.subject.type === "user"
           ? grant.subject.id === userId
           : isMember(grant.subject.id, userId);
-      if (admits) grant.permissions.forEach((p) => held.add(p));
+      if (admits)
+        grant.permissions.filter(registered).forEach((p) => held.add(p));
     }
     return held;
   };
@@ -1736,10 +1753,35 @@ export async function createFakeTenant(
     );
   });
 
-  const listMemberRoles = organizationApi((caller, _request, [id]) => {
+  const listMemberRoles = organizationApi((caller, request, [id]) => {
     const organization = managedOrganization(caller, id);
     if (organization instanceof Response) return organization;
-    return Response.json(roleVocabulary());
+    const query = new URL(request.url).searchParams;
+    if (!query.has("permission")) return Response.json(roleVocabulary());
+    const keys = query.getAll("permission");
+    if (keys.length > MAX_REGISTERED_PERMISSIONS) {
+      return invalid(
+        "permission",
+        `Name at most ${MAX_REGISTERED_PERMISSIONS} permission keys, as many as a tenant may register`,
+      );
+    }
+    if (keys.includes("")) {
+      return invalid(
+        "permission",
+        "Name a permission key in every permission parameter",
+      );
+    }
+    const named = new Set(keys.filter(registered));
+    const matching = new Set(
+      [...definedRoles.values()]
+        .filter((role) => role.permissions.some((key) => named.has(key)))
+        .map((role) => role.id),
+    );
+    return Response.json(
+      roleVocabulary().filter(
+        (role) => role.id === undefined || matching.has(role.id),
+      ),
+    );
   });
 
   const revokeMembership = organizationApi(
@@ -1775,7 +1817,7 @@ export async function createFakeTenant(
     organizationId: null,
     slug: role.slug,
     name: role.name,
-    permissions: [...role.permissions],
+    permissions: role.permissions.filter(registered),
   });
 
   const listMemberAppRoles = organizationApi(
@@ -2512,6 +2554,10 @@ export async function createFakeTenant(
       if (holder && holder.slug !== slug) {
         throw new Error(`Role id "${roleId}" belongs to "${holder.slug}"`);
       }
+      const unregistered = permissions?.find((key) => !registered(key));
+      if (unregistered !== undefined) {
+        throw new Error(`Permission "${unregistered}" is not registered`);
+      }
       definedRoles.set(slug, {
         id: roleId,
         slug,
@@ -2519,6 +2565,9 @@ export async function createFakeTenant(
         permissions: [...(permissions ?? [])],
       });
       return roleId;
+    },
+    deregisterPermission: (key) => {
+      deregisteredPermissions.add(key);
     },
     registerResourceType: (type) => {
       resourceTypes.add(type);
