@@ -221,7 +221,11 @@ code must leave the older one invalid. Register a store that keeps one code per
 `(email, purpose)`, where `create` replaces the pair's code, with
 `oneActiveCode: true`. The suite then requires that replacement and skips the
 cases that need two codes active at once. A store that keeps several codes and
-sets the option fails. Follow the suite's options for the other interfaces: tokens, authorization codes, device codes, MFA, rate limits,
+sets the option fails. The authorization code and token suites race eight callers on one code
+through `revoke`, and on one refresh token through `revoke` and, when present,
+`revokeRotated`, and require exactly one `true`: without `exchangeCode` or
+`rotate` the grants claim through those calls, so a read-then-delete store
+would let overlapping requests each mint tokens. Follow the suite's options for the other interfaces: tokens, authorization codes, device codes, MFA, rate limits,
 lockout, token flows, token readers, and pending login requests
 (`AuthRequestStorage`, whose optional `take` is raced by eight concurrent
 callers). Register an `AuthRequestStorage` shared between users with

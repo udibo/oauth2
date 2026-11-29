@@ -1,0 +1,190 @@
+import type { TestClient, TestUser } from "../_test_fixtures.ts";
+import type { BasicScope } from "../../models/scope.ts";
+import type { Token } from "../../models/token.ts";
+import {
+  MemoryAuthorizationCodeService,
+  MemoryClientService,
+  MemoryTokenService,
+  MemoryUserService,
+} from "../services.ts";
+import { runAuthorizationCodeServiceContractTests } from "./authorization-code.ts";
+import { runTokenServiceContractTests } from "./token.ts";
+
+/**
+ * Answers a claim from a read and then deletes in a separate step. Every call
+ * that overlaps another reads before any of them deletes, so overlapping
+ * claims of one record each answer `true` on every run.
+ */
+class ReadThenDelete {
+  #inFlight = 0;
+  #arrived: PromiseWithResolvers<void>[] = [];
+
+  async claim(
+    read: () => Promise<boolean>,
+    remove: () => Promise<unknown>,
+  ): Promise<boolean> {
+    this.#inFlight++;
+    try {
+      const existed = await read();
+      await this.#allRead();
+      await remove();
+      return existed;
+    } finally {
+      this.#inFlight--;
+    }
+  }
+
+  #allRead(): Promise<void> {
+    const arrival = Promise.withResolvers<void>();
+    this.#arrived.push(arrival);
+    if (this.#arrived.length === this.#inFlight) {
+      for (const waiting of this.#arrived) waiting.resolve();
+      this.#arrived = [];
+    }
+    return arrival.promise;
+  }
+}
+
+type Overrides<T> = { [K in keyof T]?: T[K] | undefined };
+
+function overridden<T extends object>(target: T, overrides: Overrides<T>): T {
+  return new Proxy(target, {
+    get(store, prop) {
+      if (Object.hasOwn(overrides, prop)) {
+        return overrides[prop as keyof T];
+      }
+      const value = Reflect.get(store, prop, store);
+      return typeof value === "function" ? value.bind(store) : value;
+    },
+  });
+}
+
+type TestToken = Token<TestClient, TestUser, BasicScope>;
+
+function stored(
+  tokens: MemoryTokenService<TestClient, TestUser>,
+  token: TestToken | string,
+  hint?: string | null,
+): Promise<TestToken | undefined> {
+  if (typeof token === "string") {
+    return hint === "refresh_token"
+      ? tokens.getRefreshToken(token)
+      : tokens.getToken(token);
+  }
+  return "refreshToken" in token && typeof token.refreshToken === "string"
+    ? tokens.getRefreshToken(token.refreshToken)
+    : tokens.getToken(token.accessToken);
+}
+
+function memoryServices() {
+  const userService = new MemoryUserService<TestUser>();
+  const clientService = new MemoryClientService<TestClient, TestUser>(
+    userService,
+  );
+  return { userService, clientService };
+}
+
+const addUser = (svc: unknown, user: TestUser, pw: string): Promise<void> =>
+  (svc as MemoryUserService<TestUser>).add(user, pw);
+const addClient = (svc: unknown, client: TestClient): Promise<void> =>
+  (svc as MemoryClientService<TestClient, TestUser>).add(client);
+
+const fault = process.env.CLAIM_FAULT;
+
+if (fault === "code-revoke") {
+  runAuthorizationCodeServiceContractTests<TestClient, TestUser>({
+    describeName: "a code store whose revoke reads then deletes",
+    makeServices: () => {
+      const services = memoryServices();
+      const codes = new MemoryAuthorizationCodeService<TestClient, TestUser>(
+        services,
+      );
+      const claims = new ReadThenDelete();
+      const authorizationCodeService = overridden(codes, {
+        revoke: (authorizationCode) =>
+          claims.claim(
+            async () =>
+              (await codes.get(
+                typeof authorizationCode === "string"
+                  ? authorizationCode
+                  : authorizationCode.code,
+              )) !== undefined,
+            () => codes.revoke(authorizationCode),
+          ),
+      });
+      return { ...services, authorizationCodeService };
+    },
+    addUser,
+    addClient,
+  });
+} else if (fault === "code-revoke-answers-saved") {
+  runAuthorizationCodeServiceContractTests<TestClient, TestUser>({
+    describeName:
+      "a code store whose revoke answers whether the code was saved",
+    makeServices: () => {
+      const services = memoryServices();
+      const codes = new MemoryAuthorizationCodeService<TestClient, TestUser>(
+        services,
+      );
+      const saved = new Set<string>();
+      const authorizationCodeService = overridden(codes, {
+        save: (authorizationCode) => {
+          saved.add(authorizationCode.code);
+          return codes.save(authorizationCode);
+        },
+        revoke: async (authorizationCode) => {
+          const code =
+            typeof authorizationCode === "string"
+              ? authorizationCode
+              : authorizationCode.code;
+          await codes.revoke(code);
+          return saved.has(code);
+        },
+      });
+      return { ...services, authorizationCodeService };
+    },
+    addUser,
+    addClient,
+  });
+} else {
+  runTokenServiceContractTests<TestClient, TestUser>({
+    describeName:
+      fault === "token-revoke-rotated"
+        ? "a token store without rotate whose revokeRotated reads then deletes"
+        : "a token store without rotate or revokeRotated whose revoke reads then deletes",
+    makeServices: () => {
+      const services = memoryServices();
+      const tokens = new MemoryTokenService<TestClient, TestUser>(services);
+      const claims = new ReadThenDelete();
+      const tokenService = overridden(
+        tokens,
+        fault === "token-revoke-rotated"
+          ? {
+              rotate: undefined,
+              revokeRotated: (token) =>
+                claims.claim(
+                  async () =>
+                    (await tokens.getRefreshToken(token.refreshToken)) !==
+                    undefined,
+                  () => tokens.revokeRotated(token),
+                ),
+            }
+          : {
+              rotate: undefined,
+              revokeRotated: undefined,
+              revoke: ((token: TestToken | string, hint?: string | null) =>
+                claims.claim(
+                  async () => (await stored(tokens, token, hint)) !== undefined,
+                  () =>
+                    typeof token === "string"
+                      ? tokens.revoke(token, hint)
+                      : tokens.revoke(token),
+                )) as typeof tokens.revoke,
+            },
+      );
+      return { ...services, tokenService };
+    },
+    addUser,
+    addClient,
+  });
+}

@@ -198,3 +198,34 @@ describe("runTokenServiceContractTests revokeCode client check", () => {
     );
   });
 });
+
+describe("runTokenServiceContractTests single-use claims", () => {
+  const cases: [fault: string, failing: string][] = [
+    [
+      "token-revoke",
+      "a token store without rotate or revokeRotated whose revoke reads then deletes revoke claims a saved refresh token for exactly one of 8 concurrent callers",
+    ],
+    [
+      "token-revoke-rotated",
+      "a token store without rotate whose revokeRotated reads then deletes revokeRotated claims a saved refresh token for exactly one of 8 concurrent callers",
+    ],
+  ];
+
+  for (const [fault, failing] of cases) {
+    it(`fails ${fault} at its concurrent claim`, async () => {
+      const run = await runSuiteInChild(
+        "src/testing/contract/_test_read_then_delete_claims.ts",
+        { CLAIM_FAULT: fault },
+      );
+      expect(
+        run.exitCode,
+        `the suite must fail this store:\n${run.output}`,
+      ).not.toBe(0);
+      expect(
+        run.tests
+          .filter((test) => test.status === "failed")
+          .map((test) => test.fullName),
+      ).toStrictEqual([failing]);
+    });
+  }
+});

@@ -114,7 +114,8 @@ with `revokeFamily`, for example with a lock per family taken first in both;
 Keep replay tombstones if you enable reuse detection. Without `rotate`, the
 library's calls are separate storage operations: `revokeRotated` (or the
 fallback `revoke`) must return `true` only to the caller that consumed the old
-credential, your adapter must account for competing writes and failures, and
+credential, which `runTokenServiceContractTests` checks by racing eight callers
+on one refresh token through each, your adapter must account for competing writes and failures, and
 `revokeFamily` must record the revoked family so a racing save cannot restore
 it.
 
@@ -122,8 +123,12 @@ For authorization codes, implement `exchangeCode` so the claim of the code and
 the save of its token are one atomic step, persist `codeVerifierHash` with
 the token, and have `revokeCode` honor the client and the `codeVerifierHash` it
 is given; `runCodeExchangeContractTests` and
-`runTokenServiceContractTests` check them. Without `exchangeCode`, a code
-replayed between the claim and the save leaves the token saved next live.
+`runTokenServiceContractTests` check them. Without `exchangeCode`, the grant
+claims the code through `AuthorizationCodeServiceInterface.revoke`, which must
+return `true` only to the caller that removed the code;
+`runAuthorizationCodeServiceContractTests` checks it by racing eight callers on
+one code. A code replayed between that claim and the save still leaves the
+token saved next live.
 
 For the device authorization grant, implement `exchangeDeviceCode` so the claim
 of an approved device code and the save of its token are one atomic step.

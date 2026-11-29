@@ -4923,7 +4923,11 @@ code must leave the older one invalid. Register a store that keeps one code per
 `(email, purpose)`, where `create` replaces the pair's code, with
 `oneActiveCode: true`. The suite then requires that replacement and skips the
 cases that need two codes active at once. A store that keeps several codes and
-sets the option fails. Follow the suite's options for the other interfaces: tokens, authorization codes, device codes, MFA, rate limits,
+sets the option fails. The authorization code and token suites race eight callers on one code
+through `revoke`, and on one refresh token through `revoke` and, when present,
+`revokeRotated`, and require exactly one `true`: without `exchangeCode` or
+`rotate` the grants claim through those calls, so a read-then-delete store
+would let overlapping requests each mint tokens. Follow the suite's options for the other interfaces: tokens, authorization codes, device codes, MFA, rate limits,
 lockout, token flows, token readers, and pending login requests
 (`AuthRequestStorage`, whose optional `take` is raced by eight concurrent
 callers). Register an `AuthRequestStorage` shared between users with
@@ -8109,7 +8113,8 @@ with `revokeFamily`, for example with a lock per family taken first in both;
 Keep replay tombstones if you enable reuse detection. Without `rotate`, the
 library's calls are separate storage operations: `revokeRotated` (or the
 fallback `revoke`) must return `true` only to the caller that consumed the old
-credential, your adapter must account for competing writes and failures, and
+credential, which `runTokenServiceContractTests` checks by racing eight callers
+on one refresh token through each, your adapter must account for competing writes and failures, and
 `revokeFamily` must record the revoked family so a racing save cannot restore
 it.
 
@@ -8117,8 +8122,12 @@ For authorization codes, implement `exchangeCode` so the claim of the code and
 the save of its token are one atomic step, persist `codeVerifierHash` with
 the token, and have `revokeCode` honor the client and the `codeVerifierHash` it
 is given; `runCodeExchangeContractTests` and
-`runTokenServiceContractTests` check them. Without `exchangeCode`, a code
-replayed between the claim and the save leaves the token saved next live.
+`runTokenServiceContractTests` check them. Without `exchangeCode`, the grant
+claims the code through `AuthorizationCodeServiceInterface.revoke`, which must
+return `true` only to the caller that removed the code;
+`runAuthorizationCodeServiceContractTests` checks it by racing eight callers on
+one code. A code replayed between that claim and the save still leaves the
+token saved next live.
 
 For the device authorization grant, implement `exchangeDeviceCode` so the claim
 of an approved device code and the save of its token are one atomic step.
@@ -9852,7 +9861,10 @@ should not be enabled for new deployments.
     `onCodeReuse` names the presenting client, which is the code's own client
     only when `revokeCode` honors `client`.
   - Without `exchangeCode`, the grant claims the code and saves its token in
-    two calls. A replay that lands between them finds the code claimed but no
+    two calls. The claim is `AuthorizationCodeServiceInterface.revoke`, which
+    must answer `true` to one caller only;
+    `runAuthorizationCodeServiceContractTests` races eight callers on one code
+    to check it. A replay that lands between them finds the code claimed but no
     token yet, so it is refused and the token saved next stays live. With
     `exchangeCode`, the claim and the save are one step and a replay always
     finds the token to revoke.
@@ -10187,7 +10199,10 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   successor in that gap unless it does the same.
 - **Without `rotate`, a refresh that races another refresh of the same token
   can sign the person out.** The refresh grant then claims the presented token
-  and saves its successor in two storage calls. A second request that presents
+  and saves its successor in two storage calls. The claim is `revokeRotated`,
+  or `revoke` when it is absent, and must answer `true` to one caller only;
+  `runTokenServiceContractTests` races eight callers on one refresh token
+  through each. A second request that presents
   the token between them finds it revoked with no live successor, and reuse
   detection treats it as theft: the family is revoked and `onTokenReuse`
   fires. A store that keeps a revoked family revoked, as `MemoryTokenService`
