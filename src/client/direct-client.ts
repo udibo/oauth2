@@ -346,6 +346,16 @@ export interface DirectClientOptions extends BaseOptions {
 
 /** Options accepted by {@link DirectClient.login}. */
 export interface LoginOptions extends BaseLoginOptions {
+  /**
+   * Where to go after sign-in. Stored with the pending request as given, so
+   * the caller's own policy applies: `HonoBff` validates it with its
+   * `maxReturnToLength` and `defaultReturnTo`, and `<RequireAuth>` passes it
+   * through `safeReturnTo`. {@link DirectClient.handleAuthorizationCallback}
+   * hands it back through `safeReturnTo`, so a browser app with no BFF never
+   * navigates off-site; {@link DirectClient.exchangeAuthorizationCode}
+   * returns it unchanged.
+   */
+  returnTo?: string;
   /** Override the default scope string. */
   scope?: string;
   /** OIDC `prompt` parameter. */
@@ -827,9 +837,11 @@ export class DirectClient extends OAuth2ClientBase {
    * then calls {@link handleAuthorizationCallback}. Non-browser callers can
    * use the URL for out-of-band flows.
    *
-   * @param options `returnTo` is stored with the pending request and handed
-   * back by the callback; a value that is not an in-app path, as
-   * `safeReturnTo` decides, is stored as `/`. The remaining fields let a server retarget the
+   * @param options `returnTo` is stored with the pending request as given
+   * and handed back by the callback. The caller owns its policy: a BFF
+   * validates it with its own cap and fallback, and
+   * {@link handleAuthorizationCallback} applies `safeReturnTo` on the way
+   * out. The remaining fields let a server retarget the
    * authorize URL, override `redirect_uri`, or bind the pending request to a
    * per-request store.
    * @returns The authorize URL and the `state` the callback will echo back.
@@ -872,7 +884,7 @@ export class DirectClient extends OAuth2ClientBase {
 
     await authRequestStorage.set(state, {
       codeVerifier,
-      returnTo: inAppReturnTo(options.returnTo),
+      returnTo: options.returnTo,
       scope,
       createdAt: Date.now(),
     });

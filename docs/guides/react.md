@@ -83,10 +83,13 @@ such as `http://idp:9000` in a container, set `allowInsecureEndpoints: true`:
 it accepts plain `http:` on any host, so tokens and codes travel unencrypted,
 and still refuses every other scheme. Never set it in production.
 
-`<RequireAuth>`, `DirectClient.login({ returnTo })` and `<OAuth2Callback>` pass
+`<RequireAuth>`, `DirectClient.handleAuthorizationCallback` and `<OAuth2Callback>` pass
 `returnTo` through `safeReturnTo`, so a value that is not an in-app path —
 `//evil.example/x`, `/\evil.example`, an absolute or `javascript:` URL —
-becomes `/` before it is stored and again before `onNavigate` receives it.
+becomes `/` before `<RequireAuth>` starts a sign-in, on the way out of the
+callback, and again before `onNavigate` receives it. `DirectClient.login`
+stores the value as given, so a `HonoBff` in front applies only its own
+`maxReturnToLength` and `defaultReturnTo`.
 
 ## Show or hide by permission
 

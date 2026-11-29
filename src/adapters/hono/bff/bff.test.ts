@@ -2135,6 +2135,37 @@ describe("HonoBff", () => {
       expect(typeof cookieValue(res, "oauth2_session")).toStrictEqual("string");
     });
 
+    const longInAppPath = `/reports?q=${"a".repeat(2990)}`;
+
+    it("lands on a long in-app return_to under a raised maxReturnToLength", async () => {
+      expect(longInAppPath.length).toBe(3001);
+      const app = makeApp(makeBff({ maxReturnToLength: 4096 }));
+      const res = await completeLogin(
+        app,
+        `/auth/login?return_to=${encodeURIComponent(longInAppPath)}`,
+      );
+      expect(res.headers.get("Location")).toBe(longInAppPath);
+    });
+
+    it("lands on a long in-app return_to when maxReturnToLength is Infinity", async () => {
+      const app = makeApp(makeBff({ maxReturnToLength: Infinity }));
+      const res = await completeLogin(
+        app,
+        `/auth/login?return_to=${encodeURIComponent(longInAppPath)}`,
+      );
+      expect(res.headers.get("Location")).toBe(longInAppPath);
+    });
+
+    it("lands on an absolute defaultReturnTo when the browser names none", async () => {
+      const app = makeApp(
+        makeBff({ defaultReturnTo: "https://app.example.com/welcome" }),
+      );
+      const res = await completeLogin(app, "/auth/login");
+      expect(res.headers.get("Location")).toBe(
+        "https://app.example.com/welcome",
+      );
+    });
+
     for (const name of ["acr_values", "ACR_VALUES", "max_age", "MAX_AGE"]) {
       it(`refuses browser-chosen authentication control ${name}`, () => {
         thrown(() => makeBff({ forwardedParams: [name] }), Error);

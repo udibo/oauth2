@@ -150,6 +150,7 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
   const [renewCount, setRenewCount] = useState(0);
   const staleRenewals = useRef(0);
   const reportedExpiry = useRef<ReportedExpiry | null>(null);
+  const renewingClient = useRef(client);
   const [logoutsInFlight, setLogoutsInFlight] = useState(0);
   const [identity, setIdentity] = useState(0);
   const [userInfo, setUserInfo] = useState<UserInfoAnswer | null>(null);
@@ -162,6 +163,7 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
         : DEFAULT_STATE,
     );
     setUserInfo(null);
+    setIdentity((count) => count + 1);
   }
 
   useEffect(() => {
@@ -241,10 +243,11 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
 
   useEffect(() => {
     if (!isBrowser()) return;
-    if (!state.isAuthenticated) {
+    if (!state.isAuthenticated || renewingClient.current !== client) {
+      renewingClient.current = client;
       staleRenewals.current = 0;
       reportedExpiry.current = null;
-      return;
+      if (!state.isAuthenticated) return;
     }
     const expiresIn = state.sessionExpiresIn;
     if (expiresIn == null || !Number.isFinite(expiresIn) || expiresIn < 0) {

@@ -1,7 +1,13 @@
 import { assert, describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
 import { render, screen } from "@testing-library/react";
-import { act, type ReactNode, StrictMode } from "react";
+import {
+  act,
+  type ReactNode,
+  StrictMode,
+  startTransition,
+  Suspense,
+} from "react";
 
 import { BffClient } from "../client/bff-client.ts";
 import { DirectClient } from "../client/direct-client.ts";
@@ -351,6 +357,58 @@ describe("useAuthorization under OAuth2Provider", () => {
     expect(screen.getByTestId("role").textContent).toBe("false");
     expect(screen.getByTestId("can").textContent).toBe("false");
     expect(screen.getByTestId("org").textContent).toBe("false");
+  });
+
+  it("never shows the next client a UserInfo answer the previous client receives mid-swap", async () => {
+    const first = createMockDirectClient({ user: { sub: "u1" } });
+    const firstAnswer = Promise.withResolvers<Record<string, unknown>>();
+    using _firstUserInfo = vi
+      .spyOn(first, "getUserInfo")
+      .mockReturnValue(firstAnswer.promise);
+    const second = createMockDirectClient({ user: { sub: "u1" } });
+    using _secondUserInfo = vi
+      .spyOn(second, "getUserInfo")
+      .mockReturnValue(new Promise<Record<string, unknown>>(() => {}));
+    const seeded = { isAuthenticated: true, user: { sub: "u1" } };
+    const swapHeld = Promise.withResolvers<void>();
+    let swapReleased = false;
+    function HoldSwap(props: { client: typeof first }): ReactNode {
+      if (props.client === second && !swapReleased) throw swapHeld.promise;
+      return null;
+    }
+    const tree = (client: typeof first): ReactNode => (
+      <OAuth2Provider client={client} initialState={seeded}>
+        <AuthorizationProbe />
+        <Suspense fallback={null}>
+          <HoldSwap client={client} />
+        </Suspense>
+      </OAuth2Provider>
+    );
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(tree(first));
+    });
+    expect(screen.getByTestId("role").textContent).toBe("false");
+
+    await act(async () => {
+      startTransition(() => view.rerender(tree(second)));
+    });
+    await act(async () => {
+      firstAnswer.resolve({ sub: "u1", ...editorClaims });
+      await firstAnswer.promise;
+    });
+    await act(async () => {
+      swapReleased = true;
+      swapHeld.resolve();
+      await swapHeld.promise;
+    });
+
+    expect(_secondUserInfo).toHaveBeenCalled();
+    expect(
+      screen.getByTestId("role").textContent,
+      "the first client's answer must never count for the second client",
+    ).toBe("false");
+    expect(screen.getByTestId("can").textContent).toBe("false");
   });
 
   it("discards a UserInfo answer whose sub is not the ID token's", async () => {
@@ -1500,6 +1558,49 @@ describe("OAuth2Provider renew timer", () => {
     expect(
       times,
       "a new session must not inherit the last one's backoff",
+    ).toStrictEqual([5_000]);
+  });
+
+  it("starts the backoff from 5 s for the next client after a client swap", async () => {
+    using time = new FakeTime();
+    using _random = vi.spyOn(Math, "random").mockReturnValue(0);
+    const seeded = {
+      isAuthenticated: true,
+      user: { sub: "u1" },
+      sessionExpiresIn: 0,
+    };
+    const first = createMockOAuth2Client({
+      user: { sub: "u1" },
+      sessionExpiresIn: 0,
+    });
+    const second = createMockOAuth2Client({
+      user: { sub: "u1" },
+      sessionExpiresIn: 0,
+    });
+    const tree = (client: typeof first): ReactNode => (
+      <OAuth2Provider client={client} initialState={seeded}>
+        <Probe />
+      </OAuth2Provider>
+    );
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(tree(first));
+    });
+    for (let elapsed = 0; elapsed < 620; elapsed++) {
+      await act(async () => {
+        await time.tickAsync(1_000);
+      });
+    }
+    expect(first.renewCount, "the first client reaches the 5 min cap").toBe(7);
+
+    await act(async () => {
+      view.rerender(tree(second));
+    });
+    const times = await renewTimesOver(time, second, 10_000);
+
+    expect(
+      times,
+      "a new client must not inherit the last client's backoff",
     ).toStrictEqual([5_000]);
   });
 

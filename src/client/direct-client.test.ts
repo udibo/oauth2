@@ -260,26 +260,16 @@ describe("DirectClient", () => {
     ];
     const inAppReturnTo = "/reports/2026?tab=open&sort=desc#row-4";
 
-    it.each(offSiteReturnTos)(
-      "stores the in-app fallback / for an off-site returnTo of %s",
+    it.each([...offSiteReturnTos, inAppReturnTo, `/${"a".repeat(3000)}`])(
+      "stores a returnTo of %s as given, leaving its policy to the caller",
       async (returnTo) => {
         const authRequestStorage = new MemoryAuthRequestStorage();
         const { state } = await publicClient({ authRequestStorage }).login({
           returnTo,
         });
-        expect((await authRequestStorage.get(state))?.returnTo).toBe("/");
+        expect((await authRequestStorage.get(state))?.returnTo).toBe(returnTo);
       },
     );
-
-    it("stores an in-app returnTo with its query and hash unchanged", async () => {
-      const authRequestStorage = new MemoryAuthRequestStorage();
-      const { state } = await publicClient({ authRequestStorage }).login({
-        returnTo: inAppReturnTo,
-      });
-      expect((await authRequestStorage.get(state))?.returnTo).toBe(
-        inAppReturnTo,
-      );
-    });
 
     it("records no returnTo when login was given none", async () => {
       const authRequestStorage = new MemoryAuthRequestStorage();
@@ -2908,6 +2898,7 @@ describe("DirectClient endpoint URL schemes", () => {
     "http://auth.example.com/endpoint",
     "http://127.evil.example/endpoint",
     "http://localhost.evil.example/endpoint",
+    "http://foo.localhost.evil.example/endpoint",
     "/relative/endpoint",
   ];
 
