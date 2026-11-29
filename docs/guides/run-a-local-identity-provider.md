@@ -113,6 +113,13 @@ npx udibo-oauth2 idp dev \
   --hostname 0.0.0.0 --unsafe-remote-access --issuer http://idp:9000
 ```
 
+A `DirectClient` accepts plain `http:` for a loopback host only, so a client
+pointed at `http://idp:9000` needs `allowInsecureEndpoints: true` — see
+[CI service containers](#in-ci) below. When the browser that signs in runs on
+your machine rather than inside the container network, publish the port and use
+`--issuer http://localhost:9000` instead: the browser cannot resolve `idp`, and
+a loopback issuer needs no opt-in.
+
 ## Pair an app with the provider
 
 The [quickstart](../quickstart.md#start-from-npm-no-account) has the complete
@@ -465,6 +472,28 @@ the case `--unsafe-remote-access` exists to make deliberate: the admin API is
 now reachable by anything on that network, so keep it to a CI job's private
 network and set `IDP_ADMIN_TOKEN`. Pin `--issuer` to the hostname your tests use
 to reach the service.
+
+A `DirectClient` refuses plain `http:` on a host that is not loopback, since
+tokens, codes and client secrets would cross the network unencrypted. A test
+client on the job's private network opts in with `allowInsecureEndpoints`,
+which is for development and CI only:
+
+```ts
+import { DirectClient, MemoryRefreshTokenStorage } from "@udibo/oauth2/client";
+
+const client = new DirectClient({
+  issuer: "http://idp:9000",
+  clientId: "ci-app",
+  clientSecret: "ci-secret",
+  allowInsecureEndpoints: true,
+  refreshTokenStorage: new MemoryRefreshTokenStorage(),
+});
+```
+
+When the browser under test runs on the host instead, as in the
+[Playwright](#with-playwright) setup below, publish port 9000 and pin
+`--issuer http://localhost:9000`: the browser resolves `localhost`, and a
+loopback issuer needs no opt-in.
 
 ## With Playwright
 

@@ -74,10 +74,19 @@ authorization endpoint's own query string. Behind a `HonoBff`, pin extra
 parameters in the BFF's `extraParams` instead.
 
 Every `DirectClient` endpoint, configured or discovered, must be an `https:`
-URL. Plain `http:` is accepted for a loopback host only (`localhost`,
-`*.localhost`, `127.0.0.0/8`, `[::1]`). The constructor refuses any other
-configured endpoint, and discovery fails on a document that names one, before
-the browser is sent anywhere.
+URL, and so must the `issuer` and a `login({ origin })` override. Plain `http:`
+is accepted for a loopback host only (`localhost`, `*.localhost`,
+`127.0.0.0/8`, `[::1]`). The constructor refuses any other configured URL, and
+discovery fails on a document that names one, before the browser is sent
+anywhere. For an authorization server on a private development or CI network,
+such as `http://idp:9000` in a container, set `allowInsecureEndpoints: true`:
+it accepts plain `http:` on any host, so tokens and codes travel unencrypted,
+and still refuses every other scheme. Never set it in production.
+
+`<RequireAuth>`, `DirectClient.login({ returnTo })` and `<OAuth2Callback>` pass
+`returnTo` through `safeReturnTo`, so a value that is not an in-app path —
+`//evil.example/x`, `/\evil.example`, an absolute or `javascript:` URL —
+becomes `/` before it is stored and again before `onNavigate` receives it.
 
 ## Show or hide by permission
 

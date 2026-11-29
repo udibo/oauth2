@@ -4195,10 +4195,19 @@ authorization endpoint's own query string. Behind a `HonoBff`, pin extra
 parameters in the BFF's `extraParams` instead.
 
 Every `DirectClient` endpoint, configured or discovered, must be an `https:`
-URL. Plain `http:` is accepted for a loopback host only (`localhost`,
-`*.localhost`, `127.0.0.0/8`, `[::1]`). The constructor refuses any other
-configured endpoint, and discovery fails on a document that names one, before
-the browser is sent anywhere.
+URL, and so must the `issuer` and a `login({ origin })` override. Plain `http:`
+is accepted for a loopback host only (`localhost`, `*.localhost`,
+`127.0.0.0/8`, `[::1]`). The constructor refuses any other configured URL, and
+discovery fails on a document that names one, before the browser is sent
+anywhere. For an authorization server on a private development or CI network,
+such as `http://idp:9000` in a container, set `allowInsecureEndpoints: true`:
+it accepts plain `http:` on any host, so tokens and codes travel unencrypted,
+and still refuses every other scheme. Never set it in production.
+
+`<RequireAuth>`, `DirectClient.login({ returnTo })` and `<OAuth2Callback>` pass
+`returnTo` through `safeReturnTo`, so a value that is not an in-app path —
+`//evil.example/x`, `/\evil.example`, an absolute or `javascript:` URL —
+becomes `/` before it is stored and again before `onNavigate` receives it.
 
 ## Show or hide by permission
 
@@ -7979,6 +7988,13 @@ npx udibo-oauth2 idp dev \
   --hostname 0.0.0.0 --unsafe-remote-access --issuer http://idp:9000
 ```
 
+A `DirectClient` accepts plain `http:` for a loopback host only, so a client
+pointed at `http://idp:9000` needs `allowInsecureEndpoints: true` — see
+[CI service containers](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md#in-ci) below. When the browser that signs in runs on
+your machine rather than inside the container network, publish the port and use
+`--issuer http://localhost:9000` instead: the browser cannot resolve `idp`, and
+a loopback issuer needs no opt-in.
+
 ## Pair an app with the provider
 
 The [quickstart](https://github.com/udibo/oauth2/blob/main/docs/quickstart.md#start-from-npm-no-account) has the complete
@@ -8331,6 +8347,28 @@ the case `--unsafe-remote-access` exists to make deliberate: the admin API is
 now reachable by anything on that network, so keep it to a CI job's private
 network and set `IDP_ADMIN_TOKEN`. Pin `--issuer` to the hostname your tests use
 to reach the service.
+
+A `DirectClient` refuses plain `http:` on a host that is not loopback, since
+tokens, codes and client secrets would cross the network unencrypted. A test
+client on the job's private network opts in with `allowInsecureEndpoints`,
+which is for development and CI only:
+
+```ts
+import { DirectClient, MemoryRefreshTokenStorage } from "@udibo/oauth2/client";
+
+const client = new DirectClient({
+  issuer: "http://idp:9000",
+  clientId: "ci-app",
+  clientSecret: "ci-secret",
+  allowInsecureEndpoints: true,
+  refreshTokenStorage: new MemoryRefreshTokenStorage(),
+});
+```
+
+When the browser under test runs on the host instead, as in the
+[Playwright](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md#with-playwright) setup below, publish port 9000 and pin
+`--issuer http://localhost:9000`: the browser resolves `localhost`, and a
+loopback issuer needs no opt-in.
 
 ## With Playwright
 

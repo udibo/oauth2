@@ -252,6 +252,62 @@ describe("DirectClient", () => {
       });
     }
 
+    const offSiteReturnTos = [
+      "//evil.example/x",
+      "/\\evil.example",
+      "https://evil.example/",
+      "javascript:alert(document.domain)",
+    ];
+    const inAppReturnTo = "/reports/2026?tab=open&sort=desc#row-4";
+
+    it.each(offSiteReturnTos)(
+      "stores the in-app fallback / for an off-site returnTo of %s",
+      async (returnTo) => {
+        const authRequestStorage = new MemoryAuthRequestStorage();
+        const { state } = await publicClient({ authRequestStorage }).login({
+          returnTo,
+        });
+        expect((await authRequestStorage.get(state))?.returnTo).toBe("/");
+      },
+    );
+
+    it("stores an in-app returnTo with its query and hash unchanged", async () => {
+      const authRequestStorage = new MemoryAuthRequestStorage();
+      const { state } = await publicClient({ authRequestStorage }).login({
+        returnTo: inAppReturnTo,
+      });
+      expect((await authRequestStorage.get(state))?.returnTo).toBe(
+        inAppReturnTo,
+      );
+    });
+
+    it("records no returnTo when login was given none", async () => {
+      const authRequestStorage = new MemoryAuthRequestStorage();
+      const { state } = await publicClient({ authRequestStorage }).login();
+      expect((await authRequestStorage.get(state))?.returnTo).toBeUndefined();
+    });
+
+    it.each([
+      ...offSiteReturnTos.map((value) => [value, "/"]),
+      [inAppReturnTo, inAppReturnTo],
+    ])(
+      "hands back a stored returnTo of %s from the callback as %s",
+      async (stored, expected) => {
+        const client = publicClient();
+        using _exchange = vi
+          .spyOn(client, "exchangeAuthorizationCode")
+          .mockResolvedValue({
+            tokens: { accessToken: "at", tokenType: "Bearer" },
+            raw: { access_token: "at", token_type: "Bearer" },
+            returnTo: stored,
+          } as Awaited<ReturnType<DirectClient["exchangeAuthorizationCode"]>>);
+        const result = await client.handleAuthorizationCallback(
+          `${REDIRECT_URI}?code=c&state=s`,
+        );
+        expect(result.returnTo).toBe(expected);
+      },
+    );
+
     it("sends the default authorizationParams on every authorize URL", async () => {
       const client = publicClient({
         authorizationParams: { audience: "https://api.example" },
@@ -2989,6 +3045,197 @@ describe("DirectClient endpoint URL schemes", () => {
       "authorization_endpoint",
     );
     expect(client.metadata).toBeUndefined();
+  });
+
+  it.each(refusedUrls)(
+    "refuses an issuer of %s at construction, before any discovery fetch",
+    (issuer) => {
+      thrown(
+        () => new DirectClient({ clientId: "spa", issuer }),
+        TypeError,
+        "issuer",
+      );
+    },
+  );
+
+  it.each(["https://auth.example.com", "http://localhost:9000"])(
+    "accepts an issuer of %s",
+    (issuer) => {
+      const client = new DirectClient({ clientId: "spa", issuer });
+      expect(client.isConfidential).toBe(false);
+    },
+  );
+
+  function loginClient(
+    options: Partial<ConstructorParameters<typeof DirectClient>[0]> = {},
+  ): DirectClient {
+    return new DirectClient({
+      authRequestStorage: new MemoryAuthRequestStorage(),
+      clientId: "spa",
+      endpoints: { authorization: "https://auth.example.com/authorize" },
+      redirectUri: "https://app.example.com/callback",
+      ...options,
+    });
+  }
+
+  it.each([
+    "javascript:alert(document.domain)",
+    "data:text/html,x",
+    "http://evil.example",
+    "http://127.evil.example",
+    "ftp://auth.example.com",
+    "/relative",
+    "not a url",
+  ])(
+    "refuses a login origin of %s before storing a pending request",
+    async (origin) => {
+      const authRequestStorage = new MemoryAuthRequestStorage();
+      using set = vi.spyOn(authRequestStorage, "set");
+      await rejection(
+        () => loginClient({ authRequestStorage }).login({ origin }),
+        TypeError,
+        "origin",
+      );
+      expect(set).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["https://preview.example.com", "https://preview.example.com/authorize"],
+    ["http://localhost:5173", "http://localhost:5173/authorize"],
+  ])(
+    "retargets the authorize URL at a login origin of %s",
+    async (origin, expected) => {
+      const { url } = await loginClient().login({ origin });
+      expect(url.startsWith(`${expected}?`)).toBe(true);
+    },
+  );
+
+  describe("allowInsecureEndpoints", () => {
+    const privateNetworkUrl = "http://idp:9000/endpoint";
+
+    it("is off by default and the refusal names the opt-in", () => {
+      thrown(
+        () =>
+          new DirectClient({
+            clientId: "spa",
+            endpoints: { token: privateNetworkUrl },
+          }),
+        TypeError,
+        "allowInsecureEndpoints",
+      );
+    });
+
+    it.each(endpointNames)(
+      "accepts a plain-http %s endpoint on a non-loopback host",
+      (name) => {
+        const client = new DirectClient({
+          clientId: "spa",
+          allowInsecureEndpoints: true,
+          endpoints: { [name]: privateNetworkUrl },
+        });
+        expect(client.isConfidential).toBe(false);
+      },
+    );
+
+    const stillRefused = [
+      "javascript:alert(document.domain)",
+      "data:text/html,<script>alert(1)</script>",
+      "ftp://idp/endpoint",
+      "ws://idp:9000/endpoint",
+      "file:///etc/passwd",
+      "/relative/endpoint",
+      "not a url",
+    ];
+
+    it.each(
+      endpointNames.flatMap((name) => stillRefused.map((url) => [name, url])),
+    )("still refuses a configured %s endpoint of %s", (name, url) => {
+      thrown(
+        () =>
+          new DirectClient({
+            clientId: "spa",
+            allowInsecureEndpoints: true,
+            endpoints: { [name]: url },
+          }),
+        TypeError,
+        `endpoints.${name}`,
+      );
+    });
+
+    it.each(
+      metadataNames.flatMap(([field]) =>
+        stillRefused.map((url) => [field, url]),
+      ),
+    )("still refuses a discovered %s of %s", async (field, url) => {
+      const { fetch } = discoveryFetch({
+        authorization_endpoint: AUTHORIZE_URL,
+        token_endpoint: TOKEN_URL,
+        [field]: url,
+      });
+      const client = new DirectClient({
+        clientId: "spa",
+        issuer: ISSUER,
+        allowInsecureEndpoints: true,
+        fetch,
+      });
+      await rejection(() => client.discover(), ServerError, field);
+      expect(client.metadata).toBeUndefined();
+    });
+
+    it("adopts a discovery document naming plain-http private-network endpoints", async () => {
+      const issuer = "http://idp:9000";
+      const privateNetworkFetch = ((input: RequestInfo | URL) =>
+        Promise.resolve(
+          urlOf(input).startsWith(`${issuer}/.well-known/`)
+            ? Response.json({
+                issuer,
+                authorization_endpoint: `${issuer}/authorize`,
+                token_endpoint: `${issuer}/token`,
+              })
+            : new Response(null, { status: 404 }),
+        )) as typeof fetch;
+      const client = new DirectClient({
+        authRequestStorage: new MemoryAuthRequestStorage(),
+        clientId: "spa",
+        issuer,
+        allowInsecureEndpoints: true,
+        redirectUri: "http://app:3000/callback",
+        fetch: privateNetworkFetch,
+      });
+      const { url } = await client.login();
+      expect(url.startsWith(`${issuer}/authorize?`)).toBe(true);
+    });
+
+    it("accepts a plain-http private-network issuer and refuses other schemes", () => {
+      const client = new DirectClient({
+        clientId: "spa",
+        issuer: "http://idp:9000",
+        allowInsecureEndpoints: true,
+      });
+      expect(client.isConfidential).toBe(false);
+      for (const issuer of stillRefused) {
+        thrown(
+          () =>
+            new DirectClient({
+              clientId: "spa",
+              issuer,
+              allowInsecureEndpoints: true,
+            }),
+          TypeError,
+          "issuer",
+        );
+      }
+    });
+
+    it("accepts a plain-http private-network login origin and refuses other schemes", async () => {
+      const client = loginClient({ allowInsecureEndpoints: true });
+      const { url } = await client.login({ origin: "http://app:3000" });
+      expect(url.startsWith("http://app:3000/authorize?")).toBe(true);
+      for (const origin of stillRefused) {
+        await rejection(() => client.login({ origin }), TypeError, "origin");
+      }
+    });
   });
 });
 

@@ -25,7 +25,9 @@ import { useOAuth2 } from "./use-oauth2.ts";
  * claims: one it omits is absent, whatever the ID token says. Until it
  * answers, every predicate is `false`. The ID-token claims are used only when
  * the server has no UserInfo endpoint, the request fails, or the answer's
- * `sub` is not the ID token's. The claims clear on sign-out, when another user
+ * `sub` is not the ID token's; an answer for another subject is discarded
+ * whole, and the ID token's own `roles`, `permissions` and `org_roles` then
+ * stand (OIDC Core §5.3.2). The claims clear on sign-out, when another user
  * signs in and when the provider's client changes; a token refresh does not
  * re-read them.
  *

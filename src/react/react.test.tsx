@@ -370,6 +370,39 @@ describe("useAuthorization under OAuth2Provider", () => {
     expect(screen.getByTestId("role").textContent).toBe("false");
   });
 
+  it("answers from the ID-token claims when UserInfo's sub is not the ID token's", async () => {
+    const { client, userInfoRequests } = signedInDirectClient({
+      idTokenClaims: {
+        sub: "u1",
+        roles: ["editor"],
+        org_id: "org-1",
+        org_slug: "acme",
+      },
+      userInfo: () => ({
+        sub: "someone-else",
+        roles: ["viewer"],
+        permissions: ["posts:write"],
+      }),
+    });
+    await act(async () => {
+      render(
+        <OAuth2Provider client={client}>
+          <AuthorizationProbe />
+        </OAuth2Provider>,
+      );
+    });
+    expect(userInfoRequests.length).toBe(1);
+    expect(
+      screen.getByTestId("role").textContent,
+      "the ID token's own role stands",
+    ).toBe("true");
+    expect(screen.getByTestId("org").textContent).toBe("true");
+    expect(
+      screen.getByTestId("can").textContent,
+      "nothing from another subject's answer may count",
+    ).toBe("false");
+  });
+
   it("falls back to the ID-token claims when UserInfo fails", async () => {
     const { client, userInfoRequests } = signedInDirectClient({
       idTokenClaims: { sub: "u1", ...editorClaims },
@@ -1105,6 +1138,42 @@ describe("OAuth2Callback defaults", () => {
       window.history.replaceState(null, "", originalHref);
     }
   });
+
+  it.each([
+    ["//evil.example/x", "/"],
+    ["/\\evil.example", "/"],
+    ["https://evil.example/", "/"],
+    ["javascript:alert(document.domain)", "/"],
+    [
+      "/reports/2026?tab=open&sort=desc#row-4",
+      "/reports/2026?tab=open&sort=desc#row-4",
+    ],
+  ])(
+    "hands onNavigate a callback returnTo of %s as %s",
+    async (returnTo, expected) => {
+      const client = new DirectClient({
+        clientId: "spa",
+        endpoints: {
+          authorization: "https://idp.test/authorize",
+          token: "https://idp.test/token",
+        },
+      });
+      using _exchange = vi
+        .spyOn(client, "handleAuthorizationCallback")
+        .mockResolvedValue({ returnTo } as Awaited<
+          ReturnType<DirectClient["handleAuthorizationCallback"]>
+        >);
+      const onNavigate = vi.fn();
+      await act(async () => {
+        render(
+          <OAuth2Provider client={client} initialState={{ isLoading: false }}>
+            <OAuth2Callback onNavigate={onNavigate} />
+          </OAuth2Provider>,
+        );
+      });
+      expect(onNavigate.mock.calls).toStrictEqual([[expected]]);
+    },
+  );
 });
 
 describe("OAuth2Provider renew timer", () => {
@@ -1678,6 +1747,54 @@ describe("RequireAuth", () => {
     );
     await act(async () => {});
     expect(loginSpy).toHaveBeenCalledWith({ returnTo: "/" });
+  });
+
+  async function returnToRequireAuthSends(
+    props: { returnTo?: string } = {},
+  ): Promise<unknown> {
+    const client = createMockOAuth2Client();
+    using loginStub = vi
+      .spyOn(client, "login")
+      .mockImplementation(() => Promise.resolve({ url: "" }));
+    render(
+      <OAuth2Provider client={client} initialState={{ user: null }}>
+        <RequireAuth {...props}>
+          <span>secret</span>
+        </RequireAuth>
+      </OAuth2Provider>,
+    );
+    await act(async () => {});
+    return (loginStub.mock.calls[0]?.[0] as { returnTo?: string } | undefined)
+      ?.returnTo;
+  }
+
+  it("sends / for a page served at a path that reads as another host", async () => {
+    const originalHref = window.location.href;
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.origin}//evil.example/x?y=1`,
+    );
+    try {
+      expect(window.location.pathname).toBe("//evil.example/x");
+      expect(await returnToRequireAuthSends()).toBe("/");
+    } finally {
+      window.history.replaceState(null, "", originalHref);
+    }
+  });
+
+  it.each([
+    "//evil.example/x",
+    "/\\evil.example",
+    "https://evil.example/",
+    "javascript:alert(document.domain)",
+  ])("sends / for an explicit off-site returnTo of %s", async (returnTo) => {
+    expect(await returnToRequireAuthSends({ returnTo })).toBe("/");
+  });
+
+  it("sends an in-app returnTo with its query and hash unchanged", async () => {
+    const returnTo = "/reports/2026?tab=open&sort=desc#row-4";
+    expect(await returnToRequireAuthSends({ returnTo })).toBe(returnTo);
   });
 
   it("calls login with the current path as returnTo when unauthenticated", async () => {

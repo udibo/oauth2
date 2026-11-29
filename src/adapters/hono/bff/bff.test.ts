@@ -2208,6 +2208,70 @@ describe("HonoBff", () => {
       }
     });
 
+    it("refuses at construction a name the client would refuse at sign-in", () => {
+      for (const name of [
+        "a.b",
+        "redirect.uri",
+        "x y",
+        "a[b]",
+        "café",
+        "a+b",
+      ]) {
+        thrown(
+          () => makeBff({ extraParams: { [name]: "x" } }),
+          Error,
+          `extraParams may not use ${JSON.stringify(name)} as an ` +
+            "authorize-parameter name",
+        );
+        thrown(
+          () => makeBff({ forwardedParams: [name] }),
+          Error,
+          `forwardedParams may not use ${JSON.stringify(name)} as an ` +
+            "authorize-parameter name",
+        );
+      }
+    });
+
+    it("accepts every name the client accepts and refuses every other but scope", () => {
+      const candidates = [
+        "organization",
+        "ui_locales",
+        "login-hint",
+        "__proto__",
+        "prompt",
+        "Scope",
+        "Nonce",
+        "REQUEST_URI",
+        "a.b",
+        " state",
+        "",
+        "tab\tname",
+      ];
+      const refuses = (build: () => unknown): boolean => {
+        try {
+          build();
+          return false;
+        } catch {
+          return true;
+        }
+      };
+      for (const name of candidates) {
+        const clientRefuses = refuses(
+          () =>
+            new DirectClient({
+              clientId: "parity",
+              endpoints: { token: "https://auth.example.com/token" },
+              authorizationParams: { [name]: "x" },
+            }),
+        );
+        const bffRefuses = refuses(() => makeBff({ forwardedParams: [name] }));
+        expect(
+          bffRefuses,
+          `HonoBff and DirectClient disagree on ${JSON.stringify(name)}`,
+        ).toBe(name.toLowerCase() === "scope" ? false : clientRefuses);
+      }
+    });
+
     it("refuses a padded name that is not reserved at all", () => {
       thrown(
         () => makeBff({ forwardedParams: [" organization"] }),

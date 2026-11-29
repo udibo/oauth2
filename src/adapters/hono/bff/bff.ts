@@ -104,6 +104,10 @@ import {
 import { RotatedCookies } from "./_rotated-cookies.ts";
 import { isIssuerRefusal } from "../../../client/_issuer-refusal.ts";
 import {
+  authorizeParamNameRefusal,
+  CLIENT_OWNED_AUTHORIZE_PARAMS,
+} from "../../../client/_authorize-param-names.ts";
+import {
   buildDownstreamHeaders,
   buildUpstreamHeaders,
   type HonoBffProxyOptions,
@@ -681,6 +685,11 @@ export interface HonoBffOptions {
    *   beside it at an authorization server implementing RFC 9101, which puts
    *   every name above back within reach.
    *
+   * A name with any character other than letters, digits, `_` and `-` is
+   * refused at construction too, the same rule `DirectClient.login` applies to
+   * its `extraParams`, so a name such as `a.b` fails when the BFF is built
+   * rather than at the first sign-in.
+   *
    * Naming the same parameter both here and in {@link extraParams} is refused
    * as well: one pins the value every sign-in carries and the other lets the
    * browser choose it, so which one applies would be ambiguous.
@@ -939,20 +948,12 @@ function resolveCsrf(
   };
 }
 
-const RESERVED_AUTHORIZE_PARAMS = [
-  "response_type",
-  "client_id",
-  "redirect_uri",
-  "state",
-  "code_challenge",
-  "code_challenge_method",
-  "response_mode",
-  "nonce",
-  "request",
-  "request_uri",
-];
+const BFF_RESERVED_AUTHORIZE_PARAMS = ["response_mode"];
 
-const RESERVED_AUTHORIZE_PARAM_SET = new Set(RESERVED_AUTHORIZE_PARAMS);
+const RESERVED_AUTHORIZE_PARAMS = [
+  ...CLIENT_OWNED_AUTHORIZE_PARAMS.filter((name) => name !== "scope"),
+  ...BFF_RESERVED_AUTHORIZE_PARAMS,
+];
 
 interface ResolvedExtraAuthorizeParams {
   fixed: Record<string, string>;
@@ -1048,19 +1049,24 @@ function authTimeShortfall(
 }
 
 function assertUsableAuthorizeParamName(name: string, option: string): void {
-  if (name === "" || name !== name.trim()) {
+  const refusal = authorizeParamNameRefusal(name);
+  if (refusal === "malformed") {
     throw new Error(
       `${option} may not use ${JSON.stringify(name)} as an ` +
-        "authorize-parameter name: a name must be non-empty and free of " +
-        "surrounding whitespace. A blank name addresses nothing at the " +
-        "authorization server, and a padded one is not the parameter it " +
-        `looks like — " state" is sent as "+state", so it would slip past ` +
-        "the reserved list below while reading as a name on that list. " +
-        "Splitting a list out of an environment variable without trimming " +
-        "is the usual source.",
+        "authorize-parameter name: a name is letters, digits, `_` and `-` " +
+        "only, the names the client accepts at sign-in. A blank name " +
+        "addresses nothing at the authorization server, and a server may " +
+        `fold a dot, a space or a bracket onto "_" or trim padding — " state" ` +
+        "would slip past the reserved list below while reading as a name on " +
+        "that list. Splitting a list out of an environment variable without " +
+        "trimming is the usual source.",
     );
   }
-  if (!RESERVED_AUTHORIZE_PARAM_SET.has(name.toLowerCase())) return;
+  const folded = name.toLowerCase();
+  const reserved =
+    (refusal === "owned" && folded !== "scope") ||
+    BFF_RESERVED_AUTHORIZE_PARAMS.includes(folded);
+  if (!reserved) return;
   throw new Error(
     `${option} may not name the authorize parameter "${name}". The login ` +
       `flow reserves ${RESERVED_AUTHORIZE_PARAMS.join(", ")}, and must be ` +
