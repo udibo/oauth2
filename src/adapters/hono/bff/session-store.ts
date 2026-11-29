@@ -27,7 +27,11 @@
 import { InvalidGrantError } from "../../../errors.ts";
 import type { TokenBundle, UserInfoClaims } from "../../../client/mod.ts";
 import { sealJson, unsealJson } from "../../../utils/crypto.ts";
-import { deriveCookieKey, SESSION_COOKIE_KEY_INFO } from "./_cookie-keys.ts";
+import {
+  assertKeyContext,
+  deriveCookieKey,
+  SESSION_COOKIE_KEY_INFO,
+} from "./_cookie-keys.ts";
 
 /** The data a BFF persists per session. */
 export interface SessionData {
@@ -478,9 +482,10 @@ export interface EncryptedCookieSessionStoreOptions {
    * Server-held secret(s) used to derive the AES-256 key(s). Each must have at
    * least 32 bytes of entropy; pass a base64 / hex string or raw bytes.
    *
-   * Give each store instance and each app a secret of its own. Nothing in a
-   * sealed cookie binds it to the app or store instance that sealed it, so two
-   * apps that share a secret can open each other's session cookies. Sharing one
+   * Do not share a secret across apps or deployments: give each a secret of
+   * its own, and set {@linkcode keyContext} as well. With no `keyContext`,
+   * nothing in a sealed cookie binds it to the app that sealed it, so two apps
+   * that share a secret can open each other's session cookies. Sharing one
    * with `EncryptedCookieAuthRequestStorage` does not let either store open the
    * other's cookies: each derives its key with HKDF-SHA-256 under its own
    * label.
@@ -495,6 +500,22 @@ export interface EncryptedCookieSessionStoreOptions {
    * signs everyone out.
    */
   secret: string | Uint8Array | Array<string | Uint8Array>;
+  /**
+   * A value unique to the app or deployment this store serves, such as its
+   * client id or origin, bound into every key the store derives. A store opens
+   * only cookies sealed under the same secret **and** the same `keyContext`,
+   * so a session cookie copied from another app is refused even when the two
+   * were given one secret by mistake. It is not a secret and does not replace
+   * a secret of the app's own.
+   *
+   * Recommended. Every instance of one app must pass the same value. It
+   * applies to each entry of a {@linkcode secret} rotation list alike, and
+   * there is no grace list for the context itself: setting, changing or
+   * removing it stops every cookie sealed before from opening, which signs
+   * those sessions out. Left unset, keys are derived from the secret and the
+   * store's label alone. Must not be the empty string.
+   */
+  keyContext?: string;
   /**
    * Maximum age of a sealed cookie, in milliseconds: `read` returns `null` for
    * any cookie sealed longer ago than this — even if it decrypts — bounding how
@@ -539,6 +560,10 @@ function isSealedSession(value: unknown): value is SealedSession {
  * - The key is derived from the secret with HKDF-SHA-256 under a label of this
  *   store's own, so a cookie sealed by another store under the same secret
  *   does not open here.
+ * - Never share a secret across apps or deployments, and set
+ *   {@linkcode EncryptedCookieSessionStoreOptions.keyContext} to the app's
+ *   client id or origin: with one secret and no `keyContext`, a session cookie
+ *   copied from one app opens in the other, which then trusts its `user`.
  * - `read` accepts only what `create` sealed: a cookie that is malformed,
  *   foreign, or the wrong shape reads as `null`.
  * - AES-GCM provides authenticated encryption; tampered cookies fail `read`
@@ -568,6 +593,7 @@ export class EncryptedCookieSessionStore
 {
   #secrets: Array<string | Uint8Array>;
   #keyPromises: Array<Promise<CryptoKey> | undefined>;
+  #keyContext: string | undefined;
   #maxAgeMs: number;
 
   /**
@@ -575,7 +601,9 @@ export class EncryptedCookieSessionStore
    * operation. The first secret is current (used to seal); all are tried on
    * read.
    *
-   * @throws {Error} When the secret list is empty, or when
+   * @throws {Error} When the secret list is empty, when
+   * {@linkcode EncryptedCookieSessionStoreOptions.keyContext} is the empty
+   * string, or when
    * {@linkcode EncryptedCookieSessionStoreOptions.maxAgeMs} is not a positive
    * finite number of milliseconds.
    */
@@ -586,6 +614,7 @@ export class EncryptedCookieSessionStore
     if (secrets.length === 0) {
       throw new Error("secret must not be an empty list.");
     }
+    assertKeyContext(options.keyContext);
     const maxAgeMs = options.maxAgeMs ?? DEFAULT_SESSION_MAX_AGE_MS;
     if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0) {
       throw new Error(
@@ -596,6 +625,7 @@ export class EncryptedCookieSessionStore
     }
     this.#secrets = secrets;
     this.#keyPromises = secrets.map(() => undefined);
+    this.#keyContext = options.keyContext;
     this.#maxAgeMs = maxAgeMs;
   }
 
@@ -612,6 +642,7 @@ export class EncryptedCookieSessionStore
     return (this.#keyPromises[index] ??= deriveCookieKey(
       this.#secrets[index],
       SESSION_COOKIE_KEY_INFO,
+      this.#keyContext,
     ));
   }
 
@@ -623,8 +654,8 @@ export class EncryptedCookieSessionStore
 
   /**
    * Decrypts the cookie value, trying each configured secret in turn. Returns
-   * `null` if it is tampered, malformed, sealed with an unknown secret or by
-   * another store, not in the shape `create` seals, or sealed longer ago than
+   * `null` if it is tampered, malformed, sealed with an unknown secret, under
+   * another `keyContext` or by another store, not in the shape `create` seals, or sealed longer ago than
    * {@linkcode EncryptedCookieSessionStoreOptions.maxAgeMs}.
    */
   async read(cookieValue: string): Promise<SessionData | null> {

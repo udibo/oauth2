@@ -217,7 +217,9 @@ disabled:
 - Swap `MemorySessionStore` for a persistent `SessionStore` shared by every
   instance, or for the stateless `EncryptedCookieSessionStore`, which also takes
   a `secret` (a list, to rotate it). Give each store a secret of its own, kept
-  in your secret store.
+  in your secret store and never shared with another app or deployment, and
+  set `keyContext` on both to the app's client id or origin
+  ([choosing the BFF's stores](guides/production-deployment.md#choosing-the-bffs-stores)).
 - Remove `cookie: { secure: false }` from the BFF options so the HTTPS defaults
   apply.
 

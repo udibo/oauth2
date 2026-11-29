@@ -161,13 +161,40 @@ one process. Pick each one by where your requests can land:
 | Several instances that need revocation, listings or back-channel logout | A `SessionStore` over a database or cache every instance shares, implementing `withRefreshLock` | `EncryptedCookieAuthRequestStorage`, or an `AuthRequestStorageFactory` over shared storage |
 
 Give each encrypted-cookie store a secret every instance shares, so any of them
-can unseal a cookie another sealed. Use a separate secret per store instance
-(each store you construct) and per app: nothing in a sealed cookie binds it to
-the app or the store instance that sealed it, so two apps that share a secret
-can open each other's session cookies. One secret given to an app's session
-store and its pending-sign-in storage does not let either open the other's
-cookies, because each derives its own key from the secret with HKDF-SHA-256
-under a label of its own. The memory stores keep their records in the process
+can unseal a cookie another sealed. Never share a secret across apps or
+deployments: use a separate secret per store instance (each store you
+construct) and per app. Set `keyContext` on both stores as well, to a value
+unique to the app such as its client id or origin:
+
+```ts
+import {
+  EncryptedCookieAuthRequestStorage,
+  EncryptedCookieSessionStore,
+} from "@udibo/oauth2/hono/bff";
+
+const sessionStore = new EncryptedCookieSessionStore({
+  secret: process.env.SESSION_SECRET!,
+  keyContext: process.env.OAUTH_CLIENT_ID!,
+});
+const authRequestStorage = new EncryptedCookieAuthRequestStorage({
+  secret: process.env.AUTH_REQUEST_SECRET!,
+  keyContext: process.env.OAUTH_CLIENT_ID!,
+});
+```
+
+`keyContext` is bound into the key each store derives, so a store opens only
+cookies sealed under the same secret and the same context. Without it, nothing
+in a sealed cookie binds it to the app that sealed it: two apps that share a
+secret can open each other's session cookies, and the second app trusts the
+`user` in a session the first one sealed. It is not a secret and does not
+replace a secret of the app's own. Every instance of one app passes the same
+value, and it applies to every entry of a rotation list. Setting, changing or
+removing it stops cookies sealed before from opening, so adding it to a running
+app signs its encrypted-cookie sessions out once. One secret given to an app's
+session store and its pending-sign-in storage does not let either open the
+other's cookies, with or without a `keyContext`, because each derives its own
+key from the secret with HKDF-SHA-256 under a label of its own. The memory
+stores keep their records in the process
 that wrote them: a restart signs everyone out, a session is unknown to every
 other instance, and a callback served by another instance fails with an unknown
 `state`. An `AuthRequestStorage` that needs no request context, such as one over

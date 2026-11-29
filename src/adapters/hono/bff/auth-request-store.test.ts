@@ -26,10 +26,12 @@ import {
 } from "./auth-request-store.ts";
 import { HonoBff } from "./bff.ts";
 import { EncryptedCookieSessionStore } from "./session-store.ts";
-import { sealJson } from "../../../utils/crypto.ts";
+import { sealJson, unsealJson } from "../../../utils/crypto.ts";
+import { FakeTime } from "../../../_test_fake-time.ts";
 import {
   AUTH_REQUEST_COOKIE_KEY_INFO,
   deriveCookieKey,
+  SESSION_COOKIE_KEY_INFO,
 } from "./_cookie-keys.ts";
 
 const SECRET = "test-secret-at-least-32-bytes-long!!";
@@ -157,6 +159,74 @@ describe("EncryptedCookieAuthRequestStorage", () => {
       cookie: { secure: false },
     });
     expect(await readBack(other, cookie, "state-1")).toStrictEqual(null);
+  });
+
+  it("opens a cookie sealed before keyContext existed when none is set", async () => {
+    using _time = new FakeTime(1_800_000_000_000 + 1_000);
+    const sealedBeforeKeyContextExisted =
+      "__Host-oauth2_auth_request=fY5oCRKT_zrn4R8qV-JBziRa63cQgxzV6_TnnhDkaXYRqIOMAQXTacYjKeph5EknAmYqXLfJ4kwklEXWFi8NHEY7SrLen4JxukXhXw5afNNJATebFOz-ymezkgs8CFPFi5a4Ml_2ee2ezNEjFKlfLw";
+    const unbound = storageApp({
+      secret: "fixture-secret-at-least-32-bytes-long!!",
+    });
+    expect(
+      await readBack(unbound, sealedBeforeKeyContextExisted, "state-1"),
+    ).toStrictEqual({
+      codeVerifier: "verifier",
+      returnTo: "/home",
+      createdAt: 1_800_000_000_000,
+    });
+  });
+
+  it("round-trips under a keyContext", async () => {
+    const bound = storageApp({
+      secret: SECRET,
+      keyContext: "client-a",
+      cookie: { secure: false },
+    });
+    const value = record();
+    const cookie = await seal(bound, [["state-1", value]]);
+    expect(await readBack(bound, cookie, "state-1")).toStrictEqual(value);
+  });
+
+  it("opens nothing sealed under the same secret and another keyContext", async () => {
+    const appA = storageApp({
+      secret: SECRET,
+      keyContext: "client-a",
+      cookie: { secure: false },
+    });
+    const appB = storageApp({
+      secret: SECRET,
+      keyContext: "client-b",
+      cookie: { secure: false },
+    });
+    const fromA = await seal(appA, [["state-1", record()]]);
+    const fromB = await seal(appB, [["state-1", record()]]);
+    expect(await readBack(appB, fromA, "state-1")).toStrictEqual(null);
+    expect(await readBack(appA, fromB, "state-1")).toStrictEqual(null);
+  });
+
+  it("keeps a storage with a keyContext and one without apart, in both directions", async () => {
+    const bound = storageApp({
+      secret: SECRET,
+      keyContext: "client-a",
+      cookie: { secure: false },
+    });
+    const fromBound = await seal(bound, [["state-1", record()]]);
+    const fromUnbound = await seal(app, [["state-1", record()]]);
+    expect(await readBack(app, fromBound, "state-1")).toStrictEqual(null);
+    expect(await readBack(bound, fromUnbound, "state-1")).toStrictEqual(null);
+  });
+
+  it("refuses an empty keyContext", () => {
+    expect(
+      thrown(
+        () =>
+          new EncryptedCookieAuthRequestStorage({
+            secret: SECRET,
+            keyContext: "",
+          }),
+      ).message,
+    ).toContain("keyContext must not be empty");
   });
 
   it("reads no pending sign-in from an authentic cookie of another shape", async () => {
@@ -713,6 +783,66 @@ describe("one secret given to both encrypted-cookie stores", () => {
     );
     expect(response.status).toBe(400);
     expect((await response.json()).error).toBe("invalid_grant");
+  });
+});
+
+describe("one secret and one keyContext given to both encrypted-cookie stores", () => {
+  const KEY_CONTEXT = "client-a";
+
+  it("opens no session from a pending sign-in cookie", async () => {
+    const pending = storageApp({
+      secret: SECRET,
+      keyContext: KEY_CONTEXT,
+      cookie: { secure: false },
+    });
+    const cookie = await seal(pending, [["data", record()]]);
+    assert(cookie);
+    const sessions = new EncryptedCookieSessionStore({
+      secret: SECRET,
+      keyContext: KEY_CONTEXT,
+    });
+    expect(await sessions.read(cookie.slice(COOKIE_NAME.length + 1))).toBe(
+      null,
+    );
+  });
+
+  it("opens no pending sign-in from a session cookie", async () => {
+    const pending = storageApp({
+      secret: SECRET,
+      keyContext: KEY_CONTEXT,
+      cookie: { secure: false },
+    });
+    const session = await new EncryptedCookieSessionStore({
+      secret: SECRET,
+      keyContext: KEY_CONTEXT,
+    }).create({
+      tokens: { accessToken: "access", tokenType: "Bearer" },
+      refreshToken: "refresh",
+      user: { sub: "u1" },
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+    const cookie = `${COOKIE_NAME}=${session}`;
+    expect(await readBack(pending, cookie, "data")).toStrictEqual(null);
+    expect(await readBack(pending, cookie, "issuedAt")).toStrictEqual(null);
+  });
+
+  it("derives different keys for the two stores under a shared keyContext", async () => {
+    const data = { issuedAt: Date.now(), data: { createdAt: Date.now() } };
+    const sealedForSessions = await sealJson(
+      await deriveCookieKey(SECRET, SESSION_COOKIE_KEY_INFO, KEY_CONTEXT),
+      data,
+    );
+    expect(
+      await unsealJson(
+        await deriveCookieKey(
+          SECRET,
+          AUTH_REQUEST_COOKIE_KEY_INFO,
+          KEY_CONTEXT,
+        ),
+        sealedForSessions,
+      ),
+    ).toBe(null);
   });
 });
 
