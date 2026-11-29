@@ -202,7 +202,10 @@ export interface TokenServiceInterface<
     scope?: Scope | null,
   ): Promise<Date | undefined>;
 
-  /** Retrieves an existing token by refresh token. */
+  /**
+   * Retrieves an existing token by refresh token. The record's `accessToken`
+   * is not read from this lookup and may be an empty string.
+   */
   getRefreshToken(
     refreshToken: string,
   ): Promise<RefreshToken<Client, User, Scope> | undefined>;

@@ -167,12 +167,15 @@ export const InvalidGrantError: OAuth2ErrorClass =
 /**
  * The authenticated client is not authorized to use this authorization grant type.
  *
+ * Answers 400: RFC 6749 Section 5.2 reserves 401 and its `WWW-Authenticate`
+ * challenge for `invalid_client`.
+ *
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-5.2
  */
 export const UnauthorizedClientError: OAuth2ErrorClass =
   createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
     name: "Unauthorized Client",
-    status: 401,
+    status: 400,
     extensions: {
       error: "unauthorized_client",
     },

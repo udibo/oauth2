@@ -355,7 +355,9 @@ Your stores must keep the binding:
   including through `exchangeCode`, `rotate` and revoked records. The grants
   read each bound token back through `getToken` and `getRefreshToken` and,
   when the binding is missing or differs, revoke the token and fail with
-  `server_error`. Pass `supportedRefreshResource` to
+  `server_error`. A token the read-back no longer finds, as when the grant
+  was revoked between the save and the read, fails with `invalid_grant`
+  instead. Pass `supportedRefreshResource` to
   `runTokenServiceContractTests` to check refresh tokens, rotation and
   revoked records, and `supportedResource` to `runCodeExchangeContractTests`
   to check `exchangeCode`: a store that drops the field on a later read
@@ -541,11 +543,20 @@ These protections are on by default, deliberately stricter than RFC 6749:
   when it names the same client. An `Authorization` header that uses the Basic
   scheme is the method the client chose, so a malformed one is answered with
   `401 invalid_client` even when the body names a client.
+- **`401` means the client failed to authenticate, and nothing else.** A client
+  that authenticated but is not registered for the grant it asked for gets
+  `400 unauthorized_client`, and one that presents an authorization code or a
+  refresh token issued to another client gets `400 invalid_grant`
+  (RFC 6749 §5.2), so neither is told its own credentials are wrong. Another
+  client's refresh token stays live; another client's unspent code is consumed,
+  like any failed exchange.
 - **PKCE is required** for the authorization-code grant, for all clients
   including confidential ones, matching OAuth 2.1. The only challenge method
   registered by default is `S256`. Set `requirePKCE: false` on the
   `AuthorizationCodeGrant` only if you must support a legacy confidential client
-  that cannot send a challenge.
+  that cannot send a challenge. `/authorize` refuses a request with no
+  `code_challenge` before it calls `authenticateUser`, so nobody signs in only
+  to be sent back with `invalid_request`.
 - **An omitted `code_challenge_method` means `S256`.** RFC 7636 §4.3 defaults
   it to `plain`; this server deliberately follows OAuth 2.1 and the OAuth
   security BCP instead. A challenge sent without a method is verified as the
@@ -829,6 +840,14 @@ return them from `getRefreshToken` / `getRevokedRefreshToken`. Dropping
 `familyId` disables reuse detection; dropping `familyCreatedAt` disables the
 absolute family cap below, and neither failure announces itself: rotation keeps
 working and the tests you would write against a single refresh still pass.
+
+A record returned from `getRefreshToken` or `getRevokedRefreshToken` may carry
+an empty `accessToken`. The server never reads the access token from those
+lookups, so a store that keeps only digests returns `""` there, as
+`MemoryTokenService` does; it hands the record back to your own `revoke`,
+`revokeRotated` and `rotate` unchanged. `save`, `rotate` and the exchange methods return the
+record they were given, access token included: that value becomes the
+response's `access_token`.
 
 ## Capping a rotation family's absolute lifetime
 
@@ -1146,6 +1165,11 @@ count — so registering an extra method advertises it and dropping `S256`
 un-advertises it, and the field is omitted entirely when no authorization-code
 grant is registered. It reports what the server will actually accept rather than
 a fixed string.
+
+`device_authorization_endpoint` is listed only when a device authorization
+grant is registered, or when your resolved context sets
+`deviceAuthorizationEndpoint` explicitly. The revocation and introspection
+endpoints are always listed.
 
 With an authorization-code grant registered, the document also carries
 `prompt_values_supported`: `none`, `login` and `consent` unless you set

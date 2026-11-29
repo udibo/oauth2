@@ -1,5 +1,9 @@
 /** Single-resource syntax for opted-in resource-bound issuance. @module */
-import { InvalidTargetError, ServerError } from "../errors.ts";
+import {
+  InvalidGrantError,
+  InvalidTargetError,
+  ServerError,
+} from "../errors.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { AbstractScope } from "../models/scope.ts";
 import type { RefreshToken, Token } from "../models/token.ts";
@@ -77,6 +81,8 @@ export function resourceIndicatorOf(
  * bound through `getToken` and, when it has one, `getRefreshToken`. A refused
  * token is revoked on a best-effort basis before the error is thrown.
  * @throws {ServerError} When storage does not round-trip the binding.
+ * @throws {InvalidGrantError} When a bound token is no longer found on the
+ * read-back, as after a concurrent revocation.
  */
 export async function assertStoredResource<
   Client extends ClientInterface,
@@ -87,19 +93,22 @@ export async function assertStoredResource<
   saved: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
   resource: string | undefined,
 ): Promise<void> {
-  if (await storeKeepsResource(tokenService, saved, resource)) return;
+  const stored = await storedResource(tokenService, saved, resource);
+  if (stored === "kept") return;
   try {
     await tokenService.revoke(saved);
   } catch (error) {
     console.error(
-      "[@udibo/oauth2] could not revoke a token whose store dropped its resource:",
+      "[@udibo/oauth2] could not revoke a token refused at its resource read-back:",
       error instanceof Error ? error.message : error,
     );
   }
-  throw new ServerError("token storage did not preserve resource");
+  throw stored === "gone"
+    ? new InvalidGrantError("grant was revoked")
+    : new ServerError("token storage did not preserve resource");
 }
 
-async function storeKeepsResource<
+async function storedResource<
   Client extends ClientInterface,
   User,
   Scope extends AbstractScope,
@@ -107,14 +116,15 @@ async function storeKeepsResource<
   tokenService: TokenServiceInterface<Client, User, Scope>,
   saved: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
   resource: string | undefined,
-): Promise<boolean> {
-  if ((saved.resource ?? undefined) !== resource) return false;
-  if (resource === undefined) return true;
+): Promise<"kept" | "changed" | "gone"> {
+  if ((saved.resource ?? undefined) !== resource) return "changed";
+  if (resource === undefined) return "kept";
   const access = await tokenService.getToken(saved.accessToken);
-  if (access?.resource !== resource) return false;
+  if (!access) return "gone";
+  if (access.resource !== resource) return "changed";
   const refreshToken = "refreshToken" in saved ? saved.refreshToken : undefined;
-  if (!refreshToken) return true;
-  return (
-    (await tokenService.getRefreshToken(refreshToken))?.resource === resource
-  );
+  if (!refreshToken) return "kept";
+  const refresh = await tokenService.getRefreshToken(refreshToken);
+  if (!refresh) return "gone";
+  return refresh.resource === resource ? "kept" : "changed";
 }

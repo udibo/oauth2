@@ -502,8 +502,7 @@ export class AuthorizationCodeGrant<
    * `invalid_target` and consumes the code like the checks above.
    *
    * @throws {InvalidRequestError} When `code` is missing, a required `code_verifier` is absent, or the verifier is malformed.
-   * @throws {InvalidGrantError} When the code is unknown, expired, already claimed, or its verifier or `redirect_uri` does not match.
-   * @throws {InvalidClientError} When the code was issued to another client.
+   * @throws {InvalidGrantError} When the code is unknown, expired, already claimed, was issued to another client, or its verifier or `redirect_uri` does not match; or when the token it saved was revoked before it could be returned.
    * @throws {InvalidTargetError} When an opted-in token request names a resource other than the code's.
    * @throws {ServerError} When the token store does not round-trip the code's resource.
    * @see https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.3
@@ -619,7 +618,7 @@ export class AuthorizationCodeGrant<
     }
 
     if (client.id.toString() !== authorizationCode.client.id.toString()) {
-      throw new InvalidClientError("code was issued to another client");
+      throw new InvalidGrantError("code was issued to another client");
     }
 
     const redirectUri = body.get("redirect_uri");

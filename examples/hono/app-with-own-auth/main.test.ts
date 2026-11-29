@@ -375,6 +375,11 @@ describe("app-with-own-auth example", () => {
     url.searchParams.set("client_id", "spa");
     url.searchParams.set("state", "xyz");
     url.searchParams.set("redirect_uri", "http://localhost:8001/auth/callback");
+    url.searchParams.set(
+      "code_challenge",
+      "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    );
+    url.searchParams.set("code_challenge_method", "S256");
     const res = await app.request(url.pathname + url.search);
     expect(res.status).toBe(302);
     expect(res.headers.get("Location")).toMatch(/^\/login\?return_to=/);

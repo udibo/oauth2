@@ -8,7 +8,6 @@ import type { ClientInterface } from "../../models/client.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import {
-  InvalidClientError,
   InvalidGrantError,
   InvalidRequestError,
   InvalidScopeError,
@@ -194,10 +193,11 @@ export class RefreshTokenGrant<
    * authorization.
    *
    * @throws {InvalidRequestError} If `refresh_token` is missing.
-   * @throws {InvalidGrantError} If the refresh token is unknown or expired, its
-   * family has outlived the absolute cap, or a concurrent exchange already
-   * claimed it.
-   * @throws {InvalidClientError} If the token was issued to another client.
+   * @throws {InvalidGrantError} If the refresh token is unknown, expired or
+   * was issued to another client, its family has outlived the absolute cap, a
+   * concurrent exchange already claimed it, or its successor was revoked
+   * before it could be returned. Another client's presentation leaves the
+   * token live.
    * @throws {InvalidScopeError} If the requested scope exceeds the original grant.
    * @throws {InvalidTargetError} Before spending the presented token: without
    * {@linkcode resourceIndicators}, when it is resource-bound; with it, when
@@ -252,9 +252,7 @@ export class RefreshTokenGrant<
 
     const { client: tokenClient, user, scope } = currentToken;
     if (client.id.toString() !== tokenClient.id.toString()) {
-      throw new InvalidClientError(
-        "refresh_token was issued to another client",
-      );
+      throw new InvalidGrantError("refresh_token was issued to another client");
     }
 
     const resource = this.resourceIndicators

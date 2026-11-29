@@ -2610,7 +2610,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
           tenant.client,
           ORGANIZATIONS_READ,
         );
-        expect(interactive.status).toStrictEqual(401);
+        expect(interactive.status).toStrictEqual(400);
         expect(interactive.body.error).toStrictEqual("unauthorized_client");
         for (const scope of [
           "openid",

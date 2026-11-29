@@ -4,7 +4,6 @@ import { rejection } from "../../_test_assert.ts";
 import type { RefreshToken, Token } from "../../models/token.ts";
 import { BasicScope } from "../../models/scope.ts";
 import {
-  InvalidClientError,
   InvalidGrantError,
   InvalidRequestError,
   InvalidScopeError,
@@ -270,7 +269,7 @@ describe("RefreshTokenGrant", () => {
       );
     });
 
-    it("should throw InvalidClientError when refresh token belongs to different client", async () => {
+    it("should throw InvalidGrantError when refresh token belongs to different client", async () => {
       const { grant, tokenService, clientService } = await createTestGrant();
 
       const otherClient: TestClient = { id: "other-client" };
@@ -293,9 +292,13 @@ describe("RefreshTokenGrant", () => {
 
       await rejection(
         () => exchangeToken(grant, request, testClient),
-        InvalidClientError,
+        InvalidGrantError,
         "refresh_token was issued to another client",
       );
+      expect(
+        await tokenService.getRefreshToken("refresh-123"),
+        "another client's presentation must not spend the token",
+      ).toBeDefined();
     });
 
     it("should issue new token for valid refresh token", async () => {
@@ -321,6 +324,34 @@ describe("RefreshTokenGrant", () => {
       expect(newToken.accessToken !== "old-access").toBe(true);
       expect(newToken.client.id).toBe(testClient.id);
       expect(newToken.user?.id).toBe(testUser.id);
+    });
+
+    it("refreshes from a stored record that carries no access token", async () => {
+      const { grant, tokenService } = await createTestGrant();
+      await tokenService.save({
+        accessToken: "old-access",
+        refreshToken: "refresh-123",
+        client: testClient,
+        user: testUser,
+      });
+      expect(
+        (await tokenService.getRefreshToken("refresh-123"))?.accessToken,
+      ).toBe("");
+
+      const next = await exchangeToken(
+        grant,
+        tokenRequest({
+          grant_type: "refresh_token",
+          refresh_token: "refresh-123",
+        }),
+        testClient,
+      );
+
+      expect(next.accessToken).not.toBe("");
+      expect(await tokenService.getToken("old-access")).toBeUndefined();
+      expect((await tokenService.getToken(next.accessToken))?.client.id).toBe(
+        testClient.id,
+      );
     });
 
     it("should preserve scope from original token", async () => {
