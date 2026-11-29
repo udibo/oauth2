@@ -1,3 +1,9 @@
+## [0.56.0](https://github.com/udibo/oauth2/compare/0.55.3...0.56.0) (2026-11-29)
+
+### Features
+
+* **testing:** filter the fake's member-roles by permission keys ([#212](https://github.com/udibo/oauth2/issues/212)) ([41d8dc1](https://github.com/udibo/oauth2/commit/41d8dc130f0c74451897f0f8460d8bedc95c56bc))
+
 ## [0.55.3](https://github.com/udibo/oauth2/compare/0.55.2...0.55.3) (2026-11-21)
 
 ### Bug Fixes
