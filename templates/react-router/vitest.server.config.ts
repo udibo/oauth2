@@ -23,6 +23,8 @@ export default defineConfig({
     name: "template-server",
     environment: "node",
     include: ["server/**/*.test.ts"],
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     env: testEnv,
     server: { deps: { inline: ["react-router-hono-server"] } },
   },

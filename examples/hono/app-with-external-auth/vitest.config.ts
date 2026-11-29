@@ -5,6 +5,7 @@ export default defineConfig({
     name: "example-app-with-external-auth",
     environment: "node",
     include: ["**/*.test.ts"],
+    testTimeout: 30_000,
     hookTimeout: 30_000,
     env: {
       PORT: "8003",

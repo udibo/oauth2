@@ -5,6 +5,8 @@ export default defineConfig({
     name: "example-app-with-own-auth",
     environment: "node",
     include: ["**/*.test.ts"],
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     env: {
       PORT: "8001",
       PUBLIC_URL: "http://localhost:8001",

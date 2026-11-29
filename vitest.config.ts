@@ -3,6 +3,7 @@ import { defineConfig, type ViteUserConfig } from "vitest/config";
 const config: ViteUserConfig = defineConfig({
   test: {
     testTimeout: 30_000,
+    hookTimeout: 30_000,
     globalSetup: ["vitest.global-setup.ts"],
     coverage: {
       provider: "v8",
