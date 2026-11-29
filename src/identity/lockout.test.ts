@@ -193,6 +193,109 @@ describe("AccountLockout", () => {
     });
   });
 
+  it("keeps the lock end the lockout event reported when a later over-budget attempt locks too", async () => {
+    const lockout = new AccountLockout({
+      maxAttempts: 3,
+      lockDurationMs: 60_000,
+      store: new MemoryLockoutStore(),
+    });
+
+    const results = await Promise.all(
+      [1000, 1000, 1000, 1001].map((now) => lockout.reserveAttempt("u1", now)),
+    );
+
+    expect(results[2]).toStrictEqual({
+      failures: 3,
+      locked: true,
+      justLocked: true,
+      lockedUntil: 61_000,
+    });
+    expect(results[3]).toStrictEqual({
+      failures: 4,
+      locked: true,
+      justLocked: false,
+      lockedUntil: 61_000,
+    });
+    expect(results.filter((r) => r.justLocked).length).toStrictEqual(1);
+    expect(await lockout.status("u1", 1001)).toStrictEqual({
+      locked: true,
+      failures: 4,
+      lockedUntil: 61_000,
+    });
+  });
+
+  it("reports the stored lock end when an over-budget attempt's lock lands before the threshold attempt's", async () => {
+    const inner = new MemoryLockoutStore();
+    const thresholdLockReached = Promise.withResolvers<void>();
+    const thresholdLockReleased = Promise.withResolvers<void>();
+    const store: LockoutStore = {
+      get: (userId, now) => inner.get(userId, now),
+      increment: (userId, now) => inner.increment(userId, now),
+      set: (userId, record) => inner.set(userId, record),
+      clear: (userId) => inner.clear(userId),
+      lock: async (userId, record, now) => {
+        if (record.failures === 3) {
+          thresholdLockReached.resolve();
+          await thresholdLockReleased.promise;
+        }
+        return inner.lock(userId, record, now);
+      },
+    };
+    const lockout = new AccountLockout({
+      maxAttempts: 3,
+      lockDurationMs: 60_000,
+      store,
+    });
+    await lockout.reserveAttempt("u1", 1000);
+    await lockout.reserveAttempt("u1", 1000);
+
+    const threshold = lockout.reserveAttempt("u1", 1000);
+    await thresholdLockReached.promise;
+    const overBudget = await lockout.reserveAttempt("u1", 1001);
+    thresholdLockReleased.resolve();
+
+    expect(overBudget).toStrictEqual({
+      failures: 4,
+      locked: true,
+      justLocked: false,
+      lockedUntil: 61_001,
+    });
+    expect(await threshold).toStrictEqual({
+      failures: 3,
+      locked: true,
+      justLocked: true,
+      lockedUntil: 61_001,
+    });
+    expect((await lockout.status("u1", 1001)).lockedUntil).toBe(61_001);
+  });
+
+  it("starts a new lock, reported once, after a released attempt undid the last one", async () => {
+    const lockout = new AccountLockout({
+      maxAttempts: 2,
+      lockDurationMs: 60_000,
+      store: new MemoryLockoutStore(),
+    });
+    await lockout.reserveAttempt("u1", 1000);
+    const first = await lockout.reserveAttempt("u1", 1000);
+    await lockout.releaseAttempt("u1", 1000);
+    expect(await lockout.status("u1", 1000)).toStrictEqual({
+      locked: false,
+      failures: 1,
+      lockedUntil: undefined,
+    });
+
+    const second = await lockout.reserveAttempt("u1", 5000);
+
+    expect(first.lockedUntil).toBe(61_000);
+    expect(second).toStrictEqual({
+      failures: 2,
+      locked: true,
+      justLocked: true,
+      lockedUntil: 65_000,
+    });
+    expect((await lockout.status("u1", 5000)).lockedUntil).toBe(65_000);
+  });
+
   it("does not re-lock an account reset while an over-budget attempt was locking it", async () => {
     const inner = new MemoryLockoutStore();
     const { store, reached, release } = holdLockWrites(inner);
@@ -253,7 +356,7 @@ describe("AccountLockout", () => {
       },
       set: (userId, record) => inner.set(userId, record),
       clear: (userId) => inner.clear(userId),
-      lock: () => Promise.resolve(false),
+      lock: () => Promise.resolve(undefined),
     };
     const lockout = new AccountLockout({
       maxAttempts: 2,

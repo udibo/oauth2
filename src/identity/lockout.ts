@@ -56,24 +56,31 @@ export interface LockoutStore {
    */
   set(userId: string, record: LockoutRecord): Promise<void>;
   /**
-   * Optional: lock the account until `record.lockedUntil` only while its stored
-   * count is still at least `record.failures`, keeping the stored count, and
-   * resolve whether the lock was written. It must be one conditional write
-   * (`UPDATE … SET locked_until = $until WHERE failures >= $failures`, checking
-   * the row count), never a read then a write. `now` is the clock `increment`
-   * was given, for a store that expires records.
+   * Optional: lock the account while its stored count is still at least
+   * `record.failures`, keeping the stored count, and resolve the lock end now
+   * in force, or `undefined` when the count no longer stands and nothing was
+   * written. A lock still active at `now` is left alone and its end is the
+   * one resolved; otherwise `record.lockedUntil` is written and resolved. It
+   * must be one conditional write
+   * (`UPDATE … SET locked_until = CASE WHEN locked_until > $now THEN
+   * locked_until ELSE $until END WHERE failures >= $failures RETURNING
+   * locked_until`, resolving `undefined` when no row matched), never a read
+   * then a write. `now` is the clock `increment` was given.
    *
    * `AccountLockout` calls it instead of {@link LockoutStore.set} when an
-   * attempt's count reaches `maxAttempts`. Without it, the lock is an
-   * unconditional `set` after `increment`, so an over-budget attempt whose
-   * lock lands after a concurrent {@link LockoutStore.clear} re-locks an
-   * account that just signed in, and no lockout event reports it.
+   * attempt's count reaches `maxAttempts`, and reports the end it resolves.
+   * Concurrent attempts past the threshold each call it, so a store that
+   * overwrites an active lock moves the end past the one the lockout event
+   * reported. Without it, the lock is an unconditional `set` after
+   * `increment`: concurrent over-budget attempts can then move the end, and
+   * one whose lock lands after a concurrent {@link LockoutStore.clear}
+   * re-locks an account that just signed in, and no lockout event reports it.
    */
   lock?(
     userId: string,
     record: LockoutRecord & { lockedUntil: number },
     now: number,
-  ): Promise<boolean>;
+  ): Promise<number | undefined>;
   /**
    * Optional: take back one attempt `increment` counted, as one atomic write:
    * `failures - 1` (never below zero), dropping `lockedUntil` when the new
@@ -330,14 +337,15 @@ export class AccountLockout implements AccountLockoutLike {
     }
 
     if (failures >= this.#maxAttempts) {
-      const lockedUntil = now + this.#lockDurationMs;
-      if (!(await this.#lock(userId, { failures, lockedUntil }, now))) {
+      const lockedUntil = await this.#lock(
+        userId,
+        { failures, lockedUntil: now + this.#lockDurationMs },
+        now,
+      );
+      if (lockedUntil === undefined) {
         if (!recounted) return this.#count(userId, now, true);
         return { failures, locked: false, justLocked: false };
       }
-      // Concurrent attempts can overshoot the threshold before the lock lands;
-      // only the attempt that hits it exactly reports justLocked, so the
-      // lockout event (and any unlock email) fires once.
       return {
         failures,
         locked: true,
@@ -353,10 +361,10 @@ export class AccountLockout implements AccountLockoutLike {
     userId: string,
     record: LockoutRecord & { lockedUntil: number },
     now: number,
-  ): Promise<boolean> {
+  ): Promise<number | undefined> {
     if (this.#store.lock) return this.#store.lock(userId, record, now);
     await this.#store.set(userId, record);
-    return true;
+    return record.lockedUntil;
   }
 
   /** Clear the account's failures and any lock (successful sign-in, unlock). */
@@ -497,24 +505,28 @@ export class MemoryLockoutStore implements LockoutStore {
   }
 
   /**
-   * Lock `userId` until `record.lockedUntil` when its live record still
-   * counts at least `record.failures`; resolves whether it did.
+   * Lock `userId` when its live record still counts at least
+   * `record.failures`, and resolve the lock end in force: the active lock's
+   * own end when it has one, `record.lockedUntil` otherwise. Resolves
+   * `undefined`, writing nothing, when the count no longer stands.
    */
   lock(
     userId: string,
     record: LockoutRecord & { lockedUntil: number },
     now: number,
-  ): Promise<boolean> {
+  ): Promise<number | undefined> {
     const entry = this.#entries.get(userId);
     if (
       !entry ||
       this.#expired(entry, now) ||
       entry.record.failures < record.failures
     ) {
-      return Promise.resolve(false);
+      return Promise.resolve(undefined);
     }
+    const active = lockEnd(entry, now);
+    if (active !== undefined) return Promise.resolve(active);
     entry.record = { ...entry.record, lockedUntil: record.lockedUntil };
-    return Promise.resolve(true);
+    return Promise.resolve(record.lockedUntil);
   }
 
   /**
