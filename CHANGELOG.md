@@ -1,3 +1,9 @@
+## [0.58.1](https://github.com/udibo/oauth2/compare/0.58.0...0.58.1) (2026-11-29)
+
+### Bug Fixes
+
+* **server:** refresh the bundled Public Suffix List ([#213](https://github.com/udibo/oauth2/issues/213)) ([7bfec2c](https://github.com/udibo/oauth2/commit/7bfec2c82032c0d55bc5904e95bdc0e49bf42c33)), closes [#3661](https://github.com/udibo/oauth2/issues/3661) [#3202](https://github.com/udibo/oauth2/issues/3202) [#3202](https://github.com/udibo/oauth2/issues/3202) [#3433](https://github.com/udibo/oauth2/issues/3433) [#3433](https://github.com/udibo/oauth2/issues/3433) [#3433](https://github.com/udibo/oauth2/issues/3433) [#3429](https://github.com/udibo/oauth2/issues/3429) [#3070](https://github.com/udibo/oauth2/issues/3070) [#3070](https://github.com/udibo/oauth2/issues/3070) [#58](https://github.com/udibo/oauth2/issues/58)
+
 ## [0.58.0](https://github.com/udibo/oauth2/compare/0.57.0...0.58.0) (2026-11-29)
 
 ### ⚠ BREAKING CHANGES
