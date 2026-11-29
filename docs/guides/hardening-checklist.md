@@ -30,6 +30,12 @@ sections apply only when you host those flows.
       `EncryptedCookieSessionStore` keeps a copied cookie valid until its
       `maxAgeMs`. See
       [choosing the BFF's stores](production-deployment.md#choosing-the-bffs-stores).
+- [ ] No encrypted-cookie store shares its `secret` with another app or
+      deployment, and `EncryptedCookieSessionStore` and
+      `EncryptedCookieAuthRequestStorage` set `keyContext` to a value unique
+      to the app, such as its client id or origin, so a cookie sealed by
+      another app does not open. See
+      [choosing the BFF's stores](production-deployment.md#choosing-the-bffs-stores).
 - [ ] Login state and PKCE verifier survive callbacks to a different app
       instance.
 - [ ] A server-side `DirectClient` that signs users in or runs the device flow

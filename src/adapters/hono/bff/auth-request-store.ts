@@ -39,6 +39,7 @@ import {
 } from "../../../client/mod.ts";
 import { sealJson, unsealJson } from "../../../utils/crypto.ts";
 import {
+  assertKeyContext,
   AUTH_REQUEST_COOKIE_KEY_INFO,
   deriveCookieKey,
 } from "./_cookie-keys.ts";
@@ -104,14 +105,32 @@ export interface EncryptedCookieAuthRequestStorageOptions {
    * Secret the AES-256 key is derived from; at least 32 bytes. Reuse the
    * secret across instances so any of them can unseal a cookie another sealed.
    *
-   * Give each store instance and each app a secret of its own. Nothing in a
-   * sealed cookie binds it to the app or store instance that sealed it, so two
-   * apps that share a secret can open each other's pending sign-ins. Sharing
+   * Do not share a secret across apps or deployments: give each a secret of
+   * its own, and set {@linkcode keyContext} as well. With no `keyContext`,
+   * nothing in a sealed cookie binds it to the app that sealed it, so two apps
+   * that share a secret can open each other's pending sign-ins. Sharing
    * one with {@link EncryptedCookieSessionStore} does not let either store open
    * the other's cookies: each derives its key with HKDF-SHA-256 under its own
    * label.
    */
   secret: string;
+  /**
+   * A value unique to the app or deployment this storage serves, such as its
+   * client id or origin, bound into the key it derives. A storage opens only
+   * cookies sealed under the same secret **and** the same `keyContext`, so a
+   * pending sign-in copied from another app is refused even when the two were
+   * given one secret by mistake. It is not a secret and does not replace a
+   * secret of the app's own.
+   *
+   * Recommended. Every instance of one app must pass the same value. Setting,
+   * changing or removing it stops cookies sealed before from opening, so
+   * sign-ins in flight at that moment fail with `unknown state parameter` and
+   * have to be started again. Left unset, the key is derived from the secret
+   * and the storage's label alone. Must be a non-empty, well-formed
+   * Unicode string short enough for the key derivation (about 970 bytes as
+   * UTF-8).
+   */
+  keyContext?: string;
   /** Cookie attribute overrides. */
   cookie?: AuthRequestCookieOptions;
   /**
@@ -187,6 +206,11 @@ export interface AuthRequestStorageFactory {
  * `unknown state parameter`. The AES key is derived on first use and shared by
  * every later request.
  *
+ * Never share its secret across apps or deployments, and set
+ * {@linkcode EncryptedCookieAuthRequestStorageOptions.keyContext} to the app's
+ * client id or origin so a pending sign-in sealed by another app does not open
+ * here.
+ *
  * It has no `take`: the record travels with the browser and cannot be claimed
  * atomically, so a replayed callback is bounded by the authorization server's
  * single-use code and PKCE. Two concurrent callbacks for one sign-in both reach
@@ -210,6 +234,7 @@ export interface AuthRequestStorageFactory {
 export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFactory {
   readonly #cookie: AuthRequestCookieOptions | undefined;
   readonly #secret: string;
+  readonly #keyContext: string | undefined;
   readonly #name: string;
   readonly #ttlMs: number;
   readonly #maxPending: number;
@@ -221,8 +246,10 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
    *
    * @throws {Error} When an explicit {@link AuthRequestCookieOptions.name}
    * carries a `__Host-`/`__Secure-` prefix the other cookie options contradict,
-   * or when {@link AuthRequestCookieOptions.sameSite} is `"None"` without
-   * {@link AuthRequestCookieOptions.secure}.
+   * when {@link AuthRequestCookieOptions.sameSite} is `"None"` without
+   * {@link AuthRequestCookieOptions.secure}, or when
+   * {@link EncryptedCookieAuthRequestStorageOptions.keyContext} is empty,
+   * ill-formed Unicode or too long.
    * @throws {RangeError} When
    * {@link EncryptedCookieAuthRequestStorageOptions.maxPending} is not a
    * positive integer.
@@ -230,6 +257,8 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
   constructor(options: EncryptedCookieAuthRequestStorageOptions) {
     this.#cookie = options.cookie;
     this.#secret = options.secret;
+    assertKeyContext(options.keyContext, AUTH_REQUEST_COOKIE_KEY_INFO);
+    this.#keyContext = options.keyContext;
     this.#name = resolveCookieName({
       name: options.cookie?.name,
       base: BASE_NAME,
@@ -252,6 +281,7 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
     return (this.#keyPromise ??= deriveCookieKey(
       this.#secret,
       AUTH_REQUEST_COOKIE_KEY_INFO,
+      this.#keyContext,
     ));
   }
 

@@ -807,7 +807,9 @@ disabled:
 - Swap `MemorySessionStore` for a persistent `SessionStore` shared by every
   instance, or for the stateless `EncryptedCookieSessionStore`, which also takes
   a `secret` (a list, to rotate it). Give each store a secret of its own, kept
-  in your secret store.
+  in your secret store and never shared with another app or deployment, and
+  set `keyContext` on both to the app's client id or origin
+  ([choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/docs/guides/production-deployment.md#choosing-the-bffs-stores)).
 - Remove `cookie: { secure: false }` from the BFF options so the HTTPS defaults
   apply.
 
@@ -3048,7 +3050,11 @@ lets concurrent attempts share a count, admitting guesses past the lockout
 threshold or slipping a burst past the limiter. Implement the optional
 `LockoutStore.lock` as one conditional write as well: it locks the account only
 while the stored count still stands, so a lock computed by an over-budget
-attempt cannot land after a concurrent successful sign-in cleared the count.
+attempt cannot land after a concurrent successful sign-in cleared the count. It
+leaves a lock that is still active alone and returns the end in force, so
+concurrent attempts past the threshold cannot move the lock past the
+`lockedUntil` the `lockout` event reported; it returns `undefined` when it
+wrote nothing because the count no longer stands.
 Implement the optional `LockoutStore.release` as one atomic write too: it takes
 back an attempt whose password was never checked
 ([a verifier that cannot check](https://github.com/udibo/oauth2/blob/main/docs/guides/migrate-from-another-provider.md#when-a-verifier-cannot-check-the-password)).
@@ -7492,13 +7498,46 @@ one process. Pick each one by where your requests can land:
 | Several instances that need revocation, listings or back-channel logout | A `SessionStore` over a database or cache every instance shares, implementing `withRefreshLock` | `EncryptedCookieAuthRequestStorage`, or an `AuthRequestStorageFactory` over shared storage |
 
 Give each encrypted-cookie store a secret every instance shares, so any of them
-can unseal a cookie another sealed. Use a separate secret per store instance
-(each store you construct) and per app: nothing in a sealed cookie binds it to
-the app or the store instance that sealed it, so two apps that share a secret
-can open each other's session cookies. One secret given to an app's session
-store and its pending-sign-in storage does not let either open the other's
-cookies, because each derives its own key from the secret with HKDF-SHA-256
-under a label of its own. The memory stores keep their records in the process
+can unseal a cookie another sealed. Never share a secret across apps or
+deployments: use a separate secret per store instance (each store you
+construct) and per app. Set `keyContext` on both stores as well, to a value
+unique to the app such as its client id or origin:
+
+```ts
+import {
+  EncryptedCookieAuthRequestStorage,
+  EncryptedCookieSessionStore,
+} from "@udibo/oauth2/hono/bff";
+
+const keyContext = process.env.OAUTH_CLIENT_ID;
+if (!keyContext) throw new Error("OAUTH_CLIENT_ID is not set.");
+
+const sessionStore = new EncryptedCookieSessionStore({
+  secret: process.env.SESSION_SECRET!,
+  keyContext,
+});
+const authRequestStorage = new EncryptedCookieAuthRequestStorage({
+  secret: process.env.AUTH_REQUEST_SECRET!,
+  keyContext,
+});
+```
+
+An unset `keyContext` means no binding, so check the value before passing it:
+an `undefined` read from a missing environment variable is accepted silently.
+
+`keyContext` is bound into the key each store derives, so a store opens only
+cookies sealed under the same secret and the same context. Without it, nothing
+in a sealed cookie binds it to the app that sealed it: two apps that share a
+secret can open each other's session cookies, and the second app trusts the
+`user` in a session the first one sealed. It is not a secret and does not
+replace a secret of the app's own. Every instance of one app passes the same
+value, and it applies to every entry of a rotation list. Setting, changing or
+removing it stops cookies sealed before from opening, so adding it to a running
+app signs its encrypted-cookie sessions out once. One secret given to an app's
+session store and its pending-sign-in storage does not let either open the
+other's cookies, with or without a `keyContext`, because each derives its own
+key from the secret with HKDF-SHA-256 under a label of its own. The memory
+stores keep their records in the process
 that wrote them: a restart signs everyone out, a session is unknown to every
 other instance, and a callback served by another instance fails with an unknown
 `state`. An `AuthRequestStorage` that needs no request context, such as one over
@@ -7683,6 +7722,12 @@ sections apply only when you host those flows.
       stolen session cookie, use a shared `SessionStore`:
       `EncryptedCookieSessionStore` keeps a copied cookie valid until its
       `maxAgeMs`. See
+      [choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/docs/guides/production-deployment.md#choosing-the-bffs-stores).
+- [ ] No encrypted-cookie store shares its `secret` with another app or
+      deployment, and `EncryptedCookieSessionStore` and
+      `EncryptedCookieAuthRequestStorage` set `keyContext` to a value unique
+      to the app, such as its client id or origin, so a cookie sealed by
+      another app does not open. See
       [choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/docs/guides/production-deployment.md#choosing-the-bffs-stores).
 - [ ] Login state and PKCE verifier survive callbacks to a different app
       instance.
@@ -8910,7 +8955,10 @@ Redis or a database every instance shares, with an atomic `increment`.
 A `LockoutStore` without the optional `lock` is locked with an unconditional
 `set` after `increment`. An over-budget attempt whose lock lands after a
 concurrent successful sign-in reset the account locks it again, with no
-lockout event. With `lock`, that write is refused and the attempt is counted
+lockout event, and concurrent attempts past the threshold each overwrite the
+lock, so its end can land later than the `lockedUntil` the lockout event
+reported. With `lock`, an active lock's end is left alone and every attempt
+reports the end the store holds; a lock after a reset is refused and the attempt is counted
 again against the fresh record, once. If that second lock is refused as well,
 because another reset landed in between or the store's `lock` never writes,
 the attempt reports the account unlocked and reaches the password check: no

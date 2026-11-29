@@ -192,7 +192,8 @@ export function runLockoutStoreContractTests(
     describe("lock (optional)", () => {
       const NOT_IMPLEMENTED =
         "lock is not implemented — AccountLockout falls back to set, so an " +
-        "over-budget attempt can re-lock an account a concurrent sign-in reset";
+        "over-budget attempt can re-lock an account a concurrent sign-in " +
+        "reset, or move a lock's end past the one the lockout event reported";
 
       if (options.lock) {
         it("is implemented", () => {
@@ -210,7 +211,7 @@ export function runLockoutStoreContractTests(
         for (let i = 0; i < 3; i++) await store.increment(USER, now);
         const lockedUntil = now + 60_000;
         expect(await store.lock(USER, { failures: 3, lockedUntil }, now)).toBe(
-          true,
+          lockedUntil,
         );
         const record = await store.get(USER);
         expect(record?.failures).toStrictEqual(3);
@@ -228,8 +229,58 @@ export function runLockoutStoreContractTests(
             { failures: 3, lockedUntil: now + 60_000 },
             now,
           ),
-        ).toBe(true);
+        ).toBe(now + 60_000);
         expect((await store.get(USER))?.failures).toStrictEqual(5);
+      });
+
+      it("leaves an active lock's end alone and reports it", async ({
+        skip,
+      }) => {
+        if (!store.lock) return skip(NOT_IMPLEMENTED);
+        for (let i = 0; i < 4; i++) await store.increment(USER, now);
+        const lockedUntil = now + 60_000;
+        await store.lock(USER, { failures: 3, lockedUntil }, now);
+        expect(
+          await store.lock(
+            USER,
+            { failures: 4, lockedUntil: lockedUntil + 1 },
+            now + 1,
+          ),
+          "a later over-budget attempt must learn the end already in force, " +
+            "not move it past the one the lockout event reported",
+        ).toBe(lockedUntil);
+        expect((await store.get(USER, now + 1))?.lockedUntil).toBe(lockedUntil);
+      });
+
+      it("gives concurrent locks one end", async ({ skip }) => {
+        if (!store.lock) return skip(NOT_IMPLEMENTED);
+        for (let i = 0; i < 6; i++) await store.increment(USER, now);
+        const lock = store.lock.bind(store);
+        const ends = await Promise.all(
+          [0, 1, 2, 3].map((offset) =>
+            lock(
+              USER,
+              { failures: 3 + offset, lockedUntil: now + 60_000 + offset },
+              now + offset,
+            ),
+          ),
+        );
+        const stored = (await store.get(USER, now + 3))?.lockedUntil;
+        expect(typeof stored).toBe("number");
+        expect(
+          ends,
+          "a read then a write lets one lock overwrite another's end",
+        ).toStrictEqual([stored, stored, stored, stored]);
+      });
+
+      it("replaces a lock that has expired", async ({ skip }) => {
+        if (!store.lock) return skip(NOT_IMPLEMENTED);
+        await store.set(USER, { failures: 3, lockedUntil: now - 1 });
+        const lockedUntil = now + 60_000;
+        expect(await store.lock(USER, { failures: 3, lockedUntil }, now)).toBe(
+          lockedUntil,
+        );
+        expect((await store.get(USER, now))?.lockedUntil).toBe(lockedUntil);
       });
 
       it("refuses once the account was cleared", async ({ skip }) => {
@@ -243,7 +294,7 @@ export function runLockoutStoreContractTests(
             now,
           ),
           "a lock computed before a successful sign-in must not land after it",
-        ).toBe(false);
+        ).toBe(undefined);
         expect(await store.get(USER)).toBe(undefined);
       });
 
@@ -260,7 +311,7 @@ export function runLockoutStoreContractTests(
             { failures: 3, lockedUntil: now + 60_000 },
             now,
           ),
-        ).toBe(false);
+        ).toBe(undefined);
         const record = await store.get(USER);
         expect(record?.failures).toStrictEqual(1);
         expect(record?.lockedUntil).toBe(undefined);

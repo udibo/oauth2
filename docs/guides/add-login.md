@@ -625,7 +625,11 @@ lets concurrent attempts share a count, admitting guesses past the lockout
 threshold or slipping a burst past the limiter. Implement the optional
 `LockoutStore.lock` as one conditional write as well: it locks the account only
 while the stored count still stands, so a lock computed by an over-budget
-attempt cannot land after a concurrent successful sign-in cleared the count.
+attempt cannot land after a concurrent successful sign-in cleared the count. It
+leaves a lock that is still active alone and returns the end in force, so
+concurrent attempts past the threshold cannot move the lock past the
+`lockedUntil` the `lockout` event reported; it returns `undefined` when it
+wrote nothing because the count no longer stands.
 Implement the optional `LockoutStore.release` as one atomic write too: it takes
 back an attempt whose password was never checked
 ([a verifier that cannot check](migrate-from-another-provider.md#when-a-verifier-cannot-check-the-password)).

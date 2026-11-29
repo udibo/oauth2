@@ -2,7 +2,7 @@ import { assert, describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../../../_test_fake-time.ts";
 import { rejection, thrown } from "../../../_test_assert.ts";
 import { InvalidGrantError } from "../../../errors.ts";
-import { sealJson } from "../../../utils/crypto.ts";
+import { deriveSealKey, sealJson } from "../../../utils/crypto.ts";
 import {
   AUTH_REQUEST_COOKIE_KEY_INFO,
   deriveCookieKey,
@@ -248,6 +248,159 @@ describe("EncryptedCookieSessionStore cookie shape", () => {
       data: makeSessionData(),
     });
     expect(await store.read(sealed)).toBe(null);
+  });
+});
+
+describe("EncryptedCookieSessionStore keyContext", () => {
+  const FIXTURE_SECRET = "fixture-secret-at-least-32-bytes-long!!";
+  const FIXTURE_SEALED_AT = 1_800_000_000_000;
+  const COOKIE_SEALED_BEFORE_KEY_CONTEXT_EXISTED =
+    "O0V_O7MYoonVzBY7hpGg1P10ltEP_ZB1-ExHo5SDIiIfaHxtJ7qSLdaMAolWrQJdyNsuimfJAD9lTtjGX6EtFvm-qT4Oa8yAFRGAq6XY0DSQvplGZNThj68MPNsmZ61oHN_6sl6p6Owgh38Xw0r1lDQ9wIilTlXgsnluaoABkXWQxZOno506ejxLWk38kV94_rf7yq6o1kZhTlB1t4V9O0pCF0PGZW4h5h6VAI9zQ99yduw0n-tTFtWOv6FJFKArxIQITx_nzExbcIWzo4bB1aZmyvBUsJH0fNWKxGEQ";
+
+  it("opens a cookie sealed before keyContext existed when none is set", async () => {
+    using _time = new FakeTime(FIXTURE_SEALED_AT + 1_000);
+    const store = new EncryptedCookieSessionStore({ secret: FIXTURE_SECRET });
+    expect(
+      await store.read(COOKIE_SEALED_BEFORE_KEY_CONTEXT_EXISTED),
+    ).toStrictEqual({
+      tokens: { accessToken: "abc", tokenType: "Bearer", scope: "read" },
+      refreshToken: "r1",
+      user: { sub: "u1" },
+      createdAt: FIXTURE_SEALED_AT,
+      updatedAt: FIXTURE_SEALED_AT,
+    });
+  });
+
+  it("seals with no keyContext under the store's bare label", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const store = new EncryptedCookieSessionStore({ secret });
+    const data = makeSessionData();
+    const sealed = await sealJson(
+      await deriveSealKey(secret, "udibo:oauth2:bff:session-cookie:v1"),
+      { issuedAt: Date.now(), data },
+    );
+    expect(await store.read(sealed)).toStrictEqual(data);
+  });
+
+  it("round-trips under a keyContext", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const store = new EncryptedCookieSessionStore({
+      secret,
+      keyContext: "https://app-a.example",
+    });
+    const data = makeSessionData();
+    expect(await store.read(await store.create(data))).toStrictEqual(data);
+  });
+
+  it("opens nothing sealed under the same secret and another keyContext", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const appA = new EncryptedCookieSessionStore({
+      secret,
+      keyContext: "https://app-a.example",
+    });
+    const appB = new EncryptedCookieSessionStore({
+      secret,
+      keyContext: "https://app-b.example",
+    });
+    const data = makeSessionData();
+    expect(await appB.read(await appA.create(data))).toBe(null);
+    expect(await appA.read(await appB.create(data))).toBe(null);
+  });
+
+  it("keeps a store with a keyContext and one without apart, in both directions", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const bound = new EncryptedCookieSessionStore({
+      secret,
+      keyContext: "client-a",
+    });
+    const unbound = new EncryptedCookieSessionStore({ secret });
+    const data = makeSessionData();
+    expect(await unbound.read(await bound.create(data))).toBe(null);
+    expect(await bound.read(await unbound.create(data))).toBe(null);
+  });
+
+  it("binds every secret in a rotation list to the keyContext", async () => {
+    const current = crypto.getRandomValues(new Uint8Array(32));
+    const previous = crypto.getRandomValues(new Uint8Array(32));
+    const data = makeSessionData();
+    const underPrevious = await new EncryptedCookieSessionStore({
+      secret: previous,
+      keyContext: "client-a",
+    }).create(data);
+
+    const rotated = new EncryptedCookieSessionStore({
+      secret: [current, previous],
+      keyContext: "client-a",
+    });
+    const rotatedElsewhere = new EncryptedCookieSessionStore({
+      secret: [current, previous],
+      keyContext: "client-b",
+    });
+    const rotatedUnbound = new EncryptedCookieSessionStore({
+      secret: [current, previous],
+    });
+
+    expect(await rotated.read(underPrevious)).toStrictEqual(data);
+    expect(await rotatedElsewhere.read(underPrevious)).toBe(null);
+    expect(await rotatedUnbound.read(underPrevious)).toBe(null);
+    expect(
+      await new EncryptedCookieSessionStore({
+        secret: current,
+        keyContext: "client-a",
+      }).read(await rotated.create(data)),
+    ).toStrictEqual(data);
+  });
+
+  it("refuses at construction a keyContext too long for the key derivation", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const longest = "a".repeat(
+      1024 - `${SESSION_COOKIE_KEY_INFO}:context:`.length,
+    );
+    const store = new EncryptedCookieSessionStore({
+      secret,
+      keyContext: longest,
+    });
+    const data = makeSessionData();
+    expect(await store.read(await store.create(data))).toStrictEqual(data);
+    expect(
+      thrown(
+        () =>
+          new EncryptedCookieSessionStore({
+            secret,
+            keyContext: `${longest}a`,
+          }),
+      ).message,
+    ).toContain("keyContext is too long");
+    expect(
+      thrown(
+        () =>
+          new EncryptedCookieSessionStore({
+            secret,
+            keyContext: `${longest.slice(1)}\u00e9`,
+          }),
+      ).message,
+    ).toContain("keyContext is too long");
+  });
+
+  it("refuses a keyContext containing a lone surrogate", () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    expect(
+      thrown(
+        () =>
+          new EncryptedCookieSessionStore({
+            secret,
+            keyContext: "app-\ud800",
+          }),
+      ).message,
+    ).toContain("keyContext must be well-formed Unicode");
+  });
+
+  it("refuses an empty keyContext", () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    expect(
+      thrown(() => new EncryptedCookieSessionStore({ secret, keyContext: "" }))
+        .message,
+    ).toContain("keyContext must not be empty");
   });
 });
 
