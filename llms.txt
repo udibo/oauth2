@@ -68,7 +68,8 @@
 - [Passkeys](docs/guides/add-passkeys.md): WebAuthn registration, passkey sign-in and autofill, passkeys as a second factor, and testing
 - [Passwordless](docs/guides/passwordless.md): email links/codes, storage, and request/verification behavior
 - [External sign-in](docs/guides/social-sign-in.md): trusted providers, callbacks, transient cookies, and linking
-- [Password migration](docs/guides/migrate-from-another-provider.md): import existing app credentials and upgrade on login
+- [Adopt with your current provider](docs/guides/adopt-with-your-current-provider.md): replace a provider SDK or another OAuth library first, keeping the issuer, users and client registrations
+- [Password migration](docs/guides/migrate-from-another-provider.md): import existing app credentials, upgrade on login, and switch clients to another authorization server
 - [Environment configuration](docs/guides/deploy-across-environments.md): local, preview, and production callback and secret configuration
 - [Application deployment](docs/guides/production-deployment.md): persistence, cookies, keys, and app-side operational requirements
 - [Deployment checklist](docs/guides/hardening-checklist.md): review the boundaries your integration enables

@@ -15,6 +15,14 @@ already have; the migration completes one login at a time.
 - **[Bulk-importing your users](#bulk-importing-your-users)**
 - **[Users with no hash to import](#users-with-no-hash-to-import)**
 - **[Auditing the migration](#auditing-the-migration)**
+- **[Move to another authorization server](#move-to-another-authorization-server)**
+
+Passwords are one part of a move. If the application still signs in through
+another provider's SDK, or runs its own server on another OAuth library, first
+[adopt the package with your current provider](adopt-with-your-current-provider.md).
+That is phase A of a two-phase path, and it changes no users. This guide's
+import belongs to phase B, described in
+[Move to another authorization server](#move-to-another-authorization-server).
 
 Automatic upgrades require the optional `IdentityUserStore.replaceCredential`
 capability. It atomically compares the currently stored credential with the
@@ -435,7 +443,101 @@ const identity = new IdentityService({
 });
 ```
 
-This guide documents the package's password-verification API. Export
+## Move to another authorization server
+
+Change the authorization server in two phases, each verified before the next
+begins:
+
+1. **Phase A: adopt the package with your current provider.** The application
+   moves to `@udibo/oauth2` and still signs in where it does today.
+   [Adopt the package with your current provider](adopt-with-your-current-provider.md)
+   covers it.
+2. **Phase B: change the issuer and move the users.** After phase A the
+   application reads its issuer, client and audience from configuration, so
+   pointing it at the new authorization server is a settings change. The users
+   move by the import described above, or by the destination's own import.
+
+In the public example
+[`udibo/migrate-from-auth0-react`](https://github.com/udibo/migrate-from-auth0-react),
+the
+[step 1 to step 2 comparison](https://github.com/udibo/migrate-from-auth0-react/compare/step-1-udibo-package...step-2-udibo-idp)
+changes the issuer without editing the app or its API, and the later steps
+move the users.
+
+### Switch clients over
+
+Plan for every client to get a new registration at the destination, with a new
+client ID and, for a confidential client, a new secret. Client credentials
+rarely move between authorization servers. Then move in this order:
+
+1. **Register the new clients** at the destination, each with the grants,
+   exact redirect URIs and scopes it uses today.
+2. **Have each resource server accept tokens from both issuers** for the
+   transition, as shown below.
+3. **Move the clients one at a time.** Give a client its new issuer, ID and
+   secret, deploy it, and check it before moving the next. Its users sign in
+   again at the destination. An installed client has moved only when its users
+   have updated it.
+4. **Turn the old authorization server off** once the last client has moved
+   and the refresh tokens it issued have expired or been revoked. Keep
+   accepting its access tokens until the last one expires, then remove the
+   second reader.
+
+A resource server's `tokenService` is any object with a `getToken` method, so
+accepting both issuers needs no second deployment. Chain a `JwksTokenReader`
+for the destination with the reader you already use for the old tokens:
+
+```ts
+import type { TokenReaderInterface } from "@udibo/oauth2/server";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+
+interface Client {
+  id: string;
+}
+
+interface User {
+  id: string;
+}
+
+declare const previousTokens: TokenReaderInterface<Client, User>;
+declare const previousClientIds: string[];
+
+const destinationTokens = new JwksTokenReader<Client, User>({
+  issuer: "https://auth.example.com",
+  audience: "https://api.example.com",
+  getClient: (claims) => ({ id: String(claims.client_id) }),
+  getUser: (claims) => ({ id: claims.sub }),
+});
+
+export const tokenReader: TokenReaderInterface<Client, User> = {
+  async getToken(accessToken) {
+    const token = await destinationTokens.getToken(accessToken);
+    if (token) return token;
+    const previous = await previousTokens.getToken(accessToken);
+    return previous && previousClientIds.includes(previous.client.id)
+      ? previous
+      : undefined;
+  },
+};
+```
+
+Return `tokenReader` as the `tokenService` from the resource server's
+`resolve`, as in [Protect an API](protect-an-api.md).
+
+- **The destination's reader goes first.** `JwksTokenReader` returns
+  `undefined` for a token that is not a JWT without a network request, so only
+  tokens it did not accept reach the old store.
+- **Check the audience on both branches.** `JwksTokenReader` requires the
+  audience you configure. If the old tokens name no audience, limit that
+  branch to the clients this API serves, as `previousClientIds` does.
+- **The same person has two subjects during the transition.** Each issuer
+  names the user by its own identifier. Map them wherever the API stores data
+  per user.
+- **Scopes can differ between the two issuers.** An API that checks scopes
+  accepts each issuer's for the transition.
+
+This guide documents the package's password-verification API and how its
+resource server accepts two issuers. Export
 availability, account provisioning, and migration into Udibo's hosted service
 are outside this package; see
 [Move an existing application to Udibo](https://www.udibo.com/docs/identity/migrate)

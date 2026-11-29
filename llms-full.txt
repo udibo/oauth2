@@ -349,6 +349,15 @@ These guides explain application integrations. Hosted-service administration,
 commercial platform architecture, and internal Udibo operations are outside this
 package's documentation.
 
+## Move from another provider or library
+
+Change the code first and the authorization server second.
+[Adopt the package with your current provider](https://github.com/udibo/oauth2/blob/main/docs/guides/adopt-with-your-current-provider.md)
+replaces a provider SDK, or the OAuth library your own server is built on,
+while users keep signing in where they do today. Then
+[move to another authorization server](https://github.com/udibo/oauth2/blob/main/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server),
+one client at a time.
+
 ## Testing and reference
 
 - [React integration](https://github.com/udibo/oauth2/blob/main/docs/guides/react.md): session state, rendering guards, and
@@ -6773,6 +6782,265 @@ Before going live:
 
 ---
 
+<!-- llms-full:source=docs/guides/adopt-with-your-current-provider.md -->
+
+# Adopt the package with your current provider
+
+You can move an application to `@udibo/oauth2` without changing where its users
+sign in. Replace the provider's SDK, or the OAuth library your own server is
+built on, and leave the issuer, the users and the client registrations as they
+are. Changing the authorization server then becomes a second, separate change.
+
+| Phase | What changes                                                | What stays                                        |
+| ----- | ----------------------------------------------------------- | ------------------------------------------------- |
+| A     | The code that speaks OAuth2 and OpenID Connect              | The issuer, users, sessions, client registrations |
+| B     | The issuer the app trusts, its clients, and where users are | The application code from phase A                 |
+
+This guide covers phase A. Phase B is in
+[Move to another authorization server](https://github.com/udibo/oauth2/blob/main/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server).
+
+Doing phase A first keeps each change small enough to verify and to undo. If
+sign-in breaks, the cause is the new code, because nothing at the provider
+moved. When you later change issuers, the app is already tested on the code it
+will keep.
+
+- **[Before you change code](https://github.com/udibo/oauth2/blob/main/docs/guides/adopt-with-your-current-provider.md#before-you-change-code)**
+- **[An app that signs in through a hosted provider](https://github.com/udibo/oauth2/blob/main/docs/guides/adopt-with-your-current-provider.md#an-app-that-signs-in-through-a-hosted-provider)**
+- **[An authorization server built on another library](https://github.com/udibo/oauth2/blob/main/docs/guides/adopt-with-your-current-provider.md#an-authorization-server-built-on-another-library)**
+- **[An API that checks access tokens](https://github.com/udibo/oauth2/blob/main/docs/guides/adopt-with-your-current-provider.md#an-api-that-checks-access-tokens)**
+- **[Verify phase A](https://github.com/udibo/oauth2/blob/main/docs/guides/adopt-with-your-current-provider.md#verify-phase-a)**
+
+## Before you change code
+
+Write down what the current integration does, from its configuration and from
+a signed-in session, not from memory:
+
+| Area           | What to record                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------- |
+| Issuer         | The `issuer` value in the provider's discovery document, character for character                        |
+| Client         | Its ID, whether it has a secret, its registered callback and logout URLs                                |
+| Request        | Scopes, and any parameter the provider needs beyond the standard ones, such as an API `audience`        |
+| Tokens         | Where they are held, whether a refresh token is issued, and what a page reload does to a signed-in user |
+| API            | What it verifies on an access token: signature, issuer, audience, scopes                                |
+| Existing users | Which sessions and refresh tokens are outstanding, and how long they last                               |
+
+Add tests for that behavior before the change, and keep them passing through
+it. Change a test only where the protocol changes on purpose.
+
+Record the issuer exactly as the provider publishes it. `DirectClient`
+discovers its endpoints from `issuer` and refuses a discovery document that
+names a different one, ignoring only a trailing slash. `JwksTokenReader`
+compares a token's `iss` claim with its `issuer` option exactly, so a trailing
+slash the provider includes matters to an API.
+
+## An app that signs in through a hosted provider
+
+Replace the provider's SDK with `DirectClient` from `@udibo/oauth2/client`,
+configured with the same issuer and the same client registration. A browser
+app with a backend should hold its tokens on the server instead; that is a
+larger change, described in [Use Udibo's identity service](https://github.com/udibo/oauth2/blob/main/docs/guides/use-udibo.md#how-sign-in-flows),
+and it can follow phase A.
+
+The public example
+[`udibo/migrate-from-auth0-react`](https://github.com/udibo/migrate-from-auth0-react)
+does this to Auth0's React single-page sample. Its
+[step 0 to step 1 comparison](https://github.com/udibo/migrate-from-auth0-react/compare/step-0-upstream...step-1-udibo-package)
+is the whole of phase A for that app, and its tests sign in before and after.
+What each part of the provider's React SDK became:
+
+| Provider SDK                                  | `@udibo/oauth2`                                                                 |
+| --------------------------------------------- | ------------------------------------------------------------------------------- |
+| The provider component with domain and client | `OAuth2Provider` with a `DirectClient` built from the issuer and client ID      |
+| Completing sign-in on the page it returns to  | `OAuth2Callback` rendered when the URL carries `state` with `code` or `error`   |
+| The session hook                              | `useOAuth2()` for `user`, `isLoading`, `error`, `login` and `logout`            |
+| A higher-order component guarding a page      | `RequireAuth` around the page                                                   |
+| Getting an access token silently              | `useDirectClient().getAccessToken()`, or `client.fetch`                         |
+| Logging out with a return address             | `logout({ returnTo })`                                                          |
+| Provider-specific settings                    | An issuer URL, a client ID and, where the provider needs one, an audience value |
+
+```tsx
+import {
+  type AuthorizationRedirect,
+  DirectClient,
+  type LoginOptions,
+} from "@udibo/oauth2/client";
+import { OAuth2Callback, OAuth2Provider, RequireAuth, useOAuth2 } from "@udibo/oauth2/react";
+
+declare const settings: { issuer: string; clientId: string; audience?: string };
+
+class AppClient extends DirectClient {
+  override login(options: LoginOptions = {}): Promise<AuthorizationRedirect> {
+    const extraParams = settings.audience
+      ? { audience: settings.audience, ...options.extraParams }
+      : options.extraParams;
+    return super.login({ ...options, extraParams });
+  }
+}
+
+const client = new AppClient({
+  issuer: settings.issuer,
+  clientId: settings.clientId,
+  redirectUri: window.location.origin,
+  scope: "openid profile email",
+});
+
+function isAuthorizationResponse(search: string): boolean {
+  const params = new URLSearchParams(search);
+  return params.has("state") && (params.has("code") || params.has("error"));
+}
+
+function Account() {
+  const { user, logout } = useOAuth2();
+  return (
+    <section>
+      <p>Signed in as {String(user?.name ?? user?.sub ?? "user")}</p>
+      <button onClick={() => logout({ returnTo: window.location.origin })}>Sign out</button>
+    </section>
+  );
+}
+
+export function App() {
+  return (
+    <OAuth2Provider client={client}>
+      {isAuthorizationResponse(window.location.search) ? (
+        <OAuth2Callback pending={<p>Signing in…</p>} />
+      ) : (
+        <RequireAuth fallback={<p>Checking your session…</p>}>
+          <Account />
+        </RequireAuth>
+      )}
+    </OAuth2Provider>
+  );
+}
+```
+
+`DirectClient` has no option for a default authorization parameter, and
+`RequireAuth` and `useOAuth2().login()` pass only `returnTo`. A provider that
+needs an extra parameter on every sign-in, as Auth0 needs `audience` to issue
+a JWT access token for an API, gets it from a subclass that adds
+`extraParams`, as above. Leave the subclass out when your provider needs none.
+
+Omitting `clientSecret` makes this a public client, which is what a browser
+needs. With an app router, pass `OAuth2Callback` an `onNavigate` that calls the
+router; [React integration](https://github.com/udibo/oauth2/blob/main/docs/guides/react.md) covers the components.
+
+### Behavior to check against the old SDK
+
+Provider SDKs differ in what they do beyond the protocol. These are the
+differences the example met; compare each with your inventory:
+
+- **A reload starts signed out unless a refresh token is stored.** In a
+  browser, `DirectClient` keeps tokens in memory by default and does not ask
+  the provider again in a hidden frame. A protected page then starts a
+  sign-in, which the provider completes without a password while its own
+  session lasts. To stay signed in across reloads, have the provider issue a
+  refresh token and pass `IndexedDBRefreshTokenStorage` as
+  `refreshTokenStorage`.
+- **There is no pop-up flow.** Sign-in and consent happen by redirect.
+  `login({ returnTo })` brings the user back to the page they left.
+- **An expired access token with no refresh token needs a new sign-in.**
+  `getAccessToken()` throws `InvalidGrantError` in that case.
+- **The ID token is decoded, not verified.** The client reads the claims of
+  the `id_token` it received from its own token request. Verify a token that
+  reached you any other way with a JWT library.
+
+## An authorization server built on another library
+
+When your app is its own authorization server, built on a library such as
+`oauth2-server` or `@node-oauth/oauth2-server`, the current provider is your
+own server. Phase A replaces the library and keeps your users, clients, login
+page and database.
+
+On Express, the package's adapters take the place of the library's middleware:
+
+- **Endpoints.** Mount `ExpressAuthorizationServer`'s `routes()` before your
+  body parsers.
+  [Mount the endpoints on Express](https://github.com/udibo/oauth2/blob/main/docs/guides/become-an-oauth-provider.md#mount-the-endpoints-on-express)
+  has the wiring and the reason for the order.
+- **Protected routes.** Put them behind `ExpressResourceServer`'s `protect()`,
+  as in [Protect an API, on Express](https://github.com/udibo/oauth2/blob/main/docs/guides/protect-an-api.md#on-express).
+- **Storage.** The library's single model object becomes separate services
+  over the same tables.
+
+How a model written for those libraries maps onto the package's services:
+
+| Model method                                    | `@udibo/oauth2`                                                                        |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `getAccessToken`                                | `getToken` on the token service, which is all a resource server needs                  |
+| `getClient(id, secret)`                         | `ClientServiceInterface.get(id)` and `getAuthenticated(id, secret)`                    |
+| `saveToken`                                     | `save` for a first issuance, `exchangeCode` for the code grant, `rotate` for a refresh |
+| `revokeToken`                                   | `rotate` when a refresh replaces a token, `revoke` for the revocation endpoint         |
+| `saveAuthorizationCode`, `getAuthorizationCode` | `save` and `get` on the authorization code service                                     |
+| `revokeAuthorizationCode`                       | `revoke` on the authorization code service, or `exchangeCode` on the token service     |
+| `validateScope`                                 | `acceptedScope(client, user, scope)`                                                   |
+| `verifyScope`                                   | `protect(scope)` or `requireScope(scope)` in middleware                                |
+
+[Host authorization for your app](https://github.com/udibo/oauth2/blob/main/docs/guides/become-an-oauth-provider.md) describes each
+service. Run your implementations through the package's contract suites before
+you rely on them; [Integration testing](https://github.com/udibo/oauth2/blob/main/docs/guides/testing.md) shows how. They exercise
+the cases a hand-written store most often gets wrong, such as two requests
+redeeming one authorization code.
+
+Plan the cutover as its own step, since clients that work today may need to
+change first:
+
+- **PKCE.** The authorization code grant can require a `code_challenge` from
+  every client. Decide whether your clients send one before the switch.
+- **Stored secrets and tokens.** If the new services store digests where the
+  old model stored plain values, migrate the rows in one transaction, and
+  treat backups from before the cutover as live credentials until the tokens
+  in them expire.
+- **Outstanding tokens and sessions.** Decide which access tokens, refresh
+  tokens and authorization codes survive, and tell client owners what their
+  users will see.
+- **Rollback.** Keep the previous deployment and a backup until the new one
+  has run through a full refresh-token lifetime.
+
+## An API that checks access tokens
+
+An API does not have to move in phase A. If it verifies the provider's tokens
+with other middleware today, it can keep doing so while the client changes.
+The example's API stayed as it was at step 1 and changed only how it reads its
+issuer setting.
+
+To move it, use a resource server with a token reader, as
+[Protect an API](https://github.com/udibo/oauth2/blob/main/docs/guides/protect-an-api.md) describes. `JwksTokenReader` checks JWT
+access tokens against the issuer's published keys. By default it accepts
+tokens in the RFC 9068 profile: a `typ` header of `at+jwt`, and `client_id`,
+`jti` and `sub` claims. For an issuer that deviates, `types`, `clientIdClaim`
+and `tokenIdClaim` name what it sends instead. A token that carries no unique
+identifier claim cannot be accepted, so check a real token from your provider
+before choosing this reader. For opaque tokens, use
+`IntrospectionTokenReader`, or your own `getToken` over the token table.
+
+## Verify phase A
+
+Phase A is done when, against the current provider and with nothing changed
+there:
+
+1. A signed-out visitor reaches the provider's login page from a protected
+   page, and returns signed in to the page they asked for.
+2. The sign-in request carries what the old one did: the same client ID,
+   callback, scopes and provider-specific parameters, plus PKCE and `state`.
+3. A user who was signed in before the deployment can still use the app, or
+   signs in again in the way you planned and announced.
+4. The API accepts a token the new client obtained, and still refuses a
+   missing, altered or wrong-audience token.
+5. Logging out ends the app's session and, where the provider advertises an
+   `end_session_endpoint`, the provider's.
+6. The previous deployment can be restored without touching the provider.
+
+Run the same checks in CI without the provider's credentials by pointing the
+app at the [local identity provider](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md), and
+against a test tenant of the provider on a schedule. The local provider sends
+no CORS headers, so a browser-only client on another origin reaches it through
+a proxy that adds them; the example's browser tests include one.
+
+Then plan phase B as a separate change:
+[Move to another authorization server](https://github.com/udibo/oauth2/blob/main/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server).
+
+---
+
 <!-- llms-full:source=docs/guides/migrate-from-another-provider.md -->
 
 # Migrate existing passwords into your application
@@ -6792,6 +7060,14 @@ already have; the migration completes one login at a time.
 - **[Bulk-importing your users](https://github.com/udibo/oauth2/blob/main/docs/guides/migrate-from-another-provider.md#bulk-importing-your-users)**
 - **[Users with no hash to import](https://github.com/udibo/oauth2/blob/main/docs/guides/migrate-from-another-provider.md#users-with-no-hash-to-import)**
 - **[Auditing the migration](https://github.com/udibo/oauth2/blob/main/docs/guides/migrate-from-another-provider.md#auditing-the-migration)**
+- **[Move to another authorization server](https://github.com/udibo/oauth2/blob/main/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server)**
+
+Passwords are one part of a move. If the application still signs in through
+another provider's SDK, or runs its own server on another OAuth library, first
+[adopt the package with your current provider](https://github.com/udibo/oauth2/blob/main/docs/guides/adopt-with-your-current-provider.md).
+That is phase A of a two-phase path, and it changes no users. This guide's
+import belongs to phase B, described in
+[Move to another authorization server](https://github.com/udibo/oauth2/blob/main/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server).
 
 Automatic upgrades require the optional `IdentityUserStore.replaceCredential`
 capability. It atomically compares the currently stored credential with the
@@ -7212,7 +7488,101 @@ const identity = new IdentityService({
 });
 ```
 
-This guide documents the package's password-verification API. Export
+## Move to another authorization server
+
+Change the authorization server in two phases, each verified before the next
+begins:
+
+1. **Phase A: adopt the package with your current provider.** The application
+   moves to `@udibo/oauth2` and still signs in where it does today.
+   [Adopt the package with your current provider](https://github.com/udibo/oauth2/blob/main/docs/guides/adopt-with-your-current-provider.md)
+   covers it.
+2. **Phase B: change the issuer and move the users.** After phase A the
+   application reads its issuer, client and audience from configuration, so
+   pointing it at the new authorization server is a settings change. The users
+   move by the import described above, or by the destination's own import.
+
+In the public example
+[`udibo/migrate-from-auth0-react`](https://github.com/udibo/migrate-from-auth0-react),
+the
+[step 1 to step 2 comparison](https://github.com/udibo/migrate-from-auth0-react/compare/step-1-udibo-package...step-2-udibo-idp)
+changes the issuer without editing the app or its API, and the later steps
+move the users.
+
+### Switch clients over
+
+Plan for every client to get a new registration at the destination, with a new
+client ID and, for a confidential client, a new secret. Client credentials
+rarely move between authorization servers. Then move in this order:
+
+1. **Register the new clients** at the destination, each with the grants,
+   exact redirect URIs and scopes it uses today.
+2. **Have each resource server accept tokens from both issuers** for the
+   transition, as shown below.
+3. **Move the clients one at a time.** Give a client its new issuer, ID and
+   secret, deploy it, and check it before moving the next. Its users sign in
+   again at the destination. An installed client has moved only when its users
+   have updated it.
+4. **Turn the old authorization server off** once the last client has moved
+   and the refresh tokens it issued have expired or been revoked. Keep
+   accepting its access tokens until the last one expires, then remove the
+   second reader.
+
+A resource server's `tokenService` is any object with a `getToken` method, so
+accepting both issuers needs no second deployment. Chain a `JwksTokenReader`
+for the destination with the reader you already use for the old tokens:
+
+```ts
+import type { TokenReaderInterface } from "@udibo/oauth2/server";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+
+interface Client {
+  id: string;
+}
+
+interface User {
+  id: string;
+}
+
+declare const previousTokens: TokenReaderInterface<Client, User>;
+declare const previousClientIds: string[];
+
+const destinationTokens = new JwksTokenReader<Client, User>({
+  issuer: "https://auth.example.com",
+  audience: "https://api.example.com",
+  getClient: (claims) => ({ id: String(claims.client_id) }),
+  getUser: (claims) => ({ id: claims.sub }),
+});
+
+export const tokenReader: TokenReaderInterface<Client, User> = {
+  async getToken(accessToken) {
+    const token = await destinationTokens.getToken(accessToken);
+    if (token) return token;
+    const previous = await previousTokens.getToken(accessToken);
+    return previous && previousClientIds.includes(previous.client.id)
+      ? previous
+      : undefined;
+  },
+};
+```
+
+Return `tokenReader` as the `tokenService` from the resource server's
+`resolve`, as in [Protect an API](https://github.com/udibo/oauth2/blob/main/docs/guides/protect-an-api.md).
+
+- **The destination's reader goes first.** `JwksTokenReader` returns
+  `undefined` for a token that is not a JWT without a network request, so only
+  tokens it did not accept reach the old store.
+- **Check the audience on both branches.** `JwksTokenReader` requires the
+  audience you configure. If the old tokens name no audience, limit that
+  branch to the clients this API serves, as `previousClientIds` does.
+- **The same person has two subjects during the transition.** Each issuer
+  names the user by its own identifier. Map them wherever the API stores data
+  per user.
+- **Scopes can differ between the two issuers.** An API that checks scopes
+  accepts each issuer's for the transition.
+
+This guide documents the package's password-verification API and how its
+resource server accepts two issuers. Export
 availability, account provisioning, and migration into Udibo's hosted service
 are outside this package; see
 [Move an existing application to Udibo](https://www.udibo.com/docs/identity/migrate)
