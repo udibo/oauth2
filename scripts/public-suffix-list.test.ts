@@ -108,33 +108,12 @@ describe("the freshness workflow", () => {
     expect(jobs.some(([, job]) => runsPackageCode(job))).toBe(true);
   });
 
-  it("proposes the refreshed snapshot as a pull request instead of pushing to main", () => {
-    const propose = workflow.jobs.propose!;
-    expect(propose.permissions).toEqual({
-      contents: "write",
-      "pull-requests": "write",
-    });
-    const script = propose.steps.map((step) => step.run ?? "").join("\n");
-    expect(script).toContain("gh pr create");
-    expect(script).not.toMatch(/git push[^\n]*\bmain\b/);
-    expect(script).not.toMatch(/gh pr merge/);
-  });
-
-  it("stages nothing but the generated snapshot", () => {
-    const script = workflow.jobs
-      .propose!.steps.map((step) => step.run ?? "")
-      .join("\n");
-    expect(script.match(/git add [^\n]*/g)).toEqual([
-      "git add src/server/public-suffix/rules.ts",
-    ]);
-  });
-
-  it("falls back to an issue only when a failed check produced no pull request", () => {
+  it("reports a failed check from a job that holds only the issue permission", () => {
     const report = workflow.jobs.report!;
     expect(report.permissions).toEqual({ issues: "write" });
-    expect(report.needs).toEqual(["freshness", "propose"]);
+    expect(report.needs).toBe("freshness");
     expect(report.if).toBe(
-      "always() && needs.freshness.result == 'failure' && needs.propose.result != 'success'",
+      "always() && needs.freshness.outputs.check-failed == 'true'",
     );
   });
 });
