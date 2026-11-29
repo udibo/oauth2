@@ -217,6 +217,41 @@ describe("EncryptedCookieAuthRequestStorage", () => {
     expect(await readBack(bound, fromUnbound, "state-1")).toStrictEqual(null);
   });
 
+  it("refuses at construction a keyContext too long for the key derivation", async () => {
+    const longest = "a".repeat(
+      1024 - `${AUTH_REQUEST_COOKIE_KEY_INFO}:context:`.length,
+    );
+    const bound = storageApp({
+      secret: SECRET,
+      keyContext: longest,
+      cookie: { secure: false },
+    });
+    const value = record();
+    const cookie = await seal(bound, [["state-1", value]]);
+    expect(await readBack(bound, cookie, "state-1")).toStrictEqual(value);
+    expect(
+      thrown(
+        () =>
+          new EncryptedCookieAuthRequestStorage({
+            secret: SECRET,
+            keyContext: `${longest}a`,
+          }),
+      ).message,
+    ).toContain("keyContext is too long");
+  });
+
+  it("refuses a keyContext containing a lone surrogate", () => {
+    expect(
+      thrown(
+        () =>
+          new EncryptedCookieAuthRequestStorage({
+            secret: SECRET,
+            keyContext: "app-\ud800",
+          }),
+      ).message,
+    ).toContain("keyContext must be well-formed Unicode");
+  });
+
   it("refuses an empty keyContext", () => {
     expect(
       thrown(

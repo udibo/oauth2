@@ -15,17 +15,47 @@ export const AUTH_REQUEST_COOKIE_KEY_INFO =
 
 const MIN_SECRET_BYTES = 16;
 
+const MAX_HKDF_INFO_BYTES = 1024;
+
+function cookieKeyInfo(info: string, keyContext: string | undefined): string {
+  return keyContext === undefined ? info : `${info}:context:${keyContext}`;
+}
+
 /**
- * Validates a cookie store's `keyContext` option at construction.
+ * Validates a cookie store's `keyContext` option at construction, against the
+ * store's own `info` label.
  *
- * @throws {Error} When `keyContext` is the empty string.
+ * @throws {Error} When `keyContext` is the empty string, is not well-formed
+ * Unicode (it holds a lone surrogate), or is too long for the HKDF `info` the
+ * key is derived under.
  */
-export function assertKeyContext(keyContext: string | undefined): void {
+export function assertKeyContext(
+  keyContext: string | undefined,
+  info: string,
+): void {
+  if (keyContext === undefined) return;
   if (keyContext === "") {
     throw new Error(
       "keyContext must not be empty: an empty context binds the key to " +
         "nothing. Pass a value unique to this app or deployment, such as " +
         "its client id or origin, or leave keyContext unset.",
+    );
+  }
+  if (!keyContext.isWellFormed()) {
+    throw new Error(
+      "keyContext must be well-formed Unicode: it contains a lone " +
+        "surrogate, and contexts that differ only in one derive the same key.",
+    );
+  }
+  const maxBytes =
+    MAX_HKDF_INFO_BYTES -
+    new TextEncoder().encode(cookieKeyInfo(info, "")).byteLength;
+  const bytes = new TextEncoder().encode(keyContext).byteLength;
+  if (bytes > maxBytes) {
+    throw new Error(
+      `keyContext is too long: ${bytes} bytes as UTF-8, and at most ` +
+        `${maxBytes} fit the key derivation. Pass a short identifier such ` +
+        "as the app's client id or origin.",
     );
   }
 }
@@ -51,8 +81,5 @@ export async function deriveCookieKey(
       "secret must be at least 16 bytes; 32+ bytes of entropy is recommended.",
     );
   }
-  return await deriveSealKey(
-    bytes,
-    keyContext === undefined ? info : `${info}:context:${keyContext}`,
-  );
+  return await deriveSealKey(bytes, cookieKeyInfo(info, keyContext));
 }

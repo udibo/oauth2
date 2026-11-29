@@ -351,6 +351,50 @@ describe("EncryptedCookieSessionStore keyContext", () => {
     ).toStrictEqual(data);
   });
 
+  it("refuses at construction a keyContext too long for the key derivation", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const longest = "a".repeat(
+      1024 - `${SESSION_COOKIE_KEY_INFO}:context:`.length,
+    );
+    const store = new EncryptedCookieSessionStore({
+      secret,
+      keyContext: longest,
+    });
+    const data = makeSessionData();
+    expect(await store.read(await store.create(data))).toStrictEqual(data);
+    expect(
+      thrown(
+        () =>
+          new EncryptedCookieSessionStore({
+            secret,
+            keyContext: `${longest}a`,
+          }),
+      ).message,
+    ).toContain("keyContext is too long");
+    expect(
+      thrown(
+        () =>
+          new EncryptedCookieSessionStore({
+            secret,
+            keyContext: `${longest.slice(1)}\u00e9`,
+          }),
+      ).message,
+    ).toContain("keyContext is too long");
+  });
+
+  it("refuses a keyContext containing a lone surrogate", () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    expect(
+      thrown(
+        () =>
+          new EncryptedCookieSessionStore({
+            secret,
+            keyContext: "app-\ud800",
+          }),
+      ).message,
+    ).toContain("keyContext must be well-formed Unicode");
+  });
+
   it("refuses an empty keyContext", () => {
     const secret = crypto.getRandomValues(new Uint8Array(32));
     expect(

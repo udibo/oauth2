@@ -172,15 +172,21 @@ import {
   EncryptedCookieSessionStore,
 } from "@udibo/oauth2/hono/bff";
 
+const keyContext = process.env.OAUTH_CLIENT_ID;
+if (!keyContext) throw new Error("OAUTH_CLIENT_ID is not set.");
+
 const sessionStore = new EncryptedCookieSessionStore({
   secret: process.env.SESSION_SECRET!,
-  keyContext: process.env.OAUTH_CLIENT_ID!,
+  keyContext,
 });
 const authRequestStorage = new EncryptedCookieAuthRequestStorage({
   secret: process.env.AUTH_REQUEST_SECRET!,
-  keyContext: process.env.OAUTH_CLIENT_ID!,
+  keyContext,
 });
 ```
+
+An unset `keyContext` means no binding, so check the value before passing it:
+an `undefined` read from a missing environment variable is accepted silently.
 
 `keyContext` is bound into the key each store derives, so a store opens only
 cookies sealed under the same secret and the same context. Without it, nothing

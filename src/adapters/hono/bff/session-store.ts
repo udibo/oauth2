@@ -513,7 +513,9 @@ export interface EncryptedCookieSessionStoreOptions {
    * there is no grace list for the context itself: setting, changing or
    * removing it stops every cookie sealed before from opening, which signs
    * those sessions out. Left unset, keys are derived from the secret and the
-   * store's label alone. Must not be the empty string.
+   * store's label alone. Must be a non-empty, well-formed
+   * Unicode string short enough for the key derivation (about 970 bytes as
+   * UTF-8).
    */
   keyContext?: string;
   /**
@@ -602,8 +604,8 @@ export class EncryptedCookieSessionStore
    * read.
    *
    * @throws {Error} When the secret list is empty, when
-   * {@linkcode EncryptedCookieSessionStoreOptions.keyContext} is the empty
-   * string, or when
+   * {@linkcode EncryptedCookieSessionStoreOptions.keyContext} is empty,
+   * ill-formed Unicode or too long, or when
    * {@linkcode EncryptedCookieSessionStoreOptions.maxAgeMs} is not a positive
    * finite number of milliseconds.
    */
@@ -614,7 +616,7 @@ export class EncryptedCookieSessionStore
     if (secrets.length === 0) {
       throw new Error("secret must not be an empty list.");
     }
-    assertKeyContext(options.keyContext);
+    assertKeyContext(options.keyContext, SESSION_COOKIE_KEY_INFO);
     const maxAgeMs = options.maxAgeMs ?? DEFAULT_SESSION_MAX_AGE_MS;
     if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0) {
       throw new Error(

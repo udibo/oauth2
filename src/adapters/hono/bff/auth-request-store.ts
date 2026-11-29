@@ -126,7 +126,9 @@ export interface EncryptedCookieAuthRequestStorageOptions {
    * changing or removing it stops cookies sealed before from opening, so
    * sign-ins in flight at that moment fail with `unknown state parameter` and
    * have to be started again. Left unset, the key is derived from the secret
-   * and the storage's label alone. Must not be the empty string.
+   * and the storage's label alone. Must be a non-empty, well-formed
+   * Unicode string short enough for the key derivation (about 970 bytes as
+   * UTF-8).
    */
   keyContext?: string;
   /** Cookie attribute overrides. */
@@ -246,8 +248,8 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
    * carries a `__Host-`/`__Secure-` prefix the other cookie options contradict,
    * when {@link AuthRequestCookieOptions.sameSite} is `"None"` without
    * {@link AuthRequestCookieOptions.secure}, or when
-   * {@link EncryptedCookieAuthRequestStorageOptions.keyContext} is the empty
-   * string.
+   * {@link EncryptedCookieAuthRequestStorageOptions.keyContext} is empty,
+   * ill-formed Unicode or too long.
    * @throws {RangeError} When
    * {@link EncryptedCookieAuthRequestStorageOptions.maxPending} is not a
    * positive integer.
@@ -255,7 +257,7 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
   constructor(options: EncryptedCookieAuthRequestStorageOptions) {
     this.#cookie = options.cookie;
     this.#secret = options.secret;
-    assertKeyContext(options.keyContext);
+    assertKeyContext(options.keyContext, AUTH_REQUEST_COOKIE_KEY_INFO);
     this.#keyContext = options.keyContext;
     this.#name = resolveCookieName({
       name: options.cookie?.name,
