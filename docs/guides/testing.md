@@ -129,7 +129,14 @@ token:
   accepted member through `POST …/members/:userId/roles`, lists what a member
   holds with `GET …/members/:userId/roles`, and takes it away with
   `DELETE …/members/:userId/roles/:roleId`. The role's `permissions` then answer
-  inside that organization only. When a manager revokes someone's last accepted
+  inside that organization only. Repeat `?permission=` on `member-roles` to list
+  only the roles conferring at least one of those keys, as an app does on a
+  tenant several products share. The built-in tiers are always listed, a role
+  is listed for each product whose keys it carries, and a comma-joined value is
+  one key, so it matches nothing. An empty value, or more than 500 keys, is
+  refused `400`. `deregisterPermission` removes a key from the tenant's
+  registry: no role, person, membership or grant confers it after that, and no
+  role is listed for it. When a manager revokes someone's last accepted
   role in an organization, the membership ends with everything it carried there:
   the application roles, the permissions `addMember` seeded, and the offers
   still open to them, pending memberships and invitations to their address

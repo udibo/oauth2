@@ -531,6 +531,10 @@ runTenantContractTests({
             permissions,
           }),
         ),
+      deregisterPermission: (key) => {
+        tenant.deregisterPermission(key);
+        return Promise.resolve();
+      },
       grant: (grant) => {
         tenant.registerResourceType(grant.resource.type);
         tenant.grant(grant);

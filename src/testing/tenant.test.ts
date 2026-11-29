@@ -1210,6 +1210,65 @@ describe("createFakeTenant's organization and account APIs", () => {
     expect(await permitted(await mint(member), permission)).toBeFalsy();
   });
 
+  it("stops conferring a deregistered key from every source, keeps a role's other keys, and refuses a role naming it", async () => {
+    const gone = `vaults:open-${crypto.randomUUID()}`;
+    const kept = `vaults:list-${crypto.randomUUID()}`;
+    const vault = crypto.randomUUID();
+    tenant.registerResourceType("vault");
+    const roleId = tenant.defineOrganizationRole({
+      slug: `keyholder-${crypto.randomUUID()}`,
+      permissions: [gone, kept],
+    });
+    const owner = await addPerson();
+    const member = await addPerson({ permissions: [gone] });
+    const ownerToken = await mint(owner);
+    const organizationId = await createOrganization(ownerToken, "Vaulted");
+    tenant.addMember(organizationId, member, { permissions: [gone] });
+    await grantAppRole(ownerToken, organizationId, member, roleId);
+    tenant.grant({
+      resource: { type: "vault", id: vault },
+      subject: { type: "user", id: member },
+      permissions: [gone],
+    });
+    const onVault = async (accessToken: string) => {
+      const reply = await call<{ results: Record<string, boolean> }>(
+        accessToken,
+        "POST",
+        "/api/check",
+        { permissions: [gone], resource: { type: "vault", id: vault } },
+      );
+      expect(reply.status).toStrictEqual(200);
+      return reply.body.results[gone];
+    };
+    assert(await permitted(await mint(member), gone));
+    assert(await onVault(await mint(member)));
+
+    tenant.deregisterPermission(gone);
+
+    const memberToken = await mint(member, organizationId);
+    expect(await permitted(memberToken, gone)).toBeFalsy();
+    expect(await permitted(await mint(member), gone)).toBeFalsy();
+    expect(await onVault(await mint(member))).toBeFalsy();
+    assert(await permitted(memberToken, kept), "the role's live key lapsed");
+    const held = await call<{ id: string; permissions: string[] }[]>(
+      ownerToken,
+      "GET",
+      `/api/organizations/${organizationId}/members/${member}/roles`,
+    );
+    expect(
+      held.body.map(({ id, permissions }) => ({ id, permissions })),
+    ).toStrictEqual([{ id: roleId, permissions: [kept] }]);
+    thrown(
+      () =>
+        tenant.defineOrganizationRole({
+          slug: `relock-${crypto.randomUUID()}`,
+          permissions: [kept, gone],
+        }),
+      Error,
+      gone,
+    );
+  });
+
   it("ends the application roles a membership held when removeMember ends it", async () => {
     const permission = `boards:pin-${crypto.randomUUID()}`;
     const roleId = tenant.defineOrganizationRole({

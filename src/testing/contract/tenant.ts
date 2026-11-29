@@ -90,6 +90,14 @@ export interface TenantContractFixture {
    */
   addRole(permissions: string[]): Promise<string>;
   /**
+   * Removes a permission key from the tenant's registry, as an administrator
+   * deleting it does: every role keeps carrying the key, but no role confers
+   * it or is listed for it any more. The suite deregisters only keys it
+   * named for this purpose. Leave it out and the checks that need it are
+   * skipped.
+   */
+  deregisterPermission?(key: string): Promise<void>;
+  /**
    * Grants `permissions` on one instance of a resource type to a person, or
    * to every member of an organization. Registers the type if it is new.
    */
@@ -1361,6 +1369,157 @@ export function runTenantContractTests(options: TenantContractOptions): void {
       it("refuses a caller with no bearer token", async () => {
         const reply = await call(null, "GET", "/api/organizations");
         expect(reply.status).toStrictEqual(401);
+      });
+
+      describe("member-roles narrowed to a product's permission keys", () => {
+        const run = crypto.randomUUID().slice(0, 8);
+        const projectsRead = `contract-projects-${run}:read`;
+        const projectsWrite = `contract-projects-${run}:write`;
+        const reportsEdit = `contract-reports-${run}:edit`;
+        const archiveRead = `contract-archive-${run}:read`;
+        const archiveWrite = `contract-archive-${run}:write`;
+        const roles = {
+          projectLead: "",
+          reportEditor: "",
+          portalOwner: "",
+          archivist: "",
+        };
+
+        beforeAll(async () => {
+          roles.projectLead = await tenant.addRole([
+            projectsRead,
+            projectsWrite,
+          ]);
+          roles.reportEditor = await tenant.addRole([reportsEdit]);
+          roles.portalOwner = await tenant.addRole([projectsRead, reportsEdit]);
+          roles.archivist = await tenant.addRole([archiveRead, archiveWrite]);
+        });
+
+        function memberRoles(
+          query: string,
+          accessToken = seats.admin.token,
+        ): Promise<Reply<{ id?: string; slug: string; name: string }[]>> {
+          return call(
+            accessToken,
+            "GET",
+            `/api/organizations/${organization.id}/member-roles${query}`,
+          );
+        }
+
+        const naming = (keys: readonly string[]) =>
+          `?${new URLSearchParams(keys.map((key) => ["permission", key]))}`;
+
+        async function offered(query: string): Promise<string[]> {
+          const reply = await memberRoles(query);
+          expect(reply.status, JSON.stringify(reply.body)).toStrictEqual(200);
+          for (const slug of ["owner", "admin", "member"]) {
+            const tier = reply.body.find((entry) => entry.slug === slug);
+            assert(tier, `the built-in ${slug} tier is listed for ${query}`);
+            expect("id" in tier).toBeFalsy();
+          }
+          const ours = new Set(Object.values(roles));
+          return reply.body
+            .flatMap((entry) => (entry.id === undefined ? [] : [entry.id]))
+            .filter((id) => ours.has(id))
+            .sort();
+        }
+
+        const sorted = (...ids: string[]) => [...ids].sort();
+
+        function refusedFields(reply: Reply<unknown>): string[] {
+          expect(reply.status, JSON.stringify(reply.body)).toStrictEqual(400);
+          const { fieldErrors } = reply.body as {
+            fieldErrors?: Record<string, string>;
+          };
+          return Object.keys(fieldErrors ?? {});
+        }
+
+        it("lists every tenant-wide role when no permission key is named", async () => {
+          expect(await offered("")).toStrictEqual(
+            sorted(...Object.values(roles)),
+          );
+        });
+
+        it("offers each product on a shared tenant only the roles conferring one of its keys, and a mixed role to both", async () => {
+          expect(
+            await offered(naming([projectsRead, projectsWrite])),
+          ).toStrictEqual(sorted(roles.projectLead, roles.portalOwner));
+          expect(await offered(naming([projectsWrite]))).toStrictEqual([
+            roles.projectLead,
+          ]);
+          expect(await offered(naming([reportsEdit]))).toStrictEqual(
+            sorted(roles.reportEditor, roles.portalOwner),
+          );
+        });
+
+        it("matches nothing for a key nobody registered or a comma-joined value, without refusing the read", async () => {
+          expect(
+            await offered(naming([`contract-unknown-${run}:read`])),
+          ).toStrictEqual([]);
+          expect(
+            await offered(naming([`${projectsRead},${reportsEdit}`])),
+          ).toStrictEqual([]);
+        });
+
+        it("stops matching a role on a key the tenant deregistered, while its live keys still match it", async ({
+          skip,
+        }) => {
+          if (!tenant.deregisterPermission) {
+            skip("the fixture cannot deregister a permission key");
+            return;
+          }
+          expect(await offered(naming([archiveRead]))).toStrictEqual([
+            roles.archivist,
+          ]);
+          await tenant.deregisterPermission(archiveRead);
+          expect(await offered(naming([archiveRead]))).toStrictEqual([]);
+          expect(await offered(naming([archiveWrite]))).toStrictEqual([
+            roles.archivist,
+          ]);
+          expect(
+            await offered(""),
+            "the unfiltered list still names the role",
+          ).toContain(roles.archivist);
+        });
+
+        it("refuses an empty key, bare or beside a named one, rather than reading it as no filter", async () => {
+          for (const query of [
+            "?permission=",
+            "?permission",
+            `?permission=${encodeURIComponent(projectsRead)}&permission=`,
+          ]) {
+            expect(
+              refusedFields(await memberRoles(query)),
+              query,
+            ).toStrictEqual(["permission"]);
+          }
+        });
+
+        it("refuses more keys than a tenant may register, and accepts exactly that many", async () => {
+          const keys = Array.from({ length: 501 }, (_, index) => `k${index}`);
+          expect(refusedFields(await memberRoles(naming(keys)))).toStrictEqual([
+            "permission",
+          ]);
+          expect(await offered(naming(keys.slice(0, 500)))).toStrictEqual([]);
+        });
+
+        it("refuses a plain member with the same 404 before looking at the keys", async () => {
+          const unfiltered = await memberRoles("", seats.member.token);
+          expect(unfiltered.status).toStrictEqual(404);
+          const tooMany = Array.from(
+            { length: 501 },
+            (_, index) => `k${index}`,
+          );
+          for (const query of [
+            naming([projectsRead]),
+            "?permission=",
+            naming(tooMany),
+          ]) {
+            const refused = await memberRoles(query, seats.member.token);
+            expect(refused.status, query).toStrictEqual(404);
+            expect(refused.body, query).toStrictEqual(unfiltered.body);
+          }
+        });
       });
 
       describe("application roles a manager grants a member", () => {
