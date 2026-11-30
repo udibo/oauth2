@@ -6996,8 +6996,10 @@ change first:
 
 - **PKCE, `state` and grants.** The authorization code grant requires an S256
   `code_challenge` from every client, confidential ones included, unless you
-  construct it with `requirePKCE: false`. The authorization endpoint refuses
-  any request without `state` and accepts only `response_type=code`, so an
+  construct it with `requirePKCE: false`. With PKCE required, the authorization
+  endpoint refuses to issue a code without a challenge, and the token endpoint
+  requires the matching `code_verifier` to redeem the code. The authorization
+  endpoint refuses any request without `state` and accepts only `response_type=code`, so an
   implicit-flow client is refused. The password grant exists only as the
   deprecated `PasswordGrant`. Find the clients that rely on any of these, and
   move them, before the switch.
@@ -7051,9 +7053,10 @@ there:
 
 Run the same checks in CI without the provider's credentials by pointing the
 app at the [local identity provider](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md), and
-against a test tenant of the provider on a schedule. The local provider sends
-no CORS headers, so a browser-only client on another origin reaches it through
-a proxy that adds them; the example's browser tests include one.
+against a test tenant of the provider on a schedule. The tagged example uses
+a proxy to add CORS headers for the local provider in version 0.51.0. From
+version 0.57.0, the local token endpoint accepts cross-origin requests from
+the HTTP or HTTPS origin of a registered redirect URI.
 
 Then plan phase B as a separate change:
 [Move to another authorization server](https://github.com/udibo/oauth2/blob/main/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server).
