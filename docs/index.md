@@ -42,6 +42,15 @@ These guides explain application integrations. Hosted-service administration,
 commercial platform architecture, and internal Udibo operations are outside this
 package's documentation.
 
+## Move from another provider or library
+
+Change the code first and the authorization server second.
+[Adopt the package with your current provider](guides/adopt-with-your-current-provider.md)
+replaces a provider SDK, or the OAuth library your own server is built on,
+while users keep signing in where they do today. Then
+[move to another authorization server](guides/migrate-from-another-provider.md#move-to-another-authorization-server),
+one client at a time.
+
 ## Testing and reference
 
 - [React integration](guides/react.md): session state, rendering guards, and
