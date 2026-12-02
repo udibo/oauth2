@@ -330,6 +330,72 @@ describe("IntrospectionTokenReader", () => {
       getUser,
     };
 
+    it("refuses an active value that is not the boolean true", async () => {
+      for (const active of ["false", "true", 1]) {
+        const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+          ...baseOptions,
+          fetch: () =>
+            Promise.resolve(
+              Response.json({ active, token_type: "Bearer", client_id: "c" }),
+            ),
+        });
+        expect(
+          await reader.getToken("t"),
+          `RFC 7662 active is a boolean; ${JSON.stringify(active)} is not active`,
+        ).toBe(undefined);
+      }
+    });
+
+    it("refuses an active response whose exp is not a number", async () => {
+      for (const exp of ["soon", "1e99999", null]) {
+        const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+          ...baseOptions,
+          fetch: () =>
+            Promise.resolve(
+              Response.json({
+                active: true,
+                token_type: "Bearer",
+                client_id: "c",
+                exp,
+              }),
+            ),
+        });
+        expect(
+          await reader.getToken("t"),
+          `an exp of ${JSON.stringify(exp)} gives no expiry to enforce`,
+        ).toBe(undefined);
+      }
+    });
+
+    it("does not follow a redirect, so the token is never re-sent elsewhere", async () => {
+      const received: string[] = [];
+      await using elsewhere = await serve(async (request) => {
+        received.push(await request.text());
+        return Response.json({
+          active: true,
+          token_type: "Bearer",
+          client_id: "c",
+        });
+      });
+      await using redirecting = await serve(
+        () =>
+          new Response(null, {
+            status: 307,
+            headers: { location: `${elsewhere.origin}/introspect` },
+          }),
+      );
+      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+        ...baseOptions,
+        introspectionEndpoint: `${redirecting.origin}/introspect`,
+      });
+
+      await rejection(() => reader.getToken("the-token"), ServerError);
+      expect(
+        received,
+        "a 307 must not carry the introspected token to the Location host",
+      ).toStrictEqual([]);
+    });
+
     it("refuses an active response that names no token_type, as an introspected refresh token does", async () => {
       const reader = new IntrospectionTokenReader<TestClient, TestUser>({
         ...baseOptions,

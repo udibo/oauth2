@@ -191,15 +191,16 @@ export class IntrospectionTokenReader<
    * endpoint, authenticated with client credentials via HTTP Basic Auth.
    *
    * @returns The token with client/user/scope info, or `undefined` when the
-   *   endpoint reports the token inactive (RFC 7662 `{ active: false }`) or
-   *   does not identify it as a bearer access token.
+   *   endpoint does not answer `active: true` (the boolean), does not identify
+   *   it as a bearer access token, or sends an `exp` that is not a number.
    * @throws {TemporarilyUnavailableError} If the introspection endpoint is
    *   unreachable, takes longer than
    *   {@linkcode IntrospectionTokenReaderOptions.fetchTimeoutMs} to answer, or
    *   returns a 5xx — a down authorization server must be distinguishable from
    *   a genuinely invalid token (which is `undefined` → `invalid_token`), not
    *   collapsed into it.
-   * @throws {ServerError} If the endpoint returns any other non-2xx status
+   * @throws {ServerError} If the endpoint redirects (the request, which
+   *   carries the token, is never re-sent), returns any other non-2xx status
    *   (e.g. the reader's own introspection credentials are rejected), a body
    *   that is not JSON, or one larger than
    *   {@linkcode IntrospectionTokenReaderOptions.maxResponseBytes} — a
@@ -217,8 +218,14 @@ export class IntrospectionTokenReader<
     accessToken: string,
   ): Promise<Token<Client, User, S> | undefined> {
     const data = await this.#introspect(accessToken);
-    if (!data.active) return undefined;
+    if (data.active !== true) return undefined;
     if (data.token_type?.toLowerCase() !== "bearer") return undefined;
+    if (
+      data.exp !== undefined &&
+      !(typeof data.exp === "number" && Number.isFinite(data.exp))
+    ) {
+      return undefined;
+    }
 
     const [client, user] = await Promise.all([
       this.getClient(data),
@@ -257,6 +264,7 @@ export class IntrospectionTokenReader<
             Authorization: encodeBasicAuth(this.clientId, this.clientSecret),
           },
           body: new URLSearchParams({ token: accessToken }),
+          redirect: "manual",
           signal: packageDeadlineSignal(controller.signal),
         });
       } catch (cause) {

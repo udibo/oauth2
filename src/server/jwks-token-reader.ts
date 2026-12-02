@@ -102,7 +102,10 @@ export interface JwksTokenReaderOptions<
    * `/.well-known/openid-configuration` inserted before the issuer's path
    * component (RFC 8414 §3.1), then the OIDC Core form with
    * `/.well-known/openid-configuration` appended. For a path-less issuer the
-   * last two are the same URL and only one request is made.
+   * last two are the same URL and only one request is made. A metadata
+   * document is used only when its `issuer` equals `issuer` exactly (RFC 8414
+   * §3.3) and its `jwks_uri` is https, or http for an http issuer. Neither
+   * discovery nor the JWKS request follows a redirect.
    */
   jwksUri?: string;
   /**
@@ -740,9 +743,19 @@ export class JwksTokenReader<
     for (const url of this.#metadataUrls) {
       try {
         const metadata = await this.#fetchJson(url, "discovery");
-        const jwksUri = isRecord(metadata) ? metadata.jwks_uri : undefined;
+        if (!isRecord(metadata) || metadata.issuer !== this.#issuer) {
+          throw new ServerError(
+            "discovery metadata does not name the configured issuer",
+          );
+        }
+        const jwksUri = metadata.jwks_uri;
         if (typeof jwksUri !== "string") {
           throw new ServerError("discovery metadata has no `jwks_uri`");
+        }
+        if (!this.#acceptsJwksUri(jwksUri)) {
+          throw new ServerError(
+            "discovery metadata names a `jwks_uri` that is not https",
+          );
         }
         this.#jwksUri = jwksUri;
         return jwksUri;
@@ -757,6 +770,15 @@ export class JwksTokenReader<
       }
     }
     throw transientError ?? lastError ?? new ServerError("discovery failed");
+  }
+
+  #acceptsJwksUri(jwksUri: string): boolean {
+    if (!URL.canParse(jwksUri)) return false;
+    const { protocol } = new URL(jwksUri);
+    return (
+      protocol === "https:" ||
+      (protocol === "http:" && new URL(this.#issuer).protocol === "http:")
+    );
   }
 
   async #fetchJson(url: string, label: string): Promise<unknown> {
@@ -774,6 +796,7 @@ export class JwksTokenReader<
       try {
         response = await fetchImpl(url, {
           headers: { Accept: "application/json" },
+          redirect: "manual",
           signal: packageDeadlineSignal(controller.signal),
         });
       } catch (cause) {
