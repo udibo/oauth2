@@ -4,7 +4,7 @@ import { delay } from "../utils/_delay.ts";
 import { rejection } from "../_test_assert.ts";
 import type { CodeDeliveryMessage, DeliveryMessage } from "./delivery.ts";
 import type { IdentityEvent } from "./events.ts";
-import { MemoryOtpStore } from "./otp.ts";
+import { EmailOtpService, MemoryOtpStore } from "./otp.ts";
 import {
   DEFAULT_PBKDF2_ITERATIONS,
   generateSalt,
@@ -5797,6 +5797,129 @@ describe("IdentityService mail to the stored address", () => {
     await service.requestPasswordReset("mike@example.com");
 
     expect(sent).toStrictEqual([]);
+  });
+
+  it("mints and checks a sign-in code under the stored address when the store folds beyond case", async () => {
+    const { store } = makeStore();
+    const findByEmail = store.findByEmail.bind(store);
+    const codes: Array<{ to: string; code: string }> = [];
+    const service = serviceWithoutSignInFloor({
+      users: {
+        ...store,
+        findByEmail: (email) =>
+          findByEmail(email.normalize("NFKC").toLowerCase()),
+        emailOf: (user) => user.email,
+      },
+      otp: { store: new MemoryOtpStore() },
+      delivery: {
+        sendSignInCode: (msg) => {
+          codes.push({ to: msg.to, code: msg.code });
+        },
+      },
+    });
+    await service.signUp({
+      password: "hunter2hunter2",
+      profile: { email: "mike@example.com" },
+    });
+
+    await service.requestSignInCode("\uff4dike@example.com");
+    expect(codes.map(({ to }) => to)).toStrictEqual(["mike@example.com"]);
+    expect(
+      await service.verifySignInCode({
+        email: "mi\uff4be@example.com",
+        code: codes[0].code,
+      }),
+    ).toMatchObject({ status: "success" });
+  });
+
+  it("sends nothing and answers like an unknown address when emailOf throws", async () => {
+    const { store } = makeStore();
+    const events: IdentityEvent[] = [];
+    const sent: string[] = [];
+    const service = serviceWithoutSignInFloor({
+      users: {
+        ...store,
+        emailOf: () => Promise.reject(new Error("db down")),
+      },
+      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      otp: { store: new MemoryOtpStore() },
+      delivery: {
+        sendPasswordReset: (msg) => {
+          sent.push(msg.to);
+        },
+        sendSignInLink: (msg) => {
+          sent.push(msg.to);
+        },
+        sendSignInCode: (msg) => {
+          sent.push(msg.to);
+        },
+      },
+      baseUrl: "https://app.example",
+      onEvent: (event) => {
+        events.push(event);
+      },
+    });
+    await service.signUp({
+      password: "hunter2hunter2",
+      profile: { email: "mike@example.com" },
+    });
+    using _ = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    for (const email of ["mike@example.com", "ghost@example.com"]) {
+      expect(await service.requestPasswordReset(email)).toBe(undefined);
+      expect(await service.requestSignInLink(email)).toBe(undefined);
+      expect(await service.requestSignInCode(email)).toBe(undefined);
+      expect(
+        await service.verifySignInCode({ email, code: "000000" }),
+      ).toStrictEqual({ status: "invalid" });
+    }
+    expect(sent).toStrictEqual([]);
+    expect(
+      eventsOfType(events, "credential_mint.failed").map((e) => e.flow),
+    ).toStrictEqual(["password_reset", "signin_link", "signin_code"]);
+  });
+
+  it("mails no link or code to an account without an address, and accepts no code for it", async () => {
+    const { store } = makeStore();
+    const sent: string[] = [];
+    const otpStore = new MemoryOtpStore();
+    const service = serviceWithoutSignInFloor({
+      users: { ...store, emailOf: () => undefined },
+      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      otp: { store: otpStore },
+      delivery: {
+        sendSignInLink: (msg) => {
+          sent.push(msg.to);
+        },
+        sendSignInCode: (msg) => {
+          sent.push(msg.to);
+        },
+      },
+      baseUrl: "https://app.example",
+    });
+    await service.signUp({
+      password: "hunter2hunter2",
+      profile: { email: "mike@example.com" },
+    });
+    const minted: string[] = [];
+    await new EmailOtpService({ store: otpStore }).request({
+      email: "mike@example.com",
+      purpose: TokenPurpose.SignIn,
+      onDeliver: (code) => {
+        minted.push(code);
+      },
+    });
+
+    await service.requestSignInLink("mike@example.com");
+    await service.requestSignInCode("mike@example.com");
+
+    expect(sent).toStrictEqual([]);
+    expect(
+      await service.verifySignInCode({
+        email: "mike@example.com",
+        code: minted[0],
+      }),
+    ).toStrictEqual({ status: "invalid" });
   });
 
   it("keeps mailing the typed address for a store without emailOf", async () => {
