@@ -187,7 +187,12 @@ export interface IdentityUserStore<User extends IdentityUser> {
  * both requesting and verifying a code — they share the `otp:signin:` key.
  */
 export interface IdentityRateLimiters {
-  /** `signin:<identifier>` — {@link IdentityService.signIn}. */
+  /**
+   * `signin:<identifier>` — {@link IdentityService.signIn}. The identifier is
+   * trimmed, then either passed through
+   * {@link IdentityServiceOptions.normalizeIdentifier} or, without it,
+   * lower-cased.
+   */
   signIn?: RateLimiterLike;
   /** `pwreset:<email>` — {@link IdentityService.requestPasswordReset}. */
   passwordReset?: RateLimiterLike;
@@ -263,12 +268,40 @@ export interface IdentityServiceOptions<User extends IdentityUser> {
    */
   failedSignInFloorMs?: number;
   /**
+   * Canonical form of a sign-in identifier, applied after trimming by
+   * {@link IdentityService.signIn} and
+   * {@link IdentityService.resetSignInThrottle}. `signIn` passes the result to
+   * {@link IdentityUserStore.findByIdentifier}, `resolveUnknownIdentifier` and
+   * its events, and keys the sign-in throttle window on it exactly as
+   * returned. Give it the form your store resolves accounts by: lower-case an
+   * email, strip a phone number's formatting, keep a username's case when your
+   * store holds `Bob` and `bob` as two accounts. Without it the identifier is
+   * only trimmed and the window is keyed on its `toLowerCase()` form, so
+   * casings that function folds together share one window, and a successful
+   * sign-in under any of them clears it.
+   *
+   * @example
+   * ```ts
+   * import { IdentityService, type IdentityUserStore } from "@udibo/oauth2/identity";
+   *
+   * declare const users: IdentityUserStore<{ id: string }>;
+   *
+   * const identity = new IdentityService({
+   *   users,
+   *   normalizeIdentifier: (identifier) =>
+   *     identifier.includes("@") ? identifier.toLowerCase() : identifier,
+   * });
+   * ```
+   */
+  normalizeIdentifier?: (identifier: string) => string;
+  /**
    * Resolve a sign-in whose identifier matches no account, typically by
    * checking the password against the system your users are moving from and
    * creating the account on a match. {@link IdentityService.signIn} calls it
    * only after the sign-in throttle admits the attempt and
    * {@link IdentityUserStore.findByIdentifier} finds no account. It receives
-   * the trimmed identifier and the password exactly as submitted.
+   * the identifier in its {@link normalizeIdentifier} form and the password
+   * exactly as submitted.
    *
    * Return the user to sign them in: typically the account you just created
    * for this identifier with this password. The service signs it in only when
@@ -545,7 +578,7 @@ function foldEmail(email: string): string {
 
 const RATE_KEYS: Record<keyof IdentityRateLimiters, (value: string) => string> =
   {
-    signIn: (identifier) => `signin:${identifier.trim()}`,
+    signIn: (identifier) => `signin:${identifier}`,
     passwordReset: (email) => `pwreset:${foldEmail(email)}`,
     emailVerification: (userId) => `verifyemail:${userId}`,
     accountUnlock: (userId) => `unlock:${userId}`,
@@ -665,6 +698,7 @@ export class IdentityService<User extends IdentityUser> {
   readonly #legacyVerifiers?: readonly LegacyPasswordVerifier[];
   readonly #failedSignInFloorMs: number;
   readonly #resolveUnknownIdentifier?: IdentityServiceOptions<User>["resolveUnknownIdentifier"];
+  readonly #normalizeIdentifier?: (identifier: string) => string;
 
   /** Wires the user store and optional collaborators; applies the TTL and hasher defaults. */
   constructor(options: IdentityServiceOptions<User>) {
@@ -681,6 +715,7 @@ export class IdentityService<User extends IdentityUser> {
       signInLink: options.ttl?.signInLink ?? DEFAULT_SIGNIN_LINK_TTL,
     };
     this.#passwordPolicy = options.passwordPolicy;
+    this.#normalizeIdentifier = options.normalizeIdentifier;
     this.#rateLimiters = {
       signIn: options.rateLimiters?.signIn ?? options.rateLimiter,
       passwordReset: options.rateLimiters?.passwordReset ?? options.rateLimiter,
@@ -738,11 +773,11 @@ export class IdentityService<User extends IdentityUser> {
    * locked account — don't reveal which. Establishing a session is your app's
    * job — do it on a non-null result.
    *
-   * The throttle window is keyed on the identifier as submitted (trimmed, not
-   * case-folded), so pass the same normalized form you resolve accounts by —
-   * otherwise casing variants of one account each get their own window, and
-   * the identifiers you later hand {@link IdentityService.resetSignInThrottle}
-   * won't match the ones that filled it.
+   * The identifier is trimmed and passed through
+   * {@link IdentityServiceOptions.normalizeIdentifier} before anything reads
+   * it, and the throttle window is keyed on that form. Without the option the
+   * window is keyed on the trimmed identifier's `toLowerCase()` form, so
+   * casings that function folds together share one window.
    *
    * Every rejection is held to at least
    * {@link IdentityServiceOptions.failedSignInFloorMs} (250 ms by default),
@@ -766,12 +801,17 @@ export class IdentityService<User extends IdentityUser> {
     password: string;
   }): Promise<User | null> {
     const startedAt = performance.now();
-    const identifier = input.identifier.trim();
+    const identifier = this.#canonicalIdentifier(input.identifier);
     // Throttle before lookup so 429s don't reveal whether the account exists.
-    await this.#throttle("signIn", identifier, "too many sign-in attempts", {
-      type: "sign_in.rate_limited",
-      identifier,
-    });
+    await this.#throttle(
+      "signIn",
+      this.#signInWindow(identifier),
+      "too many sign-in attempts",
+      {
+        type: "sign_in.rate_limited",
+        identifier,
+      },
+    );
     const user = await this.#users.findByIdentifier(identifier);
     if (!user) {
       return await this.#signInUnknownIdentifier(
@@ -878,7 +918,7 @@ export class IdentityService<User extends IdentityUser> {
   }
 
   async #completeSignIn(user: User, identifier: string): Promise<User> {
-    await this.#resetThrottle("signIn", identifier);
+    await this.#resetThrottle("signIn", this.#signInWindow(identifier));
     if (this.#lockout) await this.#lockout.reset(user.id);
     await this.#emit({
       type: "sign_in.succeeded",
@@ -897,7 +937,23 @@ export class IdentityService<User extends IdentityUser> {
    * `rateLimiter`.
    */
   async resetSignInThrottle(identifier: string): Promise<void> {
-    await this.#resetThrottle("signIn", identifier);
+    await this.#resetThrottle(
+      "signIn",
+      this.#signInWindow(this.#canonicalIdentifier(identifier)),
+    );
+  }
+
+  #signInWindow(canonicalIdentifier: string): string {
+    return this.#normalizeIdentifier
+      ? canonicalIdentifier
+      : canonicalIdentifier.toLowerCase();
+  }
+
+  #canonicalIdentifier(identifier: string): string {
+    const trimmed = identifier.trim();
+    return this.#normalizeIdentifier
+      ? this.#normalizeIdentifier(trimmed).trim()
+      : trimmed;
   }
 
   /**

@@ -37,7 +37,6 @@ import {
   MemoryRateLimitStore,
   MemoryTokenFlowStore,
   RateLimiter,
-  type RateLimiterLike,
   type RevocableSessionService,
   TokenFlowService,
 } from "@udibo/oauth2/identity";
@@ -129,17 +128,6 @@ export const appSessions: RevocableSessionService = {
  */
 export const lockout = new AccountLockout({ store: new MemoryLockoutStore() });
 
-const rateLimiter = new RateLimiter({ store: new MemoryRateLimitStore() });
-
-/**
- * Sign-in throttle keyed on the case-folded identifier, as `findByIdentifier`
- * resolves it, so casing variants of one email share a window.
- */
-const signInRateLimiter: RateLimiterLike = {
-  check: (key, now) => rateLimiter.check(key.toLowerCase(), now),
-  reset: (key) => rateLimiter.reset(key.toLowerCase()),
-};
-
 /** The own-auth orchestrator behind the `/identity/*` routes. */
 export const identity = new IdentityService<AppUser>({
   users: store,
@@ -148,7 +136,7 @@ export const identity = new IdentityService<AppUser>({
   delivery,
   baseUrl: config.origin,
   passwordPolicy: { minLength: 8 },
-  rateLimiter,
-  rateLimiters: { signIn: signInRateLimiter },
+  normalizeIdentifier: emailKey,
+  rateLimiter: new RateLimiter({ store: new MemoryRateLimitStore() }),
   lockout,
 });

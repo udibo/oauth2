@@ -638,7 +638,10 @@ Two distinct protections, both consulted by `signIn`:
 
 - **`RateLimiter`** throttles attempts per fixed window, keyed by identifier.
   Defaults: 10 attempts per 15 minutes. Unknown and known identifiers throttle
-  identically, so the `429` can't be used to enumerate accounts. When exceeded
+  identically, so the `429` can't be used to enumerate accounts. The sign-in
+  window is keyed on the trimmed identifier's `toLowerCase()` form, or on its
+  `normalizeIdentifier` form when you set one, so casings of one address share
+  it. When exceeded
   it throws `IdentityError("rate_limited", …, { retryAfterMs })`, which the Hono
   routes map to `429` with a `Retry-After` header. A successful sign-in resets
   the window.
@@ -717,6 +720,14 @@ any of them (`signIn`, `passwordReset`, `emailVerification`, `accountUnlock`,
 `signInLink`, `signInCode`) its own limiter instead, which is how you throttle
 "make my server send an email" harder than sign-in — see
 [protections](production-deployment.md#rate-limiting-lockout-and-password-policy).
+
+Set `normalizeIdentifier` to the form your `findByIdentifier` resolves accounts
+by. `signIn` and `resetSignInThrottle` apply it before the lookup and key the
+window on its result exactly, so two spellings your store treats as one account
+(a phone number with and without its formatting, say) spend one window instead
+of one each. If your store holds identifiers that differ only by case as
+separate accounts, set it and keep their case: a successful sign-in resets its
+window, and without the option `Bob` and `bob` share one.
 
 IP-based limiting deliberately stays out of the service: it has no request
 context. Apply it at the route layer in front of these endpoints, keyed on
@@ -912,6 +923,7 @@ const identity = new IdentityService<AppUser>({
     minLength: 8,
     validators: [breachedPasswordValidator()],
   },
+  normalizeIdentifier: (identifier) => identifier.toLowerCase(),
   rateLimiter: new RateLimiter({ store: rateLimitStore }),
   lockout: new AccountLockout({ store: lockoutStore }),
   protectionMode: "enforce",
