@@ -1,3 +1,17 @@
+## [0.67.0](https://github.com/udibo/oauth2/compare/0.66.0...0.67.0) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* **identity:** IdentityUserStore.replaceCredential receives a fourth
+binding argument. A store that keeps imported hashes must compare
+binding.legacyCredential in the same write as the native credential, and the
+contract suite fails until it does.
+
+### Bug Fixes
+
+* **identity:** bind imported-password upgrades to the verified imported hash ([#231](https://github.com/udibo/oauth2/issues/231)) ([92f901d](https://github.com/udibo/oauth2/commit/92f901d652c58f1c225ee88d7233f63fa715f271))
+* **server:** revoke the successor when revocation loses a race to rotation ([#230](https://github.com/udibo/oauth2/issues/230)) ([d4b1d62](https://github.com/udibo/oauth2/commit/d4b1d62999f44e7f01c33d60e8788406d85cadcd))
+
 ## [0.66.0](https://github.com/udibo/oauth2/compare/0.65.0...0.66.0) (2026-12-02)
 
 ### Features
