@@ -81,7 +81,11 @@ import { timingSafeMatchIndex } from "../../../utils/_timing-safe.ts";
 import { sha256Hash } from "../../../server/utils/hash.ts";
 import type { HonoAuthorizationServer } from "../authorization-server.ts";
 import type { HonoResourceServer } from "../resource-server.ts";
-import { OAUTH2_CONTEXT_KEY, respondInContext } from "../_common.ts";
+import {
+  assertHonoRequestAuthority,
+  OAUTH2_CONTEXT_KEY,
+  respondInContext,
+} from "../_common.ts";
 import {
   DEFAULT_MAX_RETURN_TO_LENGTH,
   loginContinuation as computeLoginContinuation,
@@ -2394,6 +2398,11 @@ export class HonoBff {
    * middleware ordering doesn't matter and earlier middleware that already
    * touched the request body is unaffected.
    *
+   * Like `resourceServer.protect()`, it answers `400 invalid_request` before
+   * `resolve` runs when the request URL names another host than the `Host`
+   * header, or under `@hono/node-server` when an absolute-form target arrives
+   * with no `Host` header.
+   *
    * ```ts
    * app.use("/api/*", bff.protect("read")); // session cookie OR bearer token
    * ```
@@ -2413,6 +2422,7 @@ export class HonoBff {
     }
     return async (c, next) => {
       try {
+        assertHonoRequestAuthority(c);
         const inboundAuth = c.req.header("Authorization") ?? "";
         const hasBearer = /^bearer\s+\S/i.test(inboundAuth);
 

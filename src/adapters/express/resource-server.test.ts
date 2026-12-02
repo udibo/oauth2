@@ -3,6 +3,8 @@ import { connect } from "node:net";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { rejection } from "../../_test_assert.ts";
+import { InvalidRequestError } from "../../errors.ts";
 import { BasicScope } from "../../models/scope.ts";
 import {
   MemoryClientService,
@@ -502,5 +504,33 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
       }),
     );
     expect(context.user?.id).toBe(testUser.id);
+  });
+
+  it("refuses a web Request whose URL names another host than its Host header from authenticate", async () => {
+    await rejection(
+      server.authenticate(
+        new Request("http://evil.example/api/me", {
+          headers: {
+            authorization: "Bearer read-token",
+            host: "app.example",
+          },
+        }),
+      ),
+      InvalidRequestError,
+      "request target names a different host than the Host header",
+    );
+    expect(resolvedUrls).toStrictEqual([]);
+  });
+
+  it("refuses an absolute-form target sent with no Host header", async () => {
+    const app = express();
+    app.use("/api", server.protect());
+    meRoute(app);
+    const origin = await serve(app);
+
+    expect(await rawHttp10(origin, "http://evil.example/api/me")).toMatch(
+      /^HTTP\/1\.1 500 /,
+    );
+    expect(resolvedUrls).toStrictEqual([]);
   });
 });

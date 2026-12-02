@@ -49,6 +49,7 @@ import type {
 import type { ClientInterface } from "../../models/client.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import {
+  type AuthorizeAuthenticationRequest,
   AuthorizationServer,
   type AuthorizationServerOptions,
   ENDPOINT_METHODS,
@@ -92,16 +93,29 @@ export type {
  *   short-circuits the flow and is written to the browser as-is. Under
  *   `prompt=none` the server answers `login_required` instead.
  *
+ * The third argument, always passed, carries the request's validated
+ * `prompt`, `max_age` and `acr_values`, and the `client`, `requestedScope`
+ * and `redirectUri` the server validated. Name the client on a sign-in page
+ * from those fields, never from `req.query`: Express's query parser can read
+ * a crafted query differently from the server, which reads it with
+ * `URLSearchParams` and refuses a repeated single-valued parameter with
+ * `400 invalid_request` (Express 4's parser, for example, reads
+ * `client_id[]=x` as `client_id`). `requestedScope` is only
+ * what was asked for; the code may be issued for another scope, so show the
+ * granted scope from `handleConsent`.
+ *
  * Do not write to `res` yourself; the adapter writes the response.
  */
 export type ExpressAuthenticateUserFn<
   User,
   Req extends ExpressRequestLike = ExpressRequestLike,
   Res extends ExpressResponseLike = ExpressResponseLike,
+  Client extends ClientInterface = ClientInterface,
+  S extends AbstractScope = AbstractScope,
 > = (
   req: Req,
   res: Res,
-  authentication?: AuthenticationRequest,
+  authentication?: AuthorizeAuthenticationRequest<Client, S>,
 ) => Promise<
   | {
       user: User;
@@ -143,7 +157,7 @@ export interface ExpressRoutesOptions<
   Res extends ExpressResponseLike = ExpressResponseLike,
 > {
   /** Authenticates the resource owner at the authorize endpoint. */
-  authenticateUser: ExpressAuthenticateUserFn<User, Req, Res>;
+  authenticateUser: ExpressAuthenticateUserFn<User, Req, Res, Client, S>;
   /** Collects consent for the requested scope. Omit to auto-consent. */
   handleConsent?: ExpressHandleConsentFn<Client, S, Req, Res>;
 }

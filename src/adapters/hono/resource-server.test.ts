@@ -1,7 +1,13 @@
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 
-import { InvalidTokenError } from "../../errors.ts";
+import { InvalidRequestError, InvalidTokenError } from "../../errors.ts";
+import { rejection } from "../../_test_assert.ts";
+import {
+  requestTarget,
+  requestTargetHttp10,
+  serve,
+} from "../../_test_server.ts";
 import { BasicScope } from "../../models/scope.ts";
 import {
   MemoryClientService,
@@ -518,5 +524,108 @@ describe("HonoResourceServer require middleware", () => {
       inOrg: true,
       hasScope: true,
     });
+  });
+});
+
+describe("HonoResourceServer request target authority", () => {
+  async function setup() {
+    const services = createTestServices();
+    await services.userService.add(testUser, "password");
+    await services.clientService.add(testClient);
+    await services.tokenService.save({
+      accessToken: "valid",
+      accessTokenExpiresAt: new Date(Date.now() + 3600_000),
+      client: testClient,
+      user: testUser,
+    });
+    const resolved: string[] = [];
+    const server = new HonoResourceServer<TestClient, TestUser>({
+      resolve: (request) => {
+        resolved.push(request.url);
+        return { services: { tokenService: services.tokenService } };
+      },
+    });
+    return { server, resolved };
+  }
+  const headers = { authorization: "Bearer valid" };
+
+  it("refuses an absolute-form target naming another host before resolving services", async () => {
+    const { server, resolved } = await setup();
+    const app = new Hono();
+    app.use("/api/*", server.protect());
+    app.get("/api/me", (c) => c.text(new URL(c.req.url).host));
+    await using listening = await serve(app.fetch);
+
+    const refused = await requestTarget(
+      listening.origin,
+      "http://evil.example/api/me",
+      { headers },
+    );
+
+    expect(refused.status).toBe(400);
+    expect(JSON.parse(refused.body).error).toBe("invalid_request");
+    expect(resolved).toStrictEqual([]);
+  });
+
+  it("refuses an absolute-form target sent with no Host header before resolving services", async () => {
+    const { server, resolved } = await setup();
+    const app = new Hono();
+    app.use("/api/*", server.protect());
+    app.get("/api/me", (c) => c.text(new URL(c.req.url).host));
+    await using listening = await serve(app.fetch);
+
+    const refused = await requestTargetHttp10(
+      listening.origin,
+      "http://evil.example/api/me",
+      { headers },
+    );
+
+    expect(refused.status, refused.body).toBe(400);
+    expect(JSON.parse(refused.body).error).toBe("invalid_request");
+    expect(resolved).toStrictEqual([]);
+  });
+
+  it("serves an in-process request built from a path through protect", async () => {
+    const { server, resolved } = await setup();
+    const app = new Hono();
+    app.use("/api/*", server.protect());
+    app.get("/api/me", (c) => c.text("ok"));
+
+    const served = await app.request("/api/me", { headers });
+
+    expect(served.status).toBe(200);
+    expect(resolved).toStrictEqual(["http://localhost/api/me"]);
+  });
+
+  it("serves an absolute-form target that names the host in the Host header", async () => {
+    const { server, resolved } = await setup();
+    const app = new Hono();
+    app.use("/api/*", server.protect());
+    app.get("/api/me", (c) => c.text("ok"));
+    await using listening = await serve(app.fetch);
+
+    const served = await requestTarget(
+      listening.origin,
+      `${listening.origin}/api/me`,
+      { headers },
+    );
+
+    expect(served).toStrictEqual({ status: 200, body: "ok" });
+    expect(resolved).toStrictEqual([`${listening.origin}/api/me`]);
+  });
+
+  it("refuses the same request from authenticate", async () => {
+    const { server, resolved } = await setup();
+
+    await rejection(
+      server.authenticate(
+        new Request("http://evil.example/api/me", {
+          headers: { ...headers, host: "app.example" },
+        }),
+      ),
+      InvalidRequestError,
+      "request target names a different host than the Host header",
+    );
+    expect(resolved).toStrictEqual([]);
   });
 });

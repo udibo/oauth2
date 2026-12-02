@@ -3,6 +3,11 @@ import { Hono } from "hono";
 
 import { BasicScope } from "../../models/scope.ts";
 import {
+  requestTarget,
+  requestTargetHttp10,
+  serve,
+} from "../../_test_server.ts";
+import {
   challengeMethods,
   generateCodeChallenge,
   generateCodeVerifier,
@@ -213,6 +218,37 @@ describe("HonoAuthorizationServer", () => {
       expect(location?.includes("code=")).toStrictEqual(true);
       expect(location?.includes("state=xyz")).toStrictEqual(true);
       expect(contextSeen).toBe(true);
+    });
+
+    it("authorizeHandler: passes the validated client, requested scope and redirect URI to authenticateUser", async () => {
+      const app = new Hono();
+      const seen: unknown[] = [];
+      app.route(
+        "/oauth2",
+        server.routes({
+          authenticateUser: (_c, authentication) => {
+            seen.push({
+              client: authentication?.client.id,
+              requestedScope: authentication?.requestedScope?.toString(),
+              redirectUri: authentication?.redirectUri,
+            });
+            return Promise.resolve({ user: testUser });
+          },
+        }),
+      );
+
+      const res = await app.request(
+        "/oauth2/authorize?response_type=code&client_id=client-1&state=xyz&scope=read%20write",
+      );
+
+      expect(res.status).toBe(302);
+      expect(seen).toStrictEqual([
+        {
+          client: "client-1",
+          requestedScope: "read write",
+          redirectUri: "https://example.com/callback",
+        },
+      ]);
     });
 
     it("authorizeHandler: passes the Hono context to handleConsent", async () => {
@@ -923,5 +959,207 @@ describe("HonoAuthorizationServer", () => {
         write.headers.get("WWW-Authenticate")?.includes("insufficient_scope"),
       ).toStrictEqual(true);
     });
+  });
+});
+
+describe("HonoAuthorizationServer request target authority", () => {
+  function createRecordingServer() {
+    const services = createTestServices();
+    const resolved: string[] = [];
+    const server = new HonoAuthorizationServer({
+      resolve: (request) => {
+        resolved.push(request.url);
+        return {
+          services: {
+            clientService: services.clientService,
+            tokenService: services.tokenService,
+          },
+          issuer: new URL(request.url).origin,
+        };
+      },
+      grants: {
+        client_credentials: new ClientCredentialsGrant({
+          resolve: () => ({
+            clientService: services.clientService,
+            tokenService: services.tokenService,
+          }),
+        }),
+      },
+    });
+    const app = server.routes({
+      authenticateUser: () => Promise.resolve({ user: testUser }),
+    });
+    app.get("/api/me", server.protect(), (c) => c.text("ok"));
+    return { app, resolved };
+  }
+
+  const endpoints = Object.entries(ENDPOINT_PATHS).map(([key, path]) => ({
+    path,
+    method: ENDPOINT_METHODS[key as keyof typeof ENDPOINT_PATHS][0],
+  }));
+
+  it.each([...endpoints, { path: "/api/me", method: "GET" }])(
+    "refuses $method $path sent as an absolute-form target naming another host",
+    async ({ path, method }) => {
+      const { app, resolved } = createRecordingServer();
+      await using listening = await serve(app.fetch);
+
+      const refused = await requestTarget(
+        listening.origin,
+        `http://evil.example${path}`,
+        { method },
+      );
+
+      expect(refused.status, refused.body).toBe(400);
+      expect(JSON.parse(refused.body)).toStrictEqual({
+        error: "invalid_request",
+        error_description:
+          "request target names a different host than the Host header",
+      });
+      expect(resolved).toStrictEqual([]);
+    },
+  );
+
+  it.each([...endpoints, { path: "/api/me", method: "GET" }])(
+    "refuses $method $path sent as an absolute-form target with no Host header",
+    async ({ path, method }) => {
+      const { app, resolved } = createRecordingServer();
+      await using listening = await serve(app.fetch);
+
+      const refused = await requestTargetHttp10(
+        listening.origin,
+        `http://evil.example${path}`,
+        { method },
+      );
+
+      expect(refused.status, refused.body).toBe(400);
+      expect(JSON.parse(refused.body)).toStrictEqual({
+        error: "invalid_request",
+        error_description:
+          "request target names a host but the request has no Host header",
+      });
+      expect(resolved).toStrictEqual([]);
+    },
+  );
+
+  it("serves an origin-form target sent with no Host header for the configured hostname", async () => {
+    const { app, resolved } = createRecordingServer();
+    await using listening = await serve(app.fetch);
+
+    const served = await requestTargetHttp10(
+      listening.origin,
+      ENDPOINT_PATHS.metadata,
+    );
+
+    expect(served.status, served.body).toBe(200);
+    expect(resolved).toHaveLength(1);
+    expect(new URL(resolved[0]!).host).not.toBe("evil.example");
+  });
+
+  it("serves an in-process request built from a path, which carries no Host header", async () => {
+    const { app, resolved } = createRecordingServer();
+
+    const served = await app.request(ENDPOINT_PATHS.metadata);
+
+    expect(served.status).toBe(200);
+    expect(resolved).toStrictEqual([
+      `http://localhost${ENDPOINT_PATHS.metadata}`,
+    ]);
+  });
+
+  describe("a middleware that rebuilds the request with the forwarded public URL", () => {
+    function behindForwardingMiddleware(setHost: boolean) {
+      const { app, resolved } = createRecordingServer();
+      const outer = new Hono();
+      outer.use(async (c, next) => {
+        const forwardedHost = c.req.header("x-forwarded-host");
+        if (forwardedHost === "auth.example.com") {
+          const { pathname, search } = new URL(c.req.url);
+          const publicUrl = new URL(
+            pathname + search,
+            `https://${forwardedHost}`,
+          );
+          const { method, headers, body } = c.req.raw;
+          const init: RequestInit & { duplex: "half" } = {
+            method,
+            headers,
+            body,
+            duplex: "half",
+          };
+          c.req.raw = new Request(publicUrl, init);
+          if (setHost) c.req.raw.headers.set("host", publicUrl.host);
+        }
+        await next();
+      });
+      outer.route("/", app);
+      return { outer, resolved };
+    }
+
+    it("is refused when it leaves the original Host header", async () => {
+      const { outer, resolved } = behindForwardingMiddleware(false);
+      await using listening = await serve(outer.fetch);
+
+      const refused = await requestTarget(
+        listening.origin,
+        ENDPOINT_PATHS.metadata,
+        { headers: { "x-forwarded-host": "auth.example.com" } },
+      );
+
+      expect(refused.status, refused.body).toBe(400);
+      expect(resolved).toStrictEqual([]);
+    });
+
+    it("is served for the public host when it also sets Host", async () => {
+      const { outer, resolved } = behindForwardingMiddleware(true);
+      await using listening = await serve(outer.fetch);
+
+      const served = await requestTarget(
+        listening.origin,
+        ENDPOINT_PATHS.metadata,
+        { headers: { "x-forwarded-host": "auth.example.com" } },
+      );
+
+      expect(served.status, served.body).toBe(200);
+      expect(JSON.parse(served.body).issuer).toBe("https://auth.example.com");
+      expect(resolved).toStrictEqual([
+        `https://auth.example.com${ENDPOINT_PATHS.metadata}`,
+      ]);
+    });
+
+    it("is served for a token request with a body when it also sets Host", async () => {
+      const { outer } = behindForwardingMiddleware(true);
+      await using listening = await serve(outer.fetch);
+
+      const response = await fetch(
+        `${listening.origin}${ENDPOINT_PATHS.token}`,
+        {
+          method: "POST",
+          headers: {
+            "x-forwarded-host": "auth.example.com",
+            "content-type": "application/x-www-form-urlencoded",
+          },
+          body: "grant_type=client_credentials&client_id=nobody&client_secret=x",
+        },
+      );
+
+      expect(response.status).toBe(401);
+      expect((await response.json()).error).toBe("invalid_client");
+    });
+  });
+
+  it("serves metadata for the host in the Host header from an absolute-form target that names it", async () => {
+    const { app, resolved } = createRecordingServer();
+    await using listening = await serve(app.fetch);
+
+    const served = await requestTarget(
+      listening.origin,
+      `${listening.origin}${ENDPOINT_PATHS.metadata}`,
+    );
+
+    expect(served.status).toBe(200);
+    expect(JSON.parse(served.body).issuer).toBe(listening.origin);
+    expect(resolved).toStrictEqual([
+      `${listening.origin}${ENDPOINT_PATHS.metadata}`,
+    ]);
   });
 });

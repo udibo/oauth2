@@ -83,6 +83,8 @@ export interface AuthorizationServerMetadata {
   code_challenge_methods_supported?: string[];
   /** Scopes supported by the authorization server. */
   scopes_supported?: string[];
+  /** Claim names the server can supply values for (OIDC Discovery §3). */
+  claims_supported?: string[];
   /** Supported response types. */
   response_types_supported?: string[];
   /**

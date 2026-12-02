@@ -30,6 +30,7 @@ import {
 import {
   type ExpressAuthenticateUserFn,
   ExpressAuthorizationServer,
+  type ExpressRequestLike,
 } from "./authorization-server.ts";
 
 const ISSUER = "https://auth.example.com";
@@ -47,7 +48,7 @@ const machineClient: TestClient = {
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
 
 async function createServer(
-  options: { maxBodyBytes?: number } = {},
+  options: { maxBodyBytes?: number; clients?: TestClient[] } = {},
 ): Promise<ExpressAuthorizationServer<TestClient, TestUser>> {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
@@ -59,6 +60,7 @@ async function createServer(
   await userService.add(testUser, "password");
   await clientService.add(webClient, "web-secret");
   await clientService.add(machineClient, "machine-secret");
+  for (const client of options.clients ?? []) await clientService.add(client);
   return new ExpressAuthorizationServer<TestClient, TestUser>({
     resolve: () => ({
       services: { clientService, tokenService },
@@ -288,6 +290,110 @@ describe.each(EXPRESS_VERSIONS)(
       expect(seen).toHaveLength(1);
       expect(seen[0].originalUrl).toMatch(/^\/oauth2\/authorize\?/);
       expect(seen[0].locals).toBe("set-by-earlier-middleware");
+    });
+
+    it("tells authenticateUser the client and scope the code is issued for, whatever req.query makes of a split query", async () => {
+      const trusted: TestClient = {
+        id: "trusted",
+        grants: ["authorization_code"],
+        redirectUris: ["https://trusted.example.com/callback"],
+      };
+      const other: TestClient = {
+        id: "other",
+        grants: ["authorization_code"],
+        redirectUris: ["https://other.example.com/callback"],
+      };
+      const server = await createServer({ clients: [trusted, other] });
+      const app = express();
+      const shown: unknown[] = [];
+      const parsedClientIds: unknown[] = [];
+      app.use(
+        "/oauth2",
+        server.routes<ExpressRequestLike & { query: Record<string, unknown> }>({
+          authenticateUser: (req, _res, authentication) => {
+            parsedClientIds.push(req.query.client_id);
+            shown.push({
+              client: authentication?.client.id,
+              scope: authentication?.requestedScope?.toString(),
+              redirectUri: authentication?.redirectUri,
+            });
+            return Promise.resolve({ user: testUser });
+          },
+        }),
+      );
+      const origin = await serve(app);
+      const verifier = generateCodeVerifier();
+      const filler = Array.from(
+        { length: 998 },
+        (_, index) => `f${index}=x`,
+      ).join("&");
+      const tail = new URLSearchParams({
+        response_type: "code",
+        client_id: "other",
+        redirect_uri: "https://other.example.com/callback",
+        scope: "read write",
+        state: "state-1",
+        code_challenge: await generateCodeChallenge(verifier),
+        code_challenge_method: "S256",
+      });
+
+      const authorized = await fetch(
+        `${origin}/oauth2/authorize?client_id%5B%5D=trusted&scope%5B%5D=read&${filler}&${tail}`,
+        { redirect: "manual" },
+      );
+
+      expect(parsedClientIds).toHaveLength(1);
+      expect(parsedClientIds[0]).not.toBe("other");
+      expect(shown).toStrictEqual([
+        {
+          client: "other",
+          scope: "read write",
+          redirectUri: "https://other.example.com/callback",
+        },
+      ]);
+      const callback = new URL(authorized.headers.get("location") ?? "");
+      expect(callback.origin).toBe("https://other.example.com");
+      const exchanged = await fetch(`${origin}/oauth2/token`, {
+        method: "POST",
+        headers: FORM,
+        body: form({
+          grant_type: "authorization_code",
+          client_id: "other",
+          code: callback.searchParams.get("code") ?? "",
+          redirect_uri: "https://other.example.com/callback",
+          code_verifier: verifier,
+        }),
+      });
+      expect(exchanged.status).toBe(200);
+      expect((await exchanged.json()).scope).toBe("read write");
+    });
+
+    it("replaces a caching header earlier middleware set on the authorize redirect, and sends the discovery policy", async () => {
+      const server = await createServer();
+      const app = express();
+      app.use((_req, res, next) => {
+        res.setHeader("Cache-Control", "public, max-age=3600");
+        next();
+      });
+      app.use("/oauth2", server.routes({ authenticateUser: signedIn }));
+      const origin = await serve(app);
+
+      const authorized = await authorize(origin, generateCodeVerifier());
+      expect(authorized.status).toBe(302);
+      expect(authorized.headers.get("cache-control")).toBe("no-store");
+      const refused = await authorize(origin, generateCodeVerifier(), {
+        response_type: "token",
+      });
+      expect(
+        new URL(refused.headers.get("location") ?? "").searchParams.get(
+          "error",
+        ),
+      ).toBe("unsupported_response_type");
+      expect(refused.headers.get("cache-control")).toBe("no-store");
+      const metadata = await fetch(
+        `${origin}/oauth2/.well-known/oauth-authorization-server`,
+      );
+      expect(metadata.headers.get("cache-control")).toBe("no-store");
     });
 
     it("redirects with access_denied when authenticateUser returns null", async () => {

@@ -445,6 +445,74 @@ login form authenticates the user it sends the browser back to
 `null` for "the user said no" — it redirects to the client's `redirect_uri` with
 `error=access_denied`.
 
+The callback's second argument carries what the server has already validated:
+the `client`, the `requestedScope` and the `redirectUri` the response will go
+to, next to the request's `prompt`, `max_age` and `acr_values`. A sign-in page
+that names the client takes it from there, not from its own parse of the
+query string. The server refuses a repeated `response_type`, `client_id`,
+`redirect_uri`, `state`, `scope`, `code_challenge`, `code_challenge_method` or
+`nonce` with `400 invalid_request` (RFC 6749 §3.1), counting each name as
+`URLSearchParams` decodes it, but a framework's query parser can still read a
+crafted query differently and show the user one client while the code goes to
+another.
+`requestedScope` is only what the client asked for, and the code may be issued
+for a different scope: your token service's `acceptedScope` can replace it with
+any scope it returns, a consent handler can return another, and a request that
+names no scope can be granted whatever default `acceptedScope` supplies. Show
+the user the scope being granted from `handleConsent`, which receives the scope
+after `acceptedScope`, rather than presenting `requestedScope` as the grant.
+
+A deployment that serves several hosts picks its issuer and services in
+`resolve`, from `request.url`. Treat that URL as caller-supplied. Its authority
+comes from the `Host` header, or from the request target itself when a client
+sends an absolute-form one (`GET http://other.example/… HTTP/1.1`). Its scheme
+is whatever your adapter or proxy configuration says: the socket's under
+`@hono/node-server`, `req.protocol` under Express, or the one an absolute-form
+target names. Take the public origin, scheme included, from trusted
+configuration, and check the host against a list you trust before keying
+anything on it.
+
+The Hono adapters answer `400 invalid_request`, before `resolve` runs, when the
+URL names another host than the `Host` header, and, under `@hono/node-server`,
+when an absolute-form target arrives with no `Host` header, as HTTP/1.0
+allows. They compare the host and port, never the scheme. A request your own
+code builds, such as `app.request("/path")`, carries no `Host` header and is
+not refused. The check for a missing `Host` reads the raw target from the `env`
+`@hono/node-server` passes to your fetch handler, so pass that `env` on:
+`serve({ fetch: app.fetch })`, or `(req, env) => app.fetch(req, env)` in a
+wrapper. A wrapper that drops it, such as `(req) => app.fetch(req)`, turns that
+check off.
+
+A middleware that rebuilds the request with your public URL, for example from
+an `X-Forwarded-Host` your proxy sets, must set `Host` on the rebuilt request
+to the same host, or the adapter refuses it:
+
+```ts
+import { Hono } from "hono";
+
+const trustedHosts = new Set(["auth.example.com"]);
+const app = new Hono();
+app.use(async (c, next) => {
+  const forwardedHost = c.req.header("x-forwarded-host");
+  if (forwardedHost && trustedHosts.has(forwardedHost)) {
+    const { pathname, search } = new URL(c.req.url);
+    const publicUrl = new URL(pathname + search, `https://${forwardedHost}`);
+    const { method, headers, body } = c.req.raw;
+    const init: RequestInit & { duplex: "half" } = {
+      method,
+      headers,
+      body,
+      duplex: "half",
+    };
+    c.req.raw = new Request(publicUrl, init);
+    c.req.raw.headers.set("host", publicUrl.host);
+  }
+  await next();
+});
+```
+
+Trust `X-Forwarded-Host` only when your proxy overwrites it on every request.
+
 The well-known documents are registered relative to the mount, so the layout
 above serves discovery at `/oauth2/.well-known/oauth-authorization-server`.
 Mount `routes()` at the root, or mount the individual handler factories
@@ -527,6 +595,15 @@ forward the original `Host` header. The URL keeps the request's percent-encoding
 Express decodes route params, so a `resolve` that keys on a path segment should
 decode it the same way.
 
+`authenticateUser` receives the validated `client`, `requestedScope` and
+`redirectUri` as fields of its third argument. Build anything you show the user
+from those, never from `req.query`: both Express 4 and 5 stop parsing the query
+at 1000 parameters and turn a repeated parameter into an array, and Express 4's
+default parser also reads `client_id[]=` as `client_id`, so a crafted query can
+make `req.query` name one client and scope while the code is issued for
+another. Use `handleConsent`, which receives the same validated client and
+scope, for a consent page.
+
 ## Security defaults
 
 These protections are on by default, deliberately stricter than RFC 6749:
@@ -534,6 +611,10 @@ These protections are on by default, deliberately stricter than RFC 6749:
 - **`state` is required** at the authorize endpoint. Requests without it are
   rejected with `invalid_request` rather than degrading CSRF protection to
   optional.
+- **The authorize redirects are never stored.** The redirect that carries the
+  `code`, and the one that carries an error, are sent with
+  `Cache-Control: no-store`, which replaces a caching header earlier
+  middleware set on the Express response.
 - **A request authenticates its client by exactly one method.** The token,
   revocation, introspection and device authorization endpoints refuse a request
   that combines HTTP Basic with a body `client_secret` or `client_assertion`, or
@@ -1181,6 +1262,20 @@ count — so registering an extra method advertises it and dropping `S256`
 un-advertises it, and the field is omitted entirely when no authorization-code
 grant is registered. It reports what the server will actually accept rather than
 a fixed string.
+
+`claims_supported` is yours to state: the server does not derive it. Set
+`claimsSupported` on the server options, or return it from `resolve` to vary
+it per request, exactly as `scopesSupported` works; the context's value wins,
+including an empty array, and the field is omitted when neither is set. List
+every claim your ID tokens and UserInfo responses can carry: `sub`, the ones
+your `userClaims` adds, and `auth_time`, `acr` and `amr` when you report them.
+
+Both discovery documents are sent with `Cache-Control: no-store` unless you set
+`discoveryCacheControl` on the server options, for example
+`"public, max-age=300, must-revalidate"`. The default is conservative because
+`resolve` can answer differently per request; choose a shared-cache policy once
+the URL alone determines the document. With the two options a host has no
+reason to parse and re-serialize the document.
 
 `device_authorization_endpoint` is listed only when a device authorization
 grant is registered, or when your resolved context sets

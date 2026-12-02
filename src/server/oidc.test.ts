@@ -240,6 +240,15 @@ describe("OIDC issuance", () => {
     expect(metadata.subject_types_supported).toStrictEqual(["public"]);
   });
 
+  it("forbids storing the OpenID configuration unless the host chooses a policy", async () => {
+    const { server } = await createOidcServer();
+    const response = await server.handleOidcMetadataRequest(
+      new Request("https://auth.example.com/.well-known/openid-configuration"),
+    );
+    expect(response.status).toStrictEqual(200);
+    expect(response.headers.get("Cache-Control")).toStrictEqual("no-store");
+  });
+
   it("serves only public key material from the JWKS endpoint", async () => {
     const { server, signingKey } = await createOidcServer();
     const response = await server.handleJwksRequest(
@@ -515,6 +524,31 @@ describe("RP-Initiated Logout", () => {
     ).toStrictEqual("session=; Max-Age=0");
     expect(calls.length).toStrictEqual(1);
     expect(calls[0].client?.id).toStrictEqual("client-1");
+  });
+
+  it("marks the logout redirect, fallback and bare 204 no-store, over a caching header from endSession", async () => {
+    const { server } = await createLogoutServer({
+      endSession: () => ({
+        headers: { "Cache-Control": "public, max-age=600" },
+        fallback: "/signed-out",
+      }),
+    });
+    const { server: bare } = await createLogoutServer({
+      endSession: () => undefined,
+    });
+
+    const redirected = await server.handleEndSessionRequest(
+      logout({ client_id: "client-1", post_logout_redirect_uri: POST_LOGOUT }),
+    );
+    const fellBack = await server.handleEndSessionRequest(logout({}));
+    const noContent = await bare.handleEndSessionRequest(logout({}));
+
+    expect(redirected.status).toBe(302);
+    expect(redirected.headers.get("Cache-Control")).toBe("no-store");
+    expect(fellBack.headers.get("location")).toBe("/signed-out");
+    expect(fellBack.headers.get("Cache-Control")).toBe("no-store");
+    expect(noContent.status).toBe(204);
+    expect(noContent.headers.get("Cache-Control")).toBe("no-store");
   });
 
   it("accepts the same request over POST", async () => {

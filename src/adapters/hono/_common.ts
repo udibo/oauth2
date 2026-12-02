@@ -15,6 +15,7 @@ import type { RequireConditions } from "../../models/authorization.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
 import { ResourceServer } from "../../server/resource-server.ts";
+import { assertRequestAuthority } from "../../utils/_request-authority.ts";
 
 /**
  * Key under which the authenticated OAuth2 context is stored on the Hono
@@ -59,6 +60,7 @@ export function createProtectMiddleware<
 ): MiddlewareHandler {
   return async (c, next) => {
     try {
+      assertHonoRequestAuthority(c);
       const ctx = await baseAuthenticate(server, c.req.raw, requiredScope);
       c.set(OAUTH2_CONTEXT_KEY, ctx);
       await next();
@@ -126,8 +128,11 @@ export function createRequireMiddleware<
  * Authenticates a Hono {@link Context} or raw {@link Request} with the base
  * {@link ResourceServer.authenticate}, bypassing the adapters'
  * Context-accepting override.
+ *
+ * @throws {InvalidRequestError} When the request URL names another host than
+ * the `Host` header.
  */
-export function authenticateHonoRequest<
+export async function authenticateHonoRequest<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
@@ -137,7 +142,30 @@ export function authenticateHonoRequest<
   requiredScope?: S | string,
 ): Promise<AuthenticatedContext<Client, User, S>> {
   const request = c instanceof Request ? c : c.req.raw;
-  return baseAuthenticate(server, request, requiredScope);
+  if (c instanceof Request) assertRequestAuthority(c);
+  else assertHonoRequestAuthority(c);
+  return await baseAuthenticate(server, request, requiredScope);
+}
+
+/**
+ * {@linkcode assertRequestAuthority} for a Hono context, given the raw request
+ * target when `@hono/node-server` exposes it as `c.env.incoming.url`.
+ *
+ * @throws {InvalidRequestError} When the request URL names another host than
+ * the `Host` header, or a wire request's absolute-form target has no `Host`.
+ */
+export function assertHonoRequestAuthority(c: Context): void {
+  assertRequestAuthority(c.req.raw, nodeServerTarget(c.env));
+}
+
+function nodeServerTarget(env: unknown): string | undefined {
+  if (typeof env !== "object" || env === null || !("incoming" in env)) {
+    return undefined;
+  }
+  const { incoming } = env;
+  if (typeof incoming !== "object" || incoming === null) return undefined;
+  const url = (incoming as { url?: unknown }).url;
+  return typeof url === "string" ? url : undefined;
 }
 
 // Base method on purpose: the Hono subclasses' override would recurse.
