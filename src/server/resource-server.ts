@@ -599,7 +599,11 @@ export class ResourceServer<
     const failure = context.authorization.unmet(conditions);
     if (failure) {
       const required =
-        failure.required === true ? "an active organization" : failure.required;
+        failure.required === true
+          ? "an active organization"
+          : typeof failure.required === "string"
+            ? failure.required
+            : `slug ${String(failure.required?.slug)}`;
       throw new InsufficientPermissionsError(
         `${FAILURE_LABELS[failure.kind]}: ${required}`,
       );

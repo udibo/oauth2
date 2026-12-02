@@ -32,7 +32,7 @@ describe("authorizationFromClaims", () => {
 
     assert(authorization.inOrganization());
     assert(authorization.inOrganization("org-1"));
-    assert(authorization.inOrganization("acme"));
+    assert(authorization.inOrganization({ slug: "acme" }));
     expect(authorization.inOrganization("northwind")).toBeFalsy();
   });
 
@@ -72,6 +72,69 @@ describe("authorizationFromClaims", () => {
     expect(authorization.inOrganization("acme")).toBeFalsy();
   });
 
+  it("matches a bare organization string against the id only", () => {
+    const slugSpellsAnotherId = authorizationFromClaims({
+      org_id: "org-attacker",
+      org_slug: "org-victim",
+    });
+
+    expect(slugSpellsAnotherId.inOrganization("org-victim")).toStrictEqual(
+      false,
+    );
+    expect(
+      slugSpellsAnotherId.unmet({ organization: "org-victim" }),
+    ).toStrictEqual({ kind: "organization", required: "org-victim" });
+    expect(slugSpellsAnotherId.inOrganization("org-attacker")).toStrictEqual(
+      true,
+    );
+  });
+
+  it("matches a slug only when asked for one explicitly", () => {
+    const authorization = authorizationFromClaims(claims);
+
+    expect(authorization.inOrganization({ slug: "acme" })).toStrictEqual(true);
+    expect(authorization.inOrganization({ slug: "org-1" })).toStrictEqual(
+      false,
+    );
+    expect(authorization.inOrganization("acme")).toStrictEqual(false);
+    expect(authorization.unmet({ organization: { slug: "acme" } })).toBe(
+      undefined,
+    );
+    expect(
+      authorization.unmet({ organization: { slug: "northwind" } }),
+    ).toStrictEqual({ kind: "organization", required: { slug: "northwind" } });
+  });
+
+  it("never matches a slug condition when the credential has no slug", () => {
+    const authorization = authorizationFromClaims({ org_id: "org-1" });
+
+    expect(authorization.inOrganization({ slug: "org-1" })).toStrictEqual(
+      false,
+    );
+  });
+
+  it("never matches a malformed organization argument from an untyped caller", () => {
+    const authorization = authorizationFromClaims({ org_id: "org-1" });
+
+    for (const malformed of [
+      { id: "org-1" },
+      { slug: undefined },
+      {},
+      null,
+      ["org-1"],
+      42,
+    ]) {
+      expect(
+        authorization.inOrganization(malformed as never),
+        JSON.stringify(malformed),
+      ).toStrictEqual(false);
+      expect(
+        authorization.unmet({ organization: malformed as never })?.kind,
+        JSON.stringify(malformed),
+      ).toStrictEqual("organization");
+    }
+  });
+
   it("accepts null and undefined claims", () => {
     expect(authorizationFromClaims(null).inOrganization()).toBeFalsy();
     expect(authorizationFromClaims(undefined).can("posts:write")).toBeFalsy();
@@ -86,7 +149,7 @@ describe("authorizationFromClaims", () => {
           permission: ["posts:write", "billing:read"],
           role: "editor",
           orgRole: "admin",
-          organization: "acme",
+          organization: "org-1",
         }),
       ).toStrictEqual(undefined);
     });
