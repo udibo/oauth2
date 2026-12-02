@@ -92,6 +92,8 @@ Each method's contract, including what it must do for enumeration safety:
   `findByEmail` returned. With it, reset links, sign-in links and sign-in codes
   go to that address rather than to the string the requester typed, so a lookup
   that folds case or Unicode never mails a spelling the account does not hold.
+  The request throttles still key on the typed address, lower-cased, so pass
+  the service an address normalized the way `findByEmail` folds it.
 - **`getCredential(userId)`** — return the stored `{ hash, salt }`, or
   `undefined` for accounts with no password (e.g. SSO-only). The service burns a
   comparable hashing delay on `undefined` so a password-less account is not
