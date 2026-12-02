@@ -3,9 +3,15 @@ import { describe, expect, it } from "vitest";
 import { ConfigError, loadConfig } from "./config.ts";
 
 describe("loadConfig", () => {
+  it("listens on loopback unless HOST names another interface", () => {
+    expect(loadConfig({}).host).toBe("127.0.0.1");
+    expect(loadConfig({ HOST: "::" }).host).toBe("::");
+  });
+
   it("matches the companion examples' local ports when nothing is set", () => {
     expect(loadConfig({})).toEqual({
       port: 8001,
+      host: "127.0.0.1",
       publicUrl: "http://localhost:8001",
       apiServiceOrigin: "http://localhost:8002",
       externalAppOrigin: "http://localhost:8003",
@@ -22,12 +28,14 @@ describe("loadConfig", () => {
     expect(
       loadConfig({
         PORT: "3000",
+        HOST: "0.0.0.0",
         PUBLIC_URL: "https://id.example.com",
         API_SERVICE_ORIGIN: "https://api.example.com",
         EXTERNAL_APP_ORIGIN: "https://app.example.com",
       }),
     ).toEqual({
       port: 3000,
+      host: "0.0.0.0",
       publicUrl: "https://id.example.com",
       apiServiceOrigin: "https://api.example.com",
       externalAppOrigin: "https://app.example.com",

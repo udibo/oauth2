@@ -20,6 +20,11 @@ endpoint) that needs to accept tokens but has no frontend of its own.
   token against `/api/*`.
 - A dev-only `/dev/callback` redirect target and `/dev/token` proxy so the
   homepage can exercise the auth-code flow with server-side client credentials.
+  They attach the client secret to whatever the caller posts and need no
+  sign-in, so `main.ts` mounts them only with `DEV_ROUTES=1`, and `config.ts`
+  refuses that flag unless `PUBLIC_URL` and `HOST` are loopback. `pnpm start`
+  and `pnpm dev` set it from `dev.env`; anything else that runs `serve.ts`
+  gets no `/dev/*` routes.
   Displayed curl commands use a client-secret placeholder for local terminal
   use. Real api-services don't host these. The auth-code flow uses PKCE
   (required by default under OAuth 2.1, even for confidential clients): the
@@ -61,10 +66,12 @@ the defaults pair this service with the local `app-with-own-auth` example.
 | Variable          | Default                 | Meaning                                              |
 | ----------------- | ----------------------- | ---------------------------------------------------- |
 | `PORT`            | `8002`                  | Port to listen on (`0` picks a free one)             |
+| `HOST`            | `127.0.0.1`             | Interface to bind; set `0.0.0.0` to listen on all    |
 | `PUBLIC_URL`      | `http://localhost:PORT` | Origin of this service, used to build `redirect_uri` |
 | `AUTH_SERVER_URL` | `http://localhost:8001` | Origin of the identity provider                      |
 | `CLIENT_ID`       | `spa`                   | Client this service introspects tokens as            |
 | `CLIENT_SECRET`   | `spa-secret`            | Secret for `CLIENT_ID`                               |
+| `DEV_ROUTES`      | unset (`1` in `dev.env`) | `1` mounts `/dev/*`; refused unless `PUBLIC_URL` and `HOST` are loopback |
 
 Run the tests with `pnpm --filter example-api-service test`. They stub
 `tokenReader.getToken` and call the app in-process; `serve.test.ts` also starts
@@ -82,8 +89,8 @@ readable. When you copy this to a real project:
 - **Register this service as a client with the external IDP** (e.g. Udibo,
   Auth0, Cognito). The `CLIENT_ID` / `CLIENT_SECRET` here authenticate the
   _introspection request_ — the IDP gates who can introspect tokens.
-- **Drop the demo `/` walkthrough and `/dev/*` mounts.** Token acquisition is a
-  client-app concern; this service shouldn't host it.
+- **Drop the demo `/` walkthrough, the `/dev/*` mount and `dev.env`.** Token
+  acquisition is a client-app concern; this service shouldn't host it.
 - **Persist anything you cache on the introspection response.** The example
   calls introspection on every request; production deployments typically cache
   active tokens in memory (or Redis) until expiry to avoid hitting the IDP on

@@ -16,6 +16,8 @@
 export interface Config {
   /** Port the HTTP server listens on. `0` picks a free port. */
   port: number;
+  /** Interface the HTTP server binds: loopback unless `HOST` names another. */
+  host: string;
   /** Public origin of this app; the OAuth2 redirect URI is derived from it. */
   publicUrl: string;
   /** Origin of the external identity provider. */
@@ -106,6 +108,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const listenPort = port(env, 8003, problems);
   const config: Config = {
     port: listenPort,
+    host: env.HOST?.trim() || "127.0.0.1",
     publicUrl: origin(
       env,
       "PUBLIC_URL",

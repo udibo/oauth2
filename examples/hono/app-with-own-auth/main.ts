@@ -33,7 +33,7 @@
  * @module
  */
 
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 
 import type { HonoResourceServerVariables } from "@udibo/oauth2/hono/resource-server";
 import {
@@ -46,9 +46,10 @@ import {
   bff,
   type DemoClient,
   type DemoUser,
+  issuerSession,
   userService,
 } from "./oauth2/server.ts";
-import { endSession, readSession } from "./sessions.ts";
+import { endSession, readSession, readSessionId } from "./sessions.ts";
 import home from "./routes/home.ts";
 import api from "./routes/api.ts";
 import login from "./routes/login.ts";
@@ -68,6 +69,13 @@ const REAUTHENTICATION_WINDOW_SECONDS = 10 * 60;
 const app = new Hono<{
   Variables: HonoResourceServerVariables<DemoClient, DemoUser>;
 }>();
+
+const bindIssuerSession: MiddlewareHandler = (c, next) => {
+  const sessionId = readSessionId(c);
+  return sessionId === undefined ? next() : issuerSession.run(sessionId, next);
+};
+app.use("/oauth2/authorize", bindIssuerSession);
+app.use("/device", bindIssuerSession);
 
 app.route("/", home);
 app.route("/login", login);

@@ -6,7 +6,7 @@ import type { SessionState } from "@udibo/oauth2/client";
 export interface RequestContext {
   /** The BFF session for the request's cookie, with no tokens in it. */
   session: SessionState;
-  /** True when the server seeded the demo account (`APP_ENV` is not production). */
+  /** True when the server seeded the demo account (`config.demoAccount`). */
   demoAccount: boolean;
 }
 

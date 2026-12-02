@@ -134,14 +134,31 @@ otherwise sends the user to `/login` again.
 Signing out via the header button hits `/auth/logout`, which revokes the refresh
 token and clears both sessions.
 
+A completed password reset signs the account out everywhere. `appSessions` in
+`server/oauth2/identity.ts` ends the user's issuer sessions, revokes the
+authorization codes not yet exchanged and every access and refresh token
+issued to them, and destroys their BFF sessions through the session store's
+`destroyByLogout({ sub })`, so a session cookie, refresh token or
+`/auth/callback` URL copied before the reset stops working. That includes an
+account someone registered with the address before its owner recovered it by
+reset.
+
+Sign-in, reset and verification requests are throttled per identifier, with
+the email's case folded (10 per 15 minutes, then `429` with `Retry-After`), and
+an account locks for 15 minutes after 10 consecutive failed passwords.
+
 The loader is what protects the page. A rendering guard such as
 `<RequireAuth>` is for client-rendered apps; here the check runs on the server,
 and `/api/*` is guarded separately by `bff.protect()`.
 
 ## Seed & configuration
 
-**Seeded account** (in-memory, recreated on every restart; **skipped when
-`APP_ENV=production`** so no known credential ships to a live deploy):
+**Seeded account** (in-memory, recreated on every restart). It is seeded only
+for local development: when `ORIGIN` is a loopback `http` origin
+(`localhost`, `127.0.0.1` or `[::1]`), `HOST` is loopback (`127.0.0.1`,
+`localhost` or `::1`) and `APP_ENV` is not `production`. Any other origin or
+`HOST` skips it, so no known credential ships to a deploy that forgot
+`APP_ENV`:
 
 | Email              | Password   | Notes                            |
 | ------------------ | ---------- | -------------------------------- |
@@ -161,8 +178,9 @@ once at startup and lists every invalid variable at once:
 | ---------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `ORIGIN`               | `http://localhost:8000` | Public origin the app is served from. Issuer, redirect URIs, and emailed links derive from it; https ⇒ Secure cookies. Plain http is accepted for a loopback host only (`localhost`, `127.0.0.1`), since the BFF's `DirectClient` refuses other plain-http endpoints |
 | `PORT`                 | `8000`                  | Port `pnpm start` listens on. `pnpm dev` uses the port in `vite.config.ts`                                            |
-| `APP_ENV`              | `development`           | `production` skips seeding the demo user. Independent of `NODE_ENV`                                                   |
-| `OAUTH2_CLIENT_SECRET` | `dev-only-secret`       | Secret for the app's OAuth2 client. **Required** when `APP_ENV=production` (no fallback)                              |
+| `HOST`                 | `127.0.0.1`             | Interface `pnpm start` binds. Set `0.0.0.0` behind a container or proxy that must reach it; that skips the demo user and requires a client secret |
+| `APP_ENV`              | `development`           | `production` skips seeding the demo user and requires a client secret. Independent of `NODE_ENV`                      |
+| `OAUTH2_CLIENT_SECRET` | `dev-only-secret`       | Secret for the app's OAuth2 client. **Required** (no fallback) when `APP_ENV=production`, or `ORIGIN` or `HOST` is not loopback |
 
 Everything is hermetic: in-memory stores, no database, no external services.
 
@@ -172,14 +190,30 @@ The demo shortcuts to replace before shipping:
 
 - Swap the `Memory*Service` stores (`server/oauth2/server.ts`) and the in-memory
   session `Map` (`server/sessions.ts`) for persistent implementations —
-  `@udibo/oauth2/testing/contract` has conformance tests for yours.
+  `@udibo/oauth2/testing/contract` has conformance tests for yours. Keep the
+  issuer session's 14-day expiry, which `readSession` enforces.
+- **Keep a password reset ending every session.** The code and token stores
+  need a way to revoke everything one user holds: `AppAuthorizationCodeService`
+  and `AppTokenService` in `server/oauth2/server.ts` keep by-user indexes over
+  the memory stores; a database store deletes every row for the user id.
+  Revoke the codes before the tokens, and keep the code exchange atomic
+  (`exchangeCode`), so an exchange running during the reset cannot store
+  tokens after they are revoked. Each code also records the issuer session
+  that granted it (`issuerSession`, entered for `/oauth2/authorize` in
+  `server/auth.ts`) and exchanges only while that session is live; keep that
+  id on the code row. The BFF session store
+  needs `destroyByLogout({ sub })`, which `MemorySessionStore` implements and a
+  stateful store of your own should too.
 - **The BFF session store.** `server/oauth2/server.ts` passes `HonoBff` a
   `MemorySessionStore`, separate from the issuer's login `Map` in
   `sessions.ts`, so a restart signs everyone out and a second instance does
   not know the sessions the first holds. Replace it with a shared stateful
   store, or `EncryptedCookieSessionStore` when its
   [revocation and cookie limits](https://github.com/udibo/oauth2/blob/main/docs/guides/production-deployment.md#cookies-and-sessions)
-  suit your app.
+  suit your app. That store keeps no server-side record, so a password reset
+  cannot destroy its sessions: revoking the user's tokens is then what makes
+  `bff.protect()` refuse a stale cookie, and the cookie's cached user claims
+  live until it expires.
 - **Pending browser login.** The BFF's `authRequestStorage` is a
   `MemoryAuthRequestStorageFactory`, which keeps each pending `state` and PKCE
   verifier in this process, so a callback that reaches another instance fails.
@@ -187,13 +221,15 @@ The demo shortcuts to replace before shipping:
   storage. See
   [environment configuration](https://github.com/udibo/oauth2/blob/main/docs/guides/deploy-across-environments.md)
   for both options.
-- Set `OAUTH2_CLIENT_SECRET` — the app refuses to start in production without
-  it, since the development fallback is public in the template source.
-- Wire a real mailer into `server/oauth2/identity.ts`, and add rate limiting on
-  the identity endpoints (`IdentityService` accepts a `rateLimiter`).
-  `RateLimiter` and `AccountLockout` require a `store`: give them a
-  `RateLimitStore` and a `LockoutStore` that every instance shares, or the
-  memory stores for a single process only.
+- Set `OAUTH2_CLIENT_SECRET` — the app refuses to start without it in
+  production, on any origin other than loopback or on a `HOST` other than
+  loopback, since the development fallback is public in the template source.
+- Set `HOST` if something outside the machine must reach `pnpm start`
+  directly; it binds `127.0.0.1` by default.
+- Wire a real mailer into `server/oauth2/identity.ts`, and replace the
+  `MemoryRateLimitStore` and `MemoryLockoutStore` the identity service's
+  `RateLimiter` and `AccountLockout` use with stores every instance shares;
+  the memory stores count for one process only.
 - Keep request logs free of credentials. `server/index.ts` turns off
   `react-router-hono-server`'s default logger, which prints each raw query
   string — reset and verification tokens, callback codes — and mounts

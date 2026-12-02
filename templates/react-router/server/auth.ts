@@ -28,13 +28,22 @@ import { safeReturnTo } from "@udibo/oauth2/url";
 
 import api from "./api.ts";
 import { identity } from "./oauth2/identity.ts";
-import { authServer, bff, getUser } from "./oauth2/server.ts";
-import { endSession, readSession, startSession } from "./sessions.ts";
+import { authServer, bff, getUser, issuerSession } from "./oauth2/server.ts";
+import {
+  endSession,
+  readSession,
+  readSessionId,
+  startSession,
+} from "./sessions.ts";
 
 const REAUTHENTICATION_WINDOW_SECONDS = 10 * 60;
 
 const auth = new Hono();
 
+auth.use("/oauth2/authorize", (c, next) => {
+  const sessionId = readSessionId(c);
+  return sessionId === undefined ? next() : issuerSession.run(sessionId, next);
+});
 auth.route(
   "/oauth2",
   authServer.routes({

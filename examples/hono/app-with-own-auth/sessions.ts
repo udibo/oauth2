@@ -39,9 +39,19 @@ const sessions = new Map<string, SessionRecord>();
 
 /** Returns the request's session, or `undefined` when there is none. */
 export function readSession(c: Context): SessionRecord | undefined {
+  const id = readSessionId(c);
+  return id === undefined ? undefined : sessions.get(id);
+}
+
+/** Returns the id of the request's live session, or `undefined`. */
+export function readSessionId(c: Context): string | undefined {
   const id = getCookie(c, SESSION_COOKIE_NAME);
-  if (!id) return undefined;
-  return sessions.get(id);
+  return id !== undefined && sessions.has(id) ? id : undefined;
+}
+
+/** Whether the session `id` still exists: not ended by sign-out or a revocation. */
+export function isLiveSession(id: string): boolean {
+  return sessions.has(id);
 }
 
 /**

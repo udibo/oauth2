@@ -97,6 +97,7 @@ the defaults pair this app with the local examples.
 | Variable            | Default                     | Meaning                                                 |
 | ------------------- | --------------------------- | ------------------------------------------------------- |
 | `PORT`              | `8003`                      | Port to listen on (`0` picks a free one)                |
+| `HOST`              | `127.0.0.1`                 | Interface to bind; set `0.0.0.0` to listen on all       |
 | `PUBLIC_URL`        | `http://localhost:PORT`     | Origin of this app; `${PUBLIC_URL}/auth/callback` is the redirect URI |
 | `IDP_BASE_URL`      | `http://localhost:8001`     | Origin of the identity provider                         |
 | `IDP_CLIENT_ID`     | `spa`                       | Client this app is registered as                        |

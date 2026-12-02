@@ -13,6 +13,7 @@ export default defineConfig({
       AUTH_SERVER_URL: "http://localhost:8001",
       CLIENT_ID: "spa",
       CLIENT_SECRET: "spa-secret",
+      DEV_ROUTES: "1",
     },
   },
 });

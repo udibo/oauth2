@@ -14,6 +14,11 @@
  * object `get` returns, which only persists because the in-memory store hands
  * back a live reference — a DB-backed store must issue an explicit write.
  *
+ * Sign-in, reset and verification requests are throttled per case-folded
+ * identifier and an account locks after repeated failed passwords. Both use
+ * memory stores, which hold for one process: give every instance shared stores
+ * in production.
+ *
  * There is no mailer — `delivery` logs each action link to the server console;
  * click it from there. Swap those two hooks for your email transport when you
  * have one (enqueue the send rather than awaiting your provider in-request, so
@@ -23,17 +28,23 @@
  */
 
 import {
+  AccountLockout,
   type DeliveryHooks,
   IdentityError,
   IdentityService,
   type IdentityUserStore,
+  MemoryLockoutStore,
+  MemoryRateLimitStore,
   MemoryTokenFlowStore,
+  RateLimiter,
+  type RateLimiterLike,
+  type RevocableSessionService,
   TokenFlowService,
 } from "@udibo/oauth2/identity";
 
 import { config } from "../config.ts";
 import { revokeUserSessions } from "../sessions.ts";
-import { type AppUser, userService } from "./server.ts";
+import { type AppUser, endAppSessions, userService } from "./server.ts";
 
 function emailKey(email: string): string {
   return email.trim().toLowerCase();
@@ -95,16 +106,49 @@ export const delivery: DeliveryHooks = {
   },
 };
 
+/**
+ * Ends a user's sessions on a credential change: the issuer login sessions,
+ * the BFF sessions, and every token issued to the user. `revokeOthers` keeps
+ * the named issuer session, so that browser gets a fresh app session from its
+ * next `/auth/login` without signing in again.
+ */
+export const appSessions: RevocableSessionService = {
+  async revokeAllByUser(userId) {
+    return revokeUserSessions(userId) + (await endAppSessions(userId));
+  },
+  async revokeOthers(userId, keepSessionId) {
+    return (
+      revokeUserSessions(userId, keepSessionId) + (await endAppSessions(userId))
+    );
+  },
+};
+
+/**
+ * Consecutive-failure lockout for sign-in. The memory store counts for this
+ * process only: give every instance one shared `LockoutStore` in production.
+ */
+export const lockout = new AccountLockout({ store: new MemoryLockoutStore() });
+
+const rateLimiter = new RateLimiter({ store: new MemoryRateLimitStore() });
+
+/**
+ * Sign-in throttle keyed on the case-folded identifier, as `findByIdentifier`
+ * resolves it, so casing variants of one email share a window.
+ */
+const signInRateLimiter: RateLimiterLike = {
+  check: (key, now) => rateLimiter.check(key.toLowerCase(), now),
+  reset: (key) => rateLimiter.reset(key.toLowerCase()),
+};
+
 /** The own-auth orchestrator behind the `/identity/*` routes. */
 export const identity = new IdentityService<AppUser>({
   users: store,
   tokens: new TokenFlowService(new MemoryTokenFlowStore()),
-  sessions: {
-    revokeAllByUser: (userId) => Promise.resolve(revokeUserSessions(userId)),
-    revokeOthers: (userId, keepSessionId) =>
-      Promise.resolve(revokeUserSessions(userId, keepSessionId)),
-  },
+  sessions: appSessions,
   delivery,
   baseUrl: config.origin,
   passwordPolicy: { minLength: 8 },
+  rateLimiter,
+  rateLimiters: { signIn: signInRateLimiter },
+  lockout,
 });

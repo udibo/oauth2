@@ -1,3 +1,5 @@
+import type { AddressInfo } from "node:net";
+
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { type RunningServer, startServer } from "./serve.ts";
@@ -11,6 +13,10 @@ describe("startServer", () => {
 
   afterAll(async () => {
     await running.close();
+  });
+
+  it("listens on the loopback interface by default", () => {
+    expect((running.server.address() as AddressInfo).address).toBe("127.0.0.1");
   });
 
   it("serves the app on the port the operating system picked", async () => {

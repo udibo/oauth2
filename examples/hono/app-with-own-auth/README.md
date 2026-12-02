@@ -40,7 +40,11 @@ see exactly what delegated auth drops.
   `IdentityService` flow end to end: an enumeration-safe request form mints a
   single-use, expiring token (hashed at rest via `MemoryTokenFlowStore`), the
   consume form validates without burning the token, and a completed reset
-  revokes the user's other IDP sessions. No email transport in the example — the
+  signs the user out everywhere: it ends their IDP sessions and BFF sessions,
+  their codes and device approvals not yet exchanged, and every access and
+  refresh token issued to them, for every client, so a copied session cookie,
+  refresh token, callback URL or approved device code stops working. No email
+  transport in the example — the
   reset link is logged to the server console; a real app swaps the two delivery
   hooks in `oauth2/identity.ts` for its mailer.
 - **Email verification** at `/verify-email` — sign-up with an email mints a
@@ -97,6 +101,7 @@ at startup and lists every invalid variable at once. Every variable is optional.
 | Variable              | Default                 | Meaning                                                              |
 | --------------------- | ----------------------- | -------------------------------------------------------------------- |
 | `PORT`                | `8001`                  | Port to listen on (`0` picks a free one)                             |
+| `HOST`                | `127.0.0.1`             | Interface to bind; set `0.0.0.0` to listen on all                    |
 | `PUBLIC_URL`          | `http://localhost:PORT` | Origin of this app; it is the OAuth2 issuer and base of emailed links |
 | `API_SERVICE_ORIGIN`  | `http://localhost:8002` | Origin of `api-service`, whose `/dev/callback` redirect is registered  |
 | `EXTERNAL_APP_ORIGIN` | `http://localhost:8003` | Origin of `app-with-external-auth`, whose `/auth/callback` is registered |
@@ -143,10 +148,26 @@ on a free port.
   Persist the credential's `params` field either way: it records the algorithm
   and work factor, which is what lets the factor be raised later and applied one
   login at a time instead of by a forced reset.
-- **Bind `markEmailVerified` to the address the link was minted for.** This
-  example's store ignores the second argument, so a link requested for one
-  address would verify whichever address the account holds when it is clicked. A
-  real store predicates the update on the id **and** the email.
+- **Keep `markEmailVerified` bound to the address the link was minted for.**
+  This example's store compares the second argument with the account's current
+  address and verifies nothing when they differ; a DB-backed store predicates
+  its update on the id **and** the email in the same way.
+- **Keep a password reset ending every session.** `appSessions` in
+  `oauth2/identity.ts` ends the IDP sessions, destroys the user's BFF sessions
+  through the session store's `destroyByLogout({ sub })`, and revokes the
+  user's pending codes, device approvals and tokens through by-user indexes
+  (`AppAuthorizationCodeService`, `AppDeviceAuthorizationService` and
+  `AppTokenService` in `oauth2/server.ts`), codes and approvals first. Give
+  your stores the same indexes (delete every row for the user id), keep the
+  token service paired with the code and device stores so each exchange claims
+  and stores in one step, and give your session store `destroyByLogout`. Each
+  code and device approval also records the IDP session that granted it
+  (`issuerSession`, entered for `/oauth2/authorize` and `/device` in
+  `main.ts`) and exchanges only while that session is live.
+  `EncryptedCookieSessionStore` keeps no server-side record, so it cannot end
+  a user's sessions: with it, revoking the tokens is what makes
+  `bff.protect()` refuse a stale cookie, and the cookie's cached user claims
+  live until it expires.
 - **Add CSRF protection on `/login`, `/create-account`, and `/consent`** — the
   example omits it for readability. Use Hono's CSRF middleware or a similar
   pattern. The BFF itself ships CSRF protection on by default (a required

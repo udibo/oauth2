@@ -3,9 +3,15 @@ import { describe, expect, it } from "vitest";
 import { ConfigError, loadConfig } from "./config.ts";
 
 describe("loadConfig", () => {
+  it("listens on loopback unless HOST names another interface", () => {
+    expect(loadConfig({}).host).toBe("127.0.0.1");
+    expect(loadConfig({ HOST: "::" }).host).toBe("::");
+  });
+
   it("pairs with app-with-own-auth and api-service on localhost when nothing is set", () => {
     expect(loadConfig({})).toEqual({
       port: 8003,
+      host: "127.0.0.1",
       publicUrl: "http://localhost:8003",
       idpBaseUrl: "http://localhost:8001",
       idpClientId: "spa",
@@ -24,6 +30,7 @@ describe("loadConfig", () => {
     expect(
       loadConfig({
         PORT: "3000",
+        HOST: "0.0.0.0",
         PUBLIC_URL: "https://app.example.com",
         IDP_BASE_URL: "https://id.udibo.com",
         IDP_CLIENT_ID: "my-app",
@@ -32,6 +39,7 @@ describe("loadConfig", () => {
       }),
     ).toEqual({
       port: 3000,
+      host: "0.0.0.0",
       publicUrl: "https://app.example.com",
       idpBaseUrl: "https://id.udibo.com",
       idpClientId: "my-app",

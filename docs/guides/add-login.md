@@ -377,6 +377,41 @@ resets the password. `revokeOthers` powers "sign out everywhere else" on your
 own settings page: it keeps the session the user is sitting in and ends the
 rest, which is what someone who has just changed their password expects.
 
+Your login session is rarely the only thing that keeps someone signed in. When
+the app signs itself in through `@udibo/oauth2/hono/bff` against its own
+authorization server, each browser also holds a BFF session carrying an access
+and a refresh token. End those in the same call, or a cookie or refresh token
+copied before the reset keeps working until the session's maximum age: destroy
+the user's BFF sessions with the session store's `destroyByLogout({ sub })`,
+and revoke every token issued to the user in your token store (an index on the
+user id). The `TokenService` contract has no by-user revocation method, so that
+query is your store's. `EncryptedCookieSessionStore` keeps no server-side
+record and cannot end a user's sessions; revoking the tokens is then what stops
+`bff.protect()` accepting them.
+
+End what has not become a token yet too. An authorization code waiting to be
+exchanged (10 minutes in `MemoryAuthorizationCodeService`) and a device
+approval waiting for the device's next poll (up to 30 minutes in
+`MemoryDeviceAuthorizationService`) each still mint tokens after the reset, so
+a callback URL kept from before it signs the browser back in. Revoke the user's
+pending codes and device approvals (again an index on the user id), and do it
+before revoking the tokens: the grants claim a code or approval and store its
+tokens in one step when the token service implements `exchangeCode` and
+`exchangeDeviceCode`, so an exchange running during the reset either loses its
+claim or has stored tokens that the token revocation then finds. Pair the token
+service with both stores so those methods exist; without them the grant claims
+first and saves after, and a reset between the two misses the token. An
+authorize request or device approval that read the login session just before
+the reset can still save a code or approval after the revocation, so also
+record which login session granted each one and refuse it at exchange once
+that session is gone: the reset ends the login sessions first, so the late
+code or approval is refused, while one granted by the session `revokeOthers`
+keeps still works. The
+[React Router template](../../templates/react-router/README.md) wires all of
+this into its `sessions` service, and the
+[own-auth example](../../examples/hono/app-with-own-auth/README.md) does the
+same with the device grant.
+
 The reset token is consumed before the password is written, so two concurrent
 submissions of one link resolve to exactly one success and only that password is
 set. `revokeAllByUser` runs after the write; if it throws, `resetPassword` emits
