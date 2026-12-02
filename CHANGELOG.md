@@ -1,3 +1,13 @@
+## [0.69.0](https://github.com/udibo/oauth2/compare/0.68.0...0.69.0) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** JWKS discovery requires the metadata issuer to equal the configured issuer exactly. A discovered jwks_uri that is not a URL, or is not https for an https issuer, is refused. An introspection or JWKS endpoint that redirects is an error. A non-boolean `active` in an introspection response is treated as inactive. A non-finite `exp` in an introspection response is refused.
+
+### Bug Fixes
+
+* **server:** harden the introspection and JWKS token readers ([#234](https://github.com/udibo/oauth2/issues/234)) ([557994a](https://github.com/udibo/oauth2/commit/557994ae856e7d7457c147a9907e71395c3a8b44))
+
 ## [0.68.0](https://github.com/udibo/oauth2/compare/0.67.1...0.68.0) (2026-12-02)
 
 ### Features
