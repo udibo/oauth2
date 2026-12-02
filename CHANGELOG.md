@@ -1,3 +1,35 @@
+## [0.59.0](https://github.com/udibo/oauth2/compare/0.58.1...0.59.0) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* **client:** `DirectClient` refuses an endpoint URL, `issuer` or
+`login({ origin })` that is not `https:` (plain `http:` is accepted for
+`localhost`, `*.localhost`, `127.0.0.0/8` and `[::1]`, or on any host
+with `allowInsecureEndpoints: true`, for development and CI only): the
+constructor throws a `TypeError` for a configured endpoint or issuer,
+`login` rejects with a `TypeError` for an origin, and discovery fails
+with a `ServerError` on a document that names one. `HonoBff` throws at
+construction for an `extraParams` or `forwardedParams` name with a
+character other than letters, digits, `_` and `-`.
+`handleAuthorizationCallback` returns `/` for a stored `returnTo` that
+is not an in-app path, and `<RequireAuth>` and `<OAuth2Callback>` use
+`/` for one. `DirectClient.login({ extraParams })` rejects with a
+`TypeError` for `response_type`, `client_id`, `redirect_uri`, `state`,
+`code_challenge`, `code_challenge_method`, `scope`, `nonce`, `request`
+or `request_uri` in any letter case, and for any name with a character
+other than letters, digits, `_` and `-`; those owned names are also
+dropped from the configured authorization endpoint's query string. Pass
+`scope` and `redirectUri` through their own options.
+`useAuthorization()` behind a `DirectClient` takes `permissions`,
+`roles` and `org_roles` from UserInfo once it answers, so a claim
+carried only by the ID token no longer counts, and every check is
+`false` until UserInfo answers. `useOAuth2().user` is `null` after a new
+sign-in until that session's claims load.
+
+### Features
+
+* **client:** default authorization params, UserInfo-backed useAuthorization, renew floor ([#216](https://github.com/udibo/oauth2/issues/216)) ([9852b1a](https://github.com/udibo/oauth2/commit/9852b1a84bd6900c9a5d47ab08fe281a2b318232)), closes [#189](https://github.com/udibo/oauth2/issues/189) [#161](https://github.com/udibo/oauth2/issues/161) [#148](https://github.com/udibo/oauth2/issues/148)
+
 ## [0.58.1](https://github.com/udibo/oauth2/compare/0.58.0...0.58.1) (2026-11-29)
 
 ### Bug Fixes
