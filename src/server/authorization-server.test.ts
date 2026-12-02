@@ -1751,6 +1751,42 @@ describe("AuthorizationServer", () => {
         });
       }
 
+      it("revokes the successor when rotation claims the token between lookup and revoke", async () => {
+        const { server: rotating, tokenService } = await rotatingServer();
+        const original = await issueFamily(tokenService);
+        const revokeToken = tokenService.revoke.bind(tokenService);
+        let successor: { access_token: string; refresh_token: string } | null =
+          null;
+        using _ = vi
+          .spyOn(tokenService, "revoke")
+          .mockImplementation(async (token, hint) => {
+            if (token === original.refreshToken && successor === null) {
+              successor = await rotate(rotating, original.refreshToken);
+            }
+            return await revokeToken(
+              token as string,
+              hint as string | null | undefined,
+            );
+          });
+
+        const response = await revoke(rotating, {
+          token: original.refreshToken,
+          token_type_hint: "refresh_token",
+        });
+
+        expect(response.status).toBe(200);
+        expect(successor).not.toBe(null);
+        const { refresh_token, access_token } = successor as unknown as {
+          access_token: string;
+          refresh_token: string;
+        };
+        expect(
+          await tokenService.getRefreshToken(refresh_token),
+          "a revoke that lost the race to rotation must still end the family",
+        ).toBe(undefined);
+        expect(await tokenService.getToken(access_token)).toBe(undefined);
+      });
+
       it("reports the family it revoked to onRotatedOutRevocation once, and never as reuse", async () => {
         const {
           server: rotating,

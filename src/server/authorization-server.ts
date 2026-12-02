@@ -2083,7 +2083,9 @@ export class AuthorizationServer<
    * `getRevokedRefreshToken` returns it with {@linkcode RefreshToken.rotatedAt}
    * and a `familyId`, and it was issued to the authenticated client, the
    * server calls `revokeFamily`, so the successor rotation issued dies with
-   * it (RFC 7009 §2.1 allows revoking related tokens). A sign-out that races
+   * it (RFC 7009 §2.1 allows revoking related tokens). The same check runs
+   * when a refresh token was live at lookup but `revoke` answers `false`
+   * because a concurrent rotation claimed it first. A sign-out that races
    * the client's own refresh therefore still ends the session. A token
    * revoked other than by rotation, a token with no family, and a service
    * without `getRevokedRefreshToken` and `revokeFamily` revoke nothing more.
@@ -2126,7 +2128,10 @@ export class AuthorizationServer<
       if (!resolved) {
         await this.#revokeRotatedOutFamily(tokenService, token, client);
       } else if (resolved.token.client.id.toString() === client.id.toString()) {
-        await tokenService.revoke(token, resolved.tokenType);
+        const revoked = await tokenService.revoke(token, resolved.tokenType);
+        if (!revoked && resolved.tokenType === "refresh_token") {
+          await this.#revokeRotatedOutFamily(tokenService, token, client);
+        }
       }
 
       return new Response(null, { status: 200 });
