@@ -524,7 +524,7 @@ export class ResourceServer<
     if (token.accessTokenExpiresAt) {
       const deadline =
         token.accessTokenExpiresAt.getTime() + this.clockSkewSeconds * 1000;
-      if (deadline < Date.now()) {
+      if (!Number.isFinite(deadline) || deadline < Date.now()) {
         throw new InvalidTokenError("access token has expired");
       }
     }

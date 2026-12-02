@@ -13,6 +13,7 @@ import {
   type JwksTokenReaderOptions,
 } from "./jwks-token-reader.ts";
 import { ResourceServer } from "./resource-server.ts";
+import { serve } from "../_test_server.ts";
 
 const ISSUER = "https://auth.example.com";
 const AUDIENCE = "https://api.example.com";
@@ -374,6 +375,143 @@ describe("JwksTokenReader", () => {
       expect(token?.client.id).toBe("my-client");
       expect(calls[0]).toBe(OAUTH_METADATA_URL);
       expect(calls[1]).toBe(OIDC_METADATA_URL);
+    });
+
+    it("refuses metadata whose issuer is not the configured issuer", async () => {
+      const key = await createKey("key-a");
+      const { fetch, calls } = mockFetch((url) => {
+        if (url === OAUTH_METADATA_URL) {
+          return Response.json({
+            issuer: "https://attacker.example",
+            jwks_uri: JWKS_URI,
+          });
+        }
+        if (url === OIDC_METADATA_URL) {
+          return Response.json({ jwks_uri: JWKS_URI });
+        }
+        if (url === JWKS_URI) return Response.json({ keys: [key.jwk] });
+        return new Response("not found", { status: 404 });
+      });
+      const reader = createReader(fetch, { jwksUri: undefined });
+      const accessToken = await signToken(key, claimsFor());
+
+      await rejection(() => reader.getToken(accessToken), ServerError);
+      expect(
+        calls.includes(JWKS_URI),
+        "RFC 8414 §3.3: metadata naming another issuer, or none, is not used",
+      ).toBe(false);
+    });
+
+    it("refuses a discovered jwks_uri that is not a URL", async () => {
+      const key = await createKey("key-a");
+      const { fetch } = mockFetch(() =>
+        Response.json({ issuer: ISSUER, jwks_uri: "not a url" }),
+      );
+      const reader = createReader(fetch, { jwksUri: undefined });
+      const accessToken = await signToken(key, claimsFor());
+
+      await rejection(() => reader.getToken(accessToken), ServerError);
+    });
+
+    it("refuses keys an injected fetch reached by following a redirect", async () => {
+      const key = await createKey("key-a");
+      await using elsewhere = await serve(() =>
+        Response.json({ keys: [key.jwk] }),
+      );
+      await using redirecting = await serve(
+        () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: `${elsewhere.origin}/jwks` },
+          }),
+      );
+      const reader = createReader(
+        (input, init) => fetch(input, { headers: init?.headers }),
+        { jwksUri: `${redirecting.origin}/jwks` },
+      );
+      const accessToken = await signToken(key, claimsFor());
+
+      await rejection(() => reader.getToken(accessToken), ServerError);
+    });
+
+    it("reports the issuer mismatch rather than a later URL's 404", async () => {
+      const key = await createKey("key-a");
+      const { fetch } = mockFetch((url) =>
+        url === OAUTH_METADATA_URL
+          ? Response.json({ issuer: `${ISSUER}/`, jwks_uri: JWKS_URI })
+          : new Response("not found", { status: 404 }),
+      );
+      const reader = createReader(fetch, { jwksUri: undefined });
+      const accessToken = await signToken(key, claimsFor());
+
+      const error = await rejection(
+        () => reader.getToken(accessToken),
+        ServerError,
+      );
+      expect(error.message).toContain("does not name the configured issuer");
+    });
+
+    it("reports the issuer mismatch rather than an earlier URL's 404", async () => {
+      const key = await createKey("key-a");
+      const { fetch } = mockFetch((url) =>
+        url === OIDC_METADATA_URL
+          ? Response.json({ issuer: `${ISSUER}/`, jwks_uri: JWKS_URI })
+          : new Response("not found", { status: 404 }),
+      );
+      const reader = createReader(fetch, { jwksUri: undefined });
+      const accessToken = await signToken(key, claimsFor());
+
+      const error = await rejection(
+        () => reader.getToken(accessToken),
+        ServerError,
+      );
+      expect(error.message).toContain("does not name the configured issuer");
+    });
+
+    it("refuses a discovered jwks_uri that is not https for an https issuer", async () => {
+      const key = await createKey("key-a");
+      const { fetch, calls } = mockFetch((url) => {
+        if (url === OAUTH_METADATA_URL) {
+          return Response.json({
+            issuer: ISSUER,
+            jwks_uri: "http://auth.example.com/jwks",
+          });
+        }
+        return Response.json({ keys: [key.jwk] });
+      });
+      const reader = createReader(fetch, { jwksUri: undefined });
+      const accessToken = await signToken(key, claimsFor());
+
+      await rejection(() => reader.getToken(accessToken), ServerError);
+      expect(calls).not.toContain("http://auth.example.com/jwks");
+    });
+
+    it("does not follow a redirect from the jwks_uri", async () => {
+      const key = await createKey("key-a");
+      let followed = false;
+      await using elsewhere = await serve(() => {
+        followed = true;
+        return Response.json({ keys: [key.jwk] });
+      });
+      await using redirecting = await serve(
+        () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: `${elsewhere.origin}/jwks` },
+          }),
+      );
+      const reader = new JwksTokenReader<TestClient, TestUser>({
+        issuer: ISSUER,
+        audience: AUDIENCE,
+        jwksUri: `${redirecting.origin}/jwks`,
+        getClient: (claims) => ({ id: String(claims.client_id) }),
+      });
+      const accessToken = await signToken(key, claimsFor());
+
+      await rejection(() => reader.getToken(accessToken), ServerError);
+      expect(followed, "keys must come from the configured URL only").toBe(
+        false,
+      );
     });
 
     it("throws server_error when the metadata has no jwks_uri", async () => {
@@ -1265,8 +1403,8 @@ describe("JwksTokenReader", () => {
 
       expect(inits.length).toBe(2);
       expect(inits.map((init) => Object.keys(init).sort())).toStrictEqual([
-        ["headers", "signal"],
-        ["headers", "signal"],
+        ["headers", "redirect", "signal"],
+        ["headers", "redirect", "signal"],
       ]);
     });
   });

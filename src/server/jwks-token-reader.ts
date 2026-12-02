@@ -102,7 +102,10 @@ export interface JwksTokenReaderOptions<
    * `/.well-known/openid-configuration` inserted before the issuer's path
    * component (RFC 8414 §3.1), then the OIDC Core form with
    * `/.well-known/openid-configuration` appended. For a path-less issuer the
-   * last two are the same URL and only one request is made.
+   * last two are the same URL and only one request is made. A metadata
+   * document is used only when its `issuer` equals `issuer` exactly (RFC 8414
+   * §3.3) and its `jwks_uri` is https, or http for an http issuer. Neither
+   * discovery nor the JWKS request follows a redirect.
    */
   jwksUri?: string;
   /**
@@ -218,7 +221,9 @@ export interface JwksTokenReaderOptions<
    * timeouts, retries) or to stub the network in tests. On Deno the default
    * stops reusing a pooled HTTP/2 connection to a host once a request to it
    * misses {@linkcode fetchTimeoutMs}; an injected `fetch` manages its own
-   * connections.
+   * connections. Pass the request's `redirect: "manual"` through: the reader
+   * refuses a redirected response, but a `fetch` that follows a redirect has
+   * already sent the request to its target.
    */
   fetch?: typeof fetch;
 }
@@ -532,10 +537,10 @@ export class JwksTokenReader<
    *   invalid token, not collapsed into it. Once keys are cached, a failed
    *   refresh is absorbed and the cached keys keep serving.
    * @throws {ServerError} If, with no keys cached, the JWKS endpoint returns
-   *   a 4xx or a body that is not a JWKS, either document exceeds
-   *   {@linkcode JwksTokenReaderOptions.maxResponseBytes}, or discovery
-   *   reports no `jwks_uri` — a misconfiguration, not a verdict on the
-   *   caller's token.
+   *   a 3xx, a 4xx or a body that is not a JWKS, either document exceeds
+   *   {@linkcode JwksTokenReaderOptions.maxResponseBytes}, or discovery finds
+   *   no metadata naming the configured issuer with an acceptable `jwks_uri`
+   *   — a misconfiguration, not a verdict on the caller's token.
    */
   async getToken(
     accessToken: string,
@@ -736,13 +741,26 @@ export class JwksTokenReader<
 
   async #discoverJwksUri(): Promise<string> {
     let transientError: unknown;
+    let documentError: unknown;
     let lastError: unknown;
     for (const url of this.#metadataUrls) {
+      let fetched = false;
       try {
         const metadata = await this.#fetchJson(url, "discovery");
-        const jwksUri = isRecord(metadata) ? metadata.jwks_uri : undefined;
+        fetched = true;
+        if (!isRecord(metadata) || metadata.issuer !== this.#issuer) {
+          throw new ServerError(
+            "discovery metadata does not name the configured issuer",
+          );
+        }
+        const jwksUri = metadata.jwks_uri;
         if (typeof jwksUri !== "string") {
           throw new ServerError("discovery metadata has no `jwks_uri`");
+        }
+        if (!this.#acceptsJwksUri(jwksUri)) {
+          throw new ServerError(
+            "discovery metadata names a `jwks_uri` that is not https",
+          );
         }
         this.#jwksUri = jwksUri;
         return jwksUri;
@@ -753,10 +771,25 @@ export class JwksTokenReader<
         ) {
           transientError = error;
         }
+        if (fetched) documentError ??= error;
         lastError = error;
       }
     }
-    throw transientError ?? lastError ?? new ServerError("discovery failed");
+    throw (
+      transientError ??
+      documentError ??
+      lastError ??
+      new ServerError("discovery failed")
+    );
+  }
+
+  #acceptsJwksUri(jwksUri: string): boolean {
+    if (!URL.canParse(jwksUri)) return false;
+    const { protocol } = new URL(jwksUri);
+    return (
+      protocol === "https:" ||
+      (protocol === "http:" && new URL(this.#issuer).protocol === "http:")
+    );
   }
 
   async #fetchJson(url: string, label: string): Promise<unknown> {
@@ -774,12 +807,17 @@ export class JwksTokenReader<
       try {
         response = await fetchImpl(url, {
           headers: { Accept: "application/json" },
+          redirect: "manual",
           signal: packageDeadlineSignal(controller.signal),
         });
       } catch (cause) {
         throw new TemporarilyUnavailableError(`${label} request failed`, {
           cause,
         });
+      }
+      if (response.redirected) {
+        await response.body?.cancel();
+        throw new ServerError(`${label} request was redirected`);
       }
       if (!response.ok) {
         await response.body?.cancel();

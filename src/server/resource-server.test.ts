@@ -758,6 +758,27 @@ describe("ResourceServer", () => {
       );
     });
 
+    it("refuses a token whose expiry is an invalid date", async () => {
+      const unreadable: Token<TestClient, TestUser> = {
+        accessToken: "unreadable-expiry",
+        accessTokenExpiresAt: new Date(Number.NaN),
+        client: testClient,
+        user: testUser,
+      };
+
+      await rejection(
+        () =>
+          server.getToken("unreadable-expiry", {
+            tokenService: {
+              ...tokenService,
+              getToken: () => Promise.resolve(unreadable),
+            },
+          }),
+        InvalidTokenError,
+        "access token has expired",
+      );
+    });
+
     it("accepts a token that expired within the configured clock skew", async () => {
       const services = createTestServices();
       await setupTestData(services);
