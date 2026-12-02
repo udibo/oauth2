@@ -1,3 +1,13 @@
+## [0.71.0](https://github.com/udibo/oauth2/compare/0.70.0...0.71.0) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* **bff:** HonoBff.attachToken no longer replaces an inbound `Authorization: Bearer` header with the session's access token; the inbound token reaches the downstream guard. honoIdentityRoutes refuses an http Origin for routes served over https when the browser sends no Sec-Fetch-Site.
+
+### Bug Fixes
+
+* **bff:** keep an inbound bearer in attachToken and compare the identity routes' full origin ([#236](https://github.com/udibo/oauth2/issues/236)) ([9695bd2](https://github.com/udibo/oauth2/commit/9695bd21a840345baf833a628b4329ba941f7f4f))
+
 ## [0.70.0](https://github.com/udibo/oauth2/compare/0.69.0...0.70.0) (2026-12-02)
 
 ### ⚠ BREAKING CHANGES
