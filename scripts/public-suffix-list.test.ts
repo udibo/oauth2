@@ -71,6 +71,7 @@ interface Step {
   run?: string;
   if?: string;
   with?: Record<string, unknown>;
+  env?: Record<string, string>;
 }
 
 interface Job {
@@ -92,7 +93,12 @@ describe("the freshness workflow", () => {
   ) as { permissions: Record<string, string>; jobs: Record<string, Job> };
   const jobs = Object.entries(workflow.jobs);
   const runsPackageCode = (job: Job): boolean =>
-    job.steps.some((step) => /\b(pnpm|npm|npx|node)\b/.test(step.run ?? ""));
+    job.steps.some(
+      (step) =>
+        /\b(pnpm|npm|npx|node|yarn|bun|tsx)\b|node_modules/.test(
+          step.run ?? "",
+        ) || (step.uses ?? "").startsWith("./"),
+    );
   const canWrite = (job: Job): boolean =>
     Object.values(job.permissions ?? {}).includes("write");
 
@@ -116,8 +122,23 @@ describe("the freshness workflow", () => {
     });
     const script = propose.steps.map((step) => step.run ?? "").join("\n");
     expect(script).toContain("gh pr create");
-    expect(script).not.toMatch(/git push[^\n]*\bmain\b/);
-    expect(script).not.toMatch(/gh pr merge/);
+    expect(propose.steps.at(-1)!.env!.BRANCH).toBe(
+      "automation/public-suffix-list",
+    );
+    expect(script.match(/git push[^\n]*/g)).toEqual([
+      'git push --force origin "$BRANCH"',
+    ]);
+    expect(script).not.toMatch(/gh pr merge|\/merge\b|--auto\b/);
+  });
+
+  it("finds its own open pull request by owner and branch, never another repository's", () => {
+    const script = workflow.jobs
+      .propose!.steps.map((step) => step.run ?? "")
+      .join("\n");
+    expect(script).not.toMatch(/gh pr list/);
+    expect(script).toContain(
+      "pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH",
+    );
   });
 
   it("proposes only from a run on main, so a dispatch on another branch cannot fill the pull request", () => {

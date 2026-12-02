@@ -105,7 +105,7 @@ jobs:
             echo
             echo "None."
           } > "$RUNNER_TEMP/psl/body.md"
-          existing="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')"
+          existing="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number')"
           if [ -n "$existing" ]; then
             gh pr edit "$existing" --title "$TITLE" --body-file "$RUNNER_TEMP/psl/body.md"
           else
