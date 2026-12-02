@@ -734,17 +734,17 @@ app.use("/api/*", bff.attachToken(), resourceServer.protect());
 Prefer `bff.protect()` unless you need the header: it doesn't mutate the
 request, so middleware ordering doesn't matter.
 
-**They differ on an inbound bearer, and the difference is deliberate.**
-`protect()` checks for `Authorization: Bearer …` on the incoming request first
-and validates _that_ token, so one guard serves both the BFF's own frontend
-(session cookie, no header) and machine-to-machine callers. `attachToken()`
-overwrites the header with the session's token whenever a session resolves, so a
-mount behind it can only ever act as the signed-in browser user. Pick on that:
-`protect()` for a mount that must accept `client_credentials` callers,
-`attachToken()` for one that must not. Neither is attacker-forceable from a
-browser — the package writes no `Access-Control-*` header anywhere, so a
-cross-origin page cannot put an `Authorization` header on a credentialed
-request, and the CSRF header check runs before either path.
+**Both let an inbound bearer win.** A request that carries `Authorization:
+Bearer …` is authenticated by _that_ token: `protect()` validates it directly,
+and `attachToken()` passes it on untouched for the guard behind it. So one guard
+serves both the BFF's own frontend (session cookie, no header) and
+machine-to-machine callers. Neither choice keeps `client_credentials` callers
+out: a mount that must act only for a signed-in user checks for
+`resourceServer.getContext(c).user`, or requires a scope those clients are not
+granted. The session path is never attacker-forceable from a browser — the
+package writes no `Access-Control-*` header anywhere, so a cross-origin page
+cannot put an `Authorization` header on a credentialed request, and the CSRF
+header check runs before the session is read.
 
 Both BFF examples
 ([`app-with-own-auth`](https://github.com/udibo/oauth2/tree/main/examples/hono/app-with-own-auth),

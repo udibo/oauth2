@@ -572,7 +572,7 @@ describe("honoIdentityRoutes cross-site protection", () => {
     await res.body?.cancel();
   });
 
-  it("falls back to the Origin host, not its scheme, when the browser sends no Sec-Fetch-Site", async () => {
+  it("falls back to the Origin host when the browser sends no Sec-Fetch-Site, allowing an https page in front of http routes", async () => {
     const { app } = build();
     const refused = await postForm(app, "/auth/signup", credentials, {
       origin: "https://evil.example",
@@ -583,6 +583,27 @@ describe("honoIdentityRoutes cross-site protection", () => {
     const accepted = await postForm(app, "/auth/signup", credentials, {
       origin: "https://localhost",
     });
+    expect(accepted.status).toStrictEqual(200);
+    await accepted.body?.cancel();
+  });
+
+  it("refuses an http Origin for routes served over https when the browser sends no Sec-Fetch-Site", async () => {
+    const { app } = build();
+    const post = (origin: string) =>
+      app.request("https://localhost/auth/signup", {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          origin,
+        },
+        body: new URLSearchParams(credentials),
+      });
+
+    const refused = await post("http://localhost");
+    expect(refused.status).toStrictEqual(403);
+    expect((await refused.json()).error).toStrictEqual("forbidden_origin");
+
+    const accepted = await post("https://localhost");
     expect(accepted.status).toStrictEqual(200);
     await accepted.body?.cancel();
   });
