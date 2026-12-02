@@ -63,6 +63,9 @@ describe("isPublicSuffix", () => {
         "s3.us-east-1.amazonaws.com",
         "blob.core.windows.net",
         "eu-west-1.elasticbeanstalk.com",
+        "deed.page",
+        "ferrite.run",
+        "threadedstack.dev",
       ],
       true,
     );
@@ -76,8 +79,14 @@ describe("isPublicSuffix", () => {
   });
 
   it("applies wildcard rules", () => {
-    assertPublicSuffixes(["ck", "foo.ck", "x.r.appspot.com"], true);
-    assertPublicSuffixes(["x.foo.ck", "r.appspot.com"], false);
+    assertPublicSuffixes(
+      ["ck", "foo.ck", "x.r.appspot.com", "tenant.loop32.app"],
+      true,
+    );
+    assertPublicSuffixes(
+      ["x.foo.ck", "r.appspot.com", "app.tenant.loop32.app"],
+      false,
+    );
   });
 
   it("applies exception rules, which outrank the wildcard they sit under", () => {
