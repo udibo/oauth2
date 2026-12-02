@@ -1,4 +1,5 @@
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
+import { decodeBase64 } from "../utils/_encoding.ts";
 import {
   findLegacyVerifier,
   type LegacyPasswordVerifier,
@@ -7,6 +8,11 @@ import {
   pbkdf2Verifier,
   verifyLegacyPassword,
 } from "./migration.ts";
+
+vi.mock("../utils/_encoding.ts", async (importOriginal) => {
+  const actual = await importOriginal<{ decodeBase64: typeof decodeBase64 }>();
+  return { ...actual, decodeBase64: vi.fn(actual.decodeBase64) };
+});
 
 const DJANGO_PASSWORD = "correct horse battery staple";
 const DJANGO_HASH =
@@ -124,6 +130,19 @@ describe("pbkdf2Verifier", () => {
     expect(
       verifier.canVerify(`$pbkdf2-sha256$i=1$${phcSalt(1024)}$${checksum(32)}`),
     ).toStrictEqual(true);
+  });
+
+  it("declines a stored string over 2,048 characters before decoding any of it", async () => {
+    const long = [
+      `pbkdf2_sha256$1$saltysaltZ12$${"A".repeat(2020)}`,
+      `$pbkdf2-sha256$i=1$${"A".repeat(2030)}$${"A".repeat(43)}`,
+    ];
+    vi.mocked(decodeBase64).mockClear();
+    for (const hash of long) {
+      expect(verifier.canVerify(hash)).toStrictEqual(false);
+      expect(await verifier.verify(DJANGO_PASSWORD, hash)).toStrictEqual(false);
+    }
+    expect(decodeBase64).not.toHaveBeenCalled();
   });
 
   it("rejects an implausibly high iteration count (DoS guard)", () => {
