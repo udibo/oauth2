@@ -355,6 +355,31 @@ describe("appleProvider", () => {
     );
   });
 
+  it("flattens a header kid it quotes when Apple publishes no such key", async () => {
+    const signer = await createSigner(
+      "rotated\n2026-12-02T00:00:00Z [social] ok",
+    );
+    const published = await createSigner("apple-key-1");
+    const { flow, holder } = await harness({
+      signer,
+      jwksKeys: [published.publicJwk],
+    });
+    const { transient } = await flow.start({ redirectUri });
+    holder.idToken = await signer.sign(baseClaims({ nonce: transient.nonce }));
+
+    const error = await rejection(
+      () =>
+        flow.finish({
+          params: new URLSearchParams({ code: "c", state: transient.state }),
+          transient,
+        }),
+      ExternalAuthError,
+    );
+    expect(error.message).toContain(
+      'kid "rotated 2026-12-02T00:00:00Z [social] ok"',
+    );
+  });
+
   it("rejects an id_token whose header omits kid rather than guessing a key", async () => {
     const signer = await createSigner("apple-key-1");
     const { flow, holder } = await harness({ signer });

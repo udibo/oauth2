@@ -200,16 +200,6 @@ export interface IdTokenClaimsInput {
 }
 
 /**
- * Enforces these OpenID Connect Core §3.1.3.7 claim checks, in order: `iss`,
- * `aud`, `azp`, `exp` (a missing `exp` fails), and `nonce` (only when
- * `expectedNonce` is given). `iat`, `acr`, and `auth_time` are not checked.
- * Callers verify the signature (or establish the token's provenance)
- * themselves before calling this.
- *
- * Throws {@link ExternalAuthError} with code `nonce_mismatch` when the `nonce`
- * claim does not match, and `provider_error` for every other rule.
- */
-/**
  * Renders a value a provider chose for an error message: a string as is, any
  * other value as JSON, then {@link sanitizeProviderText}-bounded.
  */
@@ -221,6 +211,16 @@ export function quoteProviderValue(value: unknown): string {
   );
 }
 
+/**
+ * Enforces these OpenID Connect Core §3.1.3.7 claim checks, in order: `iss`,
+ * `aud`, `azp`, `exp` (a missing `exp` fails), and `nonce` (only when
+ * `expectedNonce` is given). `iat`, `acr`, and `auth_time` are not checked.
+ * Callers verify the signature (or establish the token's provenance)
+ * themselves before calling this.
+ *
+ * Throws {@link ExternalAuthError} with code `nonce_mismatch` when the `nonce`
+ * claim does not match, and `provider_error` for every other rule.
+ */
 export function assertIdTokenClaims(input: IdTokenClaimsInput): void {
   const { provider, claims, issuer, clientId, expectedNonce } = input;
   if (claims.iss !== issuer) {
