@@ -97,7 +97,9 @@ export interface HonoIdentityOptions<User extends IdentityUser> {
    * is refused unless `Origin` is in
    * {@link HonoIdentityCsrfOptions.allowedOrigins}, and browsers too old to
    * send it fall back to matching `Origin` against that list or the request's
-   * own host. A request with neither header
+   * own origin. That fallback also accepts an `https` page on the routes' own
+   * host when the routes see an `http` URL behind a TLS-terminating proxy, and
+   * refuses an `http` page when they see an `https` one. A request with neither header
    * — curl, a server-side call, a native app — passes, since cross-site request
    * forgery needs a browser.
    *
@@ -238,12 +240,19 @@ async function readBody(
 const FORBIDDEN_ORIGIN: IdentityErrorCode = "forbidden_origin";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-function hostOf(origin: string): string | undefined {
+function isOwnOrigin(origin: string, requestUrl: string): boolean {
+  let originUrl: URL;
   try {
-    return new URL(origin).host;
+    originUrl = new URL(origin);
   } catch {
-    return undefined;
+    return false;
   }
+  const request = new URL(requestUrl);
+  if (originUrl.host !== request.host) return false;
+  return (
+    originUrl.protocol === request.protocol ||
+    (originUrl.protocol === "https:" && request.protocol === "http:")
+  );
 }
 
 function isTrustedOrigin(c: Context, allowedOrigins: Set<string>): boolean {
@@ -257,9 +266,7 @@ function isTrustedOrigin(c: Context, allowedOrigins: Set<string>): boolean {
     );
   }
   if (!origin) return true;
-  return (
-    allowedOrigins.has(origin) || hostOf(origin) === new URL(c.req.url).host
-  );
+  return allowedOrigins.has(origin) || isOwnOrigin(origin, c.req.url);
 }
 
 function sameOriginGuard(options: HonoIdentityCsrfOptions): MiddlewareHandler {

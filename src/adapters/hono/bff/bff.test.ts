@@ -919,7 +919,7 @@ describe("HonoBff", () => {
       expect(seen).toStrictEqual(["Bearer session-token"]);
     });
 
-    it("attachToken() lets an inbound bearer past the header requirement, then overwrites it with the session token", async () => {
+    it("attachToken() leaves an inbound bearer in place instead of attaching the session token", async () => {
       const bff = makeCsrfBff();
       const app = new Hono();
       app.use("/api/*", bff.attachToken());
@@ -937,7 +937,7 @@ describe("HonoBff", () => {
       });
       expect(res.status).toBe(200);
       await res.body?.cancel();
-      expect(seen).toStrictEqual(["Bearer session-token"]);
+      expect(seen).toStrictEqual(["Bearer inbound-token"]);
     });
 
     it("proxy() refuses a bearer token on the cookie path (no bearer bypass there)", async () => {

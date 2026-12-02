@@ -2357,15 +2357,22 @@ export class HonoBff {
    * through `c.req` is fine; middleware that captured a pre-clone
    * reference to `c.req.raw` will see a "used" body on it.
    *
+   * A request that already carries `Authorization: Bearer …` is passed on
+   * untouched, as {@link protect} does: the session is not read, and the
+   * downstream guard validates the inbound token.
+   *
    * Unauthenticated requests fall through without a header — the
    * downstream guard returns the proper 401 with `WWW-Authenticate`.
    */
   attachToken(): MiddlewareHandler {
     return async (c, next) => {
-      if (this.#csrf && this.#hasSessionCookie(c)) {
-        const inboundAuth = c.req.header("Authorization") ?? "";
-        const hasBearer = /^bearer\s+\S/i.test(inboundAuth);
-        if (!hasBearer && !this.#csrfHeaderOk(c)) return this.#csrfReject(c);
+      const inboundAuth = c.req.header("Authorization") ?? "";
+      if (/^bearer\s+\S/i.test(inboundAuth)) {
+        await next();
+        return;
+      }
+      if (this.#csrf && this.#hasSessionCookie(c) && !this.#csrfHeaderOk(c)) {
+        return this.#csrfReject(c);
       }
       const resolution = await this.#resolveSessionEntry(c);
       if (resolution.status === "unavailable") {
