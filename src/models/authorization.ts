@@ -29,7 +29,10 @@ import type { AbstractScope } from "./scope.ts";
 export interface OrganizationContext {
   /** The organization's id (the `org_id` claim). */
   id: string;
-  /** The organization's stable handle (the `org_slug` claim), when issued. */
+  /**
+   * The organization's handle (the `org_slug` claim), when issued. A slug can
+   * be renamed or reused; check {@link OrganizationContext.id} when you store one.
+   */
   slug?: string;
   /** Roles the subject holds in this organization (the `org_roles` claim). */
   roles: ReadonlySet<string>;
@@ -181,10 +184,11 @@ export class Authorization {
     if (typeof organization === "string") {
       return this.organization.id === organization;
     }
-    return (
-      this.organization.slug !== undefined &&
-      this.organization.slug === organization.slug
-    );
+    const slug =
+      typeof organization === "object" && organization !== null
+        ? organization.slug
+        : undefined;
+    return typeof slug === "string" && this.organization.slug === slug;
   }
 
   /**

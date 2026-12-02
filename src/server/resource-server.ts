@@ -603,7 +603,7 @@ export class ResourceServer<
           ? "an active organization"
           : typeof failure.required === "string"
             ? failure.required
-            : `slug ${failure.required.slug}`;
+            : `slug ${String(failure.required?.slug)}`;
       throw new InsufficientPermissionsError(
         `${FAILURE_LABELS[failure.kind]}: ${required}`,
       );

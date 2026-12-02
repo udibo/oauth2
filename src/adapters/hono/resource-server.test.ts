@@ -509,6 +509,20 @@ describe("HonoResourceServer require middleware", () => {
     );
   });
 
+  it("refuses a malformed organization condition with a 403", async () => {
+    for (const organization of [null, {}, { id: "org-1" }]) {
+      const res = await appRequiring({
+        organization: organization as never,
+      }).request("/api/guarded", {
+        headers: { Authorization: "Bearer claimed" },
+      });
+      expect(res.status, JSON.stringify(organization)).toBe(403);
+      expect((await res.json()).error).toStrictEqual(
+        "insufficient_permissions",
+      );
+    }
+  });
+
   it("refuses a machine token every non-scope condition", async () => {
     for (const conditions of [
       { permission: "posts:write" },

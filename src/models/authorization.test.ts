@@ -113,6 +113,28 @@ describe("authorizationFromClaims", () => {
     );
   });
 
+  it("never matches a malformed organization argument from an untyped caller", () => {
+    const authorization = authorizationFromClaims({ org_id: "org-1" });
+
+    for (const malformed of [
+      { id: "org-1" },
+      { slug: undefined },
+      {},
+      null,
+      ["org-1"],
+      42,
+    ]) {
+      expect(
+        authorization.inOrganization(malformed as never),
+        JSON.stringify(malformed),
+      ).toStrictEqual(false);
+      expect(
+        authorization.unmet({ organization: malformed as never })?.kind,
+        JSON.stringify(malformed),
+      ).toStrictEqual("organization");
+    }
+  });
+
   it("accepts null and undefined claims", () => {
     expect(authorizationFromClaims(null).inOrganization()).toBeFalsy();
     expect(authorizationFromClaims(undefined).can("posts:write")).toBeFalsy();
