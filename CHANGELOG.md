@@ -1,3 +1,9 @@
+## [0.62.1](https://github.com/udibo/oauth2/compare/0.62.0...0.62.1) (2026-12-02)
+
+### Bug Fixes
+
+* **template:** end app sessions and tokens on password reset ([#223](https://github.com/udibo/oauth2/issues/223)) ([d5f91e3](https://github.com/udibo/oauth2/commit/d5f91e320213dd651d8eec1b9a68b8fc9a1826f2))
+
 ## [0.62.0](https://github.com/udibo/oauth2/compare/0.61.0...0.62.0) (2026-12-02)
 
 ### ⚠ BREAKING CHANGES
