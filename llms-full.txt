@@ -7499,22 +7499,27 @@ verifier is only a few lines.
 ## Wiring it up
 
 Add a `legacyCredential` column to your users table (nullable text) and
-implement the two legacy hooks below. The existing store must also implement
-atomic `replaceCredential` as shown in
+implement the two legacy hooks below. The store must also implement atomic
+`replaceCredential`, as in
 [add-login.md](https://github.com/udibo/oauth2/blob/main/docs/guides/add-login.md#implement-identityuserstore-over-your-database);
 without it passwords verify but are never migrated. For an upgrade the service
-passes the imported hash it verified as `binding.legacyCredential`: add
-`legacyCredential = binding.legacyCredential` to the same `WHERE` as the
-native-credential comparison, so a password your rotation removed or replaced
-while the verify ran is not written back. `runIdentityUserStoreContractTests`
-checks it with `replaceCredential` and `legacyCredentials` both on.
+passes the imported hash it verified as `binding.legacyCredential`. When it is
+present, compare it in the same `WHERE` as the native credential, as the
+sample's `replaceCredential` does, so a password your rotation removed or
+replaced while the verify ran is not written back. Leave the clause out when it
+is absent, or rehashing a native credential stops working.
+`runIdentityUserStoreContractTests` checks both with `replaceCredential` and
+`legacyCredentials` on.
 
 ```ts
 import {
   IdentityService,
   type IdentityUserStore,
 } from "@udibo/oauth2/identity";
-import type { IdentityUser } from "@udibo/oauth2/identity";
+import type {
+  IdentityUser,
+  PasswordHashParams,
+} from "@udibo/oauth2/identity";
 import {
   type LegacyPasswordVerifier,
   pbkdf2Verifier,
@@ -7524,23 +7529,50 @@ interface User extends IdentityUser {
   email: string;
 }
 
-declare const existingStore:
-  & IdentityUserStore<User>
-  & Required<Pick<IdentityUserStore<User>, "replaceCredential">>;
+interface UserRow {
+  passwordHash: string | null;
+  passwordSalt: string | null;
+  passwordParams: PasswordHashParams | null;
+  legacyCredential: string | null;
+}
+
+declare const existingStore: IdentityUserStore<User>;
 declare const bcryptVerifier: LegacyPasswordVerifier;
 declare const db: {
   users: {
-    find(id: string): Promise<{ legacyCredential: string | null } | undefined>;
-    update(
+    find(id: string): Promise<UserRow | undefined>;
+    update(id: string, patch: Partial<UserRow>): Promise<void>;
+    /** One conditional UPDATE; resolves to the number of rows written. */
+    updateWhere(
       id: string,
-      patch: { legacyCredential: string | null },
-    ): Promise<void>;
+      where: Partial<UserRow>,
+      patch: Partial<UserRow>,
+    ): Promise<number>;
   };
 };
 
 const users: IdentityUserStore<User> = {
   ...existingStore,
 
+  async replaceCredential(userId, expected, credential, binding) {
+    const written = await db.users.updateWhere(
+      userId,
+      {
+        passwordHash: expected?.hash ?? null,
+        passwordSalt: expected?.salt ?? null,
+        passwordParams: expected?.params ?? null,
+        ...(binding?.legacyCredential === undefined
+          ? {}
+          : { legacyCredential: binding.legacyCredential }),
+      },
+      {
+        passwordHash: credential.hash,
+        passwordSalt: credential.salt,
+        passwordParams: credential.params ?? null,
+      },
+    );
+    return written === 1;
+  },
   async getLegacyCredential(userId) {
     const row = await db.users.find(userId);
     return row?.legacyCredential ?? null;
