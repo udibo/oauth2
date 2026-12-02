@@ -80,6 +80,16 @@ That single constraint decides what can be built-in:
 | **scrypt**                 | BYO          | Not exposed by Web Crypto (Node has `node:crypto` `scrypt`); memory-hard (Salsa20/8 core).             |
 | **MD5-crypt / SHA-crypt**  | BYO          | `$1$` / `$5$` / `$6$` use custom multi-round mixing, not a single digest.                              |
 
+`pbkdf2Verifier()` declines a hash it would be expensive to check, and a
+declined hash reads to your app as a wrong password. It declines a stored string
+longer than 2,048 characters, a checksum shorter than 16 or longer than 64
+bytes, a salt longer than 1,024 bytes, and a hash whose iteration count times
+the number of digest-sized blocks in its checksum is over 1,000,000. A checksum
+the length of its digest (20 bytes for SHA-1, 32 for SHA-256, 64 for SHA-512) is one block. If
+your old system stored longer derived keys, truncate each stored checksum to the
+digest length before import; the prefix of a PBKDF2 output is the shorter
+derive, so the truncated hash still verifies.
+
 **Built-in** means the package can verify it dep-free. **BYO (bring-your-own)**
 means you implement the tiny `LegacyPasswordVerifier` seam using your app's own
 dependency and pass it in. This is deliberate: shipping bcrypt/argon2/scrypt
