@@ -94,6 +94,22 @@ export interface IdentityUserStore<User extends IdentityUser> {
    */
   findByEmail(email: string): Promise<User | undefined>;
   /**
+   * The email address stored for `user`, the one {@link findByEmail} matched.
+   * When implemented, {@link IdentityService.requestPasswordReset},
+   * {@link IdentityService.requestSignInLink} and
+   * {@link IdentityService.requestSignInCode} mail and bind their credential
+   * to this address instead of the string the requester typed, so a lookup
+   * that folds case or Unicode never addresses mail to a spelling the account
+   * does not hold. Return `undefined` when the user has no address; nothing is
+   * mailed then, and {@link IdentityService.verifySignInCode} answers
+   * `invalid`. A throw is treated like a failed mint: nothing is sent and the
+   * request resolves as for an unknown address. Without it, those flows use
+   * the typed address, trimmed. The per-address request throttles key on the
+   * typed address, lower-cased, so pass one normalized the way
+   * `findByEmail` folds it when that fold goes beyond letter case.
+   */
+  emailOf?(user: User): string | undefined | Promise<string | undefined>;
+  /**
    * The user's stored password credential, or `undefined`.
    *
    * Must reflect every write committed before a
@@ -983,17 +999,15 @@ export class IdentityService<User extends IdentityUser> {
       { type: "password_reset.rate_limited", email: normalized },
     );
     const user = await this.#users.findByEmail(normalized);
-    if (!user) {
-      await this.#emit({
-        type: "password_reset.requested",
-        email: normalized,
-      });
-      return;
-    }
-    await this.#trapMintFailure("password_reset", () =>
-      this.#issueAndDeliver(tokens, {
+    const unmailed = () =>
+      this.#emit({ type: "password_reset.requested", email: normalized });
+    if (!user) return await unmailed();
+    await this.#trapMintFailure("password_reset", async () => {
+      const to = await this.#mailAddress(user, normalized);
+      if (!to) return await unmailed();
+      await this.#issueAndDeliver(tokens, {
         hook: "sendPasswordReset",
-        to: normalized,
+        to,
         subject: user.id,
         ttlMs: this.#ttl.passwordReset,
         requested: {
@@ -1001,8 +1015,8 @@ export class IdentityService<User extends IdentityUser> {
           email: normalized,
           userId: user.id,
         },
-      }),
-    );
+      });
+    });
   }
 
   /**
@@ -1229,8 +1243,10 @@ export class IdentityService<User extends IdentityUser> {
    * Mint + deliver a single-use account-unlock link after a lockout. Call it
    * with the locked account's email (typically from your `lockout` event
    * handler — the service only knows opaque user ids). Requires `tokens` and
-   * a `delivery.sendAccountUnlock` hook to actually send. `email` must be an
-   * address {@link IdentityUserStore.findByEmail} resolves to `userId`:
+   * a `delivery.sendAccountUnlock` hook to actually send. `email` must be the
+   * address stored for the account (what {@link IdentityUserStore.emailOf}
+   * returns), never the identifier a `lockout` event carries, and one
+   * {@link IdentityUserStore.findByEmail} resolves to `userId`:
    * {@link IdentityService.unlockAccount} refuses the link once it does not.
    * With a `rateLimiter`
    * (or a tighter `rateLimiters.accountUnlock`), requests throttle per user and
@@ -1348,14 +1364,15 @@ export class IdentityService<User extends IdentityUser> {
       { type: "signin_link.rate_limited", email: normalized },
     );
     const user = await this.#users.findByEmail(normalized);
-    if (!user) {
-      await this.#emit({ type: "signin_link.requested", email: normalized });
-      return;
-    }
-    await this.#trapMintFailure("signin_link", () =>
-      this.#issueAndDeliver(tokens, {
+    const unmailed = () =>
+      this.#emit({ type: "signin_link.requested", email: normalized });
+    if (!user) return await unmailed();
+    await this.#trapMintFailure("signin_link", async () => {
+      const to = await this.#mailAddress(user, normalized);
+      if (!to) return await unmailed();
+      await this.#issueAndDeliver(tokens, {
         hook: "sendSignInLink",
-        to: normalized,
+        to,
         subject: user.id,
         ttlMs: options?.ttlMs ?? this.#ttl.signInLink,
         requested: {
@@ -1364,8 +1381,8 @@ export class IdentityService<User extends IdentityUser> {
           userId: user.id,
         },
         binding: options?.binding,
-      }),
-    );
+      });
+    });
   }
 
   /**
@@ -1443,16 +1460,17 @@ export class IdentityService<User extends IdentityUser> {
       { type: "signin_code.rate_limited", email: normalized },
     );
     const user = await this.#users.findByEmail(normalized);
-    if (!user) {
-      await this.#emit({ type: "signin_code.requested", email: normalized });
-      return;
-    }
+    const unmailed = () =>
+      this.#emit({ type: "signin_code.requested", email: normalized });
+    if (!user) return await unmailed();
     await this.#trapMintFailure("signin_code", async () => {
+      const to = await this.#mailAddress(user, normalized);
+      if (!to) return await unmailed();
       await otp.request({
-        email: normalized,
+        email: to,
         purpose: TokenPurpose.SignIn,
         onDeliver: (code, expiresAt, codeId) =>
-          this.#deliverCode(normalized, code, user.id, expiresAt, codeId),
+          this.#deliverCode(to, code, user.id, expiresAt, codeId),
       });
       await this.#emit({
         type: "signin_code.requested",
@@ -1487,12 +1505,13 @@ export class IdentityService<User extends IdentityUser> {
       { type: "signin_code.rate_limited", email },
     );
     const user = await this.#users.findByEmail(email);
+    const codeAddress = user ? await this.#codeAddress(user, email) : undefined;
     const result = await otp.verify({
-      email,
+      email: codeAddress ?? email,
       purpose: TokenPurpose.SignIn,
       code: input.code,
     });
-    if (!user) {
+    if (!user || codeAddress === undefined) {
       await this.#emit({
         type: "signin_code.failed",
         email,
@@ -1863,6 +1882,23 @@ export class IdentityService<User extends IdentityUser> {
       return { status: "invalid" };
     }
     return { status: "success", resolved };
+  }
+
+  async #codeAddress(user: User, typed: string): Promise<string | undefined> {
+    try {
+      return await this.#mailAddress(user, typed);
+    } catch (error) {
+      this.#logPersistFailure("stored address lookup", error);
+      return undefined;
+    }
+  }
+
+  async #mailAddress(user: User, typed: string): Promise<string | undefined> {
+    if (!this.#users.emailOf) return typed;
+    const stored = await this.#users.emailOf(user);
+    return typeof stored === "string" && stored.trim() !== ""
+      ? stored
+      : undefined;
   }
 
   async #stillAddressedTo(

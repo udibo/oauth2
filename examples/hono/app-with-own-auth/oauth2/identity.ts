@@ -74,6 +74,9 @@ const store: IdentityUserStore<DemoUser> = {
   findByEmail(email) {
     return Promise.resolve(usersByEmail.get(emailKey(email)));
   },
+  emailOf(user) {
+    return user.email;
+  },
   getCredential(userId) {
     return userService.getCredential(userId);
   },
