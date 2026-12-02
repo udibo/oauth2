@@ -890,6 +890,85 @@ describe("IdentityService", () => {
     ).toStrictEqual(null);
   });
 
+  it("shares one signIn window across letter-casings of an identifier", async () => {
+    const { store } = makeStore();
+    const service = serviceWithoutSignInFloor({
+      users: store,
+      rateLimiter: new RateLimiter({
+        limit: 3,
+        windowMs: 60_000,
+        store: new MemoryRateLimitStore(),
+      }),
+    });
+    await service.signUp({
+      password: "hunter2hunter2",
+      profile: { email: "a@b.co" },
+    });
+
+    for (const identifier of ["a@b.co", "A@b.co", "a@B.CO"]) {
+      expect(
+        await service.signIn({ identifier, password: "wrong" }),
+      ).toStrictEqual(null);
+    }
+    const err = await rejection(
+      () => service.signIn({ identifier: " A@B.CO ", password: "wrong" }),
+      IdentityError,
+    );
+    expect((err as IdentityError).code).toStrictEqual("rate_limited");
+
+    await service.resetSignInThrottle("A@B.co");
+    expect(
+      await service.signIn({ identifier: "a@b.co", password: "wrong" }),
+    ).toStrictEqual(null);
+  });
+
+  it("looks up, reports and signs in on the normalizeIdentifier form", async () => {
+    const { store } = makeStore();
+    const looked: string[] = [];
+    const findByIdentifier = store.findByIdentifier.bind(store);
+    const events: IdentityEvent[] = [];
+    const service = serviceWithoutSignInFloor({
+      users: {
+        ...store,
+        findByIdentifier(identifier) {
+          looked.push(identifier);
+          return findByIdentifier(identifier);
+        },
+      },
+      normalizeIdentifier: (identifier) =>
+        identifier.includes("@") ? identifier.toLowerCase() : identifier,
+      rateLimiter: new RateLimiter({
+        limit: 2,
+        windowMs: 60_000,
+        store: new MemoryRateLimitStore(),
+      }),
+      onEvent: (event) => {
+        events.push(event);
+      },
+    });
+    await service.signUp({
+      password: "hunter2hunter2",
+      profile: { email: "a@b.co" },
+    });
+
+    expect(
+      await service.signIn({ identifier: " A@B.CO ", password: "wrong" }),
+    ).toStrictEqual(null);
+    expect(looked).toStrictEqual(["a@b.co"]);
+    expect(lastEventOfType(events, "sign_in.failed").identifier).toStrictEqual(
+      "a@b.co",
+    );
+    assert.exists(
+      await service.signIn({
+        identifier: "A@b.Co",
+        password: "hunter2hunter2",
+      }),
+    );
+    expect(
+      lastEventOfType(events, "sign_in.succeeded").identifier,
+    ).toStrictEqual("a@b.co");
+  });
+
   it("throttles an unknown identifier identically (no enumeration via 429)", async () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({
@@ -4547,7 +4626,7 @@ describe("IdentityService per-flow rate limiters", () => {
     ]);
   });
 
-  it("keys the sign-in window on the identifier as given, casing included", async () => {
+  it("keys the sign-in window on the trimmed, lower-cased identifier", async () => {
     const shared = recordingLimiter();
     const { service, signUp } = makeLimitedService({
       rateLimiter: shared.limiter,
@@ -4557,10 +4636,7 @@ describe("IdentityService per-flow rate limiters", () => {
     await service.signIn({ identifier: "A@b.co", password: "x" });
     await service.signIn({ identifier: " a@b.co ", password: "x" });
 
-    expect(
-      shared.checked,
-      "identifier equality is the app's to define, so only whitespace is normalized",
-    ).toStrictEqual(["signin:A@b.co", "signin:a@b.co"]);
+    expect(shared.checked).toStrictEqual(["signin:a@b.co", "signin:a@b.co"]);
   });
 
   it("falls back per flow, overriding only the keys that are set", async () => {
