@@ -256,15 +256,9 @@ class AppDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
     const issued =
       this.#issuedByUserCode.get(authorization.userCode) ??
       this.#issuedByDeviceCode.get(authorization.deviceCode);
-    const previousSessionId = issued?.issuerSessionId;
-    if (issued) issued.issuerSessionId = issuerSession.getStore();
-    let approved: DeviceAuthorization<DemoClient, DemoUser>;
-    try {
-      approved = await super.approve(authorization, user, scope);
-    } catch (error) {
-      if (issued) issued.issuerSessionId = previousSessionId;
-      throw error;
-    }
+    const approvingSessionId = issuerSession.getStore();
+    const approved = await super.approve(authorization, user, scope);
+    if (issued) issued.issuerSessionId = approvingSessionId;
     let pending = this.#approvedByUser.get(user.id);
     if (!pending) {
       pending = new Map();

@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -12,6 +13,7 @@ import {
   bff,
   DEMO_CLIENT,
   DEMO_CLIENT_SECRET,
+  issuerSession,
   sessionStore,
   userService,
 } from "./oauth2/server.ts";
@@ -1356,6 +1358,84 @@ describe("password reset flow", () => {
     const poll = await pollDevice(deviceCode);
     expect(poll.status).toBe(400);
     expect((await poll.json()).access_token).toBeUndefined();
+  });
+
+  it("keeps a device approval bound to the session that approved it when later approvals of the same code fail", async () => {
+    const username = `device-rebind-${crypto.randomUUID().slice(0, 8)}`;
+    await createAccount({
+      username,
+      email: `${username}@example.com`,
+      password: "password",
+    });
+    const deviceRes = await tokenEndpoint("/oauth2/device_authorization", {
+      scope: "read",
+    });
+    const codes = (await deviceRes.json()) as {
+      device_code: string;
+      user_code: string;
+    };
+    const signIn = async (): Promise<string> => {
+      const res = await app.request("/login", {
+        method: "POST",
+        body: new URLSearchParams({
+          username,
+          password: "password",
+          return_to: "/",
+        }),
+      });
+      return setCookieValue(res, "idp_session")!;
+    };
+    const approver = await signIn();
+    const other = await signIn();
+
+    const approve = MemoryDeviceAuthorizationService.prototype.approve;
+    const entered: { session?: string; turn: PromiseWithResolvers<void> }[] =
+      [];
+    const allEntered = Promise.withResolvers<void>();
+    using _hold = vi
+      .spyOn(MemoryDeviceAuthorizationService.prototype, "approve")
+      .mockImplementation(async function (this: unknown, ...args) {
+        const turn = Promise.withResolvers<void>();
+        entered.push({ session: issuerSession.getStore(), turn });
+        if (entered.length === 3) allEntered.resolve();
+        await turn.promise;
+        return await approve.apply(this, args);
+      });
+    const approveAs = async (idpSession: string): Promise<Response> =>
+      app.request("/device", {
+        method: "POST",
+        headers: { cookie: `idp_session=${idpSession}` },
+        body: new URLSearchParams({
+          user_code: codes.user_code,
+          decision: "approve",
+        }),
+      });
+    const responses = [approveAs(approver), approveAs(other), approveAs(other)];
+    await allEntered.promise;
+    expect(entered.filter((call) => call.session === approver)).toHaveLength(1);
+    const approverFirst = [
+      ...entered.filter((call) => call.session === approver),
+      ...entered.filter((call) => call.session !== approver),
+    ];
+    for (const { turn } of approverFirst) {
+      turn.resolve();
+      await setTimeout(0);
+    }
+    const texts = await Promise.all(
+      responses.map(async (res) => await (await res).text()),
+    );
+    expect(
+      texts.filter((text) => text.includes("Device approved")),
+    ).toHaveLength(1);
+
+    await app.request("/logout", {
+      method: "POST",
+      headers: { cookie: `idp_session=${other}` },
+    });
+
+    const poll = await pollDevice(codes.device_code);
+    expect(poll.status).toBe(200);
+    expect((await poll.json()).access_token).toEqual(expect.any(String));
   });
 
   it("leaves no live session from a code claimed while the reset runs", async () => {
