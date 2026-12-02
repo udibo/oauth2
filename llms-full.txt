@@ -2099,7 +2099,9 @@ family.** A sign-out can present a token the client's own refresh rotated a
 moment earlier: a backend-for-frontend's logout request still carries the
 session from before a refresh that is in flight. That token is no longer live,
 so revoking it alone would leave the successor working. When the presented
-token is not live, the endpoint asks `getRevokedRefreshToken` for it. If the
+token is not live, or was live but `revoke` answered `false` because a
+concurrent rotation claimed it first, the endpoint asks
+`getRevokedRefreshToken` for it. If the
 record carries `rotatedAt` and a `familyId`, and was issued to the
 authenticated client, the endpoint calls `revokeFamily`, and the successor and
 its access tokens die with it. RFC 7009 §2.1 allows a server to revoke related

@@ -470,8 +470,8 @@ export interface AuthorizationServerOptions<
   acrValuesSupported?: readonly string[];
   /**
    * Called when the revocation endpoint revokes the rotation family of a
-   * refresh token that rotation already replaced — the client presented a
-   * token that is no longer live, so record it alongside your reuse events.
+   * refresh token that rotation already replaced, or replaced while the
+   * request was in flight, so record it alongside your reuse events.
    * It fires once per such request, after `revokeFamily`, only for a token
    * issued to the authenticated client. It never fires `onTokenReuse`: a
    * sign-out racing the client's own refresh presents the same token, so this
