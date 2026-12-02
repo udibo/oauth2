@@ -454,6 +454,8 @@ describe("RP-Initiated Logout", () => {
       registered?: string[];
       endSession?: EndSessionFn<TestClient>;
       previousKeys?: SigningKey[];
+      issuer?: string;
+      onResolve?: () => void;
     } = {},
   ) {
     const calls: EndSessionContext<TestClient>[] = [];
@@ -479,10 +481,14 @@ describe("RP-Initiated Logout", () => {
           }
         : options.endSession;
     const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
-      resolve: () => ({
-        services: { clientService, tokenService },
-        issuer: "https://auth.example.com",
-      }),
+      resolve: () => {
+        options.onResolve?.();
+        return {
+          services: { clientService, tokenService },
+          issuer:
+            "issuer" in options ? options.issuer : "https://auth.example.com",
+        };
+      },
       grants: {},
       signingKeys: new RotatingSigningKeyProvider({
         current: signingKey,
@@ -738,6 +744,44 @@ describe("RP-Initiated Logout", () => {
       "a hint whose iss is not this request's issuer names no subject",
     ).toStrictEqual(null);
     expect(response.status).toStrictEqual(204);
+  });
+
+  it("reads no subject from any hint when no issuer resolves", async () => {
+    const { server, calls, signingKey } = await createLogoutServer({
+      issuer: undefined,
+    });
+    for (const claims of [
+      { sub: testUser.id, aud: "client-1" },
+      { iss: "https://auth.example.com", sub: testUser.id, aud: "client-1" },
+    ]) {
+      await server.handleEndSessionRequest(
+        logout({ id_token_hint: await signJwt(signingKey, claims) }),
+      );
+    }
+
+    expect(
+      calls.map((call) => call.subject),
+      "without a resolved issuer no hint can be shown to be this server's",
+    ).toStrictEqual([null, null]);
+  });
+
+  it("resolves the request's context once for a hinted logout", async () => {
+    let resolved = 0;
+    const { server, signingKey } = await createLogoutServer({
+      onResolve: () => resolved++,
+    });
+    const hint = await signJwt(signingKey, {
+      iss: "https://auth.example.com",
+      sub: testUser.id,
+      aud: "client-1",
+    });
+
+    const response = await server.handleEndSessionRequest(
+      logout({ id_token_hint: hint, post_logout_redirect_uri: POST_LOGOUT }),
+    );
+
+    expect(response.status).toStrictEqual(302);
+    expect(resolved).toStrictEqual(1);
   });
 
   it("ignores an access token presented as id_token_hint", async () => {

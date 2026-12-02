@@ -84,7 +84,7 @@ import {
   verifyJwt,
 } from "./signing-keys.ts";
 import { validateCodeChallenge } from "../utils/pkce.ts";
-import { base64urlDecode } from "../utils/crypto.ts";
+import { isIdTokenType, jwtHeader } from "./_jwt-header.ts";
 import { oauth2ErrorResponse } from "./_error-response.ts";
 import { quoteRealm } from "./_challenge.ts";
 import {
@@ -1540,8 +1540,16 @@ export class AuthorizationServer<
     const endSession = this.#endSession;
     if (!endSession) return new Response(null, { status: 404 });
     try {
-      const params = await this.#endSessionParameters(request);
-      const client = await this.#resolveEndSessionClient(request, params);
+      let context:
+        | Promise<AuthorizationServerContext<Client, User, S>>
+        | undefined;
+      const resolveContext = () =>
+        (context ??= this.authorizationContext(request));
+      const params = await this.#endSessionParameters(request, resolveContext);
+      const client = await this.#resolveEndSessionClient(
+        params,
+        resolveContext,
+      );
       const result =
         (await endSession({
           request,
@@ -1565,7 +1573,10 @@ export class AuthorizationServer<
   }
 
   // RP-Initiated Logout §2: parameters come from the GET query or POST body.
-  async #endSessionParameters(request: Request): Promise<EndSessionParameters> {
+  async #endSessionParameters(
+    request: Request,
+    resolveContext: () => Promise<AuthorizationServerContext<Client, User, S>>,
+  ): Promise<EndSessionParameters> {
     const url = new URL(request.url);
     const params =
       request.method === "POST"
@@ -1575,7 +1586,7 @@ export class AuthorizationServer<
         : url.searchParams;
     const idTokenHint = params.get("id_token_hint");
     const hint = idTokenHint
-      ? await this.#readIdTokenHint(request, idTokenHint)
+      ? await this.#readIdTokenHint(idTokenHint, resolveContext)
       : null;
     const clientId = params.get("client_id");
     if (
@@ -1598,8 +1609,8 @@ export class AuthorizationServer<
   }
 
   async #readIdTokenHint(
-    request: Request,
     idTokenHint: string,
+    resolveContext: () => Promise<AuthorizationServerContext<Client, User, S>>,
   ): Promise<{ subject: string | null; audiences: string[] } | null> {
     const header = jwtHeader(idTokenHint);
     if (!header || !isIdTokenType(header.typ)) return null;
@@ -1609,7 +1620,10 @@ export class AuthorizationServer<
       ignoreExpiration: true,
     });
     if (!payload) return null;
-    const { issuer } = await this.authorizationContext(request);
+    const issuer = await resolveContext().then(
+      (context) => context.issuer,
+      () => undefined,
+    );
     if (!issuer || payload.iss !== issuer) return null;
     const aud = payload.aud;
     const audiences =
@@ -1634,11 +1648,11 @@ export class AuthorizationServer<
   }
 
   async #resolveEndSessionClient(
-    request: Request,
     params: EndSessionParameters,
+    resolveContext: () => Promise<AuthorizationServerContext<Client, User, S>>,
   ): Promise<Client | null> {
     if (!params.clientId) return null;
-    const { services } = await this.authorizationContext(request);
+    const { services } = await resolveContext();
     try {
       return (await services.clientService.get(params.clientId)) ?? null;
     } catch {
@@ -2825,24 +2839,3 @@ export type {
   RedirectUriPatternRule,
   RedirectUriPatternViolation,
 } from "./redirect-uri.ts";
-
-function jwtHeader(jwt: string): Record<string, unknown> | undefined {
-  const [headerPart] = jwt.split(".");
-  try {
-    const header: unknown = JSON.parse(
-      new TextDecoder().decode(base64urlDecode(headerPart)),
-    );
-    return header && typeof header === "object" && !Array.isArray(header)
-      ? (header as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function isIdTokenType(typ: unknown): boolean {
-  return (
-    typ === undefined ||
-    (typeof typ === "string" && typ.toLowerCase() === "jwt")
-  );
-}
