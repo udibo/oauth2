@@ -1,3 +1,13 @@
+## [0.63.0](https://github.com/udibo/oauth2/compare/0.62.1...0.63.0) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** Authorization.inOrganization(string) and require({ organization: string }) match the org_id claim only. Pass { slug: "acme" } to match a slug. AuthorizationFailure.required can now be { slug }.
+
+### Bug Fixes
+
+* **server:** match organization conditions by id unless a slug is named ([#226](https://github.com/udibo/oauth2/issues/226)) ([5d5174e](https://github.com/udibo/oauth2/commit/5d5174e6b79005f562e610a6e985d328302eb20b))
+
 ## [0.62.1](https://github.com/udibo/oauth2/compare/0.62.0...0.62.1) (2026-12-02)
 
 ### Bug Fixes
