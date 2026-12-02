@@ -159,7 +159,7 @@ once at startup and lists every invalid variable at once:
 
 | Variable               | Default                 | Purpose                                                                                                               |
 | ---------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `ORIGIN`               | `http://localhost:8000` | Public origin the app is served from. Issuer, redirect URIs, and emailed links derive from it; https ⇒ Secure cookies |
+| `ORIGIN`               | `http://localhost:8000` | Public origin the app is served from. Issuer, redirect URIs, and emailed links derive from it; https ⇒ Secure cookies. Plain http is accepted for a loopback host only (`localhost`, `127.0.0.1`), since the BFF's `DirectClient` refuses other plain-http endpoints |
 | `PORT`                 | `8000`                  | Port `pnpm start` listens on. `pnpm dev` uses the port in `vite.config.ts`                                            |
 | `APP_ENV`              | `development`           | `production` skips seeding the demo user. Independent of `NODE_ENV`                                                   |
 | `OAUTH2_CLIENT_SECRET` | `dev-only-secret`       | Secret for the app's OAuth2 client. **Required** when `APP_ENV=production` (no fallback)                              |

@@ -47,6 +47,79 @@ sign-in button. Construct the client once per browser app, not on every render.
 For server rendering, derive any initial auth state from the current request; do
 not share a token-owning `DirectClient` across users.
 
+Neither `RequireAuth` nor `useOAuth2().login()` can pass per-call authorize
+parameters. When the authorization server needs one on every sign-in, such as
+an API `audience` or an RFC 8707 `resource`, set it once on the `DirectClient`:
+
+```ts
+import { DirectClient } from "@udibo/oauth2/client";
+
+const client = new DirectClient({
+  clientId: "spa",
+  issuer: "https://auth.example.com",
+  redirectUri: "https://app.example.com/callback",
+  authorizationParams: { audience: "https://api.example.com" },
+});
+```
+
+Every sign-in the client starts sends `authorizationParams`. A call that passes
+its own `extraParams` (through `useDirectClient().login(...)`) overrides a
+default of the same name. Both refuse the parameters the client owns:
+`response_type`, `client_id`, `redirect_uri`, `state`, `code_challenge`,
+`code_challenge_method`, `scope`, `nonce`, `request` and `request_uri`. Set
+`scope` and `redirectUri` through their own options. A parameter name may hold
+letters, digits, `_` and `-` only, since a server may read `redirect.uri` or a
+padded name as one of those. The same names are dropped from the configured
+authorization endpoint's own query string. Behind a `HonoBff`, pin extra
+parameters in the BFF's `extraParams` instead.
+
+Every `DirectClient` endpoint, configured or discovered, must be an `https:`
+URL, and so must the `issuer` and a `login({ origin })` override. Plain `http:`
+is accepted for a loopback host only (`localhost`, `*.localhost`,
+`127.0.0.0/8`, `[::1]`). The constructor refuses any other configured URL, and
+discovery fails on a document that names one, before the browser is sent
+anywhere. For an authorization server on a private development or CI network,
+such as `http://idp:9000` in a container, set `allowInsecureEndpoints: true`:
+it accepts plain `http:` on any host, so tokens and codes travel unencrypted,
+and still refuses every other scheme. Never set it in production.
+
+`<RequireAuth>`, `DirectClient.handleAuthorizationCallback` and `<OAuth2Callback>` pass
+`returnTo` through `safeReturnTo`, so a value that is not an in-app path —
+`//evil.example/x`, `/\evil.example`, an absolute or `javascript:` URL —
+becomes `/` before `<RequireAuth>` starts a sign-in, on the way out of the
+callback, and again before `onNavigate` receives it. `DirectClient.login`
+stores the value as given, so a `HonoBff` in front applies only its own
+`maxReturnToLength` and `defaultReturnTo`.
+
+## Show or hide by permission
+
+`useAuthorization()` returns the signed-in user's roles, permissions and active
+organization as one checkable object. Use it for rendering hints only; the API
+enforces.
+
+```tsx
+import { useAuthorization } from "@udibo/oauth2/react";
+
+export function PostActions() {
+  const authorization = useAuthorization();
+  return authorization.can("posts:write") ? <button>Edit</button> : null;
+}
+```
+
+Behind a `BffClient` the claims come from the BFF session. Behind a
+`DirectClient` the provider reads the UserInfo endpoint once per sign-in and
+`useAuthorization()` answers from that, because a server may leave `roles`,
+`permissions` and `org_roles` out of the ID token. Once UserInfo has answered
+it decides those three claims: one it omits is absent, whatever the ID token
+says. Until it answers, every check is `false`. The checks fall back to the
+ID-token claims only when the server has no UserInfo endpoint, the request
+fails, or the answer's `sub` differs from the ID token's. The claims clear on
+sign-out, when another user signs in and when the provider is given a
+different client, and they are not re-read on a token refresh: a role granted
+mid-session shows after the next sign-in or reload. A server that issues no ID
+token has its UserInfo endpoint read twice per sign-in, once for `user` and
+once for these checks.
+
 With a `HonoBff`, `bff.readSession(c)` gives the server the answer
 `GET /auth/session` gives the browser, without tokens. Pass it to the provider
 as `initialState`, and a signed-in page renders signed in on the first paint
@@ -84,7 +157,9 @@ While signed in, the provider re-checks the session shortly before
 backs off rather than polling: it checks after 5 seconds, then doubles the wait
 after each check that fails or reports no later expiry, up to one check every 5
 minutes per tab. A check that reports a later expiry returns it to the
-pre-expiry schedule, never more often than every 5 seconds. A `BffClient.fetch` that gets a `401` still signs the UI
+pre-expiry schedule, never more often than every 5 seconds. Each wait is
+shortened by a random amount of up to 10% so tabs do not check in step, but
+never to under 5 seconds. A `BffClient.fetch` that gets a `401` still signs the UI
 out immediately.
 
 A rendering guard does not protect data. Keep bearer/session validation,

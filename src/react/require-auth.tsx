@@ -16,6 +16,7 @@
 
 import { type ReactNode, useContext, useEffect } from "react";
 
+import { safeReturnTo } from "../utils/url.ts";
 import { LogoutTrackerContext } from "./_logout.ts";
 import { useOAuth2 } from "./use-oauth2.ts";
 
@@ -28,7 +29,12 @@ export interface RequireAuthProps {
    * initial probe is in flight. Defaults to `null` (nothing).
    */
   fallback?: ReactNode;
-  /** Optional explicit `returnTo`. Defaults to `window.location.pathname + window.location.search`. */
+  /**
+   * Optional explicit `returnTo`. Defaults to `window.location.pathname +
+   * window.location.search`. Either is passed through `safeReturnTo`, so a
+   * value that is not an in-app path (`//evil.example/x`, an absolute URL)
+   * becomes `/`.
+   */
   returnTo?: string;
 }
 
@@ -50,8 +56,9 @@ export function RequireAuth(props: RequireAuthProps): ReactNode {
   useEffect(() => {
     if (isLoading || isAuthenticated || logoutInFlight) return;
     if (!isBrowser()) return;
-    const target =
-      returnTo ?? `${window.location.pathname}${window.location.search}`;
+    const target = safeReturnTo(
+      returnTo ?? `${window.location.pathname}${window.location.search}`,
+    );
     login({ returnTo: target }).catch(() => {});
   }, [isLoading, isAuthenticated, logoutInFlight, login, returnTo]);
 

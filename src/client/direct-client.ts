@@ -32,6 +32,7 @@ import { encodeBasicAuth } from "../utils/basic-auth.ts";
 import { base64urlDecode } from "../utils/crypto.ts";
 import { delay } from "../utils/_delay.ts";
 import { sanitizeProviderText } from "../utils/text.ts";
+import { safeReturnTo } from "../utils/url.ts";
 
 import {
   assertField,
@@ -60,6 +61,11 @@ import {
   issuerRefusal,
 } from "./_issuer-refusal.ts";
 import {
+  authorizeParamNameRefusal,
+  CLIENT_OWNED_AUTHORIZE_PARAMS,
+  isClientOwnedAuthorizeParam,
+} from "./_authorize-param-names.ts";
+import {
   DEFAULT_DISCOVERY_TTL_MS,
   type DiscoveryCache,
 } from "./discovery-cache.ts";
@@ -74,7 +80,14 @@ import {
   type TokenStorage,
 } from "./storage.ts";
 
-/** Endpoints resolved via discovery or provided explicitly by the caller. */
+/**
+ * Endpoints resolved via discovery or provided explicitly by the caller. Each
+ * must be an `https:` URL; `http:` is accepted for a loopback host only
+ * (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`). The constructor
+ * refuses any other configured URL, and discovery refuses a document that
+ * names one. `allowInsecureEndpoints` also accepts plain `http:` on other
+ * hosts, for development and CI networks only.
+ */
 export interface AuthorizationServerEndpoints {
   /** URL of the authorization endpoint (required for the auth-code flow). */
   authorization?: string;
@@ -94,6 +107,133 @@ export interface AuthorizationServerEndpoints {
   userInfo?: string;
   /** URL of the OIDC end-session endpoint (for logout redirect). */
   endSession?: string;
+}
+
+const ENDPOINT_METADATA_FIELDS = {
+  authorization: "authorization_endpoint",
+  token: "token_endpoint",
+  revocation: "revocation_endpoint",
+  introspection: "introspection_endpoint",
+  deviceAuthorization: "device_authorization_endpoint",
+  userInfo: "userinfo_endpoint",
+  endSession: "end_session_endpoint",
+} as const satisfies Record<
+  keyof AuthorizationServerEndpoints,
+  keyof AuthorizationServerMetadata
+>;
+
+function isLoopbackHost(hostname: string): boolean {
+  return (
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname === "[::1]" ||
+    /^127(?:\.\d{1,3}){3}$/.test(hostname)
+  );
+}
+
+function unsafeEndpointReason(
+  value: unknown,
+  allowInsecure: boolean,
+): string | undefined {
+  if (typeof value !== "string" || !URL.canParse(value)) {
+    return "is not an absolute URL";
+  }
+  const url = new URL(value);
+  if (url.protocol === "https:") return undefined;
+  if (url.protocol === "http:") {
+    if (allowInsecure || isLoopbackHost(url.hostname)) return undefined;
+    return (
+      "must use https; plain http is accepted for a loopback host only, " +
+      "or on a private development or CI network with " +
+      "`allowInsecureEndpoints: true`"
+    );
+  }
+  return "must use https (or plain http where the client accepts it)";
+}
+
+function assertSafeConfiguredUrls(
+  options: DirectClientOptions,
+  allowInsecure: boolean,
+): void {
+  if (options.issuer !== undefined) {
+    const reason = unsafeEndpointReason(options.issuer, allowInsecure);
+    if (reason) {
+      throw new TypeError(
+        `issuer ${JSON.stringify(options.issuer)} ${reason}. The client ` +
+          "fetches its discovery document, which names every endpoint, from " +
+          "the issuer.",
+      );
+    }
+  }
+  for (const [name, value] of Object.entries(options.endpoints ?? {})) {
+    if (value === undefined) continue;
+    const reason = unsafeEndpointReason(value, allowInsecure);
+    if (reason) {
+      throw new TypeError(
+        `endpoints.${name} ${JSON.stringify(value)} ${reason}. The client ` +
+          "sends credentials to its endpoints and navigates the browser to " +
+          "two of them.",
+      );
+    }
+  }
+}
+
+function assertSafeDiscoveredEndpoints(
+  meta: AuthorizationServerMetadata,
+  allowInsecure: boolean,
+): void {
+  for (const field of Object.values(ENDPOINT_METADATA_FIELDS)) {
+    const value: unknown = meta[field];
+    if (value === undefined || value === null || value === "") continue;
+    const reason = unsafeEndpointReason(value, allowInsecure);
+    if (reason) {
+      throw new ServerError(
+        `the discovery document's ${field} ${JSON.stringify(value)} ` +
+          `${reason}. None of the document was adopted.`,
+      );
+    }
+  }
+}
+
+function assertSafeLoginOrigin(
+  origin: string | undefined,
+  allowInsecure: boolean,
+): void {
+  if (origin === undefined) return;
+  const reason = unsafeEndpointReason(origin, allowInsecure);
+  if (reason) {
+    throw new TypeError(
+      `login origin ${JSON.stringify(origin)} ${reason}. The authorize URL ` +
+        "the browser navigates to is moved to this origin.",
+    );
+  }
+}
+
+function assertNoClientOwnedAuthorizeParams(
+  params: Record<string, string> | undefined,
+  option: string,
+): void {
+  for (const name of Object.keys(params ?? {})) {
+    const refusal = authorizeParamNameRefusal(name);
+    if (refusal === "malformed") {
+      throw new TypeError(
+        `${option} may not use ${JSON.stringify(name)} as an ` +
+          "authorize-parameter name: a name is letters, digits, `_` and `-` " +
+          "only. An authorization server may fold a dot, a space or a " +
+          "bracket onto `_`, or trim padding, and read the name as one the " +
+          "client owns.",
+      );
+    }
+    if (refusal === undefined) continue;
+    throw new TypeError(
+      `${option} may not set the authorize parameter ${JSON.stringify(name)}. ` +
+        `The client owns ${CLIENT_OWNED_AUTHORIZE_PARAMS.join(", ")}: it ` +
+        "mints or derives them for each sign-in, and a value supplied beside " +
+        "them could redirect the authorization code, break the PKCE binding " +
+        "or replace the state the callback is matched on. Use the `scope` " +
+        "and `redirectUri` options for those two.",
+    );
+  }
 }
 
 /** Options accepted by {@link DirectClient}. */
@@ -122,6 +262,20 @@ export interface DirectClientOptions extends BaseOptions {
   /** Default scope string to request when none is passed explicitly. */
   scope?: string;
   /**
+   * Extra query parameters every {@link DirectClient.login} sends on the
+   * authorize URL, such as an API `audience` or an RFC 8707 `resource`. They
+   * reach every sign-in the client starts, including the ones `<RequireAuth>`
+   * and `useOAuth2().login()` start, which cannot pass per-call parameters.
+   * A call's own {@link LoginOptions.prompt} and
+   * {@link LoginOptions.extraParams} win over a default of the same name.
+   *
+   * The names {@link LoginOptions.extraParams} reserves are refused here too,
+   * when the client is constructed. Behind a `HonoBff`, pin `max_age` in the
+   * BFF's own `extraParams` instead, which is where the callback's
+   * `auth_time` check reads it from.
+   */
+  authorizationParams?: Record<string, string>;
+  /**
    * Issuer URL. If provided, endpoints come from the issuer's discovery
    * document, fetched on first use and re-fetched once it expires (see
    * {@link DirectClient.discover}). Mutually exclusive with `endpoints`.
@@ -129,6 +283,18 @@ export interface DirectClientOptions extends BaseOptions {
   issuer?: string;
   /** Explicit endpoint URLs, bypassing discovery. */
   endpoints?: AuthorizationServerEndpoints;
+  /**
+   * Accept plain `http:` URLs on any host for the `issuer`, the configured
+   * and discovered endpoints, and {@link LoginOptions.origin}. For local
+   * development and CI only, such as an authorization server reached by its
+   * container name (`http://idp:9000`) on a private network: tokens, codes
+   * and client credentials then travel unencrypted. Never enable it in
+   * production. Every other scheme (`javascript:`, `data:`, `ftp:`, …), a
+   * relative URL and a malformed URL stay refused. Defaults to `false`, which
+   * accepts plain `http:` for a loopback host only (`localhost`,
+   * `*.localhost`, `127.0.0.0/8`, `[::1]`).
+   */
+  allowInsecureEndpoints?: boolean;
   /**
    * Cache the discovery result is read from and written to, shared with any
    * other client given the same instance. Without one, metadata is cached on
@@ -180,11 +346,35 @@ export interface DirectClientOptions extends BaseOptions {
 
 /** Options accepted by {@link DirectClient.login}. */
 export interface LoginOptions extends BaseLoginOptions {
+  /**
+   * Where to go after sign-in. Stored with the pending request as given, so
+   * the caller's own policy applies: `HonoBff` validates it with its
+   * `maxReturnToLength` and `defaultReturnTo`, and `<RequireAuth>` passes it
+   * through `safeReturnTo`. {@link DirectClient.handleAuthorizationCallback}
+   * hands it back through `safeReturnTo`, so a browser app with no BFF never
+   * navigates off-site; {@link DirectClient.exchangeAuthorizationCode}
+   * returns it unchanged.
+   */
+  returnTo?: string;
   /** Override the default scope string. */
   scope?: string;
   /** OIDC `prompt` parameter. */
   prompt?: string;
-  /** Extra query parameters to append to the authorize URL. */
+  /**
+   * Extra query parameters to set on the authorize URL, over any
+   * {@link DirectClientOptions.authorizationParams} default of the same name.
+   *
+   * The parameters the client owns are refused, matched case-insensitively:
+   * `response_type`, `client_id`, `redirect_uri`, `state`, `code_challenge`
+   * and `code_challenge_method` are minted for the sign-in in progress;
+   * `scope` has its own option, which is also the value recorded with the
+   * pending request; `nonce` is neither sent nor verified by this client; and
+   * `request` / `request_uri` (RFC 9101) would supersede all of the above.
+   * A name with any character other than letters, digits, `_` and `-` is
+   * refused too, since a server may fold `redirect.uri` or `" state"` onto an
+   * owned name. The same owned names are dropped from the configured
+   * authorization endpoint's own query string.
+   */
   extraParams?: Record<string, string>;
   /**
    * Override the origin (scheme + host) of the authorize endpoint and the
@@ -193,7 +383,9 @@ export interface LoginOptions extends BaseLoginOptions {
    * per-application subdomains) — e.g. the Hono BFF passes the trusted request
    * origin so sign-in works on whichever host the request arrived at. The
    * callback returns to the same origin, so the matching `exchange` call is
-   * given the same origin.
+   * given the same origin. Held to the endpoint scheme rule: `https:`, or
+   * `http:` for a loopback host (any host with
+   * {@link DirectClientOptions.allowInsecureEndpoints}).
    */
   origin?: string;
   /**
@@ -351,12 +543,14 @@ export class DirectClient extends OAuth2ClientBase {
   readonly #clientSecret?: string;
   readonly #redirectUri?: string;
   readonly #scope?: string;
+  readonly #authorizationParams: Readonly<Record<string, string>>;
   readonly #issuer?: string;
   readonly #discoveryCache?: DiscoveryCache;
   readonly #tokenStorage: TokenStorage;
   readonly #refreshTokenStorage?: RefreshTokenStorage;
   readonly #authRequestStorage?: AuthRequestStorage;
   readonly #authRequestTtlMs: number;
+  readonly #allowInsecureEndpoints: boolean;
 
   #endpoints: AuthorizationServerEndpoints;
   #metadata?: AuthorizationServerMetadata;
@@ -376,7 +570,11 @@ export class DirectClient extends OAuth2ClientBase {
    * `clientSecret` for a confidential client; **omit the property entirely**
    * for a public one.
    * @throws {TypeError} when both `endpoints` and `issuer` are supplied (they
-   * are mutually exclusive), or when `clientSecret` is an empty string.
+   * are mutually exclusive), when `clientSecret` is an empty string, when
+   * `authorizationParams` names a parameter the client owns or uses a name
+   * with characters other than letters, digits, `_` and `-`, or when the
+   * `issuer` or an `endpoints` URL is not `https:` (`http:` is accepted for a
+   * loopback host, or any host with `allowInsecureEndpoints`).
    * @throws {Error} when a secret is supplied in a document context, where it
    * would ship to every visitor in the bundle.
    */
@@ -386,6 +584,13 @@ export class DirectClient extends OAuth2ClientBase {
       throw new TypeError("pass either `endpoints` or `issuer`, not both");
     }
     assertUsableSecret(options.clientSecret);
+    assertNoClientOwnedAuthorizeParams(
+      options.authorizationParams,
+      "authorizationParams",
+    );
+    this.#allowInsecureEndpoints = options.allowInsecureEndpoints === true;
+    assertSafeConfiguredUrls(options, this.#allowInsecureEndpoints);
+    this.#authorizationParams = { ...options.authorizationParams };
     this.#clientId = options.clientId;
     this.#clientSecret = options.clientSecret;
     this.#redirectUri = options.redirectUri;
@@ -444,6 +649,10 @@ export class DirectClient extends OAuth2ClientBase {
    * @throws {OAuth2Error} the last attempt's error when both well-known paths
    * fail otherwise: the server answers non-OK or with something other than a
    * JSON object, or reports an `issuer` other than the configured one.
+   * @throws {ServerError} when the document names an endpoint that is not an
+   * `https:` URL (`http:` is accepted for a loopback host, or any host with
+   * `allowInsecureEndpoints`). Nothing from such
+   * a document is adopted or cached.
    *
    * @example
    * ```ts
@@ -493,6 +702,7 @@ export class DirectClient extends OAuth2ClientBase {
     metadata: AuthorizationServerMetadata,
     expiresAt: number,
   ): AuthorizationServerMetadata {
+    assertSafeDiscoveredEndpoints(metadata, this.#allowInsecureEndpoints);
     this.#metadata = metadata;
     this.#metadataExpiresAt = expiresAt;
     this.#endpoints = {
@@ -513,6 +723,7 @@ export class DirectClient extends OAuth2ClientBase {
       ".well-known/openid-configuration",
     ];
     let lastError: unknown;
+    let document: AuthorizationServerMetadata | undefined;
     for (const path of wellKnownPaths) {
       const url = new URL(path, issuerBase).toString();
       try {
@@ -525,12 +736,15 @@ export class DirectClient extends OAuth2ClientBase {
         );
         const meta = await receiveJson(res, "discovery endpoint");
         assertIssuer(meta, issuer);
-        return meta as unknown as AuthorizationServerMetadata;
+        document = meta as unknown as AuthorizationServerMetadata;
+        break;
       } catch (error) {
         lastError = error;
       }
     }
-    throw lastError ?? new ServerError("discovery failed");
+    if (!document) throw lastError ?? new ServerError("discovery failed");
+    assertSafeDiscoveredEndpoints(document, this.#allowInsecureEndpoints);
+    return document;
   }
 
   /** Last-seen authorization server metadata, if discovery has run. */
@@ -623,13 +837,20 @@ export class DirectClient extends OAuth2ClientBase {
    * then calls {@link handleAuthorizationCallback}. Non-browser callers can
    * use the URL for out-of-band flows.
    *
-   * @param options `returnTo` is stored with the pending request and handed
-   * back by the callback. The remaining fields let a server retarget the
+   * @param options `returnTo` is stored with the pending request as given
+   * and handed back by the callback. The caller owns its policy: a BFF
+   * validates it with its own cap and fallback, and
+   * {@link handleAuthorizationCallback} applies `safeReturnTo` on the way
+   * out. The remaining fields let a server retarget the
    * authorize URL, override `redirect_uri`, or bind the pending request to a
    * per-request store.
    * @returns The authorize URL and the `state` the callback will echo back.
    * @throws {TypeError} outside a browser when neither the client nor this
-   * call has an `authRequestStorage`.
+   * call has an `authRequestStorage`, or when `extraParams` names a parameter
+   * the client owns or uses a name with characters other than letters,
+   * digits, `_` and `-`, or when `origin` is not an `https:` origin (`http:`
+   * is accepted for a loopback host, or any host with
+   * `allowInsecureEndpoints`).
    * @throws {Error} when no authorization endpoint is configured or
    * discoverable.
    *
@@ -646,6 +867,8 @@ export class DirectClient extends OAuth2ClientBase {
    * ```
    */
   async login(options: LoginOptions = {}): Promise<AuthorizationRedirect> {
+    assertNoClientOwnedAuthorizeParams(options.extraParams, "extraParams");
+    assertSafeLoginOrigin(options.origin, this.#allowInsecureEndpoints);
     const authRequestStorage =
       options.authRequestStorage ?? this.#requireAuthRequestStorage();
     const baseAuthEndpoint = await this.#requireEndpoint("authorization");
@@ -667,6 +890,11 @@ export class DirectClient extends OAuth2ClientBase {
     });
 
     const url = new URL(authEndpoint);
+    for (const name of new Set(url.searchParams.keys())) {
+      if (isClientOwnedAuthorizeParam(name)) {
+        url.searchParams.delete(name);
+      }
+    }
     url.searchParams.set("response_type", "code");
     url.searchParams.set("client_id", this.#clientId);
     url.searchParams.set("state", state);
@@ -674,8 +902,12 @@ export class DirectClient extends OAuth2ClientBase {
     url.searchParams.set("code_challenge_method", "S256");
     if (redirectUri) url.searchParams.set("redirect_uri", redirectUri);
     if (scope) url.searchParams.set("scope", scope);
-    if (options.prompt) url.searchParams.set("prompt", options.prompt);
-    for (const [key, value] of Object.entries(options.extraParams ?? {})) {
+    const extraParams = {
+      ...this.#authorizationParams,
+      ...(options.prompt ? { prompt: options.prompt } : {}),
+      ...options.extraParams,
+    };
+    for (const [key, value] of Object.entries(extraParams)) {
       url.searchParams.set(key, value);
     }
     return { url: url.toString(), state };
@@ -698,7 +930,9 @@ export class DirectClient extends OAuth2ClientBase {
    * @param input The callback URL, its query string, or the parsed params.
    * @param options The `origin` given to {@link login}, when it retargeted
    * the authorize URL, so the issuer at that origin is accepted as `iss`.
-   * @returns The persisted tokens and the `returnTo` recorded at login.
+   * @returns The persisted tokens and the `returnTo` recorded at login,
+   * passed through `safeReturnTo` again so a value that is not an in-app
+   * path comes back as `/`.
    * @throws {TemporarilyUnavailableError} when the token endpoint cannot be
    * reached or its response does not arrive in full before the deadline;
    * `cause` is the transport failure.
@@ -714,12 +948,13 @@ export class DirectClient extends OAuth2ClientBase {
    * @example
    * ```ts
    * import { DirectClient } from "@udibo/oauth2/client";
+   * import { safeReturnTo } from "@udibo/oauth2/url";
    *
    * declare const client: DirectClient;
    * const { returnTo } = await client.handleAuthorizationCallback(
    *   location.href,
    * );
-   * location.replace(returnTo ?? "/");
+   * location.replace(safeReturnTo(returnTo));
    * ```
    */
   handleAuthorizationCallback(
@@ -784,7 +1019,7 @@ export class DirectClient extends OAuth2ClientBase {
     const result = await this.exchangeAuthorizationCode(code, state);
     const tokens = await this.#saveTokens(result.raw, version);
     this.emit({ type: "authenticated", tokens });
-    return { tokens, returnTo: result.returnTo };
+    return { tokens, returnTo: inAppReturnTo(result.returnTo) };
   }
 
   /**
@@ -1774,6 +2009,12 @@ export class DirectClient extends OAuth2ClientBase {
     await this.#refreshTokenStorage?.clear();
     await this.#authRequestStorage?.clear();
   }
+}
+
+function inAppReturnTo(value: string | null | undefined): string | undefined {
+  return value === undefined || value === null
+    ? undefined
+    : safeReturnTo(value);
 }
 
 function withOrigin(urlStr: string, origin: string): string {

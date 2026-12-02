@@ -18,13 +18,15 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { DirectClient, type OAuth2Error } from "../client/mod.ts";
 import { ServerError, toOAuth2Error } from "../errors.ts";
+import { safeReturnTo } from "../utils/url.ts";
 import { useOAuth2 } from "./use-oauth2.ts";
 
 /** Props for {@link OAuth2Callback}. */
 export interface OAuth2CallbackProps {
   /**
    * Optional navigation hook. Receives the captured `returnTo` (or
-   * `"/"` if the original request didn't carry one). Use this to
+   * `"/"` if the original request didn't carry one or it is not an in-app
+   * path, as `safeReturnTo` decides). Use this to
    * delegate to your router (`react-router`, `tanstack-router`,
    * `wouter`, …). Defaults to
    * `history.replaceState(null, "", returnTo)` so the auth params drop
@@ -96,7 +98,7 @@ export function OAuth2Callback(props: OAuth2CallbackProps): ReactNode {
     client.handleAuthorizationCallback(window.location.href).then(
       (result) => {
         if (cancelled) return;
-        onNavigateRef.current(result.returnTo ?? "/");
+        onNavigateRef.current(safeReturnTo(result.returnTo));
       },
       (err: unknown) => {
         if (cancelled) return;

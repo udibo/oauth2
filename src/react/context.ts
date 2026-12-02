@@ -32,7 +32,10 @@ export interface OAuth2State {
    * (or the `userinfo_endpoint` body) behind a `DirectClient`. Can also be
    * `null` while `isAuthenticated` is `true`, until the claims load: a
    * `DirectClient` reloaded with only a stored refresh token has none until
-   * its first refresh.
+   * its first refresh, and after a new sign-in until that session's claims
+   * load. For role and permission checks use
+   * `useAuthorization()`, which also reads a `DirectClient`'s UserInfo
+   * endpoint when the ID token was decoded here.
    */
   user: UserInfoClaims | null;
   /** Last error surfaced by the client, or `null`. */

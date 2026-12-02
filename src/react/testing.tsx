@@ -403,7 +403,10 @@ export class MockDirectClient
    * is a signed-out client.
    */
   constructor(state: MockOAuth2ClientState = {}) {
-    super({ clientId: "mock-client", endpoints: { token: "mock://token" } });
+    super({
+      clientId: "mock-client",
+      endpoints: { token: "https://mock.invalid/token" },
+    });
     this.#core = new MockCore(state, (event) => this.emit(event));
   }
 
