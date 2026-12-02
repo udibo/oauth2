@@ -1,3 +1,9 @@
+## [0.71.1](https://github.com/udibo/oauth2/compare/0.71.0...0.71.1) (2026-12-02)
+
+### Bug Fixes
+
+* **identity:** flatten provider text in external sign-in errors and use PKCE with GitHub ([#237](https://github.com/udibo/oauth2/issues/237)) ([76cf9d8](https://github.com/udibo/oauth2/commit/76cf9d8ec98113844e42a5965871d88fa5f91794))
+
 ## [0.71.0](https://github.com/udibo/oauth2/compare/0.70.0...0.71.0) (2026-12-02)
 
 ### ⚠ BREAKING CHANGES
