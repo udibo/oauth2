@@ -451,6 +451,27 @@ export interface TokenServiceInterface<
   revokeFamily?(familyId: string): Promise<boolean>;
 
   /**
+   * Revokes every token issued to the user: access tokens, refresh tokens and
+   * their rotation families. Call it when the account's password is reset,
+   * its credentials change or it is compromised, after ending the sessions
+   * that could obtain new tokens. Resolves `true` when at least one live
+   * token was removed.
+   *
+   * Keep the user's families revoked as {@linkcode revokeFamily} does: a
+   * successor that a rotation which claimed before this call saves
+   * afterwards must be stored already revoked. With {@linkcode rotate}, make
+   * the two linearizable as `revokeFamily` and `rotate` are: take the lock of
+   * each of the user's families, including one whose member a rotation has
+   * claimed and not yet replaced, so a rotation in flight either commits
+   * before the sweep and has its successor revoked, or fails. A refresh token
+   * saved without a `familyId` has no family to keep revoked. Authorization
+   * codes and device approvals not yet exchanged are not tokens; end them in
+   * their own stores. `runTokenRotationContractTests` checks the race with
+   * `rotate`.
+   */
+  revokeByUser?(userId: string): Promise<boolean>;
+
+  /**
    * Whether the rotation family still has a live, unexpired refresh token.
    * Read by the refresh grant's `replayGraceSeconds`: without it, the grace
    * never applies and every replay is treated as reuse.

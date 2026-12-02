@@ -33,13 +33,18 @@ export class LockingTokenService<
   readonly #codeFamilies = new Map<string, Set<string>>();
   readonly #locks = new Map<string, Promise<void>>();
   readonly #familyIdFormat: RegExp | undefined;
+  readonly #revokeByUserLocksFamilies: boolean;
 
   constructor(
     barriers: TokenRotationBarriers,
-    options: { familyIdFormat?: RegExp } = {},
+    options: {
+      familyIdFormat?: RegExp;
+      revokeByUserLocksFamilies?: boolean;
+    } = {},
   ) {
     this.#barriers = barriers;
     this.#familyIdFormat = options.familyIdFormat;
+    this.#revokeByUserLocksFamilies = options.revokeByUserLocksFamilies ?? true;
   }
 
   protected checkFamilyId(familyId: string | undefined): void {
@@ -164,6 +169,31 @@ export class LockingTokenService<
       }
       return Promise.resolve(revoked);
     });
+  }
+
+  async revokeByUser(userId: string): Promise<boolean> {
+    let revoked = false;
+    if (this.#revokeByUserLocksFamilies) {
+      const families = new Set<string>();
+      for (const token of [
+        ...this.#byRefresh.values(),
+        ...this.#revoked.values(),
+      ]) {
+        if (token.user?.id === userId && token.familyId) {
+          families.add(token.familyId);
+        }
+      }
+      for (const familyId of families) {
+        if (await this.revokeFamily(familyId)) revoked = true;
+      }
+    }
+    for (const token of [...this.#byAccess.values()]) {
+      if (token.user?.id === userId) {
+        this.#remove(token);
+        revoked = true;
+      }
+    }
+    return revoked;
   }
 
   hasLiveRefreshToken(familyId: string): Promise<boolean> {

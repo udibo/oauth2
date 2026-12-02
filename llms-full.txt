@@ -971,7 +971,9 @@ Three services back the server:
   (`getToken`, `getRefreshToken`, `save`, `revoke`, `revokeCode`); generation,
   expiry math, and scope acceptance come with overridable defaults. Two optional
   methods, `getRevokedRefreshToken` and `revokeFamily`, enable refresh-token
-  reuse detection (covered below).
+  reuse detection (covered below). The optional `revokeByUser(userId)` ends
+  every token issued to a user, refresh-token families included, for a
+  password reset or a compromised account.
 - **`AuthorizationCodeServiceInterface<Client, User, Scope>`** — single-use code
   storage for the authorization-code grant; extend
   `AbstractAuthorizationCodeService`.
@@ -2963,11 +2965,13 @@ authorization server, each browser also holds a BFF session carrying an access
 and a refresh token. End those in the same call, or a cookie or refresh token
 copied before the reset keeps working until the session's maximum age: destroy
 the user's BFF sessions with the session store's `destroyByLogout({ sub })`,
-and revoke every token issued to the user in your token store (an index on the
-user id). The `TokenService` contract has no by-user revocation method, so that
-query is your store's. `EncryptedCookieSessionStore` keeps no server-side
-record and cannot end a user's sessions; revoking the tokens is then what stops
-`bff.protect()` accepting them.
+and revoke every token issued to the user with the token store's
+`revokeByUser(userId)`, which also ends their refresh-token families
+(`MemoryTokenService` implements it; a database store needs an index on the
+user id, and `runTokenServiceContractTests` and
+`runTokenRotationContractTests` check it). `EncryptedCookieSessionStore` keeps
+no server-side record and cannot end a user's sessions; revoking the tokens is
+then what stops `bff.protect()` accepting them.
 
 End what has not become a token yet too. An authorization code waiting to be
 exchanged (10 minutes in `MemoryAuthorizationCodeService`) and a device
