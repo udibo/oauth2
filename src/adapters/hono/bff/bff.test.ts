@@ -3978,6 +3978,105 @@ describe("HonoBff", () => {
       expect([...store.live]).toStrictEqual([earlier]);
     });
 
+    it("keeps the session held at /auth/login when resolveUser fails on a cookie-less callback", async () => {
+      const store = new LiveSessionStore();
+      let directoryDown = false;
+      const app = makeApp(
+        makeBff({
+          sessionStore: store,
+          resolveUser: (_tokens, user) => {
+            if (directoryDown) throw new Error("directory unavailable");
+            return user;
+          },
+        }),
+      );
+      const earlier = cookieValue(await completeLogin(app), "oauth2_session")!;
+      directoryDown = true;
+
+      const res = await signInAgainWithoutCallbackCookie(app, earlier);
+      expect(res.status).toBe(400);
+      await res.body?.cancel();
+
+      assert(await probe(app, earlier));
+      expect([...store.live]).toStrictEqual([earlier]);
+    });
+
+    it("keeps the session held at /auth/login when max_age refuses a cookie-less callback", async () => {
+      const store = new LiveSessionStore();
+      const app = makeApp(makeBff({ sessionStore: store }));
+      const earlier = cookieValue(await completeLogin(app), "oauth2_session")!;
+      const refusing = makeApp(
+        makeBff({ sessionStore: store, extraParams: { max_age: "300" } }),
+      );
+      const authTime = Math.floor(Date.now() / 1000) - 3600;
+      using _ = vi
+        .spyOn(DirectClient.prototype, "decodeIdToken")
+        .mockReturnValue({ sub: testUser.id, auth_time: authTime });
+
+      const res = await signInAgainWithoutCallbackCookie(refusing, earlier);
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe("login_required");
+
+      assert(await probe(app, earlier));
+      expect([...store.live]).toStrictEqual([earlier]);
+    });
+
+    it("never leaves two sessions when destroying the one held at /auth/login fails", async () => {
+      const store = new LiveSessionStore();
+      const app = makeApp(makeBff({ sessionStore: store }));
+      const earlier = cookieValue(await completeLogin(app), "oauth2_session")!;
+      store.failDestroy = true;
+
+      const res = await signInAgainWithoutCallbackCookie(app, earlier);
+      expect(res.status).toBe(400);
+      await res.body?.cancel();
+
+      expect([...store.live]).toStrictEqual([earlier]);
+    });
+
+    it("does not read or record a session cookie longer than a session id", async () => {
+      const { records, storage } = recordingStorage();
+      const store = new LiveSessionStore();
+      const app = makeApp(
+        makeBff({
+          sessionStore: store,
+          authRequestStorage: { forRequest: () => storage },
+        }),
+      );
+      using read = vi.spyOn(store, "read");
+
+      await (
+        await app.request("/auth/login", {
+          headers: { cookie: `oauth2_session=${"x".repeat(600)}` },
+        })
+      ).body?.cancel();
+
+      expect(read).not.toHaveBeenCalled();
+      expect(records.at(-1)?.replacesSession).toBe(undefined);
+    });
+
+    it("records the session it could not read when the store fails at /auth/login", async () => {
+      const { records, storage } = recordingStorage();
+      const store = new LiveSessionStore();
+      const app = makeApp(
+        makeBff({
+          sessionStore: store,
+          authRequestStorage: { forRequest: () => storage },
+        }),
+      );
+      using _ = vi
+        .spyOn(store, "read")
+        .mockRejectedValue(new Error("store unavailable"));
+
+      const res = await app.request("/auth/login", {
+        headers: { cookie: "oauth2_session=session-id" },
+      });
+      expect(res.status).toBe(302);
+      await res.body?.cancel();
+
+      expect(records.at(-1)?.replacesSession).toBe("session-id");
+    });
+
     it("leaves the browser signed out when creating the replacement fails", async () => {
       const store = new LiveSessionStore();
       const app = makeApp(makeBff({ sessionStore: store }));

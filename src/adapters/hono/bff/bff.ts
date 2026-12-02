@@ -501,11 +501,14 @@ export interface HonoBffOptions {
    *   and `resolveUser` succeed, the BFF destroys it (`sessionStore.destroy`)
    *   before creating the new one, so signing in again in the same browser —
    *   switching organization, a step-up — never leaves the earlier session
-   *   readable beside the new one. A stateful store's session the browser
-   *   held at `/auth/login` is recorded in the pending authorization request
+   *   readable beside the new one. The session the browser held at
+   *   `/auth/login` is recorded in the pending authorization request
    *   ({@link AuthRequestRecord.replacesSession}) and destroyed too, so the
    *   replacement holds when the browser leaves its `SameSite=Strict` session
-   *   cookie off the return from a cross-site authorization server. Its refresh token is not revoked: an
+   *   cookie off the return from a cross-site authorization server. It is
+   *   recorded when the store is not an {@link EncryptedCookieSessionStore},
+   *   the cookie value is at most 512 characters, and `sessionStore.read`
+   *   finds it (or fails); a store whose ids are longer gets no record. Its refresh token is not revoked: an
    *   authorization server may extend a revocation to other tokens of the
    *   same grant or sign-in (RFC 7009 §2.1), the new ones included.
    *   A callback the authorization server refuses, or whose state check,
@@ -2238,9 +2241,13 @@ export class HonoBff {
     if (this.#store instanceof EncryptedCookieSessionStore) return {};
     const inbound = getCookie(c, this.#cookieName);
     if (!inbound || inbound.length > MAX_RECORDED_SESSION_ID_LENGTH) return {};
-    return (await this.#store.read(inbound))
-      ? { replacesSession: inbound }
-      : {};
+    try {
+      return (await this.#store.read(inbound))
+        ? { replacesSession: inbound }
+        : {};
+    } catch {
+      return { replacesSession: inbound };
+    }
   }
 
   async #destroySession(cookieValue: string): Promise<void> {

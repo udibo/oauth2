@@ -92,8 +92,9 @@ export interface AuthRequestRecord {
    * `/auth/login`: its session-store cookie value. `/auth/callback` ends that
    * session when it opens the new one, even if the browser does not send its
    * session cookie on the return from the authorization server. It is a
-   * session credential, so keep the storage server-side or encrypted, as the
-   * shipped storages are, and return it as stored. Absent when there was no
+   * session credential: keep it in process memory or a sealed cookie, as the
+   * shipped storages do, or encrypt it at rest, and never log it. Return it
+   * as stored. Absent when there was no
    * live server-side session.
    */
   replacesSession?: string;
