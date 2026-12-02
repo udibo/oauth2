@@ -497,9 +497,72 @@ describe("AuthorizationServer", () => {
 
       const response = await server.handleTokenRequest(request);
 
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(400);
+      expect(response.headers.get("WWW-Authenticate")).toBeNull();
       const responseBody = await response.json();
       expect(responseBody.error).toBe("unauthorized_client");
+    });
+
+    describe("a grant issued to another client", () => {
+      const otherClient: TestClient = {
+        id: "other-client",
+        confidential: true,
+        grants: ["authorization_code", "refresh_token"],
+        redirectUris: ["https://other.example.com/callback"],
+      };
+
+      beforeEach(async () => {
+        await clientService.add(otherClient, "other-secret");
+      });
+
+      it("answers invalid_grant, not a client authentication failure, for another client's code", async () => {
+        await authorizationCodeService.save({
+          code: "their-code",
+          expiresAt: new Date(Date.now() + 300000),
+          client: otherClient,
+          user: testUser,
+        });
+
+        const response = await server.handleTokenRequest(
+          tokenRequest(
+            { grant_type: "authorization_code", code: "their-code" },
+            basicAuthHeader("client-1", "secret"),
+          ),
+        );
+
+        expect(response.status).toBe(400);
+        expect(response.headers.get("WWW-Authenticate")).toBeNull();
+        expect(await response.json()).toStrictEqual({
+          error: "invalid_grant",
+          error_description: "code was issued to another client",
+        });
+      });
+
+      it("answers invalid_grant for another client's refresh token and leaves it live", async () => {
+        await tokenService.save({
+          accessToken: "their-access",
+          refreshToken: "their-refresh",
+          client: otherClient,
+          user: testUser,
+        });
+
+        const response = await server.handleTokenRequest(
+          tokenRequest(
+            { grant_type: "refresh_token", refresh_token: "their-refresh" },
+            basicAuthHeader("client-1", "secret"),
+          ),
+        );
+
+        expect(response.status).toBe(400);
+        expect(response.headers.get("WWW-Authenticate")).toBeNull();
+        expect(await response.json()).toStrictEqual({
+          error: "invalid_grant",
+          error_description: "refresh_token was issued to another client",
+        });
+        expect(
+          (await tokenService.getRefreshToken("their-refresh"))?.client.id,
+        ).toBe("other-client");
+      });
     });
 
     it("sends WWW-Authenticate on 401 when Basic credentials are invalid", async () => {
@@ -659,7 +722,7 @@ describe("AuthorizationServer", () => {
         authenticateUser,
       );
 
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(400);
       const body = await response.json();
       expect(body.error_description).toBe("no authorized redirect_uri");
     });
@@ -674,7 +737,7 @@ describe("AuthorizationServer", () => {
         authenticateUser,
       );
 
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(400);
       const body = await response.json();
       expect(body.error_description).toBe("redirect_uri not authorized");
     });
@@ -720,7 +783,7 @@ describe("AuthorizationServer", () => {
         authenticateUser,
       );
 
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(400);
       const body = await response.json();
       expect(body.error_description).toBe("redirect_uri not authorized");
     });
@@ -748,7 +811,7 @@ describe("AuthorizationServer", () => {
           authenticateUser,
         );
 
-        expect(response.status, redirectUri).toBe(401);
+        expect(response.status, redirectUri).toBe(400);
         const body = await response.json();
         expect(body.error_description, redirectUri).toBe(
           "redirect_uri not authorized",
@@ -943,18 +1006,21 @@ describe("AuthorizationServer", () => {
       ).toBe(true);
     });
 
-    it("rejects a missing code_challenge at authorize-time when PKCE is required", async () => {
+    it("refuses a missing code_challenge before signing the user in when PKCE is required", async () => {
       const result = createTestServer();
       result.authorizationCodeGrant.requirePKCE = true;
       await setupTestData(result);
+      const signIn = vi.fn(authenticateUser);
 
       const request = new Request(
         "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
       );
       const response = await result.server.handleAuthorizeRequest(
         request,
-        authenticateUser,
+        signIn,
       );
+
+      expect(signIn).not.toHaveBeenCalled();
 
       expect(response.status).toBe(302);
       const url = new URL(response.headers.get("Location")!);
@@ -1218,7 +1284,7 @@ describe("AuthorizationServer", () => {
         authenticateUser,
       );
 
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(400);
       const body = await response.json();
       expect(body.error).toBe("unauthorized_client");
       expect(body.error_description).toBe(
@@ -1893,6 +1959,62 @@ describe("AuthorizationServer", () => {
       expect(typeof (await response.json()).access_token).toBe("string");
     });
 
+    describe("device_authorization_endpoint", () => {
+      const metadataRequest = new Request(
+        "http://localhost/.well-known/oauth-authorization-server",
+      );
+
+      it("is left out when no device grant is registered", async () => {
+        const { server } = createTestServer();
+        const metadata = server.getMetadata(
+          await server.authorizationContext(metadataRequest),
+        );
+
+        expect(metadata).not.toHaveProperty("device_authorization_endpoint");
+        expect(metadata.revocation_endpoint).toBe(
+          "https://auth.example.com/revoke",
+        );
+        expect(metadata.introspection_endpoint).toBe(
+          "https://auth.example.com/introspect",
+        );
+      });
+
+      it("defaults to the issuer path when a device grant is registered", async () => {
+        const { server } = createDeviceServer();
+        const metadata = server.getMetadata(
+          await server.authorizationContext(metadataRequest),
+        );
+
+        expect(metadata.device_authorization_endpoint).toBe(
+          "https://auth.example.com/device_authorization",
+        );
+      });
+
+      it("is advertised without a device grant when deviceAuthorizationEndpoint is configured", async () => {
+        const { server } = createTestServer();
+        const metadata = server.getMetadata({
+          ...(await server.authorizationContext(metadataRequest)),
+          deviceAuthorizationEndpoint: "https://devices.example.com/start",
+        });
+
+        expect(metadata.device_authorization_endpoint).toBe(
+          "https://devices.example.com/start",
+        );
+      });
+
+      it("keeps a configured URL when a device grant is registered", async () => {
+        const { server } = createDeviceServer();
+        const metadata = server.getMetadata({
+          ...(await server.authorizationContext(metadataRequest)),
+          deviceAuthorizationEndpoint: "https://devices.example.com/start",
+        });
+
+        expect(metadata.device_authorization_endpoint).toBe(
+          "https://devices.example.com/start",
+        );
+      });
+    });
+
     it("should return empty response_types when no authorization-code grant", async () => {
       const services = createTestServices();
 
@@ -2079,6 +2201,41 @@ describe("AuthorizationServer", () => {
       expect(response.status).toBe(500);
       const body = await response.json();
       expect(body.error).toBe("server_error");
+    });
+  });
+
+  describe("device_code token requests", () => {
+    it("answers a denied device code with 400 access_denied and no challenge to an authenticated client", async () => {
+      const { server, clientService, deviceAuthorizationService } =
+        createDeviceServer();
+      const deviceClient: TestClient = {
+        id: "device-denied",
+        confidential: true,
+        grants: [DEVICE_GRANT_TYPE],
+      };
+      await clientService.add(deviceClient, "device-secret");
+      await deviceAuthorizationService.save({
+        deviceCode: "denied-at-endpoint",
+        userCode: "DENY-0001",
+        expiresAt: new Date(Date.now() + 300000),
+        client: deviceClient,
+        interval: 5,
+        denied: true,
+      });
+
+      const response = await server.handleTokenRequest(
+        tokenRequest(
+          { grant_type: DEVICE_GRANT_TYPE, device_code: "denied-at-endpoint" },
+          basicAuthHeader("device-denied", "device-secret"),
+        ),
+      );
+
+      expect(response.status).toBe(400);
+      expect(response.headers.get("WWW-Authenticate")).toBeNull();
+      expect(await response.json()).toStrictEqual({
+        error: "access_denied",
+        error_description: "authorization request was denied",
+      });
     });
   });
 

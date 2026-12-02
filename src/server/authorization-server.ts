@@ -226,7 +226,12 @@ export interface AuthorizationServerContext<
   revocationEndpoint?: string;
   /** URL of the token introspection endpoint (RFC 7662). Defaults to `${issuer}/introspect`. */
   introspectionEndpoint?: string;
-  /** URL of the device authorization endpoint (RFC 8628). Defaults to `${issuer}/device_authorization`. */
+  /**
+   * URL of the device authorization endpoint (RFC 8628). Defaults to
+   * `${issuer}/device_authorization`. The metadata advertises the default only
+   * when a device authorization grant is registered; a URL set here is
+   * advertised either way.
+   */
   deviceAuthorizationEndpoint?: string;
   /**
    * URL where users verify device codes (RFC 8628 Section 3.2). Unlike the
@@ -334,7 +339,9 @@ export interface AuthorizationServerOptions<
    * returns. One the server leaves unset is not stripped — a `scope` for an
    * unscoped token reaches the response — except `sub` and `username`, which
    * are dropped for a token with no user so that their presence keeps meaning
-   * "there is a resource owner" (RFC 9700 §4.15.1).
+   * "there is a resource owner" (RFC 9700 §4.15.1). For a refresh token the
+   * token is the record `getRefreshToken` returned, whose `accessToken` may be
+   * empty.
    */
   introspectionClaims?: (
     token: Token<Client, User, S>,
@@ -343,7 +350,9 @@ export interface AuthorizationServerOptions<
    * Authorizes a client to introspect a resolved, unexpired token. A false
    * result returns only `{ active: false }`, without invoking
    * {@linkcode introspectionClaims}. An error fails the request closed.
-   * `tokenType` is the resolved kind, regardless of the request's hint.
+   * `tokenType` is the resolved kind, regardless of the request's hint. A
+   * resolved refresh token is the record `getRefreshToken` returned, whose
+   * `accessToken` may be empty.
    *
    * Omitted by default for compatibility with separately authorized resource
    * servers: every client admitted to the endpoint may introspect any token.
@@ -1664,12 +1673,6 @@ export class AuthorizationServer<
       authResult.authenticationContext,
     );
 
-    if (grant.requirePKCE && !params.challenge) {
-      throw new InvalidRequestError(
-        "code_challenge required (PKCE is required for this grant)",
-      );
-    }
-
     const consented = await this.#resolveScopeAndConsent({
       grant,
       client,
@@ -1841,6 +1844,11 @@ export class AuthorizationServer<
     params: AuthorizeParameters,
   ): void {
     const { challenge, challengeMethod } = params;
+    if (grant.requirePKCE && !challenge) {
+      throw new InvalidRequestError(
+        "code_challenge required (PKCE is required for this grant)",
+      );
+    }
     if (challengeMethod && !challenge) {
       throw new InvalidRequestError(
         "code_challenge required when code_challenge_method is set",
@@ -2228,6 +2236,11 @@ export class AuthorizationServer<
    * governs `authorization_response_iss_parameter_supported: true`
    * (RFC 9207 §3): the authorization endpoint's redirects carry `iss`.
    *
+   * `device_authorization_endpoint` is listed only when a grant is registered
+   * under `urn:ietf:params:oauth:grant-type:device_code`, or when the context
+   * sets `deviceAuthorizationEndpoint` explicitly. The revocation and
+   * introspection endpoints are always listed.
+   *
    * `token_endpoint_auth_methods_supported` always includes `none`, the
    * RFC 7591 method for a client with no secret. The token endpoint accepts it
    * on every deployment and for every grant — a request carrying only
@@ -2259,6 +2272,12 @@ export class AuthorizationServer<
     }
 
     const endpoints = this.#resolvedEndpoints(context);
+    if (
+      !context.deviceAuthorizationEndpoint &&
+      !grants.includes(DEVICE_AUTHORIZATION_GRANT_TYPE)
+    ) {
+      delete endpoints.deviceAuthorization;
+    }
 
     const metadata: AuthorizationServerMetadata = {
       issuer: context.issuer,

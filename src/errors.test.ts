@@ -167,7 +167,7 @@ describe("InvalidGrantError", () => {
 describe("UnauthorizedClientError", () => {
   it("should have correct defaults", () => {
     const error = new UnauthorizedClientError();
-    expect(error.status).toBe(401);
+    expect(error.status).toBe(400);
     expect(error.extensions.error).toBe("unauthorized_client");
     expect(isOAuth2Error(error)).toBe(true);
   });

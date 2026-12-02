@@ -752,7 +752,7 @@ describe("AuthorizationCodeGrant", () => {
       );
     });
 
-    it("should throw InvalidClientError when code belongs to different client", async () => {
+    it("should throw InvalidGrantError when code belongs to different client", async () => {
       const { grant, clientService, authorizationCodeService } =
         await createTestGrant();
       const otherClient: TestClient = { id: "other-client" };
@@ -774,7 +774,7 @@ describe("AuthorizationCodeGrant", () => {
 
       await rejection(
         () => exchangeToken(grant, request, testClient),
-        InvalidClientError,
+        InvalidGrantError,
         "code was issued to another client",
       );
     });
@@ -1815,7 +1815,7 @@ describe("AuthorizationCodeGrant", () => {
 
       await rejection(
         foreign,
-        InvalidClientError,
+        InvalidGrantError,
         "code was issued to another client",
       );
       expect(

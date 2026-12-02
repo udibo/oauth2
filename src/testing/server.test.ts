@@ -248,4 +248,53 @@ describe("createMemoryAuthorizationServer", () => {
     expect(typeof body.device_code).toBe("string");
     expect(body.verification_uri).toBe("http://localhost/device");
   });
+
+  it("does not advertise the device authorization endpoint with the device grant disabled", async () => {
+    const oauth = await createMemoryAuthorizationServer({
+      issuer: "http://localhost",
+      grants: { device_code: false },
+    });
+
+    const metadata = await (
+      await oauth.server.handleMetadataRequest(
+        new Request("http://localhost/.well-known/oauth-authorization-server"),
+      )
+    ).json();
+
+    expect(metadata).not.toHaveProperty("device_authorization_endpoint");
+  });
+
+  it("advertises an explicitly configured device authorization endpoint with the device grant disabled", async () => {
+    const oauth = await createMemoryAuthorizationServer({
+      issuer: "http://localhost",
+      grants: { device_code: false },
+      endpoints: { deviceAuthorization: "http://localhost/custom/device" },
+    });
+
+    const metadata = await (
+      await oauth.server.handleMetadataRequest(
+        new Request("http://localhost/.well-known/oauth-authorization-server"),
+      )
+    ).json();
+
+    expect(metadata.device_authorization_endpoint).toBe(
+      "http://localhost/custom/device",
+    );
+  });
+
+  it("advertises the default device authorization endpoint with the device grant enabled", async () => {
+    const oauth = await createMemoryAuthorizationServer({
+      issuer: "http://localhost",
+    });
+
+    const metadata = await (
+      await oauth.server.handleMetadataRequest(
+        new Request("http://localhost/.well-known/oauth-authorization-server"),
+      )
+    ).json();
+
+    expect(metadata.device_authorization_endpoint).toBe(
+      "http://localhost/oauth2/device_authorization",
+    );
+  });
 });

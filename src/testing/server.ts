@@ -129,7 +129,9 @@ export interface CreateMemoryAuthorizationServerOptions<
   /** Issuer identifier. Defaults to `"http://localhost"`. */
   issuer?: string;
   /**
-   * Endpoint URLs. Each defaults to `${issuer}${defaultPath}`. Setting any
+   * Endpoint URLs. Each defaults to `${issuer}${defaultPath}`, except that
+   * `deviceAuthorization` has no default while the `device_code` grant is
+   * disabled. Setting any
    * to `null` removes it from the advertised metadata. (Note: this only
    * affects the metadata document — {@link localAuthServerFetch} never
    * dispatches the `authorization` endpoint regardless; drive that leg with
@@ -342,7 +344,11 @@ export async function createMemoryAuthorizationServer<
       authorizationEndpoint: endpoint("authorization"),
       revocationEndpoint: endpoint("revocation"),
       introspectionEndpoint: endpoint("introspection"),
-      deviceAuthorizationEndpoint: endpoint("deviceAuthorization"),
+      deviceAuthorizationEndpoint:
+        enabledGrants.device_code ||
+        endpointOverrides.deviceAuthorization !== undefined
+          ? endpoint("deviceAuthorization")
+          : undefined,
       verificationUri,
     }),
     grants,

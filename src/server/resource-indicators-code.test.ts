@@ -441,7 +441,7 @@ describe("authorization request with resourceIndicators", () => {
     const response = await f.authorize([`${RESOURCE}#tools`], {
       redirect_uri: "https://attacker.example.com/callback",
     });
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(400);
     expect(response.headers.get("location")).toBeNull();
     expect((await response.json()).error).toBe("unauthorized_client");
   });
@@ -609,6 +609,69 @@ for (const atomic of [false, true]) {
       const response = await f.exchange(await f.issueCode());
       expect(response.status).toBe(500);
       expect((await response.json()).refresh_token).toBeUndefined();
+    });
+
+    for (const read of ["getToken", "getRefreshToken"] as const) {
+      it(`answers invalid_grant and returns no token when ${read} finds the saved token gone`, async () => {
+        const f = await fixture({ atomic });
+        const realGet = f.tokenService.getToken.bind(f.tokenService);
+        const realGetRefresh = f.tokenService.getRefreshToken.bind(
+          f.tokenService,
+        );
+        const code = await f.issueCode();
+        vi.spyOn(f.tokenService, read).mockResolvedValue(undefined);
+        const response = await f.exchange(code);
+        const body = await response.json();
+        expect(response.status, JSON.stringify(body)).toBe(400);
+        expect(body.error).toBe("invalid_grant");
+        expect(body.access_token).toBeUndefined();
+        expect(body.refresh_token).toBeUndefined();
+        const saved = f.savedTokens.mock.calls[0]?.[0] as BoundRefresh;
+        assert(saved);
+        expect(await realGet(saved.accessToken)).toBeUndefined();
+        expect(await realGetRefresh(saved.refreshToken)).toBeUndefined();
+      });
+    }
+
+    it("answers invalid_grant to the exchange whose token a replay of its code revoked before the read-back", async () => {
+      const f = await fixture({ atomic });
+      const code = await f.issueCode();
+      const realGet = f.tokenService.getToken.bind(f.tokenService);
+      let replay: Promise<Response> | undefined;
+      vi.spyOn(f.tokenService, "getToken").mockImplementation(async (value) => {
+        replay ??= f.exchange(code, [OTHER]);
+        await replay;
+        return await realGet(value);
+      });
+      const matching = await f.exchange(code, [RESOURCE]);
+      assert(replay);
+      const replayed = await replay;
+      expect(replayed.status).toBe(400);
+      expect((await replayed.json()).error).toBe("invalid_grant");
+      const body = await matching.json();
+      expect(matching.status, JSON.stringify(body)).toBe(400);
+      expect(body.error).toBe("invalid_grant");
+      expect(body.access_token).toBeUndefined();
+      expect(f.savedTokens).toHaveBeenCalledTimes(1);
+      const saved = f.savedTokens.mock.calls[0][0];
+      expect(saved.resource).toBe(RESOURCE);
+      expect(await realGet(saved.accessToken)).toBeUndefined();
+    });
+
+    it("revokes the token a matching exchange was issued when its code is replayed after the read-back", async () => {
+      const f = await fixture({ atomic });
+      const code = await f.issueCode();
+      const matching = await f.exchange(code, [RESOURCE]);
+      const body = await matching.json();
+      expect(matching.status, JSON.stringify(body)).toBe(200);
+      expect((await f.tokenService.getToken(body.access_token))?.resource).toBe(
+        RESOURCE,
+      );
+      const replayed = await f.exchange(code, [OTHER]);
+      expect(replayed.status).toBe(400);
+      expect((await replayed.json()).error).toBe("invalid_grant");
+      expect(await f.tokenService.getToken(body.access_token)).toBeUndefined();
+      expect(f.savedTokens).toHaveBeenCalledTimes(1);
     });
   });
 }
@@ -929,16 +992,22 @@ describe("additional resource binding cases", () => {
       expect(["invalid_target", "invalid_grant"]).toContain(
         (await mismatching.json()).error,
       );
-      expect([200, 400]).toContain(matching.status);
       const body = await matching.json();
-      if (matching.status === 200) {
-        expect(
-          (await f.tokenService.getToken(body.access_token))?.resource,
-        ).toBe(RESOURCE);
-      }
-      for (const [saved] of f.savedTokens.mock.calls) {
-        expect(saved.resource).toBe(RESOURCE);
-      }
+      expect([200, 400], JSON.stringify(body)).toContain(matching.status);
+      if (matching.status === 400) expect(body.error).toBe("invalid_grant");
+      const live = (
+        await Promise.all(
+          f.savedTokens.mock.calls.map(([saved]) =>
+            f.tokenService.getToken(saved.accessToken),
+          ),
+        )
+      ).filter((token) => token !== undefined);
+      expect(live.map((token) => token.resource)).toStrictEqual(
+        live.map(() => RESOURCE),
+      );
+      expect(
+        f.savedTokens.mock.calls.map(([saved]) => saved.resource),
+      ).toStrictEqual(f.savedTokens.mock.calls.map(() => RESOURCE));
       expect(f.savedTokens.mock.calls.length).toBeLessThanOrEqual(1);
     });
   }
@@ -955,14 +1024,76 @@ describe("additional resource binding cases", () => {
       (await mismatching.json()).error,
     );
     const body = await matching.json();
-    expect(matching.status, JSON.stringify(body)).toBe(200);
-    expect(
-      (await f.tokenService.getRefreshToken(body.refresh_token))?.resource,
-    ).toBe(RESOURCE);
-    for (const [, next] of f.rotate.mock.calls) {
-      expect(next.resource).toBe(RESOURCE);
-    }
+    expect([200, 400], JSON.stringify(body)).toContain(matching.status);
+    if (matching.status === 400) expect(body.error).toBe("invalid_grant");
+    const live = (
+      await Promise.all(
+        f.rotate.mock.calls.map(([, next]) =>
+          f.tokenService.getRefreshToken(next.refreshToken),
+        ),
+      )
+    ).filter((token) => token !== undefined);
+    expect(live.map((token) => token.resource)).toStrictEqual(
+      live.map(() => RESOURCE),
+    );
+    expect(f.rotate.mock.calls.map(([, next]) => next.resource)).toStrictEqual(
+      f.rotate.mock.calls.map(() => RESOURCE),
+    );
   });
+
+  it("answers invalid_grant to the refresh whose successor a replay of its token revoked before the read-back", async () => {
+    const f = await fixture();
+    const issued = await issueTokens(f);
+    const realGet = f.tokenService.getToken.bind(f.tokenService);
+    let replay: Promise<Response> | undefined;
+    vi.spyOn(f.tokenService, "getToken").mockImplementation(async (value) => {
+      replay ??= f.refresh(issued.refresh_token, [OTHER]);
+      await replay;
+      return await realGet(value);
+    });
+    const matching = await f.refresh(issued.refresh_token);
+    assert(replay);
+    const replayed = await replay;
+    expect(replayed.status).toBe(400);
+    expect((await replayed.json()).error).toBe("invalid_grant");
+    const body = await matching.json();
+    expect(matching.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_grant");
+    expect(body.access_token).toBeUndefined();
+    expect(f.rotate).toHaveBeenCalledTimes(1);
+    const successor = f.rotate.mock.calls[0][1];
+    expect(successor.resource).toBe(RESOURCE);
+    expect(
+      await f.tokenService.getRefreshToken(successor.refreshToken),
+    ).toBeUndefined();
+  });
+
+  for (const read of ["getToken", "getRefreshToken"] as const) {
+    it(`answers invalid_grant and returns no token when ${read} finds the refreshed successor gone`, async () => {
+      const f = await fixture();
+      const issued = await issueTokens(f);
+      const realGet = f.tokenService.getToken.bind(f.tokenService);
+      const realGetRefresh = f.tokenService.getRefreshToken.bind(
+        f.tokenService,
+      );
+      vi.spyOn(f.tokenService, read).mockImplementation((async (
+        value: string,
+      ) =>
+        value === issued.refresh_token
+          ? await realGetRefresh(value)
+          : undefined) as typeof realGet);
+      const response = await f.refresh(issued.refresh_token);
+      const body = await response.json();
+      expect(response.status, JSON.stringify(body)).toBe(400);
+      expect(body.error).toBe("invalid_grant");
+      expect(body.access_token).toBeUndefined();
+      expect(body.refresh_token).toBeUndefined();
+      const successor = f.rotate.mock.calls[0]?.[1];
+      assert(successor);
+      expect(await realGet(successor.accessToken)).toBeUndefined();
+      expect(await realGetRefresh(successor.refreshToken)).toBeUndefined();
+    });
+  }
 
   it("keeps the binding when the token service does not rotate the refresh token", async () => {
     const f = await fixture();

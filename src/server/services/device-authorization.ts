@@ -115,7 +115,10 @@ export interface DeviceAuthorizationServiceInterface<
    *
    * @param authorization The authorization to approve
    * @param user The user who approved the request
-   * @param scope Optional scope (may be narrower than originally requested)
+   * @param scope Optional scope (may be narrower than originally requested).
+   * The grant still passes the stored scope through
+   * `TokenServiceInterface.acceptedScope` for this user when the device
+   * redeems the code.
    */
   approve(
     authorization: DeviceAuthorization<Client, User, Scope>,
