@@ -16,7 +16,34 @@ describe("parseConfig", () => {
 
   it("listens on loopback unless HOST names another interface", () => {
     expect(parseConfig({}).host).toBe("127.0.0.1");
-    expect(parseConfig({ HOST: "0.0.0.0" }).host).toBe("0.0.0.0");
+    expect(
+      parseConfig({ HOST: "0.0.0.0", OAUTH2_CLIENT_SECRET: "from-the-vault" })
+        .host,
+    ).toBe("0.0.0.0");
+  });
+
+  it.each(["127.0.0.1", "localhost", "::1", "[::1]"])(
+    "seeds the demo account when HOST is the loopback %s",
+    (host) => {
+      expect(parseConfig({ HOST: host }).demoAccount).toBe(true);
+    },
+  );
+
+  it.each(["0.0.0.0", "::", "192.168.1.20"])(
+    "does not seed the demo account when HOST is %s",
+    (host) => {
+      const config = parseConfig({
+        HOST: host,
+        OAUTH2_CLIENT_SECRET: "from-the-vault",
+      });
+      expect(config.demoAccount).toBe(false);
+    },
+  );
+
+  it("refuses the public fallback secret when HOST is not loopback", () => {
+    expect(() => parseConfig({ HOST: "0.0.0.0" })).toThrow(
+      /OAUTH2_CLIENT_SECRET: must be set/,
+    );
   });
 
   it.each([

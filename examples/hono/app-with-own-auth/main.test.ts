@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
+import {
+  MemoryAuthorizationCodeService,
+  MemoryDeviceAuthorizationService,
+  MemoryTokenService,
+} from "@udibo/oauth2/testing";
+
 import app from "./main.ts";
 import { appSessions, delivery } from "./oauth2/identity.ts";
 import {
@@ -43,6 +49,30 @@ async function signInThroughLoginForm(opts: {
   returnTo?: string;
   consent?: "approve" | "deny";
 }): Promise<{ session: string; returnTo: string; idpSession: string }> {
+  const { callbackPath, loginState, idpSession } =
+    await authorizeThroughLoginForm(opts);
+  const callbackRes = await app.request(callbackPath, {
+    headers: { cookie: `${bff.loginStateCookieName}=${loginState}` },
+  });
+  expect(callbackRes.status).toBe(302);
+  const session = setCookieValue(callbackRes, "oauth2_session")!;
+  expect(typeof session).toBe("string");
+  return {
+    session,
+    idpSession,
+    returnTo: callbackRes.headers.get("Location")!,
+  };
+}
+
+/**
+ * Steps 1–6 of {@link signInThroughLoginForm}: stops at the redirect to
+ * `/auth/callback`, so the code is minted but not yet exchanged.
+ */
+async function authorizeThroughLoginForm(opts: {
+  username: string;
+  returnTo?: string;
+  consent?: "approve" | "deny";
+}): Promise<{ callbackPath: string; loginState: string; idpSession: string }> {
   const returnTo = opts.returnTo ?? "/welcome";
   const consent = opts.consent ?? "approve";
   const loginRes = await app.request(
@@ -121,18 +151,10 @@ async function signInThroughLoginForm(opts: {
   expect(callbackUrl).toContain("/auth/callback");
   expect(callbackUrl).toContain("code=");
 
-  const callbackPath =
-    new URL(callbackUrl).pathname + new URL(callbackUrl).search;
-  const callbackRes = await app.request(callbackPath, {
-    headers: { cookie: `${bff.loginStateCookieName}=${loginState}` },
-  });
-  expect(callbackRes.status).toBe(302);
-  const session = setCookieValue(callbackRes, "oauth2_session")!;
-  expect(typeof session).toBe("string");
   return {
-    session,
+    callbackPath: new URL(callbackUrl).pathname + new URL(callbackUrl).search,
+    loginState,
     idpSession,
-    returnTo: callbackRes.headers.get("Location")!,
   };
 }
 
@@ -1105,6 +1127,250 @@ describe("password reset flow", () => {
     await resetPasswordFor(email, "owners-own-secret");
 
     await expectSignedOut(squatter);
+  });
+
+  async function approvedDeviceCode(username: string): Promise<string> {
+    const deviceRes = await tokenEndpoint("/oauth2/device_authorization", {
+      scope: "read",
+    });
+    expect(deviceRes.status).toBe(200);
+    const codes = (await deviceRes.json()) as {
+      device_code: string;
+      user_code: string;
+    };
+    const signInRes = await app.request("/login", {
+      method: "POST",
+      body: new URLSearchParams({
+        username,
+        password: "password",
+        return_to: "/",
+      }),
+    });
+    const idpSession = setCookieValue(signInRes, "idp_session")!;
+    expect(typeof idpSession).toBe("string");
+    const approveRes = await app.request("/device", {
+      method: "POST",
+      headers: { cookie: `idp_session=${idpSession}` },
+      body: new URLSearchParams({
+        user_code: codes.user_code,
+        decision: "approve",
+      }),
+    });
+    expect(await approveRes.text()).toContain("Device approved");
+    return codes.device_code;
+  }
+
+  async function pollDevice(deviceCode: string): Promise<Response> {
+    return await tokenEndpoint("/oauth2/token", {
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+      device_code: deviceCode,
+    });
+  }
+
+  async function refresh(
+    refreshToken: string,
+  ): Promise<{ access_token: string; refresh_token: string }> {
+    const res = await tokenEndpoint("/oauth2/token", {
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+    });
+    expect(res.status).toBe(200);
+    return await res.json();
+  }
+
+  async function followCallback(pending: {
+    callbackPath: string;
+    loginState: string;
+  }): Promise<Response> {
+    const res = await app.request(pending.callbackPath, {
+      headers: { cookie: `${bff.loginStateCookieName}=${pending.loginState}` },
+    });
+    await res.body?.cancel();
+    return res;
+  }
+
+  it("refuses an authorization code minted before the reset", async () => {
+    const username = `pending-${crypto.randomUUID().slice(0, 8)}`;
+    const email = `${username}@example.com`;
+    await createAccount({ username, email, password: "password" });
+    const pending = await authorizeThroughLoginForm({ username });
+
+    await resetPasswordFor(email, "new-password-12");
+
+    const replayed = await followCallback(pending);
+    expect(setCookieValue(replayed, "oauth2_session")).toBeUndefined();
+  });
+
+  it("issues no live session from a code exchange the reset interrupts", async () => {
+    const username = `inflight-${crypto.randomUUID().slice(0, 8)}`;
+    const email = `${username}@example.com`;
+    await createAccount({ username, email, password: "password" });
+    const pending = await authorizeThroughLoginForm({ username });
+
+    const generateAccessToken =
+      MemoryTokenService.prototype.generateAccessToken;
+    let resetDuringExchange = false;
+    using _interleave = vi
+      .spyOn(MemoryTokenService.prototype, "generateAccessToken")
+      .mockImplementation(async function (this: unknown, ...args) {
+        if (!resetDuringExchange) {
+          resetDuringExchange = true;
+          await resetPasswordFor(email, "new-password-12");
+        }
+        return await generateAccessToken.apply(this, args);
+      });
+
+    const callback = await followCallback(pending);
+    expect(resetDuringExchange).toBe(true);
+    expect(setCookieValue(callback, "oauth2_session")).toBeUndefined();
+  });
+
+  it("refuses a device approved before the reset", async () => {
+    const username = `device-${crypto.randomUUID().slice(0, 8)}`;
+    const email = `${username}@example.com`;
+    await createAccount({ username, email, password: "password" });
+    const deviceCode = await approvedDeviceCode(username);
+
+    await resetPasswordFor(email, "new-password-12");
+
+    const poll = await pollDevice(deviceCode);
+    expect(poll.status).toBe(400);
+    expect((await poll.json()).access_token).toBeUndefined();
+  });
+
+  it("leaves no live token from a device exchange the reset interrupts", async () => {
+    const username = `device-inflight-${crypto.randomUUID().slice(0, 8)}`;
+    const email = `${username}@example.com`;
+    await createAccount({ username, email, password: "password" });
+    const deviceCode = await approvedDeviceCode(username);
+
+    const revoke = MemoryDeviceAuthorizationService.prototype.revoke;
+    let resetRan = false;
+    using _interleave = vi
+      .spyOn(MemoryDeviceAuthorizationService.prototype, "revoke")
+      .mockImplementation(async function (this: unknown, authorization) {
+        const claimed = await revoke.call(this, authorization);
+        if (!resetRan) {
+          resetRan = true;
+          await resetPasswordFor(email, "new-password-12");
+        }
+        return claimed;
+      });
+
+    const poll = await pollDevice(deviceCode);
+    expect(poll.status).toBe(200);
+    const { access_token } = await poll.json();
+    if (!resetRan) {
+      resetRan = true;
+      await resetPasswordFor(email, "new-password-12");
+    }
+
+    expect(await isActive(access_token)).toBe(false);
+  });
+
+  /**
+   * Holds an exchange after it mints its access token and before it claims
+   * its code or device approval, until the reset reaches `revoke` on `store`;
+   * the exchange then claims and finishes before the reset goes on.
+   */
+  async function exchangeMidReset(
+    store: { revoke(this: unknown, ...args: never[]): Promise<boolean> },
+    exchange: () => Promise<Response>,
+    reset: () => Promise<void>,
+  ): Promise<{ response: Response; accessToken: string }> {
+    const generateAccessToken =
+      MemoryTokenService.prototype.generateAccessToken;
+    const minted = Promise.withResolvers<string>();
+    const claim = Promise.withResolvers<void>();
+    using _holdExchange = vi
+      .spyOn(MemoryTokenService.prototype, "generateAccessToken")
+      .mockImplementation(async function (this: unknown, ...args) {
+        const accessToken = await generateAccessToken.apply(this, args);
+        minted.resolve(accessToken);
+        await claim.promise;
+        return accessToken;
+      });
+    const exchanged = exchange();
+    const accessToken = await minted.promise;
+
+    const revoke = store.revoke;
+    let claimedDuringReset = false;
+    using _claimMidReset = vi
+      .spyOn(store, "revoke")
+      .mockImplementation(async function (this: unknown, ...args: never[]) {
+        if (!claimedDuringReset) {
+          claimedDuringReset = true;
+          claim.resolve();
+          await exchanged;
+        }
+        return await revoke.apply(this, args);
+      });
+
+    await reset();
+    expect(claimedDuringReset).toBe(true);
+    return { response: await exchanged, accessToken };
+  }
+
+  it("leaves no live session from a code claimed while the reset runs", async () => {
+    const username = `claim-${crypto.randomUUID().slice(0, 8)}`;
+    const email = `${username}@example.com`;
+    await createAccount({ username, email, password: "password" });
+    const pending = await authorizeThroughLoginForm({ username });
+
+    const { response, accessToken } = await exchangeMidReset(
+      MemoryAuthorizationCodeService.prototype,
+      () => followCallback(pending),
+      () => resetPasswordFor(email, "new-password-12"),
+    );
+
+    const session = setCookieValue(response, "oauth2_session");
+    expect(session).toBeDefined();
+    expect(await reportsSignedIn(session!)).toBe(false);
+    expect(await isActive(accessToken)).toBe(false);
+  });
+
+  it("leaves no live token from a device approval claimed while the reset runs", async () => {
+    const username = `device-claim-${crypto.randomUUID().slice(0, 8)}`;
+    const email = `${username}@example.com`;
+    await createAccount({ username, email, password: "password" });
+    const deviceCode = await approvedDeviceCode(username);
+
+    const { response, accessToken } = await exchangeMidReset(
+      MemoryDeviceAuthorizationService.prototype,
+      () => pollDevice(deviceCode),
+      () => resetPasswordFor(email, "new-password-12"),
+    );
+
+    expect(response.status).toBe(200);
+    await response.body?.cancel();
+    expect(await isActive(accessToken)).toBe(false);
+  });
+
+  it("leaves no live token from a refresh the reset interrupts", async () => {
+    const username = `refresh-${crypto.randomUUID().slice(0, 8)}`;
+    const email = `${username}@example.com`;
+    await createAccount({ username, email, password: "password" });
+    const session = await appSession(username);
+
+    const getRefreshToken = MemoryTokenService.prototype.getRefreshToken;
+    let rotated: { access_token: string; refresh_token: string } | undefined;
+    let interleave = true;
+    using _interleave = vi
+      .spyOn(MemoryTokenService.prototype, "getRefreshToken")
+      .mockImplementation(async function (this: unknown, refreshToken) {
+        const record = await getRefreshToken.call(this, refreshToken);
+        if (interleave && refreshToken === session.refreshToken) {
+          interleave = false;
+          rotated = await refresh(session.refreshToken);
+        }
+        return record;
+      });
+
+    await resetPasswordFor(email, "new-password-12");
+
+    expect(rotated).toBeDefined();
+    expect(await refreshStatus(rotated!.refresh_token)).toBe(400);
+    expect(await isActive(rotated!.access_token)).toBe(false);
   });
 
   it("revokeOthers keeps the named IDP session and ends every other session and token", async () => {

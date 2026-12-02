@@ -10,6 +10,11 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import {
+  MemoryAuthorizationCodeService,
+  MemoryTokenService,
+} from "@udibo/oauth2/testing";
+
 import app from "./auth.ts";
 import { config } from "./config.ts";
 import { appSessions, delivery, lockout } from "./oauth2/identity.ts";
@@ -220,6 +225,72 @@ function uniqueEmail(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}@example.com`;
 }
 
+interface PendingCallback {
+  callbackPath: string;
+  loginState: string;
+}
+
+/**
+ * Walks `/auth/login` → `/oauth2/authorize` with a signed-in issuer session and
+ * stops at the redirect to `/auth/callback`, so the code is minted but not yet
+ * exchanged.
+ */
+async function pendingCallback(idpSession: string): Promise<PendingCallback> {
+  const login = await app.request("/auth/login?return_to=/dashboard");
+  expect(login.status).toBe(302);
+  const loginState = setCookieValue(login, bff.loginStateCookieName)!;
+  expect(typeof loginState).toBe("string");
+  const authorize = await app.request(toPath(login.headers.get("location")!), {
+    headers: { cookie: `idp_session=${idpSession}` },
+  });
+  expect(authorize.status).toBe(302);
+  const callbackUrl = authorize.headers.get("location")!;
+  expect(callbackUrl).toContain("/auth/callback");
+  expect(callbackUrl).toContain("code=");
+  return { callbackPath: toPath(callbackUrl), loginState };
+}
+
+async function followCallback(pending: PendingCallback): Promise<Response> {
+  const res = await app.request(pending.callbackPath, {
+    headers: { cookie: `${bff.loginStateCookieName}=${pending.loginState}` },
+  });
+  await res.body?.cancel();
+  return res;
+}
+
+async function refresh(
+  refreshToken: string,
+): Promise<{ access_token: string; refresh_token: string }> {
+  const res = await app.request("/oauth2/token", {
+    method: "POST",
+    headers: {
+      authorization: clientAuthorization,
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+    }).toString(),
+  });
+  expect(res.status).toBe(200);
+  return await res.json();
+}
+
+function casingVariants(email: string, count: number): string[] {
+  const letters = [...email].flatMap((char, index) =>
+    /[a-z]/.test(char) ? [index] : [],
+  );
+  expect(letters.length).toBeGreaterThanOrEqual(count);
+  return letters
+    .slice(0, count)
+    .map(
+      (index) =>
+        email.slice(0, index) +
+        email[index].toUpperCase() +
+        email.slice(index + 1),
+    );
+}
+
 describe("sign-in", () => {
   it("signs the demo user in end to end and reports the session", async () => {
     const { bffSession, landedOn } = await followToSession(
@@ -312,6 +383,18 @@ describe("sign-in throttling", () => {
     const throttled = await signIn({ email, password: "wrong-password" });
     expect(throttled.status).toBe(429);
     expect(Number(throttled.headers.get("retry-after"))).toBeGreaterThan(0);
+    await throttled.body?.cancel();
+  });
+
+  it("throttles every casing of one email as the same identifier", async () => {
+    const [first, ...rest] = casingVariants(uniqueEmail("cased"), 11);
+    for (const email of [first, ...rest.slice(0, 9)]) {
+      const res = await signIn({ email, password: "wrong-password" });
+      expect(res.status).toBe(401);
+      await res.body?.cancel();
+    }
+    const throttled = await signIn({ email: rest[9], password: "x" });
+    expect(throttled.status).toBe(429);
     await throttled.body?.cancel();
   });
 
@@ -680,6 +763,128 @@ describe("password reset", () => {
     const withOld = await signIn({ email, password: "squatter-pass" });
     expect(withOld.status).toBe(401);
     await withOld.body?.cancel();
+  });
+
+  it("refuses an authorization code minted before the reset", async () => {
+    const email = uniqueEmail("reset-pending-code");
+    const signUpRes = await signUp({
+      name: "Owner",
+      email,
+      password: "long-enough-1",
+    });
+    const idpSession = setCookieValue(signUpRes, "idp_session")!;
+    await signUpRes.body?.cancel();
+    const pending = await pendingCallback(idpSession);
+
+    await resetPassword(email, "brand-new-secret");
+
+    const replayed = await followCallback(pending);
+    expect(setCookieValue(replayed, "oauth2_session")).toBeUndefined();
+  });
+
+  it("issues no live session from a code exchange the reset interrupts", async () => {
+    const email = uniqueEmail("reset-inflight-code");
+    const signUpRes = await signUp({
+      name: "Owner",
+      email,
+      password: "long-enough-1",
+    });
+    const idpSession = setCookieValue(signUpRes, "idp_session")!;
+    await signUpRes.body?.cancel();
+    const pending = await pendingCallback(idpSession);
+
+    const generateAccessToken =
+      MemoryTokenService.prototype.generateAccessToken;
+    let resetDuringExchange = false;
+    using _interleave = vi
+      .spyOn(MemoryTokenService.prototype, "generateAccessToken")
+      .mockImplementation(async function (this: unknown, ...args) {
+        if (!resetDuringExchange) {
+          resetDuringExchange = true;
+          await resetPassword(email, "brand-new-secret");
+        }
+        return await generateAccessToken.apply(this, args);
+      });
+
+    const callback = await followCallback(pending);
+    expect(resetDuringExchange).toBe(true);
+    expect(setCookieValue(callback, "oauth2_session")).toBeUndefined();
+  });
+
+  it("leaves no live session from a code claimed while the reset runs", async () => {
+    const email = uniqueEmail("reset-claim-mid-reset");
+    const signUpRes = await signUp({
+      name: "Owner",
+      email,
+      password: "long-enough-1",
+    });
+    const idpSession = setCookieValue(signUpRes, "idp_session")!;
+    await signUpRes.body?.cancel();
+    const pending = await pendingCallback(idpSession);
+
+    const generateAccessToken =
+      MemoryTokenService.prototype.generateAccessToken;
+    const minted = Promise.withResolvers<string>();
+    const claim = Promise.withResolvers<void>();
+    using _holdExchange = vi
+      .spyOn(MemoryTokenService.prototype, "generateAccessToken")
+      .mockImplementation(async function (this: unknown, ...args) {
+        const accessToken = await generateAccessToken.apply(this, args);
+        minted.resolve(accessToken);
+        await claim.promise;
+        return accessToken;
+      });
+    const callback = followCallback(pending);
+    const accessToken = await minted.promise;
+
+    const revokeCode = MemoryAuthorizationCodeService.prototype.revoke;
+    let claimedDuringReset = false;
+    using _claimMidReset = vi
+      .spyOn(MemoryAuthorizationCodeService.prototype, "revoke")
+      .mockImplementation(async function (this: unknown, code) {
+        if (!claimedDuringReset) {
+          claimedDuringReset = true;
+          claim.resolve();
+          await callback;
+        }
+        return await revokeCode.call(this, code);
+      });
+
+    await resetPassword(email, "brand-new-secret");
+
+    expect(claimedDuringReset).toBe(true);
+    const bffSession = setCookieValue(await callback, "oauth2_session");
+    expect(bffSession).toBeDefined();
+    expect(await reportsSignedIn(bffSession!)).toBe(false);
+    expect(await apiMeStatus(bffSession!)).toBe(401);
+    expect(await isActive(accessToken)).toBe(false);
+  });
+
+  it("leaves no live token from a refresh the reset interrupts", async () => {
+    const email = uniqueEmail("reset-inflight-refresh");
+    const session = await appSession(
+      await signUp({ name: "Owner", email, password: "long-enough-1" }),
+    );
+
+    const getRefreshToken = MemoryTokenService.prototype.getRefreshToken;
+    let rotated: { access_token: string; refresh_token: string } | undefined;
+    let interleave = true;
+    using _interleave = vi
+      .spyOn(MemoryTokenService.prototype, "getRefreshToken")
+      .mockImplementation(async function (this: unknown, refreshToken) {
+        const record = await getRefreshToken.call(this, refreshToken);
+        if (interleave && refreshToken === session.refreshToken) {
+          interleave = false;
+          rotated = await refresh(session.refreshToken);
+        }
+        return record;
+      });
+
+    await resetPassword(email, "brand-new-secret");
+
+    expect(rotated).toBeDefined();
+    expect(await refreshStatus(rotated!.refresh_token)).toBe(400);
+    expect(await isActive(rotated!.access_token)).toBe(false);
   });
 
   it("stays enumeration-safe for an unknown email", async () => {

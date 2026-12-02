@@ -89,10 +89,54 @@ const APP_CLIENT_SECRET = config.clientSecret;
 
 export const userService = new MemoryUserService<AppUser>();
 const clientService = new MemoryClientService<AppClient, AppUser>(userService);
-const authorizationCodeService = new MemoryAuthorizationCodeService<
+
+type AppAuthorizationCode = Parameters<
+  MemoryAuthorizationCodeService<AppClient, AppUser>["save"]
+>[0];
+
+/**
+ * The in-memory code store plus a by-user index of the codes not yet
+ * exchanged, so a password reset can end a code minted before it. A
+ * database-backed code store deletes every row for the user id instead.
+ */
+class AppAuthorizationCodeService extends MemoryAuthorizationCodeService<
   AppClient,
   AppUser
->({ clientService, userService });
+> {
+  readonly #pendingByUser = new Map<string, Map<string, Date>>();
+
+  override async save(
+    authorizationCode: AppAuthorizationCode,
+  ): Promise<AppAuthorizationCode> {
+    const saved = await super.save(authorizationCode);
+    let pending = this.#pendingByUser.get(authorizationCode.user.id);
+    if (!pending) {
+      pending = new Map();
+      this.#pendingByUser.set(authorizationCode.user.id, pending);
+    }
+    const now = Date.now();
+    for (const [code, expiresAt] of pending) {
+      if (expiresAt.getTime() <= now) pending.delete(code);
+    }
+    pending.set(authorizationCode.code, authorizationCode.expiresAt);
+    return saved;
+  }
+
+  /** Revokes every code issued to `userId` that has not been exchanged. */
+  async revokeAllByUser(userId: string): Promise<void> {
+    const pending = this.#pendingByUser.get(userId);
+    if (!pending) return;
+    for (const code of pending.keys()) {
+      pending.delete(code);
+      await this.revoke(code);
+    }
+  }
+}
+
+const authorizationCodeService = new AppAuthorizationCodeService({
+  clientService,
+  userService,
+});
 /**
  * The in-memory token store plus the by-user index a password reset needs to
  * revoke everything a user was issued. Every grant mints its tokens through
@@ -244,12 +288,18 @@ export const bff = new HonoBff({
 });
 
 /**
- * Signs `userId` out of the app everywhere: revokes every access and refresh
- * token issued to them and destroys their BFF sessions, so a copied
- * `oauth2_session` cookie or refresh token stops working. Returns the number
- * of BFF sessions destroyed. The issuer login session is `sessions.ts`'s.
+ * Signs `userId` out of the app everywhere: revokes the authorization codes
+ * not yet exchanged, then every access and refresh token issued to them, and
+ * destroys their BFF sessions, so a copied `oauth2_session` cookie, refresh
+ * token or callback URL stops working. Returns the number of BFF sessions
+ * destroyed. The issuer login session is `sessions.ts`'s.
+ *
+ * Codes go first: the grant claims a code and stores its tokens in one step
+ * (`exchangeCode`), so an exchange either loses its claim or has stored its
+ * tokens before they are revoked.
  */
 export async function endAppSessions(userId: string): Promise<number> {
+  await authorizationCodeService.revokeAllByUser(userId);
   await tokenService.revokeAllByUser(userId);
   return await sessionStore.destroyByLogout({ sub: userId });
 }

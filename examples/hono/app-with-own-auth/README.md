@@ -40,9 +40,11 @@ see exactly what delegated auth drops.
   `IdentityService` flow end to end: an enumeration-safe request form mints a
   single-use, expiring token (hashed at rest via `MemoryTokenFlowStore`), the
   consume form validates without burning the token, and a completed reset
-  signs the user out everywhere: it ends their IDP sessions and BFF sessions and
-  revokes every access and refresh token issued to them, for every client, so a
-  copied session cookie or refresh token stops working. No email transport in the example — the
+  signs the user out everywhere: it ends their IDP sessions and BFF sessions,
+  their codes and device approvals not yet exchanged, and every access and
+  refresh token issued to them, for every client, so a copied session cookie,
+  refresh token, callback URL or approved device code stops working. No email
+  transport in the example — the
   reset link is logged to the server console; a real app swaps the two delivery
   hooks in `oauth2/identity.ts` for its mailer.
 - **Email verification** at `/verify-email` — sign-up with an email mints a
@@ -153,9 +155,12 @@ on a free port.
 - **Keep a password reset ending every session.** `appSessions` in
   `oauth2/identity.ts` ends the IDP sessions, destroys the user's BFF sessions
   through the session store's `destroyByLogout({ sub })`, and revokes the
-  user's tokens through a by-user index (`AppTokenService` in
-  `oauth2/server.ts`). Give your token store the same index (revoke every row
-  for the user id) and your session store `destroyByLogout`.
+  user's pending codes, device approvals and tokens through by-user indexes
+  (`AppAuthorizationCodeService`, `AppDeviceAuthorizationService` and
+  `AppTokenService` in `oauth2/server.ts`), codes and approvals first. Give
+  your stores the same indexes (delete every row for the user id), keep the
+  token service paired with the code and device stores so each exchange claims
+  and stores in one step, and give your session store `destroyByLogout`.
   `EncryptedCookieSessionStore` keeps no server-side record, so it cannot end
   a user's sessions: with it, revoking the tokens is what makes
   `bff.protect()` refuse a stale cookie, and the cookie's cached user claims

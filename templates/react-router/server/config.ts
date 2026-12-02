@@ -3,9 +3,9 @@
  * fails the boot instead of the first request. Every value has a local-dev
  * default, so the app runs with no `.env` file; `.env.example` lists them all.
  * The local-dev conveniences fail closed: the demo account and the public
- * fallback client secret apply only to a loopback `http` origin outside
- * `APP_ENV=production`, and the server listens on loopback unless `HOST` says
- * otherwise.
+ * fallback client secret apply only to a loopback `http` origin served on a
+ * loopback `HOST` outside `APP_ENV=production`, and the server listens on
+ * loopback unless `HOST` says otherwise.
  *
  * @module
  */
@@ -28,18 +28,25 @@ const environmentSchema = z
   .refine((env) => localDevelopment(env) || env.OAUTH2_CLIENT_SECRET, {
     path: ["OAUTH2_CLIENT_SECRET"],
     message:
-      "must be set when APP_ENV=production or ORIGIN is not a loopback http " +
-      "origin — the development fallback is public in the template source",
+      "must be set when APP_ENV=production, ORIGIN is not a loopback http " +
+      "origin or HOST is not loopback — the development fallback is public " +
+      "in the template source",
   });
 
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
-function localDevelopment(env: { ORIGIN: string; APP_ENV: string }): boolean {
+function localDevelopment(env: {
+  ORIGIN: string;
+  HOST: string;
+  APP_ENV: string;
+}): boolean {
   const origin = new URL(env.ORIGIN);
   return (
     env.APP_ENV !== "production" &&
     origin.protocol === "http:" &&
-    LOOPBACK_HOSTNAMES.has(origin.hostname)
+    LOOPBACK_HOSTNAMES.has(origin.hostname) &&
+    LOOPBACK_HOSTS.has(env.HOST)
   );
 }
 
@@ -52,8 +59,8 @@ export interface Config {
   /** Interface the production server binds; loopback unless `HOST` is set. */
   host: string;
   /**
-   * Whether to seed the demo account: only for a loopback `http` origin
-   * outside `APP_ENV=production`.
+   * Whether to seed the demo account: only for a loopback `http` origin on a
+   * loopback `HOST` outside `APP_ENV=production`.
    */
   demoAccount: boolean;
   /** Cookies are marked `Secure` whenever the app is served over HTTPS. */
