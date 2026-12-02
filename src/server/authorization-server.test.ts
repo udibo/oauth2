@@ -781,14 +781,14 @@ describe("AuthorizationServer", () => {
         const signIn = vi.fn<SignIn>(authenticateUser);
         await server.handleAuthorizeRequest(
           new Request(
-            "http://localhost/authorize?response_type=code&client_id=other&state=xyz",
+            "http://localhost/authorize?response_type=code&client_id=trusted&state=xyz",
           ),
           signIn,
         );
 
         const authentication = signIn.mock.calls[0]?.[1];
         expect(authentication?.redirectUri).toBe(
-          "https://other.example.com/callback",
+          "https://trusted.example.com/callback",
         );
         expect(authentication?.requestedScope).toBeUndefined();
       });
@@ -1019,7 +1019,7 @@ describe("AuthorizationServer", () => {
       );
     });
 
-    it("should fall back to the first literal redirect_uri, skipping patterns", async () => {
+    it("should require redirect_uri when a client registers more than one", async () => {
       await clientService.add({
         id: "preview-client-4",
         grants: ["authorization_code"],
@@ -1028,9 +1028,36 @@ describe("AuthorizationServer", () => {
           "https://myapp.myorg.deno.net/auth/callback",
         ],
       });
+      await clientService.add({
+        id: "two-literal-client",
+        grants: ["authorization_code"],
+        redirectUris: [
+          "https://app.example.com/callback",
+          "https://admin.example.com/callback",
+        ],
+      });
 
+      for (const clientId of ["preview-client-4", "two-literal-client"]) {
+        const request = new Request(
+          `http://localhost/authorize?response_type=code&client_id=${clientId}&state=xyz`,
+        );
+
+        const response = await server.handleAuthorizeRequest(
+          request,
+          authenticateUser,
+        );
+
+        expect(response.status, clientId).toBe(400);
+        const body = await response.json();
+        expect(body.error_description, clientId).toBe(
+          "redirect_uri required when more than one redirect_uri is registered",
+        );
+      }
+    });
+
+    it("should default to the only registered redirect_uri when it is omitted", async () => {
       const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=preview-client-4&state=xyz",
+        "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
       );
 
       const response = await server.handleAuthorizeRequest(
@@ -1040,7 +1067,9 @@ describe("AuthorizationServer", () => {
 
       expect(response.status).toBe(302);
       const url = new URL(response.headers.get("Location")!);
-      expect(url.origin).toBe("https://myapp.myorg.deno.net");
+      expect(`${url.origin}${url.pathname}`).toBe(
+        "https://example.com/callback",
+      );
     });
 
     it("should require state parameter", async () => {

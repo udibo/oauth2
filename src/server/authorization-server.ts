@@ -1980,16 +1980,19 @@ export class AuthorizationServer<
       throw new UnauthorizedClientError("redirect_uri not authorized");
     }
 
-    const defaultRedirectUri = client.redirectUris.find(
-      (uri) => !isRedirectUriPattern(uri),
-    );
-    if (!redirectUri && !defaultRedirectUri) {
+    if (redirectUri) return redirectUri;
+    if (client.redirectUris.length > 1) {
+      throw new InvalidRequestError(
+        "redirect_uri required when more than one redirect_uri is registered",
+      );
+    }
+    const [onlyRedirectUri] = client.redirectUris;
+    if (isRedirectUriPattern(onlyRedirectUri)) {
       throw new InvalidRequestError(
         "redirect_uri required when every registered redirect_uri is a pattern",
       );
     }
-
-    return redirectUri ?? defaultRedirectUri!;
+    return onlyRedirectUri;
   }
 
   #validateResponseType(responseType?: string): void {
