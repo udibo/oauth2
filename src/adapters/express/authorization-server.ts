@@ -97,8 +97,10 @@ export type {
  * `prompt`, `max_age` and `acr_values`, and the `client`, `requestedScope`
  * and `redirectUri` the server validated. Name the client on a sign-in page
  * from those fields, never from `req.query`: Express's query parser can read
- * a crafted query differently from the server, which takes the first value
- * of each parameter as `URLSearchParams` gives it. `requestedScope` is only
+ * a crafted query differently from the server, which reads it with
+ * `URLSearchParams` and refuses a repeated single-valued parameter with
+ * `400 invalid_request` (Express 4's parser, for example, reads
+ * `client_id[]=x` as `client_id`). `requestedScope` is only
  * what was asked for; the code may be issued for another scope, so show the
  * granted scope from `handleConsent`.
  *

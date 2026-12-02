@@ -509,9 +509,9 @@ export interface RotatedOutRevocationEvent<
  * What `authenticateUser` is told about the authorization request: its OpenID
  * Connect authentication controls, plus the client, requested scope and
  * redirect URI the server has already validated. The server reads the query
- * with `URLSearchParams`, taking the first value of each parameter; these
- * fields are that reading, so a page built from them names the client the
- * code will be issued to. The scope is only the one requested: show the
+ * with `URLSearchParams` and refuses a repeated single-valued parameter;
+ * these fields are that reading, so a page built from them names the client
+ * the code will be issued to, where a framework's own query parser may not. The scope is only the one requested: show the
  * scope being granted from `handleConsent`.
  */
 export interface AuthorizeAuthenticationRequest<
