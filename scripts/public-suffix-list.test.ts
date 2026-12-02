@@ -71,6 +71,7 @@ interface Step {
   run?: string;
   if?: string;
   with?: Record<string, unknown>;
+  env?: Record<string, string>;
 }
 
 interface Job {
@@ -92,7 +93,12 @@ describe("the freshness workflow", () => {
   ) as { permissions: Record<string, string>; jobs: Record<string, Job> };
   const jobs = Object.entries(workflow.jobs);
   const runsPackageCode = (job: Job): boolean =>
-    job.steps.some((step) => /\b(pnpm|npm|npx|node)\b/.test(step.run ?? ""));
+    job.steps.some(
+      (step) =>
+        /\b(pnpm|npm|npx|node|yarn|bun|tsx)\b|node_modules/.test(
+          step.run ?? "",
+        ) || (step.uses ?? "").startsWith("./"),
+    );
   const canWrite = (job: Job): boolean =>
     Object.values(job.permissions ?? {}).includes("write");
 
@@ -108,12 +114,54 @@ describe("the freshness workflow", () => {
     expect(jobs.some(([, job]) => runsPackageCode(job))).toBe(true);
   });
 
-  it("reports a failed check from a job that holds only the issue permission", () => {
+  it("proposes the refreshed snapshot as a pull request instead of pushing to main", () => {
+    const propose = workflow.jobs.propose!;
+    expect(propose.permissions).toEqual({
+      contents: "write",
+      "pull-requests": "write",
+    });
+    const script = propose.steps.map((step) => step.run ?? "").join("\n");
+    expect(script).toContain("gh pr create");
+    expect(propose.steps.at(-1)!.env!.BRANCH).toBe(
+      "automation/public-suffix-list",
+    );
+    expect(script.match(/git push[^\n]*/g)).toEqual([
+      'git push --force origin "$BRANCH"',
+    ]);
+    expect(script).not.toMatch(/gh pr merge|\/merge\b|--auto\b/);
+  });
+
+  it("finds its own open pull request by owner and branch, never another repository's", () => {
+    const script = workflow.jobs
+      .propose!.steps.map((step) => step.run ?? "")
+      .join("\n");
+    expect(script).not.toMatch(/gh pr list/);
+    expect(script).toContain(
+      "pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH",
+    );
+  });
+
+  it("proposes only from a run on main, so a dispatch on another branch cannot fill the pull request", () => {
+    expect(workflow.jobs.propose!.if).toBe(
+      "always() && github.ref == 'refs/heads/main' && needs.freshness.outputs.drift == 'true'",
+    );
+  });
+
+  it("stages nothing but the generated snapshot", () => {
+    const script = workflow.jobs
+      .propose!.steps.map((step) => step.run ?? "")
+      .join("\n");
+    expect(script.match(/git add [^\n]*/g)).toEqual([
+      "git add src/server/public-suffix/rules.ts",
+    ]);
+  });
+
+  it("falls back to an issue only when a failed check produced no pull request", () => {
     const report = workflow.jobs.report!;
     expect(report.permissions).toEqual({ issues: "write" });
-    expect(report.needs).toBe("freshness");
+    expect(report.needs).toEqual(["freshness", "propose"]);
     expect(report.if).toBe(
-      "always() && needs.freshness.outputs.check-failed == 'true'",
+      "always() && needs.freshness.result == 'failure' && needs.propose.result != 'success'",
     );
   });
 });
