@@ -5715,3 +5715,99 @@ describe("IdentityService resolveUnknownIdentifier that did not check the passwo
     expect(errorLog).not.toHaveBeenCalled();
   });
 });
+
+describe("IdentityService mail to the stored address", () => {
+  function foldingService(options: { emailOf: boolean }) {
+    const { store } = makeStore();
+    const findByEmail = store.findByEmail.bind(store);
+    const users: IdentityUserStore<TestUser> = {
+      ...store,
+      findByEmail: (email) => findByEmail(email.toLowerCase()),
+      ...(options.emailOf ? { emailOf: (user: TestUser) => user.email } : {}),
+    };
+    const tokenStore = new MemoryTokenFlowStore();
+    const sent: Array<{ hook: string; to: string; token: string }> = [];
+    const service = serviceWithoutSignInFloor({
+      users,
+      tokens: new TokenFlowService(tokenStore),
+      otp: { store: new MemoryOtpStore() },
+      delivery: {
+        sendPasswordReset: (msg) => {
+          sent.push({ hook: "reset", to: msg.to, token: msg.token });
+        },
+        sendSignInLink: (msg) => {
+          sent.push({ hook: "link", to: msg.to, token: msg.token });
+        },
+        sendSignInCode: (msg) => {
+          sent.push({ hook: "code", to: msg.to, token: msg.code });
+        },
+      },
+      baseUrl: "https://app.example",
+    });
+    return { service, sent };
+  }
+
+  it("mails and stamps the address the store holds, not the one typed", async () => {
+    const { service, sent } = foldingService({ emailOf: true });
+    await service.signUp({
+      password: "hunter2hunter2",
+      profile: { email: "mike@example.com" },
+    });
+
+    await service.requestPasswordReset("MIKE@example.com");
+    await service.requestSignInLink("Mike@Example.com");
+    await service.requestSignInCode("miKe@example.com");
+
+    expect(sent.map(({ hook, to }) => ({ hook, to }))).toStrictEqual([
+      { hook: "reset", to: "mike@example.com" },
+      { hook: "link", to: "mike@example.com" },
+      { hook: "code", to: "mike@example.com" },
+    ]);
+    const link = await service.consumeSignInLink(sent[1].token);
+    expect(link).toMatchObject({
+      status: "success",
+      email: "mike@example.com",
+    });
+    expect(
+      await service.verifySignInCode({
+        email: "MIKE@EXAMPLE.COM",
+        code: sent[2].token,
+      }),
+    ).toMatchObject({ status: "success" });
+  });
+
+  it("mails nothing when the store holds no address for the account", async () => {
+    const { store } = makeStore();
+    const sent: string[] = [];
+    const service = serviceWithoutSignInFloor({
+      users: { ...store, emailOf: () => undefined },
+      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      delivery: {
+        sendPasswordReset: (msg) => {
+          sent.push(msg.to);
+        },
+      },
+      baseUrl: "https://app.example",
+    });
+    await service.signUp({
+      password: "hunter2hunter2",
+      profile: { email: "mike@example.com" },
+    });
+
+    await service.requestPasswordReset("mike@example.com");
+
+    expect(sent).toStrictEqual([]);
+  });
+
+  it("keeps mailing the typed address for a store without emailOf", async () => {
+    const { service, sent } = foldingService({ emailOf: false });
+    await service.signUp({
+      password: "hunter2hunter2",
+      profile: { email: "mike@example.com" },
+    });
+
+    await service.requestPasswordReset("MIKE@example.com");
+
+    expect(sent.map(({ to }) => to)).toStrictEqual(["MIKE@example.com"]);
+  });
+});
