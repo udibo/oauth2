@@ -3998,10 +3998,17 @@ app.post(
 
 app.delete(
   "/api/orgs/acme/posts/:id",
-  resourceServer.require({ organization: "acme", orgRole: "admin" }),
+  resourceServer.require({ organization: { slug: "acme" }, orgRole: "admin" }),
   removePost,
 );
 ```
+
+An `organization` condition takes `true` for any active organization, an
+organization id as a string, which matches only the `org_id` claim, or
+`{ slug }`, which matches only `org_slug`. A string is never compared with the
+slug, so a slug chosen to spell another organization's id cannot pass an id
+check. Prefer the id when you store one: it never changes, while a slug can be
+renamed.
 
 `require(conditions)` layers under `protect()` exactly like `requireScope`: AND
 semantics across keys, arrays mean all-of. A failed `scope` condition answers
@@ -4023,7 +4030,8 @@ const { authorization } = resourceServer.getContext(c);
 authorization.can("posts:write"); // permission — the recommended check
 authorization.hasRole("editor"); // issuer-wide role
 authorization.hasOrgRole("admin"); // role in the active organization
-authorization.inOrganization("acme"); // active-organization match (id or slug)
+authorization.inOrganization("org_7Hk2"); // active organization's id (org_id)
+authorization.inOrganization({ slug: "acme" }); // or its slug (org_slug)
 authorization.hasScope("posts:read"); // client delegation
 ```
 

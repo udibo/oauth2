@@ -93,7 +93,10 @@ export {
   Authorization,
   authorizationFromClaims,
 } from "../models/authorization.ts";
-export type { OrganizationContext } from "../models/authorization.ts";
+export type {
+  OrganizationContext,
+  OrganizationMatch,
+} from "../models/authorization.ts";
 export { isOAuth2Error, OAuth2Error } from "../errors.ts";
 export {
   IndexedDBRefreshTokenStorage,

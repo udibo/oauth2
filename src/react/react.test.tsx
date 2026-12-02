@@ -87,7 +87,7 @@ function AuthorizationProbe(): ReactNode {
     <div>
       <span data-testid="can">{String(authorization.can("posts:write"))}</span>
       <span data-testid="org">
-        {String(authorization.inOrganization("acme"))}
+        {String(authorization.inOrganization("org-1"))}
       </span>
       <span data-testid="role">{String(authorization.hasRole("editor"))}</span>
     </div>

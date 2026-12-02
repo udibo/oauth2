@@ -58,12 +58,20 @@ export interface RequireConditions {
    */
   orgRole?: string | string[];
   /**
-   * Organization context required: `true` for "any active organization", or
-   * an id/slug the active organization must match
-   * ({@link Authorization.inOrganization}).
+   * Organization context required: `true` for "any active organization", an
+   * organization id (the `org_id` claim) the active organization must have,
+   * or `{ slug }` for its `org_slug` ({@link Authorization.inOrganization}).
    */
-  organization?: true | string;
+  organization?: true | OrganizationMatch;
 }
+
+/**
+ * Names one organization for {@link Authorization.inOrganization}: a string
+ * is an organization id and matches only the `org_id` claim; `{ slug }`
+ * matches only the `org_slug` claim. The two namespaces never mix, so a slug
+ * that happens to spell another organization's id cannot pass an id check.
+ */
+export type OrganizationMatch = string | { slug: string };
 
 /**
  * The first condition of a {@link RequireConditions} the authorization does
@@ -76,7 +84,7 @@ export interface AuthorizationFailure {
   /** Which check failed. */
   kind: "organization" | "role" | "orgRole" | "permission";
   /** The condition value that was not met. */
-  required: string | true;
+  required: string | true | { slug: string };
 }
 
 /** The parts an {@link Authorization} is constructed from. */
@@ -110,7 +118,9 @@ export interface AuthorizationInit {
  *   org_roles: ["admin"],
  * });
  * authorization.can("posts:write"); // true
- * authorization.inOrganization("acme"); // true
+ * authorization.inOrganization("org-1"); // true — matches the org_id
+ * authorization.inOrganization({ slug: "acme" }); // true — matches the org_slug
+ * authorization.inOrganization("acme"); // false — a string is always an id
  * authorization.hasRole("admin"); // false — that role is org-scoped
  * ```
  */
@@ -161,14 +171,19 @@ export class Authorization {
 
   /**
    * Whether the credential was issued in an active organization — any one
-   * when called without an argument, or the one whose id or slug matches
-   * `idOrSlug`.
+   * when called without an argument, the one with this id when given a
+   * string, or the one with this slug when given `{ slug }`. A string never
+   * matches a slug; see {@link OrganizationMatch}.
    */
-  inOrganization(idOrSlug?: string): boolean {
+  inOrganization(organization?: OrganizationMatch): boolean {
     if (!this.organization) return false;
-    if (idOrSlug === undefined) return true;
+    if (organization === undefined) return true;
+    if (typeof organization === "string") {
+      return this.organization.id === organization;
+    }
     return (
-      this.organization.id === idOrSlug || this.organization.slug === idOrSlug
+      this.organization.slug !== undefined &&
+      this.organization.slug === organization.slug
     );
   }
 
