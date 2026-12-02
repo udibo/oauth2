@@ -1,3 +1,13 @@
+## [0.64.0](https://github.com/udibo/oauth2/compare/0.63.0...0.64.0) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* **identity:** Without normalizeIdentifier, the signin: rate-limit key is now the trimmed identifier lower-cased, so identifiers that differ only by case share one window, and a successful sign-in under any of them resets it. A store that holds such identifiers as separate accounts should set normalizeIdentifier to a case-preserving form.
+
+### Bug Fixes
+
+* **identity:** share one sign-in throttle window across identifier casings ([#227](https://github.com/udibo/oauth2/issues/227)) ([b65fc2c](https://github.com/udibo/oauth2/commit/b65fc2cfc2d0c960b632d92aa9451b89757a32fa))
+
 ## [0.63.0](https://github.com/udibo/oauth2/compare/0.62.1...0.63.0) (2026-12-02)
 
 ### ⚠ BREAKING CHANGES
