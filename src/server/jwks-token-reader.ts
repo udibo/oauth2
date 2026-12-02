@@ -221,7 +221,9 @@ export interface JwksTokenReaderOptions<
    * timeouts, retries) or to stub the network in tests. On Deno the default
    * stops reusing a pooled HTTP/2 connection to a host once a request to it
    * misses {@linkcode fetchTimeoutMs}; an injected `fetch` manages its own
-   * connections.
+   * connections. Pass the request's `redirect: "manual"` through: the reader
+   * refuses a redirected response, but a `fetch` that follows a redirect has
+   * already sent the request to its target.
    */
   fetch?: typeof fetch;
 }
@@ -535,10 +537,10 @@ export class JwksTokenReader<
    *   invalid token, not collapsed into it. Once keys are cached, a failed
    *   refresh is absorbed and the cached keys keep serving.
    * @throws {ServerError} If, with no keys cached, the JWKS endpoint returns
-   *   a 4xx or a body that is not a JWKS, either document exceeds
-   *   {@linkcode JwksTokenReaderOptions.maxResponseBytes}, or discovery
-   *   reports no `jwks_uri` — a misconfiguration, not a verdict on the
-   *   caller's token.
+   *   a 3xx, a 4xx or a body that is not a JWKS, either document exceeds
+   *   {@linkcode JwksTokenReaderOptions.maxResponseBytes}, or discovery finds
+   *   no metadata naming the configured issuer with an acceptable `jwks_uri`
+   *   — a misconfiguration, not a verdict on the caller's token.
    */
   async getToken(
     accessToken: string,
@@ -739,10 +741,13 @@ export class JwksTokenReader<
 
   async #discoverJwksUri(): Promise<string> {
     let transientError: unknown;
+    let documentError: unknown;
     let lastError: unknown;
     for (const url of this.#metadataUrls) {
+      let fetched = false;
       try {
         const metadata = await this.#fetchJson(url, "discovery");
+        fetched = true;
         if (!isRecord(metadata) || metadata.issuer !== this.#issuer) {
           throw new ServerError(
             "discovery metadata does not name the configured issuer",
@@ -766,10 +771,16 @@ export class JwksTokenReader<
         ) {
           transientError = error;
         }
+        if (fetched) documentError ??= error;
         lastError = error;
       }
     }
-    throw transientError ?? lastError ?? new ServerError("discovery failed");
+    throw (
+      transientError ??
+      documentError ??
+      lastError ??
+      new ServerError("discovery failed")
+    );
   }
 
   #acceptsJwksUri(jwksUri: string): boolean {
@@ -803,6 +814,10 @@ export class JwksTokenReader<
         throw new TemporarilyUnavailableError(`${label} request failed`, {
           cause,
         });
+      }
+      if (response.redirected) {
+        await response.body?.cancel();
+        throw new ServerError(`${label} request was redirected`);
       }
       if (!response.ok) {
         await response.body?.cancel();

@@ -367,6 +367,68 @@ describe("IntrospectionTokenReader", () => {
       }
     });
 
+    it("refuses an exp that parses as an infinite number", async () => {
+      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+        ...baseOptions,
+        fetch: () =>
+          Promise.resolve(
+            new Response(
+              '{"active":true,"token_type":"Bearer","client_id":"c","exp":1e400}',
+              { headers: { "content-type": "application/json" } },
+            ),
+          ),
+      });
+      expect(await reader.getToken("t")).toBe(undefined);
+    });
+
+    it("keeps an exp of 0 as an expiry rather than none", async () => {
+      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+        ...baseOptions,
+        fetch: () =>
+          Promise.resolve(
+            Response.json({
+              active: true,
+              token_type: "Bearer",
+              client_id: "c",
+              exp: 0,
+            }),
+          ),
+      });
+      expect(
+        (await reader.getToken("t"))?.accessTokenExpiresAt?.getTime(),
+        "exp 0 is the epoch, long past, not a token that never expires",
+      ).toBe(0);
+    });
+
+    it("refuses an answer an injected fetch reached by following a redirect", async () => {
+      await using elsewhere = await serve(() =>
+        Response.json({
+          active: true,
+          token_type: "Bearer",
+          client_id: "attacker-chosen",
+        }),
+      );
+      await using redirecting = await serve(
+        () =>
+          new Response(null, {
+            status: 307,
+            headers: { location: `${elsewhere.origin}/introspect` },
+          }),
+      );
+      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+        ...baseOptions,
+        introspectionEndpoint: `${redirecting.origin}/introspect`,
+        fetch: (input, init) =>
+          fetch(input, {
+            method: init?.method,
+            headers: init?.headers,
+            body: init?.body,
+          }),
+      });
+
+      await rejection(() => reader.getToken("t"), ServerError);
+    });
+
     it("does not follow a redirect, so the token is never re-sent elsewhere", async () => {
       const received: string[] = [];
       await using elsewhere = await serve(async (request) => {

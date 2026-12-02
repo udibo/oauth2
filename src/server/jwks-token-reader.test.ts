@@ -402,6 +402,23 @@ describe("JwksTokenReader", () => {
       ).toBe(false);
     });
 
+    it("reports the issuer mismatch rather than a later URL's 404", async () => {
+      const key = await createKey("key-a");
+      const { fetch } = mockFetch((url) =>
+        url === OAUTH_METADATA_URL
+          ? Response.json({ issuer: `${ISSUER}/`, jwks_uri: JWKS_URI })
+          : new Response("not found", { status: 404 }),
+      );
+      const reader = createReader(fetch, { jwksUri: undefined });
+      const accessToken = await signToken(key, claimsFor());
+
+      const error = await rejection(
+        () => reader.getToken(accessToken),
+        ServerError,
+      );
+      expect(error.message).toContain("does not name the configured issuer");
+    });
+
     it("refuses a discovered jwks_uri that is not https for an https issuer", async () => {
       const key = await createKey("key-a");
       const { fetch, calls } = mockFetch((url) => {

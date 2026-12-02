@@ -99,7 +99,9 @@ export interface IntrospectionTokenReaderOptions<
    * timeouts, retries) or to stub the network in tests. On Deno the default
    * stops reusing a pooled HTTP/2 connection to a host once a request to it
    * misses {@linkcode fetchTimeoutMs}; an injected `fetch` manages its own
-   * connections.
+   * connections. Pass the request's `redirect: "manual"` through: the reader
+   * refuses a redirected response, but a `fetch` that follows a redirect has
+   * already sent the request to its target.
    */
   fetch?: typeof fetch;
 }
@@ -192,7 +194,8 @@ export class IntrospectionTokenReader<
    *
    * @returns The token with client/user/scope info, or `undefined` when the
    *   endpoint does not answer `active: true` (the boolean), does not identify
-   *   it as a bearer access token, or sends an `exp` that is not a number.
+   *   it as a bearer access token, or sends an `exp` that is not a finite
+   *   number.
    * @throws {TemporarilyUnavailableError} If the introspection endpoint is
    *   unreachable, takes longer than
    *   {@linkcode IntrospectionTokenReaderOptions.fetchTimeoutMs} to answer, or
@@ -234,7 +237,8 @@ export class IntrospectionTokenReader<
 
     return {
       accessToken,
-      accessTokenExpiresAt: data.exp ? new Date(data.exp * 1000) : undefined,
+      accessTokenExpiresAt:
+        data.exp !== undefined ? new Date(data.exp * 1000) : undefined,
       client,
       user,
       scope: data.scope
@@ -274,6 +278,10 @@ export class IntrospectionTokenReader<
         );
       }
 
+      if (response.redirected) {
+        await response.body?.cancel();
+        throw new ServerError("token introspection was redirected");
+      }
       if (!response.ok) {
         await response.body?.cancel();
         throw response.status >= 500
