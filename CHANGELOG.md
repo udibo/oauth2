@@ -1,3 +1,28 @@
+## [0.60.0](https://github.com/udibo/oauth2/compare/0.59.0...0.60.0) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** `unauthorized_client` now answers 400 instead of 401,
+including the authorization endpoint's direct answer for an unregistered
+`redirect_uri`. `AuthorizationCodeGrant` and `RefreshTokenGrant` throw
+`InvalidGrantError` (400 `invalid_grant`) instead of
+`InvalidClientError` (401 `invalid_client`) for a code or refresh token
+issued to another client; callers that catch `InvalidClientError` from
+`token()` for that case catch `InvalidGrantError` instead. With
+`resourceIndicators`, a token revoked between its save and the read-back
+answers `invalid_grant` instead of `server_error`. The metadata omits
+`device_authorization_endpoint` unless a device grant is registered or
+`deviceAuthorizationEndpoint` is set. A denied device code answers 400
+instead of 401. `DeviceAuthorizationGrant` now calls
+`tokenService.acceptedScope` before issuing, so a refusing policy
+answers `invalid_scope` and a narrowing one narrows the device's token;
+a policy that widens the approved scope, or returns any scope for an
+approval that named none, also answers `invalid_scope`.
+
+### Bug Fixes
+
+* **server:** answer token endpoint refusals with the RFC 6749 codes ([#217](https://github.com/udibo/oauth2/issues/217)) ([1df3614](https://github.com/udibo/oauth2/commit/1df36140874bc8fe0f958a10bb3446c6a3b2c945)), closes [#172](https://github.com/udibo/oauth2/issues/172) [#173](https://github.com/udibo/oauth2/issues/173) [#174](https://github.com/udibo/oauth2/issues/174) [#179](https://github.com/udibo/oauth2/issues/179) [#201](https://github.com/udibo/oauth2/issues/201) [#202](https://github.com/udibo/oauth2/issues/202)
+
 ## [0.59.0](https://github.com/udibo/oauth2/compare/0.58.1...0.59.0) (2026-12-02)
 
 ### ⚠ BREAKING CHANGES
