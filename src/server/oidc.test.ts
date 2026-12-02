@@ -26,6 +26,7 @@ import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import {
   createJwtAccessTokenGenerator,
   generateSigningKey,
+  RotatingSigningKeyProvider,
   type SigningKey,
   type SigningKeyProvider,
   signJwt,
@@ -452,6 +453,7 @@ describe("RP-Initiated Logout", () => {
     options: {
       registered?: string[];
       endSession?: EndSessionFn<TestClient>;
+      previousKeys?: SigningKey[];
     } = {},
   ) {
     const calls: EndSessionContext<TestClient>[] = [];
@@ -482,7 +484,10 @@ describe("RP-Initiated Logout", () => {
         issuer: "https://auth.example.com",
       }),
       grants: {},
-      signingKeys: new StaticSigningKeyProvider(signingKey),
+      signingKeys: new RotatingSigningKeyProvider({
+        current: signingKey,
+        previous: options.previousKeys,
+      }),
       endSession,
     });
     return { server, calls, signingKey };
@@ -710,6 +715,79 @@ describe("RP-Initiated Logout", () => {
     expect(response.status).toStrictEqual(302);
     expect(calls[0].client?.id).toStrictEqual("client-1");
     expect(calls[0].subject).toStrictEqual(testUser.id);
+  });
+
+  it("ignores an id_token_hint another issuer minted with the same key", async () => {
+    const { server, calls, signingKey } = await createLogoutServer();
+    const otherIssuers = await signJwt(signingKey, {
+      iss: "https://other-tenant.example.com",
+      sub: testUser.id,
+      aud: "client-1",
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    });
+
+    const response = await server.handleEndSessionRequest(
+      logout({
+        id_token_hint: otherIssuers,
+        post_logout_redirect_uri: POST_LOGOUT,
+      }),
+    );
+
+    expect(
+      calls[0].subject,
+      "a hint whose iss is not this request's issuer names no subject",
+    ).toStrictEqual(null);
+    expect(response.status).toStrictEqual(204);
+  });
+
+  it("ignores an access token presented as id_token_hint", async () => {
+    const { server, calls, signingKey } = await createLogoutServer();
+    const accessToken = await signJwt(
+      signingKey,
+      {
+        iss: "https://auth.example.com",
+        sub: testUser.id,
+        aud: "client-1",
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      },
+      { typ: "at+jwt" },
+    );
+
+    const response = await server.handleEndSessionRequest(
+      logout({
+        id_token_hint: accessToken,
+        post_logout_redirect_uri: POST_LOGOUT,
+      }),
+    );
+
+    expect(
+      calls[0].subject,
+      "an RFC 9068 access token is not an id_token and names no subject",
+    ).toStrictEqual(null);
+    expect(response.status).toStrictEqual(204);
+  });
+
+  it("reads an id_token_hint signed by a key rotated out of signing", async () => {
+    const retired = await generateSigningKey();
+    const { server, calls } = await createLogoutServer({
+      previousKeys: [retired],
+    });
+    const hint = await signJwt(retired, {
+      iss: "https://auth.example.com",
+      sub: testUser.id,
+      aud: "client-1",
+      exp: Math.floor(Date.now() / 1000) - 60,
+    });
+
+    const response = await server.handleEndSessionRequest(
+      logout({ id_token_hint: hint, post_logout_redirect_uri: POST_LOGOUT }),
+    );
+
+    expect(
+      calls[0].subject,
+      "a key still published for verification verifies the hint",
+    ).toStrictEqual(testUser.id);
+    expect(response.status).toStrictEqual(302);
   });
 
   it("ignores an id_token_hint it cannot verify", async () => {
