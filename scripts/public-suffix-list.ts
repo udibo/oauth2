@@ -199,7 +199,8 @@ async function check(reportPath: string | undefined): Promise<void> {
   if (drift.added.length === 0 && drift.removed.length === 0) {
     console.log(
       `psl: bundled snapshot (${publicSuffixListInfo.retrieved}) matches ` +
-        `${SOURCE_URL} — ${bundled.length} rules.`,
+        `${SOURCE_URL} — ${bundled.length} rules; upstream sha256 ` +
+        `${upstream.sha256}, bundled ${publicSuffixListInfo.sha256}.`,
     );
     return;
   }
