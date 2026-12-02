@@ -560,8 +560,10 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   The factory mounts a same-origin guard on unsafe methods by default: a request
   whose `Sec-Fetch-Site` is anything but `same-origin`/`none` is refused with
   `403 { "error": "forbidden_origin" }`, and for browsers that omit that header
-  it falls back to comparing the `Origin` header's **host** (not scheme — a
-  TLS-terminating proxy leaves the request URL on `http:`). That is sound
+  it falls back to comparing the `Origin` header with the request's own origin.
+  An `https` Origin is also accepted on the same host when the request URL is
+  `http:`, since a TLS-terminating proxy leaves it there, while an `http`
+  Origin is refused for an `https` request URL. That is sound
   against a cross-site page, because page JavaScript cannot forge either header.
   It is not a synchronizer token: a caller that speaks HTTP directly sends
   neither header and is allowed through by design (that is not CSRF), and an
@@ -722,21 +724,16 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   `deriveRedirectUri`, or with no `redirectUri` configured, does the BFF use the
   request's origin. That is how sign-in builds its `redirect_uri` then, so a
   deployment like that behind a TLS proxy must set `resolveOrigin`.
-- **`attachToken()` overwrites an inbound bearer; `protect()` lets it win.** The
-  two guards are presented as alternatives, and they differ here:
-  `attachToken()` resolves the session and `set`s
-  `Authorization: Bearer <session
-  token>` unconditionally, replacing whatever
-  the caller sent, while `protect()` checks for an inbound bearer first and
-  validates that one directly (so one guard serves both the BFF's own frontend
-  and machine-to-machine clients). Both behaviors are deliberate and pinned by
-  tests. Neither is attacker-forceable from a browser: the package writes no
-  `Access-Control-*` header anywhere in `src/`, so a cross-origin page cannot
-  set an `Authorization` header on a credentialed request, and the CSRF header
-  check runs before either path. The practical rule is the one the difference
-  implies — if a mount must serve machine-to-machine callers, use `protect()`;
-  if a mount must **only** ever act as the signed-in browser user,
-  `attachToken()` is the one that guarantees it.
+- **An inbound bearer wins over the session in both `attachToken()` and
+  `protect()`.** `protect()` validates an inbound `Authorization: Bearer …`
+  directly, and `attachToken()` passes it on untouched without reading the
+  session, so a valid machine-to-machine token reaches a mount behind either
+  guard. Neither guard alone restricts a mount to signed-in users: check for
+  `resourceServer.getContext(c).user`, or require a scope `client_credentials`
+  clients are not granted. The session path is not attacker-forceable from a
+  browser: the package writes no `Access-Control-*` header anywhere in `src/`,
+  so a cross-origin page cannot set an `Authorization` header on a credentialed
+  request, and the CSRF header check runs before the session is read.
 - **`SessionData` and `ListableSessionService` are two layers, not a missing
   bridge**. `SessionData` (in `@udibo/oauth2/hono/bff`) is the BFF's _token
   custody_ record — the access token, refresh token, cached claims, `sid`.

@@ -56,6 +56,7 @@ import {
 import {
   createAuthenticatedTestSession,
   createTestSession,
+  forceTokenExpiry,
   readTestSession,
 } from "./testing.ts";
 
@@ -938,6 +939,29 @@ describe("HonoBff", () => {
       expect(res.status).toBe(200);
       await res.body?.cancel();
       expect(seen).toStrictEqual(["Bearer inbound-token"]);
+    });
+
+    it("attachToken() does not refresh or rotate the session for a request carrying a bearer", async () => {
+      const bff = makeCsrfBff();
+      const app = new Hono();
+      app.use("/api/*", bff.attachToken());
+      app.get("/api/echo", (c) => c.text("ok"));
+
+      const cookie = await forceTokenExpiry(
+        bff,
+        await createTestSession(bff, {
+          tokens: { accessToken: "session-token" },
+          refreshToken: "unknown-refresh-token",
+        }),
+      );
+      const before = await readTestSession(bff, cookie);
+      const res = await app.request("/api/echo", {
+        headers: { cookie, authorization: "Bearer inbound-token" },
+      });
+      expect(res.status).toBe(200);
+      await res.body?.cancel();
+      expect(res.headers.get("set-cookie")).toBe(null);
+      expect(await readTestSession(bff, cookie)).toStrictEqual(before);
     });
 
     it("proxy() refuses a bearer token on the cookie path (no bearer bypass there)", async () => {
