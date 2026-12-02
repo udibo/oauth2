@@ -2203,8 +2203,14 @@ function makeLegacyStore() {
       creds.set(userId, credential);
       return Promise.resolve();
     },
-    replaceCredential(userId, expected, credential) {
+    replaceCredential(userId, expected, credential, binding) {
       if (creds.get(userId) !== expected) return Promise.resolve(false);
+      if (
+        binding?.legacyCredential !== undefined &&
+        legacy.get(userId) !== binding.legacyCredential
+      ) {
+        return Promise.resolve(false);
+      }
       creds.set(userId, credential);
       return Promise.resolve(true);
     },
@@ -2545,6 +2551,56 @@ describe("IdentityService upgrade-on-login", () => {
     expect(
       lastEventOfType(events, "password.upgraded").verifierId,
     ).toStrictEqual("bcrypt");
+  });
+
+  it("does not write back an imported password removed while its verify ran", async () => {
+    const { store, creds, legacy, importUser } = makeLegacyStore();
+    const userId = importUser("dev@b.co", "fakebcrypt$s3cret-pw");
+    const removingDuringVerify: LegacyPasswordVerifier = {
+      id: "bcrypt",
+      canVerify: (phc) => phc.startsWith("fakebcrypt$"),
+      verify: (password, phc) => {
+        legacy.delete(userId);
+        return Promise.resolve(phc === `fakebcrypt$${password}`);
+      },
+    };
+    const service = serviceWithoutSignInFloor({
+      users: store,
+      legacyVerifiers: [removingDuringVerify],
+    });
+
+    const user = await service.signIn({
+      identifier: "dev@b.co",
+      password: "s3cret-pw",
+    });
+
+    expect(
+      creds.has(userId),
+      "the removal must win: no native hash of the removed password",
+    ).toStrictEqual(false);
+    expect(user).toStrictEqual(null);
+  });
+
+  it("binds the upgrade write to the imported hash it verified", async () => {
+    const { store, importUser } = makeLegacyStore();
+    importUser("dev@b.co", "fakebcrypt$s3cret-pw");
+    const replaceCredential = store.replaceCredential!.bind(store);
+    const bindings: unknown[] = [];
+    store.replaceCredential = (userId, expected, credential, binding) => {
+      bindings.push(binding);
+      return replaceCredential(userId, expected, credential, binding);
+    };
+    const service = serviceWithoutSignInFloor({
+      users: store,
+      legacyVerifiers: [fakeHashVerifier("bcrypt", "fakebcrypt").verifier],
+    });
+
+    assert.exists(
+      await service.signIn({ identifier: "dev@b.co", password: "s3cret-pw" }),
+    );
+    expect(bindings).toStrictEqual([
+      { legacyCredential: "fakebcrypt$s3cret-pw" },
+    ]);
   });
 
   it("resetPassword clears the imported hash so the old password can't resurrect it", async () => {

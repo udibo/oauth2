@@ -76,7 +76,14 @@ export function userFixture(
       credentials.set(id, structuredClone(credential));
       return Promise.resolve();
     },
-    async replaceCredential(id, expected, credential) {
+    async replaceCredential(id, expected, credential, binding) {
+      if (
+        fault !== "cas-legacy" &&
+        binding?.legacyCredential !== undefined &&
+        legacy.get(id) !== binding.legacyCredential
+      ) {
+        return false;
+      }
       const current = credentials.get(id);
       const same =
         expected === undefined

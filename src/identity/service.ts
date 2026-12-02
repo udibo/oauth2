@@ -69,6 +69,20 @@ export interface IdentityUser {
 }
 
 /**
+ * Extra state an {@link IdentityUserStore.replaceCredential} write must still
+ * find, compared in the same database operation as the credential.
+ */
+export interface ReplaceCredentialBinding {
+  /**
+   * The imported foreign hash an upgrade-on-login verified. Present only
+   * when `expected` is `undefined`; the write must fail unless
+   * {@link IdentityUserStore.getLegacyCredential} would still return exactly
+   * this value.
+   */
+  legacyCredential?: string;
+}
+
+/**
  * App-owned user storage the identity flows orchestrate. You implement it over
  * your own database/ORM; the flows only ever address users by opaque id, so the
  * backing store stays entirely yours.
@@ -144,7 +158,11 @@ export interface IdentityUserStore<User extends IdentityUser> {
   /**
    * Atomically replace the credential only if it still equals `expected`.
    * `undefined` expects no native credential, for an imported-password upgrade.
-   * Return `false` without writing if anything changed. Compare all stored
+   * For that upgrade the service also passes
+   * {@link ReplaceCredentialBinding.legacyCredential}, the imported hash it
+   * verified: write only while the stored imported hash still equals it, so
+   * an upgrade cannot write back a password that was removed or replaced
+   * while its verify ran. Return `false` without writing if anything changed. Compare all stored
    * credential fields in the same database operation as the write, never read
    * then write. On `false` the service re-reads the credential and re-verifies
    * the password against it, so a concurrent sign-in that rehashed first still
@@ -157,6 +175,7 @@ export interface IdentityUserStore<User extends IdentityUser> {
     userId: string,
     expected: PasswordCredential | undefined,
     credential: PasswordCredential,
+    binding?: ReplaceCredentialBinding,
   ): Promise<boolean>;
   /**
    * Mark the user's email verified. Omit if you don't verify email.
@@ -1666,7 +1685,12 @@ export class IdentityService<User extends IdentityUser> {
       await this.#equalizeTiming(password);
       return check === "not_checked" ? "not_checked" : "wrong_password";
     }
-    return (await this.#upgradeCredential(userId, password, verifier.id))
+    return (await this.#upgradeCredential(
+      userId,
+      password,
+      verifier.id,
+      legacyHash,
+    ))
       ? "authenticated"
       : "wrong_password";
   }
@@ -1699,6 +1723,7 @@ export class IdentityService<User extends IdentityUser> {
     userId: string,
     password: string,
     verifierId: string,
+    legacyCredential: string,
   ): Promise<boolean> {
     if (!this.#users.replaceCredential) return true;
     let upgraded: boolean;
@@ -1707,6 +1732,7 @@ export class IdentityService<User extends IdentityUser> {
         userId,
         undefined,
         await this.#passwords.hash(password),
+        { legacyCredential },
       );
     } catch (error) {
       this.#logPersistFailure("upgrade-on-login", error);

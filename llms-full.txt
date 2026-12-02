@@ -2627,6 +2627,7 @@ interface IdentityUserStore<User extends IdentityUser> {
     userId: string,
     expected: PasswordCredential | undefined,
     credential: PasswordCredential,
+    binding?: { legacyCredential?: string },
   ): Promise<boolean>;
   markEmailVerified?(userId: string, email?: string): Promise<void>;
 }
@@ -2676,7 +2677,9 @@ Each method's contract, including what it must do for enumeration safety:
   compare-and-set for automatic rehash and imported-password upgrades. Compare
   the stored hash, salt and params with `expected`; `undefined` means no native
   credential may exist. Return `false` without writing if anything changed.
-  Without this hook sign-in still works, but automatic upgrades are skipped.
+  Without this hook sign-in still works, but automatic upgrades are skipped. A
+  store that keeps imported hashes also compares `binding.legacyCredential`
+  ([migrating users](https://github.com/udibo/oauth2/blob/main/docs/guides/migrate-from-another-provider.md#wiring-it-up)).
 - **`markEmailVerified(userId, email?)`** — flip your verified flag, for the
   address the verification link was minted for. Optional; omit it if you don't
   verify email. Predicate the update on both the id **and** the address (see
@@ -7499,7 +7502,12 @@ Add a `legacyCredential` column to your users table (nullable text) and
 implement the two legacy hooks below. The existing store must also implement
 atomic `replaceCredential` as shown in
 [add-login.md](https://github.com/udibo/oauth2/blob/main/docs/guides/add-login.md#implement-identityuserstore-over-your-database);
-without it passwords verify but are never migrated.
+without it passwords verify but are never migrated. For an upgrade the service
+passes the imported hash it verified as `binding.legacyCredential`: add
+`legacyCredential = binding.legacyCredential` to the same `WHERE` as the
+native-credential comparison, so a password your rotation removed or replaced
+while the verify ran is not written back. `runIdentityUserStoreContractTests`
+checks it with `replaceCredential` and `legacyCredentials` both on.
 
 ```ts
 import {
@@ -10074,7 +10082,9 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   `IdentityUserStore.replaceCredential`. Stores without it skip upgrades. A
   failed comparison re-verifies the password against the credential now stored:
   a login that raced with a reset to a different password is rejected, one that
-  raced with another correct login is not.
+  raced with another correct login is not. An imported-password upgrade is also
+  bound to the imported hash it verified, so it fails once that hash is cleared
+  or replaced.
 - OTP `consume` must atomically return whether this caller consumed the record,
   and a successful claim retires the pair's older codes in the same operation.
   Concurrent issuance is separate: invalidate/create are not one transaction, so

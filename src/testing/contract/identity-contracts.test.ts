@@ -48,6 +48,7 @@ describe("identity contracts reject faulty stores", () => {
     ["cas-missing", "replaceCredential capability is required"],
     ["cas-params", "compares credential values, including every parameter"],
     ["cas-race", "exactly one concurrent replacement may win"],
+    ["cas-legacy", "an imported upgrade must not outlive its imported hash"],
     ["email-guard", "a token for an old email must not verify the new email"],
     ["legacy-clear", "clears the selected imported credential"],
     ["reset-missing", "resetCredential capability is required"],

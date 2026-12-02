@@ -469,7 +469,9 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   `IdentityUserStore.replaceCredential`. Stores without it skip upgrades. A
   failed comparison re-verifies the password against the credential now stored:
   a login that raced with a reset to a different password is rejected, one that
-  raced with another correct login is not.
+  raced with another correct login is not. An imported-password upgrade is also
+  bound to the imported hash it verified, so it fails once that hash is cleared
+  or replaced.
 - OTP `consume` must atomically return whether this caller consumed the record,
   and a successful claim retires the pair's older codes in the same operation.
   Concurrent issuance is separate: invalidate/create are not one transaction, so

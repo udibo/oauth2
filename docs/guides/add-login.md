@@ -56,6 +56,7 @@ interface IdentityUserStore<User extends IdentityUser> {
     userId: string,
     expected: PasswordCredential | undefined,
     credential: PasswordCredential,
+    binding?: { legacyCredential?: string },
   ): Promise<boolean>;
   markEmailVerified?(userId: string, email?: string): Promise<void>;
 }
@@ -105,7 +106,9 @@ Each method's contract, including what it must do for enumeration safety:
   compare-and-set for automatic rehash and imported-password upgrades. Compare
   the stored hash, salt and params with `expected`; `undefined` means no native
   credential may exist. Return `false` without writing if anything changed.
-  Without this hook sign-in still works, but automatic upgrades are skipped.
+  Without this hook sign-in still works, but automatic upgrades are skipped. A
+  store that keeps imported hashes also compares `binding.legacyCredential`
+  ([migrating users](migrate-from-another-provider.md#wiring-it-up)).
 - **`markEmailVerified(userId, email?)`** — flip your verified flag, for the
   address the verification link was minted for. Optional; omit it if you don't
   verify email. Predicate the update on both the id **and** the address (see

@@ -98,7 +98,12 @@ Add a `legacyCredential` column to your users table (nullable text) and
 implement the two legacy hooks below. The existing store must also implement
 atomic `replaceCredential` as shown in
 [add-login.md](add-login.md#implement-identityuserstore-over-your-database);
-without it passwords verify but are never migrated.
+without it passwords verify but are never migrated. For an upgrade the service
+passes the imported hash it verified as `binding.legacyCredential`: add
+`legacyCredential = binding.legacyCredential` to the same `WHERE` as the
+native-credential comparison, so a password your rotation removed or replaced
+while the verify ran is not written back. `runIdentityUserStoreContractTests`
+checks it with `replaceCredential` and `legacyCredentials` both on.
 
 ```ts
 import {
