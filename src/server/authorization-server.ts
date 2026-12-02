@@ -791,6 +791,17 @@ const DEVICE_AUTHORIZATION_GRANT_TYPE =
 
 const AUTHORIZATION_CODE_GRANT_TYPE = "authorization_code";
 
+const SINGLE_VALUED_AUTHORIZE_PARAMETERS = [
+  "response_type",
+  "client_id",
+  "redirect_uri",
+  "state",
+  "scope",
+  "code_challenge",
+  "code_challenge_method",
+  "nonce",
+] as const;
+
 /**
  * The path each endpoint is served from when the request context supplies only
  * an `issuer` (so the endpoint URL is `${issuer}${path}`). Mount handlers at
@@ -1628,10 +1639,23 @@ export class AuthorizationServer<
    *
    * Reads only `url.searchParams`: RFC 6749 Section 3.1 requires GET support
    * and leaves POST optional, and this server serves the endpoint on GET.
+   *
+   * @throws {InvalidRequestError} If `response_type`, `client_id`,
+   *   `redirect_uri`, `state`, `scope`, `code_challenge`,
+   *   `code_challenge_method` or `nonce` appears more than once (RFC 6749
+   *   Section 3.1), so no parser reads a different value than the one the code
+   *   is issued for.
    */
   parseAuthorizeParameters(request: Request): AuthorizeParameters {
     const url = new URL(request.url);
     const params = url.searchParams;
+    for (const parameter of SINGLE_VALUED_AUTHORIZE_PARAMETERS) {
+      if (params.getAll(parameter).length > 1) {
+        throw new InvalidRequestError(
+          `${parameter} parameter must not be repeated`,
+        );
+      }
+    }
 
     return {
       responseType: params.get("response_type") ?? undefined,

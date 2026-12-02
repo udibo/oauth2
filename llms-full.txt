@@ -1357,9 +1357,12 @@ The callback's second argument carries what the server has already validated:
 the `client`, the `requestedScope` and the `redirectUri` the response will go
 to, next to the request's `prompt`, `max_age` and `acr_values`. A sign-in page
 that names the client takes it from there, not from its own parse of the
-query string. The server takes the first value of each parameter
-as `URLSearchParams` gives it; a framework's query parser can read a crafted
-query differently and show the user one client while the code goes to another.
+query string. The server refuses a repeated `response_type`, `client_id`,
+`redirect_uri`, `state`, `scope`, `code_challenge`, `code_challenge_method` or
+`nonce` with `400 invalid_request` (RFC 6749 §3.1), counting each name as
+`URLSearchParams` decodes it, but a framework's query parser can still read a
+crafted query differently and show the user one client while the code goes to
+another.
 `requestedScope` is only what the client asked for, and the code may be issued
 for a different scope: your token service's `acceptedScope` can replace it with
 any scope it returns, a consent handler can return another, and a request that

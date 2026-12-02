@@ -818,42 +818,53 @@ describe("AuthorizationServer", () => {
         expect(issued?.redirectUri).toBe(authentication?.redirectUri);
       });
 
-      it("names the client, scope and redirect URI the code is issued for when they are repeated", async () => {
+      it.each([
+        ["response_type", "response_type=code"],
+        ["client_id", "client_id=trusted"],
+        [
+          "redirect_uri",
+          "redirect_uri=https%3A%2F%2Ftrusted.example.com%2Fcallback",
+        ],
+        ["state", "state=other"],
+        ["scope", "scope=write"],
+        ["code_challenge", `code_challenge=${"b".repeat(43)}`],
+        ["code_challenge_method", "code_challenge_method=S256"],
+        ["nonce", "nonce=other"],
+      ])(
+        "refuses a repeated %s with invalid_request before anyone signs in (RFC 6749 §3.1)",
+        async (name, repeat) => {
+          const signIn = vi.fn<SignIn>(authenticateUser);
+          const response = await server.handleAuthorizeRequest(
+            new Request(
+              `http://localhost/authorize?response_type=code&state=xyz&client_id=other&scope=read&redirect_uri=https%3A%2F%2Fother.example.com%2Fsecond&code_challenge=${"a".repeat(43)}&code_challenge_method=S256&nonce=n&${repeat}`,
+            ),
+            signIn,
+          );
+
+          expect(response.status).toBe(400);
+          expect(response.headers.get("Location")).toBe(null);
+          expect(await response.json()).toMatchObject({
+            error: "invalid_request",
+            error_description: `${name} parameter must not be repeated`,
+          });
+          expect(signIn).not.toHaveBeenCalled();
+        },
+      );
+
+      it("refuses a repeat spelled with a percent-encoded name, which some router parsers read as another key", async () => {
         const signIn = vi.fn<SignIn>(authenticateUser);
         const response = await server.handleAuthorizeRequest(
           new Request(
-            "http://localhost/authorize?response_type=code&state=xyz&client_id=other&scope=read&redirect_uri=https%3A%2F%2Fother.example.com%2Fsecond&client_id=trusted&scope=write&redirect_uri=https%3A%2F%2Ftrusted.example.com%2Fcallback",
+            "http://localhost/authorize?response_type=code&state=xyz&client%5Fid=other&client_id=trusted&scope=read",
           ),
           signIn,
         );
 
-        expect(response.status).toBe(302);
-        const authentication = signIn.mock.calls[0]?.[1];
-        expect({
-          client: authentication?.client.id,
-          requestedScope: authentication?.requestedScope?.toString(),
-          redirectUri: authentication?.redirectUri,
-        }).toStrictEqual({
-          client: "other",
-          requestedScope: "read",
-          redirectUri: "https://other.example.com/second",
-        });
-        const location = new URL(response.headers.get("Location")!);
-        expect(location.origin + location.pathname).toBe(
-          "https://other.example.com/second",
+        expect(response.status).toBe(400);
+        expect((await response.json()).error_description).toBe(
+          "client_id parameter must not be repeated",
         );
-        const issued = await authorizationCodeService.get(
-          location.searchParams.get("code") ?? "",
-        );
-        expect({
-          client: issued?.client.id,
-          scope: issued?.scope?.toString(),
-          redirectUri: issued?.redirectUri,
-        }).toStrictEqual({
-          client: authentication?.client.id,
-          scope: authentication?.requestedScope?.toString(),
-          redirectUri: authentication?.redirectUri,
-        });
+        expect(signIn).not.toHaveBeenCalled();
       });
     });
 
