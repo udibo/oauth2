@@ -1,3 +1,13 @@
+## [0.62.0](https://github.com/udibo/oauth2/compare/0.61.0...0.62.0) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* **testing:** make store contracts catch non-atomic single-use claims (#222)
+
+### Bug Fixes
+
+* **testing:** make store contracts catch non-atomic single-use claims ([#222](https://github.com/udibo/oauth2/issues/222)) ([baf44de](https://github.com/udibo/oauth2/commit/baf44de1dd17b0166dfe015d266dc65480a89e9f))
+
 ## [0.61.0](https://github.com/udibo/oauth2/compare/0.60.0...0.61.0) (2026-12-02)
 
 ### ⚠ BREAKING CHANGES
