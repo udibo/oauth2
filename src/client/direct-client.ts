@@ -481,6 +481,11 @@ export interface ExchangeResult {
    * for the code exchange. Absent when the record carries none.
    */
   scopeForwarded?: boolean;
+  /**
+   * {@link AuthRequestRecord.replacesSession} as recorded at authorize time,
+   * for the code exchange. Absent when the record carries none.
+   */
+  replacesSession?: string;
   /** The raw token-endpoint response. */
   raw: TokenResponse;
 }
@@ -1148,6 +1153,9 @@ export class DirectClient extends OAuth2ClientBase {
       ...(record.scopeForwarded === undefined
         ? {}
         : { scopeForwarded: record.scopeForwarded }),
+      ...(typeof record.replacesSession === "string"
+        ? { replacesSession: record.replacesSession }
+        : {}),
       raw,
     };
   }

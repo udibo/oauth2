@@ -87,6 +87,16 @@ export interface AuthRequestRecord {
    * `false` as `true`.
    */
   scopeForwarded?: boolean;
+  /**
+   * The session `HonoBff` (in `sessionMode: "own"`) found in the browser at
+   * `/auth/login`: its session-store cookie value. `/auth/callback` ends that
+   * session when it opens the new one, even if the browser does not send its
+   * session cookie on the return from the authorization server. It is a
+   * session credential: keep it in process memory or a sealed cookie, as the
+   * shipped storages do, or encrypt it at rest, and never log it. Return it
+   * as stored. Absent when `HonoBff` recorded none.
+   */
+  replacesSession?: string;
   /** When the request was created (epoch ms), used for TTL expiry. */
   createdAt: number;
 }
