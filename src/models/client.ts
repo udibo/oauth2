@@ -46,9 +46,10 @@ export interface ClientInterface {
    * deciding which clients may hold a pattern stays your policy — see
    * `matchRedirectUri` and `checkRedirectUriPattern` for the full rules.
    *
-   * An authorization request that omits `redirect_uri` falls back to the first
-   * **literal** entry, so order the array with that default first. When omitted
-   * or empty, no redirect URI is authorized at all.
+   * An authorization request may omit `redirect_uri` only when the list holds
+   * exactly one **literal** entry, which it then uses. With more than one
+   * entry, or a single pattern, the request must name its `redirect_uri`.
+   * When omitted or empty, no redirect URI is authorized at all.
    *
    * Any entry containing a `*` is read as a pattern, so a literal URI that
    * happens to contain one matches **nothing** unless it also satisfies the

@@ -389,12 +389,6 @@ describe("matchRedirectUri", () => {
       ).toBe(PATTERN);
     });
 
-    it("matches when the wildcard expands to nothing", () => {
-      expect(
-        match([PATTERN], "https://myapp-.myorg.deno.net/auth/callback"),
-      ).toBe(PATTERN);
-    });
-
     it("matches a bare wildcard label", () => {
       const pattern = "https://*.preview.example.com/cb";
       expect(match([pattern], "https://pr-42.preview.example.com/cb")).toBe(
@@ -420,14 +414,20 @@ describe("matchRedirectUri", () => {
       );
     });
 
-    it("does not let the prefix and suffix overlap", () => {
+    it("requires the wildcard to stand for at least one character", () => {
       const pattern = "https://pr-*-web.myorg.deno.net/cb";
-      expect(match([pattern], "https://pr--web.myorg.deno.net/cb")).toBe(
+      expect(match([pattern], "https://pr-x-web.myorg.deno.net/cb")).toBe(
         pattern,
       );
-      expect(match([pattern], "https://pr-web.myorg.deno.net/cb")).toBe(
-        undefined,
-      );
+      for (const requested of [
+        "https://pr--web.myorg.deno.net/cb",
+        "https://pr-web.myorg.deno.net/cb",
+      ]) {
+        expect(match([pattern], requested), requested).toBe(undefined);
+      }
+      expect(
+        match([PATTERN], "https://myapp-.myorg.deno.net/auth/callback"),
+      ).toBe(undefined);
     });
   });
 
@@ -532,10 +532,10 @@ describe("matchRedirectUri", () => {
       ).toBe(undefined);
     });
 
-    it("treats a trailing dot on the request as the same host", () => {
+    it("refuses a trailing-dot spelling of a host the pattern covers", () => {
       expect(
         match([PATTERN], "https://myapp-a1b2.myorg.deno.net./auth/callback"),
-      ).toBe(PATTERN);
+      ).toBe(undefined);
     });
 
     it("refuses an empty leftmost label that would satisfy any affix", () => {

@@ -37,9 +37,11 @@ interface ClientInterface {
 this list is rejected), and `redirectUris` is the allowlist for the
 authorization-code flow: entries are matched exactly, unless an entry is a
 wildcard pattern (`https://myapp-*.myorg.deno.net/cb`), which needs the
-`isPublicSuffix` seam wired or it stays inert. `postLogoutRedirectUris` is the
-exact-match allowlist for RP-initiated logout redirects. Add whatever else your
-app needs — name, secret hash, owner — the framework never sees those fields.
+`isPublicSuffix` seam wired or it stays inert. An authorization request may
+leave out `redirect_uri` only when the client registers exactly one literal
+URI. `postLogoutRedirectUris` is the exact-match allowlist for RP-initiated
+logout redirects. Add whatever else your app needs — name, secret hash, owner —
+the framework never sees those fields.
 
 Three services back the server:
 

@@ -294,6 +294,7 @@ function matchesPattern(
   if (url.hash !== patternUrl.hash) return false;
 
   if (url.hostname.includes("*")) return false;
+  if (url.hostname.endsWith(".")) return false;
 
   const patternLabels = hostLabels(patternUrl.hostname);
   const labels = hostLabels(url.hostname);
@@ -306,7 +307,7 @@ function matchesPattern(
   const [prefix, suffix] = patternLabels[0].split("*");
   const label = labels[0];
   return (
-    label.length >= prefix.length + suffix.length &&
+    label.length > prefix.length + suffix.length &&
     label.startsWith(prefix) &&
     label.endsWith(suffix)
   );
@@ -337,9 +338,10 @@ function matchesPattern(
  *   `https://a-*.example.com/cb` does not match
  *   `https://a-x.evil.example.com/cb`.
  * - Port, userinfo, path, query, and fragment must match the pattern exactly.
- * - A host label may never be empty, and a single trailing dot is treated as
- *   the same host, so `example.com.` cannot smuggle an extra label past the
- *   parent-domain rule.
+ * - `*` stands for at least one character, so `https://a-*.example.com/cb`
+ *   does not match `https://a-.example.com/cb`.
+ * - A host label may never be empty, and a requested host ending in `.` never
+ *   matches a pattern, so only the spelling a deploy produces is accepted.
  * - A requested URI containing a literal `*` never matches any registration,
  *   so a pattern can never be replayed back as a redirect target. A requested
  *   host that percent-decodes to one containing `*` never matches a pattern.
