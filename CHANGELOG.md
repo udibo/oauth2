@@ -1,3 +1,16 @@
+## [0.65.0](https://github.com/udibo/oauth2/compare/0.64.0...0.65.0) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* **bff:** an AuthRequestStorage must return replacesSession exactly as
+stored, and runAuthRequestStorageContractTests checks it. The field is a
+session credential: keep it in memory or a sealed cookie, or encrypt it at
+rest, and never log it.
+
+### Bug Fixes
+
+* **bff:** end the session held at sign-in start when the callback replaces it ([#228](https://github.com/udibo/oauth2/issues/228)) ([999fcfd](https://github.com/udibo/oauth2/commit/999fcfd23ff85fb1871c04e52c1709253e30cb86))
+
 ## [0.64.0](https://github.com/udibo/oauth2/compare/0.63.0...0.64.0) (2026-12-02)
 
 ### ⚠ BREAKING CHANGES
