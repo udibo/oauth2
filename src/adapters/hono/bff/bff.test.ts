@@ -3722,6 +3722,140 @@ describe("HonoBff", () => {
       expect([...store.live]).toStrictEqual([current]);
     });
 
+    async function signInAgainWithoutCallbackCookie(
+      app: Hono,
+      earlier: string,
+      callbackCookie?: string,
+    ): Promise<Response> {
+      const loginRes = await app.request("/auth/login", {
+        headers: { cookie: `oauth2_session=${earlier}` },
+      });
+      const callback = await performAuthorizeRedirect(
+        fixture.authServer,
+        loginRes.headers.get("Location")!,
+      );
+      return await app.request(
+        callback.slice(ISSUER.length),
+        withCookies(undefined, [
+          ...jar(loginRes),
+          ...(callbackCookie ? [`oauth2_session=${callbackCookie}`] : []),
+        ]),
+      );
+    }
+
+    it("destroys the session held at /auth/login when the callback arrives without its cookie", async () => {
+      const store = new LiveSessionStore();
+      const app = makeApp(makeBff({ sessionStore: store }));
+      const earlier = cookieValue(await completeLogin(app), "oauth2_session")!;
+
+      const res = await signInAgainWithoutCallbackCookie(app, earlier);
+      expect(res.status).toBe(302);
+      const current = cookieValue(res, "oauth2_session")!;
+
+      expect(await probe(app, earlier)).toBeFalsy();
+      assert(await probe(app, current));
+      expect([...store.live]).toStrictEqual([current]);
+    });
+
+    it("destroys both the session held at /auth/login and the one the callback carries", async () => {
+      const store = new LiveSessionStore();
+      const app = makeApp(makeBff({ sessionStore: store }));
+      const atLogin = cookieValue(await completeLogin(app), "oauth2_session")!;
+      const atCallback = cookieValue(
+        await completeLogin(app),
+        "oauth2_session",
+      )!;
+
+      const res = await signInAgainWithoutCallbackCookie(
+        app,
+        atLogin,
+        atCallback,
+      );
+      const current = cookieValue(res, "oauth2_session")!;
+
+      expect(await probe(app, atLogin)).toBeFalsy();
+      expect(await probe(app, atCallback)).toBeFalsy();
+      expect([...store.live]).toStrictEqual([current]);
+    });
+
+    function recordingStorage(): {
+      records: AuthRequestRecord[];
+      storage: AuthRequestStorage;
+    } {
+      const byState = new Map<string, AuthRequestRecord>();
+      const records: AuthRequestRecord[] = [];
+      return {
+        records,
+        storage: {
+          set: (state, value) => {
+            byState.set(state, value);
+            records.push(value);
+          },
+          get: (state) => byState.get(state) ?? null,
+          delete: (state) => {
+            byState.delete(state);
+          },
+          clear: () => {
+            byState.clear();
+          },
+        },
+      };
+    }
+
+    it("records only a live session of a stateful store in own mode", async () => {
+      const { records, storage } = recordingStorage();
+      const store = new LiveSessionStore();
+      const app = makeApp(
+        makeBff({
+          sessionStore: store,
+          authRequestStorage: { forRequest: () => storage },
+        }),
+      );
+      const live = cookieValue(await completeLogin(app), "oauth2_session")!;
+      const login = (cookie: string) =>
+        app.request("/auth/login", {
+          headers: { cookie: `oauth2_session=${cookie}` },
+        });
+
+      await (await login(live)).body?.cancel();
+      await (await login("not-a-session")).body?.cancel();
+      await (await login("x".repeat(600))).body?.cancel();
+
+      expect(records.slice(1).map((r) => r.replacesSession)).toStrictEqual([
+        live,
+        undefined,
+        undefined,
+      ]);
+    });
+
+    it("records no session for a stateless store or in shared mode", async () => {
+      for (const options of [
+        {
+          sessionStore: new EncryptedCookieSessionStore({
+            secret: crypto.getRandomValues(new Uint8Array(32)),
+          }),
+        },
+        {
+          sessionStore: new MemorySessionStore(),
+          sessionMode: "shared" as const,
+        },
+      ]) {
+        const { records, storage } = recordingStorage();
+        const bff = makeBff({
+          ...options,
+          authRequestStorage: { forRequest: () => storage },
+        });
+        const app = makeApp(bff);
+        const cookie = await createTestSession(bff, {
+          user: { sub: testUser.id },
+        });
+        await (
+          await app.request("/auth/login", { headers: { cookie } })
+        ).body?.cancel();
+        expect(records.at(-1)?.replacesSession).toBe(undefined);
+      }
+    });
+
     it("leaves no session behind once the replacing session signs out", async () => {
       const store = new LiveSessionStore();
       const app = makeApp(makeBff({ sessionStore: store }));

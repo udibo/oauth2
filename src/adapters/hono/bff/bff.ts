@@ -98,6 +98,7 @@ import {
 } from "./cookie-prefix.ts";
 import {
   DEFAULT_SESSION_MAX_AGE_MS,
+  EncryptedCookieSessionStore,
   type SessionData,
   type SessionStore,
   sessionStoreMaxAgeMs,
@@ -500,7 +501,11 @@ export interface HonoBffOptions {
    *   and `resolveUser` succeed, the BFF destroys it (`sessionStore.destroy`)
    *   before creating the new one, so signing in again in the same browser —
    *   switching organization, a step-up — never leaves the earlier session
-   *   readable beside the new one. Its refresh token is not revoked: an
+   *   readable beside the new one. A stateful store's session the browser
+   *   held at `/auth/login` is recorded in the pending authorization request
+   *   ({@link AuthRequestRecord.replacesSession}) and destroyed too, so the
+   *   replacement holds when the browser leaves its `SameSite=Strict` session
+   *   cookie off the return from a cross-site authorization server. Its refresh token is not revoked: an
    *   authorization server may extend a revocation to other tokens of the
    *   same grant or sign-in (RFC 7009 §2.1), the new ones included.
    *   A callback the authorization server refuses, or whose state check,
@@ -987,9 +992,14 @@ function pinnedMaxAge(fixed: Record<string, string>): number | undefined {
   return strictest;
 }
 
+const MAX_RECORDED_SESSION_ID_LENGTH = 512;
+
 function recordingAuthenticationControls(
   storage: AuthRequestStorage,
-  controls: Pick<AuthRequestRecord, "maxAge" | "scopeForwarded">,
+  controls: Pick<
+    AuthRequestRecord,
+    "maxAge" | "scopeForwarded" | "replacesSession"
+  >,
 ): AuthRequestStorage {
   return {
     get: storage.get.bind(storage),
@@ -1702,6 +1712,7 @@ export class HonoBff {
           {
             maxAge: this.#extraAuthorizeParams.maxAge ?? null,
             scopeForwarded: this.#extraAuthorizeParams.scopeForwarded,
+            ...(await this.#sessionToReplace(c)),
           },
         ),
       });
@@ -1829,7 +1840,12 @@ export class HonoBff {
         };
         const inbound = getCookie(c, this.#cookieName);
         const existing = this.#sessionMode === "shared" ? inbound : undefined;
-        if (inbound && !existing) await this.#destroySession(inbound);
+        if (!existing) {
+          const replaced = new Set([inbound, exchanged.replacesSession]);
+          for (const cookieValue of replaced) {
+            if (cookieValue) await this.#destroySession(cookieValue);
+          }
+        }
         const cookieValue = existing
           ? await this.#store.update(existing, data)
           : await this.#store.create(data);
@@ -2213,6 +2229,18 @@ export class HonoBff {
     } finally {
       await memo.finish(pending, successor);
     }
+  }
+
+  async #sessionToReplace(
+    c: Context,
+  ): Promise<Pick<AuthRequestRecord, "replacesSession">> {
+    if (this.#sessionMode !== "own") return {};
+    if (this.#store instanceof EncryptedCookieSessionStore) return {};
+    const inbound = getCookie(c, this.#cookieName);
+    if (!inbound || inbound.length > MAX_RECORDED_SESSION_ID_LENGTH) return {};
+    return (await this.#store.read(inbound))
+      ? { replacesSession: inbound }
+      : {};
   }
 
   async #destroySession(cookieValue: string): Promise<void> {

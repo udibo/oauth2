@@ -93,6 +93,7 @@ function record(overrides: Partial<AuthRequestRecord> = {}): AuthRequestRecord {
     scope: "openid profile",
     maxAge: 300,
     scopeForwarded: true,
+    replacesSession: "session-1",
     createdAt: Date.now(),
     ...overrides,
   };
