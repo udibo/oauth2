@@ -67,17 +67,44 @@ describe("pbkdf2Verifier", () => {
     expect(verifier.canVerify(short)).toBeFalsy();
   });
 
-  it("declines a checksum longer than 64 bytes, which multiplies the derive cost", async () => {
-    const checksum = (bytes: number) =>
-      Buffer.alloc(bytes, 7).toString("base64");
-    const atCap = `pbkdf2_sha256$20000$saltysaltZ12$${checksum(64)}`;
-    const overCap = `pbkdf2_sha256$20000$saltysaltZ12$${checksum(65)}`;
+  it("bounds iterations times checksum blocks, which is what a derive costs", async () => {
+    const derive = async (iterations: number, bytes: number) => {
+      const key = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(DJANGO_PASSWORD),
+        "PBKDF2",
+        false,
+        ["deriveBits"],
+      );
+      const bits = await crypto.subtle.deriveBits(
+        {
+          name: "PBKDF2",
+          hash: "SHA-256",
+          salt: new TextEncoder().encode("saltysaltZ12"),
+          iterations,
+        },
+        key,
+        bytes * 8,
+      );
+      return `pbkdf2_sha256$${iterations}$saltysaltZ12$${Buffer.from(bits).toString("base64")}`;
+    };
+    const atBudget = await derive(10_000, 3200);
+    const overBudget = await derive(10_000, 3201);
 
-    expect(verifier.canVerify(atCap)).toStrictEqual(true);
-    expect(verifier.canVerify(overCap)).toStrictEqual(false);
-    expect(await verifier.verify(DJANGO_PASSWORD, overCap)).toStrictEqual(
+    expect(verifier.canVerify(atBudget)).toStrictEqual(true);
+    expect(await verifier.verify(DJANGO_PASSWORD, atBudget)).toStrictEqual(
+      true,
+    );
+    expect(verifier.canVerify(overBudget)).toStrictEqual(false);
+    expect(await verifier.verify(DJANGO_PASSWORD, overBudget)).toStrictEqual(
       false,
     );
+    expect(
+      verifier.canVerify(
+        `pbkdf2_sha1$1000000$saltysaltZ12$${Buffer.alloc(64, 7).toString("base64")}`,
+      ),
+      "a SHA-1 checksum of 64 bytes is four derives",
+    ).toStrictEqual(false);
   });
 
   it("rejects an implausibly high iteration count (DoS guard)", () => {
