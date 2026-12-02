@@ -556,9 +556,13 @@ These protections are on by default, deliberately stricter than RFC 6749:
   authorization endpoint and the password and device grants call it for the
   user the token is for, and the client-credentials grant for the client alone.
   The device grant calls it when the device redeems an approved code, for the
-  user who approved it and the scope stored by `approve`, so your verification
-  page need not repeat the policy. A refusal answers `400 invalid_scope` and
-  spends the device code; a narrower scope is the one the device receives.
+  user who approved it and the scope stored by `approve`. A refusal answers
+  `400 invalid_scope` and spends the device code; a narrower scope is the one
+  the device receives. The device never receives more than the user approved:
+  a returned scope outside the stored one, or any scope when the approval named
+  none, also answers `400 invalid_scope` and spends the code. If your policy
+  adds default scopes, show and store them on the verification page before the
+  user approves.
 - **PKCE is required** for the authorization-code grant, for all clients
   including confidential ones, matching OAuth 2.1. The only challenge method
   registered by default is `S256`. Set `requirePKCE: false` on the

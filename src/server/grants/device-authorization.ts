@@ -163,8 +163,11 @@ export class DeviceAuthorizationGrant<
    * Before issuing, the stored scope goes through
    * {@linkcode TokenServiceInterface.acceptedScope} for the approving user, as
    * on every other grant: a refusal spends the approval and answers
-   * `invalid_scope`, a returned scope replaces the stored one, and an error
-   * the policy throws leaves the approval for the next poll.
+   * `invalid_scope`, a returned scope within the approved one replaces it, a
+   * returned scope the user did not approve (any scope at all when the
+   * approval named none) spends the approval and answers `invalid_scope`, and
+   * an error the policy throws leaves the approval for the next poll, which
+   * must still wait out the polling interval.
    * Recording the poll time is bookkeeping for `slow_down` only: it is skipped
    * on every outcome that revokes the authorization. When the store **raises**
    * for the vanished record — as it must, if a lost race is to be
@@ -179,7 +182,7 @@ export class DeviceAuthorizationGrant<
    * @throws {InvalidGrantError} If the device code is unknown, was issued to another client, or was already claimed by another poll.
    * @throws {ExpiredTokenError} If the device code has expired.
    * @throws {SlowDownError} If the client polls faster than the interval allows.
-   * @throws {InvalidScopeError} If `acceptedScope` refuses the scope for the approving user.
+   * @throws {InvalidScopeError} If `acceptedScope` refuses the scope for the approving user, or returns a scope beyond the one the user approved.
    * @throws {AccessDeniedError} With status `400` (RFC 8628 §3.5), if the user denied the request.
    * @throws {AuthorizationPendingError} If the user has not yet approved the request.
    * @see https://datatracker.ietf.org/doc/html/rfc8628#section-3.4
@@ -249,6 +252,7 @@ export class DeviceAuthorizationGrant<
       authorization,
       client,
       tokenService,
+      deviceCode,
     );
     const exchangeDeviceCode =
       tokenService.exchangeDeviceCode?.bind(tokenService);
@@ -282,22 +286,34 @@ export class DeviceAuthorizationGrant<
     authorization: DeviceAuthorization<Client, User, S>,
     client: Client,
     tokenService: TokenServiceInterface<Client, User, S>,
+    deviceCode: string,
   ): Promise<S | undefined> {
+    let accepted: S | undefined;
     try {
-      return (
+      accepted =
         (await this.acceptedScope(
           client,
           authorization.user,
           authorization.scope,
           tokenService,
-        )) ?? undefined
-      );
+        )) ?? undefined;
     } catch (error) {
       if (error instanceof InvalidScopeError) {
         await deviceAuthorizationService.revoke(authorization);
+      } else {
+        await this.#recordPoll(
+          deviceAuthorizationService,
+          authorization,
+          deviceCode,
+        ).catch(() => {});
       }
       throw error;
     }
+    if (!isWithinApprovedScope(accepted, authorization.scope)) {
+      await deviceAuthorizationService.revoke(authorization);
+      throw new InvalidScopeError("accepted scope exceeds the approved scope");
+    }
+    return accepted;
   }
 
   async #recordPoll(
@@ -323,4 +339,12 @@ export class DeviceAuthorizationGrant<
       throw new InvalidGrantError("device_code already used");
     }
   }
+}
+
+function isWithinApprovedScope(
+  accepted: AbstractScope | undefined,
+  approved: AbstractScope | null | undefined,
+): boolean {
+  if (!accepted || accepted.size === 0) return true;
+  return approved ? approved.has(accepted) : false;
 }

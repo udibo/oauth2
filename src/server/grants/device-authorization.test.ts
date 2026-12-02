@@ -252,7 +252,11 @@ async function createExchangingGrant() {
   return { tokenService, deviceAuthorizationService, poll };
 }
 
-async function createApprovedGrant(options: { atomicExchange: boolean }) {
+async function createApprovedGrant(options: {
+  atomicExchange: boolean;
+  scope?: string;
+  interval?: number;
+}) {
   const userService = new MemoryUserService<TestUser>();
   const clientService = new MemoryClientService<TestClient, TestUser>(
     userService,
@@ -281,10 +285,14 @@ async function createApprovedGrant(options: { atomicExchange: boolean }) {
     userCode: "SCOP-1234",
     expiresAt: new Date(Date.now() + 300000),
     client: testClient,
-    interval: 0,
+    interval: options.interval ?? 0,
     authorized: true,
     user: testUser,
-    scope: new BasicScope("read admin"),
+    ...(options.scope === ""
+      ? {}
+      : {
+          scope: new BasicScope(options.scope ?? "read admin"),
+        }),
   });
   const poll = () =>
     exchangeToken(
@@ -348,6 +356,70 @@ describe("DeviceAuthorizationGrant", () => {
       expect(
         (await tokenService.getToken(token.accessToken))?.scope?.toString(),
       ).toBe("read");
+    });
+
+    it("refuses with invalid_scope, issues nothing and spends the approval when the policy widens the approved scope", async () => {
+      const { tokenService, deviceAuthorizationService, poll } =
+        await createApprovedGrant({ atomicExchange });
+      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      accepted.mockResolvedValue(new BasicScope("read admin delete"));
+      using save = vi.spyOn(tokenService, "save");
+      using generate = vi.spyOn(tokenService, "generateAccessToken");
+
+      await rejection(
+        poll(),
+        InvalidScopeError,
+        "accepted scope exceeds the approved scope",
+      );
+
+      expect(generate).not.toHaveBeenCalled();
+      expect(save).not.toHaveBeenCalled();
+      expect(
+        await deviceAuthorizationService.getByDeviceCode("scoped-code"),
+      ).toBe(undefined);
+    });
+
+    it("refuses with invalid_scope and spends the approval when the approval named no scope and the policy returns one", async () => {
+      const { tokenService, deviceAuthorizationService, poll } =
+        await createApprovedGrant({ atomicExchange, scope: "" });
+      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      accepted.mockResolvedValue(new BasicScope("read"));
+      using save = vi.spyOn(tokenService, "save");
+
+      await rejection(
+        poll(),
+        InvalidScopeError,
+        "accepted scope exceeds the approved scope",
+      );
+
+      expect(save).not.toHaveBeenCalled();
+      expect(
+        await deviceAuthorizationService.getByDeviceCode("scoped-code"),
+      ).toBe(undefined);
+    });
+
+    it("issues the approved scope unchanged when the policy returns an equal scope", async () => {
+      const { tokenService, poll } = await createApprovedGrant({
+        atomicExchange,
+      });
+      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      accepted.mockResolvedValue(new BasicScope("admin read"));
+
+      expect((await poll()).scope?.toString()).toBe("admin read");
+    });
+
+    it("records the poll when the policy itself fails, so an immediate retry is told to slow down", async () => {
+      const { tokenService, poll } = await createApprovedGrant({
+        atomicExchange,
+        interval: 5,
+      });
+      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      accepted.mockRejectedValueOnce(new Error("scope policy unavailable"));
+
+      await rejection(poll(), Error, "scope policy unavailable");
+
+      await rejection(poll(), SlowDownError, "polling too frequently");
+      expect(accepted).toHaveBeenCalledTimes(1);
     });
 
     it("keeps the approval claimable when the policy itself fails", async () => {
