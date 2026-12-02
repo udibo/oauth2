@@ -1,3 +1,13 @@
+## [0.70.0](https://github.com/udibo/oauth2/compare/0.69.0...0.70.0) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** An authorization request without redirect_uri is refused for a client that registers more than one redirect URI; previously it used the first literal registration. A redirect URI pattern no longer matches when its `*` would stand for nothing, or when the requested host ends in `.`.
+
+### Bug Fixes
+
+* **server:** require redirect_uri with several registrations and tighten pattern matches ([#235](https://github.com/udibo/oauth2/issues/235)) ([d7d623e](https://github.com/udibo/oauth2/commit/d7d623e54e7520789fc75c786c5476423466279b))
+
 ## [0.69.0](https://github.com/udibo/oauth2/compare/0.68.0...0.69.0) (2026-12-02)
 
 ### ⚠ BREAKING CHANGES
