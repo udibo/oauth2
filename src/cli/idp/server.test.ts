@@ -810,6 +810,14 @@ describe("dev identity provider bind address", () => {
     expect(isLoopbackHostname("::1")).toStrictEqual(true);
     expect(isLoopbackHostname("0.0.0.0")).toStrictEqual(false);
     expect(isLoopbackHostname("192.168.1.10")).toStrictEqual(false);
+    expect(isLoopbackHostname("127.0.0.2")).toStrictEqual(true);
+  });
+
+  it("does not treat a DNS name that starts with 127. as loopback", () => {
+    expect(isLoopbackHostname("127.example.net")).toStrictEqual(false);
+    expect(isLoopbackHostname("127.0.0.1.attacker.example")).toStrictEqual(
+      false,
+    );
   });
 });
 

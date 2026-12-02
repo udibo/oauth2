@@ -194,8 +194,9 @@ The demo shortcuts to replace before shipping:
   issuer session's 14-day expiry, which `readSession` enforces.
 - **Keep a password reset ending every session.** The code and token stores
   need a way to revoke everything one user holds: `AppAuthorizationCodeService`
-  and `AppTokenService` in `server/oauth2/server.ts` keep by-user indexes over
-  the memory stores; a database store deletes every row for the user id.
+  in `server/oauth2/server.ts` keeps a by-user index over the memory store, and
+  the token store implements `revokeByUser`; a database store deletes every row
+  for the user id.
   Revoke the codes before the tokens, and keep the code exchange atomic
   (`exchangeCode`), so an exchange running during the reset cannot store
   tokens after they are revoked. Each code also records the issuer session

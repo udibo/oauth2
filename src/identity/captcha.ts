@@ -66,7 +66,8 @@ export interface CaptchaVerifyResult {
  *     const body = new URLSearchParams({ secret, response: token });
  *     if (context?.ip) body.set("remoteip", context.ip);
  *     const res = await fetch(SITEVERIFY, { method: "POST", body });
- *     if (!res.ok) throw new Error(`siteverify ${res.status}`); // outage
+ *     if (res.status >= 500) throw new Error(`siteverify ${res.status}`);
+ *     if (!res.ok) return { success: false };
  *     const data = await res.json() as { success: boolean };
  *     return { success: data.success };
  *   },
@@ -76,8 +77,11 @@ export interface CaptchaVerifyResult {
 export interface CaptchaProvider {
   /**
    * Verify `token` server-side. Resolve `{ success: false }` for a genuine
-   * rejection; **throw** when the provider cannot be reached (network error,
-   * non-2xx) so an outage is distinguishable from a rejection.
+   * rejection, including a `4xx` answer to a malformed or oversized token;
+   * **throw** only when the provider cannot answer (network error, timeout,
+   * `5xx`). {@link verifyCaptcha} lets a request through on a throw by
+   * default, so a provider that throws on a `4xx` turns a rejected token into
+   * a pass.
    */
   verify(
     token: string,

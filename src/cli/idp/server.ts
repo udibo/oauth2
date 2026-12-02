@@ -19,6 +19,7 @@
 
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { isIPv4 } from "node:net";
 
 import { serve as serveNode } from "@hono/node-server";
 
@@ -90,7 +91,10 @@ const WILDCARD_HOSTNAMES = new Set(["0.0.0.0", "::", "[::]"]);
  * explicit opt-in.
  */
 export function isLoopbackHostname(hostname: string): boolean {
-  return LOOPBACK_HOSTNAMES.has(hostname) || hostname.startsWith("127.");
+  return (
+    LOOPBACK_HOSTNAMES.has(hostname) ||
+    (isIPv4(hostname) && hostname.startsWith("127."))
+  );
 }
 
 interface DevIdpUser {

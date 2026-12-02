@@ -154,13 +154,15 @@ on a free port.
   its update on the id **and** the email in the same way.
 - **Keep a password reset ending every session.** `appSessions` in
   `oauth2/identity.ts` ends the IDP sessions, destroys the user's BFF sessions
-  through the session store's `destroyByLogout({ sub })`, and revokes the
-  user's pending codes, device approvals and tokens through by-user indexes
-  (`AppAuthorizationCodeService`, `AppDeviceAuthorizationService` and
-  `AppTokenService` in `oauth2/server.ts`), codes and approvals first. Give
-  your stores the same indexes (delete every row for the user id), keep the
-  token service paired with the code and device stores so each exchange claims
-  and stores in one step, and give your session store `destroyByLogout`. Each
+  through the session store's `destroyByLogout({ sub })`, revokes the user's
+  pending codes and device approvals through by-user indexes
+  (`AppAuthorizationCodeService` and `AppDeviceAuthorizationService` in
+  `oauth2/server.ts`), and then revokes the user's tokens with
+  `tokenService.revokeByUser`. Give your code and device stores the same
+  indexes (delete every row for the user id), implement `revokeByUser` on your
+  token store, keep the token service paired with the code and device stores so
+  each exchange claims and stores in one step, and give your session store
+  `destroyByLogout`. Each
   code and device approval also records the IDP session that granted it
   (`issuerSession`, entered for `/oauth2/authorize` and `/device` in
   `main.ts`) and exchanges only while that session is live.

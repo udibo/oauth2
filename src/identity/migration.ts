@@ -269,6 +269,7 @@ const encoder = new TextEncoder();
 
 // A 0-byte checksum would compare empty-to-empty and match any password.
 const MIN_HASH_BYTES = 16;
+const MAX_HASH_BYTES = 64;
 const MAX_PBKDF2_ITERATIONS = 1_000_000;
 
 function parseDjango(phc: string): Pbkdf2Parsed | null {
@@ -312,6 +313,7 @@ function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
   if (!parsed) return null;
   if (parsed.iterations > MAX_PBKDF2_ITERATIONS) return null;
   if (parsed.expected.length < MIN_HASH_BYTES) return null;
+  if (parsed.expected.length > MAX_HASH_BYTES) return null;
   return parsed;
 }
 
@@ -335,7 +337,7 @@ function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
  * A hash outside the accepted bounds is declined rather than verified —
  * `canVerify` returns `false` and `verify` resolves `false`, which reads to your
  * app as a wrong password. The bounds are more than 1,000,000 iterations and a
- * stored checksum shorter than 16 bytes.
+ * stored checksum shorter than 16 or longer than 64 bytes.
  *
  * @example
  * ```ts

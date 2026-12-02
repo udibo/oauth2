@@ -67,6 +67,19 @@ describe("pbkdf2Verifier", () => {
     expect(verifier.canVerify(short)).toBeFalsy();
   });
 
+  it("declines a checksum longer than 64 bytes, which multiplies the derive cost", async () => {
+    const checksum = (bytes: number) =>
+      Buffer.alloc(bytes, 7).toString("base64");
+    const atCap = `pbkdf2_sha256$20000$saltysaltZ12$${checksum(64)}`;
+    const overCap = `pbkdf2_sha256$20000$saltysaltZ12$${checksum(65)}`;
+
+    expect(verifier.canVerify(atCap)).toStrictEqual(true);
+    expect(verifier.canVerify(overCap)).toStrictEqual(false);
+    expect(await verifier.verify(DJANGO_PASSWORD, overCap)).toStrictEqual(
+      false,
+    );
+  });
+
   it("rejects an implausibly high iteration count (DoS guard)", () => {
     const huge =
       "pbkdf2_sha256$99999999999$saltysaltZ12$" +
