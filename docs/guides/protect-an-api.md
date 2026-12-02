@@ -549,13 +549,17 @@ yourself:
   (`GET http://other.example/… HTTP/1.1`) produces, and, under
   `@hono/node-server`, when an absolute-form target arrives with no `Host`
   header. A request your code builds with `app.request("/path")` has no `Host`
-  and is not refused. The Express adapter passes an error to `next` for the
-  same requests. Only the host and port are compared: the URL's scheme is
-  whatever the adapter or proxy configuration says. A `resolve` that keys on
-  `request.url` should still check its host against a list you trust, and take
-  the public origin from trusted configuration: the `Host` header is the
-  caller's to choose too. A middleware that rebuilds the request with a public
-  URL from `X-Forwarded-Host` must set `Host` on the rebuilt request too:
+  and is not refused. The check for a missing `Host` reads the raw target from
+  the `env` `@hono/node-server` passes to your fetch handler, so pass that `env`
+  on: `serve({ fetch: app.fetch })`, or `(req, env) => app.fetch(req, env)` in a
+  wrapper; `(req) => app.fetch(req)` turns that check off. The Express adapter
+  passes an error to `next` for the same requests. Only the host and port are
+  compared: the URL's scheme is whatever the adapter or proxy configuration
+  says. A `resolve` that keys on `request.url` should still check its host
+  against a list you trust, and take the public origin from trusted
+  configuration: the `Host` header is the caller's to choose too. A middleware
+  that rebuilds the request with a public URL from `X-Forwarded-Host` must set
+  `Host` on the rebuilt request too:
 
   ```ts
   import { Hono } from "hono";

@@ -234,6 +234,12 @@ export class HonoAuthorizationServer<
    * Authenticates a Hono {@link Context} or a raw {@link Request} manually.
    * Throws on failure — pair with
    * {@link AuthorizationServer.handleAuthError} to convert to a response.
+   *
+   * A request whose URL names another host than its `Host` header is refused
+   * with a 400 `invalid_request` error. Pass the {@link Context} where you have
+   * one: only from it can the `@hono/node-server` request target be read, so
+   * only then is an absolute-form target sent with no `Host` header refused
+   * too. A raw {@link Request} gets the `Host` comparison alone.
    */
   override authenticate(
     c: Context | Request,

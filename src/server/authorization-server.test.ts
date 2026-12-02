@@ -817,6 +817,44 @@ describe("AuthorizationServer", () => {
         expect(issued?.scope?.toString()).toBe("read write");
         expect(issued?.redirectUri).toBe(authentication?.redirectUri);
       });
+
+      it("names the client, scope and redirect URI the code is issued for when they are repeated", async () => {
+        const signIn = vi.fn<SignIn>(authenticateUser);
+        const response = await server.handleAuthorizeRequest(
+          new Request(
+            "http://localhost/authorize?response_type=code&state=xyz&client_id=other&scope=read&redirect_uri=https%3A%2F%2Fother.example.com%2Fsecond&client_id=trusted&scope=write&redirect_uri=https%3A%2F%2Ftrusted.example.com%2Fcallback",
+          ),
+          signIn,
+        );
+
+        expect(response.status).toBe(302);
+        const authentication = signIn.mock.calls[0]?.[1];
+        expect({
+          client: authentication?.client.id,
+          requestedScope: authentication?.requestedScope?.toString(),
+          redirectUri: authentication?.redirectUri,
+        }).toStrictEqual({
+          client: "other",
+          requestedScope: "read",
+          redirectUri: "https://other.example.com/second",
+        });
+        const location = new URL(response.headers.get("Location")!);
+        expect(location.origin + location.pathname).toBe(
+          "https://other.example.com/second",
+        );
+        const issued = await authorizationCodeService.get(
+          location.searchParams.get("code") ?? "",
+        );
+        expect({
+          client: issued?.client.id,
+          scope: issued?.scope?.toString(),
+          redirectUri: issued?.redirectUri,
+        }).toStrictEqual({
+          client: authentication?.client.id,
+          scope: authentication?.requestedScope?.toString(),
+          redirectUri: authentication?.redirectUri,
+        });
+      });
     });
 
     it("should require client_id", async () => {

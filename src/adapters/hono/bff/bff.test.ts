@@ -7,7 +7,7 @@ import {
   type Mock,
   vi,
 } from "vitest";
-import { serve } from "../../../_test_server.ts";
+import { requestTargetHttp10, serve } from "../../../_test_server.ts";
 import { InvalidRequestError } from "../../../errors.ts";
 import { thrown } from "../../../_test_assert.ts";
 import { delay } from "../../../utils/_delay.ts";
@@ -4709,6 +4709,69 @@ describe("HonoBff", () => {
         headers: { authorization: "Bearer not-a-real-token" },
       });
       expect(res.status).toBe(401);
+    });
+
+    describe("an absolute-form target sent with no Host header", () => {
+      async function listen() {
+        const resolved: string[] = [];
+        const resourceServer = new HonoResourceServer({
+          resolve: (request) => {
+            resolved.push(request.url);
+            return { services: { tokenService: fixture.tokenService } };
+          },
+        });
+        const bff = makeBff({ resourceServer });
+        const app = new Hono();
+        app.use("/api/*", bff.protect());
+        app.get("/api/me", (c) => c.text(new URL(c.req.url).host));
+        const cookie = await protectedSession(bff);
+        const accessToken = (await readTestSession(bff, cookie))!.tokens
+          .accessToken;
+        const listening = await serve(app.fetch);
+        return { listening, resolved, cookie, accessToken };
+      }
+
+      it("refuses the bearer path before resolving services", async () => {
+        const { listening, resolved, accessToken } = await listen();
+        await using _ = listening;
+
+        const refused = await requestTargetHttp10(
+          listening.origin,
+          "http://evil.example/api/me",
+          { headers: { authorization: `Bearer ${accessToken}` } },
+        );
+
+        expect(refused.status, refused.body).toBe(400);
+        expect(JSON.parse(refused.body).error).toBe("invalid_request");
+        expect(resolved).toStrictEqual([]);
+      });
+
+      it("refuses the session path before resolving services", async () => {
+        const { listening, resolved, cookie } = await listen();
+        await using _ = listening;
+
+        const refused = await requestTargetHttp10(
+          listening.origin,
+          "http://evil.example/api/me",
+          { headers: { cookie } },
+        );
+
+        expect(refused.status, refused.body).toBe(400);
+        expect(JSON.parse(refused.body).error).toBe("invalid_request");
+        expect(resolved).toStrictEqual([]);
+      });
+
+      it("serves an origin-form target with no Host header", async () => {
+        const { listening, resolved, accessToken } = await listen();
+        await using _ = listening;
+
+        const served = await requestTargetHttp10(listening.origin, "/api/me", {
+          headers: { authorization: `Bearer ${accessToken}` },
+        });
+
+        expect(served.status, served.body).toBe(200);
+        expect(resolved).toHaveLength(1);
+      });
     });
 
     it("rejects with a clear error when constructed without resourceServer", () => {

@@ -474,7 +474,11 @@ URL names another host than the `Host` header, and, under `@hono/node-server`,
 when an absolute-form target arrives with no `Host` header, as HTTP/1.0
 allows. They compare the host and port, never the scheme. A request your own
 code builds, such as `app.request("/path")`, carries no `Host` header and is
-not refused.
+not refused. The check for a missing `Host` reads the raw target from the `env`
+`@hono/node-server` passes to your fetch handler, so pass that `env` on:
+`serve({ fetch: app.fetch })`, or `(req, env) => app.fetch(req, env)` in a
+wrapper. A wrapper that drops it, such as `(req) => app.fetch(req)`, turns that
+check off.
 
 A middleware that rebuilds the request with your public URL, for example from
 an `X-Forwarded-Host` your proxy sets, must set `Host` on the rebuilt request
@@ -590,11 +594,12 @@ decode it the same way.
 
 `authenticateUser` receives the validated `client`, `requestedScope` and
 `redirectUri` as fields of its third argument. Build anything you show the user
-from those, never from `req.query`: Express's query parser stops at 1000
-parameters and reads `client_id[]=` as `client_id`, so a crafted query can make
-`req.query` name one client and scope while the code is issued for another. Use
-`handleConsent`, which receives the same validated client and scope, for a
-consent page.
+from those, never from `req.query`: both Express 4 and 5 stop parsing the query
+at 1000 parameters and turn a repeated parameter into an array, and Express 4's
+default parser also reads `client_id[]=` as `client_id`, so a crafted query can
+make `req.query` name one client and scope while the code is issued for
+another. Use `handleConsent`, which receives the same validated client and
+scope, for a consent page.
 
 ## Security defaults
 
