@@ -68,43 +68,62 @@ describe("pbkdf2Verifier", () => {
   });
 
   it("bounds iterations times checksum blocks, which is what a derive costs", async () => {
-    const derive = async (iterations: number, bytes: number) => {
-      const key = await crypto.subtle.importKey(
-        "raw",
-        new TextEncoder().encode(DJANGO_PASSWORD),
-        "PBKDF2",
-        false,
-        ["deriveBits"],
-      );
-      const bits = await crypto.subtle.deriveBits(
-        {
-          name: "PBKDF2",
-          hash: "SHA-256",
-          salt: new TextEncoder().encode("saltysaltZ12"),
-          iterations,
-        },
-        key,
-        bytes * 8,
-      );
-      return `pbkdf2_sha256$${iterations}$saltysaltZ12$${Buffer.from(bits).toString("base64")}`;
-    };
-    const atBudget = await derive(10_000, 3200);
-    const overBudget = await derive(10_000, 3201);
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(DJANGO_PASSWORD),
+      "PBKDF2",
+      false,
+      ["deriveBits"],
+    );
+    const bits = await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        hash: "SHA-256",
+        salt: new TextEncoder().encode("saltysaltZ12"),
+        iterations: 10_000,
+      },
+      key,
+      64 * 8,
+    );
+    const twoBlocks = `pbkdf2_sha256$10000$saltysaltZ12$${Buffer.from(bits).toString("base64")}`;
+    const checksum = (bytes: number) =>
+      Buffer.alloc(bytes, 7).toString("base64");
 
-    expect(verifier.canVerify(atBudget)).toStrictEqual(true);
-    expect(await verifier.verify(DJANGO_PASSWORD, atBudget)).toStrictEqual(
+    expect(verifier.canVerify(twoBlocks)).toStrictEqual(true);
+    expect(await verifier.verify(DJANGO_PASSWORD, twoBlocks)).toStrictEqual(
       true,
     );
-    expect(verifier.canVerify(overBudget)).toStrictEqual(false);
-    expect(await verifier.verify(DJANGO_PASSWORD, overBudget)).toStrictEqual(
-      false,
-    );
     expect(
-      verifier.canVerify(
-        `pbkdf2_sha1$1000000$saltysaltZ12$${Buffer.alloc(64, 7).toString("base64")}`,
-      ),
+      verifier.canVerify(`pbkdf2_sha256$500000$saltysaltZ12$${checksum(64)}`),
+    ).toStrictEqual(true);
+    expect(
+      verifier.canVerify(`pbkdf2_sha256$500001$saltysaltZ12$${checksum(64)}`),
+    ).toStrictEqual(false);
+    expect(
+      verifier.canVerify(`pbkdf2_sha1$1000000$saltysaltZ12$${checksum(64)}`),
       "a SHA-1 checksum of 64 bytes is four derives",
     ).toStrictEqual(false);
+  });
+
+  it("declines a checksum over 64 bytes or a salt over 1 KiB, whatever the iterations", async () => {
+    const checksum = (bytes: number) =>
+      Buffer.alloc(bytes, 7).toString("base64");
+    const phcSalt = (bytes: number) =>
+      Buffer.alloc(bytes, 3).toString("base64").replace(/=+$/, "");
+    const declined = [
+      `pbkdf2_sha256$1$saltysaltZ12$${checksum(65)}`,
+      `pbkdf2_sha256$1$saltysaltZ12$${checksum(1024 * 1024)}`,
+      `$pbkdf2-sha256$i=1$${phcSalt(1025)}$${checksum(32)}`,
+      `$pbkdf2-sha256$i=1$${phcSalt(64 * 1024)}$${checksum(32)}`,
+      `pbkdf2_sha256$1$${"s".repeat(1025)}$${checksum(32)}`,
+    ];
+    for (const hash of declined) {
+      expect(verifier.canVerify(hash), hash.slice(0, 40)).toStrictEqual(false);
+      expect(await verifier.verify(DJANGO_PASSWORD, hash)).toStrictEqual(false);
+    }
+    expect(
+      verifier.canVerify(`$pbkdf2-sha256$i=1$${phcSalt(1024)}$${checksum(32)}`),
+    ).toStrictEqual(true);
   });
 
   it("rejects an implausibly high iteration count (DoS guard)", () => {

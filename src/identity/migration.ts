@@ -275,6 +275,9 @@ const encoder = new TextEncoder();
 
 // A 0-byte checksum would compare empty-to-empty and match any password.
 const MIN_HASH_BYTES = 16;
+const MAX_HASH_BYTES = 64;
+const MAX_SALT_BYTES = 1024;
+const MAX_ENCODED_LENGTH = 2048;
 const MAX_PBKDF2_ITERATIONS = 1_000_000;
 
 function parseDjango(phc: string): Pbkdf2Parsed | null {
@@ -310,6 +313,7 @@ function parsePhcPbkdf2(phc: string): Pbkdf2Parsed | null {
 }
 
 function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
+  if (phc.length > MAX_ENCODED_LENGTH) return null;
   const parsed = phc.startsWith("pbkdf2_")
     ? parseDjango(phc)
     : phc.startsWith("$pbkdf2-")
@@ -317,6 +321,8 @@ function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
       : null;
   if (!parsed) return null;
   if (parsed.expected.length < MIN_HASH_BYTES) return null;
+  if (parsed.expected.length > MAX_HASH_BYTES) return null;
+  if (parsed.salt.length > MAX_SALT_BYTES) return null;
   const blocks = Math.ceil(
     parsed.expected.length / PBKDF2_DIGEST_BYTES[parsed.digest],
   );
@@ -343,12 +349,14 @@ function parsePbkdf2(phc: string): Pbkdf2Parsed | null {
  *
  * A hash outside the accepted bounds is declined rather than verified —
  * `canVerify` returns `false` and `verify` resolves `false`, which reads to your
- * app as a wrong password. A checksum shorter than 16 bytes is declined, and so
- * is a hash whose iterations times the number of digest-sized blocks in its
- * checksum exceeds 1,000,000. A checksum the length of its digest therefore
- * allows up to 1,000,000 iterations; a longer one costs proportionally more and
- * is allowed proportionally fewer. Truncate a longer stored checksum to the
- * digest length before import: a PBKDF2 output's prefix is the shorter derive.
+ * app as a wrong password. Declined are a checksum shorter than 16 or longer
+ * than 64 bytes, a salt longer than 1,024 bytes, a stored string longer than
+ * 2,048 characters, and a hash whose iterations times the number of
+ * digest-sized blocks in its checksum exceeds 1,000,000. A checksum the length
+ * of its digest therefore allows up to 1,000,000 iterations; a longer one costs
+ * proportionally more and is allowed proportionally fewer. Truncate a longer
+ * stored checksum to the digest length before import: a PBKDF2 output's prefix
+ * is the shorter derive.
  *
  * @example
  * ```ts
