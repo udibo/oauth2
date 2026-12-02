@@ -27,6 +27,7 @@ import {
   assertIdTokenClaims,
   describeError,
   PROVIDER_REQUEST_TIMEOUT_MS,
+  quoteProviderValue,
   readProviderText,
 } from "./_shared.ts";
 import { runTokenExchange } from "./_token-exchange.ts";
@@ -230,7 +231,7 @@ export function appleProvider(options: AppleProviderOptions): ExternalProvider {
       throw new ExternalAuthError(
         id,
         "provider_error",
-        `Apple id_token is signed with "${String(header.alg)}", expected ` +
+        `Apple id_token is signed with "${quoteProviderValue(header.alg)}", expected ` +
           `RS256.`,
       );
     }
@@ -305,9 +306,8 @@ export function appleProvider(options: AppleProviderOptions): ExternalProvider {
       throw new ExternalAuthError(
         id,
         "provider_error",
-        `Apple's JWKS has no key with kid "${String(
-          kid,
-        )}" — the id_token was ` + `signed by a key Apple no longer publishes.`,
+        `Apple's JWKS has no key with kid "${quoteProviderValue(kid)}" — the ` +
+          `id_token was signed by a key Apple no longer publishes.`,
       );
     }
     return match;

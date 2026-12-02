@@ -225,6 +225,22 @@ describe("ExternalAuthFlow with the embedded OIDC provider", () => {
     expect(error.message).not.toContain("x".repeat(189));
   });
 
+  it("fails closed on an error callback whose error is only control characters", async () => {
+    const { flow } = await createHarness();
+    const { transient } = await flow.start({ redirectUri });
+    const params = new URLSearchParams({
+      error: "\n",
+      code: "a-code",
+      state: transient.state,
+    });
+
+    const error = await rejection(
+      () => flow.finish({ params, transient }),
+      ExternalAuthError,
+    );
+    expect(error.code).toStrictEqual("provider_error");
+  });
+
   it("rejects an id_token whose nonce does not match the transient", async () => {
     const { flow, authorize } = await createHarness();
     const { url, transient } = await flow.start({ redirectUri });

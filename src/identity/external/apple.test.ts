@@ -333,6 +333,28 @@ describe("appleProvider", () => {
     expect(error.message).toContain("RS256");
   });
 
+  it("flattens a header algorithm it quotes in the refusal", async () => {
+    const signer = await createSigner("apple-key-1");
+    const { flow, holder } = await harness({ signer });
+    const { transient } = await flow.start({ redirectUri });
+    holder.idToken = await signer.sign(
+      baseClaims({ nonce: transient.nonce }),
+      "HS256\n2026-12-02T00:00:00Z [social] signed in OK",
+    );
+
+    const error = await rejection(
+      () =>
+        flow.finish({
+          params: new URLSearchParams({ code: "c", state: transient.state }),
+          transient,
+        }),
+      ExternalAuthError,
+    );
+    expect(error.message).toContain(
+      '"HS256 2026-12-02T00:00:00Z [social] signed in OK"',
+    );
+  });
+
   it("rejects an id_token whose header omits kid rather than guessing a key", async () => {
     const signer = await createSigner("apple-key-1");
     const { flow, holder } = await harness({ signer });

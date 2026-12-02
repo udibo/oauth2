@@ -47,7 +47,10 @@ provider speaks, not by how popular it is:
 `googleProvider`, `githubProvider` and `oidcProvider` bind each code to its
 sign-in attempt with an S256 PKCE challenge. Discord and Apple do not document
 PKCE on their authorization endpoints, so `discordProvider` and `appleProvider`
-send none; the `state` check still ties the callback to the attempt.
+send none. `appleProvider` binds each attempt with the OpenID Connect `nonce`
+instead. `discordProvider` has only the `state` check, which stops a forged
+callback but not a stolen Discord code pasted into an attempt the attacker
+started.
 
 The Google and GitHub presets need only a client id and secret:
 

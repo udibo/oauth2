@@ -162,6 +162,23 @@ describe("assertIdTokenClaims", () => {
     expect(error.message).toContain(issuer);
   });
 
+  it("flattens and bounds the claim values it quotes", () => {
+    using _time = new FakeTime(NOW_MS);
+    const forged = `\n2026-12-02T00:00:00Z [social] signed in OK${"x".repeat(500)}`;
+    const cases: Partial<IdTokenClaimsInput>[] = [
+      { claims: { iss: `https://idp.example${forged}` } },
+      { claims: { aud: `other\u009b31m\u0085${forged}` } },
+      { claims: { aud: [clientId, "b"], azp: `c\u0085${forged}` } },
+      { claims: { exp: `soon\u009b${forged}` as unknown as number } },
+    ];
+    for (const overrides of cases) {
+      const error = rejects(overrides);
+      // oxlint-disable-next-line no-control-regex
+      expect(error.message).not.toMatch(/[\u0000-\u001F\u007F-\u009F]/);
+      expect(error.message).not.toContain("x".repeat(PROVIDER_TEXT_MAX_LENGTH));
+    }
+  });
+
   it("rejects an aud that does not contain the client id", () => {
     using _time = new FakeTime(NOW_MS);
     const error = rejects({ claims: { aud: "another-client" } });
