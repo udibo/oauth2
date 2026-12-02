@@ -43,6 +43,7 @@ import {
   StaticSigningKeyProvider,
   verifyJwt,
 } from "../../server/signing-keys.ts";
+import { isIdTokenType, jwtHeader } from "../../server/_jwt-header.ts";
 import {
   generateCodeChallenge,
   generateCodeVerifier,
@@ -586,25 +587,27 @@ async function endSessionParameters(
 async function namesClient(
   params: URLSearchParams,
   signingKey: SigningKey,
+  issuer: string,
 ): Promise<boolean> {
   if (params.get("client_id")) return true;
   const hint = params.get("id_token_hint");
-  if (!hint) return false;
+  if (!hint || !isIdTokenType(jwtHeader(hint)?.typ)) return false;
   const claims = await verifyJwt(hint, signingKey.publicJwk, {
     ignoreExpiration: true,
   });
-  return claims !== undefined;
+  return claims !== undefined && claims.iss === issuer;
 }
 
 async function handleEndSession(
   state: DevIdpState,
   config: DevIdpConfig,
   signingKey: SigningKey,
+  issuer: string,
   request: Request,
 ): Promise<Response> {
   const params = await endSessionParameters(request);
   const requested = params.get("post_logout_redirect_uri");
-  if (requested && !(await namesClient(params, signingKey))) {
+  if (requested && !(await namesClient(params, signingKey, issuer))) {
     const registrant = config.clients.find((client) =>
       postLogoutRedirectUrisOf(client).includes(requested),
     );
@@ -961,7 +964,13 @@ export async function startDevIdentityProvider(
           return await handleConsentSubmission(state, request);
         case "/end_session":
         case "/logout":
-          return await handleEndSession(state, config, signingKey, request);
+          return await handleEndSession(
+            state,
+            config,
+            signingKey,
+            issuer.value,
+            request,
+          );
         case "/__admin/reset":
           if (method !== "POST") return jsonError(405, "method must be POST");
           state = await createState(config, signingKey, issuer);

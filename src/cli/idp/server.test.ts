@@ -1364,6 +1364,7 @@ async function signInForIdToken(
   browser: Browser,
   idp: DevIdentityProvider,
   clientId: string,
+  field: "id_token" | "access_token" = "id_token",
 ): Promise<string> {
   const verifier = generateCodeVerifier();
   const begin = authorizeUrl(idp, await generateCodeChallenge(verifier), {
@@ -1388,7 +1389,7 @@ async function signInForIdToken(
     }),
   });
   expect(response.status).toStrictEqual(200);
-  return (await response.json()).id_token;
+  return (await response.json())[field];
 }
 
 async function showsSignInPage(
@@ -1540,6 +1541,39 @@ describe("dev identity provider RP-initiated logout", () => {
           `${OTHER_POST_LOGOUT_URI}?state=abc`,
         );
       }
+    });
+  });
+
+  it("honours a registered post_logout_redirect_uri when the only hint is an access token", async () => {
+    const clients = endSessionClients().map((client) =>
+      client.id === "spa"
+        ? { ...client, accessTokenFormat: "jwt" as const }
+        : client,
+    );
+    await withIdp({ config: { clients } }, async (idp) => {
+      const accessToken = await signInForIdToken(
+        new Browser(),
+        idp,
+        "spa",
+        "access_token",
+      );
+
+      const response = await fetch(
+        endSessionUrl(idp, {
+          id_token_hint: accessToken,
+          post_logout_redirect_uri: OTHER_POST_LOGOUT_URI,
+        }),
+        { redirect: "manual" },
+      );
+      await response.body?.cancel();
+
+      expect(
+        response.status,
+        "an access token is not a hint that names a client, as the server reads it",
+      ).toStrictEqual(303);
+      expect(response.headers.get("location")).toStrictEqual(
+        OTHER_POST_LOGOUT_URI,
+      );
     });
   });
 

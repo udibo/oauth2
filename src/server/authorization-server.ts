@@ -84,6 +84,7 @@ import {
   verifyJwt,
 } from "./signing-keys.ts";
 import { validateCodeChallenge } from "../utils/pkce.ts";
+import { isIdTokenType, jwtHeader } from "./_jwt-header.ts";
 import { oauth2ErrorResponse } from "./_error-response.ts";
 import { quoteRealm } from "./_challenge.ts";
 import {
@@ -106,7 +107,7 @@ export interface EndSessionContext<Client extends ClientInterface> {
   request: Request;
   /**
    * The relying party the logout names — from `client_id`, else from the first
-   * audience of a signature-valid `id_token_hint`. When the request sends
+   * audience of a verified `id_token_hint`. When the request sends
    * both, `client_id` must be one of the hint's audiences (OIDC RP-Initiated
    * Logout 1.0 §2); a mismatch is a 400 `invalid_request` and this callback
    * never runs. Null when the request named none, or named one this server
@@ -114,11 +115,12 @@ export interface EndSessionContext<Client extends ClientInterface> {
    */
   client: Client | null;
   /**
-   * The `sub` of an `id_token_hint` that verifies against the current signing
-   * key. Null when the request sent no hint, or one that did not verify
-   * (including one signed by a key since rotated out of signing) — so a session lookup keyed on it must
-   * handle "no subject", which is the ordinary case for a client that never
-   * requested `openid`.
+   * The `sub` of a verified `id_token_hint`: signed by one of the server's
+   * published keys, issued by this request's issuer, and not an access token.
+   * Null when the request sent no hint, or one that did not verify, which is
+   * the ordinary case for a client that never requested `openid`. A hint can
+   * be old or copied, so compare it with the session the request carries and
+   * never use it to choose which sessions to end.
    */
   subject: string | null;
   /**
@@ -1495,10 +1497,14 @@ export class AuthorizationServer<
    * registered, the browser is **not** sent there — it goes to `fallback` if
    * the app supplied one, or gets a bare 204.
    *
-   * `id_token_hint` is verified against the current signing key only — a hint
-   * signed by a key since rotated out of signing yields no subject — and its
-   * expiry is ignored: by the time anyone logs out the id_token naming their
-   * session has usually expired, and it is a hint, not authority. `client_id`,
+   * `id_token_hint` is verified against the server's published keys, chosen
+   * by the header's `kid` (the current signing key when it has none), so a
+   * hint signed by a key kept for verification after a rotation still
+   * verifies. Its `iss` must be the request's resolved issuer and its `typ`,
+   * when present, must be `JWT`, so neither another issuer's token signed with
+   * the same key nor an RFC 9068 access token is read as a hint. Its expiry is
+   * ignored: by the time anyone logs out the id_token naming their session has
+   * usually expired, and it is a hint, not authority. `client_id`,
    * when sent, names the client ahead of the hint's audience, and when both
    * are sent `client_id` must be one of the hint's audiences — a mismatch is
    * a 400 `invalid_request` (OIDC RP-Initiated Logout 1.0 §2). `state` rides
@@ -1518,8 +1524,12 @@ export class AuthorizationServer<
    *   resolve,
    *   grants,
    *   signingKeys,
-   *   endSession: async ({ subject }) => {
-   *     if (subject) await sessions.deleteByUserId(subject);
+   *   endSession: async ({ request, subject }) => {
+   *     const session = await sessions.fromRequest(request);
+   *     if (subject && session && session.userId !== subject) {
+   *       return { refused: true, fallback: "/" };
+   *     }
+   *     if (session) await sessions.delete(session.id);
    *     return { headers: { "Set-Cookie": clearSessionCookie() }, fallback: "/" };
    *   },
    * });
@@ -1530,8 +1540,16 @@ export class AuthorizationServer<
     const endSession = this.#endSession;
     if (!endSession) return new Response(null, { status: 404 });
     try {
-      const params = await this.#endSessionParameters(request);
-      const client = await this.#resolveEndSessionClient(request, params);
+      let context:
+        | Promise<AuthorizationServerContext<Client, User, S>>
+        | undefined;
+      const resolveContext = () =>
+        (context ??= this.authorizationContext(request));
+      const params = await this.#endSessionParameters(request, resolveContext);
+      const client = await this.#resolveEndSessionClient(
+        params,
+        resolveContext,
+      );
       const result =
         (await endSession({
           request,
@@ -1555,7 +1573,10 @@ export class AuthorizationServer<
   }
 
   // RP-Initiated Logout §2: parameters come from the GET query or POST body.
-  async #endSessionParameters(request: Request): Promise<EndSessionParameters> {
+  async #endSessionParameters(
+    request: Request,
+    resolveContext: () => Promise<AuthorizationServerContext<Client, User, S>>,
+  ): Promise<EndSessionParameters> {
     const url = new URL(request.url);
     const params =
       request.method === "POST"
@@ -1564,7 +1585,9 @@ export class AuthorizationServer<
           )
         : url.searchParams;
     const idTokenHint = params.get("id_token_hint");
-    const hint = idTokenHint ? await this.#readIdTokenHint(idTokenHint) : null;
+    const hint = idTokenHint
+      ? await this.#readIdTokenHint(idTokenHint, resolveContext)
+      : null;
     const clientId = params.get("client_id");
     if (
       clientId &&
@@ -1587,13 +1610,21 @@ export class AuthorizationServer<
 
   async #readIdTokenHint(
     idTokenHint: string,
+    resolveContext: () => Promise<AuthorizationServerContext<Client, User, S>>,
   ): Promise<{ subject: string | null; audiences: string[] } | null> {
-    const key = await this.signingKeys?.getSigningKey();
-    if (!key) return null;
-    const payload = await verifyJwt(idTokenHint, key.publicJwk, {
+    const header = jwtHeader(idTokenHint);
+    if (!header || !isIdTokenType(header.typ)) return null;
+    const publicJwk = await this.#hintVerificationKey(header.kid);
+    if (!publicJwk) return null;
+    const payload = await verifyJwt(idTokenHint, publicJwk, {
       ignoreExpiration: true,
     });
     if (!payload) return null;
+    const issuer = await resolveContext().then(
+      (context) => context.issuer,
+      () => undefined,
+    );
+    if (!issuer || payload.iss !== issuer) return null;
     const aud = payload.aud;
     const audiences =
       typeof aud === "string"
@@ -1607,12 +1638,21 @@ export class AuthorizationServer<
     };
   }
 
+  async #hintVerificationKey(kid: unknown): Promise<JsonWebKey | undefined> {
+    if (!this.signingKeys) return undefined;
+    if (typeof kid !== "string") {
+      return (await this.signingKeys.getSigningKey()).publicJwk;
+    }
+    const { keys } = await this.signingKeys.getPublicJwks();
+    return keys.find((key) => (key as { kid?: unknown }).kid === kid);
+  }
+
   async #resolveEndSessionClient(
-    request: Request,
     params: EndSessionParameters,
+    resolveContext: () => Promise<AuthorizationServerContext<Client, User, S>>,
   ): Promise<Client | null> {
     if (!params.clientId) return null;
-    const { services } = await this.authorizationContext(request);
+    const { services } = await resolveContext();
     try {
       return (await services.clientService.get(params.clientId)) ?? null;
     } catch {
