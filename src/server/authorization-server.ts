@@ -532,8 +532,8 @@ export interface AuthorizeAuthenticationRequest<
   readonly requestedScope?: S;
   /**
    * The redirect URI the response will be sent to: the request's
-   * `redirect_uri`, which matched a registration, or the client's first
-   * literal registration when the request omitted it.
+   * `redirect_uri`, which matched a registration, or the client's only
+   * registration when the request omitted it and that one is a literal.
    */
   readonly redirectUri: string;
 }
@@ -1717,8 +1717,8 @@ export class AuthorizationServer<
    * Used for the authorization code flow.
    *
    * Once a redirect target is verified — the requested `redirect_uri` matched
-   * a registration, or the request omitted it and the client has a literal
-   * registration, whose first entry is used — failures are reported to it as
+   * a registration, or the request omitted it and the client registers exactly
+   * one redirect URI, a literal, which is used — failures are reported to it as
    * an RFC 6749 Section 4.1.2.1 error redirect; before that they are error
    * responses from this endpoint, since there is no verified place to send the
    * user back to.
