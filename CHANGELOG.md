@@ -1,3 +1,25 @@
+## [0.61.0](https://github.com/udibo/oauth2/compare/0.60.0...0.61.0) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** `/authorize` answers `400 invalid_request` to a
+repeated `response_type`, `client_id`, `redirect_uri`, `state`, `scope`,
+`code_challenge`, `code_challenge_method` or `nonce` instead of using
+the first value. The Hono adapters answer `400 invalid_request` to a
+request whose URL names another host than its `Host` header, such as an
+absolute-form request target, an in-process `app.request()` that sets a
+`Host` header different from its URL, or a middleware that rebuilds the
+request with a public URL and leaves the original `Host`; under
+`@hono/node-server` they also refuse an absolute-form target sent with
+no `Host` header. The end-session redirect and 204 now carry
+`Cache-Control: no-store`. The discovery documents are sent with
+`Cache-Control: no-store` unless `discoveryCacheControl` is set, and the
+authorize redirects with `Cache-Control: no-store`.
+
+### Features
+
+* **server:** pin request authority, authorize caching and discovery seams ([#221](https://github.com/udibo/oauth2/issues/221)) ([f861e81](https://github.com/udibo/oauth2/commit/f861e81cf3608c7f38bacf65730633db0553a13e)), closes [#180](https://github.com/udibo/oauth2/issues/180) [#217](https://github.com/udibo/oauth2/issues/217) [#159](https://github.com/udibo/oauth2/issues/159) [#171](https://github.com/udibo/oauth2/issues/171) [#180](https://github.com/udibo/oauth2/issues/180)
+
 ## [0.60.0](https://github.com/udibo/oauth2/compare/0.59.0...0.60.0) (2026-12-02)
 
 ### ⚠ BREAKING CHANGES
