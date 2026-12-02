@@ -94,8 +94,7 @@ export interface AuthRequestRecord {
    * session cookie on the return from the authorization server. It is a
    * session credential: keep it in process memory or a sealed cookie, as the
    * shipped storages do, or encrypt it at rest, and never log it. Return it
-   * as stored. Absent when there was no
-   * live server-side session.
+   * as stored. Absent when `HonoBff` recorded none.
    */
   replacesSession?: string;
   /** When the request was created (epoch ms), used for TTL expiry. */

@@ -4005,17 +4005,59 @@ describe("HonoBff", () => {
       const store = new LiveSessionStore();
       const app = makeApp(makeBff({ sessionStore: store }));
       const earlier = cookieValue(await completeLogin(app), "oauth2_session")!;
+      const segment = (value: unknown) =>
+        Buffer.from(JSON.stringify(value)).toString("base64url");
+      const staleIdToken = `${segment({ alg: "ES256" })}.${segment({
+        iss: ISSUER,
+        sub: testUser.id,
+        aud: testClient.id,
+        auth_time: Math.floor(Date.now() / 1000) - 3600,
+      })}.sig`;
+      const serverFetch = localAuthServerFetch(fixture.authServer);
       const refusing = makeApp(
-        makeBff({ sessionStore: store, extraParams: { max_age: "300" } }),
+        makeBff({
+          sessionStore: store,
+          extraParams: { max_age: "300" },
+          client: new DirectClient({
+            clientId: testClient.id,
+            clientSecret: CLIENT_SECRET,
+            redirectUri: REDIRECT_URI,
+            endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+            fetch: async (input, init) => {
+              const res = await serverFetch(input, init);
+              const url = input instanceof Request ? input.url : String(input);
+              if (url !== TOKEN_URL || !res.ok) return res;
+              return Response.json({
+                ...(await res.json()),
+                id_token: staleIdToken,
+              });
+            },
+          }),
+        }),
       );
-      const authTime = Math.floor(Date.now() / 1000) - 3600;
-      using _ = vi
-        .spyOn(DirectClient.prototype, "decodeIdToken")
-        .mockReturnValue({ sub: testUser.id, auth_time: authTime });
+      const loginRes = await refusing.request("/auth/login", {
+        headers: { cookie: `oauth2_session=${earlier}` },
+      });
+      const authorized = await fixture.authServer.handleAuthorizeRequest(
+        new Request(loginRes.headers.get("Location")!),
+        () =>
+          Promise.resolve({
+            user: testUser,
+            authenticationContext: { auth_time: Math.floor(Date.now() / 1000) },
+            reauthenticated: true,
+          }),
+      );
+      const callback = authorized.headers.get("Location")!;
+      expect(new URL(callback).searchParams.has("code")).toBe(true);
 
-      const res = await signInAgainWithoutCallbackCookie(refusing, earlier);
+      const res = await refusing.request(
+        callback.slice(ISSUER.length),
+        withCookies(undefined, jar(loginRes)),
+      );
       expect(res.status).toBe(400);
-      expect((await res.json()).error).toBe("login_required");
+      const body = await res.json();
+      expect(body.error).toBe("login_required");
+      expect(body.error_description).toContain("older than the max_age");
 
       assert(await probe(app, earlier));
       expect([...store.live]).toStrictEqual([earlier]);
