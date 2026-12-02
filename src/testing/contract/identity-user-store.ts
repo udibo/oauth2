@@ -410,6 +410,40 @@ export function runIdentityUserStoreContractTests<User extends IdentityUser>(
         expect(await fixture.isEmailVerified(other.id)).toBe(false);
       });
     }
+    if (options.replaceCredential && options.legacyCredentials) {
+      it("upgrades an imported credential only while its imported hash stands", async () => {
+        const user = await create();
+        assert.exists(store.replaceCredential);
+        assert.exists(store.clearLegacyCredential);
+        assert.exists(fixture.removeCredential);
+        assert.exists(fixture.setLegacyCredential);
+        await fixture.removeCredential(user.id);
+        await fixture.setLegacyCredential(user.id, "imported-hash-one");
+
+        expect(
+          await store.replaceCredential(user.id, undefined, REPLACEMENT, {
+            legacyCredential: "imported-hash-two",
+          }),
+          "an imported upgrade must not outlive its imported hash",
+        ).toBe(false);
+        await store.clearLegacyCredential(user.id);
+        expect(
+          await store.replaceCredential(user.id, undefined, REPLACEMENT, {
+            legacyCredential: "imported-hash-one",
+          }),
+          "an imported upgrade must not outlive its imported hash",
+        ).toBe(false);
+        expect(await store.getCredential(user.id)).toBe(undefined);
+
+        await fixture.setLegacyCredential(user.id, "imported-hash-one");
+        expect(
+          await store.replaceCredential(user.id, undefined, REPLACEMENT, {
+            legacyCredential: "imported-hash-one",
+          }),
+        ).toBe(true);
+        expect(await store.getCredential(user.id)).toStrictEqual(REPLACEMENT);
+      });
+    }
     if (options.legacyCredentials) {
       it("clears the selected imported credential and is idempotent", async () => {
         const user = await create();

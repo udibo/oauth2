@@ -114,6 +114,7 @@ export {
   type IdentityServiceOptions,
   type IdentityUser,
   type IdentityUserStore,
+  type ReplaceCredentialBinding,
   type UnlockAccountResult,
   type VerifyEmailInput,
   type VerifyEmailResult,
