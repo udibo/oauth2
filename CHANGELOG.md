@@ -1,3 +1,9 @@
+## [0.68.0](https://github.com/udibo/oauth2/compare/0.67.1...0.68.0) (2026-12-02)
+
+### Features
+
+* **server:** revoke every token issued to a user with revokeByUser ([#233](https://github.com/udibo/oauth2/issues/233)) ([9083ef1](https://github.com/udibo/oauth2/commit/9083ef10eb38470617bba7204c1d5ad2df158778))
+
 ## [0.67.1](https://github.com/udibo/oauth2/compare/0.67.0...0.67.1) (2026-12-02)
 
 ### Bug Fixes
