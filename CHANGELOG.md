@@ -1,3 +1,9 @@
+## [0.66.0](https://github.com/udibo/oauth2/compare/0.65.0...0.66.0) (2026-12-02)
+
+### Features
+
+* **identity:** mail recovery credentials to the address the store holds ([#229](https://github.com/udibo/oauth2/issues/229)) ([eeb5be2](https://github.com/udibo/oauth2/commit/eeb5be28e68c70349859ed5a1619d966e6d2e1d7))
+
 ## [0.65.0](https://github.com/udibo/oauth2/compare/0.64.0...0.65.0) (2026-12-02)
 
 ### ⚠ BREAKING CHANGES
