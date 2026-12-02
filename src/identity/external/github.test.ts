@@ -87,6 +87,30 @@ async function signIn(stub: ReturnType<typeof createGithubStub>) {
 }
 
 describe("githubProvider", () => {
+  it("sends no PKCE parameters for an attempt that has no verifier", async () => {
+    const stub = createGithubStub({});
+    const provider = githubProvider({
+      clientId,
+      clientSecret,
+      fetch: stub.fetch,
+    });
+
+    const url = new URL(
+      await provider.buildAuthorizationUrl({
+        redirectUri,
+        scopes: ["read:user"],
+        state: "s",
+      }),
+    );
+    expect(url.searchParams.has("code_challenge")).toStrictEqual(false);
+    expect(url.searchParams.has("code_challenge_method")).toStrictEqual(false);
+
+    await provider.fetchProfile({ code: "gh-code", redirectUri });
+    expect(stub.context.tokenRequest?.body.has("code_verifier")).toStrictEqual(
+      false,
+    );
+  });
+
   it("binds the code to the sign-in attempt with an S256 PKCE challenge and verifier", async () => {
     const stub = createGithubStub({});
     const flow = new ExternalAuthFlow({
