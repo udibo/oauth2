@@ -46,6 +46,26 @@ runTokenRotationContractTests<TestClient, TestUser>({
   makeFamilyId: () => `fam_${++serial}`,
 });
 
+describe("runTokenRotationContractTests revokeByUser", () => {
+  it("fails a store whose revokeByUser does not wait for a rotation holding the user's family", async () => {
+    const run = await runSuiteInChild(
+      "src/testing/contract/_test_unlocked_revoke_by_user.ts",
+    );
+    const failed = run.tests.filter((test) => test.status === "failed");
+
+    expect(
+      run.exitCode,
+      `the suite must fail this store:\n${run.output}`,
+    ).not.toBe(0);
+    expect(failed.map((test) => test.fullName)).toStrictEqual([
+      "a store whose revokeByUser deletes the user's live tokens without taking their family locks leaves no live member when the user's tokens are revoked while a rotation is in flight",
+    ]);
+    expect(failed[0].failureMessages.join("\n")).toContain(
+      "revokeByUser must revoke each of the user's families",
+    );
+  });
+});
+
 describe("runTokenRotationContractTests with makeFamilyId", () => {
   it("fails a fam_<n> store whose rotate takes no family lock", async () => {
     const run = await runSuiteInChild(
@@ -55,6 +75,7 @@ describe("runTokenRotationContractTests with makeFamilyId", () => {
     const unlocked = [
       "leaves no live member when the family is revoked while a rotation is in flight",
       "leaves no live member when the code that issued the family is replayed while a rotation is in flight",
+      "leaves no live member when the user's tokens are revoked while a rotation is in flight",
       "answers a replay that arrives while a rotation is held after its claim with invalid_grant, without revoking the family",
       "leaves the parent live and persists nothing when the successor cannot be persisted",
       "rolls the claim back when the insert fails after it",
@@ -88,6 +109,7 @@ describe("runTokenRotationContractTests with default options", () => {
     const held = [
       "leaves no live member when the family is revoked while a rotation is in flight",
       "leaves no live member when the code that issued the family is replayed while a rotation is in flight",
+      "leaves no live member when the user's tokens are revoked while a rotation is in flight",
       "refuses a second rotation that starts while the first is held after its claim",
       "answers a replay that arrives while a rotation is held after its claim with invalid_grant, without revoking the family",
       "does not hold a rotation in another family behind a held one",
@@ -120,6 +142,7 @@ describe("runTokenRotationContractTests catches a store whose racing call arrive
       [
         "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the family is revoked while a rotation is in flight",
         "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the code that issued the family is replayed while a rotation is in flight",
+        "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the user's tokens are revoked while a rotation is in flight",
         "a store whose rotate takes no family lock and whose revokeFamily arrives late answers a replay that arrives while a rotation is held after its claim with invalid_grant, without revoking the family",
         "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves the parent live and persists nothing when the successor cannot be persisted",
         "a store whose rotate takes no family lock and whose revokeFamily arrives late rolls the claim back when the insert fails after it",

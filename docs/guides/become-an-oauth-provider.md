@@ -63,7 +63,9 @@ Three services back the server:
   (`getToken`, `getRefreshToken`, `save`, `revoke`, `revokeCode`); generation,
   expiry math, and scope acceptance come with overridable defaults. Two optional
   methods, `getRevokedRefreshToken` and `revokeFamily`, enable refresh-token
-  reuse detection (covered below).
+  reuse detection (covered below). The optional `revokeByUser(userId)` ends
+  every token issued to a user, refresh-token families included, for a
+  password reset or a compromised account.
 - **`AuthorizationCodeServiceInterface<Client, User, Scope>`** — single-use code
   storage for the authorization-code grant; extend
   `AbstractAuthorizationCodeService`.

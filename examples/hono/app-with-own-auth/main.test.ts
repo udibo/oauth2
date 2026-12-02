@@ -1170,17 +1170,6 @@ describe("password reset flow", () => {
     });
   }
 
-  async function refresh(
-    refreshToken: string,
-  ): Promise<{ access_token: string; refresh_token: string }> {
-    const res = await tokenEndpoint("/oauth2/token", {
-      grant_type: "refresh_token",
-      refresh_token: refreshToken,
-    });
-    expect(res.status).toBe(200);
-    return await res.json();
-  }
-
   async function followCallback(pending: {
     callbackPath: string;
     loginState: string;
@@ -1533,24 +1522,20 @@ describe("password reset flow", () => {
     const session = await appSession(username);
 
     const getRefreshToken = MemoryTokenService.prototype.getRefreshToken;
-    let rotated: { access_token: string; refresh_token: string } | undefined;
-    let interleave = true;
+    let resetDuringRefresh = false;
     using _interleave = vi
       .spyOn(MemoryTokenService.prototype, "getRefreshToken")
       .mockImplementation(async function (this: unknown, refreshToken) {
         const record = await getRefreshToken.call(this, refreshToken);
-        if (interleave && refreshToken === session.refreshToken) {
-          interleave = false;
-          rotated = await refresh(session.refreshToken);
+        if (!resetDuringRefresh && refreshToken === session.refreshToken) {
+          resetDuringRefresh = true;
+          await resetPasswordFor(email, "new-password-12");
         }
         return record;
       });
 
-    await resetPasswordFor(email, "new-password-12");
-
-    expect(rotated).toBeDefined();
-    expect(await refreshStatus(rotated!.refresh_token)).toBe(400);
-    expect(await isActive(rotated!.access_token)).toBe(false);
+    expect(await refreshStatus(session.refreshToken)).toBe(400);
+    expect(resetDuringRefresh).toBe(true);
   });
 
   it("revokeOthers keeps the named IDP session and ends every other session and token", async () => {

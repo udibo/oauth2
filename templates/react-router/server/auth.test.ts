@@ -258,24 +258,6 @@ async function followCallback(pending: PendingCallback): Promise<Response> {
   return res;
 }
 
-async function refresh(
-  refreshToken: string,
-): Promise<{ access_token: string; refresh_token: string }> {
-  const res = await app.request("/oauth2/token", {
-    method: "POST",
-    headers: {
-      authorization: clientAuthorization,
-      "content-type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams({
-      grant_type: "refresh_token",
-      refresh_token: refreshToken,
-    }).toString(),
-  });
-  expect(res.status).toBe(200);
-  return await res.json();
-}
-
 function casingVariants(email: string, count: number): string[] {
   const letters = [...email].flatMap((char, index) =>
     /[a-z]/.test(char) ? [index] : [],
@@ -895,24 +877,20 @@ describe("password reset", () => {
     );
 
     const getRefreshToken = MemoryTokenService.prototype.getRefreshToken;
-    let rotated: { access_token: string; refresh_token: string } | undefined;
-    let interleave = true;
+    let resetDuringRefresh = false;
     using _interleave = vi
       .spyOn(MemoryTokenService.prototype, "getRefreshToken")
       .mockImplementation(async function (this: unknown, refreshToken) {
         const record = await getRefreshToken.call(this, refreshToken);
-        if (interleave && refreshToken === session.refreshToken) {
-          interleave = false;
-          rotated = await refresh(session.refreshToken);
+        if (!resetDuringRefresh && refreshToken === session.refreshToken) {
+          resetDuringRefresh = true;
+          await resetPassword(email, "brand-new-secret");
         }
         return record;
       });
 
-    await resetPassword(email, "brand-new-secret");
-
-    expect(rotated).toBeDefined();
-    expect(await refreshStatus(rotated!.refresh_token)).toBe(400);
-    expect(await isActive(rotated!.access_token)).toBe(false);
+    expect(await refreshStatus(session.refreshToken)).toBe(400);
+    expect(resetDuringRefresh).toBe(true);
   });
 
   it("stays enumeration-safe for an unknown email", async () => {

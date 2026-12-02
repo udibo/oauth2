@@ -775,6 +775,44 @@ export class MemoryTokenService<
     return Promise.resolve(this.#revokeFamily(familyId));
   }
 
+  /**
+   * Revokes every token issued to `userId` and keeps each of the user's
+   * rotation families revoked, as {@linkcode revokeFamily} does. Resolves
+   * `true` when at least one live token was removed.
+   */
+  revokeByUser(userId: string): Promise<boolean> {
+    const families = new Set<string>();
+    let revoked = false;
+    for (const tokens of [
+      this.#tokensByRefreshHash,
+      this.#tokensByAccessHash,
+      this.#revokedByRefreshHash,
+    ]) {
+      for (const stored of tokens.values()) {
+        if (stored.userId === userId && stored.familyId) {
+          families.add(stored.familyId);
+        }
+      }
+    }
+    for (const familyId of families) {
+      if (this.#revokeFamily(familyId)) revoked = true;
+    }
+    for (const [hash, stored] of this.#tokensByRefreshHash) {
+      if (stored.userId === userId) {
+        this.#tombstone(hash, stored);
+        this.#tokensByRefreshHash.delete(hash);
+        revoked = true;
+      }
+    }
+    for (const [hash, stored] of this.#tokensByAccessHash) {
+      if (stored.userId === userId) {
+        this.#tokensByAccessHash.delete(hash);
+        revoked = true;
+      }
+    }
+    return Promise.resolve(revoked);
+  }
+
   #revokeFamily(familyId: string): boolean {
     this.#revokedFamilies.add(familyId);
     let revoked = false;

@@ -454,6 +454,34 @@ export function runTokenRotationContractTests<
         ).toStrictEqual([]);
       });
 
+      it("leaves no live member when the user's tokens are revoked while a rotation is in flight", async ({
+        skip,
+      }) => {
+        skip(
+          typeof tokenService.revokeByUser !== "function",
+          "the service does not implement revokeByUser",
+        );
+        const parent = await savedMember(family);
+        const next = await member(family);
+
+        const [rotated, revoked] = await whileRotating(parent, next, () =>
+          tokenService.revokeByUser!(user.id),
+        );
+
+        assert(revoked.status === "fulfilled");
+        assert(rotated.status === "fulfilled");
+        expect([undefined, next.refreshToken]).toContain(
+          rotated.value?.refreshToken,
+        );
+        expect(
+          await live([parent, next]),
+          "revokeByUser must revoke each of the user's families as " +
+            "revokeFamily does, waiting for a rotation holding one, or the " +
+            "successor that rotation commits afterwards stays live after " +
+            "the user's tokens were revoked",
+        ).toStrictEqual([]);
+      });
+
       it("revokes the successor of a rotation that committed before the family was revoked", async () => {
         const parent = await savedMember(family);
         const next = await member(family);

@@ -582,6 +582,100 @@ export function runTokenServiceContractTests<
       });
     });
 
+    describe("revokeByUser", () => {
+      const notImplemented = "the service does not implement revokeByUser";
+
+      it("revokes every access and refresh token issued to the user and no one else's", async ({
+        skip,
+      }) => {
+        skip(typeof tokenService.revokeByUser !== "function", notImplemented);
+        const other = makeUser(2);
+        await options.addUser(userService, other, "pw");
+        const first = await saveFamilyMember(makeFamilyId());
+        const second = await saveFamilyMember(makeFamilyId());
+        const accessOnly: Token<C, U, S> = {
+          accessToken: await tokenService.generateAccessToken(client, user),
+          accessTokenExpiresAt: new Date(Date.now() + 60_000),
+          client,
+          user,
+        };
+        await tokenService.save(accessOnly);
+        const {
+          familyId: _,
+          familyCreatedAt: __,
+          ...familyless
+        } = await familyMember(makeFamilyId());
+        await tokenService.save(familyless);
+        const othersToken: RefreshToken<C, U, S> = {
+          ...(await familyMember(makeFamilyId())),
+          accessToken: await tokenService.generateAccessToken(client, other),
+          refreshToken: (await tokenService.generateRefreshToken(
+            client,
+            other,
+          ))!,
+          user: other,
+        };
+        await tokenService.save(othersToken);
+
+        expect(await tokenService.revokeByUser!(user.id)).toBe(true);
+
+        for (const token of [first, second, familyless]) {
+          expect(
+            await isLive(token),
+            "revokeByUser must end every refresh token and access token " +
+              "issued to the user",
+          ).toBe(false);
+        }
+        expect(
+          await tokenService.getToken(accessOnly.accessToken),
+          "revokeByUser must end an access token issued without a refresh token",
+        ).toBe(undefined);
+        expect(
+          await isLive(othersToken),
+          "revokeByUser must leave another user's tokens live",
+        ).toBe(true);
+        expect(
+          await tokenService.revokeByUser!(user.id),
+          "revokeByUser answers true only when it removed a live token",
+        ).toBe(false);
+      });
+
+      it("keeps the user's families revoked after revokeByUser", async ({
+        skip,
+      }) => {
+        skip(typeof tokenService.revokeByUser !== "function", notImplemented);
+        const family = makeFamilyId();
+        const parent = await saveFamilyMember(family);
+        const successor = await familyMember(family);
+
+        if (tokenService.rotate) {
+          await tokenService.revokeByUser!(user.id);
+          expect(
+            await tokenService.rotate(parent, successor),
+            "a rotation after revokeByUser must not succeed",
+          ).toBe(undefined);
+        } else {
+          const claimed = tokenService.revokeRotated
+            ? await tokenService.revokeRotated(parent)
+            : await tokenService.revoke(parent);
+          expect(claimed).toBe(true);
+          await tokenService.revokeByUser!(user.id);
+          await tokenService.save(successor);
+        }
+
+        expect(
+          await isLive(successor),
+          "a successor a rotation saves after revokeByUser must be stored " +
+            "already revoked, so a refresh racing the sweep cannot outlive it",
+        ).toBe(false);
+      });
+
+      it("answers false for a user with no tokens", async ({ skip }) => {
+        skip(typeof tokenService.revokeByUser !== "function", notImplemented);
+        expect(await tokenService.revokeByUser!("no-such-user")).toBe(false);
+      });
+    });
+
     describe("revokeCode", () => {
       it("revokes every token issued under a given authorization code", async () => {
         const code = "shared-code";

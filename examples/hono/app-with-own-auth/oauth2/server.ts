@@ -297,71 +297,7 @@ export const deviceService = new AppDeviceAuthorizationService({
   clientService,
   userService,
 });
-/**
- * The in-memory token store plus the by-user index a password reset needs to
- * revoke everything a user was issued. Every grant mints its tokens through
- * the two `generate*` methods, so recording there sees each token. A
- * database-backed token store gets the same from an index on the user id.
- */
-class AppTokenService extends MemoryTokenService<DemoClient, DemoUser> {
-  readonly #issuedByUser = new Map<
-    string,
-    { accessTokens: Set<string>; refreshTokens: Set<string> }
-  >();
-
-  override async generateAccessToken(
-    client: DemoClient,
-    user: DemoUser,
-    scope?: BasicScope | null,
-  ): Promise<string> {
-    const accessToken = await super.generateAccessToken(client, user, scope);
-    if (user) this.#issued(user.id).accessTokens.add(accessToken);
-    return accessToken;
-  }
-
-  override async generateRefreshToken(
-    client: DemoClient,
-    user: DemoUser,
-    scope?: BasicScope | null,
-  ): Promise<string | undefined> {
-    const refreshToken = await super.generateRefreshToken(client, user, scope);
-    if (user && refreshToken) {
-      this.#issued(user.id).refreshTokens.add(refreshToken);
-    }
-    return refreshToken;
-  }
-
-  /** Revokes every token issued to `userId`, with their refresh-token families. */
-  async revokeAllByUser(userId: string): Promise<void> {
-    const issued = this.#issuedByUser.get(userId);
-    if (!issued) return;
-    this.#issuedByUser.delete(userId);
-    for (const refreshToken of issued.refreshTokens) {
-      const record =
-        (await this.getRefreshToken(refreshToken)) ??
-        (await this.getRevokedRefreshToken(refreshToken));
-      if (record?.familyId) await this.revokeFamily(record.familyId);
-      await this.revoke(refreshToken, "refresh_token");
-    }
-    for (const accessToken of issued.accessTokens) {
-      await this.revoke(accessToken);
-    }
-  }
-
-  #issued(userId: string): {
-    accessTokens: Set<string>;
-    refreshTokens: Set<string>;
-  } {
-    let issued = this.#issuedByUser.get(userId);
-    if (!issued) {
-      issued = { accessTokens: new Set(), refreshTokens: new Set() };
-      this.#issuedByUser.set(userId, issued);
-    }
-    return issued;
-  }
-}
-
-const tokenService = new AppTokenService({
+const tokenService = new MemoryTokenService({
   clientService,
   userService,
   authorizationCodeService,
@@ -465,6 +401,6 @@ export const bff = new HonoBff({
 export async function endAppSessions(userId: string): Promise<number> {
   await authorizationCodeService.revokeAllByUser(userId);
   await deviceService.revokeAllByUser(userId);
-  await tokenService.revokeAllByUser(userId);
+  await tokenService.revokeByUser(userId);
   return await sessionStore.destroyByLogout({ sub: userId });
 }
