@@ -1,3 +1,13 @@
+## [0.72.0](https://github.com/udibo/oauth2/compare/0.71.1...0.72.0) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* **identity:** pbkdf2Verifier declines (reads as a wrong password) a stored hash over 2,048 characters, with a checksum over 64 bytes or a salt over 1,024 bytes, or whose iterations times digest-sized checksum blocks exceed 1,000,000; truncate a longer checksum to the digest length before import. The dev IdP no longer treats a DNS name starting with "127." as loopback.
+
+### Bug Fixes
+
+* **identity:** bound what a PBKDF2 hash costs to check and parse dev IdP loopback hosts ([#238](https://github.com/udibo/oauth2/issues/238)) ([33a6972](https://github.com/udibo/oauth2/commit/33a697261000593735cad0cf2f8208b952021e55))
+
 ## [0.71.1](https://github.com/udibo/oauth2/compare/0.71.0...0.71.1) (2026-12-02)
 
 ### Bug Fixes
