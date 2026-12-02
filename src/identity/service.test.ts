@@ -922,6 +922,77 @@ describe("IdentityService", () => {
     ).toStrictEqual(null);
   });
 
+  it("throttles and resets on the normalizeIdentifier form", async () => {
+    const { store } = makeStore();
+    const service = serviceWithoutSignInFloor({
+      users: store,
+      normalizeIdentifier: (identifier) => identifier.replace(/[^\d+]/g, ""),
+      rateLimiter: new RateLimiter({
+        limit: 3,
+        windowMs: 60_000,
+        store: new MemoryRateLimitStore(),
+      }),
+    });
+
+    for (const identifier of [
+      "+1 555 010 0000",
+      "+1-555-010-0000",
+      "+15550100000",
+    ]) {
+      expect(
+        await service.signIn({ identifier, password: "wrong" }),
+      ).toStrictEqual(null);
+    }
+    const err = await rejection(
+      () => service.signIn({ identifier: "+1 (555) 010-0000", password: "x" }),
+      IdentityError,
+    );
+    expect((err as IdentityError).code).toStrictEqual("rate_limited");
+
+    await service.resetSignInThrottle("+1 (555) 010 0000");
+    expect(
+      await service.signIn({ identifier: "+15550100000", password: "wrong" }),
+    ).toStrictEqual(null);
+  });
+
+  it("keeps a case-preserving normalizeIdentifier's identifiers in separate windows", async () => {
+    const { store } = makeStore();
+    const service = serviceWithoutSignInFloor({
+      users: store,
+      normalizeIdentifier: (identifier) => identifier,
+      rateLimiter: new RateLimiter({
+        limit: 3,
+        windowMs: 60_000,
+        store: new MemoryRateLimitStore(),
+      }),
+    });
+    await service.signUp({
+      password: "attacker-pass",
+      profile: { username: "Bob" },
+    });
+    await service.signUp({
+      password: "victim-pass-1",
+      profile: { username: "bob" },
+    });
+
+    for (let i = 0; i < 2; i++) {
+      expect(
+        await service.signIn({ identifier: "bob", password: "guess" }),
+      ).toStrictEqual(null);
+    }
+    assert.exists(
+      await service.signIn({ identifier: "Bob", password: "attacker-pass" }),
+    );
+    expect(
+      await service.signIn({ identifier: "bob", password: "guess" }),
+    ).toStrictEqual(null);
+    const err = await rejection(
+      () => service.signIn({ identifier: "bob", password: "guess" }),
+      IdentityError,
+    );
+    expect((err as IdentityError).code).toStrictEqual("rate_limited");
+  });
+
   it("looks up, reports and signs in on the normalizeIdentifier form", async () => {
     const { store } = makeStore();
     const looked: string[] = [];
