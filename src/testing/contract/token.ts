@@ -528,7 +528,7 @@ export function runTokenServiceContractTests<
 
       it(`claims a saved refresh token for exactly one of ${CONCURRENT_CALLERS} concurrent callers`, async () => {
         const token = await saveFamilyMember(makeFamilyId());
-        const claims = await race(() => tokenService.revoke(token));
+        const claims = await race(() => tokenService.revoke({ ...token }));
         expect(
           claims.filter(Boolean).length,
           "without rotate or revokeRotated the refresh grant claims a " +
@@ -567,7 +567,9 @@ export function runTokenServiceContractTests<
           "the service does not implement revokeRotated",
         );
         const token = await saveFamilyMember(makeFamilyId());
-        const claims = await race(() => tokenService.revokeRotated!(token));
+        const claims = await race(() =>
+          tokenService.revokeRotated!({ ...token }),
+        );
         expect(
           claims.filter(Boolean).length,
           "overlapping refreshes of one refresh token must not each be told " +

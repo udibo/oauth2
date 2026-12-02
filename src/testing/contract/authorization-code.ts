@@ -210,7 +210,7 @@ export function runAuthorizationCodeServiceContractTests<
         });
         const saved = await codeService.get(code);
         expect(saved).not.toBe(undefined);
-        const claims = await race(() => codeService.revoke(saved!));
+        const claims = await race(() => codeService.revoke({ ...saved! }));
         expect(
           claims.filter(Boolean).length,
           "overlapping exchanges of one code must not each be told they " +

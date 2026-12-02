@@ -124,6 +124,9 @@ the record, whether or not the store implements `rotate`, `revokeRotated` or
 `exchangeCode`. `runTokenServiceContractTests` races eight callers on one
 refresh token through `revoke` and, when present, `revokeRotated`, and
 `runAuthorizationCodeServiceContractTests` races eight callers on one code.
+Those callers share the test's process, so the suites cannot catch a claim held
+in process memory or serialized by a single connection: keep the claim in the
+database and run the suites with your production pool size.
 
 For authorization codes, implement `exchangeCode` so the claim of the code and
 the save of its token are one atomic step, persist `codeVerifierHash` with

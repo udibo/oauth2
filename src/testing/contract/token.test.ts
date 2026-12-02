@@ -208,6 +208,18 @@ describe("runTokenServiceContractTests single-use claims", () => {
       ],
     ],
     [
+      "token-revoke-marks-record",
+      [
+        "a token store without rotate or revokeRotated whose revoke marks the record it was handed revoke claims a saved refresh token for exactly one of 8 concurrent callers",
+      ],
+    ],
+    [
+      "token-revoke-rotated-marks-record",
+      [
+        "a token store without rotate whose revokeRotated marks the record it was handed revokeRotated claims a saved refresh token for exactly one of 8 concurrent callers",
+      ],
+    ],
+    [
       "token-revoke-with-rotate",
       [
         "a token store with an atomic rotate whose revoke reads then deletes revoke claims a saved refresh token for exactly one of 8 concurrent callers",

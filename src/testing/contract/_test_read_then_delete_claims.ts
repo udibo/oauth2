@@ -89,6 +89,30 @@ const addUser = (svc: unknown, user: TestUser, pw: string): Promise<void> =>
 const addClient = (svc: unknown, client: TestClient): Promise<void> =>
   (svc as MemoryClientService<TestClient, TestUser>).add(client);
 
+/**
+ * Refuses a claim through an object an earlier claim already holds, before
+ * reading, then reads and deletes like {@link ReadThenDelete}. Callers that share one record see a
+ * single `true`; callers that each read their own copy, as overlapping
+ * requests do, each answer `true`.
+ */
+class MarksHandedRecord {
+  #marked = new WeakSet<object>();
+  #claims = new ReadThenDelete();
+
+  async claim(
+    record: object | string,
+    read: () => Promise<boolean>,
+    remove: () => Promise<unknown>,
+  ): Promise<boolean> {
+    if (typeof record !== "object") return this.#claims.claim(read, remove);
+    if (this.#marked.has(record)) return false;
+    this.#marked.add(record);
+    const claimed = await this.#claims.claim(read, remove);
+    if (!claimed) this.#marked.delete(record);
+    return claimed;
+  }
+}
+
 const fault = process.env.CLAIM_FAULT;
 
 if (fault === "code-revoke") {
@@ -113,6 +137,82 @@ if (fault === "code-revoke") {
           ),
       });
       return { ...services, authorizationCodeService };
+    },
+    addUser,
+    addClient,
+  });
+} else if (fault === "code-revoke-marks-record") {
+  runAuthorizationCodeServiceContractTests<TestClient, TestUser>({
+    describeName: "a code store whose revoke marks the record it was handed",
+    makeServices: () => {
+      const services = memoryServices();
+      const codes = new MemoryAuthorizationCodeService<TestClient, TestUser>(
+        services,
+      );
+      const claims = new MarksHandedRecord();
+      const authorizationCodeService = overridden(codes, {
+        revoke: (authorizationCode) =>
+          claims.claim(
+            authorizationCode,
+            async () =>
+              (await codes.get(
+                typeof authorizationCode === "string"
+                  ? authorizationCode
+                  : authorizationCode.code,
+              )) !== undefined,
+            () => codes.revoke(authorizationCode),
+          ),
+      });
+      return { ...services, authorizationCodeService };
+    },
+    addUser,
+    addClient,
+  });
+} else if (fault === "token-revoke-marks-record") {
+  runTokenServiceContractTests<TestClient, TestUser>({
+    describeName:
+      "a token store without rotate or revokeRotated whose revoke marks the record it was handed",
+    makeServices: () => {
+      const services = memoryServices();
+      const tokens = new MemoryTokenService<TestClient, TestUser>(services);
+      const claims = new MarksHandedRecord();
+      const tokenService = overridden(tokens, {
+        rotate: undefined,
+        revokeRotated: undefined,
+        revoke: ((token: TestToken | string, hint?: string | null) =>
+          claims.claim(
+            token,
+            async () => (await stored(tokens, token, hint)) !== undefined,
+            () =>
+              typeof token === "string"
+                ? tokens.revoke(token, hint)
+                : tokens.revoke(token),
+          )) as typeof tokens.revoke,
+      });
+      return { ...services, tokenService };
+    },
+    addUser,
+    addClient,
+  });
+} else if (fault === "token-revoke-rotated-marks-record") {
+  runTokenServiceContractTests<TestClient, TestUser>({
+    describeName:
+      "a token store without rotate whose revokeRotated marks the record it was handed",
+    makeServices: () => {
+      const services = memoryServices();
+      const tokens = new MemoryTokenService<TestClient, TestUser>(services);
+      const claims = new MarksHandedRecord();
+      const tokenService = overridden(tokens, {
+        rotate: undefined,
+        revokeRotated: (token) =>
+          claims.claim(
+            token,
+            async () =>
+              (await tokens.getRefreshToken(token.refreshToken)) !== undefined,
+            () => tokens.revokeRotated(token),
+          ),
+      });
+      return { ...services, tokenService };
     },
     addUser,
     addClient,
