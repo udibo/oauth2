@@ -198,3 +198,64 @@ describe("runTokenServiceContractTests revokeCode client check", () => {
     );
   });
 });
+
+describe("runTokenServiceContractTests single-use claims", () => {
+  const cases: [fault: string, failing: string[]][] = [
+    [
+      "token-revoke",
+      [
+        "a token store without rotate or revokeRotated whose revoke reads then deletes revoke claims a saved refresh token for exactly one of 8 concurrent callers",
+      ],
+    ],
+    [
+      "token-revoke-marks-record",
+      [
+        "a token store without rotate or revokeRotated whose revoke marks the record it was handed revoke claims a saved refresh token for exactly one of 8 concurrent callers",
+      ],
+    ],
+    [
+      "token-revoke-rotated-marks-record",
+      [
+        "a token store without rotate whose revokeRotated marks the record it was handed revokeRotated claims a saved refresh token for exactly one of 8 concurrent callers",
+      ],
+    ],
+    [
+      "token-revoke-with-rotate",
+      [
+        "a token store with an atomic rotate whose revoke reads then deletes revoke claims a saved refresh token for exactly one of 8 concurrent callers",
+      ],
+    ],
+    [
+      "token-revoke-rotated",
+      [
+        "a token store without rotate whose revokeRotated reads then deletes revokeRotated claims a saved refresh token for exactly one of 8 concurrent callers",
+      ],
+    ],
+    [
+      "token-revoke-rotated-answers-saved",
+      [
+        "a token store without rotate whose revokeRotated answers whether the token was saved revokeRotated answers true only for the call that claimed a live refresh token",
+        "a token store without rotate whose revokeRotated answers whether the token was saved revokeRotated claims a saved refresh token for exactly one of 8 concurrent callers",
+      ],
+    ],
+  ];
+
+  for (const [fault, failing] of cases) {
+    it(`fails ${fault} at its claim`, async () => {
+      const run = await runSuiteInChild(
+        "src/testing/contract/_test_read_then_delete_claims.ts",
+        { CLAIM_FAULT: fault },
+      );
+      expect(
+        run.exitCode,
+        `the suite must fail this store:\n${run.output}`,
+      ).not.toBe(0);
+      expect(
+        run.tests
+          .filter((test) => test.status === "failed")
+          .map((test) => test.fullName)
+          .sort(),
+      ).toStrictEqual([...failing].sort());
+    });
+  }
+});

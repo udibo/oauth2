@@ -13,6 +13,7 @@ import type { AuthorizationCodeServiceInterface } from "../../server/services/au
 import type { ClientServiceInterface } from "../../server/services/client.ts";
 import type { UserServiceInterface } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
+import { CONCURRENT_CALLERS, race } from "./_race.ts";
 
 /** Options for {@link runAuthorizationCodeServiceContractTests}. */
 export interface AuthorizationCodeServiceContractOptions<
@@ -179,6 +180,44 @@ export function runAuthorizationCodeServiceContractTests<
 
       it("revoke returns false for an unknown code", async () => {
         expect(await codeService.revoke("missing")).toBe(false);
+      });
+
+      it("revoke answers false for a code it already revoked", async () => {
+        const code = await codeService.generateCode(client, user);
+        await codeService.save({
+          code,
+          expiresAt: await codeService.expiresAt(client, user),
+          client,
+          user,
+        });
+        const saved = await codeService.get(code);
+        expect(saved).not.toBe(undefined);
+        expect(await codeService.revoke(saved!)).toBe(true);
+        expect(
+          await codeService.revoke(saved!),
+          "a token request without exchangeCode claims the code by revoking " +
+            "it; a second true lets a replay mint another token",
+        ).toBe(false);
+      });
+
+      it(`revoke claims a saved code for exactly one of ${CONCURRENT_CALLERS} concurrent callers`, async () => {
+        const code = await codeService.generateCode(client, user);
+        await codeService.save({
+          code,
+          expiresAt: await codeService.expiresAt(client, user),
+          client,
+          user,
+        });
+        const saved = await codeService.get(code);
+        expect(saved).not.toBe(undefined);
+        const claims = await race(() => codeService.revoke({ ...saved! }));
+        expect(
+          claims.filter(Boolean).length,
+          "overlapping exchanges of one code must not each be told they " +
+            "claimed it; a revoke that reads then deletes answers true to " +
+            "every caller and each mints a live access token",
+        ).toBe(1);
+        expect(await codeService.get(code)).toBe(undefined);
       });
     },
   );

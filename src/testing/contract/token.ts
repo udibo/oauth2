@@ -28,6 +28,7 @@ import type { ClientServiceInterface } from "../../server/services/client.ts";
 import type { TokenServiceInterface } from "../../server/services/token.ts";
 import type { UserServiceInterface } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
+import { CONCURRENT_CALLERS, race } from "./_race.ts";
 
 /** Options for {@link runTokenServiceContractTests}. */
 export interface TokenServiceContractOptions<
@@ -523,6 +524,61 @@ export function runTokenServiceContractTests<
         await tokenService.save(token);
         expect(await tokenService.revoke(token)).toBe(true);
         expect(await tokenService.revoke(token)).toBe(false);
+      });
+
+      it(`claims a saved refresh token for exactly one of ${CONCURRENT_CALLERS} concurrent callers`, async () => {
+        const token = await saveFamilyMember(makeFamilyId());
+        const claims = await race(() => tokenService.revoke({ ...token }));
+        expect(
+          claims.filter(Boolean).length,
+          "without rotate or revokeRotated the refresh grant claims a " +
+            "refresh token by revoking it; a revoke that reads then deletes " +
+            "answers true to every overlapping refresh and each saves a " +
+            "live successor",
+        ).toBe(1);
+        expect(await tokenService.getRefreshToken(token.refreshToken)).toBe(
+          undefined,
+        );
+      });
+    });
+
+    describe("revokeRotated", () => {
+      it("answers true only for the call that claimed a live refresh token", async ({
+        skip,
+      }) => {
+        skip(
+          typeof tokenService.revokeRotated !== "function",
+          "the service does not implement revokeRotated",
+        );
+        const token = await saveFamilyMember(makeFamilyId());
+        expect(await tokenService.revokeRotated!(token)).toBe(true);
+        expect(
+          await tokenService.revokeRotated!(token),
+          "without rotate the refresh grant claims a refresh token through " +
+            "revokeRotated; a second true saves a second successor",
+        ).toBe(false);
+      });
+
+      it(`claims a saved refresh token for exactly one of ${CONCURRENT_CALLERS} concurrent callers`, async ({
+        skip,
+      }) => {
+        skip(
+          typeof tokenService.revokeRotated !== "function",
+          "the service does not implement revokeRotated",
+        );
+        const token = await saveFamilyMember(makeFamilyId());
+        const claims = await race(() =>
+          tokenService.revokeRotated!({ ...token }),
+        );
+        expect(
+          claims.filter(Boolean).length,
+          "overlapping refreshes of one refresh token must not each be told " +
+            "they claimed it; a revokeRotated that reads then deletes " +
+            "answers true to every caller and each saves a live successor",
+        ).toBe(1);
+        expect(await tokenService.getRefreshToken(token.refreshToken)).toBe(
+          undefined,
+        );
       });
     });
 

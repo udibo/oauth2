@@ -80,3 +80,33 @@ describe("runDeviceCodeExchangeContractTests against a save-then-revoke store", 
     ]);
   });
 });
+
+describe("runDeviceCodeExchangeContractTests catches a store whose racing call arrives late", () => {
+  const cases: [fault: string, failing: string[]][] = [
+    [
+      "device-racing-exchange",
+      [
+        "a store without a device code lock whose exchange arrives late refuses a second exchange that starts while the first is held after its claim",
+      ],
+    ],
+  ];
+
+  for (const [fault, failing] of cases) {
+    it(`fails ${fault} when the call reaches the store 99 ms into the 100 ms hold`, async () => {
+      const run = await runSuiteInChild(
+        "src/testing/contract/_test_late_racing_calls.ts",
+        { LATE_FAULT: fault },
+      );
+      expect(
+        run.exitCode,
+        `the suite must fail this store:\n${run.output}`,
+      ).not.toBe(0);
+      expect(
+        run.tests
+          .filter((test) => test.status === "failed")
+          .map((test) => test.fullName)
+          .sort(),
+      ).toStrictEqual([...failing].sort());
+    });
+  }
+});

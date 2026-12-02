@@ -230,16 +230,34 @@ export interface TokenServiceInterface<
     token: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
   ): Promise<Token<Client, User, Scope> | RefreshToken<Client, User, Scope>>;
 
-  /** Revokes a token record. Resolves true if a token was revoked. */
+  /**
+   * Revokes a token record. Resolves `true` only for the call that removed a
+   * live token, and `false` for every other call, including concurrent calls
+   * for the same token.
+   *
+   * **Implementations must compare and delete atomically**, whether or not
+   * the service implements `rotate` or `revokeRotated`: without them the
+   * refresh grant claims a refresh token through this boolean, so a revoke
+   * that reads then deletes lets overlapping refreshes each save a live
+   * successor. In SQL this is a `DELETE` whose affected-row count is the
+   * answer. `runTokenServiceContractTests` races concurrent callers on one
+   * refresh token to check it.
+   */
   revoke(
     token: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
   ): Promise<boolean>;
   /**
    * Revokes a token by string, using `hint` (`access_token`/`refresh_token`,
-   * RFC 7009 §2.1) to disambiguate which kind to look up first.
+   * RFC 7009 §2.1) to disambiguate which kind to look up first. Resolves
+   * `true` only for the call that removed a live token, atomically, as the
+   * record form does.
    */
   revoke(token: string, hint?: string | null): Promise<boolean>;
-  /** Revokes a token given as a record or string. Resolves true if revoked. */
+  /**
+   * Revokes a token given as a record or string. Resolves `true` only for the
+   * call that removed a live token: compare and delete atomically, so
+   * concurrent calls for one token see exactly one `true`.
+   */
   revoke(
     token:
       | Token<Client, User, Scope>
@@ -252,7 +270,7 @@ export interface TokenServiceInterface<
    * Revokes a refresh token that has just been superseded by rotation.
    * Atomically claims the active token: resolves `true` once, and `false` for
    * concurrent or repeated claims. The grant saves a successor only after a
-   * successful claim. Apply the same guarantee to `revoke` when it is the fallback.
+   * successful claim. `revoke` carries the same guarantee in every store.
    *
    * Rotation is bookkeeping inside a **continuing** grant: the person stays
    * signed in and the successor token takes over. Implement this when

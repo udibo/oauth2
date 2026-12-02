@@ -337,7 +337,11 @@ should not be enabled for new deployments.
     `onCodeReuse` names the presenting client, which is the code's own client
     only when `revokeCode` honors `client`.
   - Without `exchangeCode`, the grant claims the code and saves its token in
-    two calls. A replay that lands between them finds the code claimed but no
+    two calls. The claim is `AuthorizationCodeServiceInterface.revoke`, which
+    every code store must make an atomic compare-and-delete that answers
+    `true` to one caller only;
+    `runAuthorizationCodeServiceContractTests` races eight callers on one code
+    to check it. A replay that lands between them finds the code claimed but no
     token yet, so it is refused and the token saved next stays live. With
     `exchangeCode`, the claim and the save are one step and a replay always
     finds the token to revoke.
@@ -672,7 +676,11 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   successor in that gap unless it does the same.
 - **Without `rotate`, a refresh that races another refresh of the same token
   can sign the person out.** The refresh grant then claims the presented token
-  and saves its successor in two storage calls. A second request that presents
+  and saves its successor in two storage calls. The claim is `revokeRotated`,
+  or `revoke` when it is absent; every token store must make both answer
+  `true` to one caller only;
+  `runTokenServiceContractTests` races eight callers on one refresh token
+  through each. A second request that presents
   the token between them finds it revoked with no live successor, and reuse
   detection treats it as theft: the family is revoked and `onTokenReuse`
   fires. A store that keeps a revoked family revoked, as `MemoryTokenService`
