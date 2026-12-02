@@ -784,6 +784,85 @@ describe("RP-Initiated Logout", () => {
     expect(resolved).toStrictEqual(1);
   });
 
+  it("still ends the session when resolving the context fails while reading a hint", async () => {
+    const { server, calls, signingKey } = await createLogoutServer({
+      onResolve: () => {
+        throw new Error("tenant lookup down");
+      },
+    });
+    const hint = await signJwt(signingKey, {
+      iss: "https://auth.example.com",
+      sub: testUser.id,
+      aud: "client-1",
+    });
+
+    const response = await server.handleEndSessionRequest(
+      logout({ id_token_hint: hint }),
+    );
+
+    expect(response.status).toStrictEqual(204);
+    expect(calls.map((call) => call.subject)).toStrictEqual([null]);
+  });
+
+  it("verifies a hint whose header names no kid with the current signing key", async () => {
+    const { server, calls, signingKey } = await createLogoutServer();
+    const hint = await signJwt(
+      signingKey,
+      { iss: "https://auth.example.com", sub: testUser.id, aud: "client-1" },
+      { kid: undefined },
+    );
+
+    await server.handleEndSessionRequest(logout({ id_token_hint: hint }));
+
+    expect(calls[0].subject).toStrictEqual(testUser.id);
+  });
+
+  it("ignores a hint whose header is not a JSON object", async () => {
+    const { server, calls, signingKey } = await createLogoutServer();
+    const valid = await signJwt(signingKey, {
+      iss: "https://auth.example.com",
+      sub: testUser.id,
+      aud: "client-1",
+    });
+    const [, payload, signature] = valid.split(".");
+    for (const header of ["[1]", "null", "{"]) {
+      const encoded = Buffer.from(header).toString("base64url");
+      await server.handleEndSessionRequest(
+        logout({ id_token_hint: `${encoded}.${payload}.${signature}` }),
+      );
+    }
+
+    expect(calls.map((call) => call.subject)).toStrictEqual([null, null, null]);
+  });
+
+  it("ignores id_token_hint when the server has no signing keys", async () => {
+    const calls: EndSessionContext<TestClient>[] = [];
+    const userService = new MemoryUserService();
+    const clientService = new MemoryClientService(userService);
+    const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      resolve: () => ({
+        services: {
+          clientService,
+          tokenService: new MemoryTokenService({ clientService, userService }),
+        },
+        issuer: "https://auth.example.com",
+      }),
+      grants: {},
+      endSession: (context) => {
+        calls.push(context);
+      },
+    });
+    const hint = await signJwt(await generateSigningKey(), {
+      iss: "https://auth.example.com",
+      sub: testUser.id,
+      aud: "client-1",
+    });
+
+    await server.handleEndSessionRequest(logout({ id_token_hint: hint }));
+
+    expect(calls.map((call) => call.subject)).toStrictEqual([null]);
+  });
+
   it("ignores an access token presented as id_token_hint", async () => {
     const { server, calls, signingKey } = await createLogoutServer();
     const accessToken = await signJwt(
