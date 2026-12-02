@@ -23,6 +23,8 @@
  * @module
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { HonoAuthorizationServer } from "@udibo/oauth2/hono/authorization-server";
 import {
   HonoBff,
@@ -45,6 +47,7 @@ import {
 } from "@udibo/oauth2/testing";
 
 import { config } from "../config.ts";
+import { isLiveSession } from "../sessions.ts";
 
 /**
  * Your app's user. `username` is the sign-in identifier (the email address);
@@ -90,20 +93,34 @@ const APP_CLIENT_SECRET = config.clientSecret;
 export const userService = new MemoryUserService<AppUser>();
 const clientService = new MemoryClientService<AppClient, AppUser>(userService);
 
+/**
+ * The issuer session the current request runs under. `auth.ts` enters it for
+ * `/oauth2/authorize`, so each code records the session that granted it.
+ */
+export const issuerSession = new AsyncLocalStorage<string>();
+
 type AppAuthorizationCode = Parameters<
   MemoryAuthorizationCodeService<AppClient, AppUser>["save"]
 >[0];
 
+interface PendingCode {
+  expiresAt: Date;
+  issuerSessionId?: string;
+}
+
 /**
  * The in-memory code store plus a by-user index of the codes not yet
- * exchanged, so a password reset can end a code minted before it. A
- * database-backed code store deletes every row for the user id instead.
+ * exchanged, so a password reset can end a code minted before it. Each code
+ * also exchanges only while the issuer session that granted it is live, so a
+ * code an authorize request saves after the reset ended that session is
+ * refused too. A database-backed code store keeps the user and issuer session
+ * ids on the code row instead.
  */
 class AppAuthorizationCodeService extends MemoryAuthorizationCodeService<
   AppClient,
   AppUser
 > {
-  readonly #pendingByUser = new Map<string, Map<string, Date>>();
+  readonly #pendingByUser = new Map<string, Map<string, PendingCode>>();
 
   override async save(
     authorizationCode: AppAuthorizationCode,
@@ -115,11 +132,26 @@ class AppAuthorizationCodeService extends MemoryAuthorizationCodeService<
       this.#pendingByUser.set(authorizationCode.user.id, pending);
     }
     const now = Date.now();
-    for (const [code, expiresAt] of pending) {
-      if (expiresAt.getTime() <= now) pending.delete(code);
+    for (const [code, entry] of pending) {
+      if (entry.expiresAt.getTime() <= now) pending.delete(code);
     }
-    pending.set(authorizationCode.code, authorizationCode.expiresAt);
+    pending.set(authorizationCode.code, {
+      expiresAt: authorizationCode.expiresAt,
+      issuerSessionId: issuerSession.getStore(),
+    });
     return saved;
+  }
+
+  override async get(code: string): Promise<AppAuthorizationCode | undefined> {
+    const authorizationCode = await super.get(code);
+    if (!authorizationCode) return undefined;
+    const issuerSessionId = this.#pendingByUser
+      .get(authorizationCode.user.id)
+      ?.get(code)?.issuerSessionId;
+    if (issuerSessionId === undefined || !isLiveSession(issuerSessionId)) {
+      return undefined;
+    }
+    return authorizationCode;
   }
 
   /** Revokes every code issued to `userId` that has not been exchanged. */

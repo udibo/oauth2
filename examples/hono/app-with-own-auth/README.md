@@ -160,7 +160,10 @@ on a free port.
   `AppTokenService` in `oauth2/server.ts`), codes and approvals first. Give
   your stores the same indexes (delete every row for the user id), keep the
   token service paired with the code and device stores so each exchange claims
-  and stores in one step, and give your session store `destroyByLogout`.
+  and stores in one step, and give your session store `destroyByLogout`. Each
+  code and device approval also records the IDP session that granted it
+  (`issuerSession`, entered for `/oauth2/authorize` and `/device` in
+  `main.ts`) and exchanges only while that session is live.
   `EncryptedCookieSessionStore` keeps no server-side record, so it cannot end
   a user's sessions: with it, revoking the tokens is what makes
   `bff.protect()` refuse a stale cookie, and the cookie's cached user claims

@@ -400,7 +400,13 @@ tokens in one step when the token service implements `exchangeCode` and
 `exchangeDeviceCode`, so an exchange running during the reset either loses its
 claim or has stored tokens that the token revocation then finds. Pair the token
 service with both stores so those methods exist; without them the grant claims
-first and saves after, and a reset between the two misses the token. The
+first and saves after, and a reset between the two misses the token. An
+authorize request or device approval that read the login session just before
+the reset can still save a code or approval after the revocation, so also
+record which login session granted each one and refuse it at exchange once
+that session is gone: the reset ends the login sessions first, so the late
+code or approval is refused, while one granted by the session `revokeOthers`
+keeps still works. The
 [React Router template](../../templates/react-router/README.md) wires all of
 this into its `sessions` service, and the
 [own-auth example](../../examples/hono/app-with-own-auth/README.md) does the

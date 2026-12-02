@@ -32,10 +32,7 @@ export interface SessionRecord {
 
 const sessions = new Map<string, SessionRecord>();
 
-/** Returns the request's session, or `undefined` when there is none. */
-export function readSession(c: Context): SessionRecord | undefined {
-  const id = getCookie(c, SESSION_COOKIE_NAME);
-  if (!id) return undefined;
+function liveSession(id: string): SessionRecord | undefined {
   const record = sessions.get(id);
   if (!record) return undefined;
   if (Date.now() / 1000 - record.authTime >= SESSION_MAX_AGE_SECONDS) {
@@ -43,6 +40,26 @@ export function readSession(c: Context): SessionRecord | undefined {
     return undefined;
   }
   return record;
+}
+
+/** Returns the request's session, or `undefined` when there is none. */
+export function readSession(c: Context): SessionRecord | undefined {
+  const id = readSessionId(c);
+  return id === undefined ? undefined : sessions.get(id);
+}
+
+/** Returns the id of the request's live session, or `undefined`. */
+export function readSessionId(c: Context): string | undefined {
+  const id = getCookie(c, SESSION_COOKIE_NAME);
+  return id !== undefined && liveSession(id) ? id : undefined;
+}
+
+/**
+ * Whether the session `id` still exists: not ended by sign-out or a
+ * revocation, and not past its fourteen days.
+ */
+export function isLiveSession(id: string): boolean {
+  return liveSession(id) !== undefined;
 }
 
 /**

@@ -1311,6 +1311,53 @@ describe("password reset flow", () => {
     return { response: await exchanged, accessToken };
   }
 
+  it("refuses a code an authorize request saves after the reset ended its IDP session", async () => {
+    const username = `straddle-${crypto.randomUUID().slice(0, 8)}`;
+    const email = `${username}@example.com`;
+    await createAccount({ username, email, password: "password" });
+
+    const saveCode = MemoryAuthorizationCodeService.prototype.save;
+    let resetBeforeSave = false;
+    using _straddle = vi
+      .spyOn(MemoryAuthorizationCodeService.prototype, "save")
+      .mockImplementation(async function (this: unknown, code) {
+        if (!resetBeforeSave) {
+          resetBeforeSave = true;
+          await resetPasswordFor(email, "new-password-12");
+        }
+        return await saveCode.call(this, code);
+      });
+    const pending = await authorizeThroughLoginForm({ username });
+
+    expect(resetBeforeSave).toBe(true);
+    const callback = await followCallback(pending);
+    expect(setCookieValue(callback, "oauth2_session")).toBeUndefined();
+  });
+
+  it("refuses a device approval stored after the reset ended its IDP session", async () => {
+    const username = `device-straddle-${crypto.randomUUID().slice(0, 8)}`;
+    const email = `${username}@example.com`;
+    await createAccount({ username, email, password: "password" });
+
+    const approve = MemoryDeviceAuthorizationService.prototype.approve;
+    let resetBeforeApproval = false;
+    using _straddle = vi
+      .spyOn(MemoryDeviceAuthorizationService.prototype, "approve")
+      .mockImplementation(async function (this: unknown, ...args) {
+        if (!resetBeforeApproval) {
+          resetBeforeApproval = true;
+          await resetPasswordFor(email, "new-password-12");
+        }
+        return await approve.apply(this, args);
+      });
+    const deviceCode = await approvedDeviceCode(username);
+
+    expect(resetBeforeApproval).toBe(true);
+    const poll = await pollDevice(deviceCode);
+    expect(poll.status).toBe(400);
+    expect((await poll.json()).access_token).toBeUndefined();
+  });
+
   it("leaves no live session from a code claimed while the reset runs", async () => {
     const username = `claim-${crypto.randomUUID().slice(0, 8)}`;
     const email = `${username}@example.com`;
@@ -1386,6 +1433,12 @@ describe("password reset flow", () => {
     expect(await idpSessionIsLive(other.idpSession)).toBe(false);
     await expectSignedOut(current);
     await expectSignedOut(other);
+
+    const resumed = await approveConsentToSession(
+      "/auth/login?return_to=/",
+      current.idpSession,
+    );
+    expect(await apiMeStatus(resumed)).toBe(200);
   });
 
   it("rejects a too-short new password without burning the token", async () => {

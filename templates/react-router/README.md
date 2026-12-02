@@ -198,7 +198,10 @@ The demo shortcuts to replace before shipping:
   the memory stores; a database store deletes every row for the user id.
   Revoke the codes before the tokens, and keep the code exchange atomic
   (`exchangeCode`), so an exchange running during the reset cannot store
-  tokens after they are revoked. The BFF session store
+  tokens after they are revoked. Each code also records the issuer session
+  that granted it (`issuerSession`, entered for `/oauth2/authorize` in
+  `server/auth.ts`) and exchanges only while that session is live; keep that
+  id on the code row. The BFF session store
   needs `destroyByLogout({ sub })`, which `MemorySessionStore` implements and a
   stateful store of your own should too.
 - **The BFF session store.** `server/oauth2/server.ts` passes `HonoBff` a

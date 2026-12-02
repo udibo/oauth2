@@ -811,6 +811,34 @@ describe("password reset", () => {
     expect(setCookieValue(callback, "oauth2_session")).toBeUndefined();
   });
 
+  it("refuses a code an authorize request saves after the reset ended its issuer session", async () => {
+    const email = uniqueEmail("reset-straddling-authorize");
+    const signUpRes = await signUp({
+      name: "Owner",
+      email,
+      password: "long-enough-1",
+    });
+    const idpSession = setCookieValue(signUpRes, "idp_session")!;
+    await signUpRes.body?.cancel();
+
+    const saveCode = MemoryAuthorizationCodeService.prototype.save;
+    let resetBeforeSave = false;
+    using _straddle = vi
+      .spyOn(MemoryAuthorizationCodeService.prototype, "save")
+      .mockImplementation(async function (this: unknown, code) {
+        if (!resetBeforeSave) {
+          resetBeforeSave = true;
+          await resetPassword(email, "brand-new-secret");
+        }
+        return await saveCode.call(this, code);
+      });
+    const pending = await pendingCallback(idpSession);
+
+    expect(resetBeforeSave).toBe(true);
+    const callback = await followCallback(pending);
+    expect(setCookieValue(callback, "oauth2_session")).toBeUndefined();
+  });
+
   it("leaves no live session from a code claimed while the reset runs", async () => {
     const email = uniqueEmail("reset-claim-mid-reset");
     const signUpRes = await signUp({
@@ -918,6 +946,13 @@ describe("signing out other sessions", () => {
       expect(await apiMeStatus(session.bffSession)).toBe(401);
       expect(await refreshStatus(session.refreshToken)).toBe(400);
     }
+
+    const resumed = await followCallback(
+      await pendingCallback(current.idpSession),
+    );
+    const resumedSession = setCookieValue(resumed, "oauth2_session");
+    expect(resumedSession).toBeDefined();
+    expect(await apiMeStatus(resumedSession!)).toBe(200);
   });
 });
 
