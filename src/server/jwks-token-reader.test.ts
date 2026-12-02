@@ -402,6 +402,38 @@ describe("JwksTokenReader", () => {
       ).toBe(false);
     });
 
+    it("refuses a discovered jwks_uri that is not a URL", async () => {
+      const key = await createKey("key-a");
+      const { fetch } = mockFetch(() =>
+        Response.json({ issuer: ISSUER, jwks_uri: "not a url" }),
+      );
+      const reader = createReader(fetch, { jwksUri: undefined });
+      const accessToken = await signToken(key, claimsFor());
+
+      await rejection(() => reader.getToken(accessToken), ServerError);
+    });
+
+    it("refuses keys an injected fetch reached by following a redirect", async () => {
+      const key = await createKey("key-a");
+      await using elsewhere = await serve(() =>
+        Response.json({ keys: [key.jwk] }),
+      );
+      await using redirecting = await serve(
+        () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: `${elsewhere.origin}/jwks` },
+          }),
+      );
+      const reader = createReader(
+        (input, init) => fetch(input, { headers: init?.headers }),
+        { jwksUri: `${redirecting.origin}/jwks` },
+      );
+      const accessToken = await signToken(key, claimsFor());
+
+      await rejection(() => reader.getToken(accessToken), ServerError);
+    });
+
     it("reports the issuer mismatch rather than a later URL's 404", async () => {
       const key = await createKey("key-a");
       const { fetch } = mockFetch((url) =>
