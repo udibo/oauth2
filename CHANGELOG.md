@@ -1,3 +1,9 @@
+## [0.67.1](https://github.com/udibo/oauth2/compare/0.67.0...0.67.1) (2026-12-02)
+
+### Bug Fixes
+
+* **server:** verify an end_session id_token_hint's issuer, type and key id ([#232](https://github.com/udibo/oauth2/issues/232)) ([608d36a](https://github.com/udibo/oauth2/commit/608d36a0047cd9a863d65e465bf154e4fee977c0))
+
 ## [0.67.0](https://github.com/udibo/oauth2/compare/0.66.0...0.67.0) (2026-12-02)
 
 ### ⚠ BREAKING CHANGES
