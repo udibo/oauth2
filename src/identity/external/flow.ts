@@ -10,6 +10,7 @@
 import { DUPLICATE_ISS_PROBLEM } from "../../client/_issuer-refusal.ts";
 import { timingSafeEqualString } from "../../utils/crypto.ts";
 import { generateCodeVerifier, generateState } from "../../utils/pkce.ts";
+import { sanitizeProviderText } from "../../utils/text.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type {
   ExternalAuthTransient,
@@ -197,9 +198,12 @@ export class ExternalAuthFlow {
       );
     }
 
-    const providerError = params.get("error");
-    if (providerError) {
-      const description = params.get("error_description");
+    const rawProviderError = params.get("error");
+    if (rawProviderError) {
+      const providerError = sanitizeProviderText(rawProviderError);
+      const description = sanitizeProviderText(
+        params.get("error_description") ?? "",
+      );
       throw new ExternalAuthError(
         providerId,
         "provider_error",

@@ -6641,6 +6641,11 @@ provider speaks, not by how popular it is:
 | `oidcProvider`    | any issuer with a discovery document             | issuer URL, client id, optional secret                                         |
 | `oauth2Provider`  | any plain-OAuth2 provider, no discovery, no OIDC | both endpoints, a userinfo endpoint, and a `mapProfile`                        |
 
+`googleProvider`, `githubProvider` and `oidcProvider` bind each code to its
+sign-in attempt with an S256 PKCE challenge. Discord and Apple do not document
+PKCE on their authorization endpoints, so `discordProvider` and `appleProvider`
+send none; the `state` check still ties the callback to the attempt.
+
 The Google and GitHub presets need only a client id and secret:
 
 ```ts
