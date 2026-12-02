@@ -242,9 +242,11 @@ class AppDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
     if (!authorization?.authorized) return authorization;
     const issuerSessionId =
       this.#issuedByDeviceCode.get(deviceCode)?.issuerSessionId;
-    if (issuerSessionId === undefined || !isLiveSession(issuerSessionId)) {
-      return undefined;
+    if (issuerSessionId === undefined) {
+      const { user: _user, ...pending } = authorization;
+      return { ...pending, authorized: false };
     }
+    if (!isLiveSession(issuerSessionId)) return undefined;
     return authorization;
   }
 

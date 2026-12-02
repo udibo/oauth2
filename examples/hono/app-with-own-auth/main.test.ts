@@ -13,6 +13,7 @@ import {
   bff,
   DEMO_CLIENT,
   DEMO_CLIENT_SECRET,
+  deviceService,
   issuerSession,
   sessionStore,
   userService,
@@ -1436,6 +1437,58 @@ describe("password reset flow", () => {
     const poll = await pollDevice(codes.device_code);
     expect(poll.status).toBe(200);
     expect((await poll.json()).access_token).toEqual(expect.any(String));
+  });
+
+  it("tells a device polling between its approval and the approval's session binding to keep waiting", async () => {
+    const username = `device-gap-${crypto.randomUUID().slice(0, 8)}`;
+    await createAccount({
+      username,
+      email: `${username}@example.com`,
+      password: "password",
+    });
+    const deviceRes = await tokenEndpoint("/oauth2/device_authorization", {
+      scope: "read",
+    });
+    const codes = (await deviceRes.json()) as {
+      device_code: string;
+      user_code: string;
+    };
+    const signInRes = await app.request("/login", {
+      method: "POST",
+      body: new URLSearchParams({
+        username,
+        password: "password",
+        return_to: "/",
+      }),
+    });
+    const idpSession = setCookieValue(signInRes, "idp_session")!;
+    const approve = MemoryDeviceAuthorizationService.prototype.approve;
+    let gapPoll: Response | undefined;
+    using _gap = vi
+      .spyOn(MemoryDeviceAuthorizationService.prototype, "approve")
+      .mockImplementation(async function (this: unknown, ...args) {
+        const approved = await approve.apply(this, args);
+        gapPoll = await pollDevice(codes.device_code);
+        return approved;
+      });
+
+    const approveRes = await app.request("/device", {
+      method: "POST",
+      headers: { cookie: `idp_session=${idpSession}` },
+      body: new URLSearchParams({
+        user_code: codes.user_code,
+        decision: "approve",
+      }),
+    });
+    expect(await approveRes.text()).toContain("Device approved");
+
+    expect(await gapPoll?.json()).toStrictEqual({
+      error: "authorization_pending",
+      error_description: expect.any(String),
+    });
+    const bound = await deviceService.getByDeviceCode(codes.device_code);
+    expect(bound?.authorized).toBe(true);
+    expect(bound?.user?.username).toBe(username);
   });
 
   it("leaves no live session from a code claimed while the reset runs", async () => {
