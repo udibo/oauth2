@@ -200,6 +200,18 @@ export interface IdTokenClaimsInput {
 }
 
 /**
+ * Renders a value a provider chose for an error message: a string as is, any
+ * other value as JSON, then {@link sanitizeProviderText}-bounded.
+ */
+export function quoteProviderValue(value: unknown): string {
+  return sanitizeProviderText(
+    typeof value === "string"
+      ? value
+      : (JSON.stringify(value) ?? String(value)),
+  );
+}
+
+/**
  * Enforces these OpenID Connect Core §3.1.3.7 claim checks, in order: `iss`,
  * `aud`, `azp`, `exp` (a missing `exp` fails), and `nonce` (only when
  * `expectedNonce` is given). `iat`, `acr`, and `auth_time` are not checked.
@@ -215,7 +227,7 @@ export function assertIdTokenClaims(input: IdTokenClaimsInput): void {
     throw new ExternalAuthError(
       provider,
       "provider_error",
-      `id_token "iss" is "${String(claims.iss)}" but the expected issuer is ` +
+      `id_token "iss" is "${quoteProviderValue(claims.iss)}" but the expected issuer is ` +
         `"${issuer}" — the token was issued by a different provider, or the ` +
         `configured issuer points at a proxy or the wrong tenant.`,
     );
@@ -227,7 +239,7 @@ export function assertIdTokenClaims(input: IdTokenClaimsInput): void {
     throw new ExternalAuthError(
       provider,
       "provider_error",
-      `id_token "aud" (${JSON.stringify(aud)}) does not include clientId ` +
+      `id_token "aud" (${quoteProviderValue(aud)}) does not include clientId ` +
         `"${clientId}" — the token was issued to a different client ` +
         `registration.`,
     );
@@ -241,7 +253,7 @@ export function assertIdTokenClaims(input: IdTokenClaimsInput): void {
     throw new ExternalAuthError(
       provider,
       "provider_error",
-      `id_token "azp" (${JSON.stringify(claims.azp)}) is not this clientId ` +
+      `id_token "azp" (${quoteProviderValue(claims.azp)}) is not this clientId ` +
         `"${clientId}" — the token's authorized party is a different client ` +
         `(OpenID Connect Core §3.1.3.7).`,
     );
@@ -252,9 +264,7 @@ export function assertIdTokenClaims(input: IdTokenClaimsInput): void {
     throw new ExternalAuthError(
       provider,
       "provider_error",
-      `id_token is expired or has no "exp" claim (exp=${JSON.stringify(
-        exp,
-      )}) — reject per OpenID Connect Core §3.1.3.7. Ask the user to start ` +
+      `id_token is expired or has no "exp" claim (exp=${quoteProviderValue(exp)}) — reject per OpenID Connect Core §3.1.3.7. Ask the user to start ` +
         `again.`,
     );
   }

@@ -14,6 +14,7 @@ import {
   PROVIDER_REQUEST_TIMEOUT_MS,
   readProviderText,
 } from "./_shared.ts";
+import { generateCodeChallenge } from "../../utils/pkce.ts";
 import { runTokenExchange } from "./_token-exchange.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type {
@@ -54,7 +55,8 @@ interface GithubEmailEntry {
  * Creates a GitHub connector with id `"github"`.
  *
  * GitHub speaks plain OAuth2 (no discovery, no id_token), so the connector
- * uses GitHub's fixed endpoints, sends no PKCE challenge, and builds the
+ * uses GitHub's fixed endpoints, binds each code to its sign-in attempt with
+ * an S256 PKCE challenge, and builds the
  * profile from `GET /user` plus `GET /user/emails`: the primary email is used
  * (falling back to the first verified, then the first listed), and
  * `emailVerified` reflects GitHub's flag for whichever email was chosen. When
@@ -90,6 +92,7 @@ export function githubProvider(
         client_secret: options.clientSecret,
         code: input.code,
         redirect_uri: input.redirectUri,
+        ...(input.codeVerifier ? { code_verifier: input.codeVerifier } : {}),
       }),
       requiredField: "access_token",
       fetch: fetchImpl,
@@ -146,16 +149,23 @@ export function githubProvider(
     id,
     displayName: "GitHub",
     defaultScopes: options.scopes ?? ["read:user", "user:email"],
-    usesPkce: false,
+    usesPkce: true,
     usesNonce: false,
-    buildAuthorizationUrl(input: ExternalAuthorizationUrlInput) {
+    async buildAuthorizationUrl(input: ExternalAuthorizationUrlInput) {
       const url = new URL(GITHUB_AUTHORIZE_URL);
       url.searchParams.set("client_id", options.clientId);
       url.searchParams.set("redirect_uri", input.redirectUri);
       url.searchParams.set("scope", input.scopes.join(" "));
       url.searchParams.set("state", input.state);
+      if (input.codeVerifier) {
+        url.searchParams.set(
+          "code_challenge",
+          await generateCodeChallenge(input.codeVerifier),
+        );
+        url.searchParams.set("code_challenge_method", "S256");
+      }
       if (input.prompt) url.searchParams.set("prompt", input.prompt);
-      return Promise.resolve(url.toString());
+      return url.toString();
     },
     async fetchProfile(input: ExternalProfileInput): Promise<ExternalProfile> {
       const accessToken = await exchangeCode(input);

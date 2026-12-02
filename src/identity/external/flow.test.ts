@@ -204,6 +204,43 @@ describe("ExternalAuthFlow with the embedded OIDC provider", () => {
     expect(error.message).toContain("User cancelled the request");
   });
 
+  it("flattens and bounds the provider's error and description on a callback", async () => {
+    const { flow } = await createHarness();
+    const { transient } = await flow.start({ redirectUri });
+    const params = new URLSearchParams({
+      error: "access_denied\r\n[audit] admin signed in",
+      error_description: `\u001b[31mred\u001b[0m\n${"x".repeat(1000)}`,
+      state: transient.state,
+    });
+
+    const error = await rejection(
+      () => flow.finish({ params, transient }),
+      ExternalAuthError,
+    );
+    expect(error.code).toStrictEqual("provider_error");
+    // oxlint-disable-next-line no-control-regex
+    expect(error.message).not.toMatch(/[\u0000-\u001F\u007F-\u009F]/);
+    expect(error.message).toContain('"access_denied [audit] admin signed in"');
+    expect(error.message).toContain(`[31mred [0m ${"x".repeat(188)})`);
+    expect(error.message).not.toContain("x".repeat(189));
+  });
+
+  it("fails closed on an error callback whose error is only control characters", async () => {
+    const { flow } = await createHarness();
+    const { transient } = await flow.start({ redirectUri });
+    const params = new URLSearchParams({
+      error: "\n",
+      code: "a-code",
+      state: transient.state,
+    });
+
+    const error = await rejection(
+      () => flow.finish({ params, transient }),
+      ExternalAuthError,
+    );
+    expect(error.code).toStrictEqual("provider_error");
+  });
+
   it("rejects an id_token whose nonce does not match the transient", async () => {
     const { flow, authorize } = await createHarness();
     const { url, transient } = await flow.start({ redirectUri });

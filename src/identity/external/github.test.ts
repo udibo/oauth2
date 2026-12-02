@@ -1,5 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 import { rejection } from "../../_test_assert.ts";
+import { generateCodeChallenge } from "../../utils/pkce.ts";
 import { ExternalAuthError } from "./errors.ts";
 import { ExternalAuthFlow } from "./flow.ts";
 import { githubProvider } from "./github.ts";
@@ -77,8 +78,6 @@ async function signIn(stub: ReturnType<typeof createGithubStub>) {
   expect(authorizeUrl.searchParams.get("scope")).toStrictEqual(
     "read:user user:email",
   );
-  expect(authorizeUrl.searchParams.has("code_challenge")).toBeFalsy();
-  expect(transient.codeVerifier).toStrictEqual(undefined);
   expect(transient.nonce).toStrictEqual(undefined);
   const profile = await flow.finish({
     params: new URLSearchParams({ code: "gh-code", state: transient.state }),
@@ -88,6 +87,55 @@ async function signIn(stub: ReturnType<typeof createGithubStub>) {
 }
 
 describe("githubProvider", () => {
+  it("sends no PKCE parameters for an attempt that has no verifier", async () => {
+    const stub = createGithubStub({});
+    const provider = githubProvider({
+      clientId,
+      clientSecret,
+      fetch: stub.fetch,
+    });
+
+    const url = new URL(
+      await provider.buildAuthorizationUrl({
+        redirectUri,
+        scopes: ["read:user"],
+        state: "s",
+      }),
+    );
+    expect(url.searchParams.has("code_challenge")).toStrictEqual(false);
+    expect(url.searchParams.has("code_challenge_method")).toStrictEqual(false);
+
+    await provider.fetchProfile({ code: "gh-code", redirectUri });
+    expect(stub.context.tokenRequest?.body.has("code_verifier")).toStrictEqual(
+      false,
+    );
+  });
+
+  it("binds the code to the sign-in attempt with an S256 PKCE challenge and verifier", async () => {
+    const stub = createGithubStub({});
+    const flow = new ExternalAuthFlow({
+      provider: githubProvider({ clientId, clientSecret, fetch: stub.fetch }),
+    });
+    const { url, transient } = await flow.start({ redirectUri });
+    const authorizeUrl = new URL(url);
+    assert(transient.codeVerifier, "the transient must carry a verifier");
+
+    expect(authorizeUrl.searchParams.get("code_challenge")).toStrictEqual(
+      await generateCodeChallenge(transient.codeVerifier),
+    );
+    expect(
+      authorizeUrl.searchParams.get("code_challenge_method"),
+    ).toStrictEqual("S256");
+
+    await flow.finish({
+      params: new URLSearchParams({ code: "gh-code", state: transient.state }),
+      transient,
+    });
+    expect(stub.context.tokenRequest?.body.get("code_verifier")).toStrictEqual(
+      transient.codeVerifier,
+    );
+  });
+
   it("selects the verified primary email from /user/emails", async () => {
     const stub = createGithubStub({
       emails: [
