@@ -18,6 +18,20 @@ describe("runDeviceAuthorizationServiceContractTests rejects faulty stores", () 
       "every caller told it claimed the device code mints its own tokens",
     ],
     [
+      "device-revoke-device-code-records",
+      [
+        "a device store whose revoke reads then deletes only for device-code records revoke answers true to exactly one of 8 concurrent claims",
+      ],
+      "every caller holds the getByDeviceCode record: overlapping polls",
+    ],
+    [
+      "device-approve-user-code-records",
+      [
+        "a device store whose approve reads then writes only for user-code records approve takes effect for exactly one of 8 concurrent approvals",
+      ],
+      "every caller holds the getByUserCode record: approval must be one conditional write",
+    ],
+    [
       "device-approve",
       [
         "a device store whose approve reads then writes approve takes effect for exactly one of 8 concurrent approvals",

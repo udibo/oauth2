@@ -151,11 +151,16 @@ function readThenWrite(): DeviceClaim {
  * A device store over the Memory one whose `revoke` (`fault: "revoke"`) or
  * `approve` (`fault: "approve"`) reads the stored state and then writes in a
  * separate step, through `claims`. Its `approve` overwrites the record, so
- * the last of several overlapping approvals decides the bound user.
+ * the last of several overlapping approvals decides the bound user. Only
+ * the records `faultyFor` picks take the faulty path; the rest go straight to
+ * the atomic Memory store.
  */
 function deviceServicesWithFaulty(
   fault: "revoke" | "approve",
   claims: DeviceClaim,
+  faultyFor: (
+    authorization: TestDeviceAuthorization | string,
+  ) => boolean = () => true,
 ) {
   const services = memoryServices();
   const devices = new MemoryDeviceAuthorizationService<TestClient, TestUser>(
@@ -174,12 +179,14 @@ function deviceServicesWithFaulty(
     fault === "revoke"
       ? {
           revoke: (authorization) =>
-            claims.claim(
-              authorization,
-              async () =>
-                (await lookUpDevice(devices, authorization)) !== undefined,
-              () => devices.revoke(authorization),
-            ),
+            !faultyFor(authorization)
+              ? devices.revoke(authorization)
+              : claims.claim(
+                  authorization,
+                  async () =>
+                    (await lookUpDevice(devices, authorization)) !== undefined,
+                  () => devices.revoke(authorization),
+                ),
         }
       : {
           save: (authorization) => {
@@ -188,6 +195,9 @@ function deviceServicesWithFaulty(
             return devices.save(authorization);
           },
           approve: async (authorization, user, scope) => {
+            if (!faultyFor(authorization)) {
+              return devices.approve(authorization, user, scope);
+            }
             const full = remembered(authorization);
             let pending = false;
             const approved = await claims.claim(
@@ -424,6 +434,34 @@ if (fault === "code-revoke") {
     describeName: "a device store whose revoke marks the record it was handed",
     makeServices: () =>
       deviceServicesWithFaulty("revoke", new MarksHandedRecord()),
+    addUser,
+    addClient,
+  });
+} else if (fault === "device-revoke-device-code-records") {
+  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+    describeName:
+      "a device store whose revoke reads then deletes only for device-code records",
+    makeServices: () =>
+      deviceServicesWithFaulty(
+        "revoke",
+        readThenWrite(),
+        (authorization) =>
+          typeof authorization === "object" && authorization.deviceCode !== "",
+      ),
+    addUser,
+    addClient,
+  });
+} else if (fault === "device-approve-user-code-records") {
+  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+    describeName:
+      "a device store whose approve reads then writes only for user-code records",
+    makeServices: () =>
+      deviceServicesWithFaulty(
+        "approve",
+        readThenWrite(),
+        (authorization) =>
+          typeof authorization === "object" && authorization.deviceCode === "",
+      ),
     addUser,
     addClient,
   });

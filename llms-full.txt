@@ -5002,10 +5002,10 @@ The authorization code and token suites race eight callers on one code through
 `revokeRotated`, each caller holding its own copy of the record, and require
 exactly one `true` from every store, including one that implements
 `exchangeCode` or `rotate`. The device authorization suite does the same for
-`revoke` on one device authorization, half the callers holding a copy of the
-record `getByDeviceCode` returns and half a copy of the one `getByUserCode`
-returns, and requires exactly one of eight concurrent `approve` calls to take
-effect. Without `exchangeCode`, `rotate` or `exchangeDeviceCode`, the grants
+`revoke` on one device authorization and requires exactly one of eight
+concurrent `approve` calls to take effect, racing each once with every caller
+holding a copy of the record `getByDeviceCode` returns, once with copies of the
+one `getByUserCode` returns, and once alternating the two. Without `exchangeCode`, `rotate` or `exchangeDeviceCode`, the grants
 claim through these calls, so a read-then-delete store would let overlapping
 requests each mint tokens. Every caller runs in the test's process, so a claim serialized in
 process memory (a mutex, an in-memory set of claimed codes) or by a pool of one
