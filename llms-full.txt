@@ -1288,6 +1288,61 @@ Any endpoint you omit defaults to `${issuer}${path}` (e.g. `${issuer}/token`),
 so a server whose endpoints sit at the issuer root needs only `issuer`. The
 explicit URLs above exist because this guide mounts everything under `/oauth2`.
 
+### Exchange tokens for a downstream API
+
+`TokenExchangeGrant` implements RFC 8693 token exchange for a service that
+receives a user's token and calls another API for that user, such as an MCP
+server calling your product API. The service authenticates as its own client
+and trades the token it received (the subject token) for one that names it as
+the actor:
+
+- The new token's `sub` stays the user, its `client_id` is the exchanging
+  client, and its `act` claim names the actor: the subject of an
+  `actor_token` issued to that client, or the client itself. An `act` already
+  on the subject token is nested inside the new one, up to `maxActorDepth`
+  levels (default 4).
+- Its scope is the requested scope, which the subject token (and the actor
+  token, when sent) must already hold, or the subject's scope when none is
+  requested. `acceptedScope` may narrow it, never widen it.
+- It expires no later than the subject token, and a token service that backs
+  the grant ends it when the subject token is revoked.
+- `resource` or `audience` names the target, checked by
+  `tokenService.acceptedResource` with
+  `{ grantType: "urn:ietf:params:oauth:grant-type:token-exchange" }`; without
+  either, the subject token's resource binding carries over.
+- A subject token's `may_act` claim, when its reader supplies claims, limits
+  who may act. Add your own rule with `mayAct`. A token that carries no new
+  `act` is issued only when the `impersonation` hook returns `true`.
+
+```ts
+import type { ClientInterface } from "@udibo/oauth2/server";
+import {
+  type ClientServiceInterface,
+  type TokenServiceInterface,
+  TokenExchangeGrant,
+} from "@udibo/oauth2/server/authorization";
+
+interface User { id: string }
+declare const clientService: ClientServiceInterface<ClientInterface, User>;
+declare const tokenService: TokenServiceInterface<ClientInterface, User>;
+
+const tokenExchange = new TokenExchangeGrant<ClientInterface, User>({
+  resolve: () => ({ clientService, tokenService }),
+  issuer: "https://auth.example.com",
+});
+
+const grants = {
+  "urn:ietf:params:oauth:grant-type:token-exchange": tokenExchange,
+};
+```
+
+A client uses the grant only when its `grants` lists the grant type, and only
+confidential clients may use it unless `allowPublicClient` admits one. The
+token service must persist `Token.actor` and `Token.exchangedFrom` and treat a
+token as revoked once the token it was exchanged from is revoked;
+`runTokenExchangeContractTests` from `@udibo/oauth2/testing/contract` checks
+both. `createJwtAccessTokenGenerator` emits `act` when the grant passes it.
+
 ## Mount the endpoints
 
 `routes()` returns a Hono app with every standard endpoint at its conventional
@@ -9916,6 +9971,21 @@ has these limits:
   and [resource-bound user tokens](https://github.com/udibo/oauth2/blob/main/docs/guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource)
   for policy, store and audience requirements.
 
+- **Token exchange (RFC 8693) accepts this server's access tokens only.**
+  `TokenExchangeGrant` takes
+  `urn:ietf:params:oauth:token-type:access_token` as the subject token type,
+  the actor token type and the requested token type, and issues no refresh
+  token. Refresh tokens are refused because a refresh token belongs to the
+  client it was issued to; ID tokens because their audience is the client that
+  requested them; other issuers' JWTs and SAML assertions because trusting
+  them is federation, with per-issuer configuration this package does not
+  have. Each is refused with `invalid_request`. An actor token must have been
+  issued to the client presenting it. `resource` and `audience` name one
+  absolute URI, as the other grants' resource indicators do; logical audience
+  names are unsupported. Introspection responses and the resource server's
+  authorization context do not report `act` yet; signed access tokens do. See
+  [exchange tokens for a downstream API](https://github.com/udibo/oauth2/blob/main/docs/guides/become-an-oauth-provider.md#exchange-tokens-for-a-downstream-api).
+
 - **`state` is required at the authorize endpoint.** RFC 6749 §4.1.1 lists
   `state` as RECOMMENDED; this server rejects authorize requests without it
   (`invalid_request`). This is a deliberate CSRF-hardening choice. PKCE also
@@ -10080,7 +10150,6 @@ partially implemented or emulated:
 - Pushed Authorization Requests (PAR, RFC 9126)
 - JWT-secured authorization requests (JAR, RFC 9101) and JARM
 - Sender-constrained tokens (DPoP, RFC 9449; mTLS, RFC 8705)
-- Token exchange (RFC 8693)
 - OIDC **logout-token emission** (back-channel logout on the provider side),
   OIDC Session Management, and front-channel logout. RP-Initiated Logout **is**
   implemented on the provider side — configure the `endSession` option and the

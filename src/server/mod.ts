@@ -16,6 +16,7 @@ export type {
   AuthenticationRequest,
 } from "../models/authentication.ts";
 export type {
+  ActorClaim,
   IntrospectionResponse,
   RefreshToken,
   Token,

@@ -380,6 +380,61 @@ Any endpoint you omit defaults to `${issuer}${path}` (e.g. `${issuer}/token`),
 so a server whose endpoints sit at the issuer root needs only `issuer`. The
 explicit URLs above exist because this guide mounts everything under `/oauth2`.
 
+### Exchange tokens for a downstream API
+
+`TokenExchangeGrant` implements RFC 8693 token exchange for a service that
+receives a user's token and calls another API for that user, such as an MCP
+server calling your product API. The service authenticates as its own client
+and trades the token it received (the subject token) for one that names it as
+the actor:
+
+- The new token's `sub` stays the user, its `client_id` is the exchanging
+  client, and its `act` claim names the actor: the subject of an
+  `actor_token` issued to that client, or the client itself. An `act` already
+  on the subject token is nested inside the new one, up to `maxActorDepth`
+  levels (default 4).
+- Its scope is the requested scope, which the subject token (and the actor
+  token, when sent) must already hold, or the subject's scope when none is
+  requested. `acceptedScope` may narrow it, never widen it.
+- It expires no later than the subject token, and a token service that backs
+  the grant ends it when the subject token is revoked.
+- `resource` or `audience` names the target, checked by
+  `tokenService.acceptedResource` with
+  `{ grantType: "urn:ietf:params:oauth:grant-type:token-exchange" }`; without
+  either, the subject token's resource binding carries over.
+- A subject token's `may_act` claim, when its reader supplies claims, limits
+  who may act. Add your own rule with `mayAct`. A token that carries no new
+  `act` is issued only when the `impersonation` hook returns `true`.
+
+```ts
+import type { ClientInterface } from "@udibo/oauth2/server";
+import {
+  type ClientServiceInterface,
+  type TokenServiceInterface,
+  TokenExchangeGrant,
+} from "@udibo/oauth2/server/authorization";
+
+interface User { id: string }
+declare const clientService: ClientServiceInterface<ClientInterface, User>;
+declare const tokenService: TokenServiceInterface<ClientInterface, User>;
+
+const tokenExchange = new TokenExchangeGrant<ClientInterface, User>({
+  resolve: () => ({ clientService, tokenService }),
+  issuer: "https://auth.example.com",
+});
+
+const grants = {
+  "urn:ietf:params:oauth:grant-type:token-exchange": tokenExchange,
+};
+```
+
+A client uses the grant only when its `grants` lists the grant type, and only
+confidential clients may use it unless `allowPublicClient` admits one. The
+token service must persist `Token.actor` and `Token.exchangedFrom` and treat a
+token as revoked once the token it was exchanged from is revoked;
+`runTokenExchangeContractTests` from `@udibo/oauth2/testing/contract` checks
+both. `createJwtAccessTokenGenerator` emits `act` when the grant passes it.
+
 ## Mount the endpoints
 
 `routes()` returns a Hono app with every standard endpoint at its conventional

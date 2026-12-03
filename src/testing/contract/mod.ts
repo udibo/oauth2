@@ -61,6 +61,10 @@ export {
   type TokenServiceContractOptions,
 } from "./token.ts";
 export {
+  runTokenExchangeContractTests,
+  type TokenExchangeContractOptions,
+} from "./token-exchange.ts";
+export {
   runTokenRotationContractTests,
   type TokenRotationBarriers,
   type TokenRotationContractOptions,

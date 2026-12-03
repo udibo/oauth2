@@ -70,6 +70,10 @@ import { isRedirectUriPattern, matchRedirectUri } from "./redirect-uri.ts";
 import type { DispatchableGrant } from "./grants/grant.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { DeviceAuthorizationGrant } from "./grants/device-authorization.ts";
+import {
+  TOKEN_EXCHANGE_GRANT_TYPE,
+  TOKEN_EXCHANGE_PARAMETERS,
+} from "./grants/token-exchange.ts";
 import type { ClientServiceInterface } from "./services/client.ts";
 import type { TokenServiceInterface } from "./services/token.ts";
 import {
@@ -1134,6 +1138,7 @@ export class AuthorizationServer<
     grant?: DispatchableGrant<Client, User, S>,
   ): Promise<Response> {
     const body = this.bearerToken(token, context.services);
+    if (grant?.issuedTokenType) body.issued_token_type = grant.issuedTokenType;
     if (grant?.issuesIdToken !== false) {
       const idToken = await this.mintIdToken(token, context);
       if (idToken) body.id_token = idToken;
@@ -1224,6 +1229,9 @@ export class AuthorizationServer<
         break;
       case DEVICE_AUTHORIZATION_GRANT_TYPE:
         parameters = ["device_code"];
+        break;
+      case TOKEN_EXCHANGE_GRANT_TYPE:
+        parameters = TOKEN_EXCHANGE_PARAMETERS;
         break;
       default:
         parameters = [];
@@ -2778,7 +2786,15 @@ export type {
   DeviceAuthorizationGrantServices,
 } from "./grants/device-authorization.ts";
 
+export { TokenExchangeGrant } from "./grants/token-exchange.ts";
+export type {
+  TokenExchangeContext,
+  TokenExchangeGrantOptions,
+  TokenExchangeGrantServices,
+} from "./grants/token-exchange.ts";
+
 export {
+  type AccessTokenExtensions,
   AbstractTokenService,
   type AbstractTokenServiceOptions,
   type ResourcePolicyContext,
