@@ -222,6 +222,32 @@ describe("JwksTokenReader", () => {
       ).toBeUndefined();
     });
 
+    it("reads a DPoP key binding into the token's confirmation", async () => {
+      const key = await createKey("key-cnf");
+      const { fetch } = jwksFetch({ keys: [key.jwk] });
+      const reader = createReader(fetch);
+
+      const token = await reader.getToken(
+        await signToken(key, claimsFor({ cnf: { jkt: "thumbprint" } })),
+      );
+
+      expect(token?.confirmation).toEqual({ jkt: "thumbprint" });
+    });
+
+    it.each([
+      ["a non-object cnf", "thumbprint"],
+      ["a cnf without jkt", { x5t: "other" }],
+      ["an empty jkt", { jkt: "" }],
+    ])("refuses %s", async (_name, cnf) => {
+      const key = await createKey("key-bad-cnf");
+      const { fetch } = jwksFetch({ keys: [key.jwk] });
+      const reader = createReader(fetch);
+
+      expect(
+        await reader.getToken(await signToken(key, claimsFor({ cnf }))),
+      ).toBeUndefined();
+    });
+
     it("surfaces the verified claims on the token", async () => {
       const key = await createKey("key-claims");
       const { fetch } = jwksFetch({ keys: [key.jwk] });

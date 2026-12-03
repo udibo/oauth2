@@ -86,6 +86,7 @@ import type { ClientServiceInterface } from "./services/client.ts";
 import type { TokenServiceInterface } from "./services/token.ts";
 import {
   ResourceServer,
+  type ResourceServerContext,
   type ResourceServerOptions,
   type ResourceServerServices,
 } from "./resource-server.ts";
@@ -507,7 +508,9 @@ export interface AuthorizationServerOptions<
    * client with `dpopBoundAccessTokens` is refused any request without a
    * proof. Requests without a `DPoP` header are unchanged. The proof's `htu`
    * must name the context's token endpoint URL, never one built from the
-   * request's `Host`. Without this option a `DPoP` header is ignored.
+   * request's `Host`. The UserInfo endpoint then accepts DPoP-bound tokens
+   * as a resource server does, with proofs naming the context's UserInfo
+   * URL. Without this option a `DPoP` header is ignored.
    */
   dpop?: DpopOptions;
 }
@@ -1037,6 +1040,7 @@ export class AuthorizationServer<
       maxTokenBodyBytes: options.maxTokenBodyBytes,
       errorFormat: options.errorFormat,
       throwOnError: options.throwOnError,
+      dpop: options.dpop,
     });
     this.#resolve = options.resolve;
     this.grants = { ...options.grants };
@@ -1388,6 +1392,16 @@ export class AuthorizationServer<
     }
   }
 
+  /** The UserInfo endpoint URL, the one resource this server protects. */
+  protected override dpopUrl(
+    _request: Request,
+    context: ResourceServerContext<Client, User, S>,
+  ): string | undefined {
+    return this.#resolvedEndpoints(
+      context as AuthorizationServerContext<Client, User, S>,
+    ).userinfo;
+  }
+
   async #tokenRequestBinding(
     request: Request,
     client: Client,
@@ -1435,7 +1449,16 @@ export class AuthorizationServer<
     }
     const { tokenService } = context.services;
     const stored = await tokenService.getToken(token.accessToken);
-    if (token.confirmation.jkt !== jkt || stored?.confirmation?.jkt !== jkt) {
+    const refreshToken = (token as Partial<RefreshToken<Client, User, S>>)
+      .refreshToken;
+    const storedRefresh = refreshToken
+      ? await tokenService.getRefreshToken(refreshToken)
+      : undefined;
+    if (
+      token.confirmation.jkt !== jkt ||
+      stored?.confirmation?.jkt !== jkt ||
+      (refreshToken !== undefined && storedRefresh?.confirmation?.jkt !== jkt)
+    ) {
       await this.#revokeUnbound(token, context);
       throw new ServerError("token storage did not preserve the DPoP binding");
     }

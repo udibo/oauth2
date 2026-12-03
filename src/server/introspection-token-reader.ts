@@ -22,6 +22,7 @@ import {
   DEFAULT_MAX_RESPONSE_BYTES,
 } from "../utils/_body.ts";
 import { actorFromClaims } from "./_actor.ts";
+import { confirmationFromClaims } from "./_confirmation.ts";
 import { readResponseJson } from "./_response-json.ts";
 import {
   defaultFetch,
@@ -210,8 +211,10 @@ export class IntrospectionTokenReader<
    *   {@linkcode IntrospectionTokenReaderOptions.maxResponseBytes} — a
    *   misconfiguration, not a verdict on the caller's token.
    *
-   * An active response is only accepted when its `token_type` names a bearer
-   * token. RFC 7662 answers for refresh tokens too, and a refresh token's
+   * An active response is only accepted when its `token_type` names an
+   * access token: `Bearer`, or `DPoP` with a `cnf.jkt` the token is bound to
+   * (RFC 9449 §6.2). A response whose `cnf` lacks a string `jkt` is refused.
+   * RFC 7662 answers for refresh tokens too, and a refresh token's
    * response is otherwise indistinguishable from an access token's — without
    * this check a refresh token presented as `Authorization: Bearer …` would
    * authenticate at the resource server, bypassing rotation and reuse
@@ -223,7 +226,8 @@ export class IntrospectionTokenReader<
   ): Promise<Token<Client, User, S> | undefined> {
     const data = await this.#introspect(accessToken);
     if (data.active !== true) return undefined;
-    if (data.token_type?.toLowerCase() !== "bearer") return undefined;
+    const tokenType = data.token_type?.toLowerCase();
+    if (tokenType !== "bearer" && tokenType !== "dpop") return undefined;
     if (
       data.exp !== undefined &&
       !(typeof data.exp === "number" && Number.isFinite(data.exp))
@@ -238,9 +242,15 @@ export class IntrospectionTokenReader<
 
     const actor = actorFromClaims(data as Record<string, unknown>);
     if (actor === null) return undefined;
+    const confirmation = confirmationFromClaims(
+      data as Record<string, unknown>,
+    );
+    if (confirmation === null) return undefined;
+    if (tokenType === "dpop" && !confirmation) return undefined;
 
     return {
       ...(actor ? { actor } : {}),
+      ...(confirmation ? { confirmation } : {}),
       accessToken,
       accessTokenExpiresAt:
         data.exp !== undefined ? new Date(data.exp * 1000) : undefined,

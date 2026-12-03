@@ -32,6 +32,7 @@ import {
 import type { TokenReaderInterface } from "./services/token.ts";
 import { assertClockSkewSeconds } from "./_clock-skew.ts";
 import { actorFromClaims } from "./_actor.ts";
+import { confirmationFromClaims } from "./_confirmation.ts";
 import { readResponseJson } from "./_response-json.ts";
 
 /**
@@ -568,6 +569,10 @@ export class JwksTokenReader<
 
     const actor = actorFromClaims(claims as Record<string, unknown>);
     if (actor === null) return undefined;
+    const confirmation = confirmationFromClaims(
+      claims as Record<string, unknown>,
+    );
+    if (confirmation === null) return undefined;
 
     const [client, user] = await Promise.all([
       this.#getClient(claims),
@@ -583,6 +588,7 @@ export class JwksTokenReader<
       scope: scopeText ? (new this.#Scope(scopeText) as S) : undefined,
       claims: claims as Record<string, unknown>,
       ...(actor ? { actor } : {}),
+      ...(confirmation ? { confirmation } : {}),
     };
   }
 

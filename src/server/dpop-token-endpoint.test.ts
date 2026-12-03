@@ -367,6 +367,35 @@ describe("DPoP at the token endpoint", () => {
     expect(await readStored?.(calls[0][0].accessToken)).toBeUndefined();
   });
 
+  it("refuses and revokes a token whose refresh-token read drops the binding", async () => {
+    let readStored: ((accessToken: string) => Promise<unknown>) | undefined;
+    let saved: { mock: { calls: { accessToken: string }[][] } } | undefined;
+    const { post } = await setup({
+      tokenService: (service) => {
+        readStored = service.getToken.bind(service);
+        saved = vi.spyOn(service, "save");
+        const getRefreshToken = service.getRefreshToken.bind(service);
+        service.getRefreshToken = async (refreshToken) => {
+          const token = await getRefreshToken(refreshToken);
+          if (token) delete token.confirmation;
+          return token;
+        };
+        return service;
+      },
+    });
+
+    const { status } = await post(
+      { grant_type: "password", username: "ada", password: "password" },
+      mobile,
+      await generateProofKey(),
+    );
+
+    expect(status).toBe(500);
+    const calls = saved?.mock.calls ?? [];
+    expect(calls).toHaveLength(1);
+    expect(await readStored?.(calls[0][0].accessToken)).toBeUndefined();
+  });
+
   describe("refresh", () => {
     async function issued(client: TestClient, key: ProofKey) {
       const context = await setup();

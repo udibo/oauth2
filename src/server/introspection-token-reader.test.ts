@@ -86,6 +86,36 @@ describe("IntrospectionTokenReader", () => {
     });
   });
 
+  it("reads a DPoP-bound token's key and refuses an unbound or malformed DPoP response", async () => {
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const base = { active: true, client_id: "c", sub: "u", exp };
+    const responses = new Map<string, Record<string, unknown>>([
+      ["bound", { ...base, token_type: "DPoP", cnf: { jkt: "thumbprint" } }],
+      ["unbound-dpop", { ...base, token_type: "DPoP" }],
+      ["bad-cnf", { ...base, token_type: "DPoP", cnf: { jkt: 7 } }],
+      ["bearer-cnf", { ...base, token_type: "Bearer", cnf: { jkt: "k" } }],
+    ]);
+
+    await withMockServer(responses, async (baseUrl) => {
+      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+        introspectionEndpoint: `${baseUrl}/introspect`,
+        clientId: "test-client",
+        clientSecret: "test-secret",
+        getClient,
+        getUser,
+      });
+
+      expect((await reader.getToken("bound"))?.confirmation).toEqual({
+        jkt: "thumbprint",
+      });
+      expect(await reader.getToken("unbound-dpop")).toBeUndefined();
+      expect(await reader.getToken("bad-cnf")).toBeUndefined();
+      expect((await reader.getToken("bearer-cnf"))?.confirmation).toEqual({
+        jkt: "k",
+      });
+    });
+  });
+
   it("reads an act chain into the token's actor and refuses a malformed one", async () => {
     const exp = Math.floor(Date.now() / 1000) + 3600;
     const act = { sub: "agent", client_id: "agent" };

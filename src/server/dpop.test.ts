@@ -212,8 +212,26 @@ describe("verifyDpopProof", () => {
     );
     expect(spend).toHaveBeenCalledWith(
       `${key.jkt}:proof-1`,
-      new Date((iat + 60) * 1000),
+      new Date((iat + 120) * 1000),
     );
+  });
+
+  it("refuses a replay at the last instant of the window", async () => {
+    vi.useFakeTimers();
+    try {
+      const key = await generateProofKey();
+      const iat = Math.floor(Date.now() / 1000);
+      const headers = await proofFor(key, { iat });
+      const dpop = options();
+      await verifyDpopProof(headers, target, dpop);
+      vi.setSystemTime((iat + 60) * 1000);
+
+      const { message } = await refusal(verifyDpopProof(headers, target, dpop));
+
+      expect(message).toContain("already used");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not spend a proof that fails another check", async () => {

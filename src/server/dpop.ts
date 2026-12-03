@@ -15,6 +15,8 @@ export const DPOP_SIGNING_ALGORITHMS: readonly ["ES256"] = ["ES256"] as const;
 
 const MAX_PROOF_BYTES = 8 * 1024;
 const MAX_JTI_LENGTH = 256;
+const REPLAY_RECORD_SLACK_SECONDS = 60;
+const PRUNE_INTERVAL_MS = 1_000;
 const PRIVATE_JWK_MEMBERS = ["d", "p", "q", "dp", "dq", "qi", "k"] as const;
 const COMPACT_JWS = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const encoder = new TextEncoder();
@@ -60,14 +62,19 @@ export interface DpopReplayStore {
  */
 export class MemoryDpopReplayStore implements DpopReplayStore {
   #spent = new Map<string, number>();
+  #nextPrune = 0;
 
   /** Records `key` as spent until `expiresAt`; `false` when it already was. */
   spend(key: string, expiresAt: Date): Promise<boolean> {
     const now = Date.now();
-    for (const [spentKey, until] of this.#spent) {
-      if (until <= now) this.#spent.delete(spentKey);
+    if (now >= this.#nextPrune) {
+      this.#nextPrune = now + PRUNE_INTERVAL_MS;
+      for (const [spentKey, until] of this.#spent) {
+        if (until <= now) this.#spent.delete(spentKey);
+      }
     }
-    if (this.#spent.has(key)) return Promise.resolve(false);
+    const until = this.#spent.get(key);
+    if (until !== undefined && until > now) return Promise.resolve(false);
     this.#spent.set(key, expiresAt.getTime());
     return Promise.resolve(true);
   }
@@ -157,7 +164,8 @@ export interface DpopProof {
  * single ES256 `dpop+jwt` JWS of at most 8 KiB whose header `jwk` is a public
  * P-256 key, signed by that key, naming `target`'s method and URI, with an
  * `iat` inside the configured window and a `jti` of at most 256 characters
- * not spent before. With `target.accessToken`, its `ath` must be that token's
+ * not spent before. Each proof stays spent for a minute past the end of its
+ * acceptance window, so a replay at the window's edge is refused. With `target.accessToken`, its `ath` must be that token's
  * base64url SHA-256 hash.
  *
  * @throws {InvalidDpopProofError} If the proof fails any check.
@@ -224,7 +232,10 @@ export async function verifyDpopProof(
   }
   const jkt = await jwkThumbprint(jwk);
   const expiresAt = new Date(
-    ((payload.iat as number) + maxAgeOf(options)) * 1000,
+    ((payload.iat as number) +
+      maxAgeOf(options) +
+      REPLAY_RECORD_SLACK_SECONDS) *
+      1000,
   );
   if (!(await options.replayStore.spend(`${jkt}:${payload.jti}`, expiresAt))) {
     throw new InvalidDpopProofError("DPoP proof was already used");
