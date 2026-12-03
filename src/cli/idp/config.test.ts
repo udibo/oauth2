@@ -32,6 +32,7 @@ describe("parseDevIdpConfig", () => {
     expect(config.port).toStrictEqual(9000);
     expect(config.hostname).toStrictEqual("127.0.0.1");
     expect(config.consent).toStrictEqual("auto");
+    expect(config.requirePKCE).toStrictEqual(true);
     expect(config.grants.authorization_code).toStrictEqual(true);
     expect(config.grants.password).toStrictEqual(false);
     expect(config.users).toStrictEqual(defaultDevIdpConfig().users);
@@ -102,6 +103,17 @@ describe("parseDevIdpConfig", () => {
       () => parseDevIdpConfig({ consent: "maybe" }),
       Error,
       'config.consent must be "auto" or "prompt"',
+    );
+    thrown(
+      () => parseDevIdpConfig({ requirePKCE: "no" }),
+      Error,
+      "config.requirePKCE must be true or false",
+    );
+  });
+
+  it("keeps requirePKCE: false when the config sets it", () => {
+    expect(parseDevIdpConfig({ requirePKCE: false }).requirePKCE).toStrictEqual(
+      false,
     );
   });
 

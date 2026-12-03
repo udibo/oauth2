@@ -202,6 +202,11 @@ export async function idpDev(
       `Consent: ${
         config.consent === "prompt" ? "prompted" : "granted automatically"
       }`,
+      `PKCE: ${
+        config.requirePKCE
+          ? "required"
+          : "optional (requirePKCE is false; a client may omit code_challenge)"
+      }`,
       "",
       `Admin token: ${idp.adminToken}`,
       `  Send it as the ${ADMIN_TOKEN_HEADER} header on every /__admin/ request.`,

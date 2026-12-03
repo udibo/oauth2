@@ -230,6 +230,59 @@ describe("dev identity provider", () => {
     });
   });
 
+  it("refuses an authorization request without a code_challenge by default", async () => {
+    await withIdp({}, async (idp) => {
+      const browser = new Browser();
+      const begin = new URL(authorizeUrl(idp, "unused"));
+      begin.searchParams.delete("code_challenge");
+      begin.searchParams.delete("code_challenge_method");
+      const signedIn = await signIn(browser, idp, pathOf(begin.toString()));
+      await signedIn.body?.cancel();
+
+      const authorized = await browser.fetch(begin);
+      expect(authorized.status).toStrictEqual(302);
+      await authorized.body?.cancel();
+      const redirect = new URL(authorized.headers.get("location")!);
+      expect(redirect.searchParams.get("error")).toStrictEqual(
+        "invalid_request",
+      );
+      expect(redirect.searchParams.get("code")).toBeNull();
+    });
+  });
+
+  it("completes the code flow without PKCE when requirePKCE is false", async () => {
+    await withIdp({ config: { requirePKCE: false } }, async (idp) => {
+      const browser = new Browser();
+      const begin = new URL(authorizeUrl(idp, "unused"));
+      begin.searchParams.delete("code_challenge");
+      begin.searchParams.delete("code_challenge_method");
+      const signedIn = await signIn(browser, idp, pathOf(begin.toString()));
+      await signedIn.body?.cancel();
+
+      const authorized = await browser.fetch(begin);
+      expect(authorized.status).toStrictEqual(302);
+      await authorized.body?.cancel();
+      const code = new URL(
+        authorized.headers.get("location")!,
+      ).searchParams.get("code");
+      assert.exists(code);
+
+      const response = await fetch(`${idp.url}/token`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: REDIRECT_URI,
+          client_id: "dev-client",
+          client_secret: "dev-secret",
+        }),
+      });
+      expect(response.status).toStrictEqual(200);
+      assert.exists((await response.json()).id_token);
+    });
+  });
+
   it("signs in from the seeded-user button without a password", async () => {
     await withIdp({}, async (idp) => {
       const browser = new Browser();

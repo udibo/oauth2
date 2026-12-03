@@ -226,6 +226,7 @@ async function createState(
         authorizationCodeService,
       }),
       allowRefreshToken: config.grants.refresh_token,
+      requirePKCE: config.requirePKCE,
     });
   }
   if (config.grants.client_credentials) {
