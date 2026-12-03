@@ -5,6 +5,7 @@
  * @module
  */
 
+import { setTimeout as delay, setImmediate } from "node:timers/promises";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
@@ -460,6 +461,44 @@ export function runDeviceAuthorizationServiceContractTests<
             (refetched?.user as MemoryUserShape | undefined)?.id,
             `${shape}: the stored approval must be the one approve reported`,
           ).toStrictEqual(winner?.id);
+        }
+      });
+
+      it("approve racing a claim never restores the claimed authorization", async () => {
+        const approvals = CONCURRENT_CALLERS / 2;
+        const rounds: [round: string, lag?: () => Promise<unknown>][] = [
+          ["claims sent at once"],
+          [
+            "claims sent on the next turn of the event loop",
+            () => setImmediate(),
+          ],
+          ["claims sent 1 ms after the approvals", () => delay(1)],
+          ["claims sent 3 ms after the approvals", () => delay(3)],
+        ];
+        for (const [round, lag] of rounds) {
+          const saved = await saveDeviceAuth();
+          const claims = await race(async (caller) => {
+            if (caller < approvals) {
+              await deviceService
+                .approve({ ...saved.byUserCode }, user)
+                .catch(() => undefined);
+              return false;
+            }
+            if (lag) await lag();
+            return deviceService.revoke({ ...saved.byDeviceCode });
+          });
+          expect(
+            claims.filter(Boolean).length,
+            `${round}: exactly one revoke claims the authorization`,
+          ).toStrictEqual(1);
+          expect(
+            await deviceService.getByDeviceCode(saved.auth.deviceCode),
+            `${round}: an approval that overlaps the claim must not bring the device code back`,
+          ).toBe(undefined);
+          expect(
+            await deviceService.getByUserCode(saved.auth.userCode),
+            `${round}: an approval that overlaps the claim must not bring the user code back`,
+          ).toBe(undefined);
         }
       });
 

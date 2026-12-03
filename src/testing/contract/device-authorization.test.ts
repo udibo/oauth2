@@ -7,6 +7,7 @@ describe("runDeviceAuthorizationServiceContractTests rejects faulty stores", () 
       "device-revoke",
       [
         "a device store whose revoke reads then deletes revoke answers true to exactly one of 8 concurrent claims",
+        "a device store whose revoke reads then deletes approve racing a claim never restores the claimed authorization",
       ],
       "every caller told it claimed the device code mints its own tokens",
     ],
@@ -14,6 +15,7 @@ describe("runDeviceAuthorizationServiceContractTests rejects faulty stores", () 
       "device-revoke-marks-record",
       [
         "a device store whose revoke marks the record it was handed revoke answers true to exactly one of 8 concurrent claims",
+        "a device store whose revoke marks the record it was handed approve racing a claim never restores the claimed authorization",
       ],
       "every caller told it claimed the device code mints its own tokens",
     ],
@@ -21,6 +23,7 @@ describe("runDeviceAuthorizationServiceContractTests rejects faulty stores", () 
       "device-revoke-device-code-records",
       [
         "a device store whose revoke reads then deletes only for device-code records revoke answers true to exactly one of 8 concurrent claims",
+        "a device store whose revoke reads then deletes only for device-code records approve racing a claim never restores the claimed authorization",
       ],
       "every caller holds the getByDeviceCode record: overlapping polls",
     ],
@@ -28,6 +31,7 @@ describe("runDeviceAuthorizationServiceContractTests rejects faulty stores", () 
       "device-approve-user-code-records",
       [
         "a device store whose approve reads then writes only for user-code records approve takes effect for exactly one of 8 concurrent approvals",
+        "a device store whose approve reads then writes only for user-code records approve racing a claim never restores the claimed authorization",
       ],
       "every caller holds the getByUserCode record: approval must be one conditional write",
     ],
@@ -35,6 +39,7 @@ describe("runDeviceAuthorizationServiceContractTests rejects faulty stores", () 
       "device-approve",
       [
         "a device store whose approve reads then writes approve takes effect for exactly one of 8 concurrent approvals",
+        "a device store whose approve reads then writes approve racing a claim never restores the claimed authorization",
       ],
       "approval must be one conditional write on a pending record",
     ],
@@ -42,8 +47,16 @@ describe("runDeviceAuthorizationServiceContractTests rejects faulty stores", () 
       "device-approve-marks-record",
       [
         "a device store whose approve marks the record it was handed approve takes effect for exactly one of 8 concurrent approvals",
+        "a device store whose approve marks the record it was handed approve racing a claim never restores the claimed authorization",
       ],
       "approval must be one conditional write on a pending record",
+    ],
+    [
+      "device-approve-restores-claimed",
+      [
+        "a device store whose approve restores a claimed record approve racing a claim never restores the claimed authorization",
+      ],
+      "an approval that overlaps the claim must not bring the device code back",
     ],
   ];
 
