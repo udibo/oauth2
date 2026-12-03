@@ -92,6 +92,18 @@ export interface AuthorizationServerMetadata {
    * (RFC 9207 §3). A client that sees `true` refuses a response without one.
    */
   authorization_response_iss_parameter_supported?: boolean;
+  /**
+   * Whether the authorization endpoint accepts a `request` object (OIDC
+   * Discovery §3). This server advertises `false` and refuses one with
+   * `request_not_supported`.
+   */
+  request_parameter_supported?: boolean;
+  /**
+   * Whether the authorization endpoint accepts `request_uri` (OIDC Discovery
+   * §3, where an absent value means `true`). This server advertises `false`
+   * and refuses one with `request_uri_not_supported`.
+   */
+  request_uri_parameter_supported?: boolean;
   /** Supported grant types. */
   grant_types_supported?: string[];
   /** URL of the JWKS document (OIDC Discovery / RFC 8414). */

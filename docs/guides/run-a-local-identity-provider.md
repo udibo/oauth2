@@ -231,7 +231,7 @@ npx udibo-oauth2 idp dev --config idp.json
 | `grants`                 | all but `password`                    | Server-wide switches; each client also lists its own grants.                                                                                                     |
 | `signingKey`             | generated per process                 | An ES256 private JWK. See below.                                                                                                                                 |
 | `users[].id`             | the username                          | Becomes the `sub` claim.                                                                                                                                         |
-| `users[].claims`         | `{}`                                  | Merged into the id_token and UserInfo response.                                                                                                                  |
+| `users[].claims`         | `{}`                                  | Released in the id_token and UserInfo response. Standard claims need their scope (`name` needs `profile`, `email` needs `email`); other claims are always released. |
 | `clients[].secret`       | none                                  | Omit for a public (PKCE-only) client, which cannot use `client_credentials`.                                                                                     |
 | `clients[].redirectUris` | none                                  | Matched **exactly** (no wildcard seam here) — list every URI. A loopback IP literal (`http://127.0.0.1`, `http://[::1]`) matches on any port, per RFC 8252 §7.3. |
 | `clients[].postLogoutRedirectUris` | none                        | Extra `post_logout_redirect_uri` values the client may send, matched as exact strings. Its `redirectUris` are always accepted too. See [Signing out](#signing-out). |
@@ -358,7 +358,8 @@ on stderr — if you see that warning in CI, the key is not reaching the process
 
 `GET /authorize` behaves the way a hosted provider does: with no session it
 returns a sign-in page, and after sign-in it redirects back to your
-`redirect_uri` with a code.
+`redirect_uri` with a code. A `POST` with the same parameters in a form body
+works too, as OpenID Connect requires.
 
 The page has a `username` and `password` field, plus a one-click button per
 seeded user (`name="as"`), which signs that user in without a password —

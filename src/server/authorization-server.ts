@@ -48,6 +48,8 @@ import {
   isOAuth2Error,
   LoginRequiredError,
   OAuth2Error,
+  RequestNotSupportedError,
+  RequestUriNotSupportedError,
   ServerError,
   toOAuth2Error,
   UnauthorizedClientError,
@@ -92,6 +94,7 @@ import {
   DEFAULT_MAX_BODY_BYTES,
   readBoundedBody,
 } from "../utils/_body.ts";
+import { inboundGetRequest } from "../utils/_inbound-request.ts";
 
 interface EndSessionParameters {
   clientId: string | null;
@@ -793,6 +796,15 @@ const DEVICE_AUTHORIZATION_GRANT_TYPE =
 
 const AUTHORIZATION_CODE_GRANT_TYPE = "authorization_code";
 
+function refuseRequestObject(params: URLSearchParams): void {
+  if (params.has("request")) {
+    throw new RequestNotSupportedError("request objects are not supported");
+  }
+  if (params.has("request_uri")) {
+    throw new RequestUriNotSupportedError("request_uri is not supported");
+  }
+}
+
 const SINGLE_VALUED_AUTHORIZE_PARAMETERS = [
   "response_type",
   "client_id",
@@ -894,7 +906,7 @@ function isDeviceAuthorizationGrant<
  *
  * Handles OAuth2 endpoints including:
  * - Token endpoint (POST /token)
- * - Authorization endpoint (GET /authorize)
+ * - Authorization endpoint (GET or POST /authorize)
  * - Revocation endpoint (POST /revoke) - RFC 7009
  * - Introspection endpoint (POST /introspect) - RFC 7662
  * - Device authorization endpoint (POST /device_authorization) - RFC 8628
@@ -1675,10 +1687,50 @@ export class AuthorizationServer<
   }
 
   /**
+   * Returns an authorization request in its GET form. A `POST` with an
+   * `application/x-www-form-urlencoded` body (OpenID Connect Core §3.1.2.1)
+   * becomes a `GET` to the same URL whose query carries the body's parameters
+   * after any the URL already had, with the original headers and signal; any
+   * other request is returned as it is.
+   *
+   * {@linkcode AuthorizationServer.handleAuthorizeRequest} does this itself
+   * and passes the GET form to `authenticateUser`. Call it first when your
+   * route reads authorization parameters from the request URL itself, such as
+   * a sign-in return URL built in a consent handler, so a POSTed request
+   * returns the user to a URL that still carries its parameters.
+   *
+   * @throws {InvalidRequestError} If a `POST` body is not form-encoded or
+   *   cannot be read (400), or exceeds
+   *   {@linkcode AuthorizationServerOptions.maxBodyBytes} (413).
+   */
+  async authorizeRequestAsGet(request: Request): Promise<Request> {
+    if (request.method !== "POST") return request;
+    const contentType = request.headers.get("content-type") ?? "";
+    if (
+      contentType.split(";", 1)[0]?.trim().toLowerCase() !==
+      "application/x-www-form-urlencoded"
+    ) {
+      throw new InvalidRequestError(
+        "content-type header must be application/x-www-form-urlencoded",
+      );
+    }
+    const body = new URLSearchParams(
+      new TextDecoder().decode(await this.#readBody(request)),
+    );
+    const url = new URL(request.url);
+    for (const [name, value] of body) url.searchParams.append(name, value);
+    const headers = new Headers(request.headers);
+    headers.delete("content-type");
+    headers.delete("content-length");
+    return inboundGetRequest(request, url, headers);
+  }
+
+  /**
    * Parses authorization request parameters from the query string.
    *
-   * Reads only `url.searchParams`: RFC 6749 Section 3.1 requires GET support
-   * and leaves POST optional, and this server serves the endpoint on GET.
+   * Reads only `url.searchParams`. Pass a `POST` authorization request
+   * through {@linkcode AuthorizationServer.authorizeRequestAsGet} first;
+   * {@linkcode AuthorizationServer.handleAuthorizeRequest} does.
    *
    * @throws {InvalidRequestError} If `response_type`, `client_id`,
    *   `redirect_uri`, `state`, `scope`, `code_challenge`,
@@ -1713,8 +1765,22 @@ export class AuthorizationServer<
   }
 
   /**
-   * Handles an authorization request (GET /authorize).
+   * Handles an authorization request (GET or POST /authorize).
    * Used for the authorization code flow.
+   *
+   * A `POST` carries its parameters as an
+   * `application/x-www-form-urlencoded` body (OpenID Connect Core §3.1.2.1)
+   * and is handled as its GET form from
+   * {@linkcode AuthorizationServer.authorizeRequestAsGet}, which
+   * `authenticateUser` and `generateAuthorizationCode` receive as their
+   * request. A body that is not form-encoded is a 400 `invalid_request`, and
+   * one past `maxBodyBytes` a 413.
+   *
+   * Request objects are not supported: a request carrying `request` fails
+   * with `request_not_supported`, and one carrying `request_uri` with
+   * `request_uri_not_supported` (OpenID Connect Core §6, RFC 9101 §6.3),
+   * reported like the other failures below rather than processed without
+   * them.
    *
    * Once a redirect target is verified — the requested `redirect_uri` matched
    * a registration, or the request omitted it and the client registers exactly
@@ -1761,7 +1827,7 @@ export class AuthorizationServer<
     const target: AuthorizeRedirectTarget = { url: null };
     try {
       return await this.#authorize(
-        request,
+        await this.authorizeRequestAsGet(request),
         target,
         authenticateUser,
         handleConsent,
@@ -1791,10 +1857,11 @@ export class AuthorizationServer<
     target.url = redirectUrl;
     target.issuer = issuer;
 
+    if (params.state) redirectUrl.searchParams.set("state", params.state);
+    refuseRequestObject(new URL(request.url).searchParams);
     if (!params.state) {
       throw new InvalidRequestError("state required");
     }
-    redirectUrl.searchParams.set("state", params.state);
 
     this.#validateResponseType(params.responseType);
     const requestedScope = grant.parseScope(params.scope);
@@ -2405,7 +2472,10 @@ export class AuthorizationServer<
    * actually accept. It is omitted entirely when no authorization code grant
    * is registered, since PKCE has nothing to apply to. The same condition
    * governs `authorization_response_iss_parameter_supported: true`
-   * (RFC 9207 §3): the authorization endpoint's redirects carry `iss`.
+   * (RFC 9207 §3): the authorization endpoint's redirects carry `iss`. It
+   * also governs `request_parameter_supported: false` and
+   * `request_uri_parameter_supported: false` (OIDC Discovery §3), since the
+   * endpoint refuses request objects.
    *
    * `device_authorization_endpoint` is listed only when a grant is registered
    * under `urn:ietf:params:oauth:grant-type:device_code`, or when the context
@@ -2470,6 +2540,8 @@ export class AuthorizationServer<
     if (hasAuthCodeGrant) {
       metadata.authorization_response_iss_parameter_supported = true;
       metadata.prompt_values_supported = [...this.#promptValuesSupported];
+      metadata.request_parameter_supported = false;
+      metadata.request_uri_parameter_supported = false;
     }
 
     const scopesSupported = context.scopesSupported ?? this.scopesSupported;

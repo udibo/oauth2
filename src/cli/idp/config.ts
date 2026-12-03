@@ -28,7 +28,11 @@ export interface DevIdpUserConfig {
   username: string;
   /** Password the sign-in form accepts. Plaintext, because this is a dev tool. */
   password: string;
-  /** Extra claims merged into this user's id_token and UserInfo response. */
+  /**
+   * Extra claims for this user's id_token and UserInfo response. A standard
+   * claim is released only with the scope OpenID Connect Core §5.4 maps it to
+   * (`name` with `profile`, `email` with `email`); any other claim always is.
+   */
   claims: Record<string, unknown>;
 }
 
