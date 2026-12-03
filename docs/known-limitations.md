@@ -248,14 +248,15 @@ has these limits:
   and [resource-bound user tokens](guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource)
   for policy, store and audience requirements.
 
-- **DPoP (RFC 9449) proofs are ES256 only, and clients do not create them
-  yet.** With the `dpop` option the token endpoint binds tokens to a valid
+- **DPoP (RFC 9449) proofs are ES256 only.** With the `dpop` option the token endpoint binds tokens to a valid
   proof's key, refuses a public client's bound refresh token without a proof
   from that key, and refuses clients registered with `dpopBoundAccessTokens`
   any token without a proof. A resource server with the `dpop` option accepts
   bound tokens only under the `DPoP` scheme with a matching proof; without
-  the option, a bound token is accepted as a bearer token. The client package
-  does not create proofs, and the `dpop_jkt` authorization request parameter
+  the option, a bound token is accepted as a bearer token. `DirectClient`
+  with the `dpop` option keeps a generated key in memory only, so a public
+  client that persists its refresh token must persist the key too, and
+  `HonoBff` does not use DPoP. The `dpop_jkt` authorization request parameter
   is not supported. `MemoryDpopReplayStore` is per process, so a deployment
   with several instances needs a shared `DpopReplayStore`. See
   [bind tokens to a client key](guides/become-an-oauth-provider.md#bind-tokens-to-a-client-key-with-dpop)

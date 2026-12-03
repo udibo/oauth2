@@ -16,6 +16,7 @@ import {
   InsufficientScopeError,
   InteractionRequiredError,
   InvalidClientError,
+  InvalidDpopProofError,
   InvalidGrantError,
   InvalidRequestError,
   InvalidScopeError,
@@ -33,6 +34,7 @@ import {
   UnsupportedGrantTypeError,
   UnsupportedResponseTypeError,
   UnsupportedTokenTypeError,
+  UseDpopNonceError,
 } from "../errors.ts";
 import { packageDeadlineSignal } from "../utils/_default-fetch.ts";
 import { sanitizeProviderText } from "../utils/text.ts";
@@ -52,6 +54,7 @@ const ERROR_CLASS_BY_CODE: Record<string, OAuth2ErrorClassType> = {
   insufficient_scope: InsufficientScopeError,
   interaction_required: InteractionRequiredError,
   invalid_client: InvalidClientError,
+  invalid_dpop_proof: InvalidDpopProofError,
   invalid_grant: InvalidGrantError,
   invalid_request: InvalidRequestError,
   invalid_scope: InvalidScopeError,
@@ -66,6 +69,7 @@ const ERROR_CLASS_BY_CODE: Record<string, OAuth2ErrorClassType> = {
   unsupported_grant_type: UnsupportedGrantTypeError,
   unsupported_response_type: UnsupportedResponseTypeError,
   unsupported_token_type: UnsupportedTokenTypeError,
+  use_dpop_nonce: UseDpopNonceError,
 };
 
 /**

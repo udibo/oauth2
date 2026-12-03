@@ -396,6 +396,22 @@ describe("HonoBff", () => {
       expect(body.user).toStrictEqual({ id: testUser.id });
     });
 
+    it("refuses a client built with the dpop option", () => {
+      thrown(
+        () =>
+          makeBff({
+            client: new DirectClient({
+              clientId: testClient.id,
+              clientSecret: CLIENT_SECRET,
+              endpoints: { token: TOKEN_URL },
+              dpop: true,
+            }),
+          }),
+        TypeError,
+        "HonoBff needs a client without the `dpop` option",
+      );
+    });
+
     it("refuses a config without a session store, naming the option and the choices", () => {
       const error = thrown(
         () =>

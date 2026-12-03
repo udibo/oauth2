@@ -30,8 +30,8 @@ export interface TokenBundle {
   accessTokenExpiresAt?: number;
   /** The scope granted to this token, space-delimited. */
   scope?: string;
-  /** Token type — always "Bearer" in this client. */
-  tokenType: "Bearer";
+  /** `DPoP` when the token is bound to the client's DPoP key, else `Bearer`. */
+  tokenType: "Bearer" | "DPoP";
   /** Optional OIDC ID token string (not verified by the client). */
   idToken?: string;
 }

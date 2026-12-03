@@ -449,6 +449,8 @@ token service path read the binding: `JwksTokenReader` from the `cnf` claim and
 `IntrospectionTokenReader` from the introspection response's `cnf`.
 `MemoryDpopReplayStore` is per process, so an API on several instances needs a
 shared `DpopReplayStore` to refuse a proof replayed to another instance.
+`DirectClient` with the `dpop` option sends these requests; see
+[calling the API with a token](#calling-the-api-with-a-token).
 
 ## Layering scopes under one authenticated mount
 
@@ -726,6 +728,35 @@ on the post-refresh retry rather than arriving empty. The same rules hold for
 `BffClient.fetch`, which additionally adds the `x-csrf` header only when the
 request does not already carry one. A retry that fails at the transport level
 rejects; only a failed _refresh_ falls back to reporting the original `401`.
+
+Give `DirectClient` the `dpop` option to bind its tokens to a key it holds
+(RFC 9449). Each token request then carries a proof, and `fetch` and
+`getUserInfo` send a bound token as `Authorization: DPoP <token>` with a fresh
+proof for that request, retrying once when a server answers `use_dpop_nonce`:
+
+```ts
+import { DirectClient, generateDpopKey } from "@udibo/oauth2/client";
+
+const client = new DirectClient({
+  clientId: "my-agent",
+  clientSecret: process.env.CLIENT_SECRET!,
+  issuer: "https://auth.example.com",
+  dpop: { key: await generateDpopKey() },
+});
+
+await client.getClientCredentialsToken({ scope: "read" });
+const response = await client.fetch("https://api.example.com/api/private");
+```
+
+`dpop: true` generates a non-extractable key on first use and keeps it in
+memory. A public client's refresh token is bound to the key too, so a client
+that keeps its refresh token across restarts must keep the key with it and pass
+it back as `{ key }`; a `CryptoKey` can be stored in IndexedDB without
+exporting it. For a request `fetch` cannot send, `getAuthorizationHeaders({
+method, url })` returns the headers for that one request. A server that does
+not support DPoP issues a bearer token, which the client then sends as one.
+`HonoBff` refuses a client with this option, because the browser never holds
+the BFF's tokens.
 
 `DirectClient` also re-resolves discovery metadata as it ages. Constructed with
 an `issuer` and no `discoveryCache`, it re-discovers after
