@@ -1,3 +1,9 @@
+## [0.76.0](https://github.com/udibo/oauth2/compare/0.75.0...0.76.0) (2026-12-03)
+
+### Features
+
+* token exchange act reporting and DPoP (RFC 9449) for servers, readers and DirectClient ([#249](https://github.com/udibo/oauth2/issues/249)) ([21319c6](https://github.com/udibo/oauth2/commit/21319c6ad8e4dd31addf8e86a6601fc737893fe9))
+
 ## [0.75.0](https://github.com/udibo/oauth2/compare/0.74.0...0.75.0) (2026-12-03)
 
 ### ⚠ BREAKING CHANGES
