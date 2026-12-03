@@ -1,3 +1,13 @@
+## [0.78.0](https://github.com/udibo/oauth2/compare/0.77.0...0.78.0) (2026-12-03)
+
+### Features
+
+* **cli:** run the OpenID Foundation conformance suite weekly, with an opt-out of PKCE in idp dev ([#244](https://github.com/udibo/oauth2/issues/244)) ([d6bb557](https://github.com/udibo/oauth2/commit/d6bb557c4596015f2521e52b1a77795f14ced378))
+
+### Bug Fixes
+
+* **template:** handle a no-JavaScript sign-in, sign-up and reset POST ([#243](https://github.com/udibo/oauth2/issues/243)) ([7caf6ca](https://github.com/udibo/oauth2/commit/7caf6caeb202fefe5dd821a8d9b6951b2e9499b2)), closes [#205](https://github.com/udibo/oauth2/issues/205) [#206](https://github.com/udibo/oauth2/issues/206)
+
 ## [0.77.0](https://github.com/udibo/oauth2/compare/0.76.0...0.77.0) (2026-12-03)
 
 ### Features
