@@ -29,6 +29,9 @@ extensions; `tsc` builds the npm package and the same files publish to JSR.
   imply self-serve signup is available.
 - Public docs explain package usage. Do not add per-document changelogs or
   internal-business frontmatter; release history belongs in `CHANGELOG.md`.
-- Follow Conventional Commits and the PR template. Do not publish, enable the
-  release gate, or change repository visibility without an explicit request.
+- Follow Conventional Commits and the PR template. Squash-merge your own PR
+  once every CI job is green on its head and it has no conflicts, even when
+  the merge releases a version through semantic-release; no separate request
+  is needed. Do not publish by hand, enable the release gate, or change
+  repository visibility without an explicit request.
 - See `CONTRIBUTING.md` for development and `PUBLISHING.md` for release setup.
