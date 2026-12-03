@@ -231,7 +231,9 @@ exactly one `true` from every store, including one that implements
 `revoke` on one device authorization and requires exactly one of eight
 concurrent `approve` calls to take effect, racing each once with every caller
 holding a copy of the record `getByDeviceCode` returns, once with copies of the
-one `getByUserCode` returns, and once alternating the two. Without `exchangeCode`, `rotate` or `exchangeDeviceCode`, the grants
+one `getByUserCode` returns, and once alternating the two. It also races
+`approve` against `revoke` on one pending authorization and requires that the
+claimed authorization stays gone. Without `exchangeCode`, `rotate` or `exchangeDeviceCode`, the grants
 claim through these calls, so a read-then-delete store would let overlapping
 requests each mint tokens. Every caller runs in the test's process, so a claim serialized in
 process memory (a mutex, an in-memory set of claimed codes) or by a pool of one

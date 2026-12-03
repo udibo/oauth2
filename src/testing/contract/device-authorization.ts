@@ -463,6 +463,31 @@ export function runDeviceAuthorizationServiceContractTests<
         }
       });
 
+      it("approve racing a claim never restores the claimed authorization", async () => {
+        const saved = await saveDeviceAuth();
+        const claims = await race(async (caller) => {
+          if (caller % 2 === 0) {
+            return deviceService.revoke({ ...saved.byDeviceCode });
+          }
+          await deviceService
+            .approve({ ...saved.byUserCode }, user)
+            .catch(() => undefined);
+          return false;
+        });
+        expect(
+          claims.filter(Boolean).length,
+          "exactly one revoke claims the authorization",
+        ).toStrictEqual(1);
+        expect(
+          await deviceService.getByDeviceCode(saved.auth.deviceCode),
+          "an approval that overlaps the claim must not bring the device code back",
+        ).toBe(undefined);
+        expect(
+          await deviceService.getByUserCode(saved.auth.userCode),
+          "an approval that overlaps the claim must not bring the user code back",
+        ).toBe(undefined);
+      });
+
       it("updateLastPolled accepts the record getByDeviceCode returns", async () => {
         const { auth, byDeviceCode } = await saveDeviceAuth();
         const updated = await deviceService.updateLastPolled(byDeviceCode);
