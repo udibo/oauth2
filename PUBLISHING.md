@@ -21,22 +21,28 @@ The release job depends on these:
 1. The `@udibo/oauth2` package on npm, with this repository configured as its
    trusted publisher (see **npm trusted publishing** below). No npm token is
    stored.
-1. The `DEPLOY_KEY` semantic-release pushes the release commit and tag with.
-   GitHub does not issue one: a deploy key is an SSH keypair you generate, whose
-   public half is registered on the repository and whose private half becomes a
-   secret. To replace it:
+1. The `release` GitHub environment, with its deployment branches limited to
+   `main`. The release job names it, so GitHub starts the job only for a run on
+   `main` and hands it the environment's secrets there. A workflow edited on any
+   other branch cannot read those secrets, and the npm trusted publisher accepts
+   only an OIDC token minted in that environment. Keep the release secrets there, not at
+   the repository level, where every workflow on every branch can read them.
+1. The `DEPLOY_KEY` semantic-release pushes the release commit and tag with,
+   stored as a secret of the `release` environment. GitHub does not issue one:
+   a deploy key is an SSH keypair you generate, whose public half is registered
+   on the repository and whose private half becomes the secret. To replace it:
 
    ```sh
    ssh-keygen -t ed25519 -N "" -C "semantic-release@udibo/oauth2" -f ./deploy_key
    gh repo deploy-key add ./deploy_key.pub --repo udibo/oauth2 \
      --title semantic-release --allow-write
-   gh secret set DEPLOY_KEY --repo udibo/oauth2 < ./deploy_key
+   gh secret set DEPLOY_KEY --repo udibo/oauth2 --env release < ./deploy_key
    shred -u ./deploy_key ./deploy_key.pub
    ```
 
    Leave the passphrase empty: `actions/checkout` cannot unlock an encrypted
    key. Delete the local copies afterwards — the private half lives in the
-   repository secret, and replacing a lost key means generating a new pair.
+   environment secret, and replacing a lost key means generating a new pair.
 
    The key is what lets the release push to a protected branch. `main`'s ruleset
    requires a pull request and lists `DeployKey` as an always-bypass actor, so
@@ -129,13 +135,13 @@ publish rights, and npm attaches a provenance attestation automatically.
 
 The trust relationship is configured on npmjs.com, under the package's **Trusted
 Publisher** settings: organization `udibo`, repository `oauth2`, workflow
-filename `ci-cd.yml`, environment empty. The workflow file keeps that name for
-this reason; renaming it, or moving the release job into a named GitHub
-environment, means updating the trusted publisher to match, or the exchange
-stops matching.
+filename `ci-cd.yml`, environment `release`. The workflow file and the
+environment keep those names for this reason; renaming either means updating
+the trusted publisher to match, or the exchange stops matching.
 
-Two things follow from that, both enforced by `scripts/release-config.test.ts`:
+Three things follow from that, all enforced by `scripts/release-config.test.ts`:
 
+- The release job runs in the `release` environment, and no other job does.
 - The job needs `id-token: write`. Without it the runner cannot mint the token
   and the publish has nothing to fall back on.
 - No `NPM_TOKEN` belongs in the workflow. A stored credential would silently

@@ -19,6 +19,7 @@ interface Step {
 interface Job {
   needs?: string[];
   if?: string;
+  environment?: string | { name: string; url?: string };
   permissions?: Record<string, string>;
   steps: Step[];
 }
@@ -174,6 +175,17 @@ describe("release workflow", () => {
       expect(step.if).toBeUndefined();
       expect(step["continue-on-error"] ?? false).toBe(false);
     }
+  });
+
+  it("publishes from the release environment, so only main can reach its secrets", () => {
+    expect(release.environment).toBe("release");
+  });
+
+  it("is the only job that runs in the release environment", () => {
+    const others = Object.entries(workflow.jobs)
+      .filter(([name, job]) => name !== "release" && job.environment)
+      .map(([name]) => name);
+    expect(others).toEqual([]);
   });
 
   it("mints an OIDC token instead of storing a registry credential", () => {
