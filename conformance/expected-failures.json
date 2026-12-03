@@ -1,0 +1,317 @@
+[
+  {
+    "test-name": "oidcc-alternate-happy-flow",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-claims-essential",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-claims-locales",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-codereuse-30seconds",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-codereuse",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-display-page",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-display-popup",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-ensure-post-request-succeeds",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "",
+    "condition": "WebRunner",
+    "expected-result": "failure",
+    "comment": "POST authorization requests are not read"
+  },
+  {
+    "test-name": "oidcc-ensure-post-request-succeeds",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "",
+    "condition": "oidcc-ensure-post-request-succeeds",
+    "expected-result": "failure",
+    "comment": "POST authorization requests are not read"
+  },
+  {
+    "test-name": "oidcc-ensure-request-with-acr-values-succeeds",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-ensure-request-with-unknown-parameter-succeeds",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-ensure-request-without-nonce-succeeds-for-code-flow",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-id-token-hint",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-login-hint",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-max-age-1",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-max-age-10000",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-prompt-login",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-prompt-none-logged-in",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-prompt-none-not-logged-in",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckErrorFromAuthorizationEndpointIsOneThatRequiredAUserInterface",
+    "expected-result": "failure",
+    "comment": "The missing code_challenge is refused (invalid_request) before prompt=none can answer login_required; same PKCE deviation"
+  },
+  {
+    "test-name": "oidcc-refresh-token",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-scope-address",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-scope-all",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-scope-email",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-scope-phone",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-scope-profile",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-server-client-secret-post",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-server",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-ui-locales",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckDiscEndpointRequestParameterSupported",
+    "expected-result": "warning",
+    "comment": "The request object is ignored, so the outer request lacks state (invalid_request) instead of request_not_supported"
+  },
+  {
+    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "The request object is ignored, so the outer request lacks state (invalid_request) instead of request_not_supported"
+  },
+  {
+    "test-name": "oidcc-userinfo-get",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-userinfo-post-body",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-userinfo-post-header",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+  },
+  {
+    "test-name": "oidcc-discovery-endpoint-verification",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "",
+    "condition": "OIDCCCheckDiscEndpointIdTokenSigningAlgValuesSupported",
+    "expected-result": "failure",
+    "comment": "ID tokens are signed with ES256 only; RS256, mandatory to implement for an OP, is not offered"
+  },
+  {
+    "test-name": "oidcc-discovery-endpoint-verification",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "",
+    "condition": "OIDCCCheckDiscEndpointClaimsSupported",
+    "expected-result": "warning",
+    "comment": "Discovery has no claims_supported (RECOMMENDED)"
+  }
+]

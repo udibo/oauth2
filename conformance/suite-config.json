@@ -1,0 +1,153 @@
+{
+  "alias": "udibo-oauth2",
+  "description": "@udibo/oauth2 idp dev",
+  "server": {
+    "discoveryUrl": "https://idp/.well-known/openid-configuration"
+  },
+  "client": {
+    "client_id": "conformance-client",
+    "client_secret": "conformance-client-secret"
+  },
+  "client_secret_post": {
+    "client_id": "conformance-client",
+    "client_secret": "conformance-client-secret"
+  },
+  "client2": {
+    "client_id": "conformance-client-2",
+    "client_secret": "conformance-client-2-secret"
+  },
+  "browser": [
+    {
+      "match": "https://idp/authorize*",
+      "tasks": [
+        {
+          "task": "Sign in",
+          "optional": true,
+          "match": "https://idp/authorize*",
+          "commands": [
+            ["text", "id", "username", "alice@example.com", "optional"],
+            ["text", "id", "password", "password", "optional"],
+            ["click", "id", "sign-in", "optional"]
+          ]
+        },
+        {
+          "task": "Verify complete",
+          "match": "*/test/a/udibo-oauth2/callback*",
+          "commands": [["wait", "id", "submission_complete", 10]]
+        }
+      ]
+    }
+  ],
+  "override": {
+    "oidcc-prompt-login": {
+      "browser": [
+        {
+          "match": "https://idp/authorize*",
+          "tasks": [
+            {
+              "task": "Sign in",
+              "optional": true,
+              "match": "https://idp/authorize*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "Sign in",
+                  "update-image-placeholder-optional"
+                ],
+                ["text", "id", "username", "alice@example.com", "optional"],
+                ["text", "id", "password", "password", "optional"],
+                ["click", "id", "sign-in", "optional"]
+              ]
+            },
+            {
+              "task": "Verify complete",
+              "match": "*/test/a/udibo-oauth2/callback*",
+              "commands": [["wait", "id", "submission_complete", 10]]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-max-age-1": {
+      "browser": [
+        {
+          "match": "https://idp/authorize*",
+          "tasks": [
+            {
+              "task": "Sign in",
+              "optional": true,
+              "match": "https://idp/authorize*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "Sign in",
+                  "update-image-placeholder-optional"
+                ],
+                ["text", "id", "username", "alice@example.com", "optional"],
+                ["text", "id", "password", "password", "optional"],
+                ["click", "id", "sign-in", "optional"]
+              ]
+            },
+            {
+              "task": "Verify complete",
+              "match": "*/test/a/udibo-oauth2/callback*",
+              "commands": [["wait", "id", "submission_complete", 10]]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-ensure-registered-redirect-uri": {
+      "browser": [
+        {
+          "match": "https://idp/authorize*",
+          "tasks": [
+            {
+              "task": "Expect the redirect_uri error page",
+              "match": "https://idp/authorize*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "redirect_uri not authorized",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "oidcc-ensure-request-object-with-redirect-uri": {
+      "browser": [
+        {
+          "match": "https://idp/authorize*",
+          "tasks": [
+            {
+              "task": "Expect the redirect_uri error page",
+              "match": "https://idp/authorize*",
+              "commands": [
+                [
+                  "wait",
+                  "xpath",
+                  "//*",
+                  10,
+                  "redirect_uri not authorized",
+                  "update-image-placeholder"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

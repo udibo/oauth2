@@ -1,0 +1,61 @@
+{
+  "issuer": "https://idp",
+  "hostname": "0.0.0.0",
+  "port": 9000,
+  "consent": "auto",
+  "scopesSupported": [
+    "openid",
+    "profile",
+    "email",
+    "address",
+    "phone",
+    "offline_access"
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice@example.com",
+      "password": "password",
+      "claims": {
+        "name": "Alice Example",
+        "given_name": "Alice",
+        "family_name": "Example",
+        "email": "alice@example.com",
+        "email_verified": true,
+        "phone_number": "+1 555 0100",
+        "phone_number_verified": false,
+        "address": {
+          "country": "US"
+        },
+        "middle_name": "Q",
+        "nickname": "alice",
+        "profile": "https://example.com/alice",
+        "picture": "https://example.com/alice.png",
+        "website": "https://example.com",
+        "gender": "female",
+        "birthdate": "1990-01-01",
+        "zoneinfo": "America/New_York",
+        "locale": "en-US",
+        "updated_at": 1767225600
+      }
+    }
+  ],
+  "clients": [
+    {
+      "id": "conformance-client",
+      "secret": "conformance-client-secret",
+      "redirectUris": [
+        "https://localhost.emobix.co.uk:8443/test/a/udibo-oauth2/callback"
+      ],
+      "grants": ["authorization_code", "refresh_token"]
+    },
+    {
+      "id": "conformance-client-2",
+      "secret": "conformance-client-2-secret",
+      "redirectUris": [
+        "https://localhost.emobix.co.uk:8443/test/a/udibo-oauth2/callback"
+      ],
+      "grants": ["authorization_code", "refresh_token"]
+    }
+  ]
+}

@@ -421,6 +421,35 @@ partially implemented or emulated:
   `backchannelLogout`)
 - OIDC dynamic discovery of anything beyond the served metadata documents
 
+## OpenID Foundation conformance
+
+The OpenID Foundation's conformance suite runs against `idp dev` every week.
+The package is not OpenID Certified and has not been submitted for
+certification. The run recorded on 2026-12-03 used suite release v5.3.5 with
+the Config OP plan and the Basic OP plan (discovery, two clients registered by
+hand, `code` response type). The Dynamic plan is not run, because dynamic
+client registration is not implemented.
+
+- **Config:** fails because `id_token_signing_alg_values_supported` lacks
+  RS256. OpenID Connect Core §15.1 makes RS256 mandatory to implement for an
+  OP; see _OIDC issuance scope_ below. Discovery also omits the RECOMMENDED
+  `claims_supported`.
+- **Basic, with the defaults:** most modules stop at the first authorization
+  request with `invalid_request`, because the suite's code flow sends no PKCE
+  challenge and PKCE is required (see _Deliberate deviations_ above). The
+  default was not relaxed to make the suite pass.
+- **Basic, with PKCE relaxed** (a one-off diagnostic build, not the scheduled
+  run): authorization requests sent as a form POST are not read, although
+  OpenID Connect Core §3.1.2.1 requires the authorization endpoint to accept
+  POST; a `request` object is ignored instead of refused with
+  `request_not_supported`; and `idp dev` releases every seeded claim whatever
+  the granted scope.
+
+[`conformance/README.md`](../conformance/README.md) has the full results, the
+reason for every expected failure, and how to run the suite yourself. When a
+fix changes what a conforming client sees on the wire, it follows the
+[stability policy](stability.md) for wire behavior.
+
 ## OIDC connector validation
 
 Generic `oidcProvider` and Google validate ID-token claims while trusting the
@@ -432,7 +461,9 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 
 ## OIDC issuance scope
 
-- **Signing is ES256 only** (Web Crypto, zero dependencies). There is no RS256
+- **Signing is ES256 only** (Web Crypto, zero dependencies). OpenID Connect
+  Core §15.1 makes RS256 mandatory to implement for an OP, so the suite's
+  Config plan fails on it. There is no RS256
   option; verify your relying parties accept ES256.
 - `id_token` claims are released per scope through the app-provided `userClaims`
   hook; there is no `claims` request-parameter support.
