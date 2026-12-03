@@ -345,7 +345,7 @@ export function createJwtAccessTokenGenerator(options: {
    * claims computation can feed both. Called only when a user is present: a
    * client-credentials token has no resource owner, so it never carries user
    * claims. The protocol claims (`iss`, `sub`, `aud`, `client_id`, `iat`,
-   * `exp`, `jti`, `scope`, `act`) always win — a returned claim under one of those
+   * `exp`, `jti`, `scope`, `act`, `cnf`) always win — a returned claim under one of those
    * names is discarded, never merged.
    * The fourth argument is the token's recorded authentication event. Return
    * its fields to emit them, without consulting a newer session. Custom token
@@ -404,6 +404,9 @@ export function createJwtAccessTokenGenerator(options: {
     else delete payload.scope;
     if (extensions?.actor) payload.act = extensions.actor;
     else delete payload.act;
+    if (extensions?.confirmation) {
+      payload.cnf = { jkt: extensions.confirmation.jkt };
+    } else delete payload.cnf;
     return await signJwt(key, payload, { typ: "at+jwt" });
   };
 }

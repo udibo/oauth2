@@ -2,7 +2,12 @@ import type { ClientInterface } from "../../models/client.ts";
 import type { AuthenticationContext } from "../../models/authentication.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
-import type { ActorClaim, RefreshToken, Token } from "../../models/token.ts";
+import type {
+  ActorClaim,
+  RefreshToken,
+  Token,
+  TokenConfirmation,
+} from "../../models/token.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import type { ClientServiceInterface } from "./client.ts";
 import type { UserServiceInterface } from "./user.ts";
@@ -34,7 +39,8 @@ export interface ResourcePolicyContext {
 /**
  * Protocol claims beyond the RFC 9068 set that a grant passes to
  * {@linkcode TokenServiceInterface.generateAccessToken}. A signed-token
- * generator must emit each one present: `actor` as the `act` claim.
+ * generator must emit each one present: `actor` as the `act` claim and
+ * `confirmation` as the `cnf` claim.
  *
  * @example
  * ```ts
@@ -48,6 +54,8 @@ export interface ResourcePolicyContext {
 export interface AccessTokenExtensions {
   /** The RFC 8693 `act` claim of a token issued by token exchange. */
   readonly actor?: ActorClaim;
+  /** The RFC 9449 key binding of a DPoP-bound token, emitted as `cnf`. */
+  readonly confirmation?: TokenConfirmation;
 }
 
 /**

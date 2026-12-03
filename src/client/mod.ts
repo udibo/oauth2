@@ -45,6 +45,7 @@ export {
 export {
   type AuthorizationCallbackResult,
   type AuthorizationRedirect,
+  type AuthorizedRequest,
   type AuthorizationServerEndpoints,
   type DeviceAuthorizationOptions,
   DirectClient,
@@ -56,6 +57,12 @@ export {
   type PollDeviceTokenOptions,
   type VerifyIssuerOptions,
 } from "./direct-client.ts";
+export {
+  createDpopProof,
+  type DpopKey,
+  type DpopProofClaims,
+  generateDpopKey,
+} from "./dpop.ts";
 export {
   DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES,
   DEFAULT_DISCOVERY_TTL_MS,

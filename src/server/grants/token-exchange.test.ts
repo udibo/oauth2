@@ -20,6 +20,7 @@ import {
   tokenRequest,
 } from "../../testing/_test_fixtures.ts";
 import { AuthorizationServer } from "../authorization-server.ts";
+import { ResourceServer } from "../resource-server.ts";
 import {
   createJwtAccessTokenGenerator,
   generateSigningKey,
@@ -1162,6 +1163,55 @@ describe("TokenExchangeGrant", () => {
 
       expect(response.status).toBe(400);
       expect((await response.json()).error).toBe("invalid_request");
+    });
+  });
+
+  describe("readers", () => {
+    it("reports act at the introspection endpoint and drops a forged one", async () => {
+      const { grant, clientService, tokenService, issue, exchange } =
+        await setup();
+      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+        resolve: () => ({ services: { clientService, tokenService } }),
+        grants: { [TOKEN_EXCHANGE_GRANT_TYPE]: grant },
+        introspectionClaims: () => ({ act: { sub: "forged", client_id: "x" } }),
+      });
+      const subjectToken = await issue({ client: app, user });
+      const exchanged = await exchange({ subject_token: subjectToken });
+      const introspect = async (token: string) =>
+        await (
+          await server.handleIntrospectionRequest(
+            tokenRequest({ token }, basicAuthHeader("agent", "agent-secret")),
+          )
+        ).json();
+
+      expect((await introspect(exchanged.accessToken)).act).toEqual({
+        sub: "agent",
+        client_id: "agent",
+      });
+      expect((await introspect(subjectToken)).act).toBeUndefined();
+    });
+
+    it("exposes the actor on the resource server's authenticated context", async () => {
+      const { tokenService, issue, exchange } = await setup();
+      const resourceServer = new ResourceServer<
+        TestClient,
+        TestUser,
+        BasicScope
+      >({ resolve: () => ({ services: { tokenService } }) });
+      const subjectToken = await issue({ client: app, user });
+      const exchanged = await exchange({ subject_token: subjectToken });
+      const authenticate = async (token: string) =>
+        await resourceServer.authenticate(
+          new Request("https://api.example/", {
+            headers: { authorization: `Bearer ${token}` },
+          }),
+        );
+
+      expect((await authenticate(exchanged.accessToken)).actor).toEqual({
+        sub: "agent",
+        client_id: "agent",
+      });
+      expect((await authenticate(subjectToken)).actor).toBeUndefined();
     });
   });
 

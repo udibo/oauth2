@@ -79,6 +79,7 @@ import {
   type TokenBundle,
   type TokenStorage,
 } from "./storage.ts";
+import { createDpopProof, type DpopKey, generateDpopKey } from "./dpop.ts";
 
 /**
  * Endpoints resolved via discovery or provided explicitly by the caller. Each
@@ -342,6 +343,32 @@ export interface DirectClientOptions extends BaseOptions {
    * rules. Defaults to 10 minutes; set `Infinity` to disable the check.
    */
   authRequestTtlMs?: number;
+  /**
+   * Bind the tokens this client receives to a key it holds, with DPoP
+   * (RFC 9449). `true` generates a non-extractable key on first use and keeps
+   * it in memory for the client's lifetime; `{ key }` uses yours.
+   *
+   * Every token request then carries a proof, and requests made through
+   * {@link DirectClient.fetch} and {@link DirectClient.getUserInfo} send a
+   * DPoP-bound token as `Authorization: DPoP` with a proof for that request.
+   * A server that answers `use_dpop_nonce` gets one retry with its nonce. A
+   * server that ignores the proof returns a bearer token, which is then used
+   * as one.
+   *
+   * A public client's refresh token is bound to the key too, so a refresh
+   * token kept across restarts needs the same key: persist the
+   * {@link DpopKey} with it (a non-extractable `CryptoKey` can be stored in
+   * IndexedDB) and pass it here.
+   */
+  dpop?: true | { key: DpopKey };
+}
+
+/** What {@link DirectClient.getAuthorizationHeaders} describes. */
+export interface AuthorizedRequest {
+  /** The request method. Defaults to `GET`. */
+  method?: string;
+  /** The absolute URL the request goes to. */
+  url: string | URL;
 }
 
 /** Options accepted by {@link DirectClient.login}. */
@@ -491,6 +518,7 @@ export interface ExchangeResult {
 }
 
 const REFRESH_SKEW_MS = 30_000;
+const MAX_DPOP_NONCE_ORIGINS = 32;
 
 /**
  * OAuth2 client that drives the standard grants against an authorization
@@ -556,6 +584,9 @@ export class DirectClient extends OAuth2ClientBase {
   readonly #authRequestStorage?: AuthRequestStorage;
   readonly #authRequestTtlMs: number;
   readonly #allowInsecureEndpoints: boolean;
+  readonly #dpop: boolean;
+  #dpopKey?: Promise<DpopKey>;
+  readonly #dpopNonces = new Map<string, string>();
 
   #endpoints: AuthorizationServerEndpoints;
   #metadata?: AuthorizationServerMetadata;
@@ -610,11 +641,20 @@ export class DirectClient extends OAuth2ClientBase {
     this.#authRequestStorage =
       options.authRequestStorage ??
       browserAuthRequestStorage(this.#authRequestTtlMs);
+    this.#dpop = options.dpop !== undefined;
+    if (options.dpop !== undefined && options.dpop !== true) {
+      this.#dpopKey = Promise.resolve(options.dpop.key);
+    }
   }
 
   /** True when the client was given a secret and authenticates via Basic. */
   get isConfidential(): boolean {
     return this.#clientSecret !== undefined;
+  }
+
+  /** True when the client was given the `dpop` option and binds its tokens. */
+  get usesDpop(): boolean {
+    return this.#dpop;
   }
 
   /**
@@ -1583,18 +1623,27 @@ export class DirectClient extends OAuth2ClientBase {
 
   async #fetchUserInfo(quiet: boolean): Promise<UserInfoClaims> {
     const endpoint = await this.#requireEndpoint("userInfo");
-    const accessToken = await this.#accessTokenFor(quiet);
-    const res = await sendGuarded(
-      (input, init) => this.fetchImpl(input, init),
-      endpoint,
-      {
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${accessToken}`,
+    const tokens = await this.#currentTokens(quiet);
+    const send = async () => {
+      const res = await sendGuarded(
+        (input, init) => this.fetchImpl(input, init),
+        endpoint,
+        {
+          headers: {
+            Accept: "application/json",
+            ...(await this.#authorizationHeaders(tokens, "GET", endpoint)),
+          },
         },
-      },
-      "userinfo endpoint",
-    );
+        "userinfo endpoint",
+      );
+      this.#recordDpopNonce(endpoint, res);
+      return res;
+    };
+    let res = await send();
+    if (tokens.tokenType === "DPoP" && asksForDpopNonce(res)) {
+      await res.body?.cancel();
+      res = await send();
+    }
     return await receiveJson(res, "userinfo endpoint");
   }
 
@@ -1625,6 +1674,10 @@ export class DirectClient extends OAuth2ClientBase {
    * Fetches with `Authorization: Bearer <access token>` attached, retrying
    * once after a silent {@link refresh} if the response is a `401` carrying
    * `WWW-Authenticate: … error="invalid_token"`.
+   *
+   * A DPoP-bound token is sent as `Authorization: DPoP <access token>` with a
+   * `DPoP` proof for this request's method and URL, and a `401` asking for a
+   * DPoP nonce is retried once with it.
    *
    * A `401` without that challenge is returned as-is — it means "not allowed",
    * not "token stale", and re-minting would not help.
@@ -1657,31 +1710,57 @@ export class DirectClient extends OAuth2ClientBase {
   ): Promise<Response> {
     const stored = await this.#tokenStorage.get();
     const retryInput = input instanceof Request ? input.clone() : input;
-    const first = await this.#fetchWithBearer(input, init, stored?.accessToken);
+    const first = await this.#fetchWithToken(input, init, stored);
     if (first.status !== 401) return first;
 
     const wwwAuth = first.headers.get("WWW-Authenticate") ?? "";
     if (!/error\s*=\s*"invalid_token"/i.test(wwwAuth)) return first;
 
-    let accessToken: string;
+    let refreshed: TokenBundle;
     try {
-      accessToken = await this.refresh();
+      const accessToken = await this.refresh();
+      refreshed = (await this.#tokenStorage.get()) ?? {
+        accessToken,
+        tokenType: "Bearer",
+      };
     } catch {
       return first;
     }
-    return await this.#fetchWithBearer(retryInput, init, accessToken);
+    return await this.#fetchWithToken(retryInput, init, refreshed);
   }
 
-  async #fetchWithBearer(
+  async #fetchWithToken(
     input: RequestInfo | URL,
     init: RequestInit,
-    accessToken?: string,
+    tokens: TokenBundle | null,
   ): Promise<Response> {
     const headers = mergedHeaders(input, init);
-    if (accessToken && !headers.has("Authorization")) {
-      headers.set("Authorization", `Bearer ${accessToken}`);
+    if (!tokens || headers.has("Authorization")) {
+      return await this.fetchImpl(input, { ...init, headers });
     }
-    return await this.fetchImpl(input, { ...init, headers });
+    const method = (
+      init.method ?? (input instanceof Request ? input.method : "GET")
+    ).toUpperCase();
+    const url = input instanceof Request ? input.url : String(input);
+    const retryInput =
+      tokens.tokenType === "DPoP" && input instanceof Request
+        ? input.clone()
+        : input;
+    const send = async (target: RequestInfo | URL) => {
+      const headers = mergedHeaders(target, init);
+      for (const [name, value] of Object.entries(
+        await this.#authorizationHeaders(tokens, method, url),
+      )) {
+        headers.set(name, value);
+      }
+      const res = await this.fetchImpl(target, { ...init, headers });
+      this.#recordDpopNonce(url, res);
+      return res;
+    };
+    const first = await send(input);
+    if (tokens.tokenType !== "DPoP" || !asksForDpopNonce(first)) return first;
+    await first.body?.cancel();
+    return await send(retryInput);
   }
 
   /**
@@ -1876,19 +1955,113 @@ export class DirectClient extends OAuth2ClientBase {
    * @throws {OAuth2Error} when a needed refresh fails for another reason.
    */
   async getAccessToken(): Promise<string> {
-    return await this.#accessTokenFor(false);
+    return (await this.#currentTokens(false)).accessToken;
   }
 
-  async #accessTokenFor(quiet: boolean): Promise<string> {
+  /**
+   * Returns the headers that authorize one request with the current access
+   * token, refreshing first as {@link getAccessToken} does: `Authorization`
+   * alone for a bearer token, or `Authorization: DPoP` and a `DPoP` proof for
+   * this method and URL when the token is DPoP-bound.
+   *
+   * Reach for this instead of {@link getAccessToken} when a transport other
+   * than {@link fetch} sends the request. A DPoP proof is good for one
+   * request, so call it again for each one.
+   *
+   * @param request The method and absolute URL of the request to authorize.
+   * @returns The headers to set on the request.
+   * @throws {InvalidGrantError} when a refresh is needed and no refresh token
+   * is stored, or the stored one is dead.
+   * @throws {OAuth2Error} when a needed refresh fails for another reason.
+   *
+   * @example
+   * ```ts
+   * import { DirectClient } from "@udibo/oauth2/client";
+   *
+   * declare const client: DirectClient;
+   * const headers = await client.getAuthorizationHeaders({
+   *   method: "POST",
+   *   url: "https://api.example.com/jobs",
+   * });
+   * ```
+   */
+  async getAuthorizationHeaders(
+    request: AuthorizedRequest,
+  ): Promise<Record<string, string>> {
+    return await this.#authorizationHeaders(
+      await this.#currentTokens(false),
+      (request.method ?? "GET").toUpperCase(),
+      String(request.url),
+    );
+  }
+
+  async #currentTokens(quiet: boolean): Promise<TokenBundle> {
     const tokens = await this.#tokenStorage.get();
     if (
       tokens &&
       (!tokens.accessTokenExpiresAt ||
         tokens.accessTokenExpiresAt - REFRESH_SKEW_MS > Date.now())
     ) {
-      return tokens.accessToken;
+      return tokens;
     }
-    return await this.#sharedRefresh(!quiet);
+    const accessToken = await this.#sharedRefresh(!quiet);
+    return (
+      (await this.#tokenStorage.get()) ?? {
+        accessToken,
+        tokenType: "Bearer",
+      }
+    );
+  }
+
+  async #authorizationHeaders(
+    tokens: TokenBundle,
+    method: string,
+    url: string,
+  ): Promise<Record<string, string>> {
+    if (tokens.tokenType !== "DPoP") {
+      return { Authorization: `Bearer ${tokens.accessToken}` };
+    }
+    return {
+      Authorization: `DPoP ${tokens.accessToken}`,
+      DPoP: await this.#dpopProof(method, url, tokens.accessToken),
+    };
+  }
+
+  #requireDpopKey(): Promise<DpopKey> {
+    this.#dpopKey ??= generateDpopKey().catch((error: unknown) => {
+      this.#dpopKey = undefined;
+      throw error;
+    });
+    return this.#dpopKey;
+  }
+
+  async #dpopProof(
+    method: string,
+    url: string,
+    accessToken?: string,
+  ): Promise<string> {
+    if (!this.#dpop) {
+      throw new ServerError(
+        "the stored access token is DPoP-bound but this client has no `dpop` option",
+      );
+    }
+    return await createDpopProof(await this.#requireDpopKey(), {
+      method,
+      url,
+      accessToken,
+      nonce: this.#dpopNonces.get(new URL(url).origin),
+    });
+  }
+
+  #recordDpopNonce(url: string, res: Response): void {
+    const nonce = res.headers.get("DPoP-Nonce");
+    if (!this.#dpop || !nonce) return;
+    const { origin } = new URL(url);
+    this.#dpopNonces.delete(origin);
+    this.#dpopNonces.set(origin, nonce);
+    if (this.#dpopNonces.size > MAX_DPOP_NONCE_ORIGINS) {
+      this.#dpopNonces.delete(this.#dpopNonces.keys().next().value!);
+    }
   }
 
   #requireAuthRequestStorage(): AuthRequestStorage {
@@ -1927,12 +2100,17 @@ export class DirectClient extends OAuth2ClientBase {
       "Content-Type": "application/x-www-form-urlencoded",
     };
     this.#applyClientAuth(headers, body);
-    const response = await this.#postForm(
-      endpoint,
-      headers,
-      body,
-      "token endpoint",
-    );
+    const post = async () => {
+      if (this.#dpop) headers.DPoP = await this.#dpopProof("POST", endpoint);
+      return await this.#postForm(endpoint, headers, body, "token endpoint");
+    };
+    let response: Record<string, unknown>;
+    try {
+      response = await post();
+    } catch (error) {
+      if (!this.#dpop || !isUseDpopNonceError(error)) throw error;
+      response = await post();
+    }
     assertTokenResponse(response, "token endpoint");
     return response as unknown as TokenResponse;
   }
@@ -1953,6 +2131,7 @@ export class DirectClient extends OAuth2ClientBase {
       },
       what,
     );
+    this.#recordDpopNonce(endpoint, res);
     return await receiveJson(res, what);
   }
 
@@ -2030,10 +2209,24 @@ function withOrigin(urlStr: string, origin: string): string {
   return new URL(`${url.pathname}${url.search}${url.hash}`, origin).toString();
 }
 
+function isUseDpopNonceError(error: unknown): boolean {
+  return isOAuth2Error(error) && error.extensions.error === "use_dpop_nonce";
+}
+
+function asksForDpopNonce(res: Response): boolean {
+  return (
+    res.status === 401 &&
+    res.headers.has("DPoP-Nonce") &&
+    /error\s*=\s*"use_dpop_nonce"/i.test(
+      res.headers.get("WWW-Authenticate") ?? "",
+    )
+  );
+}
+
 function responseToBundle(response: TokenResponse): TokenBundle {
   return {
     accessToken: response.access_token,
-    tokenType: "Bearer",
+    tokenType: /^dpop$/i.test(response.token_type) ? "DPoP" : "Bearer",
     accessTokenExpiresAt: response.expires_in
       ? Date.now() + response.expires_in * 1000
       : undefined,

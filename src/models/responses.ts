@@ -110,6 +110,8 @@ export interface AuthorizationServerMetadata {
   jwks_uri?: string;
   /** JWS algorithms supported for id_token signing (OIDC Discovery). */
   id_token_signing_alg_values_supported?: string[];
+  /** DPoP proof algorithms the server accepts (RFC 9449 §5.1). */
+  dpop_signing_alg_values_supported?: string[];
   /** Subject identifier types supported (OIDC Discovery). */
   subject_types_supported?: string[];
   /** `prompt` values the authorization endpoint honors (OIDC Prompt Create). */

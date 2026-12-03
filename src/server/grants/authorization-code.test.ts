@@ -804,6 +804,34 @@ describe("AuthorizationCodeGrant", () => {
       expect(token.user?.id).toBe(testUser.id);
     });
 
+    it("binds the token to the request's DPoP key", async () => {
+      const { grant, clientService, authorizationCodeService, tokenService } =
+        await createTestGrant();
+      await clientService.add(testClient, "secret", testUser.id);
+      await authorizationCodeService.save({
+        code: "bound-code",
+        expiresAt: new Date(Date.now() + 300000),
+        client: testClient,
+        user: testUser,
+      });
+      const request = tokenRequest({
+        grant_type: "authorization_code",
+        code: "bound-code",
+      });
+
+      const token = await grant.token(
+        request,
+        testClient,
+        await request.clone().formData(),
+        { confirmation: { jkt: "proof-key" } },
+      );
+
+      expect(token.confirmation).toEqual({ jkt: "proof-key" });
+      expect(
+        (await tokenService.getToken(token.accessToken))?.confirmation,
+      ).toEqual({ jkt: "proof-key" });
+    });
+
     it("should preserve scope from authorization code", async () => {
       const { grant, clientService, authorizationCodeService } =
         await createTestGrant();

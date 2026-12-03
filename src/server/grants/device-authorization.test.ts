@@ -303,7 +303,7 @@ async function createApprovedGrant(options: {
       }),
       testClient,
     );
-  return { tokenService, deviceAuthorizationService, poll };
+  return { tokenService, deviceAuthorizationService, poll, grant };
 }
 
 describe("DeviceAuthorizationGrant", () => {
@@ -311,6 +311,27 @@ describe("DeviceAuthorizationGrant", () => {
     { path: "revoke then save", atomicExchange: false },
     { path: "atomic exchangeDeviceCode", atomicExchange: true },
   ])("scope policy ($path)", ({ atomicExchange }) => {
+    it("binds the token to the request's DPoP key", async () => {
+      const { tokenService, grant } = await createApprovedGrant({
+        atomicExchange,
+      });
+      const request = tokenRequest({
+        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+        device_code: "scoped-code",
+      });
+
+      const token = await grant.token(
+        request,
+        testClient,
+        await request.clone().formData(),
+        { confirmation: { jkt: "proof-key" } },
+      );
+
+      expect(
+        (await tokenService.getToken(token.accessToken))?.confirmation,
+      ).toEqual({ jkt: "proof-key" });
+    });
+
     it("asks acceptedScope about the stored scope for the approving user", async () => {
       const { tokenService, poll } = await createApprovedGrant({
         atomicExchange,

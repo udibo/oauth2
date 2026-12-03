@@ -407,6 +407,51 @@ mounted after it still receives the body. It finds a form-encoded
 as a single string; a repeated or nested `access_token` counts as no token. With
 no parser in front, send the token in the `Authorization` header.
 
+### Accept DPoP-bound tokens
+
+A token bound to a client key with DPoP (RFC 9449) is useless without that
+key. Pass the `dpop` option and the public `origin` of the API, and the
+resource server accepts bound tokens under the `DPoP` scheme:
+
+```ts
+import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
+import {
+  MemoryDpopReplayStore,
+  type TokenReaderInterface,
+} from "@udibo/oauth2/server";
+
+interface Client {
+  id: string;
+}
+
+interface User {
+  id: string;
+}
+
+declare const tokenReader: TokenReaderInterface<Client, User>;
+
+const resourceServer = new HonoResourceServer<Client, User>({
+  resolve: () => ({
+    services: { tokenService: tokenReader },
+    origin: "https://api.example.com",
+  }),
+  dpop: { replayStore: new MemoryDpopReplayStore() },
+});
+```
+
+Each request carries `Authorization: DPoP <token>` and a `DPoP` proof signed by
+the token's key, naming the request method, the origin plus the request path,
+and the hash of the token. A bound token sent as `Bearer` is refused, and so is
+an unbound token sent as `DPoP`; unbound tokens still work as bearer tokens.
+Refusals carry both a `Bearer` and a `DPoP` challenge. The origin comes from
+your configuration, never from the request's `Host`. Both token readers and the
+token service path read the binding: `JwksTokenReader` from the `cnf` claim and
+`IntrospectionTokenReader` from the introspection response's `cnf`.
+`MemoryDpopReplayStore` is per process, so an API on several instances needs a
+shared `DpopReplayStore` to refuse a proof replayed to another instance.
+`DirectClient` with the `dpop` option sends these requests; see
+[calling the API with a token](#calling-the-api-with-a-token).
+
 ## Layering scopes under one authenticated mount
 
 When routes under a single mount need different scopes, authenticate once with a
@@ -683,6 +728,35 @@ on the post-refresh retry rather than arriving empty. The same rules hold for
 `BffClient.fetch`, which additionally adds the `x-csrf` header only when the
 request does not already carry one. A retry that fails at the transport level
 rejects; only a failed _refresh_ falls back to reporting the original `401`.
+
+Give `DirectClient` the `dpop` option to bind its tokens to a key it holds
+(RFC 9449). Each token request then carries a proof, and `fetch` and
+`getUserInfo` send a bound token as `Authorization: DPoP <token>` with a fresh
+proof for that request, retrying once when a server answers `use_dpop_nonce`:
+
+```ts
+import { DirectClient, generateDpopKey } from "@udibo/oauth2/client";
+
+const client = new DirectClient({
+  clientId: "my-agent",
+  clientSecret: process.env.CLIENT_SECRET!,
+  issuer: "https://auth.example.com",
+  dpop: { key: await generateDpopKey() },
+});
+
+await client.getClientCredentialsToken({ scope: "read" });
+const response = await client.fetch("https://api.example.com/api/private");
+```
+
+`dpop: true` generates a non-extractable key on first use and keeps it in
+memory. A public client's refresh token is bound to the key too, so a client
+that keeps its refresh token across restarts must keep the key with it and pass
+it back as `{ key }`; a `CryptoKey` can be stored in IndexedDB without
+exporting it. For a request `fetch` cannot send, `getAuthorizationHeaders({
+method, url })` returns the headers for that one request. A server that does
+not support DPoP issues a bearer token, which the client then sends as one.
+`HonoBff` refuses a client with this option, because the browser never holds
+the BFF's tokens.
 
 `DirectClient` also re-resolves discovery metadata as it ages. Constructed with
 an `issuer` and no `discoveryCache`, it re-discovers after

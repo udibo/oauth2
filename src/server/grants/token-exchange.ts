@@ -23,6 +23,7 @@ import {
   AbstractGrant,
   type GrantOptions,
   type GrantServices,
+  type TokenRequestBinding,
 } from "./grant.ts";
 
 /** The RFC 8693 `grant_type` value. */
@@ -363,10 +364,17 @@ export class TokenExchangeGrant<
     request: Request,
     client: Client,
     body: FormData,
+    binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, S>> {
     const record: Partial<Mutable<TokenExchangeEvent<Client, User, S>>> = {};
     try {
-      const token = await this.#exchange(request, client, body, record);
+      const token = await this.#exchange(
+        request,
+        client,
+        body,
+        record,
+        binding,
+      );
       await this.#emit({
         ...record,
         outcome: "issued",
@@ -399,6 +407,7 @@ export class TokenExchangeGrant<
     client: Client,
     body: FormData,
     record: Partial<Mutable<TokenExchangeEvent<Client, User, S>>>,
+    binding: TokenRequestBinding | undefined,
   ): Promise<Token<Client, User, S>> {
     const { tokenService } = await this.resolveServices(request);
 
@@ -438,6 +447,7 @@ export class TokenExchangeGrant<
     if (subject.user === undefined) {
       throw new InvalidGrantError("subject_token has no user");
     }
+    assertProofHolder(subject, binding, "subject_token");
 
     let actorToken: Token<Client, User, S> | undefined;
     let actor: ActorClaim;
@@ -457,6 +467,7 @@ export class TokenExchangeGrant<
       ) {
         throw new InvalidGrantError("actor_token was issued by token exchange");
       }
+      assertProofHolder(resolved, binding, "actor_token");
       actorToken = resolved;
       actor = { sub: this.#subjectOf(resolved), client_id: client.id };
     } else {
@@ -526,7 +537,12 @@ export class TokenExchangeGrant<
       subject.authenticationContext,
       earliest(subject.accessTokenExpiresAt, actorToken?.accessTokenExpiresAt),
       resource,
-      issuedActor ? { actor: issuedActor } : undefined,
+      issuedActor || binding?.confirmation
+        ? {
+            ...(issuedActor ? { actor: issuedActor } : {}),
+            ...this.bindingExtensions(binding),
+          }
+        : undefined,
     );
     token.exchangedFrom = record.exchangedFrom;
     const saved = await tokenService.save(token);
@@ -646,6 +662,7 @@ export class TokenExchangeGrant<
     const kept = (token: Token<Client, User, S>): boolean =>
       sameActor(token.actor, issued.actor) &&
       token.exchangedFrom === issued.exchangedFrom &&
+      token.confirmation?.jkt === issued.confirmation?.jkt &&
       token.resource === resource;
     if (!kept(saved)) {
       await this.#revokeRefused(tokenService, saved);
@@ -671,5 +688,18 @@ export class TokenExchangeGrant<
         error instanceof Error ? error.message : error,
       );
     }
+  }
+}
+
+function assertProofHolder(
+  token: Token<ClientInterface, unknown, AbstractScope>,
+  binding: TokenRequestBinding | undefined,
+  parameter: string,
+): void {
+  if (
+    token.confirmation &&
+    binding?.confirmation?.jkt !== token.confirmation.jkt
+  ) {
+    throw new InvalidGrantError(`${parameter} is bound to another DPoP key`);
   }
 }

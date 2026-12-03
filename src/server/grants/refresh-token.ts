@@ -21,6 +21,7 @@ import {
   AbstractGrant,
   type GrantOptions,
   type GrantServices,
+  type TokenRequestBinding,
 } from "./grant.ts";
 
 const REPLAY_GRACE_CLOCK_TOLERANCE_SECONDS = 300;
@@ -209,6 +210,7 @@ export class RefreshTokenGrant<
     request: Request,
     client: Client,
     body: FormData,
+    binding?: TokenRequestBinding,
   ): Promise<RefreshToken<Client, User, S>> {
     const { tokenService } = await this.resolveServices(request);
 
@@ -253,6 +255,14 @@ export class RefreshTokenGrant<
     const { client: tokenClient, user, scope } = currentToken;
     if (client.id.toString() !== tokenClient.id.toString()) {
       throw new InvalidGrantError("refresh_token was issued to another client");
+    }
+
+    if (
+      currentToken.confirmation &&
+      !this.getClientCredentials(request, body).clientSecret &&
+      binding?.confirmation?.jkt !== currentToken.confirmation.jkt
+    ) {
+      throw new InvalidGrantError("refresh_token is bound to another DPoP key");
     }
 
     const resource = this.resourceIndicators
@@ -303,6 +313,7 @@ export class RefreshTokenGrant<
       currentToken.authenticationContext,
       familyExpiresAt,
       resource,
+      this.bindingExtensions(binding),
     );
 
     const nextRefreshToken: RefreshToken<Client, User, S> =

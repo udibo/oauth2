@@ -1353,7 +1353,66 @@ confidential clients may use it unless `allowPublicClient` admits one. The
 token service must persist `Token.actor` and `Token.exchangedFrom` and treat a
 token as revoked once the token it was exchanged from is revoked;
 `runTokenExchangeContractTests` from `@udibo/oauth2/testing/contract` checks
-both. `createJwtAccessTokenGenerator` emits `act` when the grant passes it.
+both. `createJwtAccessTokenGenerator` emits `act` when the grant passes it,
+introspection responses report it, and a resource server exposes the chain as
+`actor` on the authenticated context, read by `JwksTokenReader` and
+`IntrospectionTokenReader` alike.
+
+### Bind tokens to a client key with DPoP
+
+DPoP (RFC 9449) binds a token to a key the client holds, so a copy of the
+token is useless without the private key. Pass the `dpop` option and the token
+endpoint accepts a `DPoP` proof header on every grant:
+
+```ts
+import {
+  type ClientInterface,
+  MemoryDpopReplayStore,
+} from "@udibo/oauth2/server";
+import {
+  AuthorizationServer,
+  type ClientServiceInterface,
+  ClientCredentialsGrant,
+  type TokenServiceInterface,
+} from "@udibo/oauth2/server/authorization";
+
+interface User { id: string }
+declare const clientService: ClientServiceInterface<ClientInterface, User>;
+declare const tokenService: TokenServiceInterface<ClientInterface, User>;
+
+const server = new AuthorizationServer({
+  resolve: () => ({
+    services: { clientService, tokenService },
+    issuer: "https://auth.example.com",
+  }),
+  grants: {
+    client_credentials: new ClientCredentialsGrant<ClientInterface, User>({
+      resolve: () => ({ clientService, tokenService }),
+    }),
+  },
+  dpop: { replayStore: new MemoryDpopReplayStore() },
+});
+```
+
+A request with a valid proof gets tokens bound to the proof key: the response's
+`token_type` is `DPoP`, the token's `confirmation` holds the key's thumbprint,
+signed access tokens carry it as `cnf.jkt` and introspection reports it. A
+request without a proof gets a bearer token as before, unless the client's
+registration sets `dpopBoundAccessTokens: true`, which refuses it with
+`invalid_dpop_proof`. A public client's bound refresh token works only with a
+proof from the same key; a confidential client may refresh without one or with
+a new key. A bound subject or actor token can be exchanged only with a proof
+from its key.
+
+Proofs are ES256 only and their `htu` must name the context's token endpoint
+URL, never the request's `Host`. The token service must persist
+`Token.confirmation`: the token endpoint reads each bound token back and
+refuses and revokes one whose stored copy lost it.
+`runDpopTokenStorageContractTests` checks a token service, and
+`runDpopReplayStoreContractTests` checks a shared `DpopReplayStore`, which a
+deployment with several instances needs because `MemoryDpopReplayStore` is
+per process. Set `nonce` to require server-provided nonces; a proof without a
+current one is answered with `use_dpop_nonce` and a `DPoP-Nonce` header.
 
 ## Mount the endpoints
 
@@ -4034,6 +4093,51 @@ mounted after it still receives the body. It finds a form-encoded
 as a single string; a repeated or nested `access_token` counts as no token. With
 no parser in front, send the token in the `Authorization` header.
 
+### Accept DPoP-bound tokens
+
+A token bound to a client key with DPoP (RFC 9449) is useless without that
+key. Pass the `dpop` option and the public `origin` of the API, and the
+resource server accepts bound tokens under the `DPoP` scheme:
+
+```ts
+import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
+import {
+  MemoryDpopReplayStore,
+  type TokenReaderInterface,
+} from "@udibo/oauth2/server";
+
+interface Client {
+  id: string;
+}
+
+interface User {
+  id: string;
+}
+
+declare const tokenReader: TokenReaderInterface<Client, User>;
+
+const resourceServer = new HonoResourceServer<Client, User>({
+  resolve: () => ({
+    services: { tokenService: tokenReader },
+    origin: "https://api.example.com",
+  }),
+  dpop: { replayStore: new MemoryDpopReplayStore() },
+});
+```
+
+Each request carries `Authorization: DPoP <token>` and a `DPoP` proof signed by
+the token's key, naming the request method, the origin plus the request path,
+and the hash of the token. A bound token sent as `Bearer` is refused, and so is
+an unbound token sent as `DPoP`; unbound tokens still work as bearer tokens.
+Refusals carry both a `Bearer` and a `DPoP` challenge. The origin comes from
+your configuration, never from the request's `Host`. Both token readers and the
+token service path read the binding: `JwksTokenReader` from the `cnf` claim and
+`IntrospectionTokenReader` from the introspection response's `cnf`.
+`MemoryDpopReplayStore` is per process, so an API on several instances needs a
+shared `DpopReplayStore` to refuse a proof replayed to another instance.
+`DirectClient` with the `dpop` option sends these requests; see
+[calling the API with a token](https://github.com/udibo/oauth2/blob/main/docs/guides/protect-an-api.md#calling-the-api-with-a-token).
+
 ## Layering scopes under one authenticated mount
 
 When routes under a single mount need different scopes, authenticate once with a
@@ -4310,6 +4414,35 @@ on the post-refresh retry rather than arriving empty. The same rules hold for
 `BffClient.fetch`, which additionally adds the `x-csrf` header only when the
 request does not already carry one. A retry that fails at the transport level
 rejects; only a failed _refresh_ falls back to reporting the original `401`.
+
+Give `DirectClient` the `dpop` option to bind its tokens to a key it holds
+(RFC 9449). Each token request then carries a proof, and `fetch` and
+`getUserInfo` send a bound token as `Authorization: DPoP <token>` with a fresh
+proof for that request, retrying once when a server answers `use_dpop_nonce`:
+
+```ts
+import { DirectClient, generateDpopKey } from "@udibo/oauth2/client";
+
+const client = new DirectClient({
+  clientId: "my-agent",
+  clientSecret: process.env.CLIENT_SECRET!,
+  issuer: "https://auth.example.com",
+  dpop: { key: await generateDpopKey() },
+});
+
+await client.getClientCredentialsToken({ scope: "read" });
+const response = await client.fetch("https://api.example.com/api/private");
+```
+
+`dpop: true` generates a non-extractable key on first use and keeps it in
+memory. A public client's refresh token is bound to the key too, so a client
+that keeps its refresh token across restarts must keep the key with it and pass
+it back as `{ key }`; a `CryptoKey` can be stored in IndexedDB without
+exporting it. For a request `fetch` cannot send, `getAuthorizationHeaders({
+method, url })` returns the headers for that one request. A server that does
+not support DPoP issues a bearer token, which the client then sends as one.
+`HonoBff` refuses a client with this option, because the browser never holds
+the BFF's tokens.
 
 `DirectClient` also re-resolves discovery metadata as it ages. Constructed with
 an `issuer` and no `discoveryCache`, it re-discovers after
@@ -9994,6 +10127,20 @@ has these limits:
   and [resource-bound user tokens](https://github.com/udibo/oauth2/blob/main/docs/guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource)
   for policy, store and audience requirements.
 
+- **DPoP (RFC 9449) proofs are ES256 only.** With the `dpop` option the token endpoint binds tokens to a valid
+  proof's key, refuses a public client's bound refresh token without a proof
+  from that key, and refuses clients registered with `dpopBoundAccessTokens`
+  any token without a proof. A resource server with the `dpop` option accepts
+  bound tokens only under the `DPoP` scheme with a matching proof; without
+  the option, a bound token is accepted as a bearer token. `DirectClient`
+  with the `dpop` option keeps a generated key in memory only, so a public
+  client that persists its refresh token must persist the key too, and
+  `HonoBff` does not use DPoP. The `dpop_jkt` authorization request parameter
+  is not supported. `MemoryDpopReplayStore` is per process, so a deployment
+  with several instances needs a shared `DpopReplayStore`. See
+  [bind tokens to a client key](https://github.com/udibo/oauth2/blob/main/docs/guides/become-an-oauth-provider.md#bind-tokens-to-a-client-key-with-dpop)
+  and [accept DPoP-bound tokens](https://github.com/udibo/oauth2/blob/main/docs/guides/protect-an-api.md#accept-dpop-bound-tokens).
+
 - **Token exchange (RFC 8693) accepts this server's access tokens only.**
   `TokenExchangeGrant` takes
   `urn:ietf:params:oauth:token-type:access_token` as the subject token type,
@@ -10010,8 +10157,8 @@ has these limits:
   token service does not return needs `signingKeys`, so its `may_act` can be
   read; without them it is refused. `resource` and `audience` name one
   absolute URI, as the other grants' resource indicators do; logical audience
-  names are unsupported. Introspection responses and the resource server's
-  authorization context do not report `act` yet; signed access tokens do. See
+  names are unsupported. A token reader refuses a token whose `act` claim is
+  malformed or nests more than eight actors. See
   [exchange tokens for a downstream API](https://github.com/udibo/oauth2/blob/main/docs/guides/become-an-oauth-provider.md#exchange-tokens-for-a-downstream-api).
 
 - **`state` is required at the authorize endpoint.** RFC 6749 §4.1.1 lists
@@ -10194,7 +10341,8 @@ partially implemented or emulated:
   `request_not_supported` and a `request_uri` with `request_uri_not_supported`,
   and discovery advertises `request_parameter_supported: false` and
   `request_uri_parameter_supported: false`
-- Sender-constrained tokens (DPoP, RFC 9449; mTLS, RFC 8705)
+- Certificate-bound tokens (mTLS, RFC 8705). DPoP covers the same threat for
+  clients that hold tokens; see the DPoP bullet above
 - OIDC **logout-token emission** (back-channel logout on the provider side),
   OIDC Session Management, and front-channel logout. RP-Initiated Logout **is**
   implemented on the provider side — configure the `endSession` option and the

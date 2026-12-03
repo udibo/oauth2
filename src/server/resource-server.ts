@@ -8,17 +8,26 @@
  */
 
 import type { ClientInterface } from "../models/client.ts";
-import type { Token } from "../models/token.ts";
+import type { ActorClaim, Token } from "../models/token.ts";
 import type { AbstractScope, ScopeConstructor } from "../models/scope.ts";
 import { BasicScope } from "../models/scope.ts";
 import {
   AccessDeniedError,
   InsufficientPermissionsError,
   InsufficientScopeError,
+  InvalidDpopProofError,
   InvalidTokenError,
+  isOAuth2Error,
   type OAuth2Error,
+  ServerError,
   toOAuth2Error,
+  UseDpopNonceError,
 } from "../errors.ts";
+import {
+  DPOP_SIGNING_ALGORITHMS,
+  type DpopOptions,
+  verifyDpopProof,
+} from "./dpop.ts";
 import {
   type Authorization,
   authorizationFromClaims,
@@ -43,6 +52,9 @@ import {
 export const BEARER_TOKEN: RegExp =
   /^ *(?:[Bb][Ee][Aa][Rr][Ee][Rr]) +([\w-.~+/]+=*) *$/;
 
+/** DPoP-bound access token regex pattern (RFC 9449 §7.1). */
+export const DPOP_TOKEN: RegExp = /^ *(?:[Dd][Pp][Oo][Pp]) +([\w-.~+/]+=*) *$/;
+
 const FAILURE_LABELS = {
   organization: "requires organization",
   role: "requires role",
@@ -54,6 +66,12 @@ const CHALLENGE_ERROR_CODES = new Set([
   "invalid_request",
   "invalid_token",
   "insufficient_scope",
+]);
+
+const DPOP_CHALLENGE_ERROR_CODES = new Set([
+  ...CHALLENGE_ERROR_CODES,
+  "invalid_dpop_proof",
+  "use_dpop_nonce",
 ]);
 
 /** Services required by the resource server. */
@@ -74,6 +92,13 @@ export interface ResourceServerContext<
 > {
   /** The services to use for this request. */
   services: ResourceServerServices<Client, User, S>;
+  /**
+   * This resource's public origin, such as `https://api.example.com`, from
+   * trusted configuration. With {@linkcode ResourceServerOptions.dpop}, a
+   * proof's `htu` must name this origin plus the request's path; the
+   * request's own `Host` is never trusted for it.
+   */
+  origin?: string;
 }
 
 /** Options for configuring the resource server. */
@@ -178,6 +203,17 @@ export interface ResourceServerOptions<
    */
   errorFormat?: "oauth2" | "problem-details";
   /**
+   * Accepts DPoP-bound access tokens (RFC 9449) under the `DPoP`
+   * authorization scheme, each with a proof whose `ath` hashes the token and
+   * whose key matches the token's `confirmation`. A bound token presented as
+   * `Bearer` is refused, and so is an unbound token presented as `DPoP`.
+   * The proof's `htu` must name the context's
+   * {@linkcode ResourceServerContext.origin} plus the request path.
+   * Challenges name both schemes. Without this option the `DPoP` scheme is
+   * not read, and bound tokens are accepted as bearer tokens.
+   */
+  dpop?: DpopOptions;
+  /**
    * If true, handlers rethrow errors (as {@link OAuth2Error}) instead of
    * catching them and returning a response. Framework adapters that want to
    * build responses themselves should enable this. Default: false.
@@ -205,6 +241,12 @@ export interface AuthenticatedContext<
    * with no claims yields an authorization that answers scope checks only.
    */
   authorization: Authorization;
+  /**
+   * The party acting for {@linkcode user} (RFC 8693 `act`), when the token was
+   * issued by token exchange; most recent actor outermost. Absent for a
+   * token the user's own client holds.
+   */
+  actor?: ActorClaim;
 }
 
 /**
@@ -271,6 +313,7 @@ export class ResourceServer<
 
   #clockSkewSeconds = 0;
   #maxTokenBodyBytes: number;
+  #dpop?: DpopOptions;
   #realm = "Service";
 
   /** Protection space named in `WWW-Authenticate` challenges. */
@@ -330,6 +373,7 @@ export class ResourceServer<
     this.errorFormat = options.errorFormat ?? "oauth2";
     this.throwOnError = options.throwOnError ?? false;
     this.resolveContext = options.resolve;
+    this.#dpop = options.dpop;
   }
 
   /**
@@ -384,7 +428,26 @@ export class ResourceServer<
       parts.push(`scope="${challengeScope}"`);
     }
 
-    return `Bearer ${parts.join(", ")}`;
+    const bearer = `Bearer ${parts.join(", ")}`;
+    if (!this.#dpop) return bearer;
+    return `${bearer}, ${this.#dpopChallenge(error, challengeScope)}`;
+  }
+
+  #dpopChallenge(error?: OAuth2Error, challengeScope?: string): string {
+    const parts = [
+      `realm=${quoteRealm(this.realm)}`,
+      `algs="${DPOP_SIGNING_ALGORITHMS.join(" ")}"`,
+    ];
+    const code = error?.extensions.error;
+    if (error && code && DPOP_CHALLENGE_ERROR_CODES.has(code)) {
+      parts.push(`error="${code}"`);
+      const description = toChallengeDescription(
+        error.extensions.error_description ?? error.exposedMessage,
+      );
+      if (description) parts.push(`error_description="${description}"`);
+    }
+    if (challengeScope) parts.push(`scope="${challengeScope}"`);
+    return `DPoP ${parts.join(", ")}`;
   }
 
   /**
@@ -470,12 +533,24 @@ export class ResourceServer<
    * no more of it is read than the cap.
    */
   async getAccessToken(request: Request): Promise<string | null> {
+    return (await this.#presentedToken(request))?.accessToken ?? null;
+  }
+
+  async #presentedToken(
+    request: Request,
+  ): Promise<{ accessToken: string; scheme: "Bearer" | "DPoP" } | undefined> {
     const authorization = request.headers.get("authorization");
     if (authorization) {
-      const match = BEARER_TOKEN.exec(authorization);
-      if (match) return match[1];
+      const bearer = BEARER_TOKEN.exec(authorization);
+      if (bearer) return { accessToken: bearer[1], scheme: "Bearer" };
+      const dpop = this.#dpop ? DPOP_TOKEN.exec(authorization) : null;
+      if (dpop) return { accessToken: dpop[1], scheme: "DPoP" };
     }
+    const accessToken = await this.#formAccessToken(request);
+    return accessToken === null ? undefined : { accessToken, scheme: "Bearer" };
+  }
 
+  async #formAccessToken(request: Request): Promise<string | null> {
     const contentType = request.headers.get("content-type");
     if (
       request.method === "POST" &&
@@ -547,14 +622,15 @@ export class ResourceServer<
     request: Request,
     requiredScope?: S | string,
   ): Promise<AuthenticatedContext<Client, User, S>> {
-    const accessToken = await this.getAccessToken(request);
+    const presented = await this.#presentedToken(request);
 
-    if (!accessToken) {
+    if (!presented) {
       throw new AccessDeniedError("authentication required");
     }
 
-    const { services } = await this.resolveContext(request);
-    const token = await this.getToken(accessToken, services);
+    const context = await this.resolveContext(request);
+    const token = await this.getToken(presented.accessToken, context.services);
+    await this.#assertSender(request, presented, token, context);
 
     if (requiredScope) {
       this.assertScope(token.scope, requiredScope);
@@ -566,7 +642,64 @@ export class ResourceServer<
       user: token.user,
       scope: token.scope,
       authorization: authorizationFromClaims(token.claims, token.scope),
+      ...(token.actor ? { actor: token.actor } : {}),
     };
+  }
+
+  /**
+   * The public URI a DPoP proof's `htu` must name for `request`: the
+   * context's {@linkcode ResourceServerContext.origin} plus the request path,
+   * or `undefined` when no origin is configured.
+   */
+  protected dpopUrl(
+    request: Request,
+    context: ResourceServerContext<Client, User, S>,
+  ): string | undefined {
+    if (!context.origin) return undefined;
+    return `${context.origin}${new URL(request.url).pathname}`;
+  }
+
+  async #assertSender(
+    request: Request,
+    presented: { accessToken: string; scheme: "Bearer" | "DPoP" },
+    token: Token<Client, User, S>,
+    context: ResourceServerContext<Client, User, S>,
+  ): Promise<void> {
+    const dpop = this.#dpop;
+    if (!dpop) return;
+    if (presented.scheme === "Bearer") {
+      if (token.confirmation) {
+        throw new InvalidTokenError("DPoP-bound token presented as bearer");
+      }
+      return;
+    }
+    if (!token.confirmation) {
+      throw new InvalidTokenError("token is not DPoP-bound");
+    }
+    const url = this.dpopUrl(request, context);
+    if (!url) throw new ServerError("DPoP needs the resource's origin");
+    const nonceRequired = dpop.nonce
+      ? ((await dpop.nonce.required?.()) ?? true)
+      : false;
+    const proof = await verifyDpopProof(
+      request.headers,
+      {
+        method: request.method,
+        url,
+        accessToken: presented.accessToken,
+        nonceRequired,
+      },
+      dpop,
+    ).catch((error: unknown) => {
+      throw asUnauthorized(error);
+    });
+    if (!proof) throw new InvalidDpopProofError(401, "DPoP proof required");
+    if (proof.jkt !== token.confirmation.jkt) {
+      throw new InvalidDpopProofError(
+        401,
+        "DPoP proof key does not match the token",
+      );
+    }
   }
 
   /**
@@ -641,3 +774,12 @@ export type {
   JwksTokenReaderOptions,
   JwtAccessTokenClaims,
 } from "./jwks-token-reader.ts";
+
+function asUnauthorized(error: unknown): unknown {
+  if (!isOAuth2Error(error) || error.status !== 400) return error;
+  const Refusal =
+    error.extensions.error === "use_dpop_nonce"
+      ? UseDpopNonceError
+      : InvalidDpopProofError;
+  return new Refusal(401, error.message, { headers: error.headers });
+}

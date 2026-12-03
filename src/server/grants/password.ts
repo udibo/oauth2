@@ -27,6 +27,7 @@ import {
   AbstractGrant,
   type GrantOptions,
   type GrantServices,
+  type TokenRequestBinding,
 } from "./grant.ts";
 
 /** Services required by the password grant. */
@@ -118,6 +119,7 @@ export class PasswordGrant<
     request: Request,
     client: Client,
     body: FormData,
+    binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, S>> {
     const { tokenService, userService } = await this.resolveServices(request);
 
@@ -149,7 +151,16 @@ export class PasswordGrant<
     );
     scope = acceptedScope ?? undefined;
 
-    const token = await this.generateToken(client, user, scope, tokenService);
+    const token = await this.generateToken(
+      client,
+      user,
+      scope,
+      tokenService,
+      undefined,
+      undefined,
+      undefined,
+      this.bindingExtensions(binding),
+    );
     return await tokenService.save(token);
   }
 }

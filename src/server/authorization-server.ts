@@ -42,6 +42,7 @@ import type { AbstractScope, BasicScope } from "../models/scope.ts";
 import {
   AccessDeniedError,
   ConsentRequiredError,
+  InvalidDpopProofError,
   InvalidRequestError,
   InvalidTargetError,
   InvalidTokenError,
@@ -69,7 +70,12 @@ import {
 } from "./authentication-request.ts";
 import type { IsPublicSuffix } from "./redirect-uri.ts";
 import { isRedirectUriPattern, matchRedirectUri } from "./redirect-uri.ts";
-import type { DispatchableGrant } from "./grants/grant.ts";
+import type { DispatchableGrant, TokenRequestBinding } from "./grants/grant.ts";
+import {
+  DPOP_SIGNING_ALGORITHMS,
+  type DpopOptions,
+  verifyDpopProof,
+} from "./dpop.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { DeviceAuthorizationGrant } from "./grants/device-authorization.ts";
 import {
@@ -80,6 +86,7 @@ import type { ClientServiceInterface } from "./services/client.ts";
 import type { TokenServiceInterface } from "./services/token.ts";
 import {
   ResourceServer,
+  type ResourceServerContext,
   type ResourceServerOptions,
   type ResourceServerServices,
 } from "./resource-server.ts";
@@ -383,8 +390,8 @@ export interface AuthorizationServerOptions<
    * computation `userClaims` uses and the two validation strategies stay in
    * field-level parity. Called with the introspected token. Each RFC 7662
    * protocol field the server sets (`active`, `scope`, `client_id`,
-   * `token_type`, `exp`, `iss`, `sub`, `username`) wins over anything it
-   * returns. One the server leaves unset is not stripped — a `scope` for an
+   * `token_type`, `exp`, `iss`, `sub`, `username`, `act`, `cnf`) wins over anything
+   * it returns, and an `act` it returns is always dropped. One the server leaves unset is not stripped — a `scope` for an
    * unscoped token reaches the response — except `sub` and `username`, which
    * are dropped for a token with no user so that their presence keeps meaning
    * "there is a resource owner" (RFC 9700 §4.15.1). For a refresh token the
@@ -493,6 +500,19 @@ export interface AuthorizationServerOptions<
   onRotatedOutRevocation?: (
     event: RotatedOutRevocationEvent<Client, User>,
   ) => void | Promise<void>;
+  /**
+   * Accepts DPoP proofs at the token endpoint (RFC 9449). A token request
+   * with a valid proof gets tokens bound to the proof key: `token_type` is
+   * `DPoP`, the token's `confirmation` is the key's thumbprint, and a public
+   * client's refresh token works only with a proof from the same key. A
+   * client with `dpopBoundAccessTokens` is refused any request without a
+   * proof. Requests without a `DPoP` header are unchanged. The proof's `htu`
+   * must name the context's token endpoint URL, never one built from the
+   * request's `Host`. The UserInfo endpoint then accepts DPoP-bound tokens
+   * as a resource server does, with proofs naming the context's UserInfo
+   * URL. Without this option a `DPoP` header is ignored.
+   */
+  dpop?: DpopOptions;
 }
 
 /**
@@ -982,6 +1002,7 @@ export class AuthorizationServer<
   #introspectionClaims?: (
     token: Token<Client, User, S>,
   ) => Promise<Record<string, unknown>> | Record<string, unknown>;
+  #dpop?: DpopOptions;
   #onRotatedOutRevocation?: AuthorizationServerOptions<
     Client,
     User,
@@ -1019,6 +1040,7 @@ export class AuthorizationServer<
       maxTokenBodyBytes: options.maxTokenBodyBytes,
       errorFormat: options.errorFormat,
       throwOnError: options.throwOnError,
+      dpop: options.dpop,
     });
     this.#resolve = options.resolve;
     this.grants = { ...options.grants };
@@ -1063,6 +1085,7 @@ export class AuthorizationServer<
     this.#introspectionClaims = options.introspectionClaims;
     this.#canIntrospectToken = options.canIntrospectToken;
     this.#onRotatedOutRevocation = options.onRotatedOutRevocation;
+    this.#dpop = options.dpop;
   }
 
   #handleEndpointError(
@@ -1124,7 +1147,7 @@ export class AuthorizationServer<
     services: AuthorizationServerServices<Client, User, S>,
   ): TokenResponse {
     const bearerToken: TokenResponse = {
-      token_type: "Bearer",
+      token_type: token.confirmation ? "DPoP" : "Bearer",
       access_token: token.accessToken,
     };
 
@@ -1356,13 +1379,101 @@ export class AuthorizationServer<
           validateBody: (body) => this.#assertTokenSingletonParameters(body),
         });
 
-      const token = await grant.token(request, client, body);
+      const binding = await this.#tokenRequestBinding(request, client, context);
+      const token = await grant.token(request, client, body, binding);
+      await this.#assertBound(token, client, binding, context);
 
       return await this.createTokenResponse(token, context, grant);
     } catch (error) {
       return this.#handleEndpointError(
         error,
         this.prepareClientAuthError(request),
+      );
+    }
+  }
+
+  /** The UserInfo endpoint URL, the one resource this server protects. */
+  protected override dpopUrl(
+    _request: Request,
+    context: ResourceServerContext<Client, User, S>,
+  ): string | undefined {
+    return this.#resolvedEndpoints(
+      context as AuthorizationServerContext<Client, User, S>,
+    ).userinfo;
+  }
+
+  async #tokenRequestBinding(
+    request: Request,
+    client: Client,
+    context: AuthorizationServerContext<Client, User, S>,
+  ): Promise<TokenRequestBinding | undefined> {
+    const dpop = this.#dpop;
+    if (!dpop) {
+      if (client.dpopBoundAccessTokens) {
+        throw new ServerError(
+          "client requires DPoP but the server has no dpop option",
+        );
+      }
+      return undefined;
+    }
+    const url = this.#resolvedEndpoints(context).token;
+    if (!url) {
+      throw new ServerError("DPoP needs a resolved token endpoint URL");
+    }
+    const nonceRequired = dpop.nonce
+      ? ((await dpop.nonce.required?.(client)) ?? true)
+      : false;
+    const proof = await verifyDpopProof(
+      request.headers,
+      { method: "POST", url, nonceRequired },
+      dpop,
+    );
+    if (proof) return { confirmation: { jkt: proof.jkt } };
+    if (client.dpopBoundAccessTokens) {
+      throw new InvalidDpopProofError("DPoP proof required");
+    }
+    return undefined;
+  }
+
+  async #assertBound(
+    token: Token<Client, User, S>,
+    client: Client,
+    binding: TokenRequestBinding | undefined,
+    context: AuthorizationServerContext<Client, User, S>,
+  ): Promise<void> {
+    const jkt = binding?.confirmation?.jkt;
+    if (token.confirmation === undefined) {
+      if (jkt === undefined || !client.dpopBoundAccessTokens) return;
+      await this.#revokeUnbound(token, context);
+      throw new ServerError("grant did not bind the token to the DPoP key");
+    }
+    const { tokenService } = context.services;
+    const stored = await tokenService.getToken(token.accessToken);
+    const refreshToken = (token as Partial<RefreshToken<Client, User, S>>)
+      .refreshToken;
+    const storedRefresh = refreshToken
+      ? await tokenService.getRefreshToken(refreshToken)
+      : undefined;
+    if (
+      token.confirmation.jkt !== jkt ||
+      stored?.confirmation?.jkt !== jkt ||
+      (refreshToken !== undefined && storedRefresh?.confirmation?.jkt !== jkt)
+    ) {
+      await this.#revokeUnbound(token, context);
+      throw new ServerError("token storage did not preserve the DPoP binding");
+    }
+  }
+
+  async #revokeUnbound(
+    token: Token<Client, User, S>,
+    context: AuthorizationServerContext<Client, User, S>,
+  ): Promise<void> {
+    try {
+      await context.services.tokenService.revoke(token);
+    } catch (error) {
+      console.error(
+        "[@udibo/oauth2] could not revoke a token refused for its DPoP binding:",
+        error instanceof Error ? error.message : error,
       );
     }
   }
@@ -2426,9 +2537,13 @@ export class AuthorizationServer<
         };
 
         if (tokenType === "access_token") {
-          response.token_type = "Bearer";
+          response.token_type = token.confirmation ? "DPoP" : "Bearer";
         }
         if (token.resource !== undefined) response.aud = token.resource;
+        if (token.actor) response.act = token.actor;
+        if (token.confirmation) {
+          response.cnf = { jkt: token.confirmation.jkt };
+        }
 
         if (token.scope) {
           response.scope = token.scope.toString();
@@ -2455,10 +2570,17 @@ export class AuthorizationServer<
           const {
             sub: _sub,
             username: _username,
+            act: _act,
+            cnf: _cnf,
             ...machineExtensions
           } = extensions;
+          const {
+            act: _userAct,
+            cnf: _userCnf,
+            ...userExtensions
+          } = extensions;
           response = {
-            ...(token.user ? extensions : machineExtensions),
+            ...(token.user ? userExtensions : machineExtensions),
             ...response,
           };
         }
@@ -2571,6 +2693,10 @@ export class AuthorizationServer<
     const claimsSupported = context.claimsSupported ?? this.claimsSupported;
     if (claimsSupported) {
       metadata.claims_supported = claimsSupported;
+    }
+
+    if (this.#dpop) {
+      metadata.dpop_signing_alg_values_supported = [...DPOP_SIGNING_ALGORITHMS];
     }
 
     if (this.signingKeys) {
@@ -2825,6 +2951,7 @@ export type {
   DispatchableGrant,
   GrantOptions,
   GrantServices,
+  TokenRequestBinding,
 } from "./grants/grant.ts";
 export { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 export type { PKCEClientCredentials } from "./grants/authorization-code.ts";

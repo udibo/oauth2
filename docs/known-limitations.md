@@ -248,6 +248,20 @@ has these limits:
   and [resource-bound user tokens](guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource)
   for policy, store and audience requirements.
 
+- **DPoP (RFC 9449) proofs are ES256 only.** With the `dpop` option the token endpoint binds tokens to a valid
+  proof's key, refuses a public client's bound refresh token without a proof
+  from that key, and refuses clients registered with `dpopBoundAccessTokens`
+  any token without a proof. A resource server with the `dpop` option accepts
+  bound tokens only under the `DPoP` scheme with a matching proof; without
+  the option, a bound token is accepted as a bearer token. `DirectClient`
+  with the `dpop` option keeps a generated key in memory only, so a public
+  client that persists its refresh token must persist the key too, and
+  `HonoBff` does not use DPoP. The `dpop_jkt` authorization request parameter
+  is not supported. `MemoryDpopReplayStore` is per process, so a deployment
+  with several instances needs a shared `DpopReplayStore`. See
+  [bind tokens to a client key](guides/become-an-oauth-provider.md#bind-tokens-to-a-client-key-with-dpop)
+  and [accept DPoP-bound tokens](guides/protect-an-api.md#accept-dpop-bound-tokens).
+
 - **Token exchange (RFC 8693) accepts this server's access tokens only.**
   `TokenExchangeGrant` takes
   `urn:ietf:params:oauth:token-type:access_token` as the subject token type,
@@ -264,8 +278,8 @@ has these limits:
   token service does not return needs `signingKeys`, so its `may_act` can be
   read; without them it is refused. `resource` and `audience` name one
   absolute URI, as the other grants' resource indicators do; logical audience
-  names are unsupported. Introspection responses and the resource server's
-  authorization context do not report `act` yet; signed access tokens do. See
+  names are unsupported. A token reader refuses a token whose `act` claim is
+  malformed or nests more than eight actors. See
   [exchange tokens for a downstream API](guides/become-an-oauth-provider.md#exchange-tokens-for-a-downstream-api).
 
 - **`state` is required at the authorize endpoint.** RFC 6749 §4.1.1 lists
@@ -448,7 +462,8 @@ partially implemented or emulated:
   `request_not_supported` and a `request_uri` with `request_uri_not_supported`,
   and discovery advertises `request_parameter_supported: false` and
   `request_uri_parameter_supported: false`
-- Sender-constrained tokens (DPoP, RFC 9449; mTLS, RFC 8705)
+- Certificate-bound tokens (mTLS, RFC 8705). DPoP covers the same threat for
+  clients that hold tokens; see the DPoP bullet above
 - OIDC **logout-token emission** (back-channel logout on the provider side),
   OIDC Session Management, and front-channel logout. RP-Initiated Logout **is**
   implemented on the provider side — configure the `endSession` option and the

@@ -1363,8 +1363,9 @@ export class HonoBff {
    * The session store and auth-request storage have no default.
    *
    * @throws {TypeError} When {@linkcode HonoBffOptions.sessionStore} or
-   * {@linkcode HonoBffOptions.authRequestStorage} is missing, or when
-   * `authRequestStorage` has no `forRequest` method.
+   * {@linkcode HonoBffOptions.authRequestStorage} is missing, when
+   * `authRequestStorage` has no `forRequest` method, or when the client was
+   * built with the `dpop` option.
    * @throws {Error} When {@linkcode HonoBffOptions.backchannelLogout} is
    * configured against a store that cannot enumerate sessions (e.g.
    * {@linkcode EncryptedCookieSessionStore}), when an explicit
@@ -1392,6 +1393,11 @@ export class HonoBff {
    */
   constructor(options: HonoBffOptions) {
     assertStoresConfigured(options);
+    if (options.client.usesDpop) {
+      throw new TypeError(
+        "HonoBff needs a client without the `dpop` option: the browser never holds the BFF's tokens, so the session cookie already constrains who can use them, and the BFF sends its tokens as bearer tokens.",
+      );
+    }
     this.#options = options;
     this.#client = options.client;
     this.#store = options.sessionStore;

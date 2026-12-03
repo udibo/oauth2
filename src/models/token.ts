@@ -77,6 +77,32 @@ export interface Token<
    * subject token ends every token exchanged from it.
    */
   exchangedFrom?: string;
+  /**
+   * The key the token is bound to (RFC 9449 §6), set when the token request
+   * carried a valid DPoP proof. Persist and restore it on every token read: a
+   * store that drops it turns a sender-constrained token into a bearer token,
+   * so the token endpoint refuses and revokes a token whose stored copy lost
+   * it.
+   */
+  confirmation?: TokenConfirmation;
+}
+
+/**
+ * The RFC 7800 `cnf` claim of a sender-constrained token. `jkt` is the
+ * RFC 7638 SHA-256 thumbprint of the DPoP proof key, base64url-encoded.
+ *
+ * @example
+ * ```ts
+ * import type { TokenConfirmation } from "@udibo/oauth2/server";
+ *
+ * const cnf: TokenConfirmation = {
+ *   jkt: "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I",
+ * };
+ * ```
+ */
+export interface TokenConfirmation {
+  /** The base64url SHA-256 JWK thumbprint of the proof key. */
+  jkt: string;
 }
 
 /**
@@ -161,8 +187,11 @@ export interface RefreshToken<
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-5.1
  */
 export interface TokenResponse {
-  /** Always "Bearer" for OAuth2 Bearer tokens. */
-  token_type: "Bearer";
+  /**
+   * `DPoP` for a token bound to a DPoP proof key (RFC 9449 §5), otherwise
+   * `Bearer`.
+   */
+  token_type: "Bearer" | "DPoP";
   /**
    * The type of the issued token, present on token exchange responses
    * (RFC 8693 §2.2.1).
@@ -194,6 +223,10 @@ export interface TokenResponse {
 export interface IntrospectionResponse {
   /** Whether the token is currently active. */
   active: boolean;
+  /** The actor chain of a token issued by token exchange (RFC 8693 §4.1). */
+  act?: ActorClaim;
+  /** The key a DPoP-bound token is bound to (RFC 9449 §6.2). */
+  cnf?: TokenConfirmation;
   /** Space-delimited list of scopes associated with the token. */
   scope?: string;
   /** Client identifier for the OAuth2 client that requested the token. */

@@ -445,7 +445,66 @@ confidential clients may use it unless `allowPublicClient` admits one. The
 token service must persist `Token.actor` and `Token.exchangedFrom` and treat a
 token as revoked once the token it was exchanged from is revoked;
 `runTokenExchangeContractTests` from `@udibo/oauth2/testing/contract` checks
-both. `createJwtAccessTokenGenerator` emits `act` when the grant passes it.
+both. `createJwtAccessTokenGenerator` emits `act` when the grant passes it,
+introspection responses report it, and a resource server exposes the chain as
+`actor` on the authenticated context, read by `JwksTokenReader` and
+`IntrospectionTokenReader` alike.
+
+### Bind tokens to a client key with DPoP
+
+DPoP (RFC 9449) binds a token to a key the client holds, so a copy of the
+token is useless without the private key. Pass the `dpop` option and the token
+endpoint accepts a `DPoP` proof header on every grant:
+
+```ts
+import {
+  type ClientInterface,
+  MemoryDpopReplayStore,
+} from "@udibo/oauth2/server";
+import {
+  AuthorizationServer,
+  type ClientServiceInterface,
+  ClientCredentialsGrant,
+  type TokenServiceInterface,
+} from "@udibo/oauth2/server/authorization";
+
+interface User { id: string }
+declare const clientService: ClientServiceInterface<ClientInterface, User>;
+declare const tokenService: TokenServiceInterface<ClientInterface, User>;
+
+const server = new AuthorizationServer({
+  resolve: () => ({
+    services: { clientService, tokenService },
+    issuer: "https://auth.example.com",
+  }),
+  grants: {
+    client_credentials: new ClientCredentialsGrant<ClientInterface, User>({
+      resolve: () => ({ clientService, tokenService }),
+    }),
+  },
+  dpop: { replayStore: new MemoryDpopReplayStore() },
+});
+```
+
+A request with a valid proof gets tokens bound to the proof key: the response's
+`token_type` is `DPoP`, the token's `confirmation` holds the key's thumbprint,
+signed access tokens carry it as `cnf.jkt` and introspection reports it. A
+request without a proof gets a bearer token as before, unless the client's
+registration sets `dpopBoundAccessTokens: true`, which refuses it with
+`invalid_dpop_proof`. A public client's bound refresh token works only with a
+proof from the same key; a confidential client may refresh without one or with
+a new key. A bound subject or actor token can be exchanged only with a proof
+from its key.
+
+Proofs are ES256 only and their `htu` must name the context's token endpoint
+URL, never the request's `Host`. The token service must persist
+`Token.confirmation`: the token endpoint reads each bound token back and
+refuses and revokes one whose stored copy lost it.
+`runDpopTokenStorageContractTests` checks a token service, and
+`runDpopReplayStoreContractTests` checks a shared `DpopReplayStore`, which a
+deployment with several instances needs because `MemoryDpopReplayStore` is
+per process. Set `nonce` to require server-provided nonces; a proof without a
+current one is answered with `use_dpop_nonce` and a `DPoP-Nonce` header.
 
 ## Mount the endpoints
 

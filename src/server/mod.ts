@@ -20,6 +20,7 @@ export type {
   IntrospectionResponse,
   RefreshToken,
   Token,
+  TokenConfirmation,
   TokenResponse,
 } from "../models/token.ts";
 export { AbstractScope, BasicScope } from "../models/scope.ts";
@@ -46,6 +47,7 @@ export {
   InsufficientScopeError,
   InteractionRequiredError,
   InvalidClientError,
+  InvalidDpopProofError,
   InvalidGrantError,
   InvalidRequestError,
   InvalidScopeError,
@@ -64,6 +66,7 @@ export {
   UnsupportedGrantTypeError,
   UnsupportedResponseTypeError,
   UnsupportedTokenTypeError,
+  UseDpopNonceError,
 } from "../errors.ts";
 export type {
   OAuth2ErrorClass,
@@ -75,6 +78,18 @@ export {
   satisfiesAuthenticationRequest,
 } from "./authentication-request.ts";
 export type { TokenReaderInterface } from "./services/token.ts";
+export {
+  DPOP_SIGNING_ALGORITHMS,
+  MemoryDpopReplayStore,
+  verifyDpopProof,
+} from "./dpop.ts";
+export type {
+  DpopNonceOptions,
+  DpopOptions,
+  DpopProof,
+  DpopProofTarget,
+  DpopReplayStore,
+} from "./dpop.ts";
 
 export {
   checkRedirectUriPattern,
