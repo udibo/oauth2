@@ -248,6 +248,26 @@ has these limits:
   and [resource-bound user tokens](guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource)
   for policy, store and audience requirements.
 
+- **Token exchange (RFC 8693) accepts this server's access tokens only.**
+  `TokenExchangeGrant` takes
+  `urn:ietf:params:oauth:token-type:access_token` as the subject token type,
+  the actor token type and the requested token type, and issues no refresh
+  token. Refresh tokens are refused because a refresh token belongs to the
+  client it was issued to; ID tokens because their audience is the client that
+  requested them; other issuers' JWTs and SAML assertions because trusting
+  them is federation, with per-issuer configuration this package does not
+  have. Each is refused with `invalid_request`. A subject token must have a
+  user: a client-credentials token is refused, since the exchanged token
+  would otherwise speak as the exchanging client with another client's scope.
+  An actor token must have been issued to the client presenting it and must
+  not itself come from token exchange. A signed subject token whose claims the
+  token service does not return needs `signingKeys`, so its `may_act` can be
+  read; without them it is refused. `resource` and `audience` name one
+  absolute URI, as the other grants' resource indicators do; logical audience
+  names are unsupported. Introspection responses and the resource server's
+  authorization context do not report `act` yet; signed access tokens do. See
+  [exchange tokens for a downstream API](guides/become-an-oauth-provider.md#exchange-tokens-for-a-downstream-api).
+
 - **`state` is required at the authorize endpoint.** RFC 6749 §4.1.1 lists
   `state` as RECOMMENDED; this server rejects authorize requests without it
   (`invalid_request`). This is a deliberate CSRF-hardening choice. PKCE also
@@ -424,7 +444,6 @@ partially implemented or emulated:
   and discovery advertises `request_parameter_supported: false` and
   `request_uri_parameter_supported: false`
 - Sender-constrained tokens (DPoP, RFC 9449; mTLS, RFC 8705)
-- Token exchange (RFC 8693)
 - OIDC **logout-token emission** (back-channel logout on the provider side),
   OIDC Session Management, and front-channel logout. RP-Initiated Logout **is**
   implemented on the provider side — configure the `endSession` option and the

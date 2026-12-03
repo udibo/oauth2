@@ -380,6 +380,73 @@ Any endpoint you omit defaults to `${issuer}${path}` (e.g. `${issuer}/token`),
 so a server whose endpoints sit at the issuer root needs only `issuer`. The
 explicit URLs above exist because this guide mounts everything under `/oauth2`.
 
+### Exchange tokens for a downstream API
+
+`TokenExchangeGrant` implements RFC 8693 token exchange for a service that
+receives a user's token and calls another API for that user, such as an MCP
+server calling your product API. The service authenticates as its own client
+and trades the token it received (the subject token) for one that names it as
+the actor:
+
+- The new token's `sub` stays the user, its `client_id` is the exchanging
+  client, and its `act` claim names the actor: the subject of an
+  `actor_token` issued to that client, or the client itself. An `act` already
+  on the subject token is nested inside the new one, up to `maxActorDepth`
+  levels (default 4).
+- Its scope is the requested scope, which the subject token (and the actor
+  token, when sent) must already hold, or the subject's scope when none is
+  requested. `acceptedScope` may narrow it, never widen it.
+- It expires no later than the subject token, and a token service that backs
+  the grant ends it when the subject token is revoked.
+- `resource` or `audience` names the target, checked by
+  `tokenService.acceptedResource` with
+  `{ grantType: "urn:ietf:params:oauth:grant-type:token-exchange" }`; without
+  either, the subject token's resource binding carries over.
+- The subject token must belong to a user, and an actor token must not
+  itself come from token exchange.
+- A subject token's `may_act` claim limits who may act. The grant reads it
+  from the claims the token service returns, or verifies a signed subject
+  token with `signingKeys`; pass the same provider as
+  `createJwtAccessTokenGenerator`. Add your own rule with `mayAct`. A token
+  that carries no new `act` is issued only when the `impersonation` hook
+  returns `true`.
+- `onExchange` receives every outcome, issued or refused, for your audit log.
+
+```ts
+import type { ClientInterface } from "@udibo/oauth2/server";
+import {
+  type ClientServiceInterface,
+  type SigningKeyProvider,
+  type TokenServiceInterface,
+  TokenExchangeGrant,
+} from "@udibo/oauth2/server/authorization";
+
+interface User { id: string }
+declare const signingKeys: SigningKeyProvider;
+declare const clientService: ClientServiceInterface<ClientInterface, User>;
+declare const tokenService: TokenServiceInterface<ClientInterface, User>;
+
+const tokenExchange = new TokenExchangeGrant<ClientInterface, User>({
+  resolve: () => ({ clientService, tokenService }),
+  issuer: "https://auth.example.com",
+  signingKeys,
+  onExchange: (event) => {
+    console.info("token exchange", event.outcome, event.actor);
+  },
+});
+
+const grants = {
+  "urn:ietf:params:oauth:grant-type:token-exchange": tokenExchange,
+};
+```
+
+A client uses the grant only when its `grants` lists the grant type, and only
+confidential clients may use it unless `allowPublicClient` admits one. The
+token service must persist `Token.actor` and `Token.exchangedFrom` and treat a
+token as revoked once the token it was exchanged from is revoked;
+`runTokenExchangeContractTests` from `@udibo/oauth2/testing/contract` checks
+both. `createJwtAccessTokenGenerator` emits `act` when the grant passes it.
+
 ## Mount the endpoints
 
 `routes()` returns a Hono app with every standard endpoint at its conventional

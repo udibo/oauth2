@@ -64,6 +64,43 @@ export interface Token<
    * Machine credentials omit it.
    */
   authenticationContext?: AuthenticationContext;
+  /**
+   * The party acting on the subject's behalf (RFC 8693 §4.1), set on a token
+   * issued by token exchange. Persist and restore it on every token read: a
+   * store that drops it makes a delegated token look like the subject's own.
+   */
+  actor?: ActorClaim;
+  /**
+   * The lowercase hex SHA-256 digest of the access token this token was
+   * exchanged from. A token service that persists it must treat the token as
+   * revoked once the token it names is revoked, recursively, so revoking a
+   * subject token ends every token exchanged from it.
+   */
+  exchangedFrom?: string;
+}
+
+/**
+ * The RFC 8693 `act` claim: who is acting, and the earlier actor it acted
+ * through, most recent actor outermost.
+ *
+ * @example
+ * ```ts
+ * import type { ActorClaim } from "@udibo/oauth2/server";
+ *
+ * const act: ActorClaim = {
+ *   sub: "agent-client",
+ *   client_id: "agent-client",
+ *   act: { sub: "user-42", client_id: "support-console" },
+ * };
+ * ```
+ */
+export interface ActorClaim {
+  /** The actor's subject: a user's subject, or a client id for a client. */
+  sub: string;
+  /** The client the actor's credential was issued to. */
+  client_id: string;
+  /** The actor this one acted through, when the subject token was delegated. */
+  act?: ActorClaim;
 }
 
 /**
@@ -126,6 +163,11 @@ export interface RefreshToken<
 export interface TokenResponse {
   /** Always "Bearer" for OAuth2 Bearer tokens. */
   token_type: "Bearer";
+  /**
+   * The type of the issued token, present on token exchange responses
+   * (RFC 8693 §2.2.1).
+   */
+  issued_token_type?: string;
   /** The access token issued by the authorization server. */
   access_token: string;
   /** Token lifetime in seconds. */
