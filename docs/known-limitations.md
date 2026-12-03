@@ -395,7 +395,11 @@ should not be enabled for new deployments.
 - **Device authorization grant.** Without
   `TokenServiceInterface.exchangeDeviceCode`, the grant claims an approved
   device code with `revoke` and then saves its token, so a save that fails
-  after the claim spends the approval and the user must start over.
+  after the claim spends the approval and the user must start over. The claim
+  is `DeviceAuthorizationServiceInterface.revoke`, which every device store
+  must make an atomic compare-and-delete that answers `true` to one caller
+  only; `runDeviceAuthorizationServiceContractTests` races eight callers on
+  one authorization to check it.
   `MemoryTokenService` implements `exchangeDeviceCode` when constructed with
   the `deviceAuthorizationService` it shares with the grant. The package never
   calls `approve` or `deny`; whether a late or repeated decision is refused is
@@ -651,6 +655,23 @@ fetch redirects. A trusted provider configuration is part of that boundary.
     window; `HonoBff`'s `sessionMaxAgeMs` (also 14 days) is the absolute one,
     and the constructor throws if the two are configured to disagree. Genuine
     revocation still requires a DB-backed store.
+- **A new sign-in replaces only the sessions the BFF can see from that
+  browser.** In `sessionMode: "own"`, the callback destroys the session cookie
+  it receives, the session the browser presented at `/auth/login`, and the
+  session an earlier callback opened while another sign-in was still pending
+  in the same browser, once that callback has answered. A `SameSite=Strict`
+  session cookie is not sent when `/auth/login` is reached from another site,
+  so a session the browser held then is not replaced; and two callbacks, or a
+  callback and a new sign-in, that the BFF processes at the same moment for
+  one browser each see the login-state cookie as it was before the other
+  answered, so the session one of them opens may not be replaced. Such a
+  session stays valid until it expires or the user signs out on the
+  authorization server with back-channel logout. Link to `/auth/login` from
+  the app's own pages, or use a `SameSite=Lax` session cookie, which the
+  browser sends on a cross-site `/auth/login`. Neither changes the case of
+  two callbacks processed at the same moment. A session cookie with
+  `cookie.maxAge: "session"` gets no record, so its value is never kept in the
+  login-state cookie, which outlives the browser session.
 - **Refreshing across instances needs a store with a refresh lock.** `HonoBff`
   shares one token refresh between concurrent requests for a session on the
   same instance. Across instances it relies on the session store: a store that
