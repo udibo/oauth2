@@ -61,6 +61,7 @@ import {
   MemoryUserService,
 } from "../../testing/services.ts";
 
+import { claimsForScope, claimsSupportedBy } from "./claims.ts";
 import {
   corsOriginsOf,
   type DevIdpConfig,
@@ -255,11 +256,17 @@ async function createState(
     }),
     grants,
     scopesSupported: config.scopesSupported,
+    claimsSupported: claimsSupportedBy(
+      config.users.map((user) => ({
+        claims: { preferred_username: user.username, ...user.claims },
+      })),
+    ),
     signingKeys,
-    userClaims: (user) => ({
-      preferred_username: user.username,
-      ...user.claims,
-    }),
+    userClaims: (user, scope) =>
+      claimsForScope(
+        { preferred_username: user.username, ...user.claims },
+        scope,
+      ),
     endSession: ({ request }) => {
       const sessionId = readCookie(request, SESSION_COOKIE);
       if (sessionId) sessions.delete(sessionId);
@@ -929,14 +936,22 @@ export async function startDevIdentityProvider(
               clients: config.clients,
             }),
           );
-        case "/authorize":
+        case "/authorize": {
+          let authorizeRequest: Request;
+          try {
+            authorizeRequest =
+              await state.server.authorizeRequestAsGet(request);
+          } catch (error) {
+            return state.server.handleAuthError(error);
+          }
           return await state.server.handleAuthorizeRequest(
-            request,
-            authenticateUserFor(state, config, request),
+            authorizeRequest,
+            authenticateUserFor(state, config, authorizeRequest),
             config.consent === "prompt"
-              ? handleConsentFor(state, request)
+              ? handleConsentFor(state, authorizeRequest)
               : undefined,
           );
+        }
         case "/token":
           return await state.server.handleTokenRequest(request);
         case "/revoke":

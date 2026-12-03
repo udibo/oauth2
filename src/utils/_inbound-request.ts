@@ -27,3 +27,20 @@ export function inboundRequestWithHeaders(
   };
   return new Request(request.url, init);
 }
+
+/**
+ * A body-less `GET` to `url` with `headers` and the client's abort signal of
+ * `request`, for an endpoint that serves a form `POST` as its GET form.
+ */
+export function inboundGetRequest(
+  request: Request,
+  url: URL,
+  headers: Headers,
+): Request {
+  return new Request(url, {
+    method: "GET",
+    headers,
+    signal: request.signal,
+    redirect: request.redirect,
+  });
+}

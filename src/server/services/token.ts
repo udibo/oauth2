@@ -2,7 +2,7 @@ import type { ClientInterface } from "../../models/client.ts";
 import type { AuthenticationContext } from "../../models/authentication.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
-import type { RefreshToken, Token } from "../../models/token.ts";
+import type { ActorClaim, RefreshToken, Token } from "../../models/token.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import type { ClientServiceInterface } from "./client.ts";
 import type { UserServiceInterface } from "./user.ts";
@@ -29,6 +29,25 @@ export interface ResourcePolicyContext {
    * pass its own `grant_type`.
    */
   readonly grantType: string;
+}
+
+/**
+ * Protocol claims beyond the RFC 9068 set that a grant passes to
+ * {@linkcode TokenServiceInterface.generateAccessToken}. A signed-token
+ * generator must emit each one present: `actor` as the `act` claim.
+ *
+ * @example
+ * ```ts
+ * import type { AccessTokenExtensions } from "@udibo/oauth2/server/authorization";
+ *
+ * const extensions: AccessTokenExtensions = {
+ *   actor: { sub: "agent-client", client_id: "agent-client" },
+ * };
+ * ```
+ */
+export interface AccessTokenExtensions {
+  /** The RFC 8693 `act` claim of a token issued by token exchange. */
+  readonly actor?: ActorClaim;
 }
 
 /**
@@ -144,6 +163,8 @@ export interface TokenServiceInterface<
    * authorization code or refresh token. A signed token must restrict its
    * audience to this value; dropping it can issue a token for a different
    * API.
+   * `extensions` carries claims a signed token must state, such as the
+   * `actor` of a token issued by token exchange; forward it unchanged.
    */
   generateAccessToken(
     client: Client,
@@ -152,6 +173,7 @@ export interface TokenServiceInterface<
     authenticationContext?: AuthenticationContext,
     expiresAt?: Date,
     resource?: string,
+    extensions?: AccessTokenExtensions,
   ): Promise<string>;
 
   /** Generates a refresh token string. */

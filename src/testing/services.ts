@@ -30,7 +30,7 @@ import type { ClientInterface } from "../models/client.ts";
 import type { AuthenticationContext } from "../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../utils/authentication-context.ts";
 import type { AuthorizationCode } from "../models/authorization-code.ts";
-import type { RefreshToken, Token } from "../models/token.ts";
+import type { ActorClaim, RefreshToken, Token } from "../models/token.ts";
 import type { DeviceAuthorization } from "../models/device-authorization.ts";
 import type { AbstractScope, BasicScope } from "../models/scope.ts";
 import type { AuthorizationCodeServiceInterface } from "../server/services/authorization-code.ts";
@@ -281,6 +281,8 @@ export interface MemoryTokenServiceOptions<
 
 interface StoredToken<S extends AbstractScope> {
   resource?: string;
+  actor?: ActorClaim;
+  exchangedFrom?: string;
   authenticationContext?: AuthenticationContext;
   accessTokenHash: string;
   accessTokenExpiresAt?: Date;
@@ -516,6 +518,8 @@ export class MemoryTokenService<
       ),
     };
     if (stored.resource !== undefined) token.resource = stored.resource;
+    if (stored.actor) token.actor = structuredClone(stored.actor);
+    if (stored.exchangedFrom) token.exchangedFrom = stored.exchangedFrom;
     if (stored.refreshTokenHash) {
       return {
         ...token,
@@ -536,7 +540,22 @@ export class MemoryTokenService<
   async getToken(accessToken: string): Promise<Token<C, U, S> | undefined> {
     const stored = this.#tokensByAccessHash.get(await sha256Hash(accessToken));
     if (!stored) return undefined;
+    if (!this.#exchangedFromLive(stored)) {
+      this.#tokensByAccessHash.delete(stored.accessTokenHash);
+      return undefined;
+    }
     return this.#hydrate(stored, accessToken);
+  }
+
+  #exchangedFromLive(stored: StoredToken<S>): boolean {
+    for (
+      let parent = stored.exchangedFrom;
+      parent !== undefined;
+      parent = this.#tokensByAccessHash.get(parent)?.exchangedFrom
+    ) {
+      if (!this.#tokensByAccessHash.has(parent)) return false;
+    }
+    return true;
   }
 
   /**
@@ -587,6 +606,8 @@ export class MemoryTokenService<
       ),
     };
     if (token.resource !== undefined) stored.resource = token.resource;
+    if (token.actor) stored.actor = structuredClone(token.actor);
+    if (token.exchangedFrom) stored.exchangedFrom = token.exchangedFrom;
     if (token.code) stored.codeHash = await sha256Hash(token.code);
     if (token.codeVerifierHash) {
       stored.codeVerifierHash = token.codeVerifierHash;
