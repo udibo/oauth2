@@ -30,19 +30,31 @@ The release job depends on these:
 1. The `DEPLOY_KEY` semantic-release pushes the release commit and tag with,
    stored as a secret of the `release` environment. GitHub does not issue one:
    a deploy key is an SSH keypair you generate, whose public half is registered
-   on the repository and whose private half becomes the secret. To replace it:
+   on the repository and whose private half becomes the secret. To replace it,
+   generate a new pair, register it, store it in the environment, and then
+   delete the old key by its ID:
 
    ```sh
    ssh-keygen -t ed25519 -N "" -C "semantic-release@udibo/oauth2" -f ./deploy_key
    gh repo deploy-key add ./deploy_key.pub --repo udibo/oauth2 \
-     --title semantic-release --allow-write
+     --title "semantic-release $(date +%F)" --allow-write
    gh secret set DEPLOY_KEY --repo udibo/oauth2 --env release < ./deploy_key
    shred -u ./deploy_key ./deploy_key.pub
+   gh repo deploy-key list --repo udibo/oauth2
+   gh repo deploy-key delete <old-key-id> --repo udibo/oauth2
    ```
 
    Leave the passphrase empty: `actions/checkout` cannot unlock an encrypted
    key. Delete the local copies afterwards — the private half lives in the
    environment secret, and replacing a lost key means generating a new pair.
+
+   The rotation is finished only when the old key is gone from the
+   repository's deploy keys. Overwriting the secret does not revoke it: the old
+   key keeps write access and the ruleset bypass below until it is deleted. The
+   dated title tells the two keys apart in the list. A wrong key fails the
+   release job's "Allowed to push" check before anything is tagged or
+   published, so re-running the latest release job on `main` confirms the new
+   key without cutting a version when no releasable commit is pending.
 
    The key is what lets the release push to a protected branch. `main`'s ruleset
    requires a pull request and lists `DeployKey` as an always-bypass actor, so
