@@ -4812,8 +4812,8 @@ any other site can also send with the person's cookies. Point `action` at the
 
 ## Account settings components
 
-Three components cover the signed-in half of an account page: where the account
-is signed in, which social accounts are linked, and its password. Each takes
+Four components cover the signed-in half of an account page: where the account
+is signed in, which social accounts are linked, its API keys, and its password. Each takes
 its data as props and reports each action through a callback or `onSubmit`.
 They do not load data, call your server, or add routes. Load the data in your
 route and pass it in, then pass the updated data once an action succeeds.
@@ -4824,6 +4824,7 @@ these where your application runs its own account backend.
 | -------------------- | ---------------------------------------------------------------------- |
 | `SessionList`        | Signed-in sessions, with sign-out for one session or every other one    |
 | `LinkedAccounts`     | Linked social accounts, with disconnect and connect                    |
+| `ApiKeys`            | API keys, with create (the new key shown once) and revoke              |
 | `ChangePasswordForm` | Change a password, or set a first one on an account that has none      |
 
 ```tsx
@@ -4940,6 +4941,64 @@ Their forms always use `post`, so passwords and ids never reach a URL:
 
 A native post cannot carry a CSRF header such as `x-csrf`, so the route that
 receives it checks the `Origin` or `Sec-Fetch-Site` header instead.
+
+### API keys
+
+`ApiKeys` lists a person's or organization's keys and creates and revokes them.
+Pass the keys your loader read as `apiKeys`, and the permissions the person may
+put on a key as `permissions`. Offer only permissions the person holds; your
+server refuses the rest. `onCreate` receives `{ name, permissions,
+expiresInDays }` and resolves to `{ key }`, the whole key your server returned.
+The component shows that key once, in a panel that takes focus, until the
+person chooses Done. It never stores the key, and your loader never receives it
+again, so pass the updated `apiKeys` without it.
+
+```tsx
+import { type ApiKeyItem, ApiKeys } from "@udibo/oauth2/react/components";
+
+export function ApiKeysPage(props: {
+  apiKeys: ApiKeyItem[];
+  reload: () => void;
+}) {
+  return (
+    <ApiKeys
+      apiKeys={props.apiKeys}
+      permissions={[{ key: "reports:read", label: "Read reports" }]}
+      onCreate={async (input) => {
+        const response = await fetch("/account/api-keys", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-csrf": "1" },
+          body: JSON.stringify(input),
+        });
+        if (!response.ok) return { error: "Couldn't create the key." };
+        const { key } = (await response.json()) as { key: string };
+        props.reload();
+        return { key };
+      }}
+      onRevoke={async (apiKey) => {
+        const response = await fetch(`/account/api-keys/${apiKey.id}`, {
+          method: "DELETE",
+          headers: { "x-csrf": "1" },
+        });
+        if (!response.ok) return { error: "Couldn't revoke that key." };
+        props.reload();
+      }}
+    />
+  );
+}
+```
+
+With Udibo, your server forwards these calls with the person's access token to
+`/api/account/api-keys` on your tenant's host, or to
+`/api/organizations/{organizationId}/api-keys` for an organization's keys.
+Creating or revoking a key needs a sign-in from the last five minutes. When
+Udibo answers `403` with `reason: "step_up_required"`, send the person through
+sign-in again with `prompt=login`, then retry.
+
+With `action` set, Revoke posts `intent=revoke-api-key` and `keyId`, and the
+create form posts `intent=create-api-key`, `name`, one `permissions` value per
+checked box, and `expiresInDays`. After handling a native create, render the
+page with the new key as `createdKey`, once.
 
 ## Styling and custom markup
 
