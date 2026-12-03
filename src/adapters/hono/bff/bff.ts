@@ -79,6 +79,7 @@ import { defaultFetch } from "../../../utils/_default-fetch.ts";
 import { inboundRequestWithHeaders } from "../../../utils/_inbound-request.ts";
 import { timingSafeMatchIndex } from "../../../utils/_timing-safe.ts";
 import { sha256Hash } from "../../../server/utils/hash.ts";
+import { decodeBase64Url, encodeBase64Url } from "../../../utils/_encoding.ts";
 import type { HonoAuthorizationServer } from "../authorization-server.ts";
 import type { HonoResourceServer } from "../resource-server.ts";
 import {
@@ -485,11 +486,16 @@ export interface HonoBffOptions {
    * minutes, matching `DirectClient`'s `authRequestTtlMs` default; raise both
    * together, since whichever expires first ends the pending sign-in.
    *
-   * The cookie holds only SHA-256 hashes of the `state` values (the three most
+   * The cookie holds SHA-256 hashes of the `state` values (the three most
    * recent, so parallel sign-ins in several tabs all stay completable), is
    * `HttpOnly`, `SameSite=Lax` — the strictest value that survives the
    * identity provider's redirect back — and inherits {@link cookie}'s
-   * `secure` / `path` / `domain` so plain-HTTP local development works.
+   * `secure` / `path` / `domain` so plain-HTTP local development works. While
+   * a sign-in is still pending after another completes, it also holds the
+   * browser's current session cookie value, when {@link sessionMode} is
+   * `"own"`, the session cookie is `SameSite=Strict` with a `Max-Age`, and
+   * the store is not an {@link EncryptedCookieSessionStore}; see
+   * {@link sessionMode}.
    */
   loginStateTtlMs?: number;
   /**
@@ -500,7 +506,7 @@ export interface HonoBffOptions {
    *   A session the inbound cookie names is replaced: once the code exchange
    *   and `resolveUser` succeed, the BFF destroys it (`sessionStore.destroy`)
    *   before creating the new one, so signing in again in the same browser —
-   *   switching organization, a step-up — never leaves the earlier session
+   *   switching organization, a step-up — does not leave the earlier session
    *   readable beside the new one. The session the browser held at
    *   `/auth/login` is recorded in the pending authorization request
    *   ({@link AuthRequestRecord.replacesSession}) and destroyed too, so the
@@ -508,9 +514,24 @@ export interface HonoBffOptions {
    *   cookie off the return from a cross-site authorization server. It is
    *   recorded when the store is not an {@link EncryptedCookieSessionStore},
    *   the cookie value is at most 512 characters, and `sessionStore.read`
-   *   finds it (or fails); a store whose ids are longer gets no record. Its refresh token is not revoked: an
-   *   authorization server may extend a revocation to other tokens of the
-   *   same grant or sign-in (RFC 7009 §2.1), the new ones included.
+   *   finds it (or fails); a store whose ids are longer gets no record. When
+   *   sign-ins run in parallel (several tabs, or a step-up started twice) and
+   *   the session cookie is `SameSite=Strict` with a `Max-Age`, a callback
+   *   that leaves another sign-in pending records the session it opened in
+   *   the `SameSite=Lax` login-state cookie (see {@link loginStateTtlMs}),
+   *   and the next callback destroys that session too. Only a session the
+   *   browser presented at `/auth/login` or at a callback, or that an
+   *   earlier, already answered callback in it opened, is replaced: a
+   *   `SameSite=Strict` cookie is not sent when `/auth/login` is reached from
+   *   another site, and callbacks or sign-ins from one browser that are
+   *   processed at the same moment each see the login-state cookie as it was
+   *   before the others answered. Link to `/auth/login` from the app's own
+   *   pages, or use a `SameSite=Lax` session cookie, which the browser sends
+   *   on a cross-site `/auth/login`; neither changes the case of two
+   *   callbacks processed at the same moment. A replaced
+   *   session's refresh token is not revoked: an authorization server may
+   *   extend a revocation to other tokens of the same grant or sign-in
+   *   (RFC 7009 §2.1), the new ones included.
    *   A callback the authorization server refuses, or whose state check,
    *   code exchange or `resolveUser` fails, leaves the existing session as
    *   it was; a store failure while creating the replacement leaves the
@@ -1230,6 +1251,33 @@ const LOGIN_STATE_BASE_NAME = "oauth2_login_state";
 const DEFAULT_LOGIN_STATE_TTL_MS = 10 * 60 * 1000;
 const MAX_PENDING_LOGIN_STATES = 3;
 const LOGIN_STATE_SEPARATOR = ".";
+const LOGIN_STATE_SESSION_PREFIX = "s";
+
+interface LoginState {
+  hashes: string[];
+  session?: string;
+}
+
+function encodeRecordedSession(cookieValue: string): string {
+  return (
+    LOGIN_STATE_SESSION_PREFIX +
+    encodeBase64Url(new TextEncoder().encode(cookieValue))
+  );
+}
+
+function decodeRecordedSession(part: string): string | undefined {
+  try {
+    const cookieValue = new TextDecoder("utf-8", { fatal: true }).decode(
+      decodeBase64Url(part.slice(LOGIN_STATE_SESSION_PREFIX.length)),
+    );
+    return cookieValue.length > 0 &&
+      cookieValue.length <= MAX_RECORDED_SESSION_ID_LENGTH
+      ? cookieValue
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function loginStateCookieName(opts: HonoBffCookieOptions | undefined): string {
   return resolveCookieName({
@@ -1518,13 +1566,47 @@ export class HonoBff {
     c.header("Vary", "Cookie");
   }
 
-  #loginStateHashes(c: Context): string[] {
+  #loginState(c: Context): LoginState {
     const value = getCookie(c, this.#loginStateCookieName);
-    if (!value) return [];
-    return value.split(LOGIN_STATE_SEPARATOR).filter((hash) => hash.length > 0);
+    const state: LoginState = { hashes: [] };
+    if (!value) return state;
+    for (const part of value.split(LOGIN_STATE_SEPARATOR)) {
+      if (part.startsWith(LOGIN_STATE_SESSION_PREFIX)) {
+        const session = decodeRecordedSession(part);
+        if (session !== undefined) state.session = session;
+      } else if (part.length > 0) {
+        state.hashes.push(part);
+      }
+    }
+    return state;
   }
 
-  #writeLoginStateHashes(c: Context, hashes: string[]): void {
+  #recordsSessionForPendingSignIns(cookieValue: string): boolean {
+    return (
+      this.#sessionMode === "own" &&
+      !(this.#store instanceof EncryptedCookieSessionStore) &&
+      this.#cookieOptions().sameSite.toLowerCase() === "strict" &&
+      this.#cookieMaxAgeSeconds !== undefined &&
+      cookieValue.length <= MAX_RECORDED_SESSION_ID_LENGTH
+    );
+  }
+
+  #followRecordedSession(
+    c: Context,
+    previous: string,
+    successor: string,
+  ): void {
+    const loginState = this.#loginState(c);
+    if (loginState.session !== previous) return;
+    this.#writeLoginState(c, {
+      hashes: loginState.hashes,
+      session: this.#recordsSessionForPendingSignIns(successor)
+        ? successor
+        : undefined,
+    });
+  }
+
+  #writeLoginState(c: Context, { hashes, session }: LoginState): void {
     if (hashes.length === 0) {
       deleteCookie(
         c,
@@ -1533,10 +1615,12 @@ export class HonoBff {
       );
       return;
     }
+    const parts = hashes.slice(-MAX_PENDING_LOGIN_STATES);
+    if (session !== undefined) parts.push(encodeRecordedSession(session));
     setCookie(
       c,
       this.#loginStateCookieName,
-      hashes.slice(-MAX_PENDING_LOGIN_STATES).join(LOGIN_STATE_SEPARATOR),
+      parts.join(LOGIN_STATE_SEPARATOR),
       loginStateCookieOpts(
         this.#options.cookie,
         Math.ceil(this.#loginStateTtlMs / 1000),
@@ -1719,10 +1803,11 @@ export class HonoBff {
           },
         ),
       });
-      this.#writeLoginStateHashes(c, [
-        ...this.#loginStateHashes(c),
-        await sha256Hash(state),
-      ]);
+      const loginState = this.#loginState(c);
+      this.#writeLoginState(c, {
+        ...loginState,
+        hashes: [...loginState.hashes, await sha256Hash(state)],
+      });
       return c.redirect(url);
     };
   }
@@ -1767,9 +1852,9 @@ export class HonoBff {
         });
       }
 
-      const pendingStates = this.#loginStateHashes(c);
+      const loginState = this.#loginState(c);
       const matched = timingSafeMatchIndex(
-        pendingStates,
+        loginState.hashes,
         await sha256Hash(state),
       );
       if (matched === undefined) {
@@ -1778,10 +1863,10 @@ export class HonoBff {
           error_description: "state was not started in this browser",
         });
       }
-      this.#writeLoginStateHashes(
-        c,
-        pendingStates.filter((_, index) => index !== matched),
+      const stillPending = loginState.hashes.filter(
+        (_, index) => index !== matched,
       );
+      let recordedSession = loginState.session;
 
       try {
         const origin = this.#options.resolveOrigin?.(c);
@@ -1844,10 +1929,15 @@ export class HonoBff {
         const inbound = getCookie(c, this.#cookieName);
         const existing = this.#sessionMode === "shared" ? inbound : undefined;
         if (!existing) {
-          const replaced = new Set([inbound, exchanged.replacesSession]);
+          const replaced = new Set([
+            inbound,
+            exchanged.replacesSession,
+            this.#sessionMode === "own" ? loginState.session : undefined,
+          ]);
           for (const cookieValue of replaced) {
             if (cookieValue) await this.#destroySession(cookieValue);
           }
+          recordedSession = undefined;
         }
         const cookieValue = existing
           ? await this.#store.update(existing, data)
@@ -1855,9 +1945,20 @@ export class HonoBff {
         if (cookieValue !== existing) {
           setCookie(c, this.#cookieName, cookieValue, this.#cookieOptions());
         }
+        if (!existing && this.#recordsSessionForPendingSignIns(cookieValue)) {
+          recordedSession = cookieValue;
+        }
 
+        this.#writeLoginState(c, {
+          hashes: stillPending,
+          session: recordedSession,
+        });
         return c.redirect(this.#safeReturnTo(returnTo));
       } catch (cause) {
+        this.#writeLoginState(c, {
+          hashes: stillPending,
+          session: recordedSession,
+        });
         if (cause instanceof CallbackRefusal) return await fail(cause.refusal);
         return await fail({
           error: "invalid_grant",
@@ -2181,6 +2282,11 @@ export class HonoBff {
           this.#cookieName,
           outcome.entry.cookieValue,
           this.#cookieOptions(),
+        );
+        this.#followRecordedSession(
+          c,
+          entry.cookieValue,
+          outcome.entry.cookieValue,
         );
       }
     } else if (outcome.status === "revoked") {
