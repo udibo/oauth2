@@ -796,6 +796,15 @@ const DEVICE_AUTHORIZATION_GRANT_TYPE =
 
 const AUTHORIZATION_CODE_GRANT_TYPE = "authorization_code";
 
+const FORM_CONTENT_TYPE = /^\s*application\/x-www-form-urlencoded\s*(;|$)/i;
+
+const BODY_FRAMING_HEADERS = [
+  "content-type",
+  "content-length",
+  "transfer-encoding",
+  "content-encoding",
+] as const;
+
 function refuseRequestObject(params: URLSearchParams): void {
   if (params.has("request")) {
     throw new RequestNotSupportedError("request objects are not supported");
@@ -1712,11 +1721,7 @@ export class AuthorizationServer<
     if (request.method !== "POST" || url.searchParams.has("client_id")) {
       return request;
     }
-    const contentType = request.headers.get("content-type") ?? "";
-    if (
-      contentType.split(";", 1)[0]?.trim().toLowerCase() !==
-      "application/x-www-form-urlencoded"
-    ) {
+    if (!FORM_CONTENT_TYPE.test(request.headers.get("content-type") ?? "")) {
       throw new InvalidRequestError(
         "content-type header must be application/x-www-form-urlencoded",
       );
@@ -1728,8 +1733,7 @@ export class AuthorizationServer<
     );
     for (const [name, value] of body) url.searchParams.append(name, value);
     const headers = new Headers(request.headers);
-    headers.delete("content-type");
-    headers.delete("content-length");
+    for (const name of BODY_FRAMING_HEADERS) headers.delete(name);
     return inboundGetRequest(request, url, headers);
   }
 

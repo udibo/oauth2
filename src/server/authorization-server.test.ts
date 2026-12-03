@@ -944,6 +944,36 @@ describe("AuthorizationServer", () => {
         expect(seen?.headers.has("content-type")).toBe(false);
       });
 
+      it("drops the body's framing headers from the GET form", async () => {
+        const body = "response_type=code&client_id=client-1&state=xyz";
+        const signIn = vi.fn<SignIn>(authenticateUser);
+        await server.handleAuthorizeRequest(
+          new Request("http://localhost/authorize", {
+            method: "POST",
+            headers: {
+              "content-type": "application/x-www-form-urlencoded",
+              "content-length": String(body.length),
+              "transfer-encoding": "chunked",
+              "content-encoding": "identity",
+              "x-forwarded-for": "203.0.113.7",
+            },
+            body,
+          }),
+          signIn,
+        );
+
+        const headers = signIn.mock.calls[0]?.[0].headers;
+        for (const name of [
+          "content-type",
+          "content-length",
+          "transfer-encoding",
+          "content-encoding",
+        ]) {
+          expect(headers?.has(name), name).toBe(false);
+        }
+        expect(headers?.get("x-forwarded-for")).toBe("203.0.113.7");
+      });
+
       it("keeps the client's abort signal on the GET form", async () => {
         const controller = new AbortController();
         const signIn = vi.fn<SignIn>(async (request) => {

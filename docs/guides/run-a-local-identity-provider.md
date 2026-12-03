@@ -359,7 +359,10 @@ on stderr — if you see that warning in CI, the key is not reaching the process
 `GET /authorize` behaves the way a hosted provider does: with no session it
 returns a sign-in page, and after sign-in it redirects back to your
 `redirect_uri` with a code. A `POST` with the same parameters in a form body
-works too, as OpenID Connect requires.
+works too, as OpenID Connect requires. The session cookie is `SameSite=Lax`, so a
+form posted from your app's origin arrives without it: a POSTed request shows the
+sign-in page even for a signed-in browser, and `prompt=none` answers
+`login_required`. Send silent and single sign-on requests as a `GET`.
 
 The page has a `username` and `password` field, plus a one-click button per
 seeded user (`name="as"`), which signs that user in without a password —
