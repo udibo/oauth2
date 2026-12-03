@@ -10269,6 +10269,16 @@ fetch redirects. A trusted provider configuration is part of that boundary.
     window; `HonoBff`'s `sessionMaxAgeMs` (also 14 days) is the absolute one,
     and the constructor throws if the two are configured to disagree. Genuine
     revocation still requires a DB-backed store.
+- **A new sign-in replaces only the sessions the BFF can see from that
+  browser.** In `sessionMode: "own"`, the callback destroys the session cookie
+  it receives, the session the browser presented at `/auth/login`, and the
+  session an earlier callback opened while another sign-in was still pending
+  in the same browser. A `SameSite=Strict` session cookie is not sent when
+  `/auth/login` is reached from another site, so a session the browser held
+  then is not replaced. It stays valid until it expires or the user signs out
+  on the authorization server with back-channel logout. Link to `/auth/login`
+  from the app's own pages, or use a `SameSite=Lax` session cookie, which the
+  browser sends on that navigation.
 - **Refreshing across instances needs a store with a refresh lock.** `HonoBff`
   shares one token refresh between concurrent requests for a session on the
   same instance. Across instances it relies on the session store: a store that

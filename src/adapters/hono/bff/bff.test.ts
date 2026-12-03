@@ -3802,6 +3802,274 @@ describe("HonoBff", () => {
       expect([...store.live]).toStrictEqual([current]);
     });
 
+    describe("with sign-ins in parallel and the session cookie left off every callback", () => {
+      class StrictCookieBrowser {
+        readonly #jar = new Map<string, string>();
+
+        keep(res: Response): void {
+          for (const header of res.headers.getSetCookie()) {
+            const [pair, ...attributes] = header.split(";");
+            const separator = pair!.indexOf("=");
+            const name = pair!.slice(0, separator).trim();
+            const expired = attributes.some(
+              (attribute) => attribute.trim().toLowerCase() === "max-age=0",
+            );
+            if (expired) this.#jar.delete(name);
+            else this.#jar.set(name, pair!.slice(separator + 1));
+          }
+        }
+
+        cookie(name: string): string | undefined {
+          return this.#jar.get(name);
+        }
+
+        set(name: string, value: string): void {
+          this.#jar.set(name, value);
+        }
+
+        request(withSession: boolean): RequestInit {
+          const pairs = [...this.#jar]
+            .filter(([name]) => withSession || name !== "oauth2_session")
+            .map(([name, value]) => `${name}=${value}`);
+          return withCookies(undefined, pairs);
+        }
+      }
+
+      async function startSignIn(
+        app: Hono,
+        browser: StrictCookieBrowser,
+        withSession: boolean,
+      ): Promise<string> {
+        const loginRes = await app.request(
+          "/auth/login",
+          browser.request(withSession),
+        );
+        browser.keep(loginRes);
+        const callback = await performAuthorizeRedirect(
+          fixture.authServer,
+          loginRes.headers.get("Location")!,
+        );
+        return callback.slice(ISSUER.length);
+      }
+
+      async function finishSignIn(
+        app: Hono,
+        browser: StrictCookieBrowser,
+        callbackPath: string,
+      ): Promise<Response> {
+        const res = await app.request(callbackPath, browser.request(false));
+        await res.body?.cancel();
+        browser.keep(res);
+        return res;
+      }
+
+      it("destroys the session an earlier callback opened when the later callback completes", async () => {
+        const store = new LiveSessionStore();
+        const app = makeApp(makeBff({ sessionStore: store }));
+        const browser = new StrictCookieBrowser();
+        const first = await startSignIn(app, browser, false);
+        const second = await startSignIn(app, browser, false);
+
+        expect((await finishSignIn(app, browser, first)).status).toBe(302);
+        const opened = browser.cookie("oauth2_session")!;
+        expect((await finishSignIn(app, browser, second)).status).toBe(302);
+        const current = browser.cookie("oauth2_session")!;
+
+        expect(current).not.toBe(opened);
+        expect(await store.read(opened)).toBe(null);
+        expect(await probe(app, opened)).toBeFalsy();
+        expect([...store.live]).toStrictEqual([current]);
+      });
+
+      it("destroys both the session held at /auth/login and the one an earlier callback opened", async () => {
+        const store = new LiveSessionStore();
+        const app = makeApp(makeBff({ sessionStore: store }));
+        const browser = new StrictCookieBrowser();
+        browser.keep(await completeLogin(app));
+        const held = browser.cookie("oauth2_session")!;
+        const first = await startSignIn(app, browser, true);
+        const second = await startSignIn(app, browser, true);
+
+        await finishSignIn(app, browser, first);
+        const opened = browser.cookie("oauth2_session")!;
+        await finishSignIn(app, browser, second);
+        const current = browser.cookie("oauth2_session")!;
+
+        expect(await probe(app, held)).toBeFalsy();
+        expect(await probe(app, opened)).toBeFalsy();
+        expect([...store.live]).toStrictEqual([current]);
+      });
+
+      it("keeps track of the newest session across a sign-in started from another site", async () => {
+        const store = new LiveSessionStore();
+        const app = makeApp(makeBff({ sessionStore: store }));
+        const browser = new StrictCookieBrowser();
+        const first = await startSignIn(app, browser, false);
+        const second = await startSignIn(app, browser, false);
+        await finishSignIn(app, browser, first);
+        const third = await startSignIn(app, browser, false);
+
+        await finishSignIn(app, browser, second);
+        await finishSignIn(app, browser, third);
+        const current = browser.cookie("oauth2_session")!;
+
+        expect([...store.live]).toStrictEqual([current]);
+        expect(browser.cookie("oauth2_login_state")).toBe(undefined);
+      });
+
+      it("keeps the session an earlier callback opened when the later callback fails", async () => {
+        const store = new LiveSessionStore();
+        let directoryDown = false;
+        const app = makeApp(
+          makeBff({
+            sessionStore: store,
+            resolveUser: (_tokens, user) => {
+              if (directoryDown) throw new Error("directory unavailable");
+              return user;
+            },
+          }),
+        );
+        const browser = new StrictCookieBrowser();
+        const first = await startSignIn(app, browser, false);
+        const second = await startSignIn(app, browser, false);
+        const third = await startSignIn(app, browser, false);
+        await finishSignIn(app, browser, first);
+        const opened = browser.cookie("oauth2_session")!;
+
+        directoryDown = true;
+        expect((await finishSignIn(app, browser, second)).status).toBe(400);
+        assert(await probe(app, opened));
+        expect([...store.live]).toStrictEqual([opened]);
+
+        directoryDown = false;
+        await finishSignIn(app, browser, third);
+        expect([...store.live]).toStrictEqual([
+          browser.cookie("oauth2_session")!,
+        ]);
+      });
+
+      it("follows the session to the value a refresh rotates it to", async () => {
+        const { tokenService } = fixture;
+        tokenService.accessTokenLifetime = 1;
+        class RotatingStore extends LiveSessionStore {
+          override async update(
+            cookieValue: string,
+            data: SessionData,
+          ): Promise<string> {
+            await super.update(cookieValue, data);
+            const rotated = await this.create(data);
+            await this.destroy(cookieValue);
+            return rotated;
+          }
+        }
+        const store = new RotatingStore();
+        const bff = makeBff({ sessionStore: store, refreshSkewSeconds: 60 });
+        const resourceServer = new HonoResourceServer({
+          resolve: () => ({ services: { tokenService } }),
+        });
+        const app = makeApp(bff);
+        app.use("/api/*", bff.attachToken(), resourceServer.protect());
+        app.get("/api/me", (c) => c.json({ ok: true }));
+        const browser = new StrictCookieBrowser();
+        const first = await startSignIn(app, browser, false);
+        const second = await startSignIn(app, browser, false);
+        await finishSignIn(app, browser, first);
+        const opened = browser.cookie("oauth2_session")!;
+
+        const res = await app.request("/api/me", browser.request(true));
+        expect(res.status).toBe(200);
+        await res.body?.cancel();
+        browser.keep(res);
+        const rotated = browser.cookie("oauth2_session")!;
+        expect(rotated).not.toBe(opened);
+
+        await finishSignIn(app, browser, second);
+        expect(await probe(app, rotated)).toBeFalsy();
+        expect([...store.live]).toStrictEqual([
+          browser.cookie("oauth2_session")!,
+        ]);
+      });
+
+      it("drops the recorded session when a refresh rotates it to a value too long to record", async () => {
+        const { tokenService } = fixture;
+        tokenService.accessTokenLifetime = 1;
+        class LongRotatingStore extends LiveSessionStore {
+          override async update(
+            cookieValue: string,
+            data: SessionData,
+          ): Promise<string> {
+            await super.update(cookieValue, data);
+            return `${cookieValue}${"x".repeat(600)}`;
+          }
+        }
+        const bff = makeBff({
+          sessionStore: new LongRotatingStore(),
+          refreshSkewSeconds: 60,
+        });
+        const resourceServer = new HonoResourceServer({
+          resolve: () => ({ services: { tokenService } }),
+        });
+        const app = makeApp(bff);
+        app.use("/api/*", bff.attachToken(), resourceServer.protect());
+        app.get("/api/me", (c) => c.json({ ok: true }));
+        const browser = new StrictCookieBrowser();
+        const first = await startSignIn(app, browser, false);
+        await startSignIn(app, browser, false);
+        await finishSignIn(app, browser, first);
+
+        const res = await app.request("/api/me", browser.request(true));
+        expect(res.status).toBe(200);
+        await res.body?.cancel();
+        browser.keep(res);
+
+        expect(browser.cookie("oauth2_login_state")).toMatch(/^[0-9a-f]{64}$/);
+      });
+
+      it("ignores a recorded session it cannot read and completes the sign-in", async () => {
+        const store = new LiveSessionStore();
+        const app = makeApp(makeBff({ sessionStore: store }));
+        const browser = new StrictCookieBrowser();
+        const pending = await startSignIn(app, browser, false);
+        const loginState = browser.cookie("oauth2_login_state")!;
+
+        for (const record of ["s", "s%%%", `s${"A".repeat(4096)}`]) {
+          browser.set("oauth2_login_state", `${loginState}.${record}`);
+          const res = await app.request(pending, browser.request(false));
+          expect(res.status).not.toBe(500);
+          await res.body?.cancel();
+        }
+      });
+
+      it("never writes the session id into the login-state cookie when the session cookie is SameSite=Lax", async () => {
+        const store = new LiveSessionStore();
+        const app = makeApp(
+          makeBff({
+            sessionStore: store,
+            cookie: { secure: false, sameSite: "Lax" },
+          }),
+        );
+        const browser = new StrictCookieBrowser();
+        const first = await startSignIn(app, browser, false);
+        await startSignIn(app, browser, false);
+
+        await finishSignIn(app, browser, first);
+
+        const loginState = browser.cookie("oauth2_login_state")!;
+        expect(loginState).toMatch(/^[0-9a-f]{64}$/);
+      });
+
+      it("never writes the session id into the login-state cookie in shared mode", async () => {
+        const app = makeApp(makeBff({ sessionMode: "shared" }));
+        const browser = new StrictCookieBrowser();
+        const first = await startSignIn(app, browser, false);
+        await startSignIn(app, browser, false);
+
+        await finishSignIn(app, browser, first);
+
+        expect(browser.cookie("oauth2_login_state")).toMatch(/^[0-9a-f]{64}$/);
+      });
+    });
+
     function recordingStorage(): {
       records: AuthRequestRecord[];
       storage: AuthRequestStorage;
