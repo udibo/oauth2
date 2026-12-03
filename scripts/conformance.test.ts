@@ -11,6 +11,7 @@ interface Step {
 }
 interface Job {
   permissions?: Record<string, string>;
+  strategy?: { matrix: { profile: string[] } };
   if?: string;
   steps: Step[];
 }
@@ -108,6 +109,26 @@ describe("the conformance workflow", () => {
       .map(([name]) => name);
     expect(offenders).toEqual([]);
     expect(runsCode(workflow.jobs.conformance!)).toBe(true);
+  });
+
+  it("runs each profile run.sh knows, each with its own expected failures", () => {
+    const run = read("conformance/run.sh");
+    const profiles = workflow.jobs.conformance!.strategy!.matrix.profile;
+    expect(profiles).toEqual(["default", "pkce-optional"]);
+    const files = profiles.map(
+      (profile) =>
+        new RegExp(
+          String.raw`^  ${profile}\) EXPECTED_FAILURES="\$HERE/([^"]+)" ;;$`,
+          "m",
+        ).exec(run)?.[1],
+    );
+    expect(files).toEqual([
+      "expected-failures.json",
+      "expected-failures-pkce-optional.json",
+    ]);
+    for (const file of files) {
+      expect(JSON.parse(read(`conformance/${file!}`))).toBeInstanceOf(Array);
+    }
   });
 
   it("pins every action by commit SHA", () => {

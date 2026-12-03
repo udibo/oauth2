@@ -10,11 +10,12 @@ submission to the Foundation, and this package has not been submitted.
 
 | File                    | What it is                                                                                    |
 | ----------------------- | --------------------------------------------------------------------------------------------- |
-| `run.sh`                | Starts the stack, runs both plans, and fails on any result that the expected files don't list |
+| `run.sh`                | Starts the stack, runs both plans for one profile, and fails on any result the expected files don't list |
 | `compose.yml`           | The suite, its database and proxy, and `idp dev` behind TLS on a private network              |
 | `idp.json`              | The provider's issuer, seeded user and the two clients registered for the suite               |
 | `suite-config.json`     | The suite's test configuration and the browser script that signs the user in                  |
-| `expected-failures.json`| Every failure and warning the last recorded run produced, with the reason for each            |
+| `expected-failures.json`| Every failure and warning the `default` profile produced, with the reason for each             |
+| `expected-failures-pkce-optional.json` | The same for the `pkce-optional` profile                                       |
 | `expected-skips.json`   | Modules allowed to skip (none)                                                                |
 | `requirements.txt`      | The suite runner's Python dependencies, pinned by hash                                        |
 
@@ -27,17 +28,22 @@ submission to the Foundation, and this package has not been submitted.
   `server_metadata=discovery` and `client_registration=static_client`. The
   Basic plan runs with the `code` response type, with `client_secret_basic`
   and, for one module, `client_secret_post`.
-- **Provider:** `idp dev` from this checkout's `dist/`, with its defaults:
-  `state` and PKCE required, consent granted automatically. Two confidential
-  clients are registered by hand, since the provider has no dynamic client
-  registration. The Dynamic plan is not run.
+- **Provider:** `idp dev` from this checkout's `dist/`, with `state` required
+  and consent granted automatically. Two confidential clients are registered
+  by hand, since the provider has no dynamic client registration. The Dynamic
+  plan is not run.
+- **Profiles:** `default` runs `idp.json` as written, with PKCE required.
+  `pkce-optional` runs the same file with `"requirePKCE": false`. The Basic
+  plan's code flow sends no PKCE challenge, so only the second profile tests
+  the flows behind the first authorization request. Each profile has its own
+  expected-failures file.
 - **Network:** the suite reaches the provider as `https://idp`, through an
   nginx proxy with a throwaway self-signed certificate, because the suite
   requires HTTPS endpoints. Nothing is published beyond the runner's loopback.
 
-`.github/workflows/oidc-conformance.yml` runs it every Tuesday and on demand.
-It uploads the suite's exported logs as the `oidc-conformance-results`
-artifact, kept for 90 days, and opens or updates an issue titled
+`.github/workflows/oidc-conformance.yml` runs both profiles every Tuesday and
+on demand. It uploads each profile's exported logs as the
+`oidc-conformance-results-<profile>` artifact, kept for 90 days, and opens or updates an issue titled
 "OIDC conformance run failed" when a run fails on `main`.
 
 ## Run it locally
@@ -46,7 +52,8 @@ You need Docker with Compose, `python3`, `openssl` and `git`.
 
 ```sh
 pnpm build
-conformance/run.sh /tmp/oauth2-conformance
+conformance/run.sh /tmp/oauth2-conformance default
+conformance/run.sh /tmp/oauth2-conformance pkce-optional
 ```
 
 The script exits non-zero when a result differs from the expected files,
@@ -62,11 +69,11 @@ Results land in `/tmp/oauth2-conformance/results`.
 
 - `id_token_signing_alg_values_supported` lacks `RS256`. ID tokens are signed
   with ES256 only. OpenID Connect Core §15.1 makes RS256 mandatory to
-  implement for an OP, so this failure alone keeps the Config profile from
+  implement for an OP, so this failure alone keeps the Config certification profile from
   passing.
 - Warning: discovery has no `claims_supported`, a RECOMMENDED member.
 
-### Basic plan with the provider's defaults
+### Basic plan, `default` profile
 
 Of 35 modules, 2 pass, 2 need review and 31 fail:
 
@@ -89,13 +96,11 @@ The PKCE requirement is a deliberate deviation, recorded in
 `docs/known-limitations.md` under _Deliberate deviations_. It was not turned
 off to make the suite pass.
 
-### Basic plan with PKCE relaxed (diagnostic only)
+### Basic plan, `pkce-optional` profile
 
-To see what the PKCE refusal hides, the same plan was run once against a local
-build with `requirePKCE: false` on the authorization code grant. That build is
-not committed and the scheduled job does not run it. Of 35 modules, 23 pass,
-5 pass with warnings, 4 need review (the two above, plus `oidcc-prompt-login`
-and `oidcc-max-age-1`, which capture the second sign-in page) and 3 fail.
+Of 35 modules, 23 pass, 5 pass with warnings, 4 need review (the two above,
+plus `oidcc-prompt-login` and `oidcc-max-age-1`, which capture the second
+sign-in page) and 3 fail.
 
 | Finding                                                                                         | Modules                                                                                                 | Bucket                                                |
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |

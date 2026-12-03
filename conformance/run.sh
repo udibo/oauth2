@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Runs the OpenID Foundation conformance suite's Basic and Config OP plans
 # against `idp dev`. Usage and the recorded results: conformance/README.md.
-#   conformance/run.sh <work-dir>
+#   conformance/run.sh <work-dir> [default|pkce-optional]
+# `default` runs idp.json as written; `pkce-optional` runs it with
+# "requirePKCE": false, checked against expected-failures-pkce-optional.json.
 # Needs Docker with Compose, python3, openssl, git and a built package
 # (`pnpm build`). Exits non-zero when a result differs from
 # expected-failures.json or expected-skips.json.
@@ -16,9 +18,15 @@ PLANS=(
 )
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-WORK="$(mkdir -p "${1:?usage: run.sh <work-dir>}" && cd "$1" && pwd)"
+WORK="$(mkdir -p "${1:?usage: run.sh <work-dir> [default|pkce-optional]}" && cd "$1" && pwd)"
+PROFILE="${2:-default}"
+case "$PROFILE" in
+  default) EXPECTED_FAILURES="$HERE/expected-failures.json" ;;
+  pkce-optional) EXPECTED_FAILURES="$HERE/expected-failures-pkce-optional.json" ;;
+  *) echo "Unknown profile: $PROFILE" >&2; exit 2 ;;
+esac
 RESULTS="$WORK/results"
-export TLS_DIR="$WORK/tls"
+export TLS_DIR="$WORK/tls" IDP_CONFIG_DIR="$WORK/idp"
 
 test -f "$HERE/../dist/cli/bin.js" || { echo "Run pnpm build first" >&2; exit 2; }
 
@@ -32,7 +40,14 @@ test "$(git -C "$WORK/suite" rev-parse HEAD)" = "$SUITE_REVISION"
 python3 -m venv "$WORK/venv"
 "$WORK/venv/bin/pip" install -q --require-hashes -r "$HERE/requirements.txt"
 
-mkdir -p "$TLS_DIR" "$RESULTS"
+mkdir -p "$TLS_DIR" "$IDP_CONFIG_DIR" "$RESULTS"
+python3 - "$HERE/idp.json" "$IDP_CONFIG_DIR/idp.json" "$PROFILE" <<'PY'
+import json, sys
+config = json.load(open(sys.argv[1]))
+if sys.argv[3] == "pkce-optional":
+    config["requirePKCE"] = False
+json.dump(config, open(sys.argv[2], "w"), indent=2)
+PY
 openssl req -x509 -nodes -days 1 -newkey rsa:2048 -subj "/CN=idp" \
   -addext "subjectAltName=DNS:idp" \
   -keyout "$TLS_DIR/idp.key" -out "$TLS_DIR/idp.crt" 2>/dev/null
@@ -60,6 +75,6 @@ CONFORMANCE_SERVER="$SUITE_URL" \
   --no-parallel \
   --verbose \
   --export-dir "$RESULTS" \
-  --expected-failures-file "$HERE/expected-failures.json" \
+  --expected-failures-file "$EXPECTED_FAILURES" \
   --expected-skips-file "$HERE/expected-skips.json" \
   "${args[@]}" 2>&1 | tee "$RESULTS/run.log"

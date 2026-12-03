@@ -423,7 +423,8 @@ partially implemented or emulated:
 
 ## OpenID Foundation conformance
 
-The OpenID Foundation's conformance suite runs against `idp dev` every week.
+The OpenID Foundation's conformance suite runs against `idp dev` every week,
+once with the defaults and once with `requirePKCE: false`.
 The package is not OpenID Certified and has not been submitted for
 certification. The run recorded on 2026-12-03 used suite release v5.3.5 with
 the Config OP plan and the Basic OP plan (discovery, two clients registered by
@@ -438,8 +439,8 @@ client registration is not implemented.
   request with `invalid_request`, because the suite's code flow sends no PKCE
   challenge and PKCE is required (see _Deliberate deviations_ above). The
   default was not relaxed to make the suite pass.
-- **Basic, with PKCE relaxed** (a one-off diagnostic build, not the scheduled
-  run): authorization requests sent as a form POST are not read, although
+- **Basic, with `requirePKCE: false`** (the second scheduled run):
+  authorization requests sent as a form POST are not read, although
   OpenID Connect Core §3.1.2.1 requires the authorization endpoint to accept
   POST; a `request` object is ignored instead of refused with
   `request_not_supported`; and `idp dev` releases every seeded claim whatever

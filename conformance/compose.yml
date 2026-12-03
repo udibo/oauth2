@@ -34,12 +34,14 @@ services:
   idp-http:
     image: ${NODE_IMAGE:-node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389}
     working_dir: /oauth2
-    volumes: ["..:/oauth2:ro"]
+    volumes:
+      - ..:/oauth2:ro
+      - ${IDP_CONFIG_DIR:?set IDP_CONFIG_DIR to a directory holding idp.json}:/config:ro
     command:
       - node
       - dist/cli/bin.js
       - idp
       - dev
       - --config
-      - conformance/idp.json
+      - /config/idp.json
       - --unsafe-remote-access

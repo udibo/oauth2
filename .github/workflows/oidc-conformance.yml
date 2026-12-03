@@ -10,13 +10,19 @@ concurrency:
   cancel-in-progress: false
 jobs:
   # Runs the package and the pinned suite on a private Docker network; it holds
-  # no write permission. Results differing from conformance/expected-*.json fail it.
+  # no write permission. Results differing from the profile's expected file fail it.
   conformance:
-    name: Run the OpenID Foundation Basic and Config OP plans
+    name: Run the OpenID Foundation Basic and Config OP plans (${{ matrix.profile }})
     permissions:
       contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # default: idp dev as shipped. pkce-optional: requirePKCE false, so the
+        # flows the suite cannot reach past the PKCE requirement are tested too.
+        profile: [default, pkce-optional]
     steps:
       - name: Clone repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -32,12 +38,12 @@ jobs:
       - name: Build the package
         run: pnpm build
       - name: Run the conformance suite
-        run: conformance/run.sh "$RUNNER_TEMP/conformance"
+        run: conformance/run.sh "$RUNNER_TEMP/conformance" "${{ matrix.profile }}"
       - name: Upload the suite results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: oidc-conformance-results
+          name: oidc-conformance-results-${{ matrix.profile }}
           path: ${{ runner.temp }}/conformance/results
           if-no-files-found: warn
           retention-days: 90
@@ -75,10 +81,10 @@ jobs:
               body: [
                 `The weekly OpenID Foundation conformance run failed: ${run}`,
                 "",
-                "A result differed from `conformance/expected-failures.json` or",
-                "`conformance/expected-skips.json`, or the suite did not start. The run log",
-                "lists each unexpected failure, warning or skip, and the",
-                "`oidc-conformance-results` artifact holds the suite's exported logs.",
+                "A result differed from the profile's expected-failures file or",
+                "`conformance/expected-skips.json`, or the suite did not start. The failed",
+                "profile's log lists each unexpected failure, warning or skip, and its",
+                "`oidc-conformance-results-<profile>` artifact holds the suite's exported logs.",
                 "Fix the regression, or record a deliberate change in the expected files and",
                 "`conformance/README.md`. Close this issue after the run passes again.",
               ].join("\n"),
