@@ -1,3 +1,10 @@
+## [0.73.0](https://github.com/udibo/oauth2/compare/0.72.1...0.73.0) (2026-12-03)
+
+### Features
+
+* **server:** accept POSTed authorization requests and refuse request objects ([#245](https://github.com/udibo/oauth2/issues/245)) ([b8675dd](https://github.com/udibo/oauth2/commit/b8675ddb3003f3421166bf6892a83b2b98f7475e)), closes [#244](https://github.com/udibo/oauth2/issues/244)
+* **server:** add the token exchange grant (RFC 8693) ([#246](https://github.com/udibo/oauth2/issues/246)) ([c4866f1](https://github.com/udibo/oauth2/commit/c4866f1ffc2d1abec017914faec3167b5be892b7))
+
 ## [0.72.1](https://github.com/udibo/oauth2/compare/0.72.0...0.72.1) (2026-12-02)
 
 ### Bug Fixes
