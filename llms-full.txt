@@ -10273,12 +10273,18 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   browser.** In `sessionMode: "own"`, the callback destroys the session cookie
   it receives, the session the browser presented at `/auth/login`, and the
   session an earlier callback opened while another sign-in was still pending
-  in the same browser. A `SameSite=Strict` session cookie is not sent when
-  `/auth/login` is reached from another site, so a session the browser held
-  then is not replaced. It stays valid until it expires or the user signs out
-  on the authorization server with back-channel logout. Link to `/auth/login`
-  from the app's own pages, or use a `SameSite=Lax` session cookie, which the
-  browser sends on that navigation.
+  in the same browser, once that callback has answered. A `SameSite=Strict`
+  session cookie is not sent when `/auth/login` is reached from another site,
+  so a session the browser held then is not replaced; and two callbacks, or a
+  callback and a new sign-in, that the BFF processes at the same moment for
+  one browser each see the login-state cookie as it was before the other
+  answered, so the session one of them opens may not be replaced. Such a
+  session stays valid until it expires or the user signs out on the
+  authorization server with back-channel logout. Link to `/auth/login` from
+  the app's own pages, or use a `SameSite=Lax` session cookie, which the
+  browser sends on both navigations. A session cookie with
+  `cookie.maxAge: "session"` gets no record, so its value is never kept in the
+  login-state cookie, which outlives the browser session.
 - **Refreshing across instances needs a store with a refresh lock.** `HonoBff`
   shares one token refresh between concurrent requests for a session on the
   same instance. Across instances it relies on the session store: a store that

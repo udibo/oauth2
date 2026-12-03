@@ -4026,18 +4026,84 @@ describe("HonoBff", () => {
       });
 
       it("ignores a recorded session it cannot read and completes the sign-in", async () => {
+        for (const record of [
+          "s",
+          "s%%%",
+          "s_w",
+          `s${"A".repeat(4096)}`,
+          `s${btoa("x".repeat(513)).replaceAll("=", "")}`,
+        ]) {
+          const store = new LiveSessionStore();
+          using destroy = vi.spyOn(store, "destroy");
+          const app = makeApp(makeBff({ sessionStore: store }));
+          const browser = new StrictCookieBrowser();
+          const pending = await startSignIn(app, browser, false);
+          browser.set(
+            "oauth2_login_state",
+            `${browser.cookie("oauth2_login_state")}.${record}`,
+          );
+
+          expect((await finishSignIn(app, browser, pending)).status).toBe(302);
+          expect(destroy).not.toHaveBeenCalled();
+          expect([...store.live]).toStrictEqual([
+            browser.cookie("oauth2_session")!,
+          ]);
+        }
+      });
+
+      it("destroys no recorded session in shared mode", async () => {
         const store = new LiveSessionStore();
-        const app = makeApp(makeBff({ sessionStore: store }));
+        const app = makeApp(
+          makeBff({ sessionStore: store, sessionMode: "shared" }),
+        );
+        const planted = cookieValue(
+          await completeLogin(app),
+          "oauth2_session",
+        )!;
         const browser = new StrictCookieBrowser();
         const pending = await startSignIn(app, browser, false);
-        const loginState = browser.cookie("oauth2_login_state")!;
+        browser.set(
+          "oauth2_login_state",
+          `${browser.cookie("oauth2_login_state")}.s${btoa(planted).replaceAll("=", "")}`,
+        );
 
-        for (const record of ["s", "s%%%", `s${"A".repeat(4096)}`]) {
-          browser.set("oauth2_login_state", `${loginState}.${record}`);
-          const res = await app.request(pending, browser.request(false));
-          expect(res.status).not.toBe(500);
-          await res.body?.cancel();
-        }
+        expect((await finishSignIn(app, browser, pending)).status).toBe(302);
+        assert(await probe(app, planted));
+      });
+
+      it("never writes the session id into the login-state cookie with EncryptedCookieSessionStore", async () => {
+        const app = makeApp(
+          makeBff({
+            sessionStore: new EncryptedCookieSessionStore({
+              secret: "0123456789abcdef0123456789abcdef",
+            }),
+          }),
+        );
+        const browser = new StrictCookieBrowser();
+        const first = await startSignIn(app, browser, false);
+        await startSignIn(app, browser, false);
+
+        await finishSignIn(app, browser, first);
+
+        expect(browser.cookie("oauth2_session")).toBeDefined();
+        expect(browser.cookie("oauth2_login_state")).toMatch(/^[0-9a-f]{64}$/);
+      });
+
+      it("never writes the session id into the login-state cookie when the session cookie ends with the browser session", async () => {
+        const app = makeApp(
+          makeBff({
+            sessionStore: new LiveSessionStore(),
+            cookie: { secure: false, maxAge: "session" },
+          }),
+        );
+        const browser = new StrictCookieBrowser();
+        const first = await startSignIn(app, browser, false);
+        await startSignIn(app, browser, false);
+
+        await finishSignIn(app, browser, first);
+
+        expect(browser.cookie("oauth2_session")).toBeDefined();
+        expect(browser.cookie("oauth2_login_state")).toMatch(/^[0-9a-f]{64}$/);
       });
 
       it("never writes the session id into the login-state cookie when the session cookie is SameSite=Lax", async () => {

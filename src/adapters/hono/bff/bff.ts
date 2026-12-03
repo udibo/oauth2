@@ -492,9 +492,10 @@ export interface HonoBffOptions {
    * identity provider's redirect back — and inherits {@link cookie}'s
    * `secure` / `path` / `domain` so plain-HTTP local development works. While
    * a sign-in is still pending after another completes, it also holds the
-   * session cookie value that callback set, when {@link sessionMode} is
-   * `"own"`, the session cookie is `SameSite=Strict` and the store is not an
-   * {@link EncryptedCookieSessionStore}; see {@link sessionMode}.
+   * browser's current session cookie value, when {@link sessionMode} is
+   * `"own"`, the session cookie is `SameSite=Strict` with a `Max-Age`, and
+   * the store is not an {@link EncryptedCookieSessionStore}; see
+   * {@link sessionMode}.
    */
   loginStateTtlMs?: number;
   /**
@@ -515,14 +516,18 @@ export interface HonoBffOptions {
    *   the cookie value is at most 512 characters, and `sessionStore.read`
    *   finds it (or fails); a store whose ids are longer gets no record. When
    *   sign-ins run in parallel (several tabs, or a step-up started twice) and
-   *   the session cookie is `SameSite=Strict`, a callback that leaves another
-   *   sign-in pending records the session it opened in the `SameSite=Lax`
-   *   login-state cookie (see {@link loginStateTtlMs}), and the next callback
-   *   destroys that session too. Only a session the browser presented at
-   *   `/auth/login` or at a callback, or that an earlier callback in it
-   *   opened, is replaced: a `SameSite=Strict` cookie is not sent when
-   *   `/auth/login` is reached from another site, so link to it from the
-   *   app's own pages, or use a `SameSite=Lax` session cookie. A replaced
+   *   the session cookie is `SameSite=Strict` with a `Max-Age`, a callback
+   *   that leaves another sign-in pending records the session it opened in
+   *   the `SameSite=Lax` login-state cookie (see {@link loginStateTtlMs}),
+   *   and the next callback destroys that session too. Only a session the
+   *   browser presented at `/auth/login` or at a callback, or that an
+   *   earlier, already answered callback in it opened, is replaced: a
+   *   `SameSite=Strict` cookie is not sent when `/auth/login` is reached from
+   *   another site, and callbacks or sign-ins from one browser that are
+   *   processed at the same moment each see the login-state cookie as it was
+   *   before the others answered. Link to `/auth/login` from the app's own
+   *   pages, or use a `SameSite=Lax` session cookie, which the browser sends
+   *   on both navigations. A replaced
    *   session's refresh token is not revoked: an authorization server may
    *   extend a revocation to other tokens of the same grant or sign-in
    *   (RFC 7009 §2.1), the new ones included.
@@ -1580,6 +1585,7 @@ export class HonoBff {
       this.#sessionMode === "own" &&
       !(this.#store instanceof EncryptedCookieSessionStore) &&
       this.#cookieOptions().sameSite.toLowerCase() === "strict" &&
+      this.#cookieMaxAgeSeconds !== undefined &&
       cookieValue.length <= MAX_RECORDED_SESSION_ID_LENGTH
     );
   }
@@ -1925,7 +1931,7 @@ export class HonoBff {
           const replaced = new Set([
             inbound,
             exchanged.replacesSession,
-            loginState.session,
+            this.#sessionMode === "own" ? loginState.session : undefined,
           ]);
           for (const cookieValue of replaced) {
             if (cookieValue) await this.#destroySession(cookieValue);
