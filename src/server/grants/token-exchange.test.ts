@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   InvalidClientError,
   InvalidGrantError,
@@ -31,6 +31,7 @@ import { sha256Hash } from "../utils/hash.ts";
 import {
   ACCESS_TOKEN_TYPE,
   TOKEN_EXCHANGE_GRANT_TYPE,
+  type TokenExchangeEvent,
   TokenExchangeGrant,
   type TokenExchangeGrantOptions,
 } from "./token-exchange.ts";
@@ -178,6 +179,53 @@ describe("TokenExchangeGrant", () => {
       expect(token.actor).toEqual({ sub: "support-1", client_id: "agent" });
     });
 
+    it("refuses an actor token that was itself issued by token exchange", async () => {
+      const { issue, exchange } = await setup();
+      const victim = await issue({
+        client: app,
+        user,
+        claims: { may_act: { sub: "support-1" } },
+      });
+      const seen = await issue({ client: app, user: support });
+      const laundered = await exchange({ subject_token: seen });
+
+      await expect(
+        exchange({
+          subject_token: victim,
+          actor_token: laundered.accessToken,
+          actor_token_type: ACCESS_TOKEN_TYPE,
+        }),
+      ).rejects.toThrow("actor_token was issued by token exchange");
+    });
+
+    it("refuses an impersonated exchange result as an actor token", async () => {
+      const { issue, exchange } = await setup({ impersonation: () => true });
+      const subjectToken = await issue({ client: app, user });
+      const impersonated = await exchange({
+        subject_token: await issue({ client: app, user: support }),
+      });
+
+      await expect(
+        exchange({
+          subject_token: subjectToken,
+          actor_token: impersonated.accessToken,
+          actor_token_type: ACCESS_TOKEN_TYPE,
+        }),
+      ).rejects.toThrow(InvalidGrantError);
+    });
+
+    it("refuses a subject token with no user", async () => {
+      const { issue, exchange } = await setup();
+      const machineToken = await issue({
+        client: other,
+        scope: new BasicScope("admin"),
+      });
+
+      await expect(exchange({ subject_token: machineToken })).rejects.toThrow(
+        "subject_token has no user",
+      );
+    });
+
     it("names a machine actor token by its client id", async () => {
       const { issue, exchange } = await setup();
       const subjectToken = await issue({ client: app, user });
@@ -321,6 +369,26 @@ describe("TokenExchangeGrant", () => {
 
       expect(token.actor).toBeUndefined();
       expect(token.user?.id).toBe("user-1");
+    });
+
+    it("delegates when the impersonation hook returns false", async () => {
+      const { issue, exchange } = await setup({ impersonation: () => false });
+      const subjectToken = await issue({ client: app, user });
+
+      const token = await exchange({ subject_token: subjectToken });
+
+      expect(token.actor).toEqual({ sub: "agent", client_id: "agent" });
+    });
+
+    it("refuses when the mayAct hook returns anything but true", async () => {
+      const { issue, exchange } = await setup({
+        mayAct: () => undefined as unknown as boolean,
+      });
+      const subjectToken = await issue({ client: app, user });
+
+      await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
+        InvalidGrantError,
+      );
     });
 
     it("keeps an earlier act chain when impersonating a delegated token", async () => {
@@ -630,6 +698,40 @@ describe("TokenExchangeGrant", () => {
       }
     });
 
+    it("keeps the subject's resource binding through a resource policy when none is requested", async () => {
+      const seen: (string | undefined)[] = [];
+      const { issue, exchange } = await setup(
+        {},
+        {
+          acceptedResource: (_client, _user, resource) => {
+            seen.push(resource);
+            return Promise.resolve(true);
+          },
+        },
+      );
+      const subjectToken = await issue({ client: app, user, resource: api });
+
+      const token = await exchange({ subject_token: subjectToken });
+
+      expect(seen).toEqual([api]);
+      expect(token.resource).toBe(api);
+    });
+
+    it("refuses a resource policy that does not return exactly true", async () => {
+      const { issue, exchange } = await setup(
+        {},
+        {
+          acceptedResource: () =>
+            Promise.resolve(undefined as unknown as boolean),
+        },
+      );
+      const subjectToken = await issue({ client: app, user });
+
+      await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
+        InvalidTargetError,
+      );
+    });
+
     it("inherits the subject's resource when none is requested", async () => {
       const { issue, exchange } = await setup();
       const subjectToken = await issue({ client: app, user, resource: api });
@@ -637,6 +739,109 @@ describe("TokenExchangeGrant", () => {
       const token = await exchange({ subject_token: subjectToken });
 
       expect(token.resource).toBe(api);
+    });
+  });
+
+  describe("signed subject tokens", () => {
+    async function signedSetup(
+      options: (signingKeys: StaticSigningKeyProvider) => Options,
+    ) {
+      const key = await generateSigningKey();
+      const signingKeys = new StaticSigningKeyProvider(key);
+      const generate = createJwtAccessTokenGenerator({
+        signingKeys,
+        issuer: "https://issuer.example",
+        userClaims: () => ({ may_act: { sub: "someone-else" } }),
+      });
+      const context = await setup(options(signingKeys), {
+        generateAccessToken: (client, tokenUser, scope) =>
+          generate(client, tokenUser, scope),
+      });
+      const subjectToken = await generate(app, user);
+      await context.tokenService.save({
+        accessToken: subjectToken,
+        accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
+        client: app,
+        user,
+      });
+      return { ...context, subjectToken };
+    }
+
+    it("enforces may_act from a signed subject token the store returns without claims", async () => {
+      const { exchange, subjectToken } = await signedSetup((signingKeys) => ({
+        signingKeys,
+      }));
+
+      await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
+        "actor may not act for the subject",
+      );
+    });
+
+    it("refuses a signed subject token when signingKeys is not configured", async () => {
+      const { exchange, subjectToken } = await signedSetup(() => ({}));
+
+      await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
+        ServerError,
+      );
+    });
+
+    it("refuses a signed subject token no configured key verifies", async () => {
+      const otherKeys = new StaticSigningKeyProvider(
+        await generateSigningKey(),
+      );
+      const { exchange, subjectToken } = await signedSetup(() => ({
+        signingKeys: otherKeys,
+      }));
+
+      await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
+        "subject_token is not active",
+      );
+    });
+  });
+
+  describe("audit", () => {
+    it("reports issued and refused exchanges with what was resolved", async () => {
+      const events: TokenExchangeEvent<TestClient, TestUser, BasicScope>[] = [];
+      const { issue, exchange } = await setup({
+        onExchange: (event) => {
+          events.push(event);
+        },
+      });
+      const subjectToken = await issue({
+        client: app,
+        user,
+        scope: new BasicScope("read"),
+      });
+
+      const token = await exchange({ subject_token: subjectToken });
+      await expect(
+        exchange({ subject_token: subjectToken, scope: "admin" }),
+      ).rejects.toThrow(InvalidScopeError);
+
+      expect(events[0]?.outcome).toBe("issued");
+      expect(events[0]?.token?.accessToken).toBe(token.accessToken);
+      expect(events[0]?.actor).toEqual({ sub: "agent", client_id: "agent" });
+      expect(events[0]?.subject?.user?.id).toBe("user-1");
+      expect(events[0]?.scope?.toString()).toBe("read");
+      expect(events[1]?.outcome).toBe("refused");
+      expect(events[1]?.error).toBeInstanceOf(InvalidScopeError);
+      expect(events[1]?.client.id).toBe("agent");
+    });
+
+    it("logs a failing audit hook without changing the outcome", async () => {
+      const { issue, exchange } = await setup({
+        onExchange: () => Promise.reject(new Error("audit down")),
+      });
+      const subjectToken = await issue({ client: app, user });
+      using errors = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const token = await exchange({ subject_token: subjectToken });
+
+      expect(token.actor?.sub).toBe("agent");
+      expect(errors).toHaveBeenCalledWith(
+        "[@udibo/oauth2] token exchange audit hook failed:",
+        "audit down",
+      );
     });
   });
 
@@ -664,6 +869,174 @@ describe("TokenExchangeGrant", () => {
         ServerError,
       );
       expect(revoked).toHaveLength(1);
+    });
+  });
+
+  describe("storage read-back", () => {
+    async function dropping(
+      field: "actor" | "exchangedFrom" | "resource",
+      where: "save" | "read",
+    ) {
+      const context = await setup(
+        {},
+        { acceptedResource: () => Promise.resolve(true) },
+      );
+      const { tokenService } = context;
+      const subjectToken = await context.issue({ client: app, user });
+      const save = tokenService.save.bind(tokenService);
+      const getToken = tokenService.getToken.bind(tokenService);
+      const revoked: string[] = [];
+      const revoke = tokenService.revoke.bind(tokenService);
+      tokenService.revoke = ((
+        token: Token<TestClient, TestUser, BasicScope>,
+      ) => {
+        revoked.push(token.accessToken);
+        return revoke(token);
+      }) as typeof tokenService.revoke;
+      if (where === "save") {
+        tokenService.save = (async (
+          token: Token<TestClient, TestUser, BasicScope>,
+        ) => {
+          const saved = await save(token);
+          return token.exchangedFrom ? { ...saved, [field]: undefined } : saved;
+        }) as typeof tokenService.save;
+      } else {
+        tokenService.getToken = async (accessToken) => {
+          const token = await getToken(accessToken);
+          return token?.exchangedFrom
+            ? { ...token, [field]: undefined }
+            : token;
+        };
+      }
+      await expect(
+        context.exchange({
+          subject_token: subjectToken,
+          resource: "https://api.example.com/",
+        }),
+      ).rejects.toThrow(ServerError);
+      expect(revoked).toHaveLength(1);
+    }
+
+    for (const field of ["actor", "exchangedFrom", "resource"] as const) {
+      for (const where of ["save", "read"] as const) {
+        it(`refuses and revokes a token whose store drops ${field} on ${where}`, async () => {
+          await dropping(field, where);
+        });
+      }
+    }
+  });
+
+  describe("edge cases", () => {
+    it("refuses an empty subject_token", async () => {
+      const { exchange } = await setup();
+
+      await expect(exchange({ subject_token: "" })).rejects.toThrow(
+        "invalid subject_token",
+      );
+    });
+
+    it("refuses an expired actor token", async () => {
+      const { issue, exchange } = await setup();
+      const subjectToken = await issue({ client: app, user });
+      const actorToken = await issue({
+        client: agent,
+        user: support,
+        accessTokenExpiresAt: new Date(Date.now() - 1000),
+      });
+
+      await expect(
+        exchange({
+          subject_token: subjectToken,
+          actor_token: actorToken,
+          actor_token_type: ACCESS_TOKEN_TYPE,
+        }),
+      ).rejects.toThrow("actor_token is not active");
+    });
+
+    it("names the actor with subjectOf when given", async () => {
+      const { issue, exchange } = await setup({
+        subjectOf: (actorUser) => `user:${actorUser.username}`,
+      });
+      const subjectToken = await issue({ client: app, user });
+      const actorToken = await issue({ client: agent, user: support });
+
+      const token = await exchange({
+        subject_token: subjectToken,
+        actor_token: actorToken,
+        actor_token_type: ACCESS_TOKEN_TYPE,
+      });
+
+      expect(token.actor?.sub).toBe("user:grace");
+    });
+
+    it("refuses an actor whose user has no id to name", async () => {
+      const { issue, exchange, tokenService } = await setup();
+      const subjectToken = await issue({ client: app, user });
+      const actorToken = await issue({ client: agent, user: support });
+      const getToken = tokenService.getToken.bind(tokenService);
+      tokenService.getToken = async (accessToken) => {
+        const token = await getToken(accessToken);
+        return token && accessToken === actorToken
+          ? { ...token, user: { username: "nameless" } as TestUser }
+          : token;
+      };
+
+      await expect(
+        exchange({
+          subject_token: subjectToken,
+          actor_token: actorToken,
+          actor_token_type: ACCESS_TOKEN_TYPE,
+        }),
+      ).rejects.toThrow(ServerError);
+    });
+
+    it.each([
+      ["a non-object may_act", "agent"],
+      ["a may_act with an unknown member", { sub: "agent", aud: "x" }],
+    ])("refuses %s", async (_name, mayAct) => {
+      const { issue, exchange } = await setup();
+      const subjectToken = await issue({
+        client: app,
+        user,
+        claims: { may_act: mayAct },
+      });
+
+      await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
+        "actor may not act for the subject",
+      );
+    });
+
+    it("answers invalid_grant when the issued token is revoked before its read-back", async () => {
+      const { issue, exchange, tokenService } = await setup();
+      const subjectToken = await issue({ client: app, user });
+      const getToken = tokenService.getToken.bind(tokenService);
+      tokenService.getToken = async (accessToken) =>
+        accessToken === subjectToken ? await getToken(accessToken) : undefined;
+
+      await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
+        "grant was revoked",
+      );
+    });
+
+    it("logs a revocation failure at the read-back and still refuses", async () => {
+      const { issue, exchange, tokenService } = await setup();
+      const subjectToken = await issue({ client: app, user });
+      const getToken = tokenService.getToken.bind(tokenService);
+      tokenService.getToken = async (accessToken) => {
+        const token = await getToken(accessToken);
+        return token?.exchangedFrom ? { ...token, actor: undefined } : token;
+      };
+      tokenService.revoke = (() =>
+        Promise.reject(new Error("store down"))) as typeof tokenService.revoke;
+      using errors = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
+        ServerError,
+      );
+      expect(errors).toHaveBeenCalledWith(
+        "[@udibo/oauth2] could not revoke a token refused at its exchange read-back:",
+        "store down",
+      );
     });
   });
 

@@ -255,8 +255,13 @@ has these limits:
   client it was issued to; ID tokens because their audience is the client that
   requested them; other issuers' JWTs and SAML assertions because trusting
   them is federation, with per-issuer configuration this package does not
-  have. Each is refused with `invalid_request`. An actor token must have been
-  issued to the client presenting it. `resource` and `audience` name one
+  have. Each is refused with `invalid_request`. A subject token must have a
+  user: a client-credentials token is refused, since the exchanged token
+  would otherwise speak as the exchanging client with another client's scope.
+  An actor token must have been issued to the client presenting it and must
+  not itself come from token exchange. A signed subject token whose claims the
+  token service does not return needs `signingKeys`, so its `may_act` can be
+  read; without them it is refused. `resource` and `audience` name one
   absolute URI, as the other grants' resource indicators do; logical audience
   names are unsupported. Introspection responses and the resource server's
   authorization context do not report `act` yet; signed access tokens do. See

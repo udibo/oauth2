@@ -402,25 +402,37 @@ the actor:
   `tokenService.acceptedResource` with
   `{ grantType: "urn:ietf:params:oauth:grant-type:token-exchange" }`; without
   either, the subject token's resource binding carries over.
-- A subject token's `may_act` claim, when its reader supplies claims, limits
-  who may act. Add your own rule with `mayAct`. A token that carries no new
-  `act` is issued only when the `impersonation` hook returns `true`.
+- The subject token must belong to a user, and an actor token must not
+  itself come from token exchange.
+- A subject token's `may_act` claim limits who may act. The grant reads it
+  from the claims the token service returns, or verifies a signed subject
+  token with `signingKeys`; pass the same provider as
+  `createJwtAccessTokenGenerator`. Add your own rule with `mayAct`. A token
+  that carries no new `act` is issued only when the `impersonation` hook
+  returns `true`.
+- `onExchange` receives every outcome, issued or refused, for your audit log.
 
 ```ts
 import type { ClientInterface } from "@udibo/oauth2/server";
 import {
   type ClientServiceInterface,
+  type SigningKeyProvider,
   type TokenServiceInterface,
   TokenExchangeGrant,
 } from "@udibo/oauth2/server/authorization";
 
 interface User { id: string }
+declare const signingKeys: SigningKeyProvider;
 declare const clientService: ClientServiceInterface<ClientInterface, User>;
 declare const tokenService: TokenServiceInterface<ClientInterface, User>;
 
 const tokenExchange = new TokenExchangeGrant<ClientInterface, User>({
   resolve: () => ({ clientService, tokenService }),
   issuer: "https://auth.example.com",
+  signingKeys,
+  onExchange: (event) => {
+    console.info("token exchange", event.outcome, event.actor);
+  },
 });
 
 const grants = {

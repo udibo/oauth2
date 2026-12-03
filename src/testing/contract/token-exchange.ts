@@ -183,11 +183,13 @@ export function runTokenExchangeContractTests<
       const subject = await save(subjectClient);
       const child = await exchangeFrom(subject, actor);
       const grandchild = await exchangeFrom(child, actor);
+      const greatGrandchild = await exchangeFrom(grandchild, actor);
 
       await tokenService.revoke(subject);
 
       expect(await tokenService.getToken(child)).toBeUndefined();
       expect(await tokenService.getToken(grandchild)).toBeUndefined();
+      expect(await tokenService.getToken(greatGrandchild)).toBeUndefined();
     });
 
     it("keeps the subject when an exchanged token is revoked", async () => {

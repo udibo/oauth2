@@ -17,6 +17,7 @@ import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import type { ActorClaim, Token } from "../../models/token.ts";
 import { resourceIndicatorOf } from "../_resource-indicator.ts";
 import { authenticateClientCredentials } from "../client-authentication.ts";
+import { type SigningKeyProvider, verifyJwt } from "../signing-keys.ts";
 import { sha256Hash } from "../utils/hash.ts";
 import {
   AbstractGrant,
@@ -80,6 +81,34 @@ export interface TokenExchangeContext<
 }
 
 /**
+ * One token exchange outcome, for audit. `subject`, `actor`, `scope` and
+ * `resource` are present once the grant has resolved them; a refusal early
+ * in the request carries only what was known by then.
+ */
+export interface TokenExchangeEvent<
+  Client extends ClientInterface,
+  User,
+  S extends AbstractScope,
+> {
+  /** Whether a token was issued. */
+  readonly outcome: "issued" | "refused";
+  /** The authenticated client that asked. */
+  readonly client: Client;
+  /** The subject token, when it resolved. */
+  readonly subject?: Token<Client, User, S>;
+  /** The `act` claim of the issued token, or the one that was refused. */
+  readonly actor?: ActorClaim;
+  /** The scope issued or being checked. */
+  readonly scope?: S | null;
+  /** The resource issued or being checked. */
+  readonly resource?: string;
+  /** The issued token. */
+  readonly token?: Token<Client, User, S>;
+  /** Why the exchange was refused. */
+  readonly error?: unknown;
+}
+
+/**
  * Options for the token exchange grant. It never issues a refresh token, so
  * `allowRefreshToken` is not offered.
  */
@@ -124,7 +153,22 @@ export interface TokenExchangeGrantOptions<
    * confidential clients may exchange tokens.
    */
   allowPublicClient?: (client: Client) => boolean | Promise<boolean>;
+  /**
+   * Keys this server signs access tokens with. A signed subject token whose
+   * claims the token service does not return is verified with them so its
+   * `may_act` is enforced. Without them, such a subject token is refused.
+   */
+  signingKeys?: SigningKeyProvider;
+  /**
+   * Called once for every exchange, issued or refused, after the outcome is
+   * known. A rejection is logged and never changes the outcome.
+   */
+  onExchange?: (
+    event: TokenExchangeEvent<Client, User, S>,
+  ) => void | Promise<void>;
 }
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 function actorDepth(actor: ActorClaim | undefined): number {
   let depth = 0;
@@ -182,6 +226,9 @@ function earliest(...dates: (Date | undefined)[]): Date | undefined {
  * **Delegation is the default.** The issued token names its actor in `act`:
  * the subject of an `actor_token` that was issued to the authenticated
  * client, or the authenticated client itself when no actor token is sent.
+ * An actor token that was itself issued by token exchange is refused, so a
+ * client cannot name as its actor a user whose token it merely received. A
+ * subject token must have a user; a machine token is refused.
  * An existing `act` chain is nested, never flattened, and bounded by
  * `maxActorDepth`. A token without a new `act` is issued only when the
  * `impersonation` hook allows it.
@@ -198,7 +245,10 @@ function earliest(...dates: (Date | undefined)[]): Date | undefined {
  * `Token.exchangedFrom`, and treat a token as revoked once the token it was
  * exchanged from is revoked. The grant reads the saved token back and
  * refuses it when either was lost; `runTokenExchangeContractTests` checks a
- * token service.
+ * token service. A subject token's `may_act` is read from the claims the
+ * token service returns, or by verifying a signed subject token with
+ * `signingKeys`; a signed subject token is refused when neither is available.
+ * `onExchange` receives every outcome for audit.
  *
  * @example
  * ```ts
@@ -305,6 +355,35 @@ export class TokenExchangeGrant<
     client: Client,
     body: FormData,
   ): Promise<Token<Client, User, S>> {
+    const record: Partial<Mutable<TokenExchangeEvent<Client, User, S>>> = {};
+    try {
+      const token = await this.#exchange(request, client, body, record);
+      await this.#emit({ ...record, outcome: "issued", client, token });
+      return token;
+    } catch (error) {
+      await this.#emit({ ...record, outcome: "refused", client, error });
+      throw error;
+    }
+  }
+
+  async #emit(event: TokenExchangeEvent<Client, User, S>): Promise<void> {
+    if (!this.#options.onExchange) return;
+    try {
+      await this.#options.onExchange(event);
+    } catch (error) {
+      console.error(
+        "[@udibo/oauth2] token exchange audit hook failed:",
+        error instanceof Error ? error.message : error,
+      );
+    }
+  }
+
+  async #exchange(
+    request: Request,
+    client: Client,
+    body: FormData,
+    record: Partial<Mutable<TokenExchangeEvent<Client, User, S>>>,
+  ): Promise<Token<Client, User, S>> {
     const { tokenService } = await this.resolveServices(request);
 
     const subjectToken = singleString(body, "subject_token");
@@ -337,6 +416,10 @@ export class TokenExchangeGrant<
     if (!isActive(subject)) {
       throw new InvalidGrantError("subject_token is not active");
     }
+    record.subject = subject;
+    if (subject.user === undefined) {
+      throw new InvalidGrantError("subject_token has no user");
+    }
 
     let actorToken: Token<Client, User, S> | undefined;
     let actor: ActorClaim;
@@ -350,12 +433,19 @@ export class TokenExchangeGrant<
           "actor_token was not issued to this client",
         );
       }
+      if (
+        resolved.actor !== undefined ||
+        resolved.exchangedFrom !== undefined
+      ) {
+        throw new InvalidGrantError("actor_token was issued by token exchange");
+      }
       actorToken = resolved;
       actor = { sub: this.#subjectOf(resolved), client_id: client.id };
     } else {
       actor = { sub: client.id, client_id: client.id };
     }
     if (subject.actor) actor.act = subject.actor;
+    record.actor = actor;
     if (actorDepth(actor) > this.maxActorDepth) {
       throw new InvalidGrantError("delegation chain too deep");
     }
@@ -367,6 +457,7 @@ export class TokenExchangeGrant<
       actorToken,
       tokenService,
     );
+    record.scope = scope;
 
     let resource = requestedResource ?? subject.resource;
     const resourcePolicy = tokenService.acceptedResource;
@@ -389,6 +480,7 @@ export class TokenExchangeGrant<
       resource = subject.resource;
     }
 
+    if (resource !== undefined) record.resource = resource;
     const context: TokenExchangeContext<Client, User, S> = {
       client,
       subject,
@@ -397,7 +489,7 @@ export class TokenExchangeGrant<
       ...(actorToken ? { actorToken } : {}),
       ...(resource !== undefined ? { resource } : {}),
     };
-    this.#assertMayAct(subject, actor);
+    await this.#assertMayAct(subjectToken, subject, actor);
     if (
       this.#options.mayAct &&
       (await this.#options.mayAct(context)) !== true
@@ -406,6 +498,7 @@ export class TokenExchangeGrant<
     }
     const impersonate = (await this.#options.impersonation?.(context)) === true;
     const issuedActor = impersonate ? subject.actor : actor;
+    record.actor = issuedActor;
 
     const token = await this.generateToken(
       client,
@@ -479,8 +572,33 @@ export class TokenExchangeGrant<
     return accepted;
   }
 
-  #assertMayAct(subject: Token<Client, User, S>, actor: ActorClaim): void {
-    const mayAct = subject.claims?.may_act;
+  async #subjectClaims(
+    subjectToken: string,
+    subject: Token<Client, User, S>,
+  ): Promise<Record<string, unknown> | undefined> {
+    if (subject.claims) return subject.claims;
+    if (subjectToken.split(".").length !== 3) return undefined;
+    const signingKeys = this.#options.signingKeys;
+    if (!signingKeys) {
+      throw new ServerError(
+        "a signed subject_token needs signingKeys to check may_act",
+      );
+    }
+    const { keys } = await signingKeys.getPublicJwks();
+    for (const key of keys) {
+      const claims = await verifyJwt(subjectToken, key);
+      if (claims) return claims;
+    }
+    throw new InvalidGrantError("subject_token is not active");
+  }
+
+  async #assertMayAct(
+    subjectToken: string,
+    subject: Token<Client, User, S>,
+    actor: ActorClaim,
+  ): Promise<void> {
+    const claims = await this.#subjectClaims(subjectToken, subject);
+    const mayAct = claims?.may_act;
     if (mayAct === undefined) return;
     if (typeof mayAct !== "object" || mayAct === null) {
       throw new InvalidGrantError("actor may not act for the subject");

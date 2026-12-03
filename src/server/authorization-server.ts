@@ -2789,6 +2789,7 @@ export type {
 export { TokenExchangeGrant } from "./grants/token-exchange.ts";
 export type {
   TokenExchangeContext,
+  TokenExchangeEvent,
   TokenExchangeGrantOptions,
   TokenExchangeGrantServices,
 } from "./grants/token-exchange.ts";
