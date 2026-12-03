@@ -4,13 +4,21 @@
  * token through and blocks a mismatched confirmation client-side. Consumes the
  * single-use token via `/identity/password/reset` and reports the outcome.
  *
+ * The route `action` handles the same post when JavaScript never ran. The
+ * token is not a form field, so the action reads it from the page's own URL;
+ * it checks the confirmation, reposts to `/identity/password/reset`, and
+ * re-renders the page with the outcome.
+ *
  * @module
  */
 
 import { type ReactNode, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useActionData, useSearchParams } from "react-router";
 
 import { ResetPasswordForm } from "@udibo/oauth2/react/components";
+
+import { identityPostContext } from "../context.ts";
+import { actionError, formText } from "../lib/identity-action.ts";
 import type { Route } from "./+types/reset-password";
 
 const ERRORS: Record<string, string> = {
@@ -19,11 +27,36 @@ const ERRORS: Record<string, string> = {
   weak_password: "Password must be at least 8 characters.",
 };
 
+async function resetErrorMessage(response: Response | null): Promise<string> {
+  const data = (await response?.json().catch(() => ({}))) as {
+    error?: string;
+  };
+  return ERRORS[data?.error ?? ""] ?? "Something went wrong. Try again.";
+}
+
 export function meta(): Route.MetaDescriptors {
   return [{ title: "Choose a new password" }];
 }
 
+export async function action({ request, context }: Route.ActionArgs) {
+  const form = await request.formData();
+  const password = formText(form, "password");
+  if (password !== formText(form, "confirmPassword")) {
+    return actionError("Passwords do not match.", 400);
+  }
+  const response = await context.get(identityPostContext)(
+    "/identity/password/reset",
+    new URLSearchParams({
+      token: new URL(request.url).searchParams.get("token") ?? "",
+      password,
+    }),
+  );
+  if (response.ok) return { done: true } as const;
+  return actionError(await resetErrorMessage(response), response.status);
+}
+
 export default function ResetPassword(): ReactNode {
+  const actionData = useActionData<typeof action>();
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token");
   const [done, setDone] = useState(false);
@@ -40,7 +73,7 @@ export default function ResetPassword(): ReactNode {
     );
   }
 
-  if (done) {
+  if (done || (actionData && "done" in actionData)) {
     return (
       <main>
         <h1>Password updated</h1>
@@ -55,6 +88,9 @@ export default function ResetPassword(): ReactNode {
   return (
     <main>
       <h1>Choose a new password</h1>
+      {actionData && "error" in actionData && (
+        <p role="alert">{actionData.error}</p>
+      )}
       <ResetPasswordForm
         token={token}
         onSubmit={async (values) => {
@@ -67,13 +103,7 @@ export default function ResetPassword(): ReactNode {
             }),
           }).catch(() => null);
           if (response?.ok) return;
-          const data = (await response?.json().catch(() => ({}))) as {
-            error?: string;
-          };
-          return {
-            error:
-              ERRORS[data?.error ?? ""] ?? "Something went wrong. Try again.",
-          };
+          return { error: await resetErrorMessage(response) };
         }}
         onSuccess={() => setDone(true)}
       />

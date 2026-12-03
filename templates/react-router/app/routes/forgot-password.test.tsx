@@ -9,10 +9,10 @@ import ForgotPassword from "./forgot-password.tsx";
 
 const server = useMockServer();
 
-function renderForgot() {
+function renderForgot(actionData?: Record<string, unknown>) {
   return renderUnderRoot(
-    [{ path: "forgot-password", Component: ForgotPassword }],
-    { entry: "/forgot-password" },
+    [{ id: "forgot", path: "forgot-password", Component: ForgotPassword }],
+    { entry: "/forgot-password", actionData },
   );
 }
 
@@ -50,6 +50,26 @@ describe("ForgotPassword route", () => {
     expect(
       await screen.findByText(/If that address has an account/),
     ).toBeInTheDocument();
+  });
+
+  it("shows the neutral confirmation after a no-JavaScript request", async () => {
+    await renderForgot({ forgot: { sent: true } });
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "If that address has an account, a reset link is on its way.",
+    );
+    expect(screen.queryByLabelText("Email")).toBeNull();
+  });
+
+  it("shows the error a no-JavaScript request came back with", async () => {
+    await renderForgot({
+      forgot: { error: "Too many attempts. Try again shortly." },
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Too many attempts. Try again shortly.",
+    );
+    expect(screen.getByLabelText("Email")).toBeInTheDocument();
   });
 
   it("links back to sign-in", async () => {

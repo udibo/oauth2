@@ -95,6 +95,8 @@ server/
   config.ts              # zod-validated environment (see below)
   sessions.ts            # the issuer's login session (in-memory demo store)
   load-context.ts        # builds the router context: BFF session + demo-account flag
+                         #   + the in-process /identity/* poster for route actions
+  identity-post.ts       # reposts a no-JavaScript form to /identity/* with the browser's headers
   oauth2/
     server.ts            # authorization server + BFF + resource server, one process
     identity.ts          # sign-up/sign-in/reset/verify flows + console "mailer"
@@ -105,6 +107,7 @@ app/
                          #   forgot-password, reset-password
   routes/                # one module per page, each with a colocated *.test.tsx
   lib/identity.ts        # posts the login/signup forms to /identity/*
+  lib/identity-action.ts # relays /identity/* results from the auth pages' route actions
   oauth2/browser-client.ts  # browser-safe BffClient for the React adapter
 test/                    # shared test setup, MSW server, route-stub renderer, server-build stub
 ```
@@ -130,6 +133,17 @@ The authorize handler in `server/auth.ts` reports when the issuer session signed
 in as `auth_time`. It reports `reauthenticated: true` only when the session
 signed in for this exact authorize URL within the last ten minutes, and
 otherwise sends the user to `/login` again.
+
+**Without JavaScript.** A submit before the page hydrates, or after its bundle
+fails to load, is a native form `POST` to the page itself. The sign-in,
+sign-up, forgot-password and reset-password routes each export an `action`
+that reposts the fields to the matching `/identity/*` endpoint in-process
+(`server/identity-post.ts`). Sign-in and sign-up relay the endpoint's redirect
+and session cookie, so the browser walks the same chain as step 3 onward; a
+failure re-renders the page with the error. The reset page reads its token
+from its own URL. The repost carries the browser's own `Origin`,
+`Sec-Fetch-Site` and cookies, so the endpoints' same-origin guard refuses a
+cross-site post to the page the same way it refuses one sent to `/identity/*`.
 
 Signing out via the header button hits `/auth/logout`, which revokes the refresh
 token and clears both sessions.

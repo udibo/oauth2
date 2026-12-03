@@ -43,6 +43,8 @@ export async function renderUnderRoot(
     entry: string;
     session?: SessionState;
     demoAccount?: boolean;
+    /** Action data keyed by route id, as after a no-JavaScript submit. */
+    actionData?: Record<string, unknown>;
   },
 ): Promise<RenderResult> {
   const requestContext: RequestContext = {
@@ -64,7 +66,19 @@ export async function renderUnderRoot(
       children: routes,
     },
   ]);
-  const result = render(<Stub initialEntries={[options.entry]} />);
+  const result = render(
+    <Stub
+      initialEntries={[options.entry]}
+      hydrationData={
+        options.actionData
+          ? {
+              loaderData: { root: requestContext },
+              actionData: options.actionData,
+            }
+          : undefined
+      }
+    />,
+  );
   await waitFor(() => expect(result.container).not.toBeEmptyDOMElement());
   return result;
 }

@@ -1,6 +1,7 @@
 /**
- * Browser-side helper for the `/identity/*` endpoints the login and sign-up
- * forms post to.
+ * Helpers for the `/identity/*` endpoints the login and sign-up forms post to:
+ * the browser-side submit, and the error messages both it and the pages'
+ * no-JavaScript route actions show.
  *
  * On success the server responds with a redirect chain (issuer session →
  * authorize → BFF callback → destination) that `fetch` follows same-origin,
@@ -43,6 +44,16 @@ export async function submitIdentityForm(
     );
     return null;
   }
+  return await identityErrorMessage(response);
+}
+
+/**
+ * Reads the `{ error }` body of a failed `/identity/*` response and returns
+ * the message the sign-in and sign-up pages show for it.
+ */
+export async function identityErrorMessage(
+  response: Response,
+): Promise<string> {
   const data = (await response.json().catch(() => ({}))) as { error?: string };
   return MESSAGES[data.error ?? ""] ?? "Something went wrong. Try again.";
 }

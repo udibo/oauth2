@@ -13,10 +13,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderLogin(entry = "/login", demoAccount = true) {
-  return renderUnderRoot([{ path: "login", Component: Login }], {
+function renderLogin(
+  entry = "/login",
+  demoAccount = true,
+  actionData?: Record<string, unknown>,
+) {
+  return renderUnderRoot([{ id: "login", path: "login", Component: Login }], {
     entry,
     demoAccount,
+    actionData,
   });
 }
 
@@ -86,6 +91,16 @@ describe("Login route", () => {
       await screen.findByText("Invalid email or password."),
     ).toBeInTheDocument();
     expect(assigned).toEqual([]);
+  });
+
+  it("shows the error a no-JavaScript sign-in came back with", async () => {
+    await renderLogin("/login", true, {
+      login: { error: "Invalid email or password." },
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Invalid email or password.",
+    );
   });
 
   it("keeps return_to on the link to sign-up", async () => {
