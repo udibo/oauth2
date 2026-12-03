@@ -191,11 +191,35 @@ export function runDeviceAuthorizationServiceContractTests<
         expect(await deviceService.revoke(auth.deviceCode)).toBe(false);
       });
 
-      async function saveDeviceAuth(): Promise<{
+      interface SavedDeviceAuth {
         auth: DeviceAuthorization<C, U, S>;
         byDeviceCode: DeviceAuthorization<C, U, S>;
         byUserCode: DeviceAuthorization<C, U, S>;
-      }> {
+      }
+
+      const racedShapes: [
+        shape: string,
+        recordFor: (
+          saved: SavedDeviceAuth,
+          caller: number,
+        ) => DeviceAuthorization<C, U, S>,
+      ][] = [
+        [
+          "every caller holds the getByDeviceCode record",
+          (saved) => saved.byDeviceCode,
+        ],
+        [
+          "every caller holds the getByUserCode record",
+          (saved) => saved.byUserCode,
+        ],
+        [
+          "callers alternate the two records",
+          (saved, caller) =>
+            caller % 2 === 0 ? saved.byDeviceCode : saved.byUserCode,
+        ],
+      ];
+
+      async function saveDeviceAuth(): Promise<SavedDeviceAuth> {
         const auth = await makeDeviceAuth();
         await deviceService.save(auth);
         const byDeviceCode = await deviceService.getByDeviceCode(
@@ -251,19 +275,19 @@ export function runDeviceAuthorizationServiceContractTests<
       });
 
       it(`revoke answers true to exactly one of ${CONCURRENT_CALLERS} concurrent claims`, async () => {
-        const { auth, byDeviceCode, byUserCode } = await saveDeviceAuth();
-        const claims = await race((caller) =>
-          deviceService.revoke(
-            caller % 2 === 0 ? { ...byDeviceCode } : { ...byUserCode },
-          ),
-        );
-        expect(
-          claims.filter(Boolean).length,
-          "overlapping polls each read their own copy of the authorization; " +
-            "without exchangeDeviceCode, every caller told it claimed the " +
-            "device code mints its own tokens",
-        ).toStrictEqual(1);
-        await assertUnreachableByEitherCode(auth);
+        for (const [shape, recordFor] of racedShapes) {
+          const saved = await saveDeviceAuth();
+          const claims = await race((caller) =>
+            deviceService.revoke({ ...recordFor(saved, caller) }),
+          );
+          expect(
+            claims.filter(Boolean).length,
+            `${shape}: overlapping polls each read their own copy of the ` +
+              "authorization; without exchangeDeviceCode, every caller told " +
+              "it claimed the device code mints its own tokens",
+          ).toStrictEqual(1);
+          await assertUnreachableByEitherCode(saved.auth);
+        }
       });
 
       it("revoke of a user-code-hydrated record consumes the device code", async () => {
@@ -409,29 +433,34 @@ export function runDeviceAuthorizationServiceContractTests<
       });
 
       it(`approve takes effect for exactly one of ${CONCURRENT_CALLERS} concurrent approvals`, async () => {
-        const { auth, byDeviceCode, byUserCode } = await saveDeviceAuth();
         const other = makeUser(2);
         await options.addUser(userService, other, "pw");
-        const results = await race(async (caller) => {
-          try {
-            return await deviceService.approve(
-              caller % 2 === 0 ? { ...byUserCode } : { ...byDeviceCode },
-              caller % 4 < 2 ? user : other,
-            );
-          } catch {
-            return undefined;
-          }
-        });
-        const approved = results.filter((result) => result !== undefined);
-        expect(
-          approved.length,
-          "approval must be one conditional write on a pending record",
-        ).toBe(1);
-        const winner = approved[0]?.user as MemoryUserShape | undefined;
-        const refetched = await deviceService.getByDeviceCode(auth.deviceCode);
-        expect(
-          (refetched?.user as MemoryUserShape | undefined)?.id,
-        ).toStrictEqual(winner?.id);
+        for (const [shape, recordFor] of racedShapes) {
+          const saved = await saveDeviceAuth();
+          const results = await race(async (caller) => {
+            try {
+              return await deviceService.approve(
+                { ...recordFor(saved, caller) },
+                caller % 4 < 2 ? user : other,
+              );
+            } catch {
+              return undefined;
+            }
+          });
+          const approved = results.filter((result) => result !== undefined);
+          expect(
+            approved.length,
+            `${shape}: approval must be one conditional write on a pending record`,
+          ).toBe(1);
+          const winner = approved[0]?.user as MemoryUserShape | undefined;
+          const refetched = await deviceService.getByDeviceCode(
+            saved.auth.deviceCode,
+          );
+          expect(
+            (refetched?.user as MemoryUserShape | undefined)?.id,
+            `${shape}: the stored approval must be the one approve reported`,
+          ).toStrictEqual(winner?.id);
+        }
       });
 
       it("updateLastPolled accepts the record getByDeviceCode returns", async () => {

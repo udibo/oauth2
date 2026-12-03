@@ -2,34 +2,38 @@ import { describe, expect, it } from "vitest";
 import { runSuiteInChild } from "./_test_child.ts";
 
 describe("runDeviceAuthorizationServiceContractTests rejects faulty stores", () => {
-  const cases: [fault: string, failing: string[]][] = [
+  const cases: [fault: string, failing: string[], message: string][] = [
     [
       "device-revoke",
       [
         "a device store whose revoke reads then deletes revoke answers true to exactly one of 8 concurrent claims",
       ],
+      "every caller told it claimed the device code mints its own tokens",
     ],
     [
       "device-revoke-marks-record",
       [
         "a device store whose revoke marks the record it was handed revoke answers true to exactly one of 8 concurrent claims",
       ],
+      "every caller told it claimed the device code mints its own tokens",
     ],
     [
       "device-approve",
       [
         "a device store whose approve reads then writes approve takes effect for exactly one of 8 concurrent approvals",
       ],
+      "approval must be one conditional write on a pending record",
     ],
     [
       "device-approve-marks-record",
       [
         "a device store whose approve marks the record it was handed approve takes effect for exactly one of 8 concurrent approvals",
       ],
+      "approval must be one conditional write on a pending record",
     ],
   ];
 
-  for (const [fault, failing] of cases) {
+  for (const [fault, failing, message] of cases) {
     it(fault, async () => {
       const run = await runSuiteInChild(
         "src/testing/contract/_test_read_then_delete_claims.ts",
@@ -45,6 +49,9 @@ describe("runDeviceAuthorizationServiceContractTests rejects faulty stores", () 
           .map((test) => test.fullName)
           .sort(),
       ).toStrictEqual([...failing].sort());
+      expect(
+        run.tests.flatMap((test) => test.failureMessages).join("\n"),
+      ).toContain(message);
     });
   }
 });
