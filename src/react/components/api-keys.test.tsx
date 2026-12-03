@@ -396,4 +396,88 @@ describe("ApiKeys", () => {
     });
     expect(submit.getAttribute("aria-disabled")).toBeNull();
   });
+
+  it("sends only the permissions still checked and selects a shown key when it is focused", async () => {
+    const calls: ApiKeyCreateInput[] = [];
+    render(
+      <ApiKeys
+        apiKeys={[]}
+        permissions={PERMISSIONS}
+        onCreate={(input) => {
+          calls.push(input);
+          return { key: "udk_k_secret" };
+        }}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "CI" },
+    });
+    fireEvent.click(screen.getByLabelText("Read reports"));
+    fireEvent.click(screen.getByLabelText("Write reports"));
+    fireEvent.click(screen.getByLabelText("Read reports"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    });
+    expect(calls.map((call) => call.permissions)).toStrictEqual([
+      ["reports:write"],
+    ]);
+    const field = screen.getByLabelText("New API key") as HTMLInputElement;
+    fireEvent.focus(field);
+    expect([field.selectionStart, field.selectionEnd]).toStrictEqual([
+      0,
+      "udk_k_secret".length,
+    ]);
+  });
+
+  it("renders every label override", () => {
+    const { container } = render(
+      <ApiKeys
+        apiKeys={KEYS}
+        now={NOW}
+        formatDate={isoDate}
+        permissions={[{ key: "reports:read" }]}
+        createdKey="udk_k_server"
+        onCreate={() => {}}
+        onRevoke={() => {}}
+        labels={{
+          created: "Made",
+          expires: "Ends",
+          lastUsed: "Seen",
+          neverUsed: "Unused",
+          revoked: "Gone",
+          expired: "Lapsed",
+          revoke: "Drop",
+          name: "Label",
+          permissions: "Grants",
+          lifetime: "Lifetime",
+          lifetimeOption: (days) => `${days}d`,
+          create: "Make key",
+          secretNotice: "Save it.",
+          secretLabel: "Your key",
+          dismissSecret: "Close",
+        }}
+      />,
+    );
+    expect(
+      [...container.querySelectorAll("li[data-oauth2-api-key]")].map(
+        (item) => item.textContent,
+      ),
+    ).toStrictEqual([
+      "CI deployMade 2026-05-01 · Ends 2026-08-01 · Unusedreports:read, reports:writeDrop",
+      "Old scriptGonereports:read",
+      "TrialLapsed · Seen 2026-05-30reports:read",
+    ]);
+    expect(screen.getByLabelText("Your key")).toBeTruthy();
+    expect(screen.getByText("Save it.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
+    expect(screen.getByLabelText("Label")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Grants" })).toBeTruthy();
+    expect(screen.getByLabelText("reports:read")).toBeTruthy();
+    expect(
+      [...(screen.getByLabelText("Lifetime") as HTMLSelectElement).options].map(
+        (option) => option.textContent,
+      ),
+    ).toStrictEqual(["30d", "90d", "365d"]);
+    expect(screen.getByRole("button", { name: "Make key" })).toBeTruthy();
+  });
 });
