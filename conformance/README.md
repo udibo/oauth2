@@ -16,7 +16,7 @@ submission to the Foundation, and this package has not been submitted.
 | `suite-config.json`     | The suite's test configuration and the browser script that signs the user in                  |
 | `expected-failures.json`| Every failure and warning the `default` profile produced, with the reason for each             |
 | `expected-failures-pkce-optional.json` | The same for the `pkce-optional` profile                                       |
-| `expected-skips.json`   | Modules allowed to skip (none)                                                                |
+| `expected-skips.json`   | Modules allowed to skip, with the reason for each                                             |
 | `requirements.txt`      | The suite runner's Python dependencies, pinned by hash                                        |
 
 ## What runs
@@ -71,11 +71,10 @@ Results land in `/tmp/oauth2-conformance/results`.
   with ES256 only. OpenID Connect Core §15.1 makes RS256 mandatory to
   implement for an OP, so this failure alone keeps the Config certification profile from
   passing.
-- Warning: discovery has no `claims_supported`, a RECOMMENDED member.
 
 ### Basic plan, `default` profile
 
-Of 35 modules, 2 pass, 2 need review and 31 fail:
+Of 35 modules, 2 pass, 2 need review, 1 is skipped and 30 fail:
 
 - **Pass:** `oidcc-response-type-missing` and
   `oidcc-ensure-request-with-valid-pkce-succeeds`.
@@ -83,14 +82,14 @@ Of 35 modules, 2 pass, 2 need review and 31 fail:
   `oidcc-ensure-request-object-with-redirect-uri`. The provider shows its
   `redirect_uri not authorized` error instead of redirecting, which is the
   required behavior, and the suite asks a person to confirm the captured page.
-- **Fail on PKCE (29):** the Basic plan's code flow sends no
+- **Skipped:** `oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported`.
+  The provider refuses the request object with `request_not_supported`, which
+  the suite accepts as a provider that does not support request objects.
+- **Fail on PKCE (30):** the Basic plan's code flow sends no
   `code_challenge`, and the provider requires PKCE, so the first authorization
   request gets `invalid_request` ("code_challenge required").
   `oidcc-prompt-none-not-logged-in` fails the same way: the missing challenge
   is refused before `prompt=none` can answer `login_required`.
-- **Fail on a spec bug (2):** `oidcc-ensure-post-request-succeeds` and
-  `oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported`,
-  described below.
 
 The PKCE requirement is a deliberate deviation, recorded in
 `docs/known-limitations.md` under _Deliberate deviations_. It was not turned
@@ -98,17 +97,16 @@ off to make the suite pass.
 
 ### Basic plan, `pkce-optional` profile
 
-Of 35 modules, 23 pass, 5 pass with warnings, 4 need review (the two above,
+Of 35 modules, 25 pass, 4 pass with warnings, 4 need review (the two above,
 plus `oidcc-prompt-login` and `oidcc-max-age-1`, which capture the second
-sign-in page) and 3 fail.
+sign-in page), 1 is skipped (the request object module above) and 1 fails.
 
-| Finding                                                                                         | Modules                                                                                                 | Bucket                                                |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| An authorization request sent as a form POST is not read (Core §3.1.2.1 requires GET and POST)  | `oidcc-ensure-post-request-succeeds`                                                                    | Spec bug, to fix                                      |
-| A `request` object is ignored instead of refused with `request_not_supported` (Core §6, RFC 9101) | `oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported`                          | Spec bug, to fix                                      |
-| `idp dev` releases every seeded claim whatever the scope, in the ID token and UserInfo          | `oidcc-server`, `oidcc-scope-email`, `oidcc-alternate-happy-flow`, `oidcc-claims-essential` (warnings)  | `idp dev` bug, to fix                                 |
-| `prompt=consent` is refused with `consent_required` when consent is granted automatically       | `oidcc-refresh-token`                                                                                   | Expected: `"consent": "auto"` shows no consent page   |
-| No `acr` claim when `acr_values` is requested (SHOULD)                                          | `oidcc-ensure-request-with-acr-values-succeeds` (warning)                                               | Expected: `idp dev` records no assurance level        |
+| Finding                                                                                                      | Modules                                                      | Bucket                                                |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ | ----------------------------------------------------- |
+| The claims a scope grants go in the ID token as well as UserInfo, where Core §5.4 expects UserInfo alone (SHOULD) | `oidcc-scope-email`, `oidcc-alternate-happy-flow` (warnings) | `idp dev` behavior                                    |
+| The `claims` request parameter is not supported, so an essential claim outside the granted scopes is not released | `oidcc-claims-essential` (warning)                           | Expected: the parameter is optional                   |
+| `prompt=consent` is refused with `consent_required` when consent is granted automatically                    | `oidcc-refresh-token`                                        | Expected: `"consent": "auto"` shows no consent page   |
+| No `acr` claim when `acr_values` is requested (SHOULD)                                                       | `oidcc-ensure-request-with-acr-values-succeeds` (warning)    | Expected: `idp dev` records no assurance level        |
 
 No finding was a security defect.
 
