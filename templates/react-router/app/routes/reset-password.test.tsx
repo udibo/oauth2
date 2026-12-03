@@ -9,12 +9,10 @@ import ResetPassword from "./reset-password.tsx";
 
 const server = useMockServer();
 
-function renderReset(entry: string) {
+function renderReset(entry: string, actionData?: Record<string, unknown>) {
   return renderUnderRoot(
-    [{ path: "reset-password", Component: ResetPassword }],
-    {
-      entry,
-    },
+    [{ id: "reset", path: "reset-password", Component: ResetPassword }],
+    { entry, actionData },
   );
 }
 
@@ -62,6 +60,29 @@ describe("ResetPassword route", () => {
     await chooseNewPassword("brand-new-secret");
 
     expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+
+  it("confirms the change after a no-JavaScript reset", async () => {
+    await renderReset("/reset-password?token=reset-token", {
+      reset: { done: true },
+    });
+
+    expect(screen.getByText("Password updated")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
+  });
+
+  it("shows the error a no-JavaScript reset came back with", async () => {
+    await renderReset("/reset-password?token=used-token", {
+      reset: { error: "That link is invalid or has already been used." },
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "That link is invalid or has already been used.",
+    );
+    expect(screen.getByLabelText("New password")).toBeInTheDocument();
   });
 
   it("asks for a fresh link when the token is missing", async () => {

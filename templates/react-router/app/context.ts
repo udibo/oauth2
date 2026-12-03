@@ -12,3 +12,17 @@ export interface RequestContext {
 
 /** Provided by `server/load-context.ts`; read in root and route loaders. */
 export const requestContext = createContext<RequestContext>();
+
+/**
+ * Posts form fields to an `/identity/*` endpoint in-process, carrying the
+ * browser request's own headers (cookies, `Origin`, `Sec-Fetch-Site`) so the
+ * endpoint's same-origin guard judges the browser's request, not the server.
+ * Resolves with the endpoint's raw response, redirects unfollowed.
+ */
+export type IdentityPost = (
+  path: string,
+  fields: URLSearchParams,
+) => Promise<Response>;
+
+/** Provided by `server/load-context.ts`; read in the auth pages' route actions. */
+export const identityPostContext = createContext<IdentityPost>();

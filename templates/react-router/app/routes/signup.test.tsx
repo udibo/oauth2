@@ -13,8 +13,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderSignUp(entry = "/signup") {
-  return renderUnderRoot([{ path: "signup", Component: SignUp }], { entry });
+function renderSignUp(entry = "/signup", actionData?: Record<string, unknown>) {
+  return renderUnderRoot(
+    [{ id: "signup", path: "signup", Component: SignUp }],
+    { entry, actionData },
+  );
 }
 
 async function fillIn(password = "long-enough-1", confirm = password) {
@@ -76,6 +79,16 @@ describe("SignUp route", () => {
     expect(
       await screen.findByText("That email is already registered."),
     ).toBeInTheDocument();
+  });
+
+  it("shows the error a no-JavaScript sign-up came back with", async () => {
+    await renderSignUp("/signup", {
+      signup: { error: "That email is already registered." },
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "That email is already registered.",
+    );
   });
 
   it("keeps return_to on the link back to sign-in", async () => {
