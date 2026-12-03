@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import type { BasicScope } from "../../models/scope.ts";
@@ -148,42 +149,28 @@ function readThenWrite(): DeviceClaim {
 }
 
 /**
- * Counts overlapping calls. {@link InFlight.settled} waits a microtask first,
- * so every caller a synchronous loop starts has entered before it checks.
+ * How long a faulty `approve` takes between its read and its write, like a
+ * store that answers from one round trip and writes in a second.
  */
-class InFlight {
-  #count = 0;
-  #waiting: PromiseWithResolvers<void>[] = [];
+const WRITE_LATENCY_MS = 20;
 
-  enter(): void {
-    this.#count++;
-  }
-
-  leave(): void {
-    this.#count--;
-    if (this.#count > 0) return;
-    for (const waiting of this.#waiting) waiting.resolve();
-    this.#waiting = [];
-  }
-
-  async settled(): Promise<void> {
-    await Promise.resolve();
-    while (this.#count > 0) {
-      const waiting = Promise.withResolvers<void>();
-      this.#waiting.push(waiting);
-      await waiting.promise;
-    }
-  }
+function isPending(current: TestDeviceAuthorization | undefined): boolean {
+  return (
+    current !== undefined &&
+    !current.authorized &&
+    !current.denied &&
+    current.expiresAt.getTime() > Date.now()
+  );
 }
 
 /**
  * A device store over the Memory one whose `revoke` (`fault: "revoke"`) or
  * `approve` (`fault: "approve"`) reads the stored state and then writes in a
- * separate step, through `claims`. Its `approve` overwrites the record, so
- * the last of several overlapping approvals decides the bound user, and an
- * approval that overlaps a claim writes after the claim, restoring the record.
- * Only the records `faultyFor` picks take the faulty path; the rest go
- * straight to the atomic Memory store.
+ * separate step, through `claims`. Its `approve` overwrites the record after
+ * {@link WRITE_LATENCY_MS}, so the last of several overlapping approvals
+ * decides the bound user, and an approval that overlaps a claim restores the
+ * claimed record. Only the records `faultyFor` picks take the faulty path; the
+ * rest go straight to the atomic Memory store.
  */
 function deviceServicesWithFaulty(
   fault: "revoke" | "approve",
@@ -197,8 +184,6 @@ function deviceServicesWithFaulty(
     services,
   );
   const saved = new Map<string, TestDeviceAuthorization>();
-  const reading = new InFlight();
-  const revoking = new InFlight();
   const remembered = (authorization: TestDeviceAuthorization) => {
     const full =
       saved.get(`device:${authorization.deviceCode}`) ??
@@ -226,43 +211,21 @@ function deviceServicesWithFaulty(
             saved.set(`user:${authorization.userCode}`, authorization);
             return devices.save(authorization);
           },
-          revoke: async (authorization) => {
-            revoking.enter();
-            try {
-              await reading.settled();
-              return await devices.revoke(authorization);
-            } finally {
-              revoking.leave();
-            }
-          },
           approve: async (authorization, user, scope) => {
             if (!faultyFor(authorization)) {
               return devices.approve(authorization, user, scope);
             }
             const full = remembered(authorization);
             let pending = false;
-            let read = false;
-            const doneReading = () => {
-              if (read) return;
-              read = true;
-              reading.leave();
-            };
-            reading.enter();
             const approved = await claims.claim(
               authorization,
               async () => {
-                const current = await lookUpDevice(devices, authorization);
-                doneReading();
-                pending =
-                  current !== undefined &&
-                  !current.authorized &&
-                  !current.denied &&
-                  current.expiresAt.getTime() > Date.now();
+                pending = isPending(await lookUpDevice(devices, authorization));
                 return pending;
               },
               async () => {
                 if (!pending) return;
-                await revoking.settled();
+                await delay(WRITE_LATENCY_MS);
                 await devices.revoke(full.deviceCode);
                 await devices.save({
                   ...full,
@@ -272,7 +235,6 @@ function deviceServicesWithFaulty(
                 });
               },
             );
-            doneReading();
             if (!approved) {
               throw new Error("approve: device authorization is not pending");
             }
@@ -290,11 +252,9 @@ function deviceServicesWithFaulty(
 
 /**
  * A device store over the Memory one whose `approve` checks that the
- * authorization is pending with a read, then writes as an upsert: when the
- * record is gone by the time it writes, it saves it again as approved. Its
- * atomic `revoke` waits until every overlapping `approve` has read, and each
- * `approve` waits for overlapping revokes to finish before it writes, so an
- * approval racing a claim always restores the claimed record.
+ * authorization is pending with a read and, {@link WRITE_LATENCY_MS} later,
+ * writes as an upsert: when the record is gone by then, it saves it again as
+ * approved. Its `revoke` is the atomic Memory one.
  */
 function deviceServicesWhoseApproveUpserts() {
   const services = memoryServices();
@@ -302,44 +262,21 @@ function deviceServicesWhoseApproveUpserts() {
     services,
   );
   const saved = new Map<string, TestDeviceAuthorization>();
-  const reading = new InFlight();
-  const revoking = new InFlight();
   const deviceAuthorizationService = overridden(devices, {
     save: (authorization) => {
       saved.set(`device:${authorization.deviceCode}`, authorization);
       saved.set(`user:${authorization.userCode}`, authorization);
       return devices.save(authorization);
     },
-    revoke: async (authorization) => {
-      revoking.enter();
-      try {
-        await reading.settled();
-        return await devices.revoke(authorization);
-      } finally {
-        revoking.leave();
-      }
-    },
     approve: async (authorization, user, scope) => {
       const full =
         saved.get(`device:${authorization.deviceCode}`) ??
         saved.get(`user:${authorization.userCode}`);
       if (!full) throw new Error("the fixture saw no save for this record");
-      reading.enter();
-      let pending: boolean;
-      try {
-        const current = await lookUpDevice(devices, authorization);
-        pending =
-          current !== undefined &&
-          !current.authorized &&
-          !current.denied &&
-          current.expiresAt.getTime() > Date.now();
-      } finally {
-        reading.leave();
-      }
-      if (!pending) {
+      if (!isPending(await lookUpDevice(devices, authorization))) {
         throw new Error("approve: device authorization is not pending");
       }
-      await revoking.settled();
+      await delay(WRITE_LATENCY_MS);
       if ((await lookUpDevice(devices, authorization)) !== undefined) {
         return devices.approve(authorization, user, scope);
       }

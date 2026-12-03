@@ -5,6 +5,7 @@
  * @module
  */
 
+import { setTimeout as delay } from "node:timers/promises";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
@@ -464,28 +465,36 @@ export function runDeviceAuthorizationServiceContractTests<
       });
 
       it("approve racing a claim never restores the claimed authorization", async () => {
-        const saved = await saveDeviceAuth();
-        const claims = await race(async (caller) => {
-          if (caller % 2 === 0) {
+        const approvals = CONCURRENT_CALLERS / 2;
+        for (const claimLagMs of [undefined, 0, 1, 3]) {
+          const round =
+            claimLagMs === undefined
+              ? "claims sent at once"
+              : `claims sent ${claimLagMs} ms after the approvals`;
+          const saved = await saveDeviceAuth();
+          const claims = await race(async (caller) => {
+            if (caller < approvals) {
+              await deviceService
+                .approve({ ...saved.byUserCode }, user)
+                .catch(() => undefined);
+              return false;
+            }
+            if (claimLagMs !== undefined) await delay(claimLagMs);
             return deviceService.revoke({ ...saved.byDeviceCode });
-          }
-          await deviceService
-            .approve({ ...saved.byUserCode }, user)
-            .catch(() => undefined);
-          return false;
-        });
-        expect(
-          claims.filter(Boolean).length,
-          "exactly one revoke claims the authorization",
-        ).toStrictEqual(1);
-        expect(
-          await deviceService.getByDeviceCode(saved.auth.deviceCode),
-          "an approval that overlaps the claim must not bring the device code back",
-        ).toBe(undefined);
-        expect(
-          await deviceService.getByUserCode(saved.auth.userCode),
-          "an approval that overlaps the claim must not bring the user code back",
-        ).toBe(undefined);
+          });
+          expect(
+            claims.filter(Boolean).length,
+            `${round}: exactly one revoke claims the authorization`,
+          ).toStrictEqual(1);
+          expect(
+            await deviceService.getByDeviceCode(saved.auth.deviceCode),
+            `${round}: an approval that overlaps the claim must not bring the device code back`,
+          ).toBe(undefined);
+          expect(
+            await deviceService.getByUserCode(saved.auth.userCode),
+            `${round}: an approval that overlaps the claim must not bring the user code back`,
+          ).toBe(undefined);
+        }
       });
 
       it("updateLastPolled accepts the record getByDeviceCode returns", async () => {
