@@ -8,7 +8,7 @@
  */
 
 import type { ClientInterface } from "../models/client.ts";
-import type { Token } from "../models/token.ts";
+import type { ActorClaim, Token } from "../models/token.ts";
 import type { AbstractScope, ScopeConstructor } from "../models/scope.ts";
 import { BasicScope } from "../models/scope.ts";
 import {
@@ -205,6 +205,12 @@ export interface AuthenticatedContext<
    * with no claims yields an authorization that answers scope checks only.
    */
   authorization: Authorization;
+  /**
+   * The party acting for {@linkcode user} (RFC 8693 `act`), when the token was
+   * issued by token exchange; most recent actor outermost. Absent for a
+   * token the user's own client holds.
+   */
+  actor?: ActorClaim;
 }
 
 /**
@@ -566,6 +572,7 @@ export class ResourceServer<
       user: token.user,
       scope: token.scope,
       authorization: authorizationFromClaims(token.claims, token.scope),
+      ...(token.actor ? { actor: token.actor } : {}),
     };
   }
 

@@ -445,7 +445,10 @@ confidential clients may use it unless `allowPublicClient` admits one. The
 token service must persist `Token.actor` and `Token.exchangedFrom` and treat a
 token as revoked once the token it was exchanged from is revoked;
 `runTokenExchangeContractTests` from `@udibo/oauth2/testing/contract` checks
-both. `createJwtAccessTokenGenerator` emits `act` when the grant passes it.
+both. `createJwtAccessTokenGenerator` emits `act` when the grant passes it,
+introspection responses report it, and a resource server exposes the chain as
+`actor` on the authenticated context, read by `JwksTokenReader` and
+`IntrospectionTokenReader` alike.
 
 ## Mount the endpoints
 

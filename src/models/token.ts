@@ -194,6 +194,8 @@ export interface TokenResponse {
 export interface IntrospectionResponse {
   /** Whether the token is currently active. */
   active: boolean;
+  /** The actor chain of a token issued by token exchange (RFC 8693 §4.1). */
+  act?: ActorClaim;
   /** Space-delimited list of scopes associated with the token. */
   scope?: string;
   /** Client identifier for the OAuth2 client that requested the token. */

@@ -264,8 +264,8 @@ has these limits:
   token service does not return needs `signingKeys`, so its `may_act` can be
   read; without them it is refused. `resource` and `audience` name one
   absolute URI, as the other grants' resource indicators do; logical audience
-  names are unsupported. Introspection responses and the resource server's
-  authorization context do not report `act` yet; signed access tokens do. See
+  names are unsupported. A token reader refuses a token whose `act` claim is
+  malformed or nests more than eight actors. See
   [exchange tokens for a downstream API](guides/become-an-oauth-provider.md#exchange-tokens-for-a-downstream-api).
 
 - **`state` is required at the authorize endpoint.** RFC 6749 §4.1.1 lists

@@ -86,6 +86,64 @@ describe("IntrospectionTokenReader", () => {
     });
   });
 
+  it("reads an act chain into the token's actor and refuses a malformed one", async () => {
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const act = { sub: "agent", client_id: "agent" };
+    let depth: Record<string, unknown> = { sub: "a", client_id: "a" };
+    for (let level = 0; level < 8; level++) {
+      depth = { sub: "a", client_id: "a", act: depth };
+    }
+    const responses = new Map<string, Record<string, unknown>>([
+      [
+        "delegated",
+        {
+          active: true,
+          token_type: "Bearer",
+          client_id: "c",
+          sub: "u",
+          exp,
+          act,
+        },
+      ],
+      [
+        "malformed",
+        {
+          active: true,
+          token_type: "Bearer",
+          client_id: "c",
+          sub: "u",
+          exp,
+          act: { sub: "x" },
+        },
+      ],
+      [
+        "too-deep",
+        {
+          active: true,
+          token_type: "Bearer",
+          client_id: "c",
+          sub: "u",
+          exp,
+          act: depth,
+        },
+      ],
+    ]);
+
+    await withMockServer(responses, async (baseUrl) => {
+      const reader = new IntrospectionTokenReader<TestClient, TestUser>({
+        introspectionEndpoint: `${baseUrl}/introspect`,
+        clientId: "test-client",
+        clientSecret: "test-secret",
+        getClient,
+        getUser,
+      });
+
+      expect((await reader.getToken("delegated"))?.actor).toEqual(act);
+      expect(await reader.getToken("malformed")).toBeUndefined();
+      expect(await reader.getToken("too-deep")).toBeUndefined();
+    });
+  });
+
   it("surfaces the introspection response as the token's claims", async () => {
     const responses = new Map([
       [

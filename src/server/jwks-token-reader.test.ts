@@ -188,6 +188,40 @@ describe("JwksTokenReader", () => {
       assert(token?.accessTokenExpiresAt instanceof Date);
     });
 
+    it("reads a token exchange act chain into the token's actor", async () => {
+      const key = await createKey("key-act");
+      const { fetch } = jwksFetch({ keys: [key.jwk] });
+      const reader = createReader(fetch);
+      const act = {
+        sub: "agent",
+        client_id: "agent",
+        act: { sub: "earlier", client_id: "earlier" },
+      };
+
+      const token = await reader.getToken(
+        await signToken(key, claimsFor({ act })),
+      );
+
+      expect(token?.actor).toEqual(act);
+    });
+
+    it.each([
+      ["a non-object act", "agent"],
+      ["an act without client_id", { sub: "agent" }],
+      [
+        "an act with a malformed inner act",
+        { sub: "a", client_id: "a", act: { sub: 1 } },
+      ],
+    ])("refuses %s", async (_name, act) => {
+      const key = await createKey("key-bad-act");
+      const { fetch } = jwksFetch({ keys: [key.jwk] });
+      const reader = createReader(fetch);
+
+      expect(
+        await reader.getToken(await signToken(key, claimsFor({ act }))),
+      ).toBeUndefined();
+    });
+
     it("surfaces the verified claims on the token", async () => {
       const key = await createKey("key-claims");
       const { fetch } = jwksFetch({ keys: [key.jwk] });

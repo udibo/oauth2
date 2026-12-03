@@ -21,6 +21,7 @@ import {
   assertMaxBodyBytes,
   DEFAULT_MAX_RESPONSE_BYTES,
 } from "../utils/_body.ts";
+import { actorFromClaims } from "./_actor.ts";
 import { readResponseJson } from "./_response-json.ts";
 import {
   defaultFetch,
@@ -235,7 +236,11 @@ export class IntrospectionTokenReader<
       this.getUser?.(data),
     ]);
 
+    const actor = actorFromClaims(data as Record<string, unknown>);
+    if (actor === null) return undefined;
+
     return {
+      ...(actor ? { actor } : {}),
       accessToken,
       accessTokenExpiresAt:
         data.exp !== undefined ? new Date(data.exp * 1000) : undefined,

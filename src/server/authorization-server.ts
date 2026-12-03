@@ -383,8 +383,8 @@ export interface AuthorizationServerOptions<
    * computation `userClaims` uses and the two validation strategies stay in
    * field-level parity. Called with the introspected token. Each RFC 7662
    * protocol field the server sets (`active`, `scope`, `client_id`,
-   * `token_type`, `exp`, `iss`, `sub`, `username`) wins over anything it
-   * returns. One the server leaves unset is not stripped — a `scope` for an
+   * `token_type`, `exp`, `iss`, `sub`, `username`, `act`) wins over anything
+   * it returns, and an `act` it returns is always dropped. One the server leaves unset is not stripped — a `scope` for an
    * unscoped token reaches the response — except `sub` and `username`, which
    * are dropped for a token with no user so that their presence keeps meaning
    * "there is a resource owner" (RFC 9700 §4.15.1). For a refresh token the
@@ -2429,6 +2429,7 @@ export class AuthorizationServer<
           response.token_type = "Bearer";
         }
         if (token.resource !== undefined) response.aud = token.resource;
+        if (token.actor) response.act = token.actor;
 
         if (token.scope) {
           response.scope = token.scope.toString();
@@ -2455,10 +2456,12 @@ export class AuthorizationServer<
           const {
             sub: _sub,
             username: _username,
+            act: _act,
             ...machineExtensions
           } = extensions;
+          const { act: _userAct, ...userExtensions } = extensions;
           response = {
-            ...(token.user ? extensions : machineExtensions),
+            ...(token.user ? userExtensions : machineExtensions),
             ...response,
           };
         }
