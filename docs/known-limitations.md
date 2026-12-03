@@ -382,7 +382,11 @@ should not be enabled for new deployments.
 - **Device authorization grant.** Without
   `TokenServiceInterface.exchangeDeviceCode`, the grant claims an approved
   device code with `revoke` and then saves its token, so a save that fails
-  after the claim spends the approval and the user must start over.
+  after the claim spends the approval and the user must start over. The claim
+  is `DeviceAuthorizationServiceInterface.revoke`, which every device store
+  must make an atomic compare-and-delete that answers `true` to one caller
+  only; `runDeviceAuthorizationServiceContractTests` races eight callers on
+  one authorization to check it.
   `MemoryTokenService` implements `exchangeDeviceCode` when constructed with
   the `deviceAuthorizationService` it shares with the grant. The package never
   calls `approve` or `deny`; whether a late or repeated decision is refused is

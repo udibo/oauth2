@@ -1,13 +1,16 @@
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
+import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import type { BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
+  MemoryDeviceAuthorizationService,
   MemoryTokenService,
   MemoryUserService,
 } from "../services.ts";
 import { runAuthorizationCodeServiceContractTests } from "./authorization-code.ts";
+import { runDeviceAuthorizationServiceContractTests } from "./device-authorization.ts";
 import { runTokenServiceContractTests } from "./token.ts";
 
 /**
@@ -111,6 +114,127 @@ class MarksHandedRecord {
     if (!claimed) this.#marked.delete(record);
     return claimed;
   }
+}
+
+type TestDeviceAuthorization = DeviceAuthorization<
+  TestClient,
+  TestUser,
+  BasicScope
+>;
+
+function lookUpDevice(
+  devices: MemoryDeviceAuthorizationService<TestClient, TestUser>,
+  authorization: TestDeviceAuthorization | string,
+): Promise<TestDeviceAuthorization | undefined> {
+  if (typeof authorization === "string") {
+    return devices.getByDeviceCode(authorization);
+  }
+  return authorization.deviceCode
+    ? devices.getByDeviceCode(authorization.deviceCode)
+    : devices.getByUserCode(authorization.userCode);
+}
+
+interface DeviceClaim {
+  claim(
+    record: object | string,
+    read: () => Promise<boolean>,
+    write: () => Promise<unknown>,
+  ): Promise<boolean>;
+}
+
+function readThenWrite(): DeviceClaim {
+  const claims = new ReadThenDelete();
+  return { claim: (_record, read, write) => claims.claim(read, write) };
+}
+
+/**
+ * A device store over the Memory one whose `revoke` (`fault: "revoke"`) or
+ * `approve` (`fault: "approve"`) reads the stored state and then writes in a
+ * separate step, through `claims`. Its `approve` overwrites the record, so
+ * the last of several overlapping approvals decides the bound user. Only
+ * the records `faultyFor` picks take the faulty path; the rest go straight to
+ * the atomic Memory store.
+ */
+function deviceServicesWithFaulty(
+  fault: "revoke" | "approve",
+  claims: DeviceClaim,
+  faultyFor: (
+    authorization: TestDeviceAuthorization | string,
+  ) => boolean = () => true,
+) {
+  const services = memoryServices();
+  const devices = new MemoryDeviceAuthorizationService<TestClient, TestUser>(
+    services,
+  );
+  const saved = new Map<string, TestDeviceAuthorization>();
+  const remembered = (authorization: TestDeviceAuthorization) => {
+    const full =
+      saved.get(`device:${authorization.deviceCode}`) ??
+      saved.get(`user:${authorization.userCode}`);
+    if (!full) throw new Error("the fixture saw no save for this record");
+    return full;
+  };
+  const deviceAuthorizationService = overridden(
+    devices,
+    fault === "revoke"
+      ? {
+          revoke: (authorization) =>
+            !faultyFor(authorization)
+              ? devices.revoke(authorization)
+              : claims.claim(
+                  authorization,
+                  async () =>
+                    (await lookUpDevice(devices, authorization)) !== undefined,
+                  () => devices.revoke(authorization),
+                ),
+        }
+      : {
+          save: (authorization) => {
+            saved.set(`device:${authorization.deviceCode}`, authorization);
+            saved.set(`user:${authorization.userCode}`, authorization);
+            return devices.save(authorization);
+          },
+          approve: async (authorization, user, scope) => {
+            if (!faultyFor(authorization)) {
+              return devices.approve(authorization, user, scope);
+            }
+            const full = remembered(authorization);
+            let pending = false;
+            const approved = await claims.claim(
+              authorization,
+              async () => {
+                const current = await lookUpDevice(devices, authorization);
+                pending =
+                  current !== undefined &&
+                  !current.authorized &&
+                  !current.denied &&
+                  current.expiresAt.getTime() > Date.now();
+                return pending;
+              },
+              async () => {
+                if (!pending) return;
+                await devices.revoke(full.deviceCode);
+                await devices.save({
+                  ...full,
+                  authorized: true,
+                  user,
+                  scope: scope === undefined ? full.scope : scope,
+                });
+              },
+            );
+            if (!approved) {
+              throw new Error("approve: device authorization is not pending");
+            }
+            return {
+              ...authorization,
+              authorized: true,
+              user,
+              scope: scope === undefined ? full.scope : scope,
+            };
+          },
+        },
+  );
+  return { ...services, deviceAuthorizationService };
 }
 
 const fault = process.env.CLAIM_FAULT;
@@ -295,6 +419,64 @@ if (fault === "code-revoke") {
       });
       return { ...services, tokenService };
     },
+    addUser,
+    addClient,
+  });
+} else if (fault === "device-revoke") {
+  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+    describeName: "a device store whose revoke reads then deletes",
+    makeServices: () => deviceServicesWithFaulty("revoke", readThenWrite()),
+    addUser,
+    addClient,
+  });
+} else if (fault === "device-revoke-marks-record") {
+  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+    describeName: "a device store whose revoke marks the record it was handed",
+    makeServices: () =>
+      deviceServicesWithFaulty("revoke", new MarksHandedRecord()),
+    addUser,
+    addClient,
+  });
+} else if (fault === "device-revoke-device-code-records") {
+  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+    describeName:
+      "a device store whose revoke reads then deletes only for device-code records",
+    makeServices: () =>
+      deviceServicesWithFaulty(
+        "revoke",
+        readThenWrite(),
+        (authorization) =>
+          typeof authorization === "object" && authorization.deviceCode !== "",
+      ),
+    addUser,
+    addClient,
+  });
+} else if (fault === "device-approve-user-code-records") {
+  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+    describeName:
+      "a device store whose approve reads then writes only for user-code records",
+    makeServices: () =>
+      deviceServicesWithFaulty(
+        "approve",
+        readThenWrite(),
+        (authorization) =>
+          typeof authorization === "object" && authorization.deviceCode === "",
+      ),
+    addUser,
+    addClient,
+  });
+} else if (fault === "device-approve") {
+  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+    describeName: "a device store whose approve reads then writes",
+    makeServices: () => deviceServicesWithFaulty("approve", readThenWrite()),
+    addUser,
+    addClient,
+  });
+} else if (fault === "device-approve-marks-record") {
+  runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
+    describeName: "a device store whose approve marks the record it was handed",
+    makeServices: () =>
+      deviceServicesWithFaulty("approve", new MarksHandedRecord()),
     addUser,
     addClient,
   });
