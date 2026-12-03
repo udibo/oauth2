@@ -18,6 +18,7 @@ import {
   AbstractGrant,
   type GrantOptions,
   type GrantServices,
+  type TokenRequestBinding,
 } from "./grant.ts";
 
 /** Services required by the client credentials grant. */
@@ -139,6 +140,7 @@ export class ClientCredentialsGrant<
     request: Request,
     client: Client,
     body: FormData,
+    binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, S>> {
     const { tokenService, clientService } = await this.resolveServices(request);
 
@@ -183,6 +185,7 @@ export class ClientCredentialsGrant<
       undefined,
       undefined,
       resource,
+      this.bindingExtensions(binding),
     );
     const saved = await tokenService.save(token);
     if (resourcePolicy !== undefined && saved.resource !== resource) {

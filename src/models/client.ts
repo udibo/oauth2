@@ -72,6 +72,13 @@ export interface ClientInterface {
    * one is not broken, only less convenient.
    */
   postLogoutRedirectUris?: string[];
+  /**
+   * Whether every token request from this client must carry a DPoP proof
+   * (RFC 9449 §5.2), so it never receives a bearer token. Needs the
+   * authorization server's `dpop` option; a request without a valid proof is
+   * refused with `invalid_dpop_proof`.
+   */
+  dpopBoundAccessTokens?: boolean;
 }
 
 /** Client credentials from a request. */

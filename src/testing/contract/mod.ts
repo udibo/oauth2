@@ -65,6 +65,12 @@ export {
   type TokenExchangeContractOptions,
 } from "./token-exchange.ts";
 export {
+  type DpopReplayStoreContractOptions,
+  type DpopTokenStorageContractOptions,
+  runDpopReplayStoreContractTests,
+  runDpopTokenStorageContractTests,
+} from "./dpop.ts";
+export {
   runTokenRotationContractTests,
   type TokenRotationBarriers,
   type TokenRotationContractOptions,

@@ -21,7 +21,11 @@ import type {
   ClientCredentials,
   ClientInterface,
 } from "../../models/client.ts";
-import type { RefreshToken, Token } from "../../models/token.ts";
+import type {
+  RefreshToken,
+  Token,
+  TokenConfirmation,
+} from "../../models/token.ts";
 import type { AuthenticationContext } from "../../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../../utils/authentication-context.ts";
 import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
@@ -86,13 +90,37 @@ export interface DispatchableGrant<
   getAuthenticatedClient(request: Request, body: FormData): Promise<Client>;
   /**
    * Exchanges the request for a token. `body` is the request's form body,
-   * parsed once by the token endpoint.
+   * parsed once by the token endpoint. `binding` carries the request's
+   * verified DPoP key, when it had one.
    */
   token(
     request: Request,
     client: Client,
     body: FormData,
+    binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, Scope>>;
+}
+
+/**
+ * What the token endpoint verified about a token request beyond its form
+ * body, passed as a grant's fourth `token` argument.
+ *
+ * @example
+ * ```ts
+ * import type { TokenRequestBinding } from "@udibo/oauth2/server/authorization";
+ *
+ * const binding: TokenRequestBinding = { confirmation: { jkt: "thumbprint" } };
+ * ```
+ */
+export interface TokenRequestBinding {
+  /**
+   * The key of the request's valid DPoP proof (RFC 9449). A grant that
+   * receives it binds the tokens it issues to that key by passing it to
+   * {@linkcode AbstractGrant.generateToken} in `extensions`. The token
+   * endpoint refuses a token that a client with `dpopBoundAccessTokens`
+   * receives unbound.
+   */
+  readonly confirmation?: TokenConfirmation;
 }
 
 /**
@@ -257,7 +285,8 @@ export abstract class AbstractGrant<
    * exact URI accepted by the client-credentials resource policy; it is
    * retained in the token and passed to audience-aware generation.
    * `extensions` are claims the token states, such as token exchange's
-   * `actor`; they are retained in the token and passed to generation.
+   * `actor` or a DPoP key's `confirmation`; they are retained in the token
+   * and passed to generation.
    */
   async generateToken(
     client: Client,
@@ -276,6 +305,9 @@ export abstract class AbstractGrant<
     const token: Token<Client, User, Scope> = { accessToken: "", client };
     if (resource !== undefined) token.resource = resource;
     if (extensions?.actor) token.actor = extensions.actor;
+    if (extensions?.confirmation) {
+      token.confirmation = { jkt: extensions.confirmation.jkt };
+    }
 
     if (event) token.authenticationContext = event;
 
@@ -382,11 +414,24 @@ export abstract class AbstractGrant<
   /**
    * Handles a token request. `body` is the request's form body, parsed once by
    * the token endpoint; the grant resolves the services it needs from the
-   * request internally.
+   * request internally. `binding` carries the request's verified DPoP key.
    */
   abstract token(
     request: Request,
     client: Client,
     body: FormData,
+    binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, Scope>>;
+
+  /**
+   * The `extensions` that bind a token to the request's DPoP key, or
+   * `undefined` when the request carried no proof.
+   */
+  protected bindingExtensions(
+    binding: TokenRequestBinding | undefined,
+  ): AccessTokenExtensions | undefined {
+    return binding?.confirmation
+      ? { confirmation: binding.confirmation }
+      : undefined;
+  }
 }

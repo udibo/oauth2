@@ -40,6 +40,7 @@ import {
   AbstractGrant,
   type GrantOptions,
   type GrantServices,
+  type TokenRequestBinding,
 } from "./grant.ts";
 
 /** Services required by the authorization code grant. */
@@ -512,6 +513,7 @@ export class AuthorizationCodeGrant<
     request: Request,
     client: Client,
     body: FormData,
+    binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, S>> {
     const { authorizationCodeService, tokenService } =
       await this.resolveServices(request);
@@ -550,6 +552,7 @@ export class AuthorizationCodeGrant<
         authorizationCode.authenticationContext,
         undefined,
         resource,
+        this.bindingExtensions(binding),
       );
     } catch (error) {
       if (exchangeCode) {

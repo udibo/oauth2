@@ -1,0 +1,627 @@
+import { describe, expect, it, vi } from "vitest";
+import type { BasicScope } from "../models/scope.ts";
+import type { Token } from "../models/token.ts";
+import {
+  basicAuthHeader,
+  formRequest,
+  MemoryClientService,
+  MemoryTokenService,
+  MemoryUserService,
+  type TestClient,
+  type TestUser,
+  tokenRequest,
+} from "../testing/_test_fixtures.ts";
+import { createProof, generateProofKey, type ProofKey } from "./_test_dpop.ts";
+import {
+  AuthorizationServer,
+  type AuthorizationServerOptions,
+} from "./authorization-server.ts";
+import { type DpopOptions, MemoryDpopReplayStore } from "./dpop.ts";
+import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
+import { AbstractGrant } from "./grants/grant.ts";
+import { PasswordGrant } from "./grants/password.ts";
+import { RefreshTokenGrant } from "./grants/refresh-token.ts";
+import {
+  ACCESS_TOKEN_TYPE,
+  TOKEN_EXCHANGE_GRANT_TYPE,
+  TokenExchangeGrant,
+} from "./grants/token-exchange.ts";
+import type { TokenServiceInterface } from "./services/token.ts";
+import {
+  createJwtAccessTokenGenerator,
+  generateSigningKey,
+  StaticSigningKeyProvider,
+  verifyJwt,
+} from "./signing-keys.ts";
+
+const ISSUER = "https://auth.example.com";
+const HTU = `${ISSUER}/token`;
+const user: TestUser = { id: "user-1", username: "ada" };
+const grants = [
+  "password",
+  "refresh_token",
+  "client_credentials",
+  TOKEN_EXCHANGE_GRANT_TYPE,
+  "custom",
+];
+const app: TestClient = { id: "app", grants };
+const mobile: TestClient = { id: "mobile", grants };
+const machine: TestClient = { id: "machine", grants };
+const strict: TestClient = {
+  id: "strict",
+  grants,
+  dpopBoundAccessTokens: true,
+};
+
+type Services = {
+  clientService: MemoryClientService<TestClient, TestUser>;
+  tokenService: TokenServiceInterface<TestClient, TestUser, BasicScope>;
+};
+
+class UnbindingGrant extends AbstractGrant<TestClient, TestUser> {
+  readonly grantType = "custom";
+  override async token(
+    request: Request,
+    client: TestClient,
+  ): Promise<Token<TestClient, TestUser>> {
+    const { tokenService } = await this.resolveServices(request);
+    return await tokenService.save(
+      await this.generateToken(client, undefined, undefined, tokenService),
+    );
+  }
+}
+
+async function setup(
+  options: {
+    dpop?: DpopOptions | null;
+    issuer?: null;
+    tokenService?: (
+      service: MemoryTokenService<TestClient, TestUser, BasicScope>,
+    ) => TokenServiceInterface<TestClient, TestUser, BasicScope>;
+    server?: Partial<
+      AuthorizationServerOptions<TestClient, TestUser, BasicScope>
+    >;
+  } = {},
+) {
+  const userService = new MemoryUserService();
+  const clientService = new MemoryClientService<TestClient, TestUser>(
+    userService,
+  );
+  const memoryTokenService = new MemoryTokenService<
+    TestClient,
+    TestUser,
+    BasicScope
+  >({ clientService, userService });
+  const tokenService =
+    options.tokenService?.(memoryTokenService) ?? memoryTokenService;
+  await userService.add(user, "password");
+  await clientService.add(app, "app-secret", user.id);
+  await clientService.add(mobile);
+  await clientService.add(machine, "machine-secret");
+  await clientService.add(strict, "strict-secret", user.id);
+  const services: Services = { clientService, tokenService };
+  const resolve = () => ({ ...services, userService });
+  const server = new AuthorizationServer({
+    resolve: () =>
+      options.issuer === null ? { services } : { services, issuer: ISSUER },
+    grants: {
+      password: new PasswordGrant({ resolve, allowRefreshToken: true }),
+      refresh_token: new RefreshTokenGrant({ resolve }),
+      client_credentials: new ClientCredentialsGrant({ resolve }),
+      [TOKEN_EXCHANGE_GRANT_TYPE]: new TokenExchangeGrant({ resolve }),
+      custom: new UnbindingGrant({ resolve }),
+    },
+    ...(options.dpop === null
+      ? {}
+      : {
+          dpop: options.dpop ?? {
+            replayStore: new MemoryDpopReplayStore(),
+          },
+        }),
+    ...options.server,
+  });
+
+  async function post(
+    fields: Record<string, string>,
+    client: TestClient,
+    key?: ProofKey,
+    claims: Record<string, unknown> = {},
+  ): Promise<{
+    status: number;
+    body: Record<string, unknown>;
+    headers: Headers;
+  }> {
+    const headers: Record<string, string> =
+      client === mobile
+        ? {}
+        : basicAuthHeader(client.id, `${client.id}-secret`);
+    if (key) {
+      headers.DPoP = await createProof(key, {
+        htm: "POST",
+        htu: HTU,
+        ...claims,
+      });
+    }
+    const response = await server.handleTokenRequest(
+      tokenRequest(
+        client === mobile ? { ...fields, client_id: mobile.id } : fields,
+        headers,
+      ),
+    );
+    return {
+      status: response.status,
+      body: (await response.json()) as Record<string, unknown>,
+      headers: response.headers,
+    };
+  }
+
+  const password = {
+    grant_type: "password",
+    username: "ada",
+    password: "password",
+  };
+  return { server, services, tokenService, post, password };
+}
+
+describe("DPoP at the token endpoint", () => {
+  it("binds the tokens of a request with a valid proof to its key", async () => {
+    const { post, password, tokenService } = await setup();
+    const key = await generateProofKey();
+
+    const { status, body } = await post(password, app, key);
+
+    expect(status).toBe(200);
+    expect(body.token_type).toBe("DPoP");
+    const stored = await tokenService.getToken(body.access_token as string);
+    expect(stored?.confirmation).toEqual({ jkt: key.jkt });
+    const refresh = await tokenService.getRefreshToken(
+      body.refresh_token as string,
+    );
+    expect(refresh?.confirmation).toEqual({ jkt: key.jkt });
+  });
+
+  it("leaves a request without a proof unchanged", async () => {
+    const { post, password, tokenService } = await setup();
+
+    const { status, body } = await post(password, app);
+
+    expect(status).toBe(200);
+    expect(body.token_type).toBe("Bearer");
+    const stored = await tokenService.getToken(body.access_token as string);
+    expect(stored?.confirmation).toBeUndefined();
+  });
+
+  it("checks htu against the configured token endpoint, not the request's host", async () => {
+    const { post, password } = await setup();
+    const key = await generateProofKey();
+
+    const { status, body } = await post(password, app, key, {
+      htu: "http://localhost/token",
+    });
+
+    expect(status).toBe(400);
+    expect(body.error).toBe("invalid_dpop_proof");
+  });
+
+  it("refuses a replayed proof", async () => {
+    const { server, password } = await setup();
+    const key = await generateProofKey();
+    const proof = await createProof(key, { htm: "POST", htu: HTU });
+    const send = () =>
+      server.handleTokenRequest(
+        tokenRequest(password, {
+          ...basicAuthHeader(app.id, "app-secret"),
+          DPoP: proof,
+        }),
+      );
+
+    expect((await send()).status).toBe(200);
+    const replayed = await send();
+    expect(replayed.status).toBe(400);
+    expect(((await replayed.json()) as { error: string }).error).toBe(
+      "invalid_dpop_proof",
+    );
+  });
+
+  it("ignores a DPoP header when the server has no dpop option", async () => {
+    const { post, password, tokenService } = await setup({ dpop: null });
+    const key = await generateProofKey();
+
+    const { body } = await post(password, app, key, { htu: "wrong" });
+
+    expect(body.token_type).toBe("Bearer");
+    const stored = await tokenService.getToken(body.access_token as string);
+    expect(stored?.confirmation).toBeUndefined();
+  });
+
+  it("binds client credentials tokens", async () => {
+    const { post, tokenService } = await setup();
+    const key = await generateProofKey();
+
+    const { body } = await post({ grant_type: "client_credentials" }, app, key);
+
+    expect(body.token_type).toBe("DPoP");
+    const stored = await tokenService.getToken(body.access_token as string);
+    expect(stored?.confirmation).toEqual({ jkt: key.jkt });
+  });
+
+  describe("a client registered with dpopBoundAccessTokens", () => {
+    it("is refused a token without a proof", async () => {
+      const { post, password } = await setup();
+
+      const { status, body } = await post(password, strict);
+
+      expect(status).toBe(400);
+      expect(body.error).toBe("invalid_dpop_proof");
+    });
+
+    it("gets a bound token with a proof", async () => {
+      const { post, password } = await setup();
+
+      const { body } = await post(password, strict, await generateProofKey());
+
+      expect(body.token_type).toBe("DPoP");
+    });
+
+    it("is refused, and the token revoked, when the grant does not bind", async () => {
+      let revoke: { mock: { calls: unknown[][] } } | undefined;
+      const { post } = await setup({
+        tokenService: (service) => {
+          revoke = vi.spyOn(service, "revoke");
+          return service;
+        },
+      });
+
+      const { status, body } = await post(
+        { grant_type: "custom" },
+        strict,
+        await generateProofKey(),
+      );
+
+      expect(status).toBe(500);
+      expect(body.error).toBe("server_error");
+      expect(revoke?.mock.calls).toHaveLength(1);
+    });
+
+    it("is a server error when the server has no dpop option", async () => {
+      const { post, password } = await setup({ dpop: null });
+
+      const { status, body } = await post(password, strict);
+
+      expect(status).toBe(500);
+      expect(body.error).toBe("server_error");
+    });
+  });
+
+  it("is a server error when no token endpoint URL resolves", async () => {
+    const { post, password } = await setup({ issuer: null });
+
+    const { status, body } = await post(password, app);
+
+    expect(status).toBe(500);
+    expect(body.error).toBe("server_error");
+  });
+
+  it("logs, and still refuses, when revoking an unbound token fails", async () => {
+    using logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { post } = await setup({
+      tokenService: (service) => {
+        service.revoke = () => Promise.reject(new Error("store down"));
+        return service;
+      },
+    });
+
+    const { status } = await post(
+      { grant_type: "custom" },
+      strict,
+      await generateProofKey(),
+    );
+
+    expect(status).toBe(500);
+    expect(logged).toHaveBeenCalledWith(
+      "[@udibo/oauth2] could not revoke a token refused for its DPoP binding:",
+      "store down",
+    );
+  });
+
+  it("gives an ordinary client a bearer token from a grant that does not bind", async () => {
+    const { post } = await setup();
+
+    const { status, body } = await post(
+      { grant_type: "custom" },
+      app,
+      await generateProofKey(),
+    );
+
+    expect(status).toBe(200);
+    expect(body.token_type).toBe("Bearer");
+  });
+
+  it("refuses and revokes a token whose store drops the binding", async () => {
+    let saved: { mock: { calls: { accessToken: string }[][] } } | undefined;
+    let readStored: ((accessToken: string) => Promise<unknown>) | undefined;
+    const { post, password } = await setup({
+      tokenService: (service) => {
+        const getToken = service.getToken.bind(service);
+        readStored = getToken;
+        saved = vi.spyOn(service, "save");
+        service.getToken = async (accessToken) => {
+          const token = await getToken(accessToken);
+          if (token) delete token.confirmation;
+          return token;
+        };
+        return service;
+      },
+    });
+
+    const { status, body } = await post(
+      password,
+      app,
+      await generateProofKey(),
+    );
+
+    expect(status).toBe(500);
+    expect(body.error).toBe("server_error");
+    const calls = saved?.mock.calls ?? [];
+    expect(calls).toHaveLength(1);
+    expect(await readStored?.(calls[0][0].accessToken)).toBeUndefined();
+  });
+
+  describe("refresh", () => {
+    async function issued(client: TestClient, key: ProofKey) {
+      const context = await setup();
+      const { body } = await context.post(context.password, client, key);
+      return { ...context, refreshToken: body.refresh_token as string };
+    }
+
+    it("requires a public client's proof from the same key", async () => {
+      const key = await generateProofKey();
+      const { post, refreshToken } = await issued(mobile, key);
+      const refresh = {
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+      };
+
+      for (const presented of [undefined, await generateProofKey()]) {
+        const { status, body } = await post(refresh, mobile, presented);
+        expect(status).toBe(400);
+        expect(body.error).toBe("invalid_grant");
+      }
+
+      const { status, body } = await post(refresh, mobile, key);
+      expect(status).toBe(200);
+      expect(body.token_type).toBe("DPoP");
+    });
+
+    it("lets a confidential client refresh without a proof or with a new key", async () => {
+      const key = await generateProofKey();
+      const { post, refreshToken, tokenService } = await issued(app, key);
+
+      const unbound = await post(
+        { grant_type: "refresh_token", refresh_token: refreshToken },
+        app,
+      );
+      expect(unbound.body.token_type).toBe("Bearer");
+
+      const next = await generateProofKey();
+      const rebound = await post(
+        {
+          grant_type: "refresh_token",
+          refresh_token: unbound.body.refresh_token as string,
+        },
+        app,
+        next,
+      );
+      expect(rebound.body.token_type).toBe("DPoP");
+      const stored = await tokenService.getToken(
+        rebound.body.access_token as string,
+      );
+      expect(stored?.confirmation).toEqual({ jkt: next.jkt });
+    });
+  });
+
+  describe("token exchange", () => {
+    async function exchangeSetup() {
+      const context = await setup();
+      const subjectKey = await generateProofKey();
+      const subject = await context.post(context.password, app, subjectKey);
+      return {
+        ...context,
+        subjectKey,
+        subjectToken: subject.body.access_token as string,
+      };
+    }
+
+    it("refuses a bound subject token without a proof from its key", async () => {
+      const { post, subjectToken } = await exchangeSetup();
+      const fields = {
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        subject_token: subjectToken,
+        subject_token_type: ACCESS_TOKEN_TYPE,
+      };
+
+      for (const key of [undefined, await generateProofKey()]) {
+        const { status, body } = await post(fields, app, key);
+        expect(status).toBe(400);
+        expect(body.error).toBe("invalid_grant");
+      }
+    });
+
+    it("binds the exchanged token to the request's proof key", async () => {
+      const { post, subjectToken, subjectKey, tokenService } =
+        await exchangeSetup();
+
+      const { status, body } = await post(
+        {
+          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+          subject_token: subjectToken,
+          subject_token_type: ACCESS_TOKEN_TYPE,
+        },
+        app,
+        subjectKey,
+      );
+
+      expect(status).toBe(200);
+      expect(body.token_type).toBe("DPoP");
+      const stored = await tokenService.getToken(body.access_token as string);
+      expect(stored?.confirmation).toEqual({ jkt: subjectKey.jkt });
+    });
+
+    it("refuses a bound actor token without a proof from its key", async () => {
+      const { post, password } = await setup();
+      const subject = await post(password, mobile);
+      const actorKey = await generateProofKey();
+      const actor = await post(
+        { grant_type: "client_credentials" },
+        app,
+        actorKey,
+      );
+      const fields = {
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        subject_token: subject.body.access_token as string,
+        subject_token_type: ACCESS_TOKEN_TYPE,
+        actor_token: actor.body.access_token as string,
+        actor_token_type: ACCESS_TOKEN_TYPE,
+      };
+
+      const refused = await post(fields, app, await generateProofKey());
+      expect(refused.body.error).toBe("invalid_grant");
+      const accepted = await post(fields, app, actorKey);
+      expect(accepted.status).toBe(200);
+    });
+  });
+
+  describe("nonces", () => {
+    const nonce = {
+      issue: () => "server-nonce",
+      check: (value: string) => value === "server-nonce",
+    };
+
+    it("asks for the server nonce, then accepts a proof carrying it", async () => {
+      const { post, password } = await setup({
+        dpop: { replayStore: new MemoryDpopReplayStore(), nonce },
+      });
+      const key = await generateProofKey();
+
+      const first = await post(password, app, key);
+      expect(first.status).toBe(400);
+      expect(first.body.error).toBe("use_dpop_nonce");
+      expect(first.headers.get("DPoP-Nonce")).toBe("server-nonce");
+
+      const retried = await post(password, app, key, {
+        nonce: first.headers.get("DPoP-Nonce"),
+      });
+      expect(retried.body.token_type).toBe("DPoP");
+    });
+
+    it("lets the required hook exempt a client", async () => {
+      const required = vi.fn((client?: { id: string }) => client?.id !== "app");
+      const { post, password } = await setup({
+        dpop: {
+          replayStore: new MemoryDpopReplayStore(),
+          nonce: { ...nonce, required },
+        },
+      });
+
+      const { body } = await post(password, app, await generateProofKey());
+
+      expect(body.token_type).toBe("DPoP");
+      expect(required).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "app" }),
+      );
+    });
+  });
+
+  it("emits cnf in signed access tokens", async () => {
+    const signingKey = await generateSigningKey();
+    const { post, password } = await setup({
+      tokenService: (service) => {
+        service.generateAccessToken = createJwtAccessTokenGenerator({
+          signingKeys: new StaticSigningKeyProvider(signingKey),
+          issuer: ISSUER,
+          userClaims: () => ({ cnf: { jkt: "forged" } }),
+        });
+        return service;
+      },
+    });
+    const key = await generateProofKey();
+
+    const bound = await post(password, app, key);
+    const unbound = await post(password, app);
+
+    const claims = await verifyJwt(
+      bound.body.access_token as string,
+      signingKey.publicJwk,
+    );
+    expect(claims?.cnf).toEqual({ jkt: key.jkt });
+    const bearer = await verifyJwt(
+      unbound.body.access_token as string,
+      signingKey.publicJwk,
+    );
+    expect(bearer).toBeDefined();
+    expect(bearer?.cnf).toBeUndefined();
+  });
+
+  describe("introspection", () => {
+    async function introspect(
+      server: AuthorizationServer<TestClient, TestUser, BasicScope>,
+      token: string,
+    ): Promise<Record<string, unknown>> {
+      const response = await server.handleIntrospectionRequest(
+        formRequest(
+          "http://localhost/introspect",
+          { token },
+          basicAuthHeader(app.id, "app-secret"),
+        ),
+      );
+      return (await response.json()) as Record<string, unknown>;
+    }
+
+    it("reports a bound token's key and DPoP type, and drops a forged cnf", async () => {
+      const { server, post, password } = await setup({
+        server: { introspectionClaims: () => ({ cnf: { jkt: "forged" } }) },
+      });
+      const key = await generateProofKey();
+
+      const bound = await introspect(
+        server,
+        (await post(password, app, key)).body.access_token as string,
+      );
+      const bearer = await introspect(
+        server,
+        (await post(password, app)).body.access_token as string,
+      );
+      const machineToken = await introspect(
+        server,
+        (await post({ grant_type: "client_credentials" }, machine)).body
+          .access_token as string,
+      );
+
+      expect(bound.token_type).toBe("DPoP");
+      expect(bound.cnf).toEqual({ jkt: key.jkt });
+      expect(bearer.token_type).toBe("Bearer");
+      expect(bearer.cnf).toBeUndefined();
+      expect(machineToken.active).toBe(true);
+      expect(machineToken.sub).toBeUndefined();
+      expect(machineToken.cnf).toBeUndefined();
+    });
+  });
+
+  it("advertises ES256 proofs in metadata only when dpop is configured", async () => {
+    const metadata = async (dpop: DpopOptions | null) => {
+      const { server } = await setup({ dpop });
+      const response = await server.handleMetadataRequest(
+        new Request(`${ISSUER}/.well-known/oauth-authorization-server`),
+      );
+      return (await response.json()) as Record<string, unknown>;
+    };
+
+    expect(
+      (await metadata({ replayStore: new MemoryDpopReplayStore() }))
+        .dpop_signing_alg_values_supported,
+    ).toEqual(["ES256"]);
+    expect(
+      (await metadata(null)).dpop_signing_alg_values_supported,
+    ).toBeUndefined();
+  });
+});

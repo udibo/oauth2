@@ -248,6 +248,17 @@ has these limits:
   and [resource-bound user tokens](guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource)
   for policy, store and audience requirements.
 
+- **DPoP (RFC 9449) is enforced at the token endpoint only, with ES256
+  proofs.** With the `dpop` option the token endpoint binds tokens to a valid
+  proof's key, refuses a public client's bound refresh token without a proof
+  from that key, and refuses clients registered with `dpopBoundAccessTokens`
+  any token without a proof. Resource servers and token readers do not check
+  proofs yet, so a bound token presented as `Bearer` is still accepted there;
+  the client package does not create proofs; and the `dpop_jkt` authorization
+  request parameter is not supported. `MemoryDpopReplayStore` is per process,
+  so a deployment with several instances needs a shared `DpopReplayStore`. See
+  [bind tokens to a client key](guides/become-an-oauth-provider.md#bind-tokens-to-a-client-key-with-dpop).
+
 - **Token exchange (RFC 8693) accepts this server's access tokens only.**
   `TokenExchangeGrant` takes
   `urn:ietf:params:oauth:token-type:access_token` as the subject token type,
@@ -443,7 +454,8 @@ partially implemented or emulated:
   `request_not_supported` and a `request_uri` with `request_uri_not_supported`,
   and discovery advertises `request_parameter_supported: false` and
   `request_uri_parameter_supported: false`
-- Sender-constrained tokens (DPoP, RFC 9449; mTLS, RFC 8705)
+- Certificate-bound tokens (mTLS, RFC 8705). DPoP covers the same threat for
+  clients that hold tokens; see the DPoP bullet above
 - OIDC **logout-token emission** (back-channel logout on the provider side),
   OIDC Session Management, and front-channel logout. RP-Initiated Logout **is**
   implemented on the provider side — configure the `endSession` option and the

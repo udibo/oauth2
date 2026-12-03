@@ -30,7 +30,12 @@ import type { ClientInterface } from "../models/client.ts";
 import type { AuthenticationContext } from "../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../utils/authentication-context.ts";
 import type { AuthorizationCode } from "../models/authorization-code.ts";
-import type { ActorClaim, RefreshToken, Token } from "../models/token.ts";
+import type {
+  ActorClaim,
+  RefreshToken,
+  Token,
+  TokenConfirmation,
+} from "../models/token.ts";
 import type { DeviceAuthorization } from "../models/device-authorization.ts";
 import type { AbstractScope, BasicScope } from "../models/scope.ts";
 import type { AuthorizationCodeServiceInterface } from "../server/services/authorization-code.ts";
@@ -283,6 +288,7 @@ interface StoredToken<S extends AbstractScope> {
   resource?: string;
   actor?: ActorClaim;
   exchangedFrom?: string;
+  confirmation?: TokenConfirmation;
   authenticationContext?: AuthenticationContext;
   accessTokenHash: string;
   accessTokenExpiresAt?: Date;
@@ -520,6 +526,9 @@ export class MemoryTokenService<
     if (stored.resource !== undefined) token.resource = stored.resource;
     if (stored.actor) token.actor = structuredClone(stored.actor);
     if (stored.exchangedFrom) token.exchangedFrom = stored.exchangedFrom;
+    if (stored.confirmation) {
+      token.confirmation = { jkt: stored.confirmation.jkt };
+    }
     if (stored.refreshTokenHash) {
       return {
         ...token,
@@ -608,6 +617,9 @@ export class MemoryTokenService<
     if (token.resource !== undefined) stored.resource = token.resource;
     if (token.actor) stored.actor = structuredClone(token.actor);
     if (token.exchangedFrom) stored.exchangedFrom = token.exchangedFrom;
+    if (token.confirmation) {
+      stored.confirmation = { jkt: token.confirmation.jkt };
+    }
     if (token.code) stored.codeHash = await sha256Hash(token.code);
     if (token.codeVerifierHash) {
       stored.codeVerifierHash = token.codeVerifierHash;

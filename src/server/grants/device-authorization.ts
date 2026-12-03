@@ -28,6 +28,7 @@ import {
   AbstractGrant,
   type GrantOptions,
   type GrantServices,
+  type TokenRequestBinding,
 } from "./grant.ts";
 
 /**
@@ -192,6 +193,7 @@ export class DeviceAuthorizationGrant<
     request: Request,
     client: Client,
     body: FormData,
+    binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, S>> {
     const { deviceAuthorizationService, tokenService } =
       await this.resolveServices(request);
@@ -261,13 +263,19 @@ export class DeviceAuthorizationGrant<
       if (!(await deviceAuthorizationService.revoke(authorization))) {
         throw new InvalidGrantError("device_code already used");
       }
-      const token = await this.generateToken(client, user, scope, tokenService);
+      const token = await this.#issue(
+        client,
+        user,
+        scope,
+        tokenService,
+        binding,
+      );
       return await tokenService.save(token);
     }
 
     let token: Token<Client, User, S>;
     try {
-      token = await this.generateToken(client, user, scope, tokenService);
+      token = await this.#issue(client, user, scope, tokenService, binding);
     } catch (error) {
       await deviceAuthorizationService.revoke(authorization);
       throw error;
@@ -314,6 +322,25 @@ export class DeviceAuthorizationGrant<
       throw new InvalidScopeError("accepted scope exceeds the approved scope");
     }
     return accepted;
+  }
+
+  async #issue(
+    client: Client,
+    user: User,
+    scope: S | null | undefined,
+    tokenService: TokenServiceInterface<Client, User, S>,
+    binding: TokenRequestBinding | undefined,
+  ): Promise<Token<Client, User, S>> {
+    return await this.generateToken(
+      client,
+      user,
+      scope,
+      tokenService,
+      undefined,
+      undefined,
+      undefined,
+      this.bindingExtensions(binding),
+    );
   }
 
   async #recordPoll(

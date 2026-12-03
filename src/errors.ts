@@ -307,6 +307,32 @@ export const InvalidTargetError: OAuth2ErrorClass =
   });
 
 /**
+ * The DPoP proof sent with a token request is missing where the client
+ * requires one, malformed, or fails validation (RFC 9449 §5).
+ *
+ * @see https://datatracker.ietf.org/doc/html/rfc9449#section-5
+ */
+export const InvalidDpopProofError: OAuth2ErrorClass =
+  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
+    name: "Invalid DPoP Proof",
+    status: 400,
+    extensions: { error: "invalid_dpop_proof" },
+  });
+
+/**
+ * The DPoP proof must carry the server-provided nonce sent in this error's
+ * `DPoP-Nonce` header (RFC 9449 §8). Retry with a proof that includes it.
+ *
+ * @see https://datatracker.ietf.org/doc/html/rfc9449#section-8
+ */
+export const UseDpopNonceError: OAuth2ErrorClass =
+  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
+    name: "Use DPoP Nonce",
+    status: 400,
+    extensions: { error: "use_dpop_nonce" },
+  });
+
+/**
  * The requested scope is invalid, unknown, or malformed.
  *
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-5.2
