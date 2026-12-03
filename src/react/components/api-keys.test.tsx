@@ -138,6 +138,18 @@ describe("ApiKeys", () => {
     expect(
       screen.getByRole("group", { name: "Permissions" }).textContent,
     ).toContain("Choose at least one permission.");
+    const nameInput = screen.getByLabelText("Name");
+    expect(document.activeElement).toStrictEqual(nameInput);
+    expect(
+      document.getElementById(nameInput.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toStrictEqual("Enter a name for the key.");
+    const readReports = screen.getByLabelText("Read reports");
+    expect(readReports.getAttribute("aria-invalid")).toStrictEqual("true");
+    expect(
+      document.getElementById(readReports.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toStrictEqual("Choose at least one permission.");
   });
 
   it("creates a key with the chosen fields and shows it once, focused, until dismissed", async () => {
@@ -251,5 +263,137 @@ describe("ApiKeys", () => {
     expect(
       (screen.getByLabelText("New API key") as HTMLInputElement).value,
     ).toStrictEqual("udk_k_server");
+  });
+
+  it("clears the chosen permissions after a create and returns focus to the screen on Done", async () => {
+    const { container } = render(
+      <ApiKeys
+        apiKeys={[]}
+        permissions={PERMISSIONS}
+        onCreate={(): ApiKeyCreateResult => ({ key: "udk_k_secret" })}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "CI" },
+    });
+    fireEvent.click(screen.getByLabelText("Read reports"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    });
+    expect(
+      (screen.getByLabelText("Read reports") as HTMLInputElement).checked,
+    ).toStrictEqual(false);
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(document.activeElement).toStrictEqual(
+      container.querySelector("[data-oauth2-api-keys]"),
+    );
+  });
+
+  it("moves focus to the field a server refuses even without a summary", async () => {
+    render(
+      <ApiKeys
+        apiKeys={[]}
+        permissions={PERMISSIONS}
+        onCreate={(): ApiKeyCreateResult => ({
+          fieldErrors: { expiresInDays: "Too long for this tenant." },
+        })}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "CI" },
+    });
+    fireEvent.click(screen.getByLabelText("Read reports"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    });
+    const select = screen.getByLabelText("Expires after");
+    expect(document.activeElement).toStrictEqual(select);
+    expect(
+      document.getElementById(select.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toStrictEqual("Too long for this tenant.");
+  });
+
+  it("shows a key passed after the first render", () => {
+    const { rerender } = render(<ApiKeys apiKeys={[]} />);
+    expect(screen.queryByLabelText("New API key")).toBeNull();
+    rerender(<ApiKeys apiKeys={[]} createdKey="udk_k_later" />);
+    expect(
+      (screen.getByLabelText("New API key") as HTMLInputElement).value,
+    ).toStrictEqual("udk_k_later");
+  });
+
+  it("sends the lifetime the select shows when the default is not offered", async () => {
+    const calls: ApiKeyCreateInput[] = [];
+    const { rerender } = render(
+      <ApiKeys
+        apiKeys={[]}
+        permissions={PERMISSIONS}
+        lifetimeOptions={[7, 14]}
+        defaultLifetimeDays={30}
+        onCreate={(input) => {
+          calls.push(input);
+        }}
+      />,
+    );
+    expect(
+      (screen.getByLabelText("Expires after") as HTMLSelectElement).value,
+    ).toStrictEqual("7");
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "CI" },
+    });
+    fireEvent.click(screen.getByLabelText("Read reports"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    });
+    expect(calls.map((call) => call.expiresInDays)).toStrictEqual([7]);
+    rerender(
+      <ApiKeys
+        apiKeys={[]}
+        permissions={PERMISSIONS}
+        lifetimeOptions={[60]}
+        onCreate={(input) => {
+          calls.push(input);
+        }}
+      />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    });
+    expect(calls.map((call) => call.expiresInDays)).toStrictEqual([7, 60]);
+  });
+
+  it("holds Create while a revoke is pending", async () => {
+    const calls: ApiKeyCreateInput[] = [];
+    const pending = held<AccountActionResult>();
+    render(
+      <ApiKeys
+        apiKeys={KEYS}
+        now={NOW}
+        permissions={PERMISSIONS}
+        onRevoke={() => pending.promise}
+        onCreate={(input) => {
+          calls.push(input);
+        }}
+      />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Revoke CI deploy" }));
+    });
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "CI" },
+    });
+    fireEvent.click(screen.getByLabelText("Read reports"));
+    const submit = screen.getByRole("button", { name: "Create key" });
+    expect(submit.getAttribute("aria-disabled")).toStrictEqual("true");
+    await act(async () => {
+      fireEvent.click(submit);
+    });
+    expect(calls).toStrictEqual([]);
+    await act(async () => {
+      pending.release({});
+      await pending.promise;
+    });
+    expect(submit.getAttribute("aria-disabled")).toBeNull();
   });
 });

@@ -300,21 +300,55 @@ export function ApiKeys(props: ApiKeysProps): ReactNode {
   const rootRef = useFocusAfterRemoval(runner, apiKeys);
   const formId = useId();
   const initialLifetime =
-    defaultLifetimeDays ??
-    (lifetimeOptions.includes(90) ? 90 : lifetimeOptions[0]) ??
-    90;
+    defaultLifetimeDays !== undefined &&
+    lifetimeOptions.includes(defaultLifetimeDays)
+      ? defaultLifetimeDays
+      : lifetimeOptions.includes(90)
+        ? 90
+        : (lifetimeOptions[0] ?? 90);
   const [name, setName] = useState("");
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const [lifetime, setLifetime] = useState(initialLifetime);
+  const [chosenLifetime, setLifetime] = useState(initialLifetime);
+  const lifetime = lifetimeOptions.includes(chosenLifetime)
+    ? chosenLifetime
+    : initialLifetime;
   const [fieldErrors, setFieldErrors] = useState<
     ApiKeyCreateResult["fieldErrors"]
   >({});
   const [secret, setSecret] = useState<string | null>(createdKey ?? null);
+  const [errorRound, setErrorRound] = useState(0);
   const secretRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const dismissedRef = useRef(false);
 
   useEffect(() => {
-    if (secret) secretRef.current?.focus();
-  }, [secret]);
+    if (createdKey) setSecret(createdKey);
+  }, [createdKey]);
+
+  useEffect(() => {
+    if (secret) {
+      secretRef.current?.focus();
+    } else if (dismissedRef.current) {
+      dismissedRef.current = false;
+      rootRef.current?.focus({ preventScroll: true });
+    }
+  }, [secret, rootRef]);
+
+  useEffect(() => {
+    if (errorRound === 0) return;
+    formRef.current
+      ?.querySelector<HTMLElement>(
+        "input[aria-invalid='true'], select[aria-invalid='true']",
+      )
+      ?.focus();
+  }, [errorRound]);
+
+  const showFieldErrors = (errors: ApiKeyCreateResult["fieldErrors"]): void => {
+    setFieldErrors(errors);
+    if (errors && Object.keys(errors).length > 0) {
+      setErrorRound((round) => round + 1);
+    }
+  };
 
   const revoke = async (apiKey: ApiKeyItem): Promise<void> => {
     if (!onRevoke || statusOf(apiKey, now) !== "active") return;
@@ -332,7 +366,7 @@ export function ApiKeys(props: ApiKeysProps): ReactNode {
       missing.permissions =
         labels?.permissionsRequired ?? "Choose at least one permission.";
     }
-    setFieldErrors(missing);
+    showFieldErrors(missing);
     if (Object.keys(missing).length > 0) return;
     await runner.run(CREATE_KEY, async () => {
       const result = await onCreate({
@@ -342,7 +376,7 @@ export function ApiKeys(props: ApiKeysProps): ReactNode {
           .filter((key) => chosen.has(key)),
         expiresInDays: lifetime,
       });
-      if (result?.fieldErrors) setFieldErrors(result.fieldErrors);
+      if (result?.fieldErrors) showFieldErrors(result.fieldErrors);
       if (result?.key) {
         setSecret(result.key);
         setName("");
@@ -363,6 +397,7 @@ export function ApiKeys(props: ApiKeysProps): ReactNode {
 
   const showForm = permissions.length > 0 && onCreate !== undefined;
   const creating = runner.pendingKey === CREATE_KEY;
+  const busy = runner.pendingKey !== null;
   const errorId = (field: string): string => `${formId}-${field}-error`;
   const describedBy = (
     field: keyof ApiKeyCreateInput,
@@ -419,7 +454,10 @@ export function ApiKeys(props: ApiKeysProps): ReactNode {
           <button
             type="button"
             data-oauth2-dismiss-api-key-secret=""
-            onClick={() => setSecret(null)}
+            onClick={() => {
+              dismissedRef.current = true;
+              setSecret(null);
+            }}
           >
             {labels?.dismissSecret ?? "Done"}
           </button>
@@ -500,6 +538,7 @@ export function ApiKeys(props: ApiKeysProps): ReactNode {
       )}
       {showForm ? (
         <form
+          ref={formRef}
           action={action}
           method="post"
           noValidate
@@ -528,7 +567,9 @@ export function ApiKeys(props: ApiKeysProps): ReactNode {
           <fieldset
             data-oauth2-field="permissions"
             className={classNames?.field}
-            {...describedBy("permissions")}
+            {...(fieldErrors?.permissions
+              ? { "aria-describedby": errorId("permissions") }
+              : {})}
           >
             <legend>{labels?.permissions ?? "Permissions"}</legend>
             {permissions.map((option) => (
@@ -538,6 +579,7 @@ export function ApiKeys(props: ApiKeysProps): ReactNode {
                   name="permissions"
                   value={option.key}
                   checked={chosen.has(option.key)}
+                  {...describedBy("permissions")}
                   onChange={(event) =>
                     toggle(option.key, event.currentTarget.checked)
                   }
@@ -570,8 +612,8 @@ export function ApiKeys(props: ApiKeysProps): ReactNode {
           </div>
           <button
             type="submit"
-            aria-disabled={creating ? true : undefined}
-            onClick={creating ? (event) => event.preventDefault() : undefined}
+            aria-disabled={busy ? true : undefined}
+            onClick={busy ? (event) => event.preventDefault() : undefined}
             data-oauth2-submit=""
             className={classNames?.submit}
           >
