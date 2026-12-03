@@ -404,7 +404,8 @@ should not be enabled for new deployments.
   `MemoryTokenService` implements `exchangeDeviceCode` when constructed with
   the `deviceAuthorizationService` it shares with the grant. The package never
   calls `approve` or `deny`; whether a late or repeated decision is refused is
-  up to the store, which the contract requires.
+  up to the store, which the contract requires, including for an approval that
+  overlaps the claim.
 
 ## Resource servers (`@udibo/oauth2/server/resource`)
 

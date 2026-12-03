@@ -1,3 +1,13 @@
+## [0.75.0](https://github.com/udibo/oauth2/compare/0.74.0...0.75.0) (2026-12-03)
+
+### ⚠ BREAKING CHANGES
+
+* **testing:** runDeviceAuthorizationServiceContractTests now fails a device store whose approve, racing a revoke of the same authorization, brings back the record the revoke removed. The interface already forbade re-creating a missing record. Make approve one conditional update on a pending, unexpired row that changes nothing when the row is gone.
+
+### Bug Fixes
+
+* **testing:** race device approvals against the single-use claim ([#250](https://github.com/udibo/oauth2/issues/250)) ([b17c199](https://github.com/udibo/oauth2/commit/b17c1996e2a505bb9c4e8b90e75913eb70375c34))
+
 ## [0.74.0](https://github.com/udibo/oauth2/compare/0.73.0...0.74.0) (2026-12-03)
 
 ### ⚠ BREAKING CHANGES
