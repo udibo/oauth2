@@ -16,6 +16,7 @@ export type {
   AuthenticationRequest,
 } from "../models/authentication.ts";
 export type {
+  ActorClaim,
   IntrospectionResponse,
   RefreshToken,
   Token,
@@ -53,6 +54,8 @@ export {
   isOAuth2Error,
   LoginRequiredError,
   OAuth2Error,
+  RequestNotSupportedError,
+  RequestUriNotSupportedError,
   ServerError,
   SlowDownError,
   TemporarilyUnavailableError,

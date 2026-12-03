@@ -32,7 +32,10 @@ import {
   extractClientCredentials,
 } from "../client-authentication.ts";
 import type { ClientServiceInterface } from "../services/client.ts";
-import type { TokenServiceInterface } from "../services/token.ts";
+import type {
+  AccessTokenExtensions,
+  TokenServiceInterface,
+} from "../services/token.ts";
 
 /**
  * The core services every grant needs: client lookup/authentication and token
@@ -70,6 +73,11 @@ export interface DispatchableGrant<
    * no authentication event (client_credentials) set `false`.
    */
   readonly issuesIdToken?: boolean;
+  /**
+   * The `issued_token_type` the token response states (RFC 8693 §2.2.1).
+   * Absent for grants whose responses carry none.
+   */
+  readonly issuedTokenType?: string;
   /**
    * Authenticates the client presenting this grant's token request. `body` is
    * the request's form body, parsed once by the token endpoint — a grant reads
@@ -248,6 +256,8 @@ export abstract class AbstractGrant<
    * so a signed token's `exp` matches the stored expiry. `resource` is the
    * exact URI accepted by the client-credentials resource policy; it is
    * retained in the token and passed to audience-aware generation.
+   * `extensions` are claims the token states, such as token exchange's
+   * `actor`; they are retained in the token and passed to generation.
    */
   async generateToken(
     client: Client,
@@ -257,6 +267,7 @@ export abstract class AbstractGrant<
     authenticationContext?: AuthenticationContext,
     familyExpiresAt?: Date,
     resource?: string,
+    extensions?: AccessTokenExtensions,
   ): Promise<Token<Client, User, Scope>> {
     const event =
       user === undefined
@@ -264,6 +275,7 @@ export abstract class AbstractGrant<
         : snapshotAuthenticationContext(authenticationContext);
     const token: Token<Client, User, Scope> = { accessToken: "", client };
     if (resource !== undefined) token.resource = resource;
+    if (extensions?.actor) token.actor = extensions.actor;
 
     if (event) token.authenticationContext = event;
 
@@ -329,10 +341,18 @@ export abstract class AbstractGrant<
       event,
       result.accessTokenExpiresAt,
     ] as const;
-    result.accessToken =
-      resource === undefined
-        ? await tokenService.generateAccessToken(...generation)
-        : await tokenService.generateAccessToken(...generation, resource);
+    if (extensions) {
+      result.accessToken = await tokenService.generateAccessToken(
+        ...generation,
+        resource,
+        extensions,
+      );
+    } else {
+      result.accessToken =
+        resource === undefined
+          ? await tokenService.generateAccessToken(...generation)
+          : await tokenService.generateAccessToken(...generation, resource);
+    }
 
     return result;
   }

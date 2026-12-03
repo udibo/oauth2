@@ -16,6 +16,7 @@ import { base64urlDecode, base64urlEncode } from "../utils/crypto.ts";
 import type { AuthenticationContext } from "../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../utils/authentication-context.ts";
 import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
+import type { AccessTokenExtensions } from "./services/token.ts";
 
 /** A ready-to-use signing key: private half signs, public JWK is published. */
 export interface SigningKey {
@@ -344,7 +345,7 @@ export function createJwtAccessTokenGenerator(options: {
    * claims computation can feed both. Called only when a user is present: a
    * client-credentials token has no resource owner, so it never carries user
    * claims. The protocol claims (`iss`, `sub`, `aud`, `client_id`, `iat`,
-   * `exp`, `jti`, `scope`) always win — a returned claim under one of those
+   * `exp`, `jti`, `scope`, `act`) always win — a returned claim under one of those
    * names is discarded, never merged.
    * The fourth argument is the token's recorded authentication event. Return
    * its fields to emit them, without consulting a newer session. Custom token
@@ -363,6 +364,7 @@ export function createJwtAccessTokenGenerator(options: {
   authenticationContext?: AuthenticationContext,
   expiresAt?: Date,
   resource?: string,
+  extensions?: AccessTokenExtensions,
 ) => Promise<string> {
   const lifetime = options.lifetimeSeconds ?? 3600;
   const subjectOf = options.subjectOf ?? defaultSubjectOf;
@@ -373,6 +375,7 @@ export function createJwtAccessTokenGenerator(options: {
     authenticationContext,
     expiresAt,
     resource,
+    extensions,
   ) => {
     const event = user
       ? snapshotAuthenticationContext(authenticationContext)
@@ -399,6 +402,8 @@ export function createJwtAccessTokenGenerator(options: {
     const scopeText = scope?.toString();
     if (scopeText) payload.scope = scopeText;
     else delete payload.scope;
+    if (extensions?.actor) payload.act = extensions.actor;
+    else delete payload.act;
     return await signJwt(key, payload, { typ: "at+jwt" });
   };
 }

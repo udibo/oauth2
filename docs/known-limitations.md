@@ -29,7 +29,8 @@ of a few KiB, except the resource server's token search, which defaults to
 16 KiB.
 
 - **`AuthorizationServer`** caps the token, revocation, introspection, device
-  authorization and end-session endpoints with `maxBodyBytes`. An oversized body
+  authorization and end-session endpoints, and a form `POST` to the
+  authorization endpoint, with `maxBodyBytes`. An oversized body
   gets `413` with `error: "invalid_request"`: RFC 6749 §5.2 names no error code
   for size, and `413` tells the client that retrying the same body cannot
   succeed.
@@ -247,6 +248,26 @@ has these limits:
   and [resource-bound user tokens](guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource)
   for policy, store and audience requirements.
 
+- **Token exchange (RFC 8693) accepts this server's access tokens only.**
+  `TokenExchangeGrant` takes
+  `urn:ietf:params:oauth:token-type:access_token` as the subject token type,
+  the actor token type and the requested token type, and issues no refresh
+  token. Refresh tokens are refused because a refresh token belongs to the
+  client it was issued to; ID tokens because their audience is the client that
+  requested them; other issuers' JWTs and SAML assertions because trusting
+  them is federation, with per-issuer configuration this package does not
+  have. Each is refused with `invalid_request`. A subject token must have a
+  user: a client-credentials token is refused, since the exchanged token
+  would otherwise speak as the exchanging client with another client's scope.
+  An actor token must have been issued to the client presenting it and must
+  not itself come from token exchange. A signed subject token whose claims the
+  token service does not return needs `signingKeys`, so its `may_act` can be
+  read; without them it is refused. `resource` and `audience` name one
+  absolute URI, as the other grants' resource indicators do; logical audience
+  names are unsupported. Introspection responses and the resource server's
+  authorization context do not report `act` yet; signed access tokens do. See
+  [exchange tokens for a downstream API](guides/become-an-oauth-provider.md#exchange-tokens-for-a-downstream-api).
+
 - **`state` is required at the authorize endpoint.** RFC 6749 §4.1.1 lists
   `state` as RECOMMENDED; this server rejects authorize requests without it
   (`invalid_request`). This is a deliberate CSRF-hardening choice. PKCE also
@@ -272,6 +293,14 @@ should not be enabled for new deployments.
 
 ## Spec-level gaps
 
+- **The adapters' `routes()` serve the authorization endpoint on GET only.**
+  `handleAuthorizeRequest` accepts a form `POST` whose URL names no
+  `client_id` (OpenID Connect Core §3.1.2.1),
+  but the Hono and Express `authenticateUser` and `handleConsent` callbacks
+  receive the framework request, whose URL does not carry a POST's parameters,
+  so a sign-in page that returns to that URL would lose them. To accept POST
+  there, mount your own route that passes the request through
+  `authorizeRequestAsGet` first and builds return URLs from the result.
 - **Introspection (RFC 7662) emits a subset of the optional fields:** `active`,
   `client_id`, `token_type`, `scope`, `exp`, `iss`, `sub`, `username`. `sub` and
   `username` appear only when the token has a user; a machine token (client
@@ -413,9 +442,12 @@ partially implemented or emulated:
 
 - Dynamic client registration (RFC 7591/7592)
 - Pushed Authorization Requests (PAR, RFC 9126)
-- JWT-secured authorization requests (JAR, RFC 9101) and JARM
+- JWT-secured authorization requests (JAR, RFC 9101) and JARM. The
+  authorization endpoint refuses a `request` parameter with
+  `request_not_supported` and a `request_uri` with `request_uri_not_supported`,
+  and discovery advertises `request_parameter_supported: false` and
+  `request_uri_parameter_supported: false`
 - Sender-constrained tokens (DPoP, RFC 9449; mTLS, RFC 8705)
-- Token exchange (RFC 8693)
 - OIDC **logout-token emission** (back-channel logout on the provider side),
   OIDC Session Management, and front-channel logout. RP-Initiated Logout **is**
   implemented on the provider side — configure the `endSession` option and the
@@ -439,7 +471,12 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 - **Signing is ES256 only** (Web Crypto, zero dependencies). There is no RS256
   option; verify your relying parties accept ES256.
 - `id_token` claims are released per scope through the app-provided `userClaims`
-  hook; there is no `claims` request-parameter support.
+  hook; there is no `claims` request-parameter support. `claims_supported`
+  (RECOMMENDED by OIDC Discovery §3) is advertised only when the
+  `claimsSupported` option or the resolved context lists it, since only the
+  application knows which claims its hook can supply. `idp dev` lists `sub` and
+  every claim its seeded users carry, and releases the standard claims by the
+  scope OpenID Connect Core §5.4 maps them to.
 - The application supplies authentication-event evidence (`auth_time`, `acr`,
   and `amr`), and its code/token stores must retain the captured snapshot across
   refreshes. The ID token carries the recorded `auth_time` and `acr`; `amr` and

@@ -15,6 +15,8 @@ import {
   isOAuth2Error,
   LoginRequiredError,
   OAuth2Error,
+  RequestNotSupportedError,
+  RequestUriNotSupportedError,
   ServerError,
   SlowDownError,
   TemporarilyUnavailableError,
@@ -368,6 +370,8 @@ describe("OpenID Connect authentication errors", () => {
     [ConsentRequiredError, "consent_required"],
     [InteractionRequiredError, "interaction_required"],
     [AccountSelectionRequiredError, "account_selection_required"],
+    [RequestNotSupportedError, "request_not_supported"],
+    [RequestUriNotSupportedError, "request_uri_not_supported"],
   ] as const) {
     it(`${code} is a 400 OAuth2 error`, () => {
       const error = new ErrorClass("needs the user");
