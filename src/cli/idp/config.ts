@@ -160,6 +160,12 @@ export interface DevIdpConfig {
   port: number;
   /** `"prompt"` shows a consent screen; `"auto"` grants the requested scope. */
   consent: "auto" | "prompt";
+  /**
+   * Whether every authorization request must carry a PKCE `code_challenge`.
+   * Defaults to `true`. `false` also lets a public client skip PKCE, so set
+   * it only to test a client that cannot send one.
+   */
+  requirePKCE: boolean;
   /** Scope vocabulary advertised in discovery. */
   scopesSupported: string[];
   /** Access token lifetime in seconds — shorten it to test expiry handling. */
@@ -206,6 +212,7 @@ const CONFIG_FIELDS = [
   "hostname",
   "port",
   "consent",
+  "requirePKCE",
   "scopesSupported",
   "accessTokenLifetime",
   "grants",
@@ -236,6 +243,7 @@ export function defaultDevIdpConfig(): DevIdpConfig {
     hostname: DEFAULT_HOSTNAME,
     port: DEFAULT_PORT,
     consent: "auto",
+    requirePKCE: true,
     scopesSupported: [...DEFAULT_SCOPES],
     accessTokenLifetime: DEFAULT_ACCESS_TOKEN_LIFETIME,
     grants: { ...DEFAULT_GRANTS },
@@ -504,6 +512,10 @@ export function parseDevIdpConfig(value: unknown): DevIdpConfig {
       source.consent === undefined
         ? defaults.consent
         : parseConsent(source.consent, "config.consent"),
+    requirePKCE:
+      source.requirePKCE === undefined
+        ? defaults.requirePKCE
+        : boolean(source.requirePKCE, "config.requirePKCE"),
     scopesSupported:
       source.scopesSupported === undefined
         ? defaults.scopesSupported

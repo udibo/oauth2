@@ -302,6 +302,20 @@ describe("idp dev", () => {
     expect(idp.banner).toContain("Consent: granted automatically");
   });
 
+  it("states that PKCE is required by default", async () => {
+    const idp = await startIdp([]);
+
+    expect(idp.banner).toContain("PKCE: required");
+  });
+
+  it("announces that PKCE is optional when the config turns it off", async () => {
+    await withConfigFile({ requirePKCE: false }, async (path) => {
+      const idp = await startIdp(["--config", path]);
+
+      expect(idp.banner).toContain("PKCE: optional");
+    });
+  });
+
   it("binds a non-loopback address only with --unsafe-remote-access, and warns", async () => {
     const idp = await startIdp([
       "--hostname",
