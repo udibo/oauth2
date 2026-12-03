@@ -10282,7 +10282,8 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   session stays valid until it expires or the user signs out on the
   authorization server with back-channel logout. Link to `/auth/login` from
   the app's own pages, or use a `SameSite=Lax` session cookie, which the
-  browser sends on both navigations. A session cookie with
+  browser sends on a cross-site `/auth/login`. Neither changes the case of
+  two callbacks processed at the same moment. A session cookie with
   `cookie.maxAge: "session"` gets no record, so its value is never kept in the
   login-state cookie, which outlives the browser session.
 - **Refreshing across instances needs a store with a refresh lock.** `HonoBff`

@@ -527,7 +527,8 @@ export interface HonoBffOptions {
    *   processed at the same moment each see the login-state cookie as it was
    *   before the others answered. Link to `/auth/login` from the app's own
    *   pages, or use a `SameSite=Lax` session cookie, which the browser sends
-   *   on both navigations. A replaced
+   *   on a cross-site `/auth/login`; neither changes the case of two
+   *   callbacks processed at the same moment. A replaced
    *   session's refresh token is not revoked: an authorization server may
    *   extend a revocation to other tokens of the same grant or sign-in
    *   (RFC 7009 §2.1), the new ones included.
