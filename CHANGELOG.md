@@ -1,3 +1,9 @@
+## [0.77.0](https://github.com/udibo/oauth2/compare/0.76.0...0.77.0) (2026-12-03)
+
+### Features
+
+* **react:** add an ApiKeys account component ([#259](https://github.com/udibo/oauth2/issues/259)) ([5c76720](https://github.com/udibo/oauth2/commit/5c76720b3692217d6040513e58c4b1b85382d806))
+
 ## [0.76.0](https://github.com/udibo/oauth2/compare/0.75.0...0.76.0) (2026-12-03)
 
 ### Features
