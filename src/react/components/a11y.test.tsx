@@ -13,6 +13,7 @@ import { MfaEnrollmentForm } from "./mfa-enrollment-form.tsx";
 import { UserMenu } from "./user-menu.tsx";
 import { SessionList } from "./session-list.tsx";
 import { LinkedAccounts } from "./linked-accounts.tsx";
+import { ApiKeys } from "./api-keys.tsx";
 import { ChangePasswordForm } from "./change-password-form.tsx";
 import { createMockOAuth2Client, MockOAuth2Provider } from "../testing.tsx";
 import { useAuthForm } from "./use-auth-form.ts";
@@ -149,6 +150,36 @@ describe("auth component accessibility (axe-core)", () => {
         onLink={() => {}}
       />,
     );
+    await assertNoViolations(container);
+  });
+
+  it("ApiKeys has no axe violations, with a new key or after a refused create", async () => {
+    const { container } = render(
+      <ApiKeys
+        apiKeys={[
+          {
+            id: "a",
+            name: "CI",
+            permissions: ["reports:read"],
+            lastUsedAt: null,
+          },
+          {
+            id: "b",
+            name: "Old",
+            permissions: ["reports:read"],
+            revokedAt: new Date(0),
+          },
+        ]}
+        permissions={[{ key: "reports:read", label: "Read reports" }]}
+        createdKey="udk_a_secret"
+        onCreate={() => ({ error: "Try again." })}
+        onRevoke={() => {}}
+      />,
+    );
+    await assertNoViolations(container);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    });
     await assertNoViolations(container);
   });
 

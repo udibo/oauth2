@@ -16,9 +16,9 @@
  *   {@link RequestPasswordResetForm}, {@link ResetPasswordForm},
  *   {@link MfaEnrollmentForm}, {@link MfaChallengeForm}, {@link UserMenu} —
  *   render accessible markup with class hooks.
- * - **Account components** — {@link SessionList}, {@link LinkedAccounts} and
- *   {@link ChangePasswordForm} — the signed-in half: the sessions and linked
- *   accounts come in as props, and each action goes out through a callback
+ * - **Account components** — {@link SessionList}, {@link LinkedAccounts},
+ *   {@link ApiKeys} and {@link ChangePasswordForm} — the signed-in half: the
+ *   sessions, linked accounts and API keys come in as props, and each action goes out through a callback
  *   ({@link AccountActionHandler}) or `onSubmit`. They are a small set for an
  *   account page you build, not a profile page of their own.
  * - **Headless** — {@link useAuthForm} owns values, errors, and the submit
@@ -188,6 +188,18 @@ export type {
   LinkedAccountsProps,
   LinkedAccountsState,
 } from "./linked-accounts.tsx";
+
+export { ApiKeys } from "./api-keys.tsx";
+export type {
+  ApiKeyCreateHandler,
+  ApiKeyCreateInput,
+  ApiKeyCreateResult,
+  ApiKeyItem,
+  ApiKeyPermissionOption,
+  ApiKeysClassNames,
+  ApiKeysLabels,
+  ApiKeysProps,
+} from "./api-keys.tsx";
 
 export { ChangePasswordForm } from "./change-password-form.tsx";
 export type {
