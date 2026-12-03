@@ -198,6 +198,24 @@ describe("TokenExchangeGrant", () => {
       ).rejects.toThrow("actor_token was issued by token exchange");
     });
 
+    it("refuses an actor token that carries an act claim", async () => {
+      const { issue, exchange } = await setup();
+      const subjectToken = await issue({ client: app, user });
+      const actorToken = await issue({
+        client: agent,
+        user: support,
+        actor: { sub: "someone", client_id: "someone" },
+      });
+
+      await expect(
+        exchange({
+          subject_token: subjectToken,
+          actor_token: actorToken,
+          actor_token_type: ACCESS_TOKEN_TYPE,
+        }),
+      ).rejects.toThrow("actor_token was issued by token exchange");
+    });
+
     it("refuses an impersonated exchange result as an actor token", async () => {
       const { issue, exchange } = await setup({ impersonation: () => true });
       const subjectToken = await issue({ client: app, user });
@@ -819,13 +837,33 @@ describe("TokenExchangeGrant", () => {
       ).rejects.toThrow(InvalidScopeError);
 
       expect(events[0]?.outcome).toBe("issued");
-      expect(events[0]?.token?.accessToken).toBe(token.accessToken);
+      expect(events[0]?.expiresAt).toEqual(token.accessTokenExpiresAt);
+      expect(events[0]?.exchangedFrom).toBe(await sha256Hash(subjectToken));
+      expect(events[0]?.subjectClientId).toBe("app");
+      expect(JSON.stringify(events)).not.toContain(subjectToken);
+      expect(JSON.stringify(events)).not.toContain(token.accessToken);
       expect(events[0]?.actor).toEqual({ sub: "agent", client_id: "agent" });
-      expect(events[0]?.subject?.user?.id).toBe("user-1");
+      expect(events[0]?.user?.id).toBe("user-1");
       expect(events[0]?.scope?.toString()).toBe("read");
       expect(events[1]?.outcome).toBe("refused");
       expect(events[1]?.error).toBeInstanceOf(InvalidScopeError);
       expect(events[1]?.client.id).toBe("agent");
+    });
+
+    it("reports an impersonation with the actor the token carries", async () => {
+      const events: TokenExchangeEvent<TestClient, TestUser, BasicScope>[] = [];
+      const { issue, exchange } = await setup({
+        impersonation: () => true,
+        onExchange: (event) => {
+          events.push(event);
+        },
+      });
+      const subjectToken = await issue({ client: app, user });
+
+      await exchange({ subject_token: subjectToken });
+
+      expect(events[0]?.outcome).toBe("issued");
+      expect(events[0]?.actor).toBeUndefined();
     });
 
     it("logs a failing audit hook without changing the outcome", async () => {

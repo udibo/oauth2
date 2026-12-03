@@ -81,7 +81,8 @@ export interface TokenExchangeContext<
 }
 
 /**
- * One token exchange outcome, for audit. `subject`, `actor`, `scope` and
+ * One token exchange outcome, for audit. It carries no token values, so it
+ * can be logged as it is. `user`, `subjectClientId`, `actor`, `scope` and
  * `resource` are present once the grant has resolved them; a refusal early
  * in the request carries only what was known by then.
  */
@@ -94,16 +95,24 @@ export interface TokenExchangeEvent<
   readonly outcome: "issued" | "refused";
   /** The authenticated client that asked. */
   readonly client: Client;
-  /** The subject token, when it resolved. */
-  readonly subject?: Token<Client, User, S>;
+  /** The subject token's user, when it resolved. */
+  readonly user?: User;
+  /** The client the subject token was issued to, when it resolved. */
+  readonly subjectClientId?: string;
   /** The `act` claim of the issued token, or the one that was refused. */
   readonly actor?: ActorClaim;
   /** The scope issued or being checked. */
   readonly scope?: S | null;
   /** The resource issued or being checked. */
   readonly resource?: string;
-  /** The issued token. */
-  readonly token?: Token<Client, User, S>;
+  /**
+   * The lowercase hex SHA-256 digest of the subject token, the value the
+   * issued token stores as `exchangedFrom`. Present once the subject token
+   * resolved.
+   */
+  readonly exchangedFrom?: string;
+  /** When the issued token expires. */
+  readonly expiresAt?: Date;
   /** Why the exchange was refused. */
   readonly error?: unknown;
 }
@@ -358,7 +367,14 @@ export class TokenExchangeGrant<
     const record: Partial<Mutable<TokenExchangeEvent<Client, User, S>>> = {};
     try {
       const token = await this.#exchange(request, client, body, record);
-      await this.#emit({ ...record, outcome: "issued", client, token });
+      await this.#emit({
+        ...record,
+        outcome: "issued",
+        client,
+        ...(token.accessTokenExpiresAt
+          ? { expiresAt: token.accessTokenExpiresAt }
+          : {}),
+      });
       return token;
     } catch (error) {
       await this.#emit({ ...record, outcome: "refused", client, error });
@@ -416,7 +432,9 @@ export class TokenExchangeGrant<
     if (!isActive(subject)) {
       throw new InvalidGrantError("subject_token is not active");
     }
-    record.subject = subject;
+    record.subjectClientId = subject.client.id;
+    record.exchangedFrom = await sha256Hash(subjectToken);
+    if (subject.user !== undefined) record.user = subject.user;
     if (subject.user === undefined) {
       throw new InvalidGrantError("subject_token has no user");
     }
@@ -510,7 +528,7 @@ export class TokenExchangeGrant<
       resource,
       issuedActor ? { actor: issuedActor } : undefined,
     );
-    token.exchangedFrom = await sha256Hash(subjectToken);
+    token.exchangedFrom = record.exchangedFrom;
     const saved = await tokenService.save(token);
     await this.#assertStored(tokenService, saved, token, resource);
     return saved;
