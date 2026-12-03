@@ -66,19 +66,10 @@
     "test-name": "oidcc-ensure-post-request-succeeds",
     "variant": "*",
     "configuration-filename": "*/suite-config.json",
-    "current-block": "",
-    "condition": "WebRunner",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
     "expected-result": "failure",
-    "comment": "POST authorization requests are not read"
-  },
-  {
-    "test-name": "oidcc-ensure-post-request-succeeds",
-    "variant": "*",
-    "configuration-filename": "*/suite-config.json",
-    "current-block": "",
-    "condition": "oidcc-ensure-post-request-succeeds",
-    "expected-result": "failure",
-    "comment": "POST authorization requests are not read"
+    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
   },
   {
     "test-name": "oidcc-ensure-request-with-acr-values-succeeds",
@@ -177,7 +168,7 @@
     "current-block": "Verify authorization endpoint response",
     "condition": "CheckIfAuthorizationEndpointError",
     "expected-result": "failure",
-    "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
+    "comment": "With consent granted automatically there is no consent page, so prompt=consent is refused with consent_required"
   },
   {
     "test-name": "oidcc-scope-address",
@@ -225,7 +216,7 @@
     "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
   },
   {
-    "test-name": "oidcc-server-client-secret-post",
+    "test-name": "oidcc-server",
     "variant": "*",
     "configuration-filename": "*/suite-config.json",
     "current-block": "Verify authorization endpoint response",
@@ -234,7 +225,7 @@
     "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
   },
   {
-    "test-name": "oidcc-server",
+    "test-name": "oidcc-server-client-secret-post",
     "variant": "*",
     "configuration-filename": "*/suite-config.json",
     "current-block": "Verify authorization endpoint response",
@@ -250,24 +241,6 @@
     "condition": "CheckIfAuthorizationEndpointError",
     "expected-result": "failure",
     "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
-  },
-  {
-    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
-    "variant": "*",
-    "configuration-filename": "*/suite-config.json",
-    "current-block": "Verify authorization endpoint response",
-    "condition": "CheckDiscEndpointRequestParameterSupported",
-    "expected-result": "warning",
-    "comment": "The request object is ignored, so the outer request lacks state (invalid_request) instead of request_not_supported"
-  },
-  {
-    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
-    "variant": "*",
-    "configuration-filename": "*/suite-config.json",
-    "current-block": "Verify authorization endpoint response",
-    "condition": "CheckIfAuthorizationEndpointError",
-    "expected-result": "failure",
-    "comment": "The request object is ignored, so the outer request lacks state (invalid_request) instead of request_not_supported"
   },
   {
     "test-name": "oidcc-userinfo-get",
@@ -304,14 +277,5 @@
     "condition": "OIDCCCheckDiscEndpointIdTokenSigningAlgValuesSupported",
     "expected-result": "failure",
     "comment": "ID tokens are signed with ES256 only; RS256, mandatory to implement for an OP, is not offered"
-  },
-  {
-    "test-name": "oidcc-discovery-endpoint-verification",
-    "variant": "*",
-    "configuration-filename": "*/suite-config.json",
-    "current-block": "",
-    "condition": "OIDCCCheckDiscEndpointClaimsSupported",
-    "expected-result": "warning",
-    "comment": "Discovery has no claims_supported (RECOMMENDED)"
   }
 ]

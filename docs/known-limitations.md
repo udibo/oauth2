@@ -485,18 +485,16 @@ client registration is not implemented.
 
 - **Config:** fails because `id_token_signing_alg_values_supported` lacks
   RS256. OpenID Connect Core §15.1 makes RS256 mandatory to implement for an
-  OP; see _OIDC issuance scope_ below. Discovery also omits the RECOMMENDED
-  `claims_supported`.
+  OP; see _OIDC issuance scope_ below.
 - **Basic, with the defaults:** most modules stop at the first authorization
   request with `invalid_request`, because the suite's code flow sends no PKCE
   challenge and PKCE is required (see _Deliberate deviations_ above). The
   default was not relaxed to make the suite pass.
-- **Basic, with `requirePKCE: false`** (the second scheduled run):
-  authorization requests sent as a form POST are not read, although
-  OpenID Connect Core §3.1.2.1 requires the authorization endpoint to accept
-  POST; a `request` object is ignored instead of refused with
-  `request_not_supported`; and `idp dev` releases every seeded claim whatever
-  the granted scope.
+- **Basic, with `requirePKCE: false`** (the second scheduled run): the
+  claims a scope grants go in the ID token as well as UserInfo, the `claims`
+  request parameter is not supported, and `idp dev` sends no `acr` claim. Each
+  of these is a warning, not a failure. Request objects are refused with
+  `request_not_supported`, which the suite accepts.
 
 [`conformance/README.md`](../conformance/README.md) has the full results, the
 reason for every expected failure, and how to run the suite yourself. When a

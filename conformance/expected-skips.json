@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+    "variant": "*",
+    "configuration-filename": "*/suite-config.json",
+    "comment": "Request objects are not supported and are refused with request_not_supported, which the suite accepts and records as a skip"
+  }
+]
