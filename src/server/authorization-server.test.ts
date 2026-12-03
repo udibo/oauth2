@@ -969,7 +969,7 @@ describe("AuthorizationServer", () => {
         const signIn = vi.fn<SignIn>(authenticateUser);
         const response = await server.handleAuthorizeRequest(
           formPost("response_type=code&client_id=client-1&state=xyz", {
-            url: "http://localhost/authorize?client_id=other",
+            url: "http://localhost/authorize?state=other",
           }),
           signIn,
         );
@@ -977,9 +977,47 @@ describe("AuthorizationServer", () => {
         expect(response.status).toBe(400);
         expect(await response.json()).toMatchObject({
           error: "invalid_request",
-          error_description: "client_id parameter must not be repeated",
+          error_description: "state parameter must not be repeated",
         });
         expect(signIn).not.toHaveBeenCalled();
+      });
+
+      it("leaves the original body readable", async () => {
+        const request = formPost(
+          "response_type=code&client_id=client-1&state=xyz",
+        );
+        const response = await server.handleAuthorizeRequest(
+          request,
+          authenticateUser,
+        );
+
+        expect(response.status).toBe(302);
+        expect(await request.text()).toBe(
+          "response_type=code&client_id=client-1&state=xyz",
+        );
+      });
+
+      it("serves a POST whose URL names client_id from its query, leaving a consent form's body to the callbacks", async () => {
+        const consentForm = "consent=approve&scope=read&state=form";
+        let seenBody: string | undefined;
+        const signIn = vi.fn<SignIn>(async (request) => {
+          seenBody = await request.text();
+          return await authenticateUser();
+        });
+        const original = formPost(consentForm, {
+          url: "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz&scope=read%20write",
+        });
+        const response = await server.handleAuthorizeRequest(original, signIn);
+
+        expect(signIn.mock.calls[0]?.[0]).toBe(original);
+        expect(seenBody).toBe(consentForm);
+        expect(response.status).toBe(302);
+        const location = new URL(response.headers.get("Location")!);
+        expect(location.searchParams.get("state")).toBe("xyz");
+        const issued = await authorizationCodeService.get(
+          location.searchParams.get("code") ?? "",
+        );
+        expect(issued?.scope?.toString()).toBe("read write");
       });
 
       it.each([

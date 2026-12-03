@@ -1687,11 +1687,15 @@ export class AuthorizationServer<
   }
 
   /**
-   * Returns an authorization request in its GET form. A `POST` with an
-   * `application/x-www-form-urlencoded` body (OpenID Connect Core §3.1.2.1)
-   * becomes a `GET` to the same URL whose query carries the body's parameters
-   * after any the URL already had, with the original headers and signal; any
-   * other request is returned as it is.
+   * Returns an authorization request in its GET form. A `POST` whose URL
+   * names no `client_id` is an authorization request sent as an
+   * `application/x-www-form-urlencoded` body (OpenID Connect Core §3.1.2.1):
+   * it becomes a `GET` to the same URL whose query carries the body's
+   * parameters after any the URL already had, with the original headers and
+   * signal. The body is read from a clone, so the original stays readable.
+   * Any other request is returned as it is, including a `POST` whose URL
+   * carries `client_id`, such as a consent form submitted back to the
+   * authorization request's own URL, which is served from its query.
    *
    * {@linkcode AuthorizationServer.handleAuthorizeRequest} does this itself
    * and passes the GET form to `authenticateUser`. Call it first when your
@@ -1704,7 +1708,10 @@ export class AuthorizationServer<
    *   {@linkcode AuthorizationServerOptions.maxBodyBytes} (413).
    */
   async authorizeRequestAsGet(request: Request): Promise<Request> {
-    if (request.method !== "POST") return request;
+    const url = new URL(request.url);
+    if (request.method !== "POST" || url.searchParams.has("client_id")) {
+      return request;
+    }
     const contentType = request.headers.get("content-type") ?? "";
     if (
       contentType.split(";", 1)[0]?.trim().toLowerCase() !==
@@ -1715,9 +1722,10 @@ export class AuthorizationServer<
       );
     }
     const body = new URLSearchParams(
-      new TextDecoder().decode(await this.#readBody(request)),
+      new TextDecoder().decode(
+        await this.#readBody(request, { keepReadable: true }),
+      ),
     );
-    const url = new URL(request.url);
     for (const [name, value] of body) url.searchParams.append(name, value);
     const headers = new Headers(request.headers);
     headers.delete("content-type");
@@ -1768,7 +1776,7 @@ export class AuthorizationServer<
    * Handles an authorization request (GET or POST /authorize).
    * Used for the authorization code flow.
    *
-   * A `POST` carries its parameters as an
+   * A `POST` whose URL names no `client_id` carries its parameters as an
    * `application/x-www-form-urlencoded` body (OpenID Connect Core §3.1.2.1)
    * and is handled as its GET form from
    * {@linkcode AuthorizationServer.authorizeRequestAsGet}, which

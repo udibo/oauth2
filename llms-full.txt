@@ -9944,7 +9944,8 @@ should not be enabled for new deployments.
 ## Spec-level gaps
 
 - **The adapters' `routes()` serve the authorization endpoint on GET only.**
-  `handleAuthorizeRequest` accepts a form `POST` (OpenID Connect Core §3.1.2.1),
+  `handleAuthorizeRequest` accepts a form `POST` whose URL names no
+  `client_id` (OpenID Connect Core §3.1.2.1),
   but the Hono and Express `authenticateUser` and `handleConsent` callbacks
   receive the framework request, whose URL does not carry a POST's parameters,
   so a sign-in page that returns to that URL would lose them. To accept POST
