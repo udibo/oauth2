@@ -358,7 +358,7 @@ describe("release workflow", () => {
 
 describe("every workflow", () => {
   const dir = join(root, ".github", "workflows");
-  const files = readdirSync(dir).filter((name) => name.endsWith(".yml"));
+  const files = readdirSync(dir).filter((name) => /\.ya?ml$/.test(name));
 
   it("runs no job but the ci-cd.yml release job in an environment", () => {
     const environments: string[] = [];
