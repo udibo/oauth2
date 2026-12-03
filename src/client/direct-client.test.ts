@@ -29,6 +29,8 @@ import {
   isOAuth2Error,
   LoginRequiredError,
   type OAuth2ErrorClass,
+  RequestNotSupportedError,
+  RequestUriNotSupportedError,
   ServerError,
   TemporarilyUnavailableError,
 } from "../errors.ts";
@@ -3626,6 +3628,8 @@ describe("DirectClient OpenID Connect authentication errors", () => {
     ["consent_required", ConsentRequiredError],
     ["interaction_required", InteractionRequiredError],
     ["account_selection_required", AccountSelectionRequiredError],
+    ["request_not_supported", RequestNotSupportedError],
+    ["request_uri_not_supported", RequestUriNotSupportedError],
   ];
 
   function endpointsClient(fetchImpl: typeof fetch): DirectClient {

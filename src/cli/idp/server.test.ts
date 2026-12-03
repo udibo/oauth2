@@ -377,6 +377,208 @@ async function mintTokens(
   return await response.json();
 }
 
+describe("dev identity provider OpenID Connect requests", () => {
+  function hiddenReturnTo(begin: string): string {
+    return `name="return_to" value="${pathOf(begin).replaceAll("&", "&amp;")}"`;
+  }
+
+  async function postAuthorize(
+    browser: Browser,
+    begin: string,
+  ): Promise<Response> {
+    return await browser.fetch(new URL("/authorize", begin), {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URL(begin).searchParams,
+    });
+  }
+
+  async function idTokenAndUserInfo(
+    idp: DevIdentityProvider,
+    scope: string,
+  ): Promise<{
+    idToken: Record<string, unknown>;
+    userInfo: Record<string, unknown>;
+  }> {
+    const browser = new Browser();
+    const verifier = generateCodeVerifier();
+    const begin = authorizeUrl(idp, await generateCodeChallenge(verifier), {
+      scope,
+    });
+    const signedIn = await signIn(browser, idp, begin);
+    await signedIn.body?.cancel();
+    const authorized = await browser.fetch(
+      new URL(signedIn.headers.get("location")!, idp.url),
+    );
+    await authorized.body?.cancel();
+    const code = new URL(authorized.headers.get("location")!).searchParams.get(
+      "code",
+    );
+    assert.exists(code);
+    const tokens = await exchangeCode(idp, code, verifier);
+    const idToken = await verifyJwt(tokens.id_token, await firstJwk(idp));
+    assert.exists(idToken);
+    const userInfo = await fetch(`${idp.url}/userinfo`, {
+      headers: { authorization: `Bearer ${tokens.access_token}` },
+    });
+    expect(userInfo.status).toStrictEqual(200);
+    return { idToken, userInfo: await userInfo.json() };
+  }
+
+  it("accepts the authorization request as a form POST and returns to it after sign-in", async () => {
+    await withIdp({}, async (idp) => {
+      const browser = new Browser();
+      const verifier = generateCodeVerifier();
+      const begin = authorizeUrl(idp, await generateCodeChallenge(verifier));
+
+      const loginPage = await postAuthorize(browser, begin);
+      expect(loginPage.status).toStrictEqual(200);
+      expect(await loginPage.text()).toContain(hiddenReturnTo(begin));
+
+      const signedIn = await signIn(browser, idp, begin);
+      expect(signedIn.status).toStrictEqual(303);
+      await signedIn.body?.cancel();
+
+      const authorized = await postAuthorize(browser, begin);
+      expect(authorized.status).toStrictEqual(302);
+      const redirect = new URL(authorized.headers.get("location")!);
+      expect(redirect.origin + redirect.pathname).toStrictEqual(REDIRECT_URI);
+      expect(redirect.searchParams.get("state")).toStrictEqual("test-state");
+      const code = redirect.searchParams.get("code");
+      assert.exists(code);
+      assert.exists((await exchangeCode(idp, code, verifier)).id_token);
+    });
+  });
+
+  it("returns the consent page to the POSTed request's parameters", async () => {
+    await withIdp({ config: { consent: "prompt" } }, async (idp) => {
+      const browser = new Browser();
+      const begin = authorizeUrl(
+        idp,
+        await generateCodeChallenge(generateCodeVerifier()),
+      );
+      const signedIn = await signIn(browser, idp, begin);
+      await signedIn.body?.cancel();
+
+      const consentPage = await postAuthorize(browser, begin);
+      expect(consentPage.status).toStrictEqual(200);
+      const html = await consentPage.text();
+      assert(html.includes('id="consent-form"'));
+      expect(html).toContain(hiddenReturnTo(begin));
+    });
+  });
+
+  it("answers an authorization POST whose body is not a form with 400 invalid_request", async () => {
+    await withIdp({}, async (idp) => {
+      const response = await fetch(`${idp.url}/authorize`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ client_id: "dev-client" }),
+      });
+
+      expect(response.status).toStrictEqual(400);
+      expect((await response.json()).error).toStrictEqual("invalid_request");
+    });
+  });
+
+  it("refuses a request object at the redirect URI with request_not_supported", async () => {
+    await withIdp({}, async (idp) => {
+      const begin = authorizeUrl(
+        idp,
+        await generateCodeChallenge(generateCodeVerifier()),
+        { request: "eyJhbGciOiJub25lIn0.e30." },
+      );
+
+      const response = await fetch(begin, { redirect: "manual" });
+
+      expect(response.status).toStrictEqual(302);
+      const redirect = new URL(response.headers.get("location")!);
+      expect(redirect.origin + redirect.pathname).toStrictEqual(REDIRECT_URI);
+      expect(redirect.searchParams.get("error")).toStrictEqual(
+        "request_not_supported",
+      );
+    });
+  });
+
+  it("releases no profile or email claim for scope=openid", async () => {
+    await withIdp({}, async (idp) => {
+      const { idToken, userInfo } = await idTokenAndUserInfo(idp, "openid");
+
+      for (const claims of [idToken, userInfo]) {
+        expect(claims.sub).toStrictEqual("user-alice");
+        expect(claims).not.toHaveProperty("name");
+        expect(claims).not.toHaveProperty("preferred_username");
+        expect(claims).not.toHaveProperty("email");
+        expect(claims).not.toHaveProperty("email_verified");
+      }
+    });
+  });
+
+  it("releases the email claims, and no name, for scope=openid email", async () => {
+    await withIdp({}, async (idp) => {
+      const { idToken, userInfo } = await idTokenAndUserInfo(
+        idp,
+        "openid email",
+      );
+
+      for (const claims of [idToken, userInfo]) {
+        expect(claims.email).toStrictEqual(USERNAME);
+        expect(claims.email_verified).toStrictEqual(true);
+        expect(claims).not.toHaveProperty("name");
+        expect(claims).not.toHaveProperty("preferred_username");
+      }
+    });
+  });
+
+  it("releases the profile claims, and no email, for scope=openid profile", async () => {
+    await withIdp({}, async (idp) => {
+      const { idToken, userInfo } = await idTokenAndUserInfo(
+        idp,
+        "openid profile",
+      );
+
+      for (const claims of [idToken, userInfo]) {
+        expect(claims.name).toStrictEqual("Alice Example");
+        expect(claims.preferred_username).toStrictEqual(USERNAME);
+        expect(claims).not.toHaveProperty("email");
+      }
+    });
+  });
+
+  it("releases a non-standard seeded claim whatever the scope", async () => {
+    const config = defaultDevIdpConfig();
+    const users = config.users.map((user) => ({
+      ...user,
+      claims: { ...user.claims, roles: ["admin"] },
+    }));
+    await withIdp({ config: { users } }, async (idp) => {
+      const { idToken, userInfo } = await idTokenAndUserInfo(idp, "openid");
+
+      expect(idToken.roles).toStrictEqual(["admin"]);
+      expect(userInfo.roles).toStrictEqual(["admin"]);
+    });
+  });
+
+  it("advertises claims_supported and that request objects are refused", async () => {
+    await withIdp({}, async (idp) => {
+      const response = await fetch(
+        `${idp.url}/.well-known/openid-configuration`,
+      );
+      const discovery = await response.json();
+
+      expect(discovery.claims_supported).toStrictEqual([
+        "email",
+        "email_verified",
+        "name",
+        "preferred_username",
+        "sub",
+      ]);
+      expect(discovery.request_parameter_supported).toStrictEqual(false);
+      expect(discovery.request_uri_parameter_supported).toStrictEqual(false);
+    });
+  });
+});
+
 describe("dev identity provider authentication controls", () => {
   async function signedInBrowser(
     idp: DevIdentityProvider,

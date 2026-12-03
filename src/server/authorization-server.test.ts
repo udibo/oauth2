@@ -129,6 +129,7 @@ function createTestServer(
     ) => Record<string, unknown>;
     subjectOf?: (user: TestUser) => string;
     claimsSupported?: string[];
+    maxBodyBytes?: number;
     discoveryCacheControl?: string;
     resolveExtra?: () => {
       claimsSupported?: string[];
@@ -181,6 +182,7 @@ function createTestServer(
     introspectionClaims: options.introspectionClaims,
     canIntrospectToken: options.canIntrospectToken,
     subjectOf: options.subjectOf,
+    maxBodyBytes: options.maxBodyBytes,
   });
 
   return {
@@ -865,6 +867,309 @@ describe("AuthorizationServer", () => {
           "client_id parameter must not be repeated",
         );
         expect(signIn).not.toHaveBeenCalled();
+      });
+    });
+
+    describe("an authorization request sent as a form POST (OpenID Connect Core §3.1.2.1)", () => {
+      type SignIn = AuthenticateUserFn<TestUser, TestClient, BasicScope>;
+
+      function formPost(
+        body: string,
+        init: { url?: string; contentType?: string } = {},
+      ): Request {
+        return new Request(init.url ?? "http://localhost/authorize", {
+          method: "POST",
+          headers: {
+            "content-type":
+              init.contentType ?? "application/x-www-form-urlencoded",
+            cookie: "session=abc",
+          },
+          body,
+        });
+      }
+
+      it("issues a code that redeems at the token endpoint", async () => {
+        const signIn = vi.fn<SignIn>(authenticateUser);
+        const response = await server.handleAuthorizeRequest(
+          formPost(
+            "response_type=code&client_id=client-1&redirect_uri=https%3A%2F%2Fexample.com%2Fcallback&state=xyz&scope=read",
+          ),
+          signIn,
+        );
+
+        expect(response.status).toBe(302);
+        const location = new URL(response.headers.get("Location")!);
+        expect(location.origin + location.pathname).toBe(
+          "https://example.com/callback",
+        );
+        expect(location.searchParams.get("state")).toBe("xyz");
+        const code = location.searchParams.get("code");
+        const issued = await authorizationCodeService.get(code ?? "");
+        expect(issued?.client.id).toBe("client-1");
+        expect(issued?.scope?.toString()).toBe("read");
+
+        const token = await server.handleTokenRequest(
+          new Request("http://localhost/token", {
+            method: "POST",
+            headers: {
+              "content-type": "application/x-www-form-urlencoded",
+              ...basicAuthHeader("client-1", "secret"),
+            },
+            body: new URLSearchParams({
+              grant_type: "authorization_code",
+              code: code ?? "",
+              redirect_uri: "https://example.com/callback",
+            }),
+          }),
+        );
+        expect(token.status).toBe(200);
+        expect((await token.json()).scope).toBe("read");
+      });
+
+      it("gives authenticateUser the GET form, whose URL carries the parameters and whose headers are the original's", async () => {
+        const signIn = vi.fn<SignIn>(authenticateUser);
+        await server.handleAuthorizeRequest(
+          formPost("response_type=code&client_id=client-1&state=xyz", {
+            url: "http://localhost/authorize?ui_locales=fr",
+          }),
+          signIn,
+        );
+
+        const seen = signIn.mock.calls[0]?.[0];
+        expect(seen?.method).toBe("GET");
+        expect(seen?.url).toBe(
+          "http://localhost/authorize?ui_locales=fr&response_type=code&client_id=client-1&state=xyz",
+        );
+        expect(seen?.headers.get("cookie")).toBe("session=abc");
+        expect(seen?.headers.has("content-type")).toBe(false);
+      });
+
+      it("drops the body's framing headers from the GET form", async () => {
+        const body = "response_type=code&client_id=client-1&state=xyz";
+        const signIn = vi.fn<SignIn>(authenticateUser);
+        await server.handleAuthorizeRequest(
+          new Request("http://localhost/authorize", {
+            method: "POST",
+            headers: {
+              "content-type": "application/x-www-form-urlencoded",
+              "content-length": String(body.length),
+              "transfer-encoding": "chunked",
+              "content-encoding": "identity",
+              "x-forwarded-for": "203.0.113.7",
+            },
+            body,
+          }),
+          signIn,
+        );
+
+        const headers = signIn.mock.calls[0]?.[0].headers;
+        for (const name of [
+          "content-type",
+          "content-length",
+          "transfer-encoding",
+          "content-encoding",
+        ]) {
+          expect(headers?.has(name), name).toBe(false);
+        }
+        expect(headers?.get("x-forwarded-for")).toBe("203.0.113.7");
+      });
+
+      it("keeps the client's abort signal on the GET form", async () => {
+        const controller = new AbortController();
+        const signIn = vi.fn<SignIn>(async (request) => {
+          controller.abort();
+          expect(request.signal.aborted).toBe(true);
+          return await authenticateUser();
+        });
+        const response = await server.handleAuthorizeRequest(
+          new Request("http://localhost/authorize", {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: "response_type=code&client_id=client-1&state=xyz",
+            signal: controller.signal,
+          }),
+          signIn,
+        );
+
+        expect(signIn).toHaveBeenCalledOnce();
+        expect(response.status).toBe(302);
+      });
+
+      it("refuses a parameter given in both the query and the body as repeated", async () => {
+        const signIn = vi.fn<SignIn>(authenticateUser);
+        const response = await server.handleAuthorizeRequest(
+          formPost("response_type=code&client_id=client-1&state=xyz", {
+            url: "http://localhost/authorize?state=other",
+          }),
+          signIn,
+        );
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({
+          error: "invalid_request",
+          error_description: "state parameter must not be repeated",
+        });
+        expect(signIn).not.toHaveBeenCalled();
+      });
+
+      it("leaves the original body readable", async () => {
+        const request = formPost(
+          "response_type=code&client_id=client-1&state=xyz",
+        );
+        const response = await server.handleAuthorizeRequest(
+          request,
+          authenticateUser,
+        );
+
+        expect(response.status).toBe(302);
+        expect(await request.text()).toBe(
+          "response_type=code&client_id=client-1&state=xyz",
+        );
+      });
+
+      it("serves a POST whose URL names client_id from its query, leaving a consent form's body to the callbacks", async () => {
+        const consentForm = "consent=approve&scope=read&state=form";
+        let seenBody: string | undefined;
+        const signIn = vi.fn<SignIn>(async (request) => {
+          seenBody = await request.text();
+          return await authenticateUser();
+        });
+        const original = formPost(consentForm, {
+          url: "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz&scope=read%20write",
+        });
+        const response = await server.handleAuthorizeRequest(original, signIn);
+
+        expect(signIn.mock.calls[0]?.[0]).toBe(original);
+        expect(seenBody).toBe(consentForm);
+        expect(response.status).toBe(302);
+        const location = new URL(response.headers.get("Location")!);
+        expect(location.searchParams.get("state")).toBe("xyz");
+        const issued = await authorizationCodeService.get(
+          location.searchParams.get("code") ?? "",
+        );
+        expect(issued?.scope?.toString()).toBe("read write");
+      });
+
+      it.each([
+        ["multipart/form-data; boundary=x", "--x--"],
+        ["application/json", '{"client_id":"client-1"}'],
+        [
+          "text/plain;a=application/x-www-form-urlencoded",
+          "client_id=client-1",
+        ],
+      ])(
+        "refuses a %s body with invalid_request before anyone signs in",
+        async (contentType, body) => {
+          const signIn = vi.fn<SignIn>(authenticateUser);
+          const response = await server.handleAuthorizeRequest(
+            formPost(body, { contentType }),
+            signIn,
+          );
+
+          expect(response.status).toBe(400);
+          expect(await response.json()).toMatchObject({
+            error: "invalid_request",
+            error_description:
+              "content-type header must be application/x-www-form-urlencoded",
+          });
+          expect(signIn).not.toHaveBeenCalled();
+        },
+      );
+
+      it("accepts the form content type with a charset in any case", async () => {
+        const response = await server.handleAuthorizeRequest(
+          formPost("response_type=code&client_id=client-1&state=xyz", {
+            contentType: "Application/X-WWW-Form-Urlencoded; charset=UTF-8",
+          }),
+          authenticateUser,
+        );
+
+        expect(response.status).toBe(302);
+        expect(
+          new URL(response.headers.get("Location")!).searchParams.has("code"),
+        ).toBe(true);
+      });
+
+      it("refuses a body past maxBodyBytes with 413", async () => {
+        const limited = createTestServer({ isPublicSuffix, maxBodyBytes: 64 });
+        await setupTestData(limited);
+        const signIn = vi.fn<SignIn>(authenticateUser);
+        const response = await limited.server.handleAuthorizeRequest(
+          formPost(
+            `response_type=code&client_id=client-1&state=${"x".repeat(64)}`,
+          ),
+          signIn,
+        );
+
+        expect(response.status).toBe(413);
+        expect((await response.json()).error).toBe("invalid_request");
+        expect(signIn).not.toHaveBeenCalled();
+      });
+    });
+
+    describe("an authorization request carrying a request object (OpenID Connect Core §6)", () => {
+      type SignIn = AuthenticateUserFn<TestUser, TestClient, BasicScope>;
+      const unsignedObject =
+        "eyJhbGciOiJub25lIn0.eyJzdGF0ZSI6Inh5eiIsIm5vbmNlIjoibiJ9.";
+
+      it.each([
+        ["request", "request_not_supported", unsignedObject],
+        [
+          "request_uri",
+          "request_uri_not_supported",
+          "https%3A%2F%2Fclient.example%2Frequest.jwt",
+        ],
+      ])(
+        "refuses %s with %s at the redirect URI, echoing the outer state, before anyone signs in",
+        async (name, error, value) => {
+          const signIn = vi.fn<SignIn>(authenticateUser);
+          const response = await server.handleAuthorizeRequest(
+            new Request(
+              `http://localhost/authorize?response_type=code&client_id=client-1&scope=openid&state=outer&${name}=${value}`,
+            ),
+            signIn,
+          );
+
+          expect(response.status).toBe(302);
+          const location = new URL(response.headers.get("Location")!);
+          expect(location.origin + location.pathname).toBe(
+            "https://example.com/callback",
+          );
+          expect(location.searchParams.get("error")).toBe(error);
+          expect(location.searchParams.get("state")).toBe("outer");
+          expect(location.searchParams.has("code")).toBe(false);
+          expect(signIn).not.toHaveBeenCalled();
+        },
+      );
+
+      it("refuses a request object whose state is only inside it with request_not_supported, not a missing state", async () => {
+        const response = await server.handleAuthorizeRequest(
+          new Request(
+            `http://localhost/authorize?response_type=code&client_id=client-1&scope=openid&request=${unsignedObject}`,
+          ),
+          authenticateUser,
+        );
+
+        const location = new URL(response.headers.get("Location")!);
+        expect(location.searchParams.get("error")).toBe(
+          "request_not_supported",
+        );
+        expect(location.searchParams.has("state")).toBe(false);
+      });
+
+      it("refuses a request object sent in a form POST body", async () => {
+        const response = await server.handleAuthorizeRequest(
+          new Request("http://localhost/authorize", {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: `response_type=code&client_id=client-1&state=xyz&request=${unsignedObject}`,
+          }),
+          authenticateUser,
+        );
+
+        expect(
+          new URL(response.headers.get("Location")!).searchParams.get("error"),
+        ).toBe("request_not_supported");
       });
     });
 
@@ -4084,9 +4389,25 @@ describe("authorization response issuer (RFC 9207)", () => {
       ),
     );
 
-    expect(
-      server.getMetadata(context)
-        .authorization_response_iss_parameter_supported,
-    ).toBeUndefined();
+    const metadata = server.getMetadata(context);
+    expect(metadata.authorization_response_iss_parameter_supported).toBe(
+      undefined,
+    );
+    expect(metadata.request_parameter_supported).toBe(undefined);
+    expect(metadata.request_uri_parameter_supported).toBe(undefined);
+  });
+
+  it("advertises that the authorization endpoint refuses request and request_uri, since Discovery reads an absent request_uri_parameter_supported as true", async () => {
+    const { server } = await issuerServer(() => "https://auth.example.com");
+
+    const response = await server.handleMetadataRequest(
+      new Request(
+        "https://auth.example.com/.well-known/oauth-authorization-server",
+      ),
+    );
+
+    const metadata = await response.json();
+    expect(metadata.request_parameter_supported).toBe(false);
+    expect(metadata.request_uri_parameter_supported).toBe(false);
   });
 });

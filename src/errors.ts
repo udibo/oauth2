@@ -464,3 +464,37 @@ export const AccountSelectionRequiredError: OAuth2ErrorClass =
       error: "account_selection_required",
     },
   });
+
+/**
+ * The authorization request carried a `request` object, which this server
+ * does not support. The client sends the parameters as plain query or form
+ * parameters instead.
+ *
+ * @see https://openid.net/specs/openid-connect-core-1_0.html#AuthError
+ * @see https://www.rfc-editor.org/rfc/rfc9101#section-6.3
+ */
+export const RequestNotSupportedError: OAuth2ErrorClass =
+  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
+    name: "Request Not Supported",
+    status: 400,
+    extensions: {
+      error: "request_not_supported",
+    },
+  });
+
+/**
+ * The authorization request carried a `request_uri`, which this server does
+ * not support. The client sends the parameters as plain query or form
+ * parameters instead.
+ *
+ * @see https://openid.net/specs/openid-connect-core-1_0.html#AuthError
+ * @see https://www.rfc-editor.org/rfc/rfc9101#section-6.3
+ */
+export const RequestUriNotSupportedError: OAuth2ErrorClass =
+  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
+    name: "Request URI Not Supported",
+    status: 400,
+    extensions: {
+      error: "request_uri_not_supported",
+    },
+  });
