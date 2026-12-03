@@ -141,7 +141,8 @@ the trusted publisher to match, or the exchange stops matching.
 
 Three things follow from that, all enforced by `scripts/release-config.test.ts`:
 
-- The release job runs in the `release` environment, and no other job does.
+- The release job runs in the `release` environment, and no other job in any
+  workflow does.
 - The job needs `id-token: write`. Without it the runner cannot mint the token
   and the publish has nothing to fall back on.
 - No `NPM_TOKEN` belongs in the workflow. A stored credential would silently
