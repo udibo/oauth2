@@ -31,8 +31,7 @@ The release job depends on these:
    stored as a secret of the `release` environment. GitHub does not issue one:
    a deploy key is an SSH keypair you generate, whose public half is registered
    on the repository and whose private half becomes the secret. To replace it,
-   generate a new pair, register it, store it in the environment, and then
-   delete the old key by its ID:
+   generate a new pair, register it, and store it in the environment:
 
    ```sh
    ssh-keygen -t ed25519 -N "" -C "semantic-release@udibo/oauth2" -f ./deploy_key
@@ -40,21 +39,34 @@ The release job depends on these:
      --title "semantic-release $(date +%F)" --allow-write
    gh secret set DEPLOY_KEY --repo udibo/oauth2 --env release < ./deploy_key
    shred -u ./deploy_key ./deploy_key.pub
-   gh repo deploy-key list --repo udibo/oauth2
-   gh repo deploy-key delete <old-key-id> --repo udibo/oauth2
    ```
 
    Leave the passphrase empty: `actions/checkout` cannot unlock an encrypted
    key. Delete the local copies afterwards — the private half lives in the
    environment secret, and replacing a lost key means generating a new pair.
+   A key that `gh` adds is tied to the `gh` login and is removed if that
+   authorization is revoked; to avoid that, add the public half under
+   **Settings → Deploy keys** instead.
 
-   The rotation is finished only when the old key is gone from the
-   repository's deploy keys. Overwriting the secret does not revoke it: the old
-   key keeps write access and the ruleset bypass below until it is deleted. The
-   dated title tells the two keys apart in the list. A wrong key fails the
-   release job's "Allowed to push" check before anything is tagged or
-   published, so re-running the latest release job on `main` confirms the new
-   key without cutting a version when no releasable commit is pending.
+   Then delete the previous key. Overwriting the secret does not revoke it: the
+   old key keeps write access and the ruleset bypass below until it is gone from
+   the repository's deploy keys. Check that no release job is running
+   (`gh run list --repo udibo/oauth2 --branch main --status in_progress`), so
+   none is between pushing its release commit and its tag, then find the old
+   key's ID by its title and delete it:
+
+   ```sh
+   gh repo deploy-key list --repo udibo/oauth2
+   gh repo deploy-key delete OLD_KEY_ID --repo udibo/oauth2
+   ```
+
+   The release job's **Clone repository** step clones over SSH with the
+   secret, so a secret that matches no registered key fails there, before
+   semantic-release runs. To confirm the rotation, re-run the latest release
+   job on `main` and check that **Clone repository** succeeds and logs
+   `Temporarily overriding GIT_SSH_COMMAND`; without that line the secret is
+   empty and the clone fell back to `GITHUB_TOKEN`. The re-run publishes
+   nothing when no releasable commit is pending.
 
    The key is what lets the release push to a protected branch. `main`'s ruleset
    requires a pull request and lists `DeployKey` as an always-bypass actor, so
