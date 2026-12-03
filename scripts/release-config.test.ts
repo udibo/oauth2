@@ -19,6 +19,7 @@ interface Step {
 interface Job {
   needs?: string[];
   if?: string;
+  environment?: string | { name: string; url?: string };
   permissions?: Record<string, string>;
   steps: Step[];
 }
@@ -70,6 +71,12 @@ function compareVersions(a: string, b: string): number {
     if (difference !== 0) return difference;
   }
   return 0;
+}
+
+function environmentName(job: Job): string | undefined {
+  return typeof job.environment === "string"
+    ? job.environment
+    : job.environment?.name;
 }
 
 const manifest = JSON.parse(read("package.json")) as {
@@ -174,6 +181,10 @@ describe("release workflow", () => {
       expect(step.if).toBeUndefined();
       expect(step["continue-on-error"] ?? false).toBe(false);
     }
+  });
+
+  it("publishes from the release environment, so only main can reach its secrets", () => {
+    expect(environmentName(release)).toBe("release");
   });
 
   it("mints an OIDC token instead of storing a registry credential", () => {
@@ -347,7 +358,19 @@ describe("release workflow", () => {
 
 describe("every workflow", () => {
   const dir = join(root, ".github", "workflows");
-  const files = readdirSync(dir).filter((name) => name.endsWith(".yml"));
+  const files = readdirSync(dir).filter((name) => /\.ya?ml$/.test(name));
+
+  it("runs no job but the ci-cd.yml release job in an environment", () => {
+    const environments: string[] = [];
+    for (const file of files) {
+      const { jobs } = parse(readFileSync(join(dir, file), "utf8")) as Workflow;
+      for (const [name, job] of Object.entries(jobs)) {
+        const environment = environmentName(job);
+        if (environment) environments.push(`${file}: ${name} → ${environment}`);
+      }
+    }
+    expect(environments).toEqual(["ci-cd.yml: release → release"]);
+  });
 
   it("pins each action to a full commit SHA", () => {
     const unpinned: string[] = [];
