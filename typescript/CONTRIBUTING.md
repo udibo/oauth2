@@ -180,8 +180,9 @@ releases and the changelog:
 ## Releases
 
 Releases are automatic. On every push to `main`, the `release` job in
-`.github/workflows/ci-cd.yml` runs semantic-release, which analyzes the commits that change `typescript/`,
-`spec/` or `conformance/`,
+`.github/workflows/ci-cd.yml` runs semantic-release, which analyzes the commits that change a file the package
+publishes (`scripts/release-commits.ts`), so tests, tooling, the spec, the
+conformance suite and other languages never release it on their own,
 determines the next version, generates the changelog, publishes to JSR and npm
 over GitHub OIDC (no stored registry token), and tags a GitHub release
 (`.releaserc.json`). The job runs only while the repository variable

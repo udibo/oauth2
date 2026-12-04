@@ -133,8 +133,12 @@ A pull request that changes nothing under `typescript/`, `spec/`,
 ## Release configuration
 
 `.releaserc.json` runs, in order: `scripts/release-commits.ts`, which drops every
-commit that changes nothing under `typescript/`, `spec/` or `conformance/` (so a
-Rust-only `feat:` never releases this package) and hands the rest to the commit
+commit that changes no file the npm or JSR package publishes (the non-test
+files in `src/`, the guides in `docs/`, the README and other published files,
+the package skill, `package.json`, `jsr.json` and the two `tsconfig` files that
+shape the build), so a `feat:` that touches only Rust, the spec, the
+conformance suite or harness, tests, examples, templates, scripts or CI never
+releases this package, and hands the rest to the commit
 analyzer and release-notes generator (the `conventionalcommits` preset, so `feat!:` and `fix(scope)!:` are
 read as breaking), `@semantic-release/changelog` for `CHANGELOG.md`, the
 `verifyReleaseCmd` guard above, `@sebbo2002/semantic-release-jsr` (rewrites

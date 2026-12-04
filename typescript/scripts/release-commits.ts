@@ -3,8 +3,33 @@ import { execFileSync } from "node:child_process";
 import { analyzeCommits as analyze } from "@semantic-release/commit-analyzer";
 import { generateNotes as notes } from "@semantic-release/release-notes-generator";
 
-/** Repository paths whose changes can release the TypeScript package. */
-export const RELEASE_PATHS = ["typescript/", "spec/", "conformance/"] as const;
+/**
+ * Repository paths whose files ship in the npm or JSR package. Keep in step
+ * with `files` in `package.json`, `publish` in `jsr.json` and
+ * `tsconfig.build.json`; `release-commits.test.ts` fails when they drift.
+ */
+export const SHIPPED_PATHS = [
+  "typescript/src/",
+  "typescript/docs/",
+  "typescript/skills/udibo-oauth2/SKILL.md",
+  "typescript/README.md",
+  "typescript/LICENSE",
+  "typescript/SECURITY.md",
+  "typescript/CONTRIBUTING.md",
+  "typescript/llms.txt",
+  "typescript/llms-full.txt",
+  "typescript/package.json",
+  "typescript/jsr.json",
+  "typescript/tsconfig.json",
+  "typescript/tsconfig.build.json",
+] as const;
+
+const UNSHIPPED = [
+  /^typescript\/src\/.*\.test\.tsx?$/,
+  /^typescript\/src\/.*\.e2e\.ts$/,
+  /^typescript\/src\/(?:.*\/)?_test_/,
+  /^typescript\/docs\/migration-tests\.md$/,
+];
 
 interface Commit {
   hash: string;
@@ -17,11 +42,18 @@ interface Context {
   logger: { log(message: string, ...args: unknown[]): void };
 }
 
-/** Whether a commit that changed `files` (repository-root paths) can release the TypeScript package. */
-export function touchesReleasePaths(files: readonly string[]): boolean {
-  return files.some((file) =>
-    RELEASE_PATHS.some((prefix) => file.startsWith(prefix)),
+/** Whether `file` (a repository-root path) ships in the published npm or JSR package. */
+export function isShipped(file: string): boolean {
+  return (
+    SHIPPED_PATHS.some((path) =>
+      path.endsWith("/") ? file.startsWith(path) : file === path,
+    ) && !UNSHIPPED.some((pattern) => pattern.test(file))
   );
+}
+
+/** Whether a commit that changed `files` (repository-root paths) changed the published package, so it can release it. */
+export function touchesReleasePaths(files: readonly string[]): boolean {
+  return files.some(isShipped);
 }
 
 function changedFiles(hash: string, cwd: string): string[] {
@@ -34,7 +66,7 @@ function changedFiles(hash: string, cwd: string): string[] {
     .filter(Boolean);
 }
 
-/** The commits in `context` that changed a release path, so another language's commits never cut a TypeScript release. */
+/** The commits in `context` that changed a published file, so tests, tooling, CI and other languages never cut a TypeScript release. */
 export function releaseCommits(
   context: Context,
   filesOf: (hash: string, cwd: string) => string[] = changedFiles,
@@ -43,16 +75,15 @@ export function releaseCommits(
     const included = touchesReleasePaths(filesOf(commit.hash, context.cwd));
     if (!included) {
       context.logger.log(
-        "Skipping commit %s: it changes nothing under %s",
+        "Skipping commit %s: it changes no file the package publishes",
         commit.hash.slice(0, 7),
-        RELEASE_PATHS.join(", "),
       );
     }
     return included;
   });
 }
 
-/** semantic-release `analyzeCommits` step: `@semantic-release/commit-analyzer` over the release-path commits only. */
+/** semantic-release `analyzeCommits` step: `@semantic-release/commit-analyzer` over the commits that changed a published file. */
 export async function analyzeCommits(
   pluginConfig: Record<string, unknown>,
   context: Context,
@@ -63,7 +94,7 @@ export async function analyzeCommits(
   });
 }
 
-/** semantic-release `generateNotes` step: `@semantic-release/release-notes-generator` over the release-path commits only. */
+/** semantic-release `generateNotes` step: `@semantic-release/release-notes-generator` over the commits that changed a published file. */
 export async function generateNotes(
   pluginConfig: Record<string, unknown>,
   context: Context,
