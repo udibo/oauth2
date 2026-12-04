@@ -1,3 +1,13 @@
+## [0.91.0](https://github.com/udibo/oauth2/compare/0.90.0...0.91.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* **typescript:** replace abstract token and code services with composable defaults (#357)
+
+### Code Refactoring
+
+* **typescript:** replace abstract token and code services with composable defaults ([#357](https://github.com/udibo/oauth2/issues/357)) ([f1f4eed](https://github.com/udibo/oauth2/commit/f1f4eed48aea6750672f0080a3538a8dd92925d6))
+
 ## [0.90.0](https://github.com/udibo/oauth2/compare/0.89.0...0.90.0) (2026-12-04)
 
 ### Features
