@@ -7,6 +7,7 @@
 import { encodeBase64Url } from "./_encoding.ts";
 
 const REQUIRED_MEMBERS: Readonly<Record<string, readonly string[]>> = {
+  AKP: ["alg", "kty", "pub"],
   EC: ["crv", "kty", "x", "y"],
   OKP: ["crv", "kty", "x"],
   RSA: ["e", "kty", "n"],
@@ -16,7 +17,8 @@ const REQUIRED_MEMBERS: Readonly<Record<string, readonly string[]>> = {
  * The RFC 7638 SHA-256 thumbprint of a JWK, base64url-encoded. Only the key
  * type's required public members are hashed, so a private JWK and its public
  * half share a thumbprint. Rejects with a `TypeError` for a key type other
- * than `EC`, `OKP` or `RSA`, or when a required member is missing.
+ * than `AKP` (RFC 9964), `EC`, `OKP` or `RSA`, or when a required member is
+ * missing.
  */
 export async function jwkThumbprint(jwk: JsonWebKey): Promise<string> {
   const members = jwk.kty === undefined ? undefined : REQUIRED_MEMBERS[jwk.kty];

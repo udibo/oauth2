@@ -67,8 +67,8 @@ at startup breaks existing sessions or token verification on every restart.
 
 This section applies only when your app issues OIDC or JWT tokens. Generate a
 signing key with `npx udibo-oauth2 oidc keygen`, then store its
-output as a secret. The package's issuer signs with ES256; verify that your
-consumers accept that algorithm.
+output as a secret. Keys are ES256 unless you pass `--alg`; verify that your
+consumers accept the algorithm you sign with.
 
 Use `RotatingSigningKeyProvider` to publish the previous public key while
 signing new tokens with a new key:
@@ -92,6 +92,51 @@ For routine rotation, keep the previous public key available through the longest
 outstanding token lifetime and relevant consumer cache windows. Compromise
 response may require retiring a key sooner and forcing reauthentication. Offline
 JWT validation cannot provide immediate per-token revocation.
+
+### Signing algorithms
+
+Each signing key carries its own algorithm: ES256, or ML-DSA-44, ML-DSA-65 or
+ML-DSA-87, the post-quantum signatures of FIPS 204 that RFC 9964 registers for
+JOSE. ML-DSA needs a runtime whose Web Crypto implements it, such as Node.js 24.7
+or later; on an older runtime, generating or importing an ML-DSA key fails with
+an error that says so.
+
+`RotatingSigningKeyProvider` holds one current key per algorithm.
+`defaultAlgorithm` chooses which one signs new tokens, and defaults to the first
+`current` key. Every current and previous key is published in JWKS, and
+discovery's `id_token_signing_alg_values_supported` lists each algorithm with a
+current key, default first:
+
+```ts
+import {
+  importSigningKeyJwk,
+  RotatingSigningKeyProvider,
+} from "@udibo/oauth2/server/authorization";
+
+declare const es256Jwk: JsonWebKey;
+declare const mlDsaJwk: JsonWebKey;
+
+const signingKeys = new RotatingSigningKeyProvider({
+  current: [
+    await importSigningKeyJwk(es256Jwk),
+    await importSigningKeyJwk(mlDsaJwk),
+  ],
+  defaultAlgorithm: "ES256",
+});
+```
+
+To switch new tokens to ML-DSA, generate a key with
+`npx udibo-oauth2 oidc keygen --alg ML-DSA-44`, add it to `current`, and change
+`defaultAlgorithm`. Tokens signed before the switch keep verifying while their
+key stays published. A resource server on `JwksTokenReader` verifies ML-DSA
+tokens with its default `algorithms`, or once you add the ML-DSA level to a
+pinned list.
+
+ML-DSA signatures are large: 2,420 bytes for ML-DSA-44, 3,309 for ML-DSA-65 and
+4,627 for ML-DSA-87, before base64url adds a third. An ID token with a typical
+claim set is about 3.8 KB with ML-DSA-44 and about 4.9 KB with ML-DSA-65, so a
+client that stores ID tokens in a cookie, which browsers only guarantee to 4 KB,
+fits only ML-DSA-44. Check where your clients keep tokens before you switch.
 
 ## Stores you provision
 

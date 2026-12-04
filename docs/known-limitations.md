@@ -512,10 +512,12 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 
 ## OIDC issuance scope
 
-- **Signing is ES256 only** (Web Crypto, zero dependencies). OpenID Connect
-  Core §15.1 makes RS256 mandatory to implement for an OP, so the suite's
-  Config plan fails on it. There is no RS256
-  option; verify your relying parties accept ES256.
+- **Signing is ES256 or ML-DSA** (Web Crypto, zero dependencies). OpenID
+  Connect Core §15.1 makes RS256 mandatory to implement for an OP, so the
+  suite's Config plan fails on it. There is no RS256 option; verify your
+  relying parties accept the algorithm you sign with. ML-DSA (RFC 9964) needs a
+  runtime whose Web Crypto implements it, such as Node.js 24.7 or later, and
+  few client libraries verify it yet.
 - `id_token` claims are released per scope through the app-provided `userClaims`
   hook; there is no `claims` request-parameter support. `claims_supported`
   (RECOMMENDED by OIDC Discovery §3) is advertised only when the

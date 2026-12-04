@@ -108,7 +108,9 @@ describe("oidc keygen", () => {
       1,
     );
     expect(log).toHaveBeenCalledTimes(0);
-    expect(String(error.mock.calls[0]?.[0])).toMatch(/takes no arguments/);
+    expect(String(error.mock.calls[0]?.[0])).toStrictEqual(
+      "error: oidc keygen does not take --out",
+    );
   });
 });
 
@@ -278,6 +280,83 @@ describe("oidc keygen in process", () => {
     expect(await runCli(["oidc", "keygen"])).toStrictEqual(1);
     expect(String(error.mock.calls[0]?.[0])).toStrictEqual(
       "error: entropy exhausted",
+    );
+  });
+});
+
+const mlDsaSupported = await crypto.subtle
+  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
+  .then(
+    () => true,
+    () => false,
+  );
+
+describe("oidc keygen --alg", () => {
+  it.runIf(mlDsaSupported)(
+    "prints an ML-DSA private JWK in seed form that imports and signs",
+    async () => {
+      using log = vi.spyOn(console, "log").mockImplementation(() => {});
+      using error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      expect(await runCli(["oidc", "keygen", "--alg", "ML-DSA-65"])).toBe(0);
+      const jwk = JSON.parse(String(log.mock.calls[0]?.[0]));
+      expect(jwk.kty).toBe("AKP");
+      expect(jwk.alg).toBe("ML-DSA-65");
+      expect(typeof jwk.kid).toBe("string");
+      assert.isString(jwk.priv);
+      const key = await importSigningKeyJwk(jwk);
+      expect(key.alg).toBe("ML-DSA-65");
+      expect(key.kid).toBe(jwk.kid);
+      const jwt = await signJwt(key, { sub: "user-1" });
+      expect((await verifyJwt(jwt, key.publicJwk))?.sub).toBe("user-1");
+      expect(String(error.mock.calls[0]?.[0])).toContain(
+        `Generated an ML-DSA-65 OIDC signing key (kid ${jwk.kid}).`,
+      );
+      expect(String(error.mock.calls[0]?.[0])).not.toContain(jwk.priv);
+    },
+  );
+
+  it("accepts --alg=ES256 and makes the same kind of key as the default", async () => {
+    using log = vi.spyOn(console, "log").mockImplementation(() => {});
+    using _error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await runCli(["oidc", "keygen", "--alg=ES256"])).toBe(0);
+    const jwk = JSON.parse(String(log.mock.calls[0]?.[0]));
+    expect(jwk.alg).toBe("ES256");
+    expect(jwk.crv).toBe("P-256");
+  });
+
+  it("refuses an algorithm it cannot sign with and names the choices", async () => {
+    using log = vi.spyOn(console, "log").mockImplementation(() => {});
+    using error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await runCli(["oidc", "keygen", "--alg", "RS256"])).toBe(1);
+    expect(log).toHaveBeenCalledTimes(0);
+    expect(String(error.mock.calls[0]?.[0])).toBe(
+      "error: oidc keygen --alg must be one of ES256, ML-DSA-44, ML-DSA-65, ML-DSA-87, got RS256",
+    );
+  });
+
+  it("refuses --alg without a value", async () => {
+    using log = vi.spyOn(console, "log").mockImplementation(() => {});
+    using error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await runCli(["oidc", "keygen", "--alg"])).toBe(1);
+    expect(log).toHaveBeenCalledTimes(0);
+    expect(String(error.mock.calls[0]?.[0])).toBe(
+      "error: oidc keygen --alg needs a value",
+    );
+  });
+
+  it("refuses --alg given twice", async () => {
+    using _log = vi.spyOn(console, "log").mockImplementation(() => {});
+    using error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(
+      await runCli(["oidc", "keygen", "--alg", "ES256", "--alg=ML-DSA-44"]),
+    ).toBe(1);
+    expect(String(error.mock.calls[0]?.[0])).toBe(
+      "error: oidc keygen takes --alg once",
     );
   });
 });

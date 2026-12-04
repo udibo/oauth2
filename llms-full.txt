@@ -2357,8 +2357,10 @@ surface switches on with one option: `signingKeys`.
 
 ### Generate and persist a signing key
 
-Keys are ES256 (see [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — there is no
-RS256 option; confirm your relying parties accept ES256). Generate a key
+Each key has one algorithm: ES256 (the default) or the post-quantum ML-DSA-44,
+ML-DSA-65 or ML-DSA-87 (RFC 9964). There is no RS256 option (see
+[Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md)); confirm your relying parties
+accept the algorithm you choose. Generate a key
 **once**, export the private JWK, and store it as a secret; every instance of a
 multi-instance deploy must load the same key, because an ephemeral per-instance
 key would fail verification across instances — see
@@ -2371,6 +2373,12 @@ secret manager as `OIDC_SIGNING_KEY`:
 ```sh
 npx udibo-oauth2 oidc keygen
 ```
+
+Add `--alg ML-DSA-44`, `--alg ML-DSA-65` or `--alg ML-DSA-87` for an ML-DSA key,
+printed as an `AKP` JWK whose private part is the 32-byte seed. ML-DSA needs a
+runtime whose Web Crypto implements it, such as Node.js 24.7 or later.
+[Signing algorithms](https://github.com/udibo/oauth2/blob/main/docs/guides/production-deployment.md#signing-algorithms) covers
+offering ML-DSA next to ES256 and the token sizes it brings.
 
 The JWK goes to stdout as a single line ready to paste into a secret store; the
 notes about handling it go to stderr, so piping stdout straight into your secret
@@ -2395,10 +2403,12 @@ const signingKeys = new StaticSigningKeyProvider(signingKey);
 
 `StaticSigningKeyProvider` covers the single-key case. For rotation, use
 `RotatingSigningKeyProvider`, which signs with the current key and publishes
-previous public keys, or implement the two-method `SigningKeyProvider` interface
-yourself: `getSigningKey()` returns the key new tokens sign with, and
-`getPublicJwks()` returns every public key a verifier may still need (current
-plus not-yet-expired old keys). See
+previous public keys, or implement the `SigningKeyProvider` interface yourself:
+`getSigningKey(algorithm?)` returns the key new tokens sign with (the current key
+for that algorithm, or your default), `getPublicJwks()` returns every public key
+a verifier may still need (current plus not-yet-expired old keys), and the
+optional `algorithms` lists the algorithms you hold a current key for, default
+first, for discovery. See
 [Signing keys and rotation](https://github.com/udibo/oauth2/blob/main/docs/guides/production-deployment.md#signing-keys-and-rotation).
 
 ### Configure claims
@@ -2475,7 +2485,8 @@ With `signingKeys` configured:
   user) with `sub` plus your `userClaims`.
 - **`GET /.well-known/openid-configuration`** serves the discovery document with
   the OIDC members (`jwks_uri`, `userinfo_endpoint`,
-  `id_token_signing_alg_values_supported: ["ES256"]`). Without `signingKeys`,
+  `id_token_signing_alg_values_supported`, which lists the algorithms your
+  provider holds a current key for, default first). Without `signingKeys`,
   this endpoint — and JWKS and UserInfo — return 404, so relying parties fail
   fast instead of reading a document missing its required members.
 
@@ -2687,7 +2698,7 @@ but cannot check that you honored it. Any value not listed is refused with
 - [Deploy your application](https://github.com/udibo/oauth2/blob/main/docs/guides/production-deployment.md) — configuration inventory,
   the stores you provision and their retention, TLS and proxy assumptions,
   security headers, and the [hardening checklist](https://github.com/udibo/oauth2/blob/main/docs/guides/hardening-checklist.md).
-- [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — ES256-only signing, the
+- [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — no RS256 signing, the
   introspection field subset, no dynamic client registration, no provider-side
   logout-token emission, and the other honest walls.
 - [Protect an API](https://github.com/udibo/oauth2/blob/main/docs/guides/protect-an-api.md#what-failures-look-like-on-the-wire)
@@ -3889,9 +3900,12 @@ A token is accepted only when all of these hold:
   extensions, so it must reject any token that requires one). `auth_time`, `acr`
   and `amr` are fine: RFC 9068 §2.2.1 permits them on an access token,
 - its `alg` is an asymmetric algorithm you accept **and** the one the matched
-  key publishes. Defaults to every algorithm Web Crypto covers (`ES256`/`384`/
-  `512`, `RS256`/`384`/`512`, `PS256`/`384`/`512`); pin it with `algorithms`
-  when you know what your issuer signs with. `none` and `HS*` are never
+  key publishes. Defaults to every algorithm the reader verifies (`ES256`/`384`/
+  `512`, `RS256`/`384`/`512`, `PS256`/`384`/`512`, and the post-quantum
+  `ML-DSA-44`/`65`/`87` of RFC 9964); pin it with `algorithms` when you know
+  what your issuer signs with. ML-DSA needs a runtime whose Web Crypto
+  implements it, such as Node.js 24.7 or later, and an `AKP` key that names its
+  `alg`. `none` and `HS*` are never
   accepted, and symmetric keys in a JWKS are ignored, so an algorithm-confusion
   token cannot verify,
 - its signature verifies against a published key,
@@ -4573,7 +4587,7 @@ runs both topologies side by side: in-process `/api/*` and proxied
 - [Become an OAuth Provider](https://github.com/udibo/oauth2/blob/main/docs/guides/become-an-oauth-provider.md) — stand up the
   authorization server these tokens come from.
 - [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — the honest list, including the
-  introspection field subset and ES256-only signing.
+  introspection field subset and the signing algorithms the issuer offers.
 - The [testing guide](https://github.com/udibo/oauth2/blob/main/docs/guides/testing.md) covers testing protected routes without a live
   identity provider.
 
@@ -8469,8 +8483,8 @@ at startup breaks existing sessions or token verification on every restart.
 
 This section applies only when your app issues OIDC or JWT tokens. Generate a
 signing key with `npx udibo-oauth2 oidc keygen`, then store its
-output as a secret. The package's issuer signs with ES256; verify that your
-consumers accept that algorithm.
+output as a secret. Keys are ES256 unless you pass `--alg`; verify that your
+consumers accept the algorithm you sign with.
 
 Use `RotatingSigningKeyProvider` to publish the previous public key while
 signing new tokens with a new key:
@@ -8494,6 +8508,51 @@ For routine rotation, keep the previous public key available through the longest
 outstanding token lifetime and relevant consumer cache windows. Compromise
 response may require retiring a key sooner and forcing reauthentication. Offline
 JWT validation cannot provide immediate per-token revocation.
+
+### Signing algorithms
+
+Each signing key carries its own algorithm: ES256, or ML-DSA-44, ML-DSA-65 or
+ML-DSA-87, the post-quantum signatures of FIPS 204 that RFC 9964 registers for
+JOSE. ML-DSA needs a runtime whose Web Crypto implements it, such as Node.js 24.7
+or later; on an older runtime, generating or importing an ML-DSA key fails with
+an error that says so.
+
+`RotatingSigningKeyProvider` holds one current key per algorithm.
+`defaultAlgorithm` chooses which one signs new tokens, and defaults to the first
+`current` key. Every current and previous key is published in JWKS, and
+discovery's `id_token_signing_alg_values_supported` lists each algorithm with a
+current key, default first:
+
+```ts
+import {
+  importSigningKeyJwk,
+  RotatingSigningKeyProvider,
+} from "@udibo/oauth2/server/authorization";
+
+declare const es256Jwk: JsonWebKey;
+declare const mlDsaJwk: JsonWebKey;
+
+const signingKeys = new RotatingSigningKeyProvider({
+  current: [
+    await importSigningKeyJwk(es256Jwk),
+    await importSigningKeyJwk(mlDsaJwk),
+  ],
+  defaultAlgorithm: "ES256",
+});
+```
+
+To switch new tokens to ML-DSA, generate a key with
+`npx udibo-oauth2 oidc keygen --alg ML-DSA-44`, add it to `current`, and change
+`defaultAlgorithm`. Tokens signed before the switch keep verifying while their
+key stays published. A resource server on `JwksTokenReader` verifies ML-DSA
+tokens with its default `algorithms`, or once you add the ML-DSA level to a
+pinned list.
+
+ML-DSA signatures are large: 2,420 bytes for ML-DSA-44, 3,309 for ML-DSA-65 and
+4,627 for ML-DSA-87, before base64url adds a third. An ID token with a typical
+claim set is about 3.8 KB with ML-DSA-44 and about 4.9 KB with ML-DSA-65, so a
+client that stores ID tokens in a cookie, which browsers only guarantee to 4 KB,
+fits only ML-DSA-44. Check where your clients keep tokens before you switch.
 
 ## Stores you provision
 
@@ -9155,7 +9214,7 @@ npx udibo-oauth2 idp dev --config idp.json
 | `scopesSupported`        | `openid profile email offline_access` | Advertised in discovery.                                                                                                                                         |
 | `accessTokenLifetime`    | `3600`                                | Seconds. Drop it to a few seconds to test expiry handling.                                                                                                       |
 | `grants`                 | all but `password`                    | Server-wide switches; each client also lists its own grants.                                                                                                     |
-| `signingKey`             | generated per process                 | An ES256 private JWK. See below.                                                                                                                                 |
+| `signingKey`             | generated per process                 | A private signing JWK from `oidc keygen` (ES256, or ML-DSA with `--alg`). See below.                                                                             |
 | `users[].id`             | the username                          | Becomes the `sub` claim.                                                                                                                                         |
 | `users[].claims`         | `{}`                                  | Released in the id_token and UserInfo response. Standard claims need their scope (`name` needs `profile`, `email` needs `email`); other claims are always released. |
 | `clients[].secret`       | none                                  | Omit for a public (PKCE-only) client, which cannot use `client_credentials`.                                                                                     |
@@ -10451,10 +10510,12 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 
 ## OIDC issuance scope
 
-- **Signing is ES256 only** (Web Crypto, zero dependencies). OpenID Connect
-  Core §15.1 makes RS256 mandatory to implement for an OP, so the suite's
-  Config plan fails on it. There is no RS256
-  option; verify your relying parties accept ES256.
+- **Signing is ES256 or ML-DSA** (Web Crypto, zero dependencies). OpenID
+  Connect Core §15.1 makes RS256 mandatory to implement for an OP, so the
+  suite's Config plan fails on it. There is no RS256 option; verify your
+  relying parties accept the algorithm you sign with. ML-DSA (RFC 9964) needs a
+  runtime whose Web Crypto implements it, such as Node.js 24.7 or later, and
+  few client libraries verify it yet.
 - `id_token` claims are released per scope through the app-provided `userClaims`
   hook; there is no `claims` request-parameter support. `claims_supported`
   (RECOMMENDED by OIDC Discovery §3) is advertised only when the

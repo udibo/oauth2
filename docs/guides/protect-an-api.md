@@ -203,9 +203,12 @@ A token is accepted only when all of these hold:
   extensions, so it must reject any token that requires one). `auth_time`, `acr`
   and `amr` are fine: RFC 9068 §2.2.1 permits them on an access token,
 - its `alg` is an asymmetric algorithm you accept **and** the one the matched
-  key publishes. Defaults to every algorithm Web Crypto covers (`ES256`/`384`/
-  `512`, `RS256`/`384`/`512`, `PS256`/`384`/`512`); pin it with `algorithms`
-  when you know what your issuer signs with. `none` and `HS*` are never
+  key publishes. Defaults to every algorithm the reader verifies (`ES256`/`384`/
+  `512`, `RS256`/`384`/`512`, `PS256`/`384`/`512`, and the post-quantum
+  `ML-DSA-44`/`65`/`87` of RFC 9964); pin it with `algorithms` when you know
+  what your issuer signs with. ML-DSA needs a runtime whose Web Crypto
+  implements it, such as Node.js 24.7 or later, and an `AKP` key that names its
+  `alg`. `none` and `HS*` are never
   accepted, and symmetric keys in a JWKS are ignored, so an algorithm-confusion
   token cannot verify,
 - its signature verifies against a published key,
@@ -887,6 +890,6 @@ runs both topologies side by side: in-process `/api/*` and proxied
 - [Become an OAuth Provider](./become-an-oauth-provider.md) — stand up the
   authorization server these tokens come from.
 - [Known Limitations](../known-limitations.md) — the honest list, including the
-  introspection field subset and ES256-only signing.
+  introspection field subset and the signing algorithms the issuer offers.
 - The [testing guide](testing.md) covers testing protected routes without a live
   identity provider.

@@ -6,13 +6,19 @@ import {
   ServerError,
   TemporarilyUnavailableError,
 } from "../errors.ts";
-import { base64urlEncode } from "../utils/crypto.ts";
+import { base64urlDecode, base64urlEncode } from "../utils/crypto.ts";
 import { hangUntilAborted, stubDenoRuntime } from "../_test_deno-runtime.ts";
 import {
   JwksTokenReader,
   type JwksTokenReaderOptions,
 } from "./jwks-token-reader.ts";
 import { ResourceServer } from "./resource-server.ts";
+import {
+  createJwtAccessTokenGenerator,
+  generateSigningKey,
+  type SigningKey,
+  StaticSigningKeyProvider,
+} from "./signing-keys.ts";
 import { serve } from "../_test_server.ts";
 
 const ISSUER = "https://auth.example.com";
@@ -1624,5 +1630,109 @@ describe("JwksTokenReader", () => {
         TypeError,
       );
     });
+  });
+});
+
+const mlDsaSupported = await crypto.subtle
+  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
+  .then(
+    () => true,
+    () => false,
+  );
+
+async function issueAccessToken(key: SigningKey): Promise<string> {
+  const generate = createJwtAccessTokenGenerator({
+    signingKeys: new StaticSigningKeyProvider(key),
+    issuer: ISSUER,
+    audience: AUDIENCE,
+  });
+  return await generate({ id: "my-client" }, { id: "user-1" }, "read");
+}
+
+async function resign(
+  key: SigningKey,
+  jwt: string,
+  header: Record<string, unknown>,
+): Promise<string> {
+  const [headerPart, payload] = jwt.split(".");
+  const original = JSON.parse(
+    new TextDecoder().decode(base64urlDecode(headerPart)),
+  );
+  const signingInput = `${encodeSegment({ ...original, ...header })}.${payload}`;
+  const signature = await crypto.subtle.sign(
+    key.alg === "ES256"
+      ? { name: "ECDSA", hash: "SHA-256" }
+      : { name: key.alg },
+    key.privateKey,
+    encoder.encode(signingInput),
+  );
+  return `${signingInput}.${base64urlEncode(new Uint8Array(signature))}`;
+}
+
+describe.runIf(mlDsaSupported)("JwksTokenReader with ML-DSA (RFC 9964)", () => {
+  for (const alg of ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const) {
+    it(`accepts a ${alg} access token by default`, async () => {
+      const key = await generateSigningKey(alg);
+      const { fetch } = jwksFetch({ keys: [key.publicJwk] });
+      const reader = createReader(fetch);
+      const accessToken = await issueAccessToken(key);
+
+      const token = await reader.getToken(accessToken);
+
+      expect(token?.accessToken).toBe(accessToken);
+      expect(token?.user?.id).toBe("user-1");
+      expect(token?.scope?.toString()).toBe("read");
+    });
+  }
+
+  it("refuses an ML-DSA token when the allowlist leaves ML-DSA out", async () => {
+    const key = await generateSigningKey("ML-DSA-65");
+    const { fetch } = jwksFetch({ keys: [key.publicJwk] });
+    const reader = createReader(fetch, { algorithms: ["ES256"] });
+
+    expect(await reader.getToken(await issueAccessToken(key))).toBeUndefined();
+  });
+
+  it("accepts an ML-DSA token when the allowlist names only that level", async () => {
+    const key = await generateSigningKey("ML-DSA-65");
+    const { fetch } = jwksFetch({ keys: [key.publicJwk] });
+    const reader = createReader(fetch, { algorithms: ["ML-DSA-65"] });
+
+    expect((await reader.getToken(await issueAccessToken(key)))?.user?.id).toBe(
+      "user-1",
+    );
+  });
+
+  it("refuses a token whose header names another ML-DSA level than its key", async () => {
+    const key = await generateSigningKey("ML-DSA-44");
+    const { fetch } = jwksFetch({ keys: [key.publicJwk] });
+    const reader = createReader(fetch);
+
+    expect(
+      await reader.getToken(
+        await resign(key, await issueAccessToken(key), { alg: "ML-DSA-65" }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("refuses an AKP key published without an alg", async () => {
+    const key = await generateSigningKey("ML-DSA-44");
+    const { alg: _alg, ...withoutAlg } = key.publicJwk;
+    const { fetch } = jwksFetch({ keys: [withoutAlg] });
+    const reader = createReader(fetch);
+
+    expect(await reader.getToken(await issueAccessToken(key))).toBeUndefined();
+  });
+
+  it("refuses an ES256 token relabelled as ML-DSA against an ES256 key", async () => {
+    const key = await generateSigningKey();
+    const { fetch } = jwksFetch({ keys: [key.publicJwk] });
+    const reader = createReader(fetch);
+
+    expect(
+      await reader.getToken(
+        await resign(key, await issueAccessToken(key), { alg: "ML-DSA-44" }),
+      ),
+    ).toBeUndefined();
   });
 });

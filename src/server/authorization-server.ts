@@ -2701,7 +2701,9 @@ export class AuthorizationServer<
 
     if (this.signingKeys) {
       this.#advertiseEndpoints(metadata, endpoints, true);
-      metadata.id_token_signing_alg_values_supported = ["ES256"];
+      metadata.id_token_signing_alg_values_supported = [
+        ...(this.signingKeys.algorithms ?? ["ES256"]),
+      ];
       metadata.subject_types_supported = ["public"];
       if (hasAuthCodeGrant && this.#acrValuesSupported?.length) {
         metadata.acr_values_supported = [...this.#acrValuesSupported];
@@ -2973,6 +2975,8 @@ export {
   importSigningKeyJwk,
   RotatingSigningKeyProvider,
   type RotatingSigningKeyProviderOptions,
+  SIGNING_ALGORITHMS,
+  type SigningAlgorithm,
   type SigningKey,
   type SigningKeyProvider,
   signJwt,

@@ -26,7 +26,8 @@ const commands = new Map<string, Command>([
   [
     "oidc keygen",
     {
-      summary: "Generate an ES256 OIDC signing key for OIDC_SIGNING_KEY.",
+      summary:
+        "Generate an OIDC signing key for OIDC_SIGNING_KEY (ES256, or --alg ML-DSA-44|65|87).",
       run: oidcKeygen,
     },
   ],

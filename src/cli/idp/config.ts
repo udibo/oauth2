@@ -173,7 +173,7 @@ export interface DevIdpConfig {
   /** Grant types the server enables. */
   grants: DevIdpGrantsConfig;
   /**
-   * ES256 private JWK, as printed by `oidc keygen`. Pins the signing key so
+   * Private signing JWK, as printed by `oidc keygen`. Pins the signing key so
    * tokens and JWKS survive a restart. `OIDC_SIGNING_KEY` overrides it.
    */
   signingKey?: JsonWebKey & { kid?: string };
