@@ -1,3 +1,16 @@
+## [0.83.0](https://github.com/udibo/oauth2/compare/0.82.0...0.83.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** an ID token over 3,900 bytes or a JWT access token over
+7,900 bytes is no longer issued; the code exchange returns server_error.
+Set maxIdTokenBytes or maxTokenBytes to Infinity to restore the old
+behaviour.
+
+### Features
+
+* **server:** refuse to issue tokens over a size budget ([#268](https://github.com/udibo/oauth2/issues/268)) ([a8ab723](https://github.com/udibo/oauth2/commit/a8ab723a4b1bc6414700a7008e82ecec15e7f9f3)), closes [#253](https://github.com/udibo/oauth2/issues/253)
+
 ## [0.82.0](https://github.com/udibo/oauth2/compare/0.81.0...0.82.0) (2026-12-04)
 
 ### Features
