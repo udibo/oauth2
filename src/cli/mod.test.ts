@@ -108,7 +108,7 @@ describe("oidc keygen", () => {
       1,
     );
     expect(log).toHaveBeenCalledTimes(0);
-    expect(String(error.mock.calls[0]?.[0])).toMatch(/takes no arguments/);
+    expect(String(error.mock.calls[0]?.[0])).toMatch(/takes only --alg/);
   });
 });
 
@@ -267,6 +267,33 @@ describe("oidc keygen in process", () => {
     expect(error).toHaveBeenCalledTimes(1);
     expect(String(error.mock.calls[0]?.[0])).toContain(`kid ${jwk.kid}`);
     expect(String(error.mock.calls[0]?.[0])).not.toContain(jwk.d);
+  });
+
+  it("generates an RS256 key with --alg RS256", async () => {
+    using log = vi.spyOn(console, "log").mockImplementation(() => {});
+    using error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await runCli(["oidc", "keygen", "--alg", "RS256"])).toStrictEqual(0);
+    const jwk = JSON.parse(String(log.mock.calls[0]?.[0]));
+    expect(jwk.kty).toStrictEqual("RSA");
+    expect((await importSigningKeyJwk(jwk)).alg).toStrictEqual("RS256");
+    expect(String(error.mock.calls[0]?.[0])).toContain(
+      `Generated an RS256 OIDC signing key (kid ${jwk.kid})`,
+    );
+  });
+
+  it("accepts --alg=ES256 and refuses an algorithm it cannot generate", async () => {
+    using log = vi.spyOn(console, "log").mockImplementation(() => {});
+    using error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await runCli(["oidc", "keygen", "--alg=ES256"])).toStrictEqual(0);
+    expect(JSON.parse(String(log.mock.calls[0]?.[0])).kty).toStrictEqual("EC");
+    expect(await runCli(["oidc", "keygen", "--alg", "HS256"])).toStrictEqual(1);
+    expect(String(error.mock.calls.at(-1)?.[0])).toStrictEqual(
+      "error: oidc keygen --alg must be one of ES256, RS256, got: HS256",
+    );
+    expect(await runCli(["oidc", "keygen", "--alg"])).toStrictEqual(1);
+    expect(String(error.mock.calls.at(-1)?.[0])).toMatch(/takes only --alg/);
   });
 
   it("reports a command failure that is not an Error by its text", async () => {

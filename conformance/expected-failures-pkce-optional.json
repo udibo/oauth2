@@ -43,14 +43,5 @@
     "condition": "EnsureIdTokenDoesNotContainEmailForScopeEmail",
     "expected-result": "warning",
     "comment": "idp dev puts the claims a scope grants in the ID token as well as in UserInfo; Core 5.4 expects them only from UserInfo when an access token is issued (SHOULD)"
-  },
-  {
-    "test-name": "oidcc-discovery-endpoint-verification",
-    "variant": "*",
-    "configuration-filename": "*/suite-config.json",
-    "current-block": "",
-    "condition": "OIDCCCheckDiscEndpointIdTokenSigningAlgValuesSupported",
-    "expected-result": "failure",
-    "comment": "ID tokens are signed with ES256 only; RS256, mandatory to implement for an OP, is not offered"
   }
 ]

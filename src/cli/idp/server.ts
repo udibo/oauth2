@@ -190,7 +190,7 @@ function jwtAudiences(config: DevIdpConfig): Map<string, string> {
 
 async function createState(
   config: DevIdpConfig,
-  signingKey: SigningKey,
+  signingKeys: StaticSigningKeyProvider,
   issuer: { value: string },
 ): Promise<DevIdpState> {
   const userService = new MemoryUserService<DevIdpUser>();
@@ -202,7 +202,6 @@ async function createState(
     DevIdpUser,
     BasicScope
   >({ clientService, userService });
-  const signingKeys = new StaticSigningKeyProvider(signingKey);
   const sessions = new Map<string, DevIdpSession>();
   const tokenService = new DevIdpTokenService(
     {
@@ -295,6 +294,9 @@ async function createState(
         grants: client.grants,
         redirectUris: client.redirectUris,
         postLogoutRedirectUris: postLogoutRedirectUrisOf(client),
+        ...(client.idTokenSignedResponseAlg
+          ? { idTokenSignedResponseAlg: client.idTokenSignedResponseAlg }
+          : {}),
       },
       client.secret,
       client.ownerUserId,
@@ -598,28 +600,34 @@ async function endSessionParameters(
 
 async function namesClient(
   params: URLSearchParams,
-  signingKey: SigningKey,
+  signingKeys: StaticSigningKeyProvider,
   issuer: string,
 ): Promise<boolean> {
   if (params.get("client_id")) return true;
   const hint = params.get("id_token_hint");
-  if (!hint || !isIdTokenType(jwtHeader(hint)?.typ)) return false;
-  const claims = await verifyJwt(hint, signingKey.publicJwk, {
-    ignoreExpiration: true,
-  });
+  const header = hint ? jwtHeader(hint) : undefined;
+  if (!hint || !isIdTokenType(header?.typ)) return false;
+  const key =
+    typeof header?.kid === "string"
+      ? (await signingKeys.getPublicJwks()).keys.find(
+          (jwk) => (jwk as { kid?: unknown }).kid === header.kid,
+        )
+      : (await signingKeys.getSigningKey()).publicJwk;
+  if (!key) return false;
+  const claims = await verifyJwt(hint, key, { ignoreExpiration: true });
   return claims !== undefined && claims.iss === issuer;
 }
 
 async function handleEndSession(
   state: DevIdpState,
   config: DevIdpConfig,
-  signingKey: SigningKey,
+  signingKeys: StaticSigningKeyProvider,
   issuer: string,
   request: Request,
 ): Promise<Response> {
   const params = await endSessionParameters(request);
   const requested = params.get("post_logout_redirect_uri");
-  if (requested && !(await namesClient(params, signingKey, issuer))) {
+  if (requested && !(await namesClient(params, signingKeys, issuer))) {
     const registrant = config.clients.find((client) =>
       postLogoutRedirectUrisOf(client).includes(requested),
     );
@@ -834,8 +842,11 @@ export interface DevIdentityProvider {
 export interface StartDevIdentityProviderOptions {
   /** Resolved configuration, as returned by the config parser. */
   config: DevIdpConfig;
-  /** Key the server signs id_tokens with and publishes at `/jwks`. */
-  signingKey: SigningKey;
+  /**
+   * Key the server signs id_tokens with and publishes at `/jwks`, or one key
+   * per algorithm with the default first.
+   */
+  signingKey: SigningKey | readonly SigningKey[];
   /**
    * Token the admin endpoints require. Generated when omitted; supply one so a
    * CI job can hold it before the server starts.
@@ -882,7 +893,7 @@ export interface StartDevIdentityProviderOptions {
 export async function startDevIdentityProvider(
   options: StartDevIdentityProviderOptions,
 ): Promise<DevIdentityProvider> {
-  const { config, signingKey } = options;
+  const { config } = options;
   if (!isLoopbackHostname(config.hostname) && !options.allowRemoteAccess) {
     throw new Error(
       `refusing to bind ${config.hostname}: a non-loopback address exposes the ` +
@@ -892,7 +903,17 @@ export async function startDevIdentityProvider(
   }
   const adminToken = options.adminToken ?? crypto.randomUUID();
   const issuer = { value: config.issuer ?? "" };
-  let state = await createState(config, signingKey, issuer);
+  const signingKeys = new StaticSigningKeyProvider(options.signingKey);
+  for (const client of config.clients) {
+    const alg = client.idTokenSignedResponseAlg;
+    if (alg && !signingKeys.signingAlgorithms.includes(alg)) {
+      throw new Error(
+        `client ${client.id} asks for ${alg} ID tokens, but the provider has ` +
+          `no ${alg} signing key; add one to "signingKey" or "signingAlgorithms"`,
+      );
+    }
+  }
+  let state = await createState(config, signingKeys, issuer);
 
   const corsOrigins = corsOriginsOf(config);
 
@@ -987,13 +1008,13 @@ export async function startDevIdentityProvider(
           return await handleEndSession(
             state,
             config,
-            signingKey,
+            signingKeys,
             issuer.value,
             request,
           );
         case "/__admin/reset":
           if (method !== "POST") return jsonError(405, "method must be POST");
-          state = await createState(config, signingKey, issuer);
+          state = await createState(config, signingKeys, issuer);
           return json({ reset: true });
         case "/__admin/session":
           if (method !== "POST") return jsonError(405, "method must be POST");

@@ -67,8 +67,12 @@ at startup breaks existing sessions or token verification on every restart.
 
 This section applies only when your app issues OIDC or JWT tokens. Generate a
 signing key with `npx udibo-oauth2 oidc keygen`, then store its
-output as a secret. The package's issuer signs with ES256; verify that your
-consumers accept that algorithm.
+output as a secret. The package's issuer signs with ES256 by default; verify
+that your consumers accept that algorithm. For a relying party that needs RS256,
+also generate `oidc keygen --alg RS256` and pass both keys to the provider (see
+[RS256 ID tokens](become-an-oauth-provider.md#rs256-id-tokens)). Rotate each
+algorithm's key on its own: the current list holds one key per algorithm and
+`previous` holds the retired ones.
 
 Use `RotatingSigningKeyProvider` to publish the previous public key while
 signing new tokens with a new key:
@@ -169,7 +173,7 @@ one process. Pick each one by where your requests can land:
 | Deployment                                                    | `sessionStore`                                         | `authRequestStorage`                                                  |
 | ------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
 | One long-lived process, tests, local development              | `MemorySessionStore`                                   | `MemoryAuthRequestStorageFactory`                                     |
-| Several instances or serverless isolates, no shared database  | `EncryptedCookieSessionStore`; against an authorization server that rotates refresh tokens it needs sticky routing, since only the instance that ran a refresh answers a pre-refresh cookie with the new session | `EncryptedCookieAuthRequestStorage`                                   |
+| Several instances or serverless isolates, no shared database  | `EncryptedCookieSessionStore`; against an authorization server that rotates refresh tokens it needs sticky routing, since only the instance that ran a refresh answers a pre-refresh cookie with the new session. It cannot hold tokens signed with ML-DSA, which do not fit in a cookie | `EncryptedCookieAuthRequestStorage`                                   |
 | Several instances that need revocation, listings or back-channel logout | A `SessionStore` over a database or cache every instance shares, implementing `withRefreshLock` | `EncryptedCookieAuthRequestStorage`, or an `AuthRequestStorageFactory` over shared storage |
 
 Give each encrypted-cookie store a secret every instance shares, so any of them
@@ -228,9 +232,12 @@ from `@udibo/oauth2/testing/contract`.
 Prefer a stateful `SessionStore` when your app needs immediate revocation,
 session listings, or backchannel logout. `EncryptedCookieSessionStore` is an
 alternative with a different contract: a copied cookie remains usable until
-expiry, even after logout clears the original browser's cookie. It also has
-browser cookie-size limits. See
-[session limitations](../known-limitations.md#sessions-udibooauth2honobff).
+expiry, even after logout clears the original browser's cookie. It also has to
+fit the whole session in one cookie of about 4 KB: sessions with ES256-signed
+tokens typically fit, but tokens signed with ML-DSA do not, and `HonoBff` throws
+`SessionCookieTooLargeError` rather than send a cookie the browser would drop.
+Use a stateful `SessionStore` for a client whose tokens are signed with ML-DSA.
+See [session limitations](../known-limitations.md#sessions-udibooauth2honobff).
 
 A shared store should also implement `withRefreshLock` (`RefreshLockStore`), a
 lock that lets one instance at a time refresh a session. Without it, parallel
