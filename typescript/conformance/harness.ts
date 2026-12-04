@@ -29,6 +29,7 @@ import {
 } from "../src/server/grants/token-exchange.ts";
 import { type DpopOptions, MemoryDpopReplayStore } from "../src/server/dpop.ts";
 import { ManualClock } from "../src/testing/clock.ts";
+import { DEFAULT_CLOCK_SECONDS, moveClock } from "./clock.ts";
 import {
   createJwtAccessTokenGenerator,
   importSigningKeyJwk,
@@ -90,33 +91,6 @@ export interface Seed {
   clients: SeedClient[];
   login?: SeedLogin;
   options?: Record<string, unknown>;
-}
-
-/** The seed's default `clock`, 2026-01-01T00:00:00Z, per `conformance/HARNESS.md`. */
-const DEFAULT_CLOCK_SECONDS = 1767225600;
-
-/**
- * Applies a `POST /__conformance/clock` body, `{ set }` or `{ advance }` in
- * epoch seconds, and returns why it was refused, if it was.
- */
-export function moveClock(
-  clock: ManualClock,
-  body: unknown,
-): string | undefined {
-  const move = (body ?? {}) as { set?: unknown; advance?: unknown };
-  if (Number.isInteger(move.set) && move.advance === undefined) {
-    clock.set((move.set as number) * 1000);
-    return undefined;
-  }
-  if (
-    Number.isInteger(move.advance) &&
-    (move.advance as number) > 0 &&
-    move.set === undefined
-  ) {
-    clock.advance((move.advance as number) * 1000);
-    return undefined;
-  }
-  return "the body is { set: <epoch seconds> } or { advance: <positive seconds> }";
 }
 
 /** Thrown for a seed this harness cannot build; the control API answers `400`. */

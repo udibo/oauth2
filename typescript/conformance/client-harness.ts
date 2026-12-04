@@ -18,6 +18,8 @@ import {
   MemoryTokenStorage,
 } from "../src/client/storage.ts";
 import { isOAuth2Error } from "../src/errors.ts";
+import { ManualClock } from "../src/testing/clock.ts";
+import { DEFAULT_CLOCK_SECONDS, moveClock } from "./clock.ts";
 
 /** The body of `POST /__conformance/client/configure`. */
 export interface ClientConfiguration {
@@ -40,7 +42,7 @@ interface Session {
   refreshTokens: MemoryRefreshTokenStorage;
 }
 
-function configure(body: ClientConfiguration): Session {
+function configure(body: ClientConfiguration, clock: ManualClock): Session {
   const method = body.token_endpoint_auth_method;
   if (
     method !== undefined &&
@@ -65,9 +67,10 @@ function configure(body: ClientConfiguration): Session {
     ...(body.redirect_uri ? { redirectUri: body.redirect_uri } : {}),
     ...(body.dpop ? { dpop: true as const } : {}),
     allowInsecureEndpoints: true,
+    clock,
     tokenStorage: tokens,
     refreshTokenStorage: refreshTokens,
-    authRequestStorage: new MemoryAuthRequestStorage(),
+    authRequestStorage: new MemoryAuthRequestStorage({ clock }),
   });
   return { client, tokens, refreshTokens };
 }
@@ -102,13 +105,14 @@ function errorResponse(error: unknown): Response {
 
 async function run(
   session: Session | undefined,
+  clock: ManualClock,
   name: string,
   body: Record<string, unknown>,
 ): Promise<{ session?: Session; result: unknown }> {
   if (name === "reset") return { result: {} };
   if (name === "configure") {
     return {
-      session: configure(body as unknown as ClientConfiguration),
+      session: configure(body as unknown as ClientConfiguration, clock),
       result: {},
     };
   }
@@ -170,6 +174,7 @@ async function run(
 /** The client harness as a `fetch` handler. */
 export function createClientHarness(): (request: Request) => Promise<Response> {
   let session: Session | undefined;
+  let clock = new ManualClock(DEFAULT_CLOCK_SECONDS * 1000);
   return async (request) => {
     const { pathname } = new URL(request.url);
     if (pathname === "/__conformance/info") {
@@ -185,14 +190,20 @@ export function createClientHarness(): (request: Request) => Promise<Response> {
       );
     }
     if (pathname === "/__conformance/clock") {
-      return Response.json(
-        {
-          error: "invalid_request",
-          error_description:
-            "clock: the TypeScript client harness has no injectable clock yet (#290)",
-        },
-        { status: 400 },
-      );
+      let move: unknown;
+      try {
+        move = await request.json();
+      } catch {
+        move = undefined;
+      }
+      const problem = moveClock(clock, move);
+      if (problem) {
+        return Response.json(
+          { error: "invalid_request", error_description: problem },
+          { status: 400 },
+        );
+      }
+      return Response.json({ now: Math.floor(clock.now() / 1000) });
     }
     const match = /^\/__conformance\/client\/([a-z]+)$/.exec(pathname);
     if (!match) return new Response(null, { status: 404 });
@@ -204,8 +215,11 @@ export function createClientHarness(): (request: Request) => Promise<Response> {
     }
     const name = match[1]!;
     try {
-      const outcome = await run(session, name, body);
-      if (name === "reset") session = undefined;
+      const outcome = await run(session, clock, name, body);
+      if (name === "reset") {
+        session = undefined;
+        clock = new ManualClock(DEFAULT_CLOCK_SECONDS * 1000);
+      }
       if (outcome.session) session = outcome.session;
       return Response.json(outcome.result);
     } catch (error) {
