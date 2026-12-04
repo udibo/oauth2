@@ -1,3 +1,9 @@
+## [0.86.0](https://github.com/udibo/oauth2/compare/0.85.0...0.86.0) (2026-12-04)
+
+### Features
+
+* **cli:** add oidc rotate to replace a signing key and keep the old one as previous ([#272](https://github.com/udibo/oauth2/issues/272)) ([01c268d](https://github.com/udibo/oauth2/commit/01c268d4521d50ebe56af5aa81f07b74169ebf8b)), closes [#256](https://github.com/udibo/oauth2/issues/256)
+
 ## [0.85.0](https://github.com/udibo/oauth2/compare/0.84.0...0.85.0) (2026-12-04)
 
 ### Features
