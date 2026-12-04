@@ -29,6 +29,21 @@ function control(path: string, body: unknown): Promise<Response> {
   });
 }
 
+function authorize(): Promise<Response> {
+  return fetch(
+    `${harness.url}/authorize?${new URLSearchParams({
+      response_type: "code",
+      client_id: "web-app",
+      redirect_uri: "https://rp.example/callback",
+      scope: "openid",
+      state: "s",
+      code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+      code_challenge_method: "S256",
+    })}`,
+    { redirect: "manual" },
+  );
+}
+
 describe("the conformance harness", () => {
   it("answers not_seeded before the first reset", async () => {
     const response = await fetch(`${harness.url}/token`, { method: "POST" });
@@ -58,19 +73,6 @@ describe("the conformance harness", () => {
 
   it("signs the user in from the login block, and a login change applies to the next request", async () => {
     expect((await control("reset", seed)).status).toBe(204);
-    const authorize = (): Promise<Response> =>
-      fetch(
-        `${harness.url}/authorize?${new URLSearchParams({
-          response_type: "code",
-          client_id: "web-app",
-          redirect_uri: "https://rp.example/callback",
-          scope: "openid",
-          state: "s",
-          code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-          code_challenge_method: "S256",
-        })}`,
-        { redirect: "manual" },
-      );
     const approved = new URL((await authorize()).headers.get("location")!);
     expect(approved.searchParams.get("code")).toBeTruthy();
     expect(
@@ -78,6 +80,31 @@ describe("the conformance harness", () => {
     ).toBe(204);
     const denied = new URL((await authorize()).headers.get("location")!);
     expect(denied.searchParams.get("error")).toBe("access_denied");
+  });
+
+  it("answers login_required with the state and issuer when nobody is signed in", async () => {
+    expect(
+      (await control("reset", { ...seed, login: { user: null } })).status,
+    ).toBe(204);
+    const location = new URL((await authorize()).headers.get("location")!);
+    expect(location.origin + location.pathname).toBe(
+      "https://rp.example/callback",
+    );
+    expect(Object.fromEntries(location.searchParams)).toEqual({
+      error: "login_required",
+      state: "s",
+      iss: harness.url,
+    });
+  });
+
+  it("signs the user out on an RP-initiated logout", async () => {
+    expect((await control("reset", seed)).status).toBe(204);
+    const logout = await fetch(`${harness.url}/end_session`, {
+      redirect: "manual",
+    });
+    expect(logout.status).toBe(204);
+    const location = new URL((await authorize()).headers.get("location")!);
+    expect(location.searchParams.get("error")).toBe("login_required");
   });
 
   it("refuses a clock change until the package has an injectable clock", async () => {

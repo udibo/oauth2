@@ -31,6 +31,7 @@ scenarios:
             issuer: "${issuer}"
             jwks_uri: "${issuer}/jwks"
             userinfo_endpoint: "${issuer}/userinfo"
+            end_session_endpoint: "${issuer}/end_session"
             subject_types_supported: ["public"]
             id_token_signing_alg_values_supported: { $includes: [ES256, RS256] }
             scopes_supported: { $includes: [openid, offline_access] }

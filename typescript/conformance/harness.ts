@@ -155,6 +155,32 @@ function claimsFor(
   return claims;
 }
 
+async function requestState(request: Request): Promise<string | null> {
+  if (request.method === "POST") {
+    const form = await request.clone().formData();
+    const state = form.get("state");
+    return typeof state === "string" ? state : null;
+  }
+  return new URL(request.url).searchParams.get("state");
+}
+
+async function loginRequired(
+  request: Request,
+  redirectUri: string | undefined,
+  issuer: string,
+): Promise<Response | null> {
+  if (!redirectUri) return null;
+  const location = new URL(redirectUri);
+  location.searchParams.set("error", "login_required");
+  const state = await requestState(request);
+  if (state !== null) location.searchParams.set("state", state);
+  location.searchParams.set("iss", issuer);
+  return new Response(null, {
+    status: 302,
+    headers: { location: location.href, "cache-control": "no-store" },
+  });
+}
+
 /** A server built from one seed, plus the login block `/authorize` reads. */
 interface Built {
   app: Hono;
@@ -229,6 +255,7 @@ export async function buildFromSeed(
     });
   }
 
+  const built: Built = { app: new Hono(), login: seed.login ?? { user: null } };
   const keys = await Promise.all(
     (seed.signing_keys ?? []).map((jwk) => importSigningKeyJwk(jwk)),
   );
@@ -243,7 +270,13 @@ export async function buildFromSeed(
     ...(keys.length > 0
       ? { signingKeys: new StaticSigningKeyProvider(keys) }
       : {}),
-    userClaims: (user, scope) => claimsFor(user, scope),
+    userClaims: (user, scope, authenticationContext) => ({
+      ...claimsFor(user, scope),
+      ...(authenticationContext?.amr ? { amr: authenticationContext.amr } : {}),
+    }),
+    endSession: () => {
+      built.login = { ...built.login, user: null };
+    },
   });
 
   for (const user of seed.users ?? []) {
@@ -279,14 +312,19 @@ export async function buildFromSeed(
     );
   }
 
-  const built: Built = { app: new Hono(), login: seed.login ?? { user: null } };
   built.app.route(
     "/",
     server.routes({
-      authenticateUser: async () => {
+      authenticateUser: async (c, authentication) => {
         const id = built.login.user;
         const user = id === null ? undefined : await userService.get(id);
-        if (!user) return null;
+        if (!user) {
+          return await loginRequired(
+            c.req.raw,
+            authentication?.redirectUri,
+            issuer,
+          );
+        }
         const authenticationContext: AuthenticationContext = {
           auth_time: built.login.auth_time ?? Math.floor(Date.now() / 1000),
           ...(built.login.acr ? { acr: built.login.acr } : {}),
