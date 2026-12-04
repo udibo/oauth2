@@ -1,0 +1,113 @@
+{
+  "description": "HTTP Basic client credentials (RFC 6749 section 2.3.1): the client id and secret are each form-url-encoded (application/x-www-form-urlencoded, space as +, and !'()~ percent-encoded), joined by a colon and base64-encoded. Parsing splits at the first colon and form-url-decodes each part; a part with an invalid percent sequence is kept undecoded. `credentials: null` means the header is refused with invalid_client.",
+  "parse": [
+    {
+      "name": "simple",
+      "header": "Basic Y2xpZW50OnNlY3JldA==",
+      "credentials": {
+        "name": "client",
+        "pass": "secret"
+      }
+    },
+    {
+      "name": "scheme is case-insensitive",
+      "header": "bAsIc Y2xpZW50OnNlY3JldA==",
+      "credentials": {
+        "name": "client",
+        "pass": "secret"
+      }
+    },
+    {
+      "name": "password keeps later colons",
+      "header": "Basic Y2xpZW50OnNlOmNyOmV0",
+      "credentials": {
+        "name": "client",
+        "pass": "se:cr:et"
+      }
+    },
+    {
+      "name": "empty password",
+      "header": "Basic Y2xpZW50Og==",
+      "credentials": {
+        "name": "client",
+        "pass": ""
+      }
+    },
+    {
+      "name": "values are form-url-decoded",
+      "header": "Basic bXklMjBjbGllbnQ6cCUyQnNzK3dvcmQ=",
+      "credentials": {
+        "name": "my client",
+        "pass": "p+ss word"
+      }
+    },
+    {
+      "name": "undecodable percent sequence is kept as is",
+      "header": "Basic Y2xpZW50OjEwMCU=",
+      "credentials": {
+        "name": "client",
+        "pass": "100%"
+      }
+    },
+    {
+      "name": "UTF-8 percent-encoded",
+      "header": "Basic Y2wlQzMlQUZlbnQ6cyVDMyVBOWNyZXQ=",
+      "credentials": {
+        "name": "clïent",
+        "pass": "sécret"
+      }
+    },
+    {
+      "name": "no colon",
+      "header": "Basic Y2xpZW50",
+      "credentials": null
+    },
+    {
+      "name": "empty user id",
+      "header": "Basic OnNlY3JldA==",
+      "credentials": null
+    },
+    {
+      "name": "Bearer scheme",
+      "header": "Bearer abc",
+      "credentials": null
+    },
+    {
+      "name": "invalid base64",
+      "header": "Basic ###",
+      "credentials": null
+    },
+    {
+      "name": "missing credentials",
+      "header": "Basic",
+      "credentials": null
+    }
+  ],
+  "encode": [
+    {
+      "client_id": "client",
+      "client_secret": "secret",
+      "header": "Basic Y2xpZW50OnNlY3JldA=="
+    },
+    {
+      "client_id": "my client",
+      "client_secret": "p+ss word",
+      "header": "Basic bXkrY2xpZW50OnAlMkJzcyt3b3Jk"
+    },
+    {
+      "client_id": "a:b",
+      "client_secret": "c:d",
+      "header": "Basic YSUzQWI6YyUzQWQ="
+    },
+    {
+      "client_id": "(it's)!",
+      "client_secret": "~*",
+      "header": "Basic JTI4aXQlMjdzJTI5JTIxOiU3RSo="
+    },
+    {
+      "client_id": "clïent",
+      "client_secret": "sécret",
+      "header": "Basic Y2wlQzMlQUZlbnQ6cyVDMyVBOWNyZXQ="
+    }
+  ]
+}
