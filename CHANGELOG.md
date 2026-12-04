@@ -1,3 +1,9 @@
+## [0.82.0](https://github.com/udibo/oauth2/compare/0.81.0...0.82.0) (2026-12-04)
+
+### Features
+
+* **server:** sign and verify JWTs with ML-DSA (RFC 9964) ([#267](https://github.com/udibo/oauth2/issues/267)) ([2a1d4e0](https://github.com/udibo/oauth2/commit/2a1d4e0a841d175a32d3081e74974cca5f092945)), closes [#264](https://github.com/udibo/oauth2/issues/264) [#252](https://github.com/udibo/oauth2/issues/252) [#253](https://github.com/udibo/oauth2/issues/253) [#254](https://github.com/udibo/oauth2/issues/254)
+
 ## [0.81.0](https://github.com/udibo/oauth2/compare/0.80.0...0.81.0) (2026-12-04)
 
 ### Features
