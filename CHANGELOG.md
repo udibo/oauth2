@@ -1,3 +1,9 @@
+## [0.79.0](https://github.com/udibo/oauth2/compare/0.78.0...0.79.0) (2026-12-04)
+
+### Features
+
+* **server:** sign ID tokens with RS256 for clients that ask for it ([#264](https://github.com/udibo/oauth2/issues/264)) ([bd3cd14](https://github.com/udibo/oauth2/commit/bd3cd141df71201dcb22d6d2947269efea3fc2bc)), closes [#252](https://github.com/udibo/oauth2/issues/252) [#254](https://github.com/udibo/oauth2/issues/254) [#253](https://github.com/udibo/oauth2/issues/253) [#252](https://github.com/udibo/oauth2/issues/252)
+
 ## [0.78.0](https://github.com/udibo/oauth2/compare/0.77.0...0.78.0) (2026-12-03)
 
 ### Features
