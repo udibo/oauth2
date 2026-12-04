@@ -378,7 +378,9 @@ export interface BffCallbackError {
    * client refused, see `DirectClient.verifyAuthorizationResponseIssuer`),
    * `server_error` or `temporarily_unavailable` (discovery failed or
    * `resolveOrigin` threw, so `iss` could not be checked; the description is
-   * fixed and the failure is in `cause`), or `invalid_grant`
+   * fixed and the failure is in `cause`), `server_error` with a
+   * {@link SessionCookieTooLargeError} in `cause` (the session is too large
+   * for a cookie, see {@link EncryptedCookieSessionStore}), or `invalid_grant`
    * (the code exchange failed — expired/replayed code, unknown `state` — or
    * a later step threw: `resolveUser` or the session store), or
    * `login_required` (a pinned `max_age` and an ID token whose `auth_time`
@@ -388,10 +390,71 @@ export interface BffCallbackError {
   /** Human-readable description; never contains secrets. */
   error_description: string;
   /**
-   * The thrown cause for the `invalid_grant` case and for an `iss` that was
-   * refused or could not be checked; otherwise `undefined`.
+   * The thrown cause for the `invalid_grant` case, for an `iss` that was
+   * refused or could not be checked, and for a session too large for a
+   * cookie; otherwise `undefined`.
    */
   cause?: unknown;
+}
+
+/**
+ * Thrown when a session cookie would be larger than every browser is required
+ * to store, so the browser would drop it and the user would not stay signed
+ * in. `HonoBff` throws it instead of sending that cookie: `/auth/callback`
+ * passes it to {@link HonoBffOptions.onCallbackError} as the `cause` of a
+ * `server_error`, and a token refresh in `attachToken`, `protect` or `proxy`
+ * clears the session cookie and lets the error reach the app's error handler,
+ * so the user signs in again.
+ *
+ * It means the session store put too much in the cookie, most often an
+ * {@link EncryptedCookieSessionStore} holding large tokens, such as tokens
+ * signed with ML-DSA. Keep those sessions in a stateful {@link SessionStore},
+ * whose cookie holds only a session id.
+ *
+ * @example Reporting it from a failed sign-in
+ * ```ts
+ * import { HonoBff, SessionCookieTooLargeError } from "@udibo/oauth2/hono/bff";
+ * import type { HonoBffOptions } from "@udibo/oauth2/hono/bff";
+ *
+ * declare const options: HonoBffOptions;
+ *
+ * const bff = new HonoBff({
+ *   ...options,
+ *   onCallbackError: (c, error) => {
+ *     if (error.cause instanceof SessionCookieTooLargeError) {
+ *       console.error(error.cause.message);
+ *     }
+ *     return c.redirect(`/sign-in?error=${error.error}`);
+ *   },
+ * });
+ * ```
+ */
+export class SessionCookieTooLargeError extends Error {
+  /** The size of the cookie's `name=value` pair, in bytes. */
+  readonly size: number;
+  /** The most bytes `HonoBff` allows a cookie's `name=value` pair. */
+  readonly limit: number;
+
+  /**
+   * Builds the error for a cookie that is too large.
+   *
+   * @param size The size of the cookie's `name=value` pair, in bytes.
+   * @param limit The most bytes allowed for that pair.
+   */
+  constructor(size: number, limit: number) {
+    super(
+      `The session cookie would be ${size} bytes, over the ${limit}-byte ` +
+        "limit for a cookie's name and value that every browser stores " +
+        "(RFC 6265 section 6.1 guarantees 4096 bytes with its attributes), " +
+        "so the browser would drop it. The session store put the whole " +
+        "session in the cookie; tokens this large, such as tokens signed " +
+        "with ML-DSA, need a stateful SessionStore that keeps them on the " +
+        "server and puts only a session id in the cookie.",
+    );
+    this.name = "SessionCookieTooLargeError";
+    this.size = size;
+    this.limit = limit;
+  }
 }
 
 /** Options accepted by the {@link HonoBff} constructor. */
@@ -417,7 +480,10 @@ export interface HonoBffOptions {
    *   authorization server that rotates refresh tokens, a request still
    *   carrying the cookie from before a refresh replays the old token and
    *   trips reuse detection, unless it reaches the instance that ran the
-   *   refresh within {@link HonoBffOptions.rotatedCookieGrace}.
+   *   refresh within {@link HonoBffOptions.rotatedCookieGrace}. The whole
+   *   session has to fit in one cookie of about 4 KB, which tokens signed
+   *   with ML-DSA do not: the BFF throws {@link SessionCookieTooLargeError}
+   *   rather than send a cookie the browser would drop.
    * - A {@link SessionStore} over a database or cache every instance shares,
    *   for server-side revocation and back-channel logout. Implement
    *   `RefreshLockStore` (`withRefreshLock`) on it so instances refresh a
@@ -1212,6 +1278,8 @@ function cookieOpts(
   };
 }
 
+// RFC 6265 §6.1 only guarantees 4096 bytes per cookie, attributes included.
+const MAX_SESSION_COOKIE_NAME_VALUE_BYTES = 3900;
 const MAX_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 const MAX_SESSION_MAX_AGE_MS = MAX_COOKIE_MAX_AGE_SECONDS * 1000;
 
@@ -1612,6 +1680,19 @@ export class HonoBff {
     });
   }
 
+  #sessionCookieTooLarge(
+    cookieValue: string,
+  ): SessionCookieTooLargeError | undefined {
+    const size =
+      this.#cookieName.length + 1 + encodeURIComponent(cookieValue).length;
+    return size > MAX_SESSION_COOKIE_NAME_VALUE_BYTES
+      ? new SessionCookieTooLargeError(
+          size,
+          MAX_SESSION_COOKIE_NAME_VALUE_BYTES,
+        )
+      : undefined;
+  }
+
   #writeLoginState(c: Context, { hashes, session }: LoginState): void {
     if (hashes.length === 0) {
       deleteCookie(
@@ -1949,6 +2030,11 @@ export class HonoBff {
           ? await this.#store.update(existing, data)
           : await this.#store.create(data);
         if (cookieValue !== existing) {
+          const tooLarge = this.#sessionCookieTooLarge(cookieValue);
+          if (tooLarge) {
+            if (!existing) await this.#destroySession(cookieValue);
+            throw tooLarge;
+          }
           setCookie(c, this.#cookieName, cookieValue, this.#cookieOptions());
         }
         if (!existing && this.#recordsSessionForPendingSignIns(cookieValue)) {
@@ -1966,6 +2052,13 @@ export class HonoBff {
           session: recordedSession,
         });
         if (cause instanceof CallbackRefusal) return await fail(cause.refusal);
+        if (cause instanceof SessionCookieTooLargeError) {
+          return await fail({
+            error: "server_error",
+            error_description: "the session is too large to store in a cookie",
+            cause,
+          });
+        }
         return await fail({
           error: "invalid_grant",
           error_description: "code exchange failed",
@@ -2283,6 +2376,11 @@ export class HonoBff {
     const outcome = await this.#sharedRefresh(entry);
     if (outcome.status === "refreshed") {
       if (outcome.entry.cookieValue !== entry.cookieValue) {
+        const tooLarge = this.#sessionCookieTooLarge(outcome.entry.cookieValue);
+        if (tooLarge) {
+          deleteCookie(c, this.#cookieName, this.#cookieOptions());
+          throw tooLarge;
+        }
         setCookie(
           c,
           this.#cookieName,
@@ -2615,6 +2713,7 @@ export class HonoBff {
         c.set(OAUTH2_CONTEXT_KEY, ctx);
         await next();
       } catch (error) {
+        if (error instanceof SessionCookieTooLargeError) throw error;
         return respondInContext(c, resourceServer.handleAuthError(error));
       }
     };
