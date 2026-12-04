@@ -27,7 +27,7 @@ export type {
   TokenConfirmation,
   TokenResponse,
 } from "../models/token.ts";
-export { AbstractScope, BasicScope } from "../models/scope.ts";
+export { type AbstractScope, BasicScope } from "../models/scope.ts";
 export type { ScopeConstructor } from "../models/scope.ts";
 export {
   Authorization,

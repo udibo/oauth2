@@ -9,7 +9,7 @@ import {
   type LogoutOptions,
   type LogoutRedirect,
   MemoryTokenStorage,
-  OAuth2ClientBase,
+  type OAuth2ClientBase,
   type SessionState,
   SIGNED_OUT,
   type UserInfoClaims,
@@ -23,9 +23,9 @@ import { useOAuth2 } from "./use-oauth2.ts";
 const AUTHORIZE_URL = "https://auth.example/authorize";
 const TOKEN_URL = "https://auth.example/token";
 
-class ProbeRejectingClient extends OAuth2ClientBase {
-  constructor() {
-    super();
+class ProbeRejectingClient implements OAuth2ClientBase {
+  subscribe(): () => void {
+    return () => {};
   }
 
   login(_options?: BaseLoginOptions): Promise<LoginRedirect> {

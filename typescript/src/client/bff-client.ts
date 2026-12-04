@@ -20,11 +20,17 @@ import {
   type LogoutOptions,
   type LogoutRedirect,
   mergedHeaders,
-  OAuth2ClientBase,
+  clientFetch,
+  type OAuth2ClientBase,
   type SessionState,
   SIGNED_OUT,
   type UserInfoClaims,
 } from "./base.ts";
+import {
+  EventBus,
+  type OAuth2ClientEvent,
+  type OAuth2ClientEventListener,
+} from "./events.ts";
 
 /** Paths (or absolute URLs) for the BFF session endpoints. */
 export interface BffEndpoints {
@@ -111,7 +117,10 @@ interface ResolvedBffEndpoints {
  * });
  * ```
  */
-export class BffClient extends OAuth2ClientBase {
+export class BffClient implements OAuth2ClientBase {
+  readonly #events = new EventBus();
+  /** The configured `fetch`, or the global one resolved at call time. */
+  protected readonly fetchImpl: typeof fetch;
   readonly #endpoints: ResolvedBffEndpoints;
   readonly #authorizePath?: string;
   readonly #csrfHeader: Record<string, string>;
@@ -124,7 +133,7 @@ export class BffClient extends OAuth2ClientBase {
    * mounted at `/auth` on the same origin.
    */
   constructor(options: BffClientOptions = {}) {
-    super(options);
+    this.fetchImpl = clientFetch(options.fetch);
     const endpoints = options.endpoints ?? {};
     this.#endpoints = {
       baseUrl: endpoints.baseUrl ?? "",
@@ -140,6 +149,19 @@ export class BffClient extends OAuth2ClientBase {
             [options.csrfHeader?.name ?? "x-csrf"]:
               options.csrfHeader?.value ?? "1",
           };
+  }
+
+  /**
+   * Subscribes to `authenticated` / `logged_out` / `token_refreshed` /
+   * `error` events. Returns a function that removes the listener.
+   */
+  subscribe(listener: OAuth2ClientEventListener): () => void {
+    return this.#events.subscribe(listener);
+  }
+
+  /** Publishes an event to every subscriber. */
+  protected emit(event: OAuth2ClientEvent): void {
+    this.#events.emit(event);
   }
 
   #url(path: string): string {

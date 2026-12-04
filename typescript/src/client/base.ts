@@ -13,11 +13,7 @@
  */
 
 import { defaultFetch } from "../utils/_default-fetch.ts";
-import {
-  EventBus,
-  type OAuth2ClientEvent,
-  type OAuth2ClientEventListener,
-} from "./events.ts";
+import type { OAuth2ClientEventListener } from "./events.ts";
 
 /** Generic user-info claims returned by the userinfo or `id_token` helpers. */
 export type UserInfoClaims = Record<string, unknown>;
@@ -131,11 +127,8 @@ export interface SessionState {
 }
 
 /**
- * Base class for the OAuth2 clients. Owns the event bus and the resolved
- * `fetch`; subclasses supply the transport.
- *
- * Not constructible on its own — build a {@link BffClient} (tokens live
- * server-side behind a session cookie) or a {@link DirectClient} (this
+ * The surface the OAuth2 clients share. Build a {@link BffClient} (tokens
+ * live server-side behind a session cookie) or a {@link DirectClient} (this
  * process holds the tokens) and pass it wherever an `OAuth2ClientBase` is
  * accepted.
  *
@@ -149,21 +142,7 @@ export interface SessionState {
  * }
  * ```
  */
-export abstract class OAuth2ClientBase {
-  readonly #events = new EventBus();
-  readonly #customFetch?: typeof fetch;
-
-  /**
-   * Called by the concrete clients; there is nothing to construct here on its
-   * own.
-   *
-   * @param options Only `fetch` is read at this level — subclasses consume
-   * the rest of their own options.
-   */
-  protected constructor(options: BaseOptions = {}) {
-    this.#customFetch = options.fetch;
-  }
-
+export interface OAuth2ClientBase {
   /**
    * Subscribes to `authenticated` / `logged_out` / `token_refreshed` /
    * `error` events. Returns a function that removes the listener.
@@ -171,43 +150,25 @@ export abstract class OAuth2ClientBase {
    * @param listener Called for every event, in subscription order. One
    * listener throwing does not stop delivery to the rest.
    */
-  subscribe(listener: OAuth2ClientEventListener): () => void {
-    return this.#events.subscribe(listener);
-  }
-
-  /** Publishes an event to every subscriber. */
-  protected emit(event: OAuth2ClientEvent): void {
-    this.#events.emit(event);
-  }
-
-  /**
-   * The configured fetch, resolved at call time so the client picks up a
-   * polyfilled global if the runtime installs one after construction.
-   */
-  protected fetchImpl(
-    input: RequestInfo | URL,
-    init?: RequestInit,
-  ): Promise<Response> {
-    return (this.#customFetch ?? defaultFetch)(input, init);
-  }
+  subscribe(listener: OAuth2ClientEventListener): () => void;
 
   /**
    * Builds the URL that starts sign-in. The caller navigates the browser
    * there; nothing is signed in until that round trip completes.
    */
-  abstract login(options?: BaseLoginOptions): Promise<LoginRedirect>;
+  login(options?: BaseLoginOptions): Promise<LoginRedirect>;
 
   /**
    * Ends the session and returns the URL to finish signing out, if the flow
    * needs one. Emits `logged_out`.
    */
-  abstract logout(options?: LogoutOptions): Promise<LogoutRedirect>;
+  logout(options?: LogoutOptions): Promise<LogoutRedirect>;
 
   /**
    * The claims of the signed-in user, or `null` when nobody is signed in.
    * Use {@link getSession} when you also need expiry or the logout URL.
    */
-  abstract getUser(): Promise<UserInfoClaims | null>;
+  getUser(): Promise<UserInfoClaims | null>;
 
   /**
    * The current {@link SessionState}, as this client can determine it.
@@ -215,10 +176,10 @@ export abstract class OAuth2ClientBase {
    * **Never rejects.** A transport failure, an unreadable response, or claims
    * that cannot be decoded all report a signed-out session and emit an `error`
    * event instead of throwing, so a caller holding an `OAuth2ClientBase` needs
-   * no per-subclass `try`/`catch` to ask who is signed in. Rejection is
+   * no per-client `try`/`catch` to ask who is signed in. Rejection is
    * reserved for a programming error, never a remote one.
    */
-  abstract getSession(): Promise<SessionState>;
+  getSession(): Promise<SessionState>;
 
   /**
    * Brings the session up to date — renewing credentials where this client
@@ -231,14 +192,19 @@ export abstract class OAuth2ClientBase {
    * user-visible error over a session that is still valid. A session that has
    * genuinely ended still emits `logged_out`.
    */
-  abstract renewSession(): Promise<SessionState>;
+  renewSession(): Promise<SessionState>;
 
   /**
    * Drop-in `fetch` that authenticates the request the way this client's
    * transport requires, and recovers from a `401` where it can.
    */
-  abstract fetch(
-    input: RequestInfo | URL,
-    init?: RequestInit,
-  ): Promise<Response>;
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+
+/**
+ * Resolves `custom`, or the global `fetch` at call time, so a client picks up
+ * a polyfilled global the runtime installs after construction.
+ */
+export function clientFetch(custom?: typeof fetch): typeof fetch {
+  return (input, init) => (custom ?? defaultFetch)(input, init);
 }
