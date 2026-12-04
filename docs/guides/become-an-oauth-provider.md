@@ -1562,8 +1562,9 @@ instead. The request gets `server_error`, and the error (surfaced with
 `throwOnError`) names the token's size, algorithm and client. A refresh
 leaves an oversized ID token out of its response instead, as OpenID Connect
 allows, so the client still receives its new refresh token, and logs the
-omission with `console.error`. The package's `DirectClient` and `HonoBff` keep
-the ID token they already hold when a refresh response has none. To sign with
+omission with `console.error`. `HonoBff` keeps the session's earlier ID token
+when a refresh response has none; `DirectClient` drops it, and its `getUser()`
+falls back to the UserInfo endpoint when one is configured. To sign with
 ML-DSA-65 or ML-DSA-87, raise `maxIdTokenBytes` on the `AuthorizationServer`,
 and only for deployments whose clients keep ID tokens server-side.
 
