@@ -12,14 +12,26 @@ categories.workspace = true
 keywords.workspace = true
 
 [dependencies]
+aes-gcm = { workspace = true, optional = true }
 aws-lc-rs = { workspace = true, optional = true }
 base64.workspace = true
+ed25519-dalek = { workspace = true, optional = true }
 getrandom = { workspace = true, optional = true }
+hkdf = { workspace = true, optional = true }
+hmac = { workspace = true, optional = true }
 indexmap.workspace = true
+ml-dsa = { workspace = true, optional = true }
+p256 = { workspace = true, optional = true }
+pbkdf2 = { workspace = true, optional = true }
+rsa = { workspace = true, optional = true }
+serde.workspace = true
+sha1 = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
+signature = { workspace = true, optional = true }
+subtle = { workspace = true, optional = true }
+
 
 [dev-dependencies]
-serde.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
@@ -30,9 +42,23 @@ default = ["aws-lc-rs"]
 # Cryptography from aws-lc-rs. The default, and the backend servers should use.
 aws-lc-rs = ["dep:aws-lc-rs"]
 # aws-lc-rs's FIPS 140-3 validated module.
-fips = ["aws-lc-rs"]
+fips = ["aws-lc-rs", "aws-lc-rs/fips"]
 # Pure-Rust cryptography from RustCrypto, for wasm32 and other targets aws-lc-rs cannot build for.
-rust-crypto = ["dep:getrandom", "dep:sha2"]
+rust-crypto = [
+    "dep:aes-gcm",
+    "dep:ed25519-dalek",
+    "dep:getrandom",
+    "dep:hkdf",
+    "dep:hmac",
+    "dep:ml-dsa",
+    "dep:p256",
+    "dep:pbkdf2",
+    "dep:rsa",
+    "dep:sha1",
+    "dep:sha2",
+    "dep:signature",
+    "dep:subtle",
+]
 # The resource server: verify access tokens.
 resource = []
 # The authorization server.
@@ -47,7 +73,8 @@ public-suffix = []
 reqwest = []
 
 [package.metadata.docs.rs]
-all-features = true
+# Every feature but `fips`, whose build needs Go and Perl.
+features = ["resource", "authorization", "client", "bff", "public-suffix", "reqwest", "rust-crypto"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [lints]

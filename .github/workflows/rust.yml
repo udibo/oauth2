@@ -125,14 +125,18 @@ jobs:
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      NON_FIPS: udibo-oauth2/resource,udibo-oauth2/authorization,udibo-oauth2/client,udibo-oauth2/bff,udibo-oauth2/public-suffix,udibo-oauth2/reqwest,udibo-oauth2/rust-crypto
     strategy:
       fail-fast: false
       matrix:
         include:
+          # --all-features includes `fips`, whose build needs Go and Perl and
+          # is checked on Linux, where the FIPS module is validated.
           - { os: ubuntu-latest, backend: aws-lc-rs, args: "--workspace --all-features" }
           - { os: ubuntu-24.04-arm, backend: aws-lc-rs, args: "--workspace --all-features" }
-          - { os: macos-latest, backend: aws-lc-rs, args: "--workspace --all-features" }
-          - { os: windows-latest, backend: aws-lc-rs, args: "--workspace --all-features" }
+          - { os: macos-latest, backend: aws-lc-rs, args: "--workspace --features $NON_FIPS" }
+          - { os: windows-latest, backend: aws-lc-rs, args: "--workspace --features $NON_FIPS" }
           # Identity and the CLI always use aws-lc-rs.
           - os: ubuntu-latest
             backend: rust-crypto

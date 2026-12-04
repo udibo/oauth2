@@ -19,7 +19,7 @@ udibo-oauth2 = { workspace = true, features = ["authorization", "aws-lc-rs"] }
 fips = ["udibo-oauth2/fips"]
 
 [package.metadata.docs.rs]
-all-features = true
+# Every feature but `fips`, whose build needs Go and Perl.
 rustdoc-args = ["--cfg", "docsrs"]
 
 [lints]

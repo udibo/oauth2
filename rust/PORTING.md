@@ -135,7 +135,11 @@ Each of these has broken a port. Check every one the module can reach.
 | `getrandom`'s `wasm_js` feature is on for `wasm32-unknown-unknown` with `rust-crypto`. | Workers and browsers provide `crypto.getRandomValues`; without it the crate cannot build for the wasm target CI checks. |
 | PKCE challenge methods are a sync trait. | The TypeScript is async only because Web Crypto's digest is. |
 | `ErrorCode` is `#[non_exhaustive]`. | New OAuth error codes must not be a breaking change. |
-| JWS library: decided in #296 after the prototype. | |
+| JWS is hand-rolled on `crate::crypto`, not `jsonwebtoken`. | The TypeScript hand-rolls JWS on Web Crypto and signs ML-DSA-44, -65 and -87, which `jsonwebtoken` 12 does not support; it also brings its own crypto backends and validation defaults (a 60-second leeway) that the TypeScript does not have. The provider's sign and verify already pass `jws.json`. |
+| The provider signs ES256, RS256 and ML-DSA, and verifies those plus EdDSA. | The same set as the TypeScript: EdDSA appears only in passkey verification. |
+| `rust-crypto` verifies RS256 but cannot sign it or import an RSA private key. | The `rsa` crate's private-key operations are open to RUSTSEC-2023-0071 (Marvin), which has no fix; public-key verification is not affected. Servers that sign RS256 use aws-lc-rs. RSA keys are accepted from 2048 to 8192 bits. |
+| `fips` turns on aws-lc-rs's FIPS module, and CI builds it on Linux only. | Its build needs Go and Perl; macOS and Windows test rows list every feature but `fips`, and docs.rs builds without it. A `fips` test checks the module is active. |
+| `prettyplease` stays at 0.2 in `Cargo.lock`. | `bindgen`, a build dependency of the FIPS module, mixes `syn` 2 and `prettyplease` 0.3's `syn` 3 and fails to compile; the Linux `--all-features` jobs catch a `cargo update` that moves it. |
 | Async store traits (`async-trait` or boxed futures): decided in #300. | |
 
 ## Review

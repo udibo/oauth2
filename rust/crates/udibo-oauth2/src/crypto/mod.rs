@@ -1,23 +1,266 @@
-//! The crypto provider: every primitive the crate uses, from the backend the
-//! enabled features select. Other modules call these functions and never a
-//! backend crate directly.
+//! The crypto provider: every primitive the crate uses, behind one trait with
+//! a backend per crypto feature. Other modules call the free functions here,
+//! which use the active backend, and never a backend crate directly.
+//!
+//! The active backend is aws-lc-rs when the `aws-lc-rs` feature is on, and
+//! RustCrypto when only `rust-crypto` is. With both features on, both backends
+//! compile so their tests can check one against the other.
+#![allow(
+    dead_code,
+    reason = "the provider is ported ahead of the modules that call it (#298 to #317)"
+)]
+
+mod der;
+mod jwk;
 
 #[cfg(feature = "aws-lc-rs")]
 mod aws_lc;
-#[cfg(feature = "aws-lc-rs")]
-use aws_lc as backend;
-
-#[cfg(all(feature = "rust-crypto", not(feature = "aws-lc-rs")))]
+#[cfg(feature = "rust-crypto")]
 mod rust_crypto;
-#[cfg(all(feature = "rust-crypto", not(feature = "aws-lc-rs")))]
-use rust_crypto as backend;
 
-#[cfg(all(feature = "rust-crypto", feature = "aws-lc-rs"))]
-use {getrandom as _, sha2 as _};
+#[cfg(test)]
+mod tests;
+
+use std::fmt;
+
+pub(crate) use jwk::Jwk;
+
+/// The backend the enabled features select.
+#[cfg(feature = "aws-lc-rs")]
+pub(crate) type Active = aws_lc::AwsLc;
+/// The backend the enabled features select.
+#[cfg(all(feature = "rust-crypto", not(feature = "aws-lc-rs")))]
+pub(crate) type Active = rust_crypto::RustCrypto;
+
+/// A hash function, for digests, HMAC and PBKDF2.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum HashAlgorithm {
+    /// SHA-1, only for TOTP and legacy password hashes.
+    Sha1,
+    /// SHA-256.
+    Sha256,
+    /// SHA-384.
+    Sha384,
+    /// SHA-512.
+    Sha512,
+}
+
+impl HashAlgorithm {
+    /// The digest length in bytes.
+    pub(crate) fn output_len(self) -> usize {
+        match self {
+            Self::Sha1 => 20,
+            Self::Sha256 => 32,
+            Self::Sha384 => 48,
+            Self::Sha512 => 64,
+        }
+    }
+}
+
+/// A signature algorithm, named as in JOSE.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum SignatureAlgorithm {
+    /// `ES256`: ECDSA on P-256 with SHA-256, a 64-byte `r || s` signature.
+    Es256,
+    /// `RS256`: RSASSA-PKCS1-v1_5 with SHA-256. Signing needs aws-lc-rs.
+    Rs256,
+    /// `EdDSA` with Ed25519. Verification only.
+    EdDsa,
+    /// `ML-DSA-44` (FIPS 204).
+    MlDsa44,
+    /// `ML-DSA-65` (FIPS 204).
+    MlDsa65,
+    /// `ML-DSA-87` (FIPS 204).
+    MlDsa87,
+}
+
+impl SignatureAlgorithm {
+    /// The JOSE `alg` name.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Es256 => "ES256",
+            Self::Rs256 => "RS256",
+            Self::EdDsa => "EdDSA",
+            Self::MlDsa44 => "ML-DSA-44",
+            Self::MlDsa65 => "ML-DSA-65",
+            Self::MlDsa87 => "ML-DSA-87",
+        }
+    }
+
+    /// The algorithm a JOSE `alg` names, if supported.
+    pub(crate) fn from_jose(alg: &str) -> Option<Self> {
+        Some(match alg {
+            "ES256" => Self::Es256,
+            "RS256" => Self::Rs256,
+            "EdDSA" | "Ed25519" => Self::EdDsa,
+            "ML-DSA-44" => Self::MlDsa44,
+            "ML-DSA-65" => Self::MlDsa65,
+            "ML-DSA-87" => Self::MlDsa87,
+            _ => return None,
+        })
+    }
+
+    /// The JWK `kty` keys for this algorithm carry.
+    pub(crate) fn key_type(self) -> &'static str {
+        match self {
+            Self::Es256 => "EC",
+            Self::Rs256 => "RSA",
+            Self::EdDsa => "OKP",
+            Self::MlDsa44 | Self::MlDsa65 | Self::MlDsa87 => "AKP",
+        }
+    }
+}
+
+/// Why a crypto operation failed. Deliberately coarse: callers turn it into
+/// an OAuth error without revealing which check failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CryptoError {
+    /// A key was malformed, of the wrong type, or inconsistent.
+    InvalidKey,
+    /// The active backend cannot do this, such as RSA signing with RustCrypto.
+    Unsupported,
+    /// Authenticated decryption failed: wrong key, or tampered data.
+    Decrypt,
+    /// A parameter was out of range, such as zero PBKDF2 iterations.
+    InvalidInput,
+}
+
+impl fmt::Display for CryptoError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InvalidKey => "invalid key",
+            Self::Unsupported => "unsupported by the active crypto backend",
+            Self::Decrypt => "decryption failed",
+            Self::InvalidInput => "invalid input",
+        })
+    }
+}
+
+impl std::error::Error for CryptoError {}
+
+/// The primitives a crypto backend supplies. Every method has the same
+/// behavior on every backend, except where a backend returns
+/// [`CryptoError::Unsupported`].
+pub(crate) trait Provider {
+    /// A private key that signs with one [`SignatureAlgorithm`].
+    type SigningKey: Send + Sync;
+    /// A public key that verifies one [`SignatureAlgorithm`].
+    type VerifyingKey: Send + Sync;
+
+    /// Fills `dest` from the operating system's secure random number
+    /// generator, panicking if it fails, as Web Crypto throws.
+    fn fill_random(dest: &mut [u8]);
+
+    /// The digest of `data`.
+    fn digest(algorithm: HashAlgorithm, data: &[u8]) -> Vec<u8>;
+
+    /// The HMAC of `data` under `key`.
+    fn hmac(algorithm: HashAlgorithm, key: &[u8], data: &[u8]) -> Vec<u8>;
+
+    /// HKDF-SHA-256 (RFC 5869) of `ikm` into `out`.
+    ///
+    /// # Errors
+    ///
+    /// [`CryptoError::InvalidInput`] when `out` is longer than 255 hash lengths.
+    fn hkdf_sha256(ikm: &[u8], salt: &[u8], info: &[u8], out: &mut [u8])
+    -> Result<(), CryptoError>;
+
+    /// PBKDF2 with HMAC over `algorithm` (RFC 8018) into `out`.
+    ///
+    /// # Errors
+    ///
+    /// [`CryptoError::InvalidInput`] when `iterations` is zero or `out` is empty.
+    fn pbkdf2(
+        algorithm: HashAlgorithm,
+        password: &[u8],
+        salt: &[u8],
+        iterations: u32,
+        out: &mut [u8],
+    ) -> Result<(), CryptoError>;
+
+    /// AES-256-GCM encryption with no associated data: the ciphertext
+    /// followed by the 16-byte tag.
+    fn aes_256_gcm_seal(key: &[u8; 32], nonce: &[u8; 12], plaintext: &[u8]) -> Vec<u8>;
+
+    /// AES-256-GCM decryption of a ciphertext followed by its tag.
+    ///
+    /// # Errors
+    ///
+    /// [`CryptoError::Decrypt`] when the tag does not verify.
+    fn aes_256_gcm_open(
+        key: &[u8; 32],
+        nonce: &[u8; 12],
+        ciphertext_and_tag: &[u8],
+    ) -> Result<Vec<u8>, CryptoError>;
+
+    /// Whether `a` and `b` are equal, in time that depends only on their lengths.
+    fn constant_time_eq(a: &[u8], b: &[u8]) -> bool;
+
+    /// A new random key. RS256 keys are 2048-bit.
+    ///
+    /// # Errors
+    ///
+    /// [`CryptoError::Unsupported`] for EdDSA, and for RS256 with RustCrypto.
+    fn generate_signing_key(algorithm: SignatureAlgorithm)
+    -> Result<Self::SigningKey, CryptoError>;
+
+    /// Imports a private JWK as a key that signs with `algorithm`.
+    ///
+    /// # Errors
+    ///
+    /// [`CryptoError::InvalidKey`] when the JWK is not a valid private key of
+    /// `algorithm`'s type, [`CryptoError::Unsupported`] as for generation.
+    fn signing_key_from_jwk(
+        algorithm: SignatureAlgorithm,
+        jwk: &Jwk,
+    ) -> Result<Self::SigningKey, CryptoError>;
+
+    /// Exports a signing key as a private JWK holding only key material.
+    ///
+    /// # Errors
+    ///
+    /// [`CryptoError::Unsupported`] when the backend cannot export the key.
+    fn signing_key_to_jwk(key: &Self::SigningKey) -> Result<Jwk, CryptoError>;
+
+    /// The public JWK of a signing key, holding only key material.
+    fn public_jwk(key: &Self::SigningKey) -> Jwk;
+
+    /// The algorithm a signing key signs with.
+    fn signing_algorithm(key: &Self::SigningKey) -> SignatureAlgorithm;
+
+    /// Signs `data`.
+    ///
+    /// # Errors
+    ///
+    /// [`CryptoError::Unsupported`] when the backend cannot sign with the key.
+    fn sign(key: &Self::SigningKey, data: &[u8]) -> Result<Vec<u8>, CryptoError>;
+
+    /// Imports a public JWK as a key that verifies `algorithm`. Private
+    /// members, if present, are ignored.
+    ///
+    /// # Errors
+    ///
+    /// [`CryptoError::InvalidKey`] when the JWK is not a valid public key of
+    /// `algorithm`'s type.
+    fn verifying_key_from_jwk(
+        algorithm: SignatureAlgorithm,
+        jwk: &Jwk,
+    ) -> Result<Self::VerifyingKey, CryptoError>;
+
+    /// Whether `signature` is a valid signature of `data` under `key`.
+    fn verify(key: &Self::VerifyingKey, data: &[u8], signature: &[u8]) -> bool;
+}
 
 /// The SHA-256 digest of `data`.
 pub(crate) fn sha256(data: &[u8]) -> [u8; 32] {
-    backend::sha256(data)
+    let mut out = [0; 32];
+    for (slot, byte) in out
+        .iter_mut()
+        .zip(Active::digest(HashAlgorithm::Sha256, data))
+    {
+        *slot = byte;
+    }
+    out
 }
 
 /// `N` bytes from the operating system's secure random number generator.
@@ -29,28 +272,6 @@ pub(crate) fn sha256(data: &[u8]) -> [u8; 32] {
 /// `getRandomValues` throws.
 pub(crate) fn random_bytes<const N: usize>() -> [u8; N] {
     let mut bytes = [0; N];
-    backend::fill_random(&mut bytes);
+    Active::fill_random(&mut bytes);
     bytes
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sha256_matches_the_fips_180_2_vector() {
-        assert_eq!(
-            sha256(b"abc"),
-            [
-                0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea, 0x41, 0x41, 0x40, 0xde, 0x5d, 0xae,
-                0x22, 0x23, 0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61,
-                0xf2, 0x00, 0x15, 0xad,
-            ]
-        );
-    }
-
-    #[test]
-    fn random_bytes_differ_between_calls() {
-        assert_ne!(random_bytes::<32>(), random_bytes::<32>());
-    }
 }
