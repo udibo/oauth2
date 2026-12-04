@@ -90,7 +90,9 @@ import {
   type ResourceServerOptions,
   type ResourceServerServices,
 } from "./resource-server.ts";
+import { assertTokenBudget, assertTokenWithinBudget } from "./_token-budget.ts";
 import {
+  DEFAULT_MAX_ID_TOKEN_BYTES,
   defaultSubjectOf,
   type SigningKey,
   type SigningKeyProvider,
@@ -342,6 +344,15 @@ export interface AuthorizationServerOptions<
    * one persisted key on every instance (see `importSigningKeyJwk`).
    */
   signingKeys?: SigningKeyProvider;
+  /**
+   * Largest ID token, in bytes, the server issues. A token over it fails the
+   * token request with `server_error`, naming its size and algorithm, instead
+   * of being issued to a client that may keep it in a cookie the browser
+   * drops. Defaults to `DEFAULT_MAX_ID_TOKEN_BYTES` (3,900). Raise it for
+   * clients that keep ID tokens server-side, such as with ML-DSA-65; `Infinity`
+   * turns the check off.
+   */
+  maxIdTokenBytes?: number;
   /**
    * Refuses to construct a server that would run with OIDC issuance off. Set
    * it on any deployment that issues `id_token`s: without `signingKeys` an
@@ -990,6 +1001,7 @@ export class AuthorizationServer<
   discoveryCacheControl: string;
   /** OIDC signing keys; the OIDC surface is active when set. */
   signingKeys?: SigningKeyProvider;
+  #maxIdTokenBytes: number;
   #endSession?: EndSessionFn<Client>;
   #isPublicSuffix?: IsPublicSuffix;
   #maxBodyBytes: number;
@@ -1058,6 +1070,9 @@ export class AuthorizationServer<
     this.claimsSupported = options.claimsSupported;
     this.discoveryCacheControl = options.discoveryCacheControl ?? "no-store";
     this.signingKeys = options.signingKeys;
+    this.#maxIdTokenBytes =
+      options.maxIdTokenBytes ?? DEFAULT_MAX_ID_TOKEN_BYTES;
+    assertTokenBudget(this.#maxIdTokenBytes, "maxIdTokenBytes");
     this.#endSession = options.endSession;
     if (options.requireOidc && !this.signingKeys) {
       throw new Error(
@@ -1516,7 +1531,16 @@ export class AuthorizationServer<
     else delete claims.auth_time;
     if (event?.acr !== undefined) claims.acr = event.acr;
     else delete claims.acr;
-    return await signJwt(key, claims);
+    const idToken = await signJwt(key, claims);
+    assertTokenWithinBudget(idToken, this.#maxIdTokenBytes, {
+      kind: "ID token",
+      alg: key.alg,
+      clientId: token.client.id,
+      option: "maxIdTokenBytes",
+      advice:
+        "raise maxIdTokenBytes for clients that keep ID tokens out of cookies",
+    });
+    return idToken;
   }
 
   async #idTokenSigningKey(client: Client): Promise<SigningKey> {
@@ -2990,6 +3014,8 @@ export type {
 } from "./grants/client-credentials.ts";
 export {
   createJwtAccessTokenGenerator,
+  DEFAULT_MAX_ACCESS_TOKEN_BYTES,
+  DEFAULT_MAX_ID_TOKEN_BYTES,
   exportSigningKeyJwk,
   type GenerateSigningKeyOptions,
   generateSigningKey,

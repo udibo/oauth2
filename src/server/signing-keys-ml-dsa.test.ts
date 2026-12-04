@@ -278,3 +278,31 @@ describe("current keys sharing a kid", () => {
     );
   });
 });
+
+describe("importing a key whose public half does not match", () => {
+  it("refuses an RS256 JWK whose public exponent was changed", async () => {
+    const jwk = await exportSigningKeyJwk(
+      await generateSigningKey({ alg: "RS256" }),
+    );
+
+    await expect(importSigningKeyJwk({ ...jwk, e: "AQAD" })).rejects.toThrow(
+      "the RS256 signing key's public half does not verify its own signature",
+    );
+  });
+
+  it.runIf(mlDsaSupported)(
+    "refuses an AKP JWK whose pub belongs to another key",
+    async () => {
+      const jwk: AkpJwk = await exportSigningKeyJwk(
+        await generateSigningKey({ alg: "ML-DSA-44" }),
+      );
+      const other: AkpJwk = await exportSigningKeyJwk(
+        await generateSigningKey({ alg: "ML-DSA-44" }),
+      );
+
+      await expect(
+        importSigningKeyJwk({ ...jwk, pub: other.pub } as JsonWebKey),
+      ).rejects.toMatchObject({ name: "DataError" });
+    },
+  );
+});

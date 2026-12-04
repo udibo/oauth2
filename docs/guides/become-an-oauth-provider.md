@@ -1556,6 +1556,13 @@ claim set is about 3.8 KB with ML-DSA-44 and about 4.9 KB with ML-DSA-65. A
 browser only guarantees 4 KB per cookie, so a client that keeps ID tokens in a
 cookie fits only ML-DSA-44.
 
+The server refuses to issue an ID token longer than `maxIdTokenBytes`, 3,900
+bytes by default, so a token a browser would drop fails the token request
+instead. The request gets `server_error`, and the error (surfaced with
+`throwOnError`) names the token's size, algorithm and client. To sign with
+ML-DSA-65 or ML-DSA-87, raise `maxIdTokenBytes` on the `AuthorizationServer`,
+and only for deployments whose clients keep ID tokens server-side.
+
 ### Configure claims
 
 Add `signingKeys` — plus the two claim hooks — to the server options:
@@ -1649,6 +1656,12 @@ keep working exactly as with opaque tokens. The JWT's `exp` is the earlier of
 the generator's `lifetimeSeconds` and the expiry the grant stores for the token
 (the token service's `accessTokenExpiresAt`, clamped to any refresh-family cap),
 so an offline verifier stops accepting the token when the server does.
+
+The generator refuses to issue an access token longer than its
+`maxTokenBytes`, 7,900 bytes by default, since the token travels in the
+`Authorization` header and common proxies cap one header at 8 KB. Every
+signing algorithm fits with a typical claim set; a large `userClaims` result
+with ML-DSA-87 is the case that reaches it.
 
 The generator's `userClaims` option is the same seam the server's `userClaims`
 option gives the id_token, so one claims computation (roles, permissions, an
