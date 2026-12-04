@@ -146,7 +146,8 @@ once, then verify signatures locally with no per-request network call.
 `JwksTokenReader` is the shipped implementation. It takes the same `getClient` /
 `getUser` mappers as the introspection reader — the claims replace the
 introspection response — so swapping strategies is a constructor change and
-nothing else:
+nothing else (or use both, as in
+[Strategy 3](#strategy-3-accept-both-formats-with-combinedtokenreader)):
 
 ```ts
 import { JwksTokenReader } from "@udibo/oauth2/server/resource";
@@ -277,7 +278,66 @@ verdict on the caller's token.
 a revoked JWT stays valid until it expires. Keep access tokens short-lived, or
 introspect on the endpoints where revocation latency matters.
 
-A third option worth naming: if your API shares a database with the
+## Strategy 3: Accept both formats with `CombinedTokenReader`
+
+When the authorization server may switch a client between opaque and JWT
+access tokens, or change the algorithm it signs with, use
+`CombinedTokenReader` so the API needs no change during the switch. It routes a
+JWT access token (`typ: at+jwt`) to a `JwksTokenReader` and every other token
+to an `IntrospectionTokenReader`, and each reader keeps its own checks. This is
+the reader to start with for an API that should stay switchable:
+
+```ts
+import {
+  CombinedTokenReader,
+  IntrospectionTokenReader,
+  JwksTokenReader,
+} from "@udibo/oauth2/server/resource";
+
+interface Client {
+  id: string;
+}
+
+interface User {
+  id: string;
+}
+
+const tokenReader = new CombinedTokenReader<Client, User>({
+  jwt: new JwksTokenReader({
+    issuer: "https://auth.example.com",
+    audience: "https://api.example.com",
+    getClient: (claims) => ({ id: String(claims.client_id) }),
+    getUser: (claims) => (claims.sub ? { id: claims.sub } : undefined),
+  }),
+  introspection: new IntrospectionTokenReader({
+    introspectionEndpoint: "https://auth.example.com/introspect",
+    clientId: "my-api",
+    clientSecret: "my-api-secret",
+    getClient: (data) => ({ id: String(data.client_id) }),
+    getUser: (data) => (data.sub ? { id: data.sub } : undefined),
+  }),
+});
+```
+
+A JWT the JWT reader refuses is refused outright; it is never retried through
+introspection. A JWT with any other `typ`, such as an ID token, goes to
+introspection, which does not recognise it.
+
+Leave the JWT reader's `algorithms` unset to accept any algorithm the issuer
+publishes a key for: when the issuer adds ML-DSA or retires ES256, tokens
+signed before and after keep verifying as long as their key stays in the
+issuer's JWKS, and a token header can never pick an algorithm its key was not
+made for. Set `algorithms` to the list you are willing to accept, such as
+`["ES256", "ML-DSA-44"]`, to make it a floor.
+
+Opaque tokens carry no audience of their own, and the introspection reader
+does not check one (see the audience caveat under
+[Strategy 1](#strategy-1-introspection-against-the-authorization-server)). When
+one authorization server serves several APIs, check the introspected
+`client_id` in `getClient`, or bind tokens to a resource on the server so
+introspection reports an `aud` you can check.
+
+A fourth option worth naming: if your API shares a database with the
 authorization server, implement `TokenReaderInterface` directly against that
 token table — no HTTP and no JWT parsing. The
 [`app-with-own-auth`](https://github.com/udibo/oauth2/tree/main/examples/hono/app-with-own-auth)

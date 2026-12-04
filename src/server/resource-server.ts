@@ -767,6 +767,10 @@ export class ResourceServer<
   }
 }
 
+export {
+  CombinedTokenReader,
+  type CombinedTokenReaderOptions,
+} from "./combined-token-reader.ts";
 export { IntrospectionTokenReader } from "./introspection-token-reader.ts";
 export type { IntrospectionTokenReaderOptions } from "./introspection-token-reader.ts";
 export { JwksTokenReader } from "./jwks-token-reader.ts";
