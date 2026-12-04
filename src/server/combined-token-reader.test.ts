@@ -25,6 +25,7 @@ import {
   type SigningKeyProvider,
   signJwt,
 } from "./signing-keys.ts";
+import type { TokenReaderInterface } from "./services/token.ts";
 
 const ISSUER = "https://auth.example.com";
 const API = "https://api.example.com";
@@ -228,12 +229,20 @@ describe("CombinedTokenReader", () => {
     const prefixed = `${header({ alg: "ES256", typ: "application/AT+JWT" })}.e30.c2ln`;
     const plainJwt = `${header({ alg: "ES256", typ: "JWT" })}.e30.c2ln`;
     const untyped = `${header({ alg: "ES256" })}.e30.c2ln`;
+    const numericType = `${header({ alg: "ES256", typ: 1 })}.e30.c2ln`;
+    const nullHeader = `${header(null)}.e30.c2ln`;
+    const stringHeader = `${header("at+jwt")}.e30.c2ln`;
+    const encrypted = `${header({ alg: "RSA-OAEP", enc: "A256GCM", typ: "at+jwt" })}.a.b.c.d`;
 
     for (const token of [
       atJwt,
       prefixed,
       plainJwt,
       untyped,
+      numericType,
+      nullHeader,
+      stringHeader,
+      encrypted,
       "opaque-token",
       "a.b.c",
     ]) {
@@ -245,6 +254,10 @@ describe("CombinedTokenReader", () => {
       `jwt:${prefixed}`,
       `introspection:${plainJwt}`,
       `introspection:${untyped}`,
+      `introspection:${numericType}`,
+      `introspection:${nullHeader}`,
+      `introspection:${stringHeader}`,
+      `introspection:${encrypted}`,
       "introspection:opaque-token",
       "introspection:a.b.c",
     ]);
@@ -265,7 +278,7 @@ describe("CombinedTokenReader", () => {
           return Promise.resolve(undefined);
         },
       },
-      jwtTypes: ["at+jwt", "jwt"],
+      jwtTypes: ["application/AT+JWT", "application/JWT"],
     });
     const plainJwt = `${encodeBase64Url(
       new TextEncoder().encode(JSON.stringify({ alg: "ES256", typ: "JWT" })),
@@ -274,5 +287,24 @@ describe("CombinedTokenReader", () => {
     await reader.getToken(plainJwt);
 
     expect(seen).toStrictEqual(["jwt"]);
+  });
+
+  it("refuses an empty jwtTypes, which would leave every JWT to introspection", () => {
+    const reader: TokenReaderInterface<TestClient, TestUser> = {
+      getToken: () => Promise.resolve(undefined),
+    };
+
+    expect(
+      () =>
+        new CombinedTokenReader<TestClient, TestUser>({
+          jwt: reader,
+          introspection: reader,
+          jwtTypes: [],
+        }),
+    ).toThrow(
+      new TypeError(
+        "CombinedTokenReader jwtTypes must name at least one JWT access token type",
+      ),
+    );
   });
 });

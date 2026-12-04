@@ -30,8 +30,12 @@ export interface CombinedTokenReaderOptions<
   /**
    * JOSE `typ` header values that route a token to {@link jwt}, compared
    * case-insensitively with an optional `application/` prefix. Defaults to
-   * `["at+jwt"]` (RFC 9068 §2.1). Keep it equal to the JWT reader's own
-   * accepted types.
+   * `["at+jwt"]` (RFC 9068 §2.1). Add the type your issuer puts on its JWT
+   * access tokens if it is another one: a JWT whose `typ` is not listed, or
+   * that has none, is checked by introspection alone, without the JWT
+   * reader's issuer and audience checks.
+   *
+   * @throws {TypeError} When empty.
    */
   jwtTypes?: string[];
 }
@@ -47,7 +51,8 @@ export interface CombinedTokenReaderOptions<
  * JWT and opaque access tokens, or change the algorithm it signs with: tokens
  * of both formats keep working during the switch, with no change to the API.
  * Leave the JWT reader's `algorithms` at its default to accept any algorithm
- * the issuer publishes a key for, or set it as the floor the API will accept.
+ * the issuer publishes a key for, or list the algorithms the API accepts and
+ * add a new one before the issuer starts signing with it.
  *
  * @example
  * ```ts
@@ -91,13 +96,21 @@ export class CombinedTokenReader<
   readonly #introspection: TokenReaderInterface<Client, User, S>;
   readonly #jwtTypes: ReadonlySet<string>;
 
-  /** `jwtTypes` defaults to `["at+jwt"]`. */
+  /**
+   * `jwtTypes` defaults to `["at+jwt"]`.
+   *
+   * @throws {TypeError} When `jwtTypes` is empty.
+   */
   constructor(options: CombinedTokenReaderOptions<Client, User, S>) {
+    const jwtTypes = options.jwtTypes ?? ["at+jwt"];
+    if (jwtTypes.length === 0) {
+      throw new TypeError(
+        "CombinedTokenReader jwtTypes must name at least one JWT access token type",
+      );
+    }
     this.#jwt = options.jwt;
     this.#introspection = options.introspection;
-    this.#jwtTypes = new Set(
-      (options.jwtTypes ?? ["at+jwt"]).map(normalizeType),
-    );
+    this.#jwtTypes = new Set(jwtTypes.map(normalizeType));
   }
 
   /**
