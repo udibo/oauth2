@@ -1,6 +1,6 @@
 /**
- * The `oidc keygen` command: the ES256 signing key an OIDC provider persists
- * as `OIDC_SIGNING_KEY`.
+ * The `oidc keygen` command: the signing key an OIDC provider persists as
+ * `OIDC_SIGNING_KEY`, ES256 unless `--alg RS256` asks otherwise.
  *
  * @module
  */
@@ -8,6 +8,8 @@
 import {
   exportSigningKeyJwk,
   generateSigningKey,
+  SIGNING_ALGORITHMS,
+  type SigningAlgorithm,
 } from "../server/signing-keys.ts";
 
 const GUIDANCE = [
@@ -20,19 +22,37 @@ const GUIDANCE = [
   "ephemeral per-process key there.",
 ].join("\n");
 
+function parseKeygenArgs(args: string[]): SigningAlgorithm {
+  if (args.length === 0) return "ES256";
+  const [flag, value, ...rest] =
+    args.length === 1 && args[0].startsWith("--alg=")
+      ? ["--alg", args[0].slice("--alg=".length)]
+      : args;
+  if (flag !== "--alg" || value === undefined || rest.length > 0) {
+    throw new Error(
+      `oidc keygen takes only --alg <${SIGNING_ALGORITHMS.join("|")}>, got: ${args.join(" ")}`,
+    );
+  }
+  if (!SIGNING_ALGORITHMS.includes(value as SigningAlgorithm)) {
+    throw new Error(
+      `oidc keygen --alg must be one of ${SIGNING_ALGORITHMS.join(", ")}, got: ${value}`,
+    );
+  }
+  return value as SigningAlgorithm;
+}
+
 /**
- * Generates a fresh ES256 signing key, prints its private JWK as one line on
+ * Generates a fresh signing key, prints its private JWK as one line on
  * stdout, and prints operator guidance on stderr. Nothing is written to disk.
  *
- * Takes no arguments; throws when given any.
+ * Accepts `--alg ES256` (the default) or `--alg RS256`; throws on any other
+ * argument.
  */
 export async function oidcKeygen(args: string[]): Promise<void> {
-  if (args.length > 0) {
-    throw new Error(`oidc keygen takes no arguments, got: ${args.join(" ")}`);
-  }
-  const key = await generateSigningKey();
+  const alg = parseKeygenArgs(args);
+  const key = await generateSigningKey({ alg });
   console.log(JSON.stringify(await exportSigningKeyJwk(key)));
   console.error(
-    `Generated an ES256 OIDC signing key (kid ${key.kid}).\n\n${GUIDANCE}`,
+    `Generated an ${alg} OIDC signing key (kid ${key.kid}).\n\n${GUIDANCE}`,
   );
 }

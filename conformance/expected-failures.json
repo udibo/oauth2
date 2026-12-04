@@ -268,14 +268,5 @@
     "condition": "CheckIfAuthorizationEndpointError",
     "expected-result": "failure",
     "comment": "PKCE is required (requirePKCE defaults to true) and the Basic plan's code flow sends no code_challenge: a deliberate deviation, see README"
-  },
-  {
-    "test-name": "oidcc-discovery-endpoint-verification",
-    "variant": "*",
-    "configuration-filename": "*/suite-config.json",
-    "current-block": "",
-    "condition": "OIDCCCheckDiscEndpointIdTokenSigningAlgValuesSupported",
-    "expected-result": "failure",
-    "comment": "ID tokens are signed with ES256 only; RS256, mandatory to implement for an OP, is not offered"
   }
 ]

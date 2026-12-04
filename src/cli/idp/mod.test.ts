@@ -130,6 +130,47 @@ describe("idp dev", () => {
     });
   });
 
+  it("loads one pinned key per algorithm from OIDC_SIGNING_KEY", async () => {
+    const ec = await generateSigningKey();
+    const rsa = await generateSigningKey({ alg: "RS256" });
+    const idp = await startIdp([], {
+      OIDC_SIGNING_KEY: JSON.stringify([
+        await exportSigningKeyJwk(ec),
+        await exportSigningKeyJwk(rsa),
+      ]),
+    });
+
+    const { keys } = await (await fetch(`${idp.url}/jwks`)).json();
+    expect(keys.map((key: { kid: string }) => key.kid)).toStrictEqual([
+      ec.kid,
+      rsa.kid,
+    ]);
+    expect(idp.banner).toContain(
+      `Signing keys: loaded from OIDC_SIGNING_KEY (ES256 kid ${ec.kid}, RS256 kid ${rsa.kid})`,
+    );
+  });
+
+  it("generates a key for each configured signing algorithm", async () => {
+    vi.stubEnv("OIDC_SIGNING_KEY", "");
+    await withConfigFile(
+      { signingAlgorithms: ["ES256", "RS256"] },
+      async (path) => {
+        const idp = await startIdp(["--config", path]);
+
+        expect(idp.banner).toMatch(
+          /Signing keys: generated \(ES256 kid \S+, RS256 kid \S+\)/,
+        );
+        const metadata = await (
+          await fetch(`${idp.url}/.well-known/openid-configuration`)
+        ).json();
+        expect(metadata.id_token_signing_alg_values_supported).toStrictEqual([
+          "ES256",
+          "RS256",
+        ]);
+      },
+    );
+  });
+
   it("warns that a generated key changes on every restart", async () => {
     vi.stubEnv("OIDC_SIGNING_KEY", "");
     const idp = await startIdp([]);

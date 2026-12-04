@@ -887,6 +887,6 @@ runs both topologies side by side: in-process `/api/*` and proxied
 - [Become an OAuth Provider](./become-an-oauth-provider.md) — stand up the
   authorization server these tokens come from.
 - [Known Limitations](../known-limitations.md) — the honest list, including the
-  introspection field subset and ES256-only signing.
+  introspection field subset and the signing algorithms.
 - The [testing guide](testing.md) covers testing protected routes without a live
   identity provider.

@@ -86,9 +86,16 @@ function readVariable(name: string): string | undefined {
   return process.env[name] || undefined;
 }
 
-async function resolveSigningKey(
+async function importSigningKeys(value: unknown): Promise<SigningKey[]> {
+  const jwks = Array.isArray(value) ? value : [value];
+  return await Promise.all(
+    jwks.map((jwk) => importSigningKeyJwk(jwk as JsonWebKey)),
+  );
+}
+
+async function resolveSigningKeys(
   config: DevIdpConfig,
-): Promise<{ key: SigningKey; source: string }> {
+): Promise<{ keys: SigningKey[]; source: string }> {
   const fromEnvironment = readVariable(SIGNING_KEY_VARIABLE);
   if (fromEnvironment) {
     let jwk: unknown;
@@ -98,17 +105,23 @@ async function resolveSigningKey(
       throw new Error(`${SIGNING_KEY_VARIABLE} is not valid JSON`);
     }
     return {
-      key: await importSigningKeyJwk(jwk as JsonWebKey),
+      keys: await importSigningKeys(jwk),
       source: SIGNING_KEY_VARIABLE,
     };
   }
   if (config.signingKey) {
     return {
-      key: await importSigningKeyJwk(config.signingKey),
+      keys: await importSigningKeys(config.signingKey),
       source: "the config file",
     };
   }
-  return { key: await generateSigningKey(), source: "" };
+  const algorithms = config.signingAlgorithms ?? ["ES256"];
+  return {
+    keys: await Promise.all(
+      algorithms.map((alg) => generateSigningKey({ alg })),
+    ),
+    source: "",
+  };
 }
 
 function describeSeed(config: DevIdpConfig): string[] {
@@ -161,10 +174,10 @@ export async function idpDev(
   if (options.hostname !== undefined) config.hostname = options.hostname;
   if (options.issuer !== undefined) config.issuer = options.issuer;
 
-  const { key, source } = await resolveSigningKey(config);
+  const { keys, source } = await resolveSigningKeys(config);
   const idp = await startDevIdentityProvider({
     config,
-    signingKey: key,
+    signingKey: keys,
     adminToken: options.adminToken ?? readVariable(ADMIN_TOKEN_VARIABLE),
     allowRemoteAccess: options.allowRemoteAccess,
   });
@@ -194,11 +207,13 @@ export async function idpDev(
       }`,
       `Discovery: ${idp.url}/.well-known/openid-configuration`,
       `JWKS: ${idp.url}/jwks`,
-      `Signing key: ${
-        source
-          ? `loaded from ${source} (kid ${key.kid})`
-          : `generated (kid ${key.kid})`
-      }`,
+      `Signing ${keys.length === 1 ? "key" : "keys"}: ${
+        source ? `loaded from ${source}` : "generated"
+      } (${
+        keys.length === 1
+          ? `kid ${keys[0].kid}`
+          : keys.map((key) => `${key.alg} kid ${key.kid}`).join(", ")
+      })`,
       `Consent: ${
         config.consent === "prompt" ? "prompted" : "granted automatically"
       }`,
