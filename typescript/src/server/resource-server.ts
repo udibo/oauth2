@@ -214,11 +214,21 @@ export interface ResourceServerOptions<
    * whose key matches the token's `confirmation`. A bound token presented as
    * `Bearer` is refused, and so is an unbound token presented as `DPoP`.
    * The proof's `htu` must name the context's
-   * {@linkcode ResourceServerContext.origin} plus the request path.
+   * {@linkcode ResourceServerContext.origin} plus the request path, unless
+   * {@linkcode ResourceServerOptions.dpopUrl} names another URI.
    * Challenges name both schemes. Without this option the `DPoP` scheme is
    * not read, and bound tokens are accepted as bearer tokens.
    */
   dpop?: DpopOptions;
+  /**
+   * The public URI a DPoP proof's `htu` must name for a request, or
+   * `undefined` to skip the check. Defaults to the context's
+   * {@linkcode ResourceServerContext.origin} plus the request path.
+   */
+  dpopUrl?: (
+    request: Request,
+    context: ResourceServerContext<Client, User, S>,
+  ) => string | undefined;
   /**
    * If true, handlers rethrow errors (as {@link OAuth2Error}) instead of
    * catching them and returning a response. Framework adapters that want to
@@ -322,6 +332,10 @@ export class ResourceServer<
   #clockSkewSeconds = 0;
   #maxTokenBodyBytes: number;
   #dpop?: DpopOptions;
+  #dpopUrl: (
+    request: Request,
+    context: ResourceServerContext<Client, User, S>,
+  ) => string | undefined;
   #realm = "Service";
 
   /** Protection space named in `WWW-Authenticate` challenges. */
@@ -382,6 +396,7 @@ export class ResourceServer<
     this.throwOnError = options.throwOnError ?? false;
     this.resolveContext = options.resolve;
     this.#dpop = options.dpop;
+    this.#dpopUrl = options.dpopUrl ?? requestDpopUrl;
     this.clock = options.clock ?? systemClock;
   }
 
@@ -655,19 +670,6 @@ export class ResourceServer<
     };
   }
 
-  /**
-   * The public URI a DPoP proof's `htu` must name for `request`: the
-   * context's {@linkcode ResourceServerContext.origin} plus the request path,
-   * or `undefined` when no origin is configured.
-   */
-  protected dpopUrl(
-    request: Request,
-    context: ResourceServerContext<Client, User, S>,
-  ): string | undefined {
-    if (!context.origin) return undefined;
-    return `${context.origin}${new URL(request.url).pathname}`;
-  }
-
   async #assertSender(
     request: Request,
     presented: { accessToken: string; scheme: "Bearer" | "DPoP" },
@@ -685,7 +687,7 @@ export class ResourceServer<
     if (!token.confirmation) {
       throw new InvalidTokenError("token is not DPoP-bound");
     }
-    const url = this.dpopUrl(request, context);
+    const url = this.#dpopUrl(request, context);
     if (!url) throw new ServerError("DPoP needs the resource's origin");
     const nonceRequired = dpop.nonce
       ? ((await dpop.nonce.required?.()) ?? true)
@@ -796,4 +798,12 @@ function asUnauthorized(error: unknown): unknown {
       ? UseDpopNonceError
       : InvalidDpopProofError;
   return new Refusal(error.message, { status: 401, headers: error.headers });
+}
+
+function requestDpopUrl(
+  request: Request,
+  context: ResourceServerContext<ClientInterface, unknown, AbstractScope>,
+): string | undefined {
+  if (!context.origin) return undefined;
+  return `${context.origin}${new URL(request.url).pathname}`;
 }

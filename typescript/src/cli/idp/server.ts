@@ -1007,7 +1007,7 @@ export async function startDevIdentityProvider(
             authorizeRequest =
               await state.server.authorizeRequestAsGet(request);
           } catch (error) {
-            return state.server.handleAuthError(error);
+            return state.server.resourceServer.handleAuthError(error);
           }
           return await state.server.handleAuthorizeRequest(
             authorizeRequest,

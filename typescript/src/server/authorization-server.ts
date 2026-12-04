@@ -21,7 +21,7 @@
  * @module
  */
 
-import { epochSeconds } from "../utils/clock.ts";
+import { type Clock, epochSeconds, systemClock } from "../utils/clock.ts";
 import type { AuthorizeParameters } from "../models/authorization-code.ts";
 import type {
   AuthenticationContext,
@@ -39,7 +39,11 @@ import type {
   AuthorizationServerMetadata,
   DeviceAuthorizationResponse,
 } from "../models/responses.ts";
-import type { AbstractScope, BasicScope } from "../models/scope.ts";
+import type {
+  AbstractScope,
+  BasicScope,
+  ScopeConstructor,
+} from "../models/scope.ts";
 import {
   AccessDeniedError,
   ConsentRequiredError,
@@ -95,7 +99,6 @@ import type { ClientServiceInterface } from "./services/client.ts";
 import type { TokenServiceInterface } from "./services/token.ts";
 import {
   ResourceServer,
-  type ResourceServerContext,
   type ResourceServerOptions,
   type ResourceServerServices,
 } from "./resource-server.ts";
@@ -976,9 +979,10 @@ function isDeviceAuthorizationGrant<
  * - OIDC discovery, JWKS, UserInfo, and end-session endpoints, when configured
  *
  * Framework-agnostic: each `handle*Request` method takes a web `Request` and
- * returns a `Response`, so an adapter routes its endpoints to them. Extends
- * {@linkcode ResourceServer}, so the same instance also validates bearer
- * tokens. Its issuer, endpoint URLs and services come per request from the
+ * returns a `Response`, so an adapter routes its endpoints to them. It holds a
+ * {@linkcode ResourceServer} built from the same options as `resourceServer`,
+ * which validates bearer tokens for this server's own UserInfo endpoint and
+ * for any route you protect with it. Its issuer, endpoint URLs and services come per request from the
  * `resolve` callback in {@linkcode AuthorizationServerOptions}.
  *
  * The handlers throw {@linkcode HttpError} subclasses on failure (e.g.
@@ -1006,7 +1010,23 @@ export class AuthorizationServer<
   Client extends ClientInterface,
   User,
   S extends AbstractScope = BasicScope,
-> extends ResourceServer<Client, User, S> {
+> {
+  /**
+   * Validates bearer tokens with this server's options: `authenticate`,
+   * `assertScope` and the error helpers live here.
+   */
+  readonly resourceServer: ResourceServer<Client, User, S>;
+  /** Scope constructor used to parse and compare scopes. */
+  readonly Scope: ScopeConstructor<S>;
+  /** When true, handler boundaries rethrow {@linkcode OAuth2Error} instead of returning a response. */
+  get throwOnError(): boolean {
+    return this.resourceServer.throwOnError;
+  }
+  set throwOnError(value: boolean) {
+    this.resourceServer.throwOnError = value;
+  }
+  /** Time source for issued-token expiry, codes and DPoP proofs. */
+  protected readonly clock: Clock;
   /** Grants the server supports, keyed by `grant_type`. */
   grants: AuthorizationServerGrants<Client, User, S>;
   /** Scopes advertised in RFC 8414 metadata, if configured. */
@@ -1062,7 +1082,7 @@ export class AuthorizationServer<
    *   empty or contains a space or non-ASCII character.
    */
   constructor(options: AuthorizationServerOptions<Client, User, S>) {
-    super({
+    this.resourceServer = new ResourceServer<Client, User, S>({
       resolve: options.resolve,
       Scope: options.Scope,
       realm: options.realm,
@@ -1072,7 +1092,13 @@ export class AuthorizationServer<
       throwOnError: options.throwOnError,
       dpop: options.dpop,
       clock: options.clock,
+      dpopUrl: (_request, context) =>
+        this.#resolvedEndpoints(
+          context as AuthorizationServerContext<Client, User, S>,
+        ).userinfo,
     });
+    this.Scope = this.resourceServer.Scope;
+    this.clock = options.clock ?? systemClock;
     this.#resolve = options.resolve;
     this.grants = { ...options.grants };
     for (const [grantType, grant] of Object.entries(this.grants)) {
@@ -1255,7 +1281,7 @@ export class AuthorizationServer<
       if (error.status === 401 && request.headers.get("authorization")) {
         error.headers.set(
           "WWW-Authenticate",
-          `Basic realm=${quoteRealm(this.realm)}`,
+          `Basic realm=${quoteRealm(this.resourceServer.realm)}`,
         );
       }
     };
@@ -1429,16 +1455,6 @@ export class AuthorizationServer<
         this.prepareClientAuthError(request),
       );
     }
-  }
-
-  /** The UserInfo endpoint URL, the one resource this server protects. */
-  protected override dpopUrl(
-    _request: Request,
-    context: ResourceServerContext<Client, User, S>,
-  ): string | undefined {
-    return this.#resolvedEndpoints(
-      context as AuthorizationServerContext<Client, User, S>,
-    ).userinfo;
   }
 
   async #tokenRequestBinding(
@@ -1674,8 +1690,9 @@ export class AuthorizationServer<
    */
   async handleUserInfoRequest(request: Request): Promise<Response> {
     try {
-      const { user, scope, token } = await this.authenticate(request);
-      this.assertScope(scope, "openid");
+      const { user, scope, token } =
+        await this.resourceServer.authenticate(request);
+      this.resourceServer.assertScope(scope, "openid");
       if (!user) {
         throw new InvalidTokenError("access token has no resource owner");
       }
@@ -1692,7 +1709,7 @@ export class AuthorizationServer<
         },
       });
     } catch (error) {
-      return this.handleAuthError(error);
+      return this.resourceServer.handleAuthError(error);
     }
   }
 

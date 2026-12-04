@@ -221,12 +221,12 @@ describe("ResourceServer form-body token read limit", () => {
     });
 
     expect(
-      await authorizationServer.getAccessToken(
+      await authorizationServer.resourceServer.getAccessToken(
         formRequest(formEndingInToken(1024)),
       ),
     ).toBe("body-token");
     expect(
-      await authorizationServer.getAccessToken(
+      await authorizationServer.resourceServer.getAccessToken(
         formRequest(formEndingInToken(1025)),
       ),
     ).toBe(null);
