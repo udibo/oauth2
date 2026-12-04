@@ -511,8 +511,10 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 
 ## OIDC issuance scope
 
-- **Signing is ES256 or RS256** (Web Crypto, zero dependencies). ES256 is the
-  default. RS256, which OpenID Connect Core §15.1 makes mandatory to implement
+- **Signing is ES256, RS256 or ML-DSA** (Web Crypto, zero dependencies). ES256
+  is the default. ML-DSA (RFC 9964) is opt-in, needs a runtime whose Web Crypto
+  implements it, such as Node.js 24.7 or later, and few client libraries verify
+  it yet. RS256, which OpenID Connect Core §15.1 makes mandatory to implement
   for an OP, is opt-in: add an RS256 key to the signing key provider and set a
   client's `idTokenSignedResponseAlg` to `"RS256"`. There is no dynamic client
   registration, so the client store sets it. Discovery lists RS256 only while a

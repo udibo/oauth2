@@ -204,7 +204,10 @@ A token is accepted only when all of these hold:
   and `amr` are fine: RFC 9068 §2.2.1 permits them on an access token,
 - its `alg` is an asymmetric algorithm you accept **and** the one the matched
   key publishes. Defaults to every algorithm Web Crypto covers (`ES256`/`384`/
-  `512`, `RS256`/`384`/`512`, `PS256`/`384`/`512`); pin it with `algorithms`
+  `512`, `RS256`/`384`/`512`, `PS256`/`384`/`512`, and the post-quantum
+  `ML-DSA-44`/`65`/`87` of RFC 9964, which need a runtime whose Web Crypto
+  implements them, such as Node.js 24.7 or later, and an `AKP` key that names
+  its `alg`); pin it with `algorithms`
   when you know what your issuer signs with. `none` and `HS*` are never
   accepted, and symmetric keys in a JWKS are ignored, so an algorithm-confusion
   token cannot verify,

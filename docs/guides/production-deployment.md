@@ -70,7 +70,9 @@ signing key with `npx udibo-oauth2 oidc keygen`, then store its
 output as a secret. The package's issuer signs with ES256 by default; verify
 that your consumers accept that algorithm. For a relying party that needs RS256,
 also generate `oidc keygen --alg RS256` and pass both keys to the provider (see
-[RS256 ID tokens](become-an-oauth-provider.md#rs256-id-tokens)). Rotate each
+[RS256 ID tokens](become-an-oauth-provider.md#rs256-id-tokens)); for
+post-quantum signatures, `--alg ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` (see
+[ML-DSA ID tokens](become-an-oauth-provider.md#ml-dsa-id-tokens)). Rotate each
 algorithm's key on its own: the current list holds one key per algorithm and
 `previous` holds the retired ones.
 
@@ -96,6 +98,12 @@ For routine rotation, keep the previous public key available through the longest
 outstanding token lifetime and relevant consumer cache windows. Compromise
 response may require retiring a key sooner and forcing reauthentication. Offline
 JWT validation cannot provide immediate per-token revocation.
+
+To switch which algorithm signs new tokens, add the new key to `current` and
+move it first. Tokens signed before the switch keep verifying while their key
+stays published. A resource server on `JwksTokenReader` verifies ML-DSA access
+tokens with its default `algorithms`, or once you add the ML-DSA level to a
+pinned list.
 
 ## Stores you provision
 

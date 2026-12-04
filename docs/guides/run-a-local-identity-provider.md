@@ -231,7 +231,7 @@ npx udibo-oauth2 idp dev --config idp.json
 | `accessTokenLifetime`    | `3600`                                | Seconds. Drop it to a few seconds to test expiry handling.                                                                                                       |
 | `grants`                 | all but `password`                    | Server-wide switches; each client also lists its own grants.                                                                                                     |
 | `signingKey`             | generated per process                 | A private JWK, or one per algorithm with the default first. See below.                                                                                           |
-| `signingAlgorithms`      | `["ES256"]`                           | Algorithms to generate per-process keys for when no key is pinned. Add `"RS256"` for relying parties that need it. See [RS256 ID tokens](#rs256-id-tokens).        |
+| `signingAlgorithms`      | `["ES256"]`                           | Algorithms to generate per-process keys for when no key is pinned. Add `"RS256"` or an ML-DSA level for relying parties that need it. See [RS256 ID tokens](#rs256-id-tokens). |
 | `users[].id`             | the username                          | Becomes the `sub` claim.                                                                                                                                         |
 | `users[].claims`         | `{}`                                  | Released in the id_token and UserInfo response. Standard claims need their scope (`name` needs `profile`, `email` needs `email`); other claims are always released. |
 | `clients[].secret`       | none                                  | Omit for a public (PKCE-only) client, which cannot use `client_credentials`.                                                                                     |
@@ -241,7 +241,7 @@ npx udibo-oauth2 idp dev --config idp.json
 | `clients[].ownerUserId`  | none                                  | Puts a user on the client's `client_credentials` token. Omit it for a machine token with no user, whose subject is the client itself.                            |
 | `clients[].accessTokenFormat` | `"opaque"`                       | `"jwt"` issues signed RFC 9068 access tokens an API can verify offline. See [JWT access tokens](#jwt-access-tokens).                                             |
 | `clients[].audience`     | the client id                         | The `aud` claim of the client's JWT access tokens. Refused unless `accessTokenFormat` is `"jwt"`.                                                                |
-| `clients[].idTokenSignedResponseAlg` | the default key's algorithm | `"ES256"` or `"RS256"`: the algorithm the client's ID tokens are signed with. The server must hold a key for it, or it refuses to start.                       |
+| `clients[].idTokenSignedResponseAlg` | the default key's algorithm | `"ES256"`, `"RS256"` or an ML-DSA level: the algorithm the client's ID tokens are signed with. The server must hold a key for it, or it refuses to start.                       |
 | `corsOrigins`            | `[]`                                  | Browser origins allowed to call the provider cross-origin, beyond the clients' redirect URI origins. Each is a bare `http(s)` origin; a path, a wildcard or `null` is refused. See [Browser apps and CORS](#browser-apps-and-cors). |
 
 Unknown fields are rejected rather than ignored, so a typo fails at startup

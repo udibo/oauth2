@@ -1,3 +1,5 @@
+import type { SigningAlgorithm } from "../server/signing-keys.ts";
+
 /**
  * OAuth2 client configuration — the minimum surface the framework reads.
  *
@@ -87,7 +89,7 @@ export interface ClientInterface {
    * omitted, ID tokens are signed with the provider's default key (ES256 for
    * a provider built from a single generated key).
    */
-  idTokenSignedResponseAlg?: "ES256" | "RS256";
+  idTokenSignedResponseAlg?: SigningAlgorithm;
 }
 
 /** Client credentials from a request. */

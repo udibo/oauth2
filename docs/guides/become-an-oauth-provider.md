@@ -1450,7 +1450,8 @@ surface switches on with one option: `signingKeys`.
 ### Generate and persist a signing key
 
 Keys are ES256 by default; a relying party that needs RS256 can have it (see
-[RS256 ID tokens](#rs256-id-tokens)). Generate a key
+[RS256 ID tokens](#rs256-id-tokens)), and post-quantum ML-DSA keys are
+available too (see [ML-DSA ID tokens](#ml-dsa-id-tokens)). Generate a key
 **once**, export the private JWK, and store it as a secret; every instance of a
 multi-instance deploy must load the same key, because an ephemeral per-instance
 key would fail verification across instances — see
@@ -1529,6 +1530,31 @@ before you change the client.
 algorithm. A custom `SigningKeyProvider` that holds RS256 keys sets
 `signingAlgorithms` and returns the key for the algorithm `getSigningKey(alg)`
 names.
+
+### ML-DSA ID tokens
+
+ML-DSA-44, ML-DSA-65 and ML-DSA-87 are the post-quantum signatures of FIPS 204,
+which RFC 9964 registers for JOSE with the `AKP` key type. They need a runtime
+whose Web Crypto implements them, such as Node.js 24.7 or later; on an older
+runtime, generating or importing an ML-DSA key fails with an error that says
+so. Generate a key the same way:
+
+```sh
+npx udibo-oauth2 oidc keygen --alg ML-DSA-44
+```
+
+The JWK is an `AKP` key whose private part is the 32-byte seed. Add it to the
+provider next to your ES256 key, then set `idTokenSignedResponseAlg:
+"ML-DSA-44"` on each client that verifies ML-DSA, exactly as for
+[RS256](#rs256-id-tokens). To sign every client's tokens with it, put the ML-DSA
+key first, since the first key is the default. Few client libraries verify
+ML-DSA yet, so check a client's library before you switch it.
+
+ML-DSA signatures are large: 2,420 bytes for ML-DSA-44, 3,309 for ML-DSA-65 and
+4,627 for ML-DSA-87, before base64url adds a third. An ID token with a typical
+claim set is about 3.8 KB with ML-DSA-44 and about 4.9 KB with ML-DSA-65. A
+browser only guarantees 4 KB per cookie, so a client that keeps ID tokens in a
+cookie fits only ML-DSA-44.
 
 ### Configure claims
 

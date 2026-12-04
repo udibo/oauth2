@@ -5,7 +5,10 @@
  *
  * Keys are ES256 by default. RS256 keys are available for relying parties
  * that need the algorithm OpenID Connect Core §15.1 makes mandatory to
- * implement; a provider holds at most one current key per algorithm.
+ * implement, and ML-DSA-44, ML-DSA-65 and ML-DSA-87 keys (FIPS 204, registered
+ * for JOSE by RFC 9964) for post-quantum signatures. ML-DSA needs a runtime
+ * whose Web Crypto implements it, such as Node.js 24.7 or later. A provider
+ * holds at most one current key per algorithm.
  * Generate once with {@link generateSigningKey}, persist via
  * {@link exportSigningKeyJwk}, and load on boot with {@link importSigningKeyJwk}
  * so every instance of a multi-instance deploy signs with the same key (an
@@ -21,11 +24,20 @@ import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
 import type { AccessTokenExtensions } from "./services/token.ts";
 
 /** The JWS algorithms a {@link SigningKey} can sign with. */
-export const SIGNING_ALGORITHMS = ["ES256", "RS256"] as const;
+export const SIGNING_ALGORITHMS = [
+  "ES256",
+  "RS256",
+  "ML-DSA-44",
+  "ML-DSA-65",
+  "ML-DSA-87",
+] as const;
 
 /**
  * A JWS algorithm a {@link SigningKey} can sign with: `ES256` (ECDSA P-256,
- * the default) or `RS256` (RSASSA-PKCS1-v1_5 with SHA-256, at least 2048-bit).
+ * the default), `RS256` (RSASSA-PKCS1-v1_5 with SHA-256, at least 2048-bit),
+ * or `ML-DSA-44`/`ML-DSA-65`/`ML-DSA-87` (RFC 9964, `AKP` keys). ML-DSA-44
+ * makes the smallest post-quantum tokens; its 2,420-byte signature still makes
+ * an ID token about 3.8 KB.
  */
 export type SigningAlgorithm = (typeof SIGNING_ALGORITHMS)[number];
 
@@ -79,7 +91,14 @@ function currentKeysByAlgorithm(
   if (list.length === 0)
     throw new Error("at least one signing key is required");
   const byAlgorithm = new Map<SigningAlgorithm, SigningKey>();
+  const kids = new Set<string>();
   for (const key of list) {
+    if (kids.has(key.kid)) {
+      throw new Error(
+        `two current signing keys share the kid ${key.kid}: give each key its own kid`,
+      );
+    }
+    kids.add(key.kid);
     if (byAlgorithm.has(key.alg)) {
       throw new Error(
         `more than one current ${key.alg} signing key: keep one current key ` +
@@ -122,7 +141,8 @@ export class StaticSigningKeyProvider implements SigningKeyProvider {
   /**
    * Fixes the keys this provider signs with and publishes.
    *
-   * @throws {Error} When no key is given or two keys share an algorithm.
+   * @throws {Error} When no key is given or two keys share an algorithm or a
+   * `kid`.
    */
   constructor(keys: SigningKey | readonly SigningKey[]) {
     this.#keys = currentKeysByAlgorithm(keys);
@@ -195,7 +215,8 @@ export class RotatingSigningKeyProvider implements SigningKeyProvider {
   /**
    * Fixes the current signing keys and the published set (current + previous).
    *
-   * @throws {Error} When no current key is given or two share an algorithm.
+   * @throws {Error} When no current key is given or two share an algorithm or
+   * a `kid`.
    */
   constructor(options: RotatingSigningKeyProviderOptions) {
     this.#current = currentKeysByAlgorithm(options.current);
@@ -238,7 +259,42 @@ const ALGORITHM_PARAMS = {
     sign: { name: "RSASSA-PKCS1-v1_5" },
     kty: "RSA",
   },
+  "ML-DSA-44": {
+    key: { name: "ML-DSA-44" },
+    sign: { name: "ML-DSA-44" },
+    kty: "AKP",
+  },
+  "ML-DSA-65": {
+    key: { name: "ML-DSA-65" },
+    sign: { name: "ML-DSA-65" },
+    kty: "AKP",
+  },
+  "ML-DSA-87": {
+    key: { name: "ML-DSA-87" },
+    sign: { name: "ML-DSA-87" },
+    kty: "AKP",
+  },
 } as const;
+
+async function withRuntimeCheck<T>(
+  alg: SigningAlgorithm,
+  operation: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    if (
+      ALGORITHM_PARAMS[alg].kty === "AKP" &&
+      error instanceof DOMException &&
+      error.name === "NotSupportedError"
+    ) {
+      throw new Error(
+        `${alg} signing needs a runtime whose Web Crypto supports it, such as Node.js 24.7 or later`,
+      );
+    }
+    throw error;
+  }
+}
 
 const MINIMUM_RSA_MODULUS_BYTES = 256;
 
@@ -288,7 +344,9 @@ function publicJwkOf(
   const material =
     alg === "RS256"
       ? { kty: jwk.kty, n: jwk.n, e: jwk.e }
-      : { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
+      : ALGORITHM_PARAMS[alg].kty === "AKP"
+        ? { kty: jwk.kty, pub: (jwk as { pub?: string }).pub }
+        : { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
   return { ...material, kid, alg, use: "sig" };
 }
 
@@ -302,7 +360,13 @@ export interface GenerateSigningKeyOptions {
   alg?: SigningAlgorithm;
 }
 
-/** Generate a fresh signing key (ES256 unless `alg` says otherwise) with a random `kid`. */
+/**
+ * Generate a fresh signing key (ES256 unless `alg` says otherwise) with a
+ * random `kid`.
+ *
+ * @throws {Error} When `alg` is unsupported, or names ML-DSA on a runtime
+ * whose Web Crypto lacks it.
+ */
 export async function generateSigningKey(
   options: GenerateSigningKeyOptions = {},
 ): Promise<SigningKey> {
@@ -317,11 +381,10 @@ export async function generateSigningKey(
           modulusLength: 2048,
           publicExponent: new Uint8Array([1, 0, 1]),
         }
-      : ALGORITHM_PARAMS.ES256.key;
-  const pair = (await crypto.subtle.generateKey(params, true, [
-    "sign",
-    "verify",
-  ])) as CryptoKeyPair;
+      : ALGORITHM_PARAMS[alg].key;
+  const pair = (await withRuntimeCheck(alg, () =>
+    crypto.subtle.generateKey(params, true, ["sign", "verify"]),
+  )) as CryptoKeyPair;
   const kid = crypto.randomUUID();
   const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
   return {
@@ -347,24 +410,24 @@ export async function exportSigningKeyJwk(
 /**
  * Import a signing key previously exported with {@link exportSigningKeyJwk}.
  * The algorithm is the JWK's `alg`, or `RS256` for an RSA key and `ES256`
- * otherwise when it has none. A JWK that sets a `kid` keeps it. One without a
+ * otherwise when it has none; an ML-DSA key is an RFC 9964 `AKP` JWK, whose
+ * `alg` is required. A JWK that sets a `kid` keeps it. One without a
  * `kid` gets its RFC 7638 JWK thumbprint (base64url SHA-256 of the public
  * key), so every instance importing the same key publishes and stamps the
  * same `kid`.
  *
  * @throws {Error} When the `alg` is unsupported or does not match the key
- * type, an RSA modulus is shorter than 2048 bits, or the key does not import.
+ * type, an RSA modulus is shorter than 2048 bits, the key does not import, or
+ * it is ML-DSA on a runtime whose Web Crypto lacks it.
  */
 export async function importSigningKeyJwk(
   jwk: JsonWebKey & { kid?: string },
 ): Promise<SigningKey> {
   const alg = algorithmOfJwk(jwk);
-  const privateKey = await crypto.subtle.importKey(
-    "jwk",
-    jwk,
-    ALGORITHM_PARAMS[alg].key,
-    true,
-    ["sign"],
+  const privateKey = await withRuntimeCheck(alg, () =>
+    crypto.subtle.importKey("jwk", jwk, ALGORITHM_PARAMS[alg].key, true, [
+      "sign",
+    ]),
   );
   const kid = jwk.kid ?? (await jwkThumbprint(jwk));
   return {

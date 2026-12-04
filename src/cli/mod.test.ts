@@ -290,7 +290,7 @@ describe("oidc keygen in process", () => {
     expect(JSON.parse(String(log.mock.calls[0]?.[0])).kty).toStrictEqual("EC");
     expect(await runCli(["oidc", "keygen", "--alg", "HS256"])).toStrictEqual(1);
     expect(String(error.mock.calls.at(-1)?.[0])).toStrictEqual(
-      "error: oidc keygen --alg must be one of ES256, RS256, got: HS256",
+      "error: oidc keygen --alg must be one of ES256, RS256, ML-DSA-44, ML-DSA-65, ML-DSA-87, got: HS256",
     );
     expect(await runCli(["oidc", "keygen", "--alg"])).toStrictEqual(1);
     expect(String(error.mock.calls.at(-1)?.[0])).toMatch(/takes only --alg/);
@@ -307,6 +307,39 @@ describe("oidc keygen in process", () => {
       "error: entropy exhausted",
     );
   });
+});
+
+const mlDsaSupported = await crypto.subtle
+  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
+  .then(
+    () => true,
+    () => false,
+  );
+
+describe("oidc keygen --alg ML-DSA", () => {
+  it.runIf(mlDsaSupported)(
+    "prints an ML-DSA private JWK in seed form that imports and signs",
+    async () => {
+      using log = vi.spyOn(console, "log").mockImplementation(() => {});
+      using error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      expect(await runCli(["oidc", "keygen", "--alg", "ML-DSA-65"])).toBe(0);
+      const jwk = JSON.parse(String(log.mock.calls[0]?.[0]));
+      expect(jwk.kty).toBe("AKP");
+      expect(jwk.alg).toBe("ML-DSA-65");
+      expect(typeof jwk.kid).toBe("string");
+      expect(typeof jwk.priv).toBe("string");
+      const key = await importSigningKeyJwk(jwk);
+      expect(key.alg).toBe("ML-DSA-65");
+      expect(key.kid).toBe(jwk.kid);
+      const jwt = await signJwt(key, { sub: "user-1" });
+      expect((await verifyJwt(jwt, key.publicJwk))?.sub).toBe("user-1");
+      expect(String(error.mock.calls[0]?.[0])).toContain(
+        `Generated an ML-DSA-65 OIDC signing key (kid ${jwk.kid}).`,
+      );
+      expect(String(error.mock.calls[0]?.[0])).not.toContain(jwk.priv);
+    },
+  );
 });
 
 describe("runCli", () => {

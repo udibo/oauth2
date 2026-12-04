@@ -112,10 +112,13 @@ export interface JwksTokenReaderOptions<
   jwksUri?: string;
   /**
    * JWS algorithms accepted from the token header, intersected with what the
-   * matched key supports. Defaults to every asymmetric algorithm Web Crypto
-   * covers: `ES256`/`ES384`/`ES512`, `RS256`/`RS384`/`RS512`, and
-   * `PS256`/`PS384`/`PS512`. Pin it to what your issuer actually signs with
-   * when you can. Symmetric (`HS*`) and `none` are never accepted.
+   * matched key supports. Defaults to every asymmetric algorithm this reader
+   * verifies: `ES256`/`ES384`/`ES512`, `RS256`/`RS384`/`RS512`,
+   * `PS256`/`PS384`/`PS512`, and the RFC 9964 `ML-DSA-44`/`ML-DSA-65`/
+   * `ML-DSA-87`. ML-DSA verifies only on a runtime whose Web Crypto supports
+   * it, such as Node.js 24.7 or later, and only against an `AKP` key that
+   * names its `alg`. Pin it to what your issuer actually signs with when you
+   * can. Symmetric (`HS*`) and `none` are never accepted.
    */
   algorithms?: string[];
   /**
@@ -233,7 +236,7 @@ export interface JwksTokenReaderOptions<
 interface AlgorithmSpec {
   kty: string;
   crv?: string;
-  importParams: EcKeyImportParams | RsaHashedImportParams;
+  importParams: EcKeyImportParams | RsaHashedImportParams | Algorithm;
   verifyParams: AlgorithmIdentifier | EcdsaParams | RsaPssParams;
 }
 
@@ -285,6 +288,21 @@ const ALGORITHMS: Record<string, AlgorithmSpec> = {
     kty: "RSA",
     importParams: { name: "RSA-PSS", hash: "SHA-512" },
     verifyParams: { name: "RSA-PSS", saltLength: 64 },
+  },
+  "ML-DSA-44": {
+    kty: "AKP",
+    importParams: { name: "ML-DSA-44" },
+    verifyParams: { name: "ML-DSA-44" },
+  },
+  "ML-DSA-65": {
+    kty: "AKP",
+    importParams: { name: "ML-DSA-65" },
+    verifyParams: { name: "ML-DSA-65" },
+  },
+  "ML-DSA-87": {
+    kty: "AKP",
+    importParams: { name: "ML-DSA-87" },
+    verifyParams: { name: "ML-DSA-87" },
   },
 };
 
@@ -342,13 +360,25 @@ function normalizeType(value: string): string {
 }
 
 function verifyJwkOf(jwk: PublishedJwk): JsonWebKey {
-  return jwk.kty === "EC"
-    ? { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, ext: true }
-    : { kty: jwk.kty, n: jwk.n, e: jwk.e, ext: true };
+  if (jwk.kty === "EC") {
+    return { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, ext: true };
+  }
+  if (jwk.kty === "AKP") {
+    const { pub } = jwk as { pub?: unknown };
+    return { kty: jwk.kty, alg: jwk.alg, pub, ext: true } as JsonWebKey;
+  }
+  return { kty: jwk.kty, n: jwk.n, e: jwk.e, ext: true };
 }
 
+const VERIFIABLE_KEY_TYPES: ReadonlySet<unknown> = new Set([
+  "EC",
+  "RSA",
+  "AKP",
+]);
+
 function usableForVerification(jwk: PublishedJwk): boolean {
-  if (jwk.kty !== "EC" && jwk.kty !== "RSA") return false;
+  if (!VERIFIABLE_KEY_TYPES.has(jwk.kty)) return false;
+  if (jwk.kty === "AKP" && jwk.alg === undefined) return false;
   if (jwk.use !== undefined && jwk.use !== "sig") return false;
   if (jwk.key_ops !== undefined) {
     if (!Array.isArray(jwk.key_ops) || !jwk.key_ops.includes("verify")) {

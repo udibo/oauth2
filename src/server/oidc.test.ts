@@ -34,6 +34,13 @@ import {
   verifyJwt,
 } from "./signing-keys.ts";
 
+const mlDsaSupported = await crypto.subtle
+  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
+  .then(
+    () => true,
+    () => false,
+  );
+
 const testUser: TestUser = { id: "user-1", username: "testuser" };
 const testClient: TestClient = {
   id: "client-1",
@@ -602,6 +609,72 @@ describe("RS256 ID tokens", () => {
 
     expect(calls[0]?.subject).toStrictEqual("user-1");
   });
+
+  it.runIf(mlDsaSupported)(
+    "signs a client's ID tokens with ML-DSA-44 when the client asks for it, and advertises it",
+    async () => {
+      const ec = await generateSigningKey();
+      const mlDsa = await generateSigningKey({ alg: "ML-DSA-44" });
+      const { server, exchange } = await createServerWithKeys(
+        new StaticSigningKeyProvider([ec, mlDsa]),
+        { ...testClient, idTokenSignedResponseAlg: "ML-DSA-44" },
+      );
+      const body = await (await exchange()).json();
+
+      expect(algorithmOf(body.id_token)).toStrictEqual("ML-DSA-44");
+      const jwks = await (
+        await server.handleJwksRequest(
+          new Request("https://auth.example.com/jwks"),
+        )
+      ).json();
+      expect(jwks.keys).toStrictEqual([ec.publicJwk, mlDsa.publicJwk]);
+      expect((await verifyJwt(body.id_token, jwks.keys[1]))?.sub).toStrictEqual(
+        "user-1",
+      );
+      const metadata = await (
+        await server.handleOidcMetadataRequest(
+          new Request(
+            "https://auth.example.com/.well-known/openid-configuration",
+          ),
+        )
+      ).json();
+      expect(metadata.id_token_signing_alg_values_supported).toStrictEqual([
+        "ES256",
+        "ML-DSA-44",
+      ]);
+    },
+  );
+
+  it.runIf(mlDsaSupported)(
+    "verifies an ML-DSA id_token_hint on logout",
+    async () => {
+      const mlDsa = await generateSigningKey({ alg: "ML-DSA-65" });
+      const calls: EndSessionContext<TestClient>[] = [];
+      const server = createServer({
+        signingKeys: new StaticSigningKeyProvider([
+          await generateSigningKey(),
+          mlDsa,
+        ]),
+        endSession: (context) => {
+          calls.push(context);
+          return {};
+        },
+      });
+      const hint = await signJwt(mlDsa, {
+        iss: "https://auth.example.com",
+        sub: "user-1",
+        aud: "client-1",
+      });
+
+      await server.handleEndSessionRequest(
+        new Request(
+          `https://auth.example.com/end_session?id_token_hint=${hint}`,
+        ),
+      );
+
+      expect(calls[0]?.subject).toStrictEqual("user-1");
+    },
+  );
 });
 
 describe("RP-Initiated Logout", () => {

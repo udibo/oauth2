@@ -194,7 +194,8 @@ export interface DevIdpConfig {
   /**
    * Algorithms to generate per-process signing keys for when no key is
    * pinned, default first. Defaults to `["ES256"]`; add `"RS256"` to serve
-   * relying parties that need it. Cannot be combined with `signingKey`.
+   * relying parties that need it, or an ML-DSA level (which needs a runtime
+   * whose Web Crypto implements it). Cannot be combined with `signingKey`.
    */
   signingAlgorithms?: SigningAlgorithm[];
   /** Users to seed. */
