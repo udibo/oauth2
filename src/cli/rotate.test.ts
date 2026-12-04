@@ -91,7 +91,8 @@ describe("oidc rotate", () => {
     expect(result.stderr).toContain(
       `Remove kid ${old.kid} from previous no earlier than 2026-12-04T06:05:00.000Z`,
     );
-    expect((await stat(out)).mode & 0o777).toBe(0o600);
+    const ownerOnly = process.platform === "win32" ? 0o666 : 0o600;
+    expect((await stat(out)).mode & 0o777).toBe(ownerOnly);
   });
 
   it("writes a key set RotatingSigningKeyProvider loads, signing with the new key and publishing both", async () => {

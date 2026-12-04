@@ -98,7 +98,8 @@ const signingKeys = new RotatingSigningKeyProvider({
 one private JWK (as `oidc keygen` prints it), a list of current keys, or a
 `{ "current": [...], "previous": [...] }` set; replaces the key for `--alg`
 (the default key when omitted) with a new one; moves the old key to the front
-of `previous`; and writes the set to `--out` with mode 0600. It prints no
+of `previous`; and writes the set to `--out` with mode 0600 (Windows ignores file modes, so
+there the file takes its folder's permissions). It prints no
 private key material unless you pass `--stdout`. It also prints the earliest
 time the old key can be removed: the `--token-lifetime` you pass plus five
 minutes, counted from when every instance signs with the new key.

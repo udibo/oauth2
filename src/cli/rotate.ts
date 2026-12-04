@@ -155,8 +155,9 @@ async function writePrivately(path: string, contents: string): Promise<void> {
  * Rotates one algorithm's signing key in a key set file: generates a new key,
  * puts it in the old key's place in `current`, and moves the old key to the
  * front of `previous`. Earlier `previous` keys are kept. Writes the set to
- * `--out` (mode 0600) or, with `--stdout`, prints it; private keys are never
- * printed otherwise. Prints the earliest time the old key can be removed.
+ * `--out` (mode 0600 on POSIX systems; Windows ignores file modes) or, with
+ * `--stdout`, prints it; private keys are never printed otherwise. Prints the
+ * earliest time the old key can be removed.
  *
  * `--keys` holds one private JWK (as `oidc keygen` prints it), a list of
  * current keys with the default first, or `{ "current": [...],
