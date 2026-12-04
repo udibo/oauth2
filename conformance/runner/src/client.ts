@@ -5,7 +5,7 @@ import { parse } from "yaml";
 
 import type { FakeServer, ReceivedRequest, ScriptedResponse } from "./fake-server.ts";
 import { interpolate, match, type Vars } from "./match.ts";
-import { SUITE_ROOT } from "./scenario.ts";
+import { loadSeed, mergeSeed, SUITE_ROOT } from "./scenario.ts";
 
 /** What a client harness command's result or a received request must look like. */
 export interface ClientExpect {
@@ -14,11 +14,17 @@ export interface ClientExpect {
   authorize_url?: { url?: unknown; query?: Record<string, unknown> };
   count?: unknown;
   request?: unknown;
+  location?: unknown;
 }
 
-/** One step of a client scenario. Exactly one of `fake`, `client`, `received` or `clock` is set. */
+/**
+ * One step of a client scenario. A client scenario sets exactly one of
+ * `fake`, `client`, `received` or `clock`; a cross scenario one of `client`,
+ * `visit` or `clock`.
+ */
 export interface ClientStep {
   fake?: Record<string, ScriptedResponse | ScriptedResponse[]>;
+  visit?: string;
   client?: string;
   with?: Record<string, unknown>;
   received?: string;
@@ -32,8 +38,13 @@ export interface ClientStep {
 export interface ClientScenario {
   id: string;
   title: string;
+  /** For a cross scenario, a patch onto the `default` seed the server harness resets to. */
+  seed?: Record<string, unknown>;
   steps: ClientStep[];
 }
+
+/** Which suite a scenario file belongs to: the client suite against the fake server, or the cross run against a real server harness. */
+export type ClientSuite = "client" | "cross";
 
 /** A client scenario file: one area of client behavior. */
 export interface ClientScenarioFile {
@@ -42,8 +53,15 @@ export interface ClientScenarioFile {
   scenarios: ClientScenario[];
 }
 
-const ID = /^client(?:[.-][a-z0-9]+)+$/;
-const KINDS = ["fake", "client", "received", "clock"] as const;
+const KINDS = {
+  client: ["fake", "client", "received", "clock"],
+  cross: ["client", "visit", "clock"],
+} as const;
+const DIRS = { client: "client-scenarios", cross: "cross-scenarios" } as const;
+
+function idPattern(suite: ClientSuite): RegExp {
+  return new RegExp(`^${suite}(?:[.-][a-z0-9]+)+$`);
+}
 const COMMANDS = new Set(["configure", "authorize", "callback", "refresh", "revoke", "request", "reset"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -54,11 +72,13 @@ function fail(path: string, message: string): never {
   throw new Error(`${path}: ${message}`);
 }
 
-function validateStep(path: string, step: unknown): ClientStep {
+function validateStep(path: string, step: unknown, suite: ClientSuite): ClientStep {
   if (!isRecord(step)) fail(path, "a step must be a mapping");
-  const kinds = KINDS.filter((kind) => kind in step);
-  if (kinds.length !== 1) fail(path, `a step needs exactly one of ${KINDS.join(", ")}`);
-  const allowed = new Set<string>([...KINDS, "with", "index", "expect", "capture"]);
+  const kinds: readonly string[] = KINDS[suite];
+  if (kinds.filter((kind) => kind in step).length !== 1) {
+    fail(path, `a step needs exactly one of ${kinds.join(", ")}`);
+  }
+  const allowed = new Set<string>([...kinds, "with", "index", "expect", "capture"]);
   for (const key of Object.keys(step)) {
     if (!allowed.has(key)) fail(path, `unknown step key "${key}"`);
   }
@@ -69,18 +89,29 @@ function validateStep(path: string, step: unknown): ClientStep {
   if (step.received !== undefined && !/^[A-Z]+ \//.test(String(step.received))) {
     fail(path, 'received must name a route such as "POST /token"');
   }
-  if ((step.expect !== undefined || step.capture !== undefined) && !step.client && !step.received) {
-    fail(path, "expect and capture belong to a client or received step");
+  if (step.visit !== undefined && typeof step.visit !== "string") fail(path, "visit must be a URL");
+  if (
+    (step.expect !== undefined || step.capture !== undefined) &&
+    !step.client &&
+    !step.received &&
+    step.visit === undefined
+  ) {
+    fail(path, "expect and capture belong to a client, received or visit step");
   }
   return step as ClientStep;
 }
 
-/** Parses and validates one client scenario file. */
-export function parseClientScenarioFile(path: string, source: string): ClientScenarioFile {
+/** Parses and validates one client (or, with `suite` `"cross"`, cross) scenario file. */
+export function parseClientScenarioFile(
+  path: string,
+  source: string,
+  suite: ClientSuite = "client",
+): ClientScenarioFile {
+  const ID = idPattern(suite);
   const data: unknown = parse(source);
   if (!isRecord(data)) fail(path, "a scenario file must be a mapping");
   if (typeof data.area !== "string" || !ID.test(data.area)) {
-    fail(path, "area must be a lowercase dotted name starting with client.");
+    fail(path, `area must be a lowercase dotted name starting with ${suite}.`);
   }
   if (!Array.isArray(data.scenarios) || data.scenarios.length === 0) {
     fail(path, "scenarios must be a non-empty list");
@@ -94,24 +125,31 @@ export function parseClientScenarioFile(path: string, source: string): ClientSce
     }
     if (typeof entry.title !== "string" || !entry.title) fail(where, "title must be a non-empty string");
     if (!Array.isArray(entry.steps) || entry.steps.length === 0) fail(where, "steps must be a non-empty list");
+    if (entry.seed !== undefined && (suite !== "cross" || !isRecord(entry.seed))) {
+      fail(where, "seed is a mapping, and only cross scenarios take one");
+    }
     return {
       id: entry.id,
       title: entry.title,
-      steps: entry.steps.map((step: unknown, n) => validateStep(`${where} steps[${n}]`, step)),
+      ...(entry.seed ? { seed: entry.seed as Record<string, unknown> } : {}),
+      steps: entry.steps.map((step: unknown, n) => validateStep(`${where} steps[${n}]`, step, suite)),
     };
   });
   return { path, area, scenarios };
 }
 
-/** Loads every file under `client-scenarios/` and checks ids are unique. */
-export function loadClientScenarioFiles(root: string = SUITE_ROOT): ClientScenarioFile[] {
-  const dir = join(root, "client-scenarios");
+/** Loads every file under `client-scenarios/` (or `cross-scenarios/`) and checks ids are unique. */
+export function loadClientScenarioFiles(
+  root: string = SUITE_ROOT,
+  suite: ClientSuite = "client",
+): ClientScenarioFile[] {
+  const dir = join(root, DIRS[suite]);
   const files = readdirSync(dir, { withFileTypes: true, recursive: true })
     .filter((entry) => entry.isFile() && /\.ya?ml$/.test(entry.name))
     .map((entry) => join(entry.parentPath, entry.name))
     .sort()
     .map((file) =>
-      parseClientScenarioFile(relative(root, file).replaceAll("\\", "/"), readFileSync(file, "utf8")),
+      parseClientScenarioFile(relative(root, file).replaceAll("\\", "/"), readFileSync(file, "utf8"), suite),
     );
   const seen = new Map<string, string>();
   for (const file of files) {
