@@ -1,9 +1,10 @@
 /**
- * An argument as an error message may repeat it: a value that looks like JSON
- * is likely a pasted key, so it is replaced by a placeholder.
+ * An argument as an error message may repeat it. Only a short value of plain
+ * characters, such as a flag, an algorithm name or a number, is repeated;
+ * anything else may be a pasted key and is replaced by a placeholder.
  */
 export function shownArgument(value: string): string {
-  return looksLikeJson(value) ? "a JSON value (not shown)" : value;
+  return /^[\w.+-]{1,32}$/.test(value) ? value : "(not shown)";
 }
 
 /** Whether a command-line value starts like a JSON object or array. */

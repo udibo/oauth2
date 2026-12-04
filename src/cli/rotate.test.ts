@@ -296,15 +296,15 @@ describe("oidc rotate", () => {
       ],
       [
         [JSON.stringify(jwk), "--stdout", "--token-lifetime", "60"],
-        "oidc rotate does not take a JSON value (not shown)",
+        "oidc rotate does not take (not shown)",
       ],
       [
         ["--keys", good, ...base, "--alg", JSON.stringify(jwk)],
-        "oidc rotate --alg must be one of ES256, RS256, ML-DSA-44, ML-DSA-65, ML-DSA-87, got: a JSON value (not shown)",
+        "oidc rotate --alg must be one of ES256, RS256, ML-DSA-44, ML-DSA-65, ML-DSA-87, got: (not shown)",
       ],
       [
         ["--keys", good, "--out", out, "--token-lifetime", JSON.stringify(jwk)],
-        "--token-lifetime must be a positive whole number of seconds up to 315360000 (10 years), got: a JSON value (not shown)",
+        "--token-lifetime must be a positive whole number of seconds up to 315360000 (10 years), got: (not shown)",
       ],
     ];
     for (const [args, message] of cases) {

@@ -115,14 +115,20 @@ describe("oidc keygen", () => {
     using _log = vi.spyOn(console, "log").mockImplementation(() => {});
     using error = vi.spyOn(console, "error").mockImplementation(() => {});
     const pasted = '{"kty":"EC","d":"private-scalar"}';
+    const quoted = `'${pasted}'`;
+    const encoded = Buffer.from(pasted).toString("base64");
 
     expect(await runCli(["oidc", "keygen", pasted])).toStrictEqual(1);
-    expect(await runCli(["oidc", "keygen", "--alg", pasted])).toStrictEqual(1);
+    expect(await runCli(["oidc", "keygen", "--alg", quoted])).toStrictEqual(1);
+    expect(await runCli(["oidc", encoded])).toStrictEqual(1);
 
-    expect(error.mock.calls.map((call) => String(call[0]))).toStrictEqual([
-      "error: oidc keygen takes only --alg <ES256|RS256|ML-DSA-44|ML-DSA-65|ML-DSA-87>, got: a JSON value (not shown)",
-      "error: oidc keygen --alg must be one of ES256, RS256, ML-DSA-44, ML-DSA-65, ML-DSA-87, got: a JSON value (not shown)",
+    const messages = error.mock.calls.map((call) => String(call[0]));
+    expect(messages.slice(0, 2)).toStrictEqual([
+      "error: oidc keygen takes only --alg <ES256|RS256|ML-DSA-44|ML-DSA-65|ML-DSA-87>, got: (not shown)",
+      "error: oidc keygen --alg must be one of ES256, RS256, ML-DSA-44, ML-DSA-65, ML-DSA-87, got: (not shown)",
     ]);
+    expect(messages[2]).toMatch(/^error: unknown command "oidc \(not shown\)"/);
+    expect(messages.join("\n")).not.toContain("private-scalar");
   });
 });
 

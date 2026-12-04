@@ -18,6 +18,7 @@
 import { idpDev } from "./idp/mod.ts";
 import { oidcKeygen } from "./keygen.ts";
 import { oidcRotate } from "./rotate.ts";
+import { shownArgument } from "./_arguments.ts";
 
 interface Command {
   summary: string;
@@ -111,7 +112,9 @@ export async function runCli(
   }
   const match = matchCommand(args);
   if (!match) {
-    console.error(`error: unknown command "${args.join(" ")}"\n\n${usage()}`);
+    console.error(
+      `error: unknown command "${args.map(shownArgument).join(" ")}"\n\n${usage()}`,
+    );
     return 1;
   }
   try {
