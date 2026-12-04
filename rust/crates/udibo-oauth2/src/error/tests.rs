@@ -1,0 +1,273 @@
+use std::collections::HashMap;
+use std::io;
+
+use super::*;
+
+/// Each error entry of `spec/errors.yaml` as `key: value` pairs. The file is
+/// flat YAML written by hand, so a line reader is enough and keeps a YAML
+/// parser out of the dependency graph.
+fn spec_errors() -> Vec<HashMap<String, String>> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../spec/errors.yaml");
+    let text = std::fs::read_to_string(path).unwrap();
+    let errors = text.split("\nresponses:").next().unwrap();
+    errors
+        .split("\n  - code: ")
+        .skip(1)
+        .map(|block| {
+            let mut lines = block.lines();
+            let mut entry = HashMap::new();
+            entry.insert("code".to_owned(), lines.next().unwrap().trim().to_owned());
+            for line in lines {
+                if let Some((key, value)) = line.trim().split_once(": ") {
+                    entry.insert(key.to_owned(), value.to_owned());
+                }
+            }
+            entry
+        })
+        .collect()
+}
+
+#[test]
+fn error_codes_match_the_spec() {
+    let spec = spec_errors();
+    assert_eq!(spec.len(), ErrorCode::ALL.len());
+    for (entry, &code) in spec.iter().zip(ErrorCode::ALL) {
+        let name = &entry["code"];
+        assert_eq!(code.as_str(), name);
+        assert_eq!(name.parse::<ErrorCode>(), Ok(code));
+        assert_eq!(code.status().as_str(), entry["status"], "{name}");
+        assert_eq!(code.title(), entry["title"], "{name}");
+        assert_eq!(
+            code.default_description(),
+            entry["default_description"],
+            "{name}"
+        );
+        assert_eq!(
+            code.bearer_challenge().to_string(),
+            entry["bearer_challenge"],
+            "{name}"
+        );
+        assert_eq!(
+            code.dpop_challenge().to_string(),
+            entry["dpop_challenge"],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn rejects_codes_the_spec_does_not_list() {
+    for code in ["", "custom_error", "INVALID_REQUEST", "invalid_request "] {
+        assert_eq!(code.parse::<ErrorCode>(), Err(UnknownErrorCode), "{code:?}");
+    }
+}
+
+#[test]
+fn defaults_to_a_server_error() {
+    let error = OAuth2Error::default();
+    assert_eq!(error.code(), ErrorCode::Server);
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.uri(), None);
+    assert_eq!(error.description(), None);
+    assert_eq!(error.to_string(), "server_error");
+}
+
+#[test]
+fn every_code_has_its_default_status() {
+    let expected = [
+        (ErrorCode::InvalidRequest, 400),
+        (ErrorCode::InvalidClient, 401),
+        (ErrorCode::InvalidGrant, 400),
+        (ErrorCode::UnauthorizedClient, 400),
+        (ErrorCode::UnsupportedTokenType, 400),
+        (ErrorCode::UnsupportedGrantType, 400),
+        (ErrorCode::AccessDenied, 401),
+        (ErrorCode::InvalidToken, 401),
+        (ErrorCode::InsufficientScope, 403),
+        (ErrorCode::InsufficientPermissions, 403),
+        (ErrorCode::UnsupportedResponseType, 400),
+        (ErrorCode::InvalidTarget, 400),
+        (ErrorCode::InvalidDpopProof, 400),
+        (ErrorCode::UseDpopNonce, 400),
+        (ErrorCode::InvalidScope, 400),
+        (ErrorCode::Server, 500),
+        (ErrorCode::TemporarilyUnavailable, 503),
+        (ErrorCode::AuthorizationPending, 400),
+        (ErrorCode::SlowDown, 400),
+        (ErrorCode::ExpiredToken, 400),
+        (ErrorCode::LoginRequired, 400),
+        (ErrorCode::ConsentRequired, 400),
+        (ErrorCode::InteractionRequired, 400),
+        (ErrorCode::AccountSelectionRequired, 400),
+        (ErrorCode::RequestNotSupported, 400),
+        (ErrorCode::RequestUriNotSupported, 400),
+    ];
+    for (code, status) in expected {
+        let error = OAuth2Error::from(code);
+        assert_eq!(error.status().as_u16(), status, "{code}");
+        assert_eq!(error.code(), code);
+    }
+}
+
+#[test]
+fn exposes_a_client_error_description_and_falls_back_to_the_default() {
+    let error = OAuth2Error::new(ErrorCode::InvalidRequest, "missing parameter");
+    assert_eq!(error.description(), Some("missing parameter"));
+    assert_eq!(error.exposed_description(), "missing parameter");
+
+    let bare = OAuth2Error::from(ErrorCode::InvalidRequest);
+    assert_eq!(
+        bare.exposed_description(),
+        "The server cannot process the request due to a client error."
+    );
+}
+
+#[test]
+fn treats_an_empty_description_as_none() {
+    let error = OAuth2Error::new(ErrorCode::InvalidGrant, "");
+    assert_eq!(error.description(), None);
+    assert_eq!(
+        error.exposed_description(),
+        "The server cannot process the request due to a client error."
+    );
+    assert_eq!(error.with_uri("").uri(), None);
+}
+
+#[test]
+fn never_exposes_a_server_error_description_by_default() {
+    let internal = OAuth2Error::new(ErrorCode::Server, "db password=hunter2");
+    assert_eq!(
+        internal.to_response_body().error_description.as_deref(),
+        Some("The server encountered an unexpected condition.")
+    );
+    let unavailable = OAuth2Error::new(
+        ErrorCode::TemporarilyUnavailable,
+        "pool exhausted at 10.0.0.5",
+    );
+    assert_eq!(
+        unavailable.exposed_description(),
+        "The server is currently unavailable."
+    );
+    let upgraded =
+        OAuth2Error::new(ErrorCode::InvalidGrant, "x").with_status(StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        upgraded.exposed_description(),
+        "The server is currently unavailable."
+    );
+}
+
+#[test]
+fn chooses_what_to_expose() {
+    let shown =
+        OAuth2Error::new(ErrorCode::TemporarilyUnavailable, "retry in a minute").with_expose(true);
+    assert_eq!(shown.exposed_description(), "retry in a minute");
+    let hidden = OAuth2Error::new(ErrorCode::InvalidGrant, "row 42 missing").with_expose(false);
+    assert_eq!(
+        hidden.exposed_description(),
+        "The server cannot process the request due to a client error."
+    );
+    let replaced =
+        OAuth2Error::new(ErrorCode::Server, "internal").with_exposed_description("try again");
+    assert_eq!(replaced.exposed_description(), "try again");
+    assert_eq!(replaced.description(), Some("internal"));
+}
+
+#[test]
+fn takes_the_default_description_from_the_actual_status() {
+    let error = OAuth2Error::from(ErrorCode::InvalidRequest).with_status(StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        error.exposed_description(),
+        "Authentication is required to access this resource."
+    );
+    assert_eq!(
+        default_exposed_description(StatusCode::IM_A_TEAPOT),
+        "The server refuses to brew coffee because it is a teapot."
+    );
+    assert_eq!(
+        default_exposed_description(StatusCode::from_u16(499).unwrap()),
+        "A client error occurred."
+    );
+    assert_eq!(
+        default_exposed_description(StatusCode::from_u16(599).unwrap()),
+        "A server error occurred."
+    );
+}
+
+#[test]
+fn overrides_the_status() {
+    let error = OAuth2Error::default().with_status(StatusCode::BAD_REQUEST);
+    assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(error.code(), ErrorCode::Server);
+}
+
+#[test]
+fn keeps_the_source_without_sending_it() {
+    let error = OAuth2Error::new(ErrorCode::InvalidGrant, "failed")
+        .with_source(io::Error::other("original error"));
+    assert_eq!(error.source().unwrap().to_string(), "original error");
+    assert_eq!(
+        error.to_response_body(),
+        ErrorResponse {
+            error: "invalid_grant".to_owned(),
+            error_description: Some("failed".to_owned()),
+            error_uri: None,
+        }
+    );
+}
+
+#[test]
+fn wraps_an_unexpected_error_as_a_server_error() {
+    let error = OAuth2Error::unexpected(io::Error::other("database down"));
+    assert_eq!(error.code(), ErrorCode::Server);
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.description(), Some("unexpected error"));
+    assert_eq!(
+        error.exposed_description(),
+        "The server encountered an unexpected condition."
+    );
+    assert_eq!(error.source().unwrap().to_string(), "database down");
+}
+
+#[test]
+fn writes_the_rfc_6749_response_body() {
+    let error =
+        OAuth2Error::new(ErrorCode::InvalidRequest, "Error").with_uri("https://example.com");
+    let body = serde_json::to_value(error.to_response_body()).unwrap();
+    assert_eq!(
+        body,
+        serde_json::json!({
+            "error": "invalid_request",
+            "error_description": "Error",
+            "error_uri": "https://example.com",
+        })
+    );
+
+    let bare =
+        serde_json::to_value(OAuth2Error::from(ErrorCode::SlowDown).to_response_body()).unwrap();
+    assert_eq!(
+        bare,
+        serde_json::json!({
+            "error": "slow_down",
+            "error_description": "The server cannot process the request due to a client error.",
+        })
+    );
+}
+
+#[test]
+fn displays_the_code_and_description() {
+    let error = OAuth2Error::new(ErrorCode::InvalidScope, "invalid scope");
+    assert_eq!(error.to_string(), "invalid_scope: invalid scope");
+    assert_eq!(error.code().as_str(), "invalid_scope");
+}
+
+#[test]
+fn compares_everything_but_the_source() {
+    let a = OAuth2Error::new(ErrorCode::InvalidGrant, "x").with_source(io::Error::other("a"));
+    let b = OAuth2Error::new(ErrorCode::InvalidGrant, "x");
+    assert_eq!(a, b);
+    assert_ne!(b, b.clone().with_uri("https://example.com"));
+    assert_ne!(b, b.clone().with_status(StatusCode::UNAUTHORIZED));
+    assert_ne!(b, OAuth2Error::from(ErrorCode::InvalidGrant));
+    assert_ne!(b, b.clone().with_expose(false));
+    assert_ne!(b, b.clone().with_exposed_description("y"));
+}

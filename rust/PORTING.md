@@ -139,8 +139,17 @@ Each of these has broken a port. Check every one the module can reach.
 | The provider signs ES256, RS256 and ML-DSA, and verifies those plus EdDSA. | The same set as the TypeScript: EdDSA appears only in passkey verification. |
 | `rust-crypto` verifies RS256 but cannot sign it or import an RSA private key. | The `rsa` crate's private-key operations are open to RUSTSEC-2023-0071 (Marvin), which has no fix; public-key verification is not affected. Servers that sign RS256 use aws-lc-rs. RSA keys are accepted from 2048 to 8192 bits. |
 | `fips` turns on aws-lc-rs's FIPS module, and CI builds it on Linux only. | Its build needs Go and Perl; macOS and Windows test rows list every feature but `fips`, and docs.rs builds without it. A `fips` test checks the module is active. |
-| `prettyplease` stays at 0.2 in `Cargo.lock`. | `bindgen`, a build dependency of the FIPS module, mixes `syn` 2 and `prettyplease` 0.3's `syn` 3 and fails to compile; the Linux `--all-features` jobs catch a `cargo update` that moves it. |
+| `bindgen` and `prettyplease` resolve to the same `syn` major in `Cargo.lock` (both on `syn` 3 today). | `bindgen`, a build dependency of the FIPS module, allows `syn` 2 or 3 and `prettyplease` 0.2 or 0.3, and fails to compile when the lock gives them different `syn` majors. When the Linux `--all-features` jobs fail in `bindgen`, `cargo update -p prettyplease` to the version on `bindgen`'s `syn`. |
 | Async store traits (`async-trait` or boxed futures): decided in #300. | |
+| One `OAuth2Error` struct with an `ErrorCode` enum replaces the per-code error classes; `ErrorCode` lists only `spec/errors.yaml`'s codes, and `ErrorResponse::error` stays a string. | A test checks the enum against the spec. A client must still read error codes this crate does not know. |
+| `OAuth2Error` exposes its description only below status 500 unless `with_expose` says otherwise, and an empty description counts as none; the fallback text follows the actual status. | That is `@udibo/http-error`'s rule, so a `server_error`'s internal message never reaches a response. The default texts are copied from it until the Rust crate (udibo/http-error#19) lands with problem-details output. |
+| Models are structs with public fields, `#[non_exhaustive]`, and a `new` taking the required fields; `ClientInterface` is a `Client` trait whose defaults match omitted fields. | Store implementations build and read every field, and new optional fields stay non-breaking. |
+| Secrets in models are `SecretString`: redacted `Debug`, constant-time equality, zeroed on drop, serialized as the plain value. | Response bodies must carry tokens; logs must not. |
+| `Authorization::has_scope` answers `false` for a scope that does not parse. | The TypeScript throws `invalid_scope` from a predicate documented never to throw. |
+| Introspection `exp`, `iat` and `nbf` are `f64`. | A JSON NumericDate may carry a fraction and the TypeScript accepts any number. The introspection reader must answer `invalid_token`, not a server error, for a body that does not deserialize (`"active": "true"`), as the TypeScript does. |
+| `TokenType` reads case-insensitively and writes `Bearer` or `DPoP`. | RFC 6749 section 7.1 makes `token_type` case-insensitive. `expires_in` is `u64`; the client port decides how to read a fractional one. |
+| `SystemClock` reads `Date.now()` on `wasm32-unknown-unknown`. | `SystemTime::now()` panics there. |
+| `insufficient_scope`'s `requiredScope` extension moves to the resource server port. | Only its `WWW-Authenticate` challenge reads it. |
 
 ## Review
 

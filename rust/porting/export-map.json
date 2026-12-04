@@ -37,8 +37,7 @@
     },
     "models/responses.ts": {
       "crate": "udibo-oauth2",
-      "module": "models",
-      "feature": "authorization"
+      "module": "models"
     },
     "server/authorization-server.ts": {
       "crate": "udibo-oauth2",
@@ -509,8 +508,7 @@
       "skip": "Rust exposes no regex; `validate_code_verifier` checks the same characters."
     },
     "errors.ts#OAuth2Error": {
-      "name": "ErrorCode::OAuth2",
-      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+      "note": "Struct holding an `ErrorCode`, status, description, URI and source; `OAuth2Error::default()` is a `server_error`."
     },
     "errors.ts#OAuth2ErrorClass": {
       "skip": "`ErrorCode` is the enum of error kinds; there are no per-kind classes."
@@ -519,8 +517,8 @@
       "skip": "Rust's type system answers it: functions return `Result<_, OAuth2Error>`."
     },
     "errors.ts#toOAuth2Error": {
-      "name": "OAuth2Error::from",
-      "note": "`From` impls convert other errors."
+      "name": "OAuth2Error::unexpected",
+      "note": "Wraps any other error as a `server_error`."
     },
     "utils/_buffer.ts#toArrayBuffer": {
       "skip": "No ArrayBuffer in Rust."
@@ -628,6 +626,23 @@
     "errors.ts#RequestUriNotSupportedError": {
       "name": "ErrorCode::RequestUriNotSupported",
       "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#OAuth2ProblemDetailsExtensions": {
+      "name": "OAuth2Error",
+      "note": "Its `code`, `description` and `uri` carry `error`, `error_description` and `error_uri`; problem-details output waits for the `udibo-http-error` crate (udibo/http-error#19)."
+    },
+    "models/responses.ts#OAuth2ErrorCode": {
+      "name": "ErrorCode",
+      "module": "error",
+      "note": "`ErrorResponse::error` stays a string so a client can read codes it does not know."
+    },
+    "models/authorization.ts#AuthorizationInit": {
+      "skip": "`Authorization::new` takes the parts as arguments."
+    },
+    "server/signing-keys.ts#SigningAlgorithm": {
+      "module": "models",
+      "feature": "",
+      "note": "In `models` because `Client` names it without the `authorization` feature."
     },
     "utils/clock.ts#systemClock": {
       "name": "SystemClock",

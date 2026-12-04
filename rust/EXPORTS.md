@@ -26,7 +26,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `Authorization` | `udibo_oauth2::models::Authorization` |  |  |
 | `authorizationFromClaims` | `udibo_oauth2::models::authorization_from_claims` |  |  |
 | `AuthorizationFailure` | `udibo_oauth2::models::AuthorizationFailure` |  |  |
-| `AuthorizationInit` | `udibo_oauth2::models::AuthorizationInit` |  |  |
+| `AuthorizationInit` |  |  | Not ported: `Authorization::new` takes the parts as arguments. |
 | `OrganizationContext` | `udibo_oauth2::models::OrganizationContext` |  |  |
 | `OrganizationMatch` | `udibo_oauth2::models::OrganizationMatch` |  |  |
 | `RequireConditions` | `udibo_oauth2::models::RequireConditions` |  |  |
@@ -47,13 +47,13 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `InvalidTargetError` | `udibo_oauth2::error::ErrorCode::InvalidTarget` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `isOAuth2Error` |  |  | Not ported: Rust's type system answers it: functions return `Result<_, OAuth2Error>`. |
 | `LoginRequiredError` | `udibo_oauth2::error::ErrorCode::LoginRequired` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
-| `OAuth2Error` | `udibo_oauth2::error::ErrorCode::OAuth2` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
+| `OAuth2Error` | `udibo_oauth2::error::OAuth2Error` |  | Struct holding an `ErrorCode`, status, description, URI and source; `OAuth2Error::default()` is a `server_error`. |
 | `RequestNotSupportedError` | `udibo_oauth2::error::ErrorCode::RequestNotSupported` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `RequestUriNotSupportedError` | `udibo_oauth2::error::ErrorCode::RequestUriNotSupported` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `ServerError` | `udibo_oauth2::error::ErrorCode::Server` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `SlowDownError` | `udibo_oauth2::error::ErrorCode::SlowDown` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `TemporarilyUnavailableError` | `udibo_oauth2::error::ErrorCode::TemporarilyUnavailable` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
-| `toOAuth2Error` | `udibo_oauth2::error::OAuth2Error::from` |  | `From` impls convert other errors. |
+| `toOAuth2Error` | `udibo_oauth2::error::OAuth2Error::unexpected` |  | Wraps any other error as a `server_error`. |
 | `UnauthorizedClientError` | `udibo_oauth2::error::ErrorCode::UnauthorizedClient` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `UnsupportedGrantTypeError` | `udibo_oauth2::error::ErrorCode::UnsupportedGrantType` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `UnsupportedResponseTypeError` | `udibo_oauth2::error::ErrorCode::UnsupportedResponseType` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
@@ -61,7 +61,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `UseDpopNonceError` | `udibo_oauth2::error::ErrorCode::UseDpopNonce` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `OAuth2ErrorClass` |  |  | Not ported: `ErrorCode` is the enum of error kinds; there are no per-kind classes. |
 | `OAuth2ErrorOptions` | `udibo_oauth2::error::OAuth2ErrorOptions` |  |  |
-| `OAuth2ProblemDetailsExtensions` | `udibo_oauth2::error::OAuth2ProblemDetailsExtensions` |  |  |
+| `OAuth2ProblemDetailsExtensions` | `udibo_oauth2::error::OAuth2Error` |  | Its `code`, `description` and `uri` carry `error`, `error_description` and `error_uri`; problem-details output waits for the `udibo-http-error` crate (udibo/http-error#19). |
 | `AuthenticationOutcome` | `udibo_oauth2::authorization::AuthenticationOutcome` | authorization |  |
 | `satisfiesAuthenticationRequest` | `udibo_oauth2::authorization::satisfies_authentication_request` | authorization |  |
 | `TokenReaderInterface` | `udibo_oauth2::services::TokenReader` | resource, authorization |  |
@@ -135,7 +135,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `RotatingSigningKeyProvider` | `udibo_oauth2::authorization::signing_keys::RotatingSigningKeyProvider` | authorization |  |
 | `RotatingSigningKeyProviderOptions` | `udibo_oauth2::authorization::signing_keys::RotatingSigningKeyProviderOptions` | authorization |  |
 | `SIGNING_ALGORITHMS` | `udibo_oauth2::authorization::signing_keys::SIGNING_ALGORITHMS` | authorization |  |
-| `SigningAlgorithm` | `udibo_oauth2::authorization::signing_keys::SigningAlgorithm` | authorization |  |
+| `SigningAlgorithm` | `udibo_oauth2::models::SigningAlgorithm` |  | In `models` because `Client` names it without the `authorization` feature. |
 | `SigningKey` | `udibo_oauth2::authorization::signing_keys::SigningKey` | authorization |  |
 | `SigningKeyProvider` | `udibo_oauth2::authorization::signing_keys::SigningKeyProvider` | authorization |  |
 | `signJwt` | `udibo_oauth2::authorization::signing_keys::sign_jwt` | authorization |  |
@@ -179,10 +179,10 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `AuthenticationOutcome` | `udibo_oauth2::authorization::AuthenticationOutcome` | authorization |  |
 | `satisfiesAuthenticationRequest` | `udibo_oauth2::authorization::satisfies_authentication_request` | authorization |  |
 | `DeviceAuthorization` | `udibo_oauth2::models::DeviceAuthorization` | authorization |  |
-| `AuthorizationServerMetadata` | `udibo_oauth2::models::AuthorizationServerMetadata` | authorization |  |
-| `DeviceAuthorizationResponse` | `udibo_oauth2::models::DeviceAuthorizationResponse` | authorization |  |
-| `ErrorResponse` | `udibo_oauth2::models::ErrorResponse` | authorization |  |
-| `OAuth2ErrorCode` | `udibo_oauth2::models::OAuth2ErrorCode` | authorization |  |
+| `AuthorizationServerMetadata` | `udibo_oauth2::models::AuthorizationServerMetadata` |  |  |
+| `DeviceAuthorizationResponse` | `udibo_oauth2::models::DeviceAuthorizationResponse` |  |  |
+| `ErrorResponse` | `udibo_oauth2::models::ErrorResponse` |  |  |
+| `OAuth2ErrorCode` | `udibo_oauth2::error::ErrorCode` |  | `ErrorResponse::error` stays a string so a client can read codes it does not know. |
 | `challengeMethods` | `udibo_oauth2::pkce::ChallengeMethods::default` |  | The default map is the `Default` impl. |
 | `CODE_VERIFIER_MAX_LENGTH` | `udibo_oauth2::pkce::CODE_VERIFIER_MAX_LENGTH` |  |  |
 | `CODE_VERIFIER_MIN_LENGTH` | `udibo_oauth2::pkce::CODE_VERIFIER_MIN_LENGTH` |  |  |
@@ -296,7 +296,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `OrganizationContext` | `udibo_oauth2::models::OrganizationContext` |  |  |
 | `OrganizationMatch` | `udibo_oauth2::models::OrganizationMatch` |  |  |
 | `isOAuth2Error` |  |  | Not ported: Rust's type system answers it: functions return `Result<_, OAuth2Error>`. |
-| `OAuth2Error` | `udibo_oauth2::error::ErrorCode::OAuth2` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
+| `OAuth2Error` | `udibo_oauth2::error::OAuth2Error` |  | Struct holding an `ErrorCode`, status, description, URI and source; `OAuth2Error::default()` is a `server_error`. |
 | `IndexedDBRefreshTokenStorage` |  |  | Not ported: Browser storage; the Rust port skips browser code. |
 | `IndexedDBRefreshTokenStorageOptions` |  |  | Not ported: Browser storage; the Rust port skips browser code. |
 | `SessionStorageAuthRequestStorage` |  |  | Not ported: Browser storage; the Rust port skips browser code. |

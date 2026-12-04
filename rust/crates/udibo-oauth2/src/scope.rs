@@ -186,7 +186,7 @@ mod tests {
         ] {
             let error = invalid.parse::<BasicScope>().unwrap_err();
             assert_eq!(error.code(), ErrorCode::InvalidScope, "{invalid:?}");
-            assert_eq!(error.description(), "invalid scope");
+            assert_eq!(error.exposed_description(), "invalid scope");
         }
     }
 
