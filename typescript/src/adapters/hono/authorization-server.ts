@@ -204,7 +204,7 @@ export class HonoAuthorizationServer<
    * rethrows when `throwOnError` is set.
    */
   protect(requiredScope?: S | string): MiddlewareHandler {
-    return createProtectMiddleware(this, requiredScope);
+    return createProtectMiddleware(this.resourceServer, requiredScope);
   }
 
   /**
@@ -215,7 +215,7 @@ export class HonoAuthorizationServer<
    */
   requireScope(requiredScope: S | string): MiddlewareHandler {
     return createRequireScopeMiddleware(
-      this,
+      this.resourceServer,
       "HonoAuthorizationServer",
       requiredScope,
     );
@@ -227,13 +227,17 @@ export class HonoAuthorizationServer<
    * protected routes. See {@link HonoResourceServer.require}.
    */
   require(conditions: RequireConditions): MiddlewareHandler {
-    return createRequireMiddleware(this, "HonoAuthorizationServer", conditions);
+    return createRequireMiddleware(
+      this.resourceServer,
+      "HonoAuthorizationServer",
+      conditions,
+    );
   }
 
   /**
    * Authenticates a Hono {@link Context} or a raw {@link Request} manually.
    * Throws on failure — pair with
-   * {@link AuthorizationServer.handleAuthError} to convert to a response.
+   * {@link handleAuthError} to convert to a response.
    *
    * A request whose URL names another host than its `Host` header is refused
    * with a 400 `invalid_request` error. Pass the {@link Context} where you have
@@ -241,11 +245,20 @@ export class HonoAuthorizationServer<
    * only then is an absolute-form target sent with no `Host` header refused
    * too. A raw {@link Request} gets the `Host` comparison alone.
    */
-  override authenticate(
+  authenticate(
     c: Context | Request,
     requiredScope?: S | string,
   ): Promise<AuthenticatedContext<Client, User, S>> {
-    return authenticateHonoRequest(this, c, requiredScope);
+    return authenticateHonoRequest(this.resourceServer, c, requiredScope);
+  }
+
+  /**
+   * Converts an error thrown by {@link authenticate} into the protected-resource
+   * response, with its `WWW-Authenticate` challenge. Rethrows when
+   * `throwOnError` is set.
+   */
+  handleAuthError(error: unknown): Response {
+    return this.resourceServer.handleAuthError(error);
   }
 
   /** Typed accessor for the authenticated OAuth2 context. */

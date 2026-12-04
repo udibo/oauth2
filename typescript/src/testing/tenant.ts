@@ -1070,9 +1070,9 @@ export async function createFakeTenant(
   ): Promise<Caller | Response> => {
     let token: Token<FakeTenantClient, FakeTenantUser, BasicScope>;
     try {
-      ({ token } = await server.authenticate(request));
+      ({ token } = await server.resourceServer.authenticate(request));
     } catch (error) {
-      return server.handleAuthError(error);
+      return server.resourceServer.handleAuthError(error);
     }
     if (!token.user) {
       return problem(403, MACHINE_TOKEN_REFUSAL, machineRefusal);
@@ -2139,12 +2139,12 @@ export async function createFakeTenant(
 
   const userinfo = async (request: Request): Promise<Response> => {
     try {
-      const { token } = await server.authenticate(request);
+      const { token } = await server.resourceServer.authenticate(request);
       if (isMachineToken(token)) {
         throw new AccessDeniedError("client credentials have no end user");
       }
     } catch (error) {
-      return server.handleAuthError(error);
+      return server.resourceServer.handleAuthError(error);
     }
     return await server.handleUserInfoRequest(request);
   };
@@ -2284,9 +2284,9 @@ export async function createFakeTenant(
   ): Promise<{ client: FakeTenantClient; scopes: string[] } | Response> => {
     let token: Token<FakeTenantClient, FakeTenantUser, BasicScope>;
     try {
-      ({ token } = await server.authenticate(request));
+      ({ token } = await server.resourceServer.authenticate(request));
     } catch (error) {
-      return server.handleAuthError(error);
+      return server.resourceServer.handleAuthError(error);
     }
     if (!isMachineToken(token)) {
       return problem(403, USER_TOKEN_REFUSAL, { reason: "user_token" });

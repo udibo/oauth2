@@ -193,7 +193,7 @@ export class ExpressAuthorizationServer<
    * `res.locals`. See {@link ExpressResourceServer.protect}.
    */
   protect(requiredScope?: S | string): ExpressMiddleware {
-    return createProtectMiddleware(this, requiredScope);
+    return createProtectMiddleware(this.resourceServer, requiredScope);
   }
 
   /**
@@ -203,7 +203,7 @@ export class ExpressAuthorizationServer<
    */
   requireScope(requiredScope: S | string): ExpressMiddleware {
     return createRequireScopeMiddleware(
-      this,
+      this.resourceServer,
       "ExpressAuthorizationServer",
       requiredScope,
     );
@@ -216,7 +216,7 @@ export class ExpressAuthorizationServer<
    */
   require(conditions: RequireConditions): ExpressMiddleware {
     return createRequireMiddleware(
-      this,
+      this.resourceServer,
       "ExpressAuthorizationServer",
       conditions,
     );
@@ -224,14 +224,23 @@ export class ExpressAuthorizationServer<
 
   /**
    * Authenticates an Express request or a raw {@link Request} inline. Throws
-   * on failure — pair with {@link AuthorizationServer.handleAuthError} to
+   * on failure — pair with {@link handleAuthError} to
    * convert to a response.
    */
-  override authenticate(
+  authenticate(
     req: ExpressRequestLike | Request,
     requiredScope?: S | string,
   ): Promise<AuthenticatedContext<Client, User, S>> {
-    return authenticateExpressRequest(this, req, requiredScope);
+    return authenticateExpressRequest(this.resourceServer, req, requiredScope);
+  }
+
+  /**
+   * Converts an error thrown by {@link authenticate} into the protected-resource
+   * response, with its `WWW-Authenticate` challenge. Rethrows when
+   * `throwOnError` is set.
+   */
+  handleAuthError(error: unknown): Response {
+    return this.resourceServer.handleAuthError(error);
   }
 
   /**

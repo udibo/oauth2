@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rejection, thrown } from "../_test_assert.ts";
 import { BasicScope } from "../models/scope.ts";
 import { OAuth2Error, ServerError } from "../errors.ts";
+import { ResourceServer } from "./resource-server.ts";
 import type { Token } from "../models/token.ts";
 import {
   basicAuthHeader,
@@ -199,9 +200,12 @@ async function setupTestData(services: ReturnType<typeof createTestServices>) {
 
 describe("AuthorizationServer", () => {
   describe("constructor", () => {
-    it("should inherit from ResourceServer", () => {
+    it("holds a resource server built from its own options", () => {
       const { server } = createTestServer();
-      expect(typeof server.authenticate).toBe("function");
+      expect(server.resourceServer).toBeInstanceOf(ResourceServer);
+      expect(server.resourceServer.Scope).toBe(server.Scope);
+      server.throwOnError = true;
+      expect(server.resourceServer.throwOnError).toBe(true);
     });
 
     it("should set issuer", async () => {
@@ -350,7 +354,7 @@ describe("AuthorizationServer", () => {
       const { server } = createTestServer();
       const error = new Error("test error");
 
-      const response = server.createErrorResponse(error);
+      const response = server.resourceServer.createErrorResponse(error);
 
       expect(response.status).toBe(500);
       const body = await response.json();
@@ -371,7 +375,7 @@ describe("AuthorizationServer", () => {
       });
       const error = new OAuth2Error("test error");
 
-      const response = server.createErrorResponse(error);
+      const response = server.resourceServer.createErrorResponse(error);
 
       expect(response.status).toBe(500);
       expect(response.headers.get("content-type")).toBe(

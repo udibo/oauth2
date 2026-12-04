@@ -374,14 +374,14 @@ describe("OAuth endpoint error format", () => {
     ] as const) {
       it(`${transport} formats handleAuthError by errorFormat ${errorFormat}`, async () => {
         const { server } = await createServer(transport, { errorFormat });
-        const refusal = await server
+        const refusal = await server.resourceServer
           .authenticate(new Request(`${ORIGIN}/api/resource`))
           .then(
             () => undefined,
             (error: unknown) => error,
           );
 
-        const response = server.handleAuthError(refusal);
+        const response = server.resourceServer.handleAuthError(refusal);
 
         expect(response.status).toBe(401);
         expect(response.headers.get("content-type")).toBe(contentType);
@@ -418,7 +418,7 @@ describe("OAuth endpoint error format", () => {
           errorFormat: "problem-details",
         });
 
-        const response = server.handleAuthError(error());
+        const response = server.resourceServer.handleAuthError(error());
 
         expect(response.headers.get("content-type")).toBe(
           "application/problem+json",
@@ -432,7 +432,7 @@ describe("OAuth endpoint error format", () => {
         for (const errorFormat of ERROR_FORMATS) {
           const { server } = await createServer("core", { errorFormat });
 
-          const response = server.handleAuthError(error());
+          const response = server.resourceServer.handleAuthError(error());
 
           expect(response.headers.get("www-authenticate")).toBe(challenge);
           await response.arrayBuffer();
@@ -444,7 +444,7 @@ describe("OAuth endpoint error format", () => {
           errorFormat: "oauth2",
         });
 
-        const response = server.handleAuthError(error());
+        const response = server.resourceServer.handleAuthError(error());
 
         expect(response.headers.get("content-type")).toBe(
           "application/json;charset=UTF-8",
@@ -481,7 +481,7 @@ describe("OAuth endpoint error format", () => {
         errorFormat: "problem-details",
       });
 
-      const response = server.handleAuthError(
+      const response = server.resourceServer.handleAuthError(
         new InvalidTokenError("token expired", {
           extensions: {
             error_description: "Sign in again.",
@@ -505,7 +505,7 @@ describe("OAuth endpoint error format", () => {
         type: "https://auth.example.com/errors/expired",
       });
 
-      const body = await server.handleAuthError(refusal).json();
+      const body = await server.resourceServer.handleAuthError(refusal).json();
 
       expect(body.type).toBe("https://auth.example.com/errors/expired");
       expect("error_uri" in body).toBe(false);

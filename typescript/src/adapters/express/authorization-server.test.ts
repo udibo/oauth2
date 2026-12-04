@@ -615,10 +615,19 @@ describe.each(EXPRESS_VERSIONS)(
       app.get("/api/write", server.require({ scope: "write" }), (_req, res) => {
         res.send("written");
       });
-      app.get("/inline", (req, res, next) => {
-        server.authenticate(req, "read").then((context) => {
-          res.json({ client: context.client.id });
-        }, next);
+      app.get("/inline", (req, res) => {
+        server.authenticate(req, "read").then(
+          (context) => {
+            res.json({ client: context.client.id });
+          },
+          async (error: unknown) => {
+            const refusal = server.handleAuthError(error);
+            res
+              .status(refusal.status)
+              .set(Object.fromEntries(refusal.headers))
+              .send(await refusal.text());
+          },
+        );
       });
       const origin = await serve(app);
 
@@ -644,6 +653,11 @@ describe.each(EXPRESS_VERSIONS)(
       expect(
         await (await fetch(`${origin}/inline`, { headers })).json(),
       ).toStrictEqual({ client: machineClient.id });
+      const refused = await fetch(`${origin}/inline`);
+      expect(refused.status).toBe(401);
+      expect(refused.headers.get("www-authenticate")).toBe(
+        'Bearer realm="Service"',
+      );
     });
 
     it("passes an error authenticateUser throws to next", async () => {
