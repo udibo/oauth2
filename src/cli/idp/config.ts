@@ -7,6 +7,10 @@
  */
 
 import { readFile } from "node:fs/promises";
+import {
+  SIGNING_ALGORITHMS,
+  type SigningAlgorithm,
+} from "../../server/signing-keys.ts";
 
 /** Grant types the development identity provider will serve. */
 export interface DevIdpGrantsConfig {
@@ -70,6 +74,13 @@ export interface DevIdpClientConfig {
    * and `/__admin/tokens` honour it.
    */
   accessTokenFormat?: DevIdpAccessTokenFormat;
+  /**
+   * The algorithm this client's ID tokens are signed with
+   * (`id_token_signed_response_alg`). Defaults to the provider's default key,
+   * ES256 unless the config says otherwise. The provider must hold a key for
+   * it, or startup fails.
+   */
+  idTokenSignedResponseAlg?: SigningAlgorithm;
   /**
    * The `aud` claim of this client's JWT access tokens. Defaults to the
    * client id. Only meaningful with `accessTokenFormat: "jwt"`; the config
@@ -173,10 +184,20 @@ export interface DevIdpConfig {
   /** Grant types the server enables. */
   grants: DevIdpGrantsConfig;
   /**
-   * Private signing JWK, as printed by `oidc keygen`. Pins the signing key so
-   * tokens and JWKS survive a restart. `OIDC_SIGNING_KEY` overrides it.
+   * Private JWK, as printed by `oidc keygen`, or one per algorithm with the
+   * default first. Pins the signing keys so tokens and JWKS survive a
+   * restart. `OIDC_SIGNING_KEY` overrides it.
    */
-  signingKey?: JsonWebKey & { kid?: string };
+  signingKey?:
+    | (JsonWebKey & { kid?: string })
+    | (JsonWebKey & { kid?: string })[];
+  /**
+   * Algorithms to generate per-process signing keys for when no key is
+   * pinned, default first. Defaults to `["ES256"]`; add `"RS256"` to serve
+   * relying parties that need it, or an ML-DSA level (which needs a runtime
+   * whose Web Crypto implements it). Cannot be combined with `signingKey`.
+   */
+  signingAlgorithms?: SigningAlgorithm[];
   /** Users to seed. */
   users: DevIdpUserConfig[];
   /** Clients to register. */
@@ -217,6 +238,7 @@ const CONFIG_FIELDS = [
   "accessTokenLifetime",
   "grants",
   "signingKey",
+  "signingAlgorithms",
   "users",
   "clients",
   "corsOrigins",
@@ -231,6 +253,7 @@ const CLIENT_FIELDS = [
   "ownerUserId",
   "accessTokenFormat",
   "audience",
+  "idTokenSignedResponseAlg",
 ];
 
 /**
@@ -414,7 +437,38 @@ function parseClient(value: unknown, path: string): DevIdpClientConfig {
     ownerUserId: optionalString(source.ownerUserId, `${path}.ownerUserId`),
     accessTokenFormat,
     ...(accessTokenFormat === "jwt" ? { audience: audience ?? id } : {}),
+    ...(source.idTokenSignedResponseAlg === undefined
+      ? {}
+      : {
+          idTokenSignedResponseAlg: parseSigningAlgorithm(
+            source.idTokenSignedResponseAlg,
+            `${path}.idTokenSignedResponseAlg`,
+          ),
+        }),
   };
+}
+
+function parseSigningAlgorithm(value: unknown, path: string): SigningAlgorithm {
+  if (!SIGNING_ALGORITHMS.includes(value as SigningAlgorithm)) {
+    fail(path, `must be one of ${SIGNING_ALGORITHMS.join(", ")}`);
+  }
+  return value as SigningAlgorithm;
+}
+
+function parseSigningAlgorithms(
+  value: unknown,
+  path: string,
+): SigningAlgorithm[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    fail(path, "must be a non-empty array");
+  }
+  const algorithms = value.map((entry, index) =>
+    parseSigningAlgorithm(entry, `${path}[${index}]`),
+  );
+  if (new Set(algorithms).size !== algorithms.length) {
+    fail(path, "must not repeat an algorithm");
+  }
+  return algorithms;
 }
 
 function parseAccessTokenFormat(
@@ -447,7 +501,7 @@ function parseConsent(value: unknown, path: string): "auto" | "prompt" {
   return consent;
 }
 
-function parseSigningKey(
+function parseSigningJwk(
   value: unknown,
   path: string,
 ): JsonWebKey & { kid?: string } {
@@ -455,6 +509,17 @@ function parseSigningKey(
   string(jwk.kty, `${path}.kty`);
   string(jwk.d, `${path}.d`);
   return jwk as JsonWebKey & { kid?: string };
+}
+
+function parseSigningKey(
+  value: unknown,
+  path: string,
+): NonNullable<DevIdpConfig["signingKey"]> {
+  if (!Array.isArray(value)) return parseSigningJwk(value, path);
+  if (value.length === 0) fail(path, "must list at least one key");
+  return value.map((entry, index) =>
+    parseSigningJwk(entry, `${path}[${index}]`),
+  );
 }
 
 /**
@@ -491,6 +556,15 @@ export function parseDevIdpConfig(value: unknown): DevIdpConfig {
       fail(`users`, `contains more than one user with id "${user.id}"`);
     }
     seenUserIds.add(user.id);
+  }
+  if (
+    source.signingKey !== undefined &&
+    source.signingAlgorithms !== undefined
+  ) {
+    fail(
+      "config.signingAlgorithms",
+      'cannot be combined with "signingKey": pinned keys choose the algorithms',
+    );
   }
   const seenClientIds = new Set<string>();
   for (const client of clients) {
@@ -532,6 +606,14 @@ export function parseDevIdpConfig(value: unknown): DevIdpConfig {
       source.signingKey === undefined
         ? undefined
         : parseSigningKey(source.signingKey, "config.signingKey"),
+    ...(source.signingAlgorithms === undefined
+      ? {}
+      : {
+          signingAlgorithms: parseSigningAlgorithms(
+            source.signingAlgorithms,
+            "config.signingAlgorithms",
+          ),
+        }),
     users,
     clients,
     corsOrigins:

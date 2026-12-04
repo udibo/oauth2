@@ -3,10 +3,13 @@
  * dependencies. Backs id_token issuance, the JWKS endpoint, and the optional
  * signed (JWT) access-token generator.
  *
- * Each key carries its own algorithm: ES256 (the default, with broad library
- * support) or ML-DSA-44, ML-DSA-65 or ML-DSA-87 (FIPS 204, registered for JOSE
- * by RFC 9964). ML-DSA needs a runtime whose Web Crypto implements it, such as
- * Node.js 24.7 or later. Generate once with {@link generateSigningKey}, persist via
+ * Keys are ES256 by default. RS256 keys are available for relying parties
+ * that need the algorithm OpenID Connect Core §15.1 makes mandatory to
+ * implement, and ML-DSA-44, ML-DSA-65 and ML-DSA-87 keys (FIPS 204, registered
+ * for JOSE by RFC 9964) for post-quantum signatures. ML-DSA needs a runtime
+ * whose Web Crypto implements it, such as Node.js 24.7 or later. A provider
+ * holds at most one current key per algorithm.
+ * Generate once with {@link generateSigningKey}, persist via
  * {@link exportSigningKeyJwk}, and load on boot with {@link importSigningKeyJwk}
  * so every instance of a multi-instance deploy signs with the same key (an
  * ephemeral per-instance key would fail verification across instances).
@@ -20,18 +23,21 @@ import { snapshotAuthenticationContext } from "../utils/authentication-context.t
 import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
 import type { AccessTokenExtensions } from "./services/token.ts";
 
-/** Every JWS algorithm a {@link SigningKey} can sign with, ES256 first. */
+/** The JWS algorithms a {@link SigningKey} can sign with. */
 export const SIGNING_ALGORITHMS = [
   "ES256",
+  "RS256",
   "ML-DSA-44",
   "ML-DSA-65",
   "ML-DSA-87",
 ] as const;
 
 /**
- * A JWS algorithm a {@link SigningKey} can sign with. ES256 is the default
- * everywhere one is not named. ML-DSA-44 makes the smallest post-quantum
- * tokens; its 2,420-byte signature still makes an ID token about 3.8 KB.
+ * A JWS algorithm a {@link SigningKey} can sign with: `ES256` (ECDSA P-256,
+ * the default), `RS256` (RSASSA-PKCS1-v1_5 with SHA-256, at least 2048-bit),
+ * or `ML-DSA-44`/`ML-DSA-65`/`ML-DSA-87` (RFC 9964, `AKP` keys). ML-DSA-44
+ * makes the smallest post-quantum tokens; its 2,420-byte signature still makes
+ * an ID token about 3.8 KB.
  */
 export type SigningAlgorithm = (typeof SIGNING_ALGORITHMS)[number];
 
@@ -39,7 +45,7 @@ export type SigningAlgorithm = (typeof SIGNING_ALGORITHMS)[number];
 export interface SigningKey {
   /** Key id, stamped into JWS headers and the JWKS entry. */
   kid: string;
-  /** The JWS algorithm this key signs with, stamped into every JWS header. */
+  /** JWS algorithm the key signs with. */
   alg: SigningAlgorithm;
   /** The private key used to sign. */
   privateKey: CryptoKey;
@@ -48,77 +54,121 @@ export interface SigningKey {
 }
 
 /**
- * Provides the server's current signing keys, at most one per algorithm. A
- * provider seam so key storage and rotation stay app-owned;
- * {@link StaticSigningKeyProvider} covers the single-key case and
- * {@link RotatingSigningKeyProvider} several algorithms and a rotation.
+ * Provides the server's current signing keys. A provider seam so key storage
+ * and rotation stay app-owned; {@link StaticSigningKeyProvider} covers the
+ * fixed-key case.
  */
 export interface SigningKeyProvider {
   /**
-   * The key new tokens are signed with: the current key for `algorithm`, or
-   * the provider's default key when it is omitted. Rejects when the provider
-   * has no current key for `algorithm`. Callers check the returned key's
-   * `alg`, so a provider written before algorithms could be named, which
-   * ignores the argument, is refused rather than trusted.
+   * The key new tokens are signed with. Without `alg`, the default key. With
+   * `alg`, the current key for that algorithm; throw when there is none. A
+   * provider that ignores `alg` must list only its default key's algorithm in
+   * {@link SigningKeyProvider.signingAlgorithms}.
    */
-  getSigningKey(algorithm?: SigningAlgorithm): Promise<SigningKey>;
+  getSigningKey(alg?: SigningAlgorithm): Promise<SigningKey>;
   /** Every public key a verifier may need (current + not-yet-expired old). */
   getPublicJwks(): Promise<{ keys: JsonWebKey[] }>;
   /**
-   * The algorithms this provider holds a current key for, default first.
-   * Discovery advertises them as `id_token_signing_alg_values_supported`.
-   * When omitted, `["ES256"]` is advertised.
+   * The algorithms this provider has a current key for, default first.
+   * Discovery advertises them as `id_token_signing_alg_values_supported`, and
+   * a client may only choose one of them. Omit it on a provider whose keys are
+   * all ES256.
    */
-  readonly algorithms?: readonly SigningAlgorithm[];
+  readonly signingAlgorithms?: readonly SigningAlgorithm[];
 }
 
-function noCurrentKey(algorithm: SigningAlgorithm): TypeError {
-  return new TypeError(`No current signing key for ${algorithm}`);
+/** The algorithms a provider can sign with, default first (ES256 when it does not say). */
+export function signingAlgorithmsOf(
+  provider: SigningKeyProvider,
+): readonly SigningAlgorithm[] {
+  return provider.signingAlgorithms ?? ["ES256"];
 }
 
-/** A {@link SigningKeyProvider} over one fixed key. */
-export class StaticSigningKeyProvider implements SigningKeyProvider {
-  readonly #key: SigningKey;
-  /** The fixed key's algorithm, the only one this provider signs with. */
-  readonly algorithms: readonly SigningAlgorithm[];
-
-  /** Fixes the single key this provider signs with and publishes. */
-  constructor(key: SigningKey) {
-    this.#key = key;
-    this.algorithms = [key.alg];
+function currentKeysByAlgorithm(
+  keys: SigningKey | readonly SigningKey[],
+): Map<SigningAlgorithm, SigningKey> {
+  const list: readonly SigningKey[] = Array.isArray(keys) ? keys : [keys];
+  if (list.length === 0)
+    throw new Error("at least one signing key is required");
+  const byAlgorithm = new Map<SigningAlgorithm, SigningKey>();
+  const kids = new Set<string>();
+  for (const key of list) {
+    if (kids.has(key.kid)) {
+      throw new Error(
+        `two current signing keys share the kid ${key.kid}: give each key its own kid`,
+      );
+    }
+    kids.add(key.kid);
+    if (byAlgorithm.has(key.alg)) {
+      throw new Error(
+        `more than one current ${key.alg} signing key: keep one current key ` +
+          "per algorithm and publish retired ones as previous keys",
+      );
+    }
+    byAlgorithm.set(key.alg, key);
   }
+  return byAlgorithm;
+}
+
+function selectSigningKey(
+  keys: Map<SigningAlgorithm, SigningKey>,
+  alg: SigningAlgorithm | undefined,
+): Promise<SigningKey> {
+  const key = alg ? keys.get(alg) : keys.values().next().value;
+  if (!key) {
+    return Promise.reject(new Error(`no current ${alg} signing key`));
+  }
+  return Promise.resolve(key);
+}
+
+/**
+ * A {@link SigningKeyProvider} over fixed keys: one key, or one per algorithm
+ * with the first as the default.
+ *
+ * @example
+ * ```ts
+ * const provider = new StaticSigningKeyProvider([
+ *   await generateSigningKey(),
+ *   await generateSigningKey({ alg: "RS256" }),
+ * ]);
+ * ```
+ */
+export class StaticSigningKeyProvider implements SigningKeyProvider {
+  readonly #keys: Map<SigningAlgorithm, SigningKey>;
+  /** The algorithms passed at construction, default first. */
+  readonly signingAlgorithms: readonly SigningAlgorithm[];
 
   /**
-   * The fixed key passed at construction. Rejects when `algorithm` names
-   * another algorithm.
+   * Fixes the keys this provider signs with and publishes.
+   *
+   * @throws {Error} When no key is given or two keys share an algorithm or a
+   * `kid`.
    */
-  getSigningKey(algorithm?: SigningAlgorithm): Promise<SigningKey> {
-    if (algorithm !== undefined && algorithm !== this.#key.alg) {
-      return Promise.reject(noCurrentKey(algorithm));
-    }
-    return Promise.resolve(this.#key);
+  constructor(keys: SigningKey | readonly SigningKey[]) {
+    this.#keys = currentKeysByAlgorithm(keys);
+    this.signingAlgorithms = [...this.#keys.keys()];
   }
 
-  /** A JWKS containing only the fixed key's public JWK. */
+  /** The default key, or the key for `alg`; rejects when there is none. */
+  getSigningKey(alg?: SigningAlgorithm): Promise<SigningKey> {
+    return selectSigningKey(this.#keys, alg);
+  }
+
+  /** A JWKS containing the fixed keys' public JWKs. */
   getPublicJwks(): Promise<{ keys: JsonWebKey[] }> {
-    return Promise.resolve({ keys: [this.#key.publicJwk] });
+    return Promise.resolve({
+      keys: [...this.#keys.values()].map((key) => key.publicJwk),
+    });
   }
 }
 
 /** Options for {@link RotatingSigningKeyProvider}. */
 export interface RotatingSigningKeyProviderOptions {
   /**
-   * The keys new tokens are signed with, at most one per algorithm. The
-   * signing key's `kid` is stamped into every JWS. Pass one key, or a list to
-   * offer several algorithms, such as an ES256 key and an ML-DSA key.
+   * The key new tokens are signed with, or one key per algorithm with the
+   * default first. The signing key's `kid` is stamped into every JWS.
    */
-  current: SigningKey | SigningKey[];
-  /**
-   * The algorithm tokens are signed with when the caller names none. Defaults
-   * to the first `current` key's algorithm. Changing it switches what new
-   * tokens are signed with while every key stays published.
-   */
-  defaultAlgorithm?: SigningAlgorithm;
+  current: SigningKey | readonly SigningKey[];
   /**
    * Keys retired from signing but still published in JWKS so tokens minted
    * before the rotation keep verifying. Omit (or pass `[]`) for the single-key
@@ -137,10 +187,7 @@ export interface RotatingSigningKeyProviderOptions {
  *
  * Rotation is: promote the new key to `current`, move the old one into
  * `previous`, and hold that grace window for at least the longest token
- * lifetime before dropping the old key from `previous`. `current` holds one
- * key per algorithm, so each algorithm rotates on its own, and
- * {@link RotatingSigningKeyProviderOptions.defaultAlgorithm} picks the one
- * tokens are signed with when the caller names none. Because
+ * lifetime before dropping the old key from `previous`. Because
  * {@link signJwt} stamps the current key's `kid` into every JWS header and each
  * published JWK carries its own `kid`, verifiers select the right key by `kid`
  * across the window. Keys are published current-first and de-duplicated by
@@ -158,55 +205,28 @@ export interface RotatingSigningKeyProviderOptions {
  *   previous: [await importSigningKeyJwk(JSON.parse(oldJwk))],
  * });
  * ```
- *
- * @example Offering ML-DSA next to ES256
- * ```ts
- * const provider = new RotatingSigningKeyProvider({
- *   current: [
- *     await importSigningKeyJwk(JSON.parse(es256Jwk)),
- *     await importSigningKeyJwk(JSON.parse(mlDsaJwk)),
- *   ],
- *   defaultAlgorithm: "ES256",
- * });
- * ```
  */
 export class RotatingSigningKeyProvider implements SigningKeyProvider {
   readonly #current: Map<SigningAlgorithm, SigningKey>;
-  readonly #default: SigningKey;
   readonly #publicJwks: { keys: JsonWebKey[] };
-  /** The algorithms with a current key, the default first. */
-  readonly algorithms: readonly SigningAlgorithm[];
+  /** The algorithms of the current keys, default first. */
+  readonly signingAlgorithms: readonly SigningAlgorithm[];
 
   /**
-   * Fixes the current signing keys and the published set (current +
-   * previous). Throws a `TypeError` when `current` is empty, holds two keys
-   * for one algorithm, or has no key for `defaultAlgorithm`.
+   * Fixes the current signing keys and the published set (current + previous).
+   *
+   * @throws {Error} When no current key is given or two share an algorithm or
+   * a `kid`.
    */
   constructor(options: RotatingSigningKeyProviderOptions) {
-    const current = Array.isArray(options.current)
-      ? options.current
-      : [options.current];
-    if (current.length === 0) {
-      throw new TypeError("RotatingSigningKeyProvider needs a current key");
-    }
-    this.#current = new Map();
-    for (const key of current) {
-      if (this.#current.has(key.alg)) {
-        throw new TypeError(`More than one current signing key for ${key.alg}`);
-      }
-      this.#current.set(key.alg, key);
-    }
-    const defaultAlgorithm = options.defaultAlgorithm ?? current[0].alg;
-    const defaultKey = this.#current.get(defaultAlgorithm);
-    if (!defaultKey) throw noCurrentKey(defaultAlgorithm);
-    this.#default = defaultKey;
-    this.algorithms = [
-      defaultAlgorithm,
-      ...[...this.#current.keys()].filter((alg) => alg !== defaultAlgorithm),
-    ];
+    this.#current = currentKeysByAlgorithm(options.current);
+    this.signingAlgorithms = [...this.#current.keys()];
     const seen = new Set<string>();
     const keys: JsonWebKey[] = [];
-    for (const key of [...current, ...(options.previous ?? [])]) {
+    for (const key of [
+      ...this.#current.values(),
+      ...(options.previous ?? []),
+    ]) {
       if (seen.has(key.kid)) continue;
       seen.add(key.kid);
       keys.push(key.publicJwk);
@@ -215,14 +235,11 @@ export class RotatingSigningKeyProvider implements SigningKeyProvider {
   }
 
   /**
-   * The current key for `algorithm`, or the default key when it is omitted —
-   * the only keys new tokens are ever signed with. Rejects when no current key
-   * has that algorithm.
+   * The default current key, or the current key for `alg` — the only keys new
+   * tokens are ever signed with. Rejects when no current key has `alg`.
    */
-  getSigningKey(algorithm?: SigningAlgorithm): Promise<SigningKey> {
-    if (algorithm === undefined) return Promise.resolve(this.#default);
-    const key = this.#current.get(algorithm);
-    return key ? Promise.resolve(key) : Promise.reject(noCurrentKey(algorithm));
+  getSigningKey(alg?: SigningAlgorithm): Promise<SigningKey> {
+    return selectSigningKey(this.#current, alg);
   }
 
   /** Public JWKs for the current key and every still-published previous key. */
@@ -231,78 +248,80 @@ export class RotatingSigningKeyProvider implements SigningKeyProvider {
   }
 }
 
-interface AlgorithmSpec {
-  kty: "EC" | "AKP";
-  keyParams: EcKeyImportParams | Algorithm;
-  signParams: EcdsaParams | Algorithm;
-  publicMembers: readonly string[];
-}
-
-const ALGORITHMS: Record<SigningAlgorithm, AlgorithmSpec> = {
+const ALGORITHM_PARAMS = {
   ES256: {
+    key: { name: "ECDSA", namedCurve: "P-256" },
+    sign: { name: "ECDSA", hash: "SHA-256" },
     kty: "EC",
-    keyParams: { name: "ECDSA", namedCurve: "P-256" },
-    signParams: { name: "ECDSA", hash: "SHA-256" },
-    publicMembers: ["kty", "crv", "x", "y"],
   },
-  "ML-DSA-44": mlDsa("ML-DSA-44"),
-  "ML-DSA-65": mlDsa("ML-DSA-65"),
-  "ML-DSA-87": mlDsa("ML-DSA-87"),
-};
-
-function mlDsa(name: string): AlgorithmSpec {
-  return {
+  RS256: {
+    key: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    sign: { name: "RSASSA-PKCS1-v1_5" },
+    kty: "RSA",
+  },
+  "ML-DSA-44": {
+    key: { name: "ML-DSA-44" },
+    sign: { name: "ML-DSA-44" },
     kty: "AKP",
-    keyParams: { name },
-    signParams: { name },
-    publicMembers: ["kty", "alg", "pub"],
-  };
-}
-
-function isSigningAlgorithm(value: unknown): value is SigningAlgorithm {
-  return (SIGNING_ALGORITHMS as readonly unknown[]).includes(value);
-}
-
-function specOf(algorithm: SigningAlgorithm): AlgorithmSpec {
-  if (!isSigningAlgorithm(algorithm)) {
-    throw new TypeError(`Unsupported signing algorithm: ${String(algorithm)}`);
-  }
-  return ALGORITHMS[algorithm];
-}
-
-function algorithmOfJwk(jwk: JsonWebKey): SigningAlgorithm | undefined {
-  if (jwk.alg === undefined) {
-    return jwk.kty === "EC" && jwk.crv === "P-256" ? "ES256" : undefined;
-  }
-  if (!isSigningAlgorithm(jwk.alg)) return undefined;
-  const spec = ALGORITHMS[jwk.alg];
-  if (jwk.kty !== spec.kty) return undefined;
-  if (spec.kty === "EC" && jwk.crv !== "P-256") return undefined;
-  return jwk.alg;
-}
-
-function unsupportedRuntime(algorithm: SigningAlgorithm): Error {
-  return new Error(
-    `${algorithm} signing needs a runtime whose Web Crypto supports it, such as Node.js 24.7 or later`,
-  );
-}
+  },
+  "ML-DSA-65": {
+    key: { name: "ML-DSA-65" },
+    sign: { name: "ML-DSA-65" },
+    kty: "AKP",
+  },
+  "ML-DSA-87": {
+    key: { name: "ML-DSA-87" },
+    sign: { name: "ML-DSA-87" },
+    kty: "AKP",
+  },
+} as const;
 
 async function withRuntimeCheck<T>(
-  algorithm: SigningAlgorithm,
+  alg: SigningAlgorithm,
   operation: () => Promise<T>,
 ): Promise<T> {
   try {
     return await operation();
   } catch (error) {
     if (
-      ALGORITHMS[algorithm].kty === "AKP" &&
+      ALGORITHM_PARAMS[alg].kty === "AKP" &&
       error instanceof DOMException &&
       error.name === "NotSupportedError"
     ) {
-      throw unsupportedRuntime(algorithm);
+      throw new Error(
+        `${alg} signing needs a runtime whose Web Crypto supports it, such as Node.js 24.7 or later`,
+      );
     }
     throw error;
   }
+}
+
+const MINIMUM_RSA_MODULUS_BYTES = 256;
+
+function isSigningAlgorithm(value: unknown): value is SigningAlgorithm {
+  return SIGNING_ALGORITHMS.includes(value as SigningAlgorithm);
+}
+
+function algorithmOfJwk(jwk: JsonWebKey): SigningAlgorithm {
+  const alg =
+    jwk.alg === undefined ? (jwk.kty === "RSA" ? "RS256" : "ES256") : jwk.alg;
+  if (!isSigningAlgorithm(alg)) {
+    throw new Error(`unsupported signing key algorithm: ${String(jwk.alg)}`);
+  }
+  if (jwk.kty !== ALGORITHM_PARAMS[alg].kty) {
+    throw new Error(
+      `a ${alg} signing key must be a ${ALGORITHM_PARAMS[alg].kty} JWK`,
+    );
+  }
+  if (
+    alg === "RS256" &&
+    base64urlDecode(jwk.n ?? "").length < MINIMUM_RSA_MODULUS_BYTES
+  ) {
+    throw new Error(
+      "an RS256 signing key needs a modulus of at least 2048 bits",
+    );
+  }
+  return alg;
 }
 
 const encoder = new TextEncoder();
@@ -319,42 +338,60 @@ export function defaultSubjectOf(user: unknown): string {
 
 function publicJwkOf(
   jwk: JsonWebKey,
-  algorithm: SigningAlgorithm,
   kid: string,
+  alg: SigningAlgorithm,
 ): SigningKey["publicJwk"] {
-  const fields = jwk as Record<string, unknown>;
-  const publicJwk: Record<string, unknown> = {};
-  for (const member of ALGORITHMS[algorithm].publicMembers) {
-    publicJwk[member] = fields[member];
-  }
-  return {
-    ...publicJwk,
-    kid,
-    alg: algorithm,
-    use: "sig",
-  } as SigningKey["publicJwk"];
+  const material =
+    alg === "RS256"
+      ? { kty: jwk.kty, n: jwk.n, e: jwk.e }
+      : ALGORITHM_PARAMS[alg].kty === "AKP"
+        ? { kty: jwk.kty, pub: (jwk as { pub?: string }).pub }
+        : { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
+  return { ...material, kid, alg, use: "sig" };
+}
+
+/** Options for {@link generateSigningKey}. */
+export interface GenerateSigningKeyOptions {
+  /**
+   * The algorithm the key signs with. RS256 keys are 2048-bit.
+   *
+   * @default "ES256"
+   */
+  alg?: SigningAlgorithm;
 }
 
 /**
- * Generate a fresh signing key with a random `kid`, for `algorithm` or ES256
- * when it is omitted. Rejects with a `TypeError` for an algorithm outside
- * {@link SIGNING_ALGORITHMS}, and with an `Error` naming the runtime
- * requirement when Web Crypto lacks ML-DSA.
+ * Generate a fresh signing key (ES256 unless `alg` says otherwise) with a
+ * random `kid`.
+ *
+ * @throws {Error} When `alg` is unsupported, or names ML-DSA on a runtime
+ * whose Web Crypto lacks it.
  */
 export async function generateSigningKey(
-  algorithm: SigningAlgorithm = "ES256",
+  options: GenerateSigningKeyOptions = {},
 ): Promise<SigningKey> {
-  const spec = specOf(algorithm);
-  const pair = (await withRuntimeCheck(algorithm, () =>
-    crypto.subtle.generateKey(spec.keyParams, true, ["sign", "verify"]),
+  const alg = options.alg ?? "ES256";
+  if (!isSigningAlgorithm(alg)) {
+    throw new Error(`unsupported signing key algorithm: ${String(alg)}`);
+  }
+  const params =
+    alg === "RS256"
+      ? {
+          ...ALGORITHM_PARAMS.RS256.key,
+          modulusLength: 2048,
+          publicExponent: new Uint8Array([1, 0, 1]),
+        }
+      : ALGORITHM_PARAMS[alg].key;
+  const pair = (await withRuntimeCheck(alg, () =>
+    crypto.subtle.generateKey(params, true, ["sign", "verify"]),
   )) as CryptoKeyPair;
   const kid = crypto.randomUUID();
   const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
   return {
     kid,
-    alg: algorithm,
+    alg,
     privateKey: pair.privateKey,
-    publicJwk: publicJwkOf(jwk, algorithm, kid),
+    publicJwk: publicJwkOf(jwk, kid, alg),
   };
 }
 
@@ -371,37 +408,33 @@ export async function exportSigningKeyJwk(
 }
 
 /**
- * Import a signing key previously exported with {@link exportSigningKeyJwk}:
- * an EC P-256 JWK (ES256, `alg` optional) or an RFC 9964 AKP JWK whose `alg`
- * names an ML-DSA level. Rejects with a `TypeError` for any other key. A JWK
- * that sets a `kid` keeps it. One without a `kid` gets its RFC 7638 JWK
- * thumbprint (base64url SHA-256 of the public key), so every instance
- * importing the same key publishes and stamps the same `kid`.
+ * Import a signing key previously exported with {@link exportSigningKeyJwk}.
+ * The algorithm is the JWK's `alg`, or `RS256` for an RSA key and `ES256`
+ * otherwise when it has none; an ML-DSA key is an RFC 9964 `AKP` JWK, whose
+ * `alg` is required. A JWK that sets a `kid` keeps it. One without a
+ * `kid` gets its RFC 7638 JWK thumbprint (base64url SHA-256 of the public
+ * key), so every instance importing the same key publishes and stamps the
+ * same `kid`.
+ *
+ * @throws {Error} When the `alg` is unsupported or does not match the key
+ * type, an RSA modulus is shorter than 2048 bits, the key does not import, or
+ * it is ML-DSA on a runtime whose Web Crypto lacks it.
  */
 export async function importSigningKeyJwk(
   jwk: JsonWebKey & { kid?: string },
 ): Promise<SigningKey> {
-  const algorithm = algorithmOfJwk(jwk);
-  if (!algorithm) {
-    throw new TypeError(
-      `Cannot import a signing key with kty ${JSON.stringify(jwk.kty)} and alg ${JSON.stringify(jwk.alg)}`,
-    );
-  }
-  const privateKey = await withRuntimeCheck(algorithm, () =>
-    crypto.subtle.importKey("jwk", jwk, ALGORITHMS[algorithm].keyParams, true, [
+  const alg = algorithmOfJwk(jwk);
+  const privateKey = await withRuntimeCheck(alg, () =>
+    crypto.subtle.importKey("jwk", jwk, ALGORITHM_PARAMS[alg].key, true, [
       "sign",
     ]),
   );
-  const exported =
-    ALGORITHMS[algorithm].kty === "AKP"
-      ? await crypto.subtle.exportKey("jwk", privateKey)
-      : jwk;
-  const kid = jwk.kid ?? (await jwkThumbprint(exported));
+  const kid = jwk.kid ?? (await jwkThumbprint(jwk));
   return {
     kid,
-    alg: algorithm,
+    alg,
     privateKey,
-    publicJwk: publicJwkOf(exported, algorithm, kid),
+    publicJwk: publicJwkOf(jwk, kid, alg),
   };
 }
 
@@ -414,15 +447,14 @@ export async function signJwt(
   payload: Record<string, unknown>,
   header: Record<string, unknown> = {},
 ): Promise<string> {
-  const { alg: _callerAlg, ...headerFields } = header;
   const signingInput = `${encodeSegment({
     alg: key.alg,
     typ: "JWT",
     kid: key.kid,
-    ...headerFields,
+    ...header,
   })}.${encodeSegment(payload)}`;
   const signature = await crypto.subtle.sign(
-    specOf(key.alg).signParams,
+    ALGORITHM_PARAMS[key.alg].sign,
     key.privateKey,
     encoder.encode(signingInput),
   );
@@ -445,11 +477,11 @@ export interface VerifyJwtOptions {
 
 /**
  * Verify a compact JWS against a public JWK and return its payload, or
- * `undefined` when the signature (or shape) is invalid or a numeric `exp` is
- * not in the future. It verifies with the key's own algorithm (the JWK's
- * `alg`, or ES256 for an EC P-256 key without one) and refuses a token whose
- * header names any other algorithm. It checks nothing else: a payload with
- * no `exp` passes, and `iss`, `aud`, and `nbf` are the caller's to check. Exported for tests and lightweight
+ * `undefined` when the signature (or shape) is invalid, the header's `alg` is
+ * not the key's algorithm, or a numeric `exp` is not in the future. The key's
+ * algorithm is its JWK `alg`, else `RS256` for an RSA key and `ES256`
+ * otherwise. It checks nothing else: a payload with no `exp` passes, and
+ * `iss`, `aud`, and `nbf` are the caller's to check. Exported for tests and lightweight
  * in-process verification; production resource servers should verify against
  * the JWKS endpoint with their JOSE library of choice.
  */
@@ -461,25 +493,21 @@ export async function verifyJwt(
   const parts = jwt.split(".");
   if (parts.length !== 3) return undefined;
   const [headerPart, payloadPart, signaturePart] = parts;
-  const algorithm = algorithmOfJwk(publicJwk);
-  if (!algorithm) return undefined;
-  const spec = ALGORITHMS[algorithm];
   try {
+    const alg = algorithmOfJwk(publicJwk);
     const header: unknown = JSON.parse(
       decoder.decode(base64urlDecode(headerPart)),
     );
-    if ((header as { alg?: unknown } | null)?.alg !== algorithm) {
-      return undefined;
-    }
+    if ((header as { alg?: unknown } | null)?.alg !== alg) return undefined;
     const publicKey = await crypto.subtle.importKey(
       "jwk",
       publicJwk,
-      spec.keyParams,
+      ALGORITHM_PARAMS[alg].key,
       false,
       ["verify"],
     );
     const valid = await crypto.subtle.verify(
-      spec.signParams,
+      ALGORITHM_PARAMS[alg].sign,
       publicKey,
       new Uint8Array(base64urlDecode(signaturePart)),
       encoder.encode(`${headerPart}.${payloadPart}`),

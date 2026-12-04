@@ -1,6 +1,6 @@
 /**
  * The `oidc keygen` command: the signing key an OIDC provider persists as
- * `OIDC_SIGNING_KEY`. ES256 by default; `--alg` picks another algorithm.
+ * `OIDC_SIGNING_KEY`, ES256 unless `--alg RS256` asks otherwise.
  *
  * @module
  */
@@ -22,47 +22,37 @@ const GUIDANCE = [
   "ephemeral per-process key there.",
 ].join("\n");
 
-function parseAlgorithm(args: string[]): SigningAlgorithm {
-  let algorithm: string | undefined;
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index];
-    let value: string | undefined;
-    if (arg === "--alg") {
-      value = args[++index];
-      if (value === undefined) {
-        throw new Error("oidc keygen --alg needs a value");
-      }
-    } else if (arg.startsWith("--alg=")) {
-      value = arg.slice("--alg=".length);
-    } else {
-      throw new Error(`oidc keygen does not take ${arg}`);
-    }
-    if (algorithm !== undefined)
-      throw new Error("oidc keygen takes --alg once");
-    algorithm = value;
-  }
-  algorithm ??= "ES256";
-  if (!(SIGNING_ALGORITHMS as readonly string[]).includes(algorithm)) {
+function parseKeygenArgs(args: string[]): SigningAlgorithm {
+  if (args.length === 0) return "ES256";
+  const [flag, value, ...rest] =
+    args.length === 1 && args[0].startsWith("--alg=")
+      ? ["--alg", args[0].slice("--alg=".length)]
+      : args;
+  if (flag !== "--alg" || value === undefined || rest.length > 0) {
     throw new Error(
-      `oidc keygen --alg must be one of ${SIGNING_ALGORITHMS.join(", ")}, got ${algorithm}`,
+      `oidc keygen takes only --alg <${SIGNING_ALGORITHMS.join("|")}>, got: ${args.join(" ")}`,
     );
   }
-  return algorithm as SigningAlgorithm;
+  if (!SIGNING_ALGORITHMS.includes(value as SigningAlgorithm)) {
+    throw new Error(
+      `oidc keygen --alg must be one of ${SIGNING_ALGORITHMS.join(", ")}, got: ${value}`,
+    );
+  }
+  return value as SigningAlgorithm;
 }
 
 /**
- * Generates a fresh signing key, ES256 unless `--alg <name>` names another
- * algorithm, prints its private JWK as one line on stdout, and prints
- * operator guidance on stderr. Nothing is written to disk.
+ * Generates a fresh signing key, prints its private JWK as one line on
+ * stdout, and prints operator guidance on stderr. Nothing is written to disk.
  *
- * Throws on any argument other than one `--alg`, or an algorithm outside
- * `SIGNING_ALGORITHMS`.
+ * Accepts `--alg ES256` (the default) or `--alg RS256`; throws on any other
+ * argument.
  */
 export async function oidcKeygen(args: string[]): Promise<void> {
-  const algorithm = parseAlgorithm(args);
-  const key = await generateSigningKey(algorithm);
+  const alg = parseKeygenArgs(args);
+  const key = await generateSigningKey({ alg });
   console.log(JSON.stringify(await exportSigningKeyJwk(key)));
   console.error(
-    `Generated an ${algorithm} OIDC signing key (kid ${key.kid}).\n\n${GUIDANCE}`,
+    `Generated an ${alg} OIDC signing key (kid ${key.kid}).\n\n${GUIDANCE}`,
   );
 }

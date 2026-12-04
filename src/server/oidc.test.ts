@@ -34,6 +34,13 @@ import {
   verifyJwt,
 } from "./signing-keys.ts";
 
+const mlDsaSupported = await crypto.subtle
+  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
+  .then(
+    () => true,
+    () => false,
+  );
+
 const testUser: TestUser = { id: "user-1", username: "testuser" };
 const testClient: TestClient = {
   id: "client-1",
@@ -444,6 +451,230 @@ describe("OIDC issuance", () => {
     );
     expect(header.typ).toStrictEqual("at+jwt");
   });
+});
+
+describe("RS256 ID tokens", () => {
+  async function createServerWithKeys(
+    keys: SigningKeyProvider,
+    client: TestClient,
+  ) {
+    const userService = new MemoryUserService();
+    const clientService = new MemoryClientService(userService);
+    const tokenService = new MemoryTokenService({ clientService, userService });
+    const authorizationCodeService = new MemoryAuthorizationCodeService({
+      clientService,
+      userService,
+    });
+    await userService.add(testUser, "password");
+    await clientService.add(client, "secret", testUser.id);
+    const grant = new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+      resolve: () => ({
+        clientService,
+        tokenService,
+        authorizationCodeService,
+      }),
+      requirePKCE: false,
+    });
+    const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      resolve: () => ({
+        services: { clientService, tokenService },
+        issuer: "https://auth.example.com",
+      }),
+      grants: { authorization_code: grant },
+      signingKeys: keys,
+    });
+    const exchange = async (): Promise<Response> => {
+      const code = await grant.generateAuthorizationCode(
+        {
+          client,
+          user: testUser,
+          scope: new BasicScope("openid"),
+          redirectUri: "https://example.com/callback",
+        },
+        new Request("http://localhost/authorize"),
+      );
+      return await server.handleTokenRequest(
+        tokenRequest(
+          {
+            grant_type: "authorization_code",
+            code: code.code,
+            redirect_uri: "https://example.com/callback",
+          },
+          basicAuthHeader(client.id, "secret"),
+        ),
+      );
+    };
+    return { server, exchange };
+  }
+
+  function algorithmOf(jwt: string): unknown {
+    return JSON.parse(
+      new TextDecoder().decode(decodeBase64Url(jwt.split(".")[0])),
+    ).alg;
+  }
+
+  it("advertises every algorithm it holds a current key for, default first", async () => {
+    const keys = new StaticSigningKeyProvider([
+      await generateSigningKey(),
+      await generateSigningKey({ alg: "RS256" }),
+    ]);
+    const { server } = await createServerWithKeys(keys, testClient);
+    const response = await server.handleOidcMetadataRequest(
+      new Request("https://auth.example.com/.well-known/openid-configuration"),
+    );
+
+    expect(
+      (await response.json()).id_token_signing_alg_values_supported,
+    ).toStrictEqual(["ES256", "RS256"]);
+  });
+
+  it("signs a client's ID tokens with RS256 when the client asks for it", async () => {
+    const ec = await generateSigningKey();
+    const rsa = await generateSigningKey({ alg: "RS256" });
+    const { exchange } = await createServerWithKeys(
+      new StaticSigningKeyProvider([ec, rsa]),
+      { ...testClient, idTokenSignedResponseAlg: "RS256" },
+    );
+    const body = await (await exchange()).json();
+
+    expect(algorithmOf(body.id_token)).toStrictEqual("RS256");
+    expect((await verifyJwt(body.id_token, rsa.publicJwk))?.sub).toStrictEqual(
+      "user-1",
+    );
+  });
+
+  it("keeps signing with ES256 for a client that does not choose", async () => {
+    const ec = await generateSigningKey();
+    const rsa = await generateSigningKey({ alg: "RS256" });
+    const { exchange } = await createServerWithKeys(
+      new StaticSigningKeyProvider([ec, rsa]),
+      testClient,
+    );
+    const body = await (await exchange()).json();
+
+    expect(algorithmOf(body.id_token)).toStrictEqual("ES256");
+    expect((await verifyJwt(body.id_token, ec.publicJwk))?.sub).toStrictEqual(
+      "user-1",
+    );
+  });
+
+  it("answers server_error when the client asks for an algorithm with no current key", async () => {
+    const { exchange } = await createServerWithKeys(
+      new StaticSigningKeyProvider(await generateSigningKey()),
+      { ...testClient, idTokenSignedResponseAlg: "RS256" },
+    );
+    const response = await exchange();
+
+    expect(response.status).toStrictEqual(500);
+    expect((await response.json()).error).toStrictEqual("server_error");
+  });
+
+  it("answers server_error when a provider hands back a key for another algorithm", async () => {
+    const ec = await generateSigningKey();
+    const misbehaving: SigningKeyProvider = {
+      signingAlgorithms: ["ES256", "RS256"],
+      getSigningKey: () => Promise.resolve(ec),
+      getPublicJwks: () => Promise.resolve({ keys: [ec.publicJwk] }),
+    };
+    const { exchange } = await createServerWithKeys(misbehaving, {
+      ...testClient,
+      idTokenSignedResponseAlg: "RS256",
+    });
+    const response = await exchange();
+
+    expect(response.status).toStrictEqual(500);
+    expect((await response.json()).error).toStrictEqual("server_error");
+  });
+
+  it("verifies an RS256 id_token_hint on logout", async () => {
+    const ec = await generateSigningKey();
+    const rsa = await generateSigningKey({ alg: "RS256" });
+    const calls: EndSessionContext<TestClient>[] = [];
+    const server = createServer({
+      signingKeys: new StaticSigningKeyProvider([ec, rsa]),
+      endSession: (context) => {
+        calls.push(context);
+        return {};
+      },
+    });
+    const hint = await signJwt(rsa, {
+      iss: "https://auth.example.com",
+      sub: "user-1",
+      aud: "client-1",
+    });
+
+    await server.handleEndSessionRequest(
+      new Request(`https://auth.example.com/end_session?id_token_hint=${hint}`),
+    );
+
+    expect(calls[0]?.subject).toStrictEqual("user-1");
+  });
+
+  it.runIf(mlDsaSupported)(
+    "signs a client's ID tokens with ML-DSA-44 when the client asks for it, and advertises it",
+    async () => {
+      const ec = await generateSigningKey();
+      const mlDsa = await generateSigningKey({ alg: "ML-DSA-44" });
+      const { server, exchange } = await createServerWithKeys(
+        new StaticSigningKeyProvider([ec, mlDsa]),
+        { ...testClient, idTokenSignedResponseAlg: "ML-DSA-44" },
+      );
+      const body = await (await exchange()).json();
+
+      expect(algorithmOf(body.id_token)).toStrictEqual("ML-DSA-44");
+      const jwks = await (
+        await server.handleJwksRequest(
+          new Request("https://auth.example.com/jwks"),
+        )
+      ).json();
+      expect(jwks.keys).toStrictEqual([ec.publicJwk, mlDsa.publicJwk]);
+      expect((await verifyJwt(body.id_token, jwks.keys[1]))?.sub).toStrictEqual(
+        "user-1",
+      );
+      const metadata = await (
+        await server.handleOidcMetadataRequest(
+          new Request(
+            "https://auth.example.com/.well-known/openid-configuration",
+          ),
+        )
+      ).json();
+      expect(metadata.id_token_signing_alg_values_supported).toStrictEqual([
+        "ES256",
+        "ML-DSA-44",
+      ]);
+    },
+  );
+
+  it.runIf(mlDsaSupported)(
+    "verifies an ML-DSA id_token_hint on logout",
+    async () => {
+      const mlDsa = await generateSigningKey({ alg: "ML-DSA-65" });
+      const calls: EndSessionContext<TestClient>[] = [];
+      const server = createServer({
+        signingKeys: new StaticSigningKeyProvider([
+          await generateSigningKey(),
+          mlDsa,
+        ]),
+        endSession: (context) => {
+          calls.push(context);
+          return {};
+        },
+      });
+      const hint = await signJwt(mlDsa, {
+        iss: "https://auth.example.com",
+        sub: "user-1",
+        aud: "client-1",
+      });
+
+      await server.handleEndSessionRequest(
+        new Request(
+          `https://auth.example.com/end_session?id_token_hint=${hint}`,
+        ),
+      );
+
+      expect(calls[0]?.subject).toStrictEqual("user-1");
+    },
+  );
 });
 
 describe("RP-Initiated Logout", () => {
@@ -1175,78 +1406,4 @@ describe("OIDC configuration assertions", () => {
     });
     assert(server.oidcEnabled);
   });
-});
-
-const mlDsaSupported = await crypto.subtle
-  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
-  .then(
-    () => true,
-    () => false,
-  );
-
-describe("OIDC signing algorithms", () => {
-  it.runIf(mlDsaSupported)(
-    "advertises every algorithm the provider holds a current key for, default first",
-    async () => {
-      const server = createServer({
-        signingKeys: new RotatingSigningKeyProvider({
-          current: [
-            await generateSigningKey(),
-            await generateSigningKey("ML-DSA-44"),
-          ],
-          defaultAlgorithm: "ML-DSA-44",
-        }),
-      });
-      const response = await server.handleMetadataRequest(
-        new Request(
-          "https://auth.example.com/.well-known/openid-configuration",
-        ),
-      );
-      const metadata = await response.json();
-      expect(metadata.id_token_signing_alg_values_supported).toStrictEqual([
-        "ML-DSA-44",
-        "ES256",
-      ]);
-    },
-  );
-
-  it("advertises ES256 for a provider that does not name its algorithms", async () => {
-    const key = await generateSigningKey();
-    const provider: SigningKeyProvider = {
-      getSigningKey: () => Promise.resolve(key),
-      getPublicJwks: () => Promise.resolve({ keys: [key.publicJwk] }),
-    };
-    const server = createServer({ signingKeys: provider });
-    const response = await server.handleMetadataRequest(
-      new Request("https://auth.example.com/.well-known/openid-configuration"),
-    );
-    const metadata = await response.json();
-    expect(metadata.id_token_signing_alg_values_supported).toStrictEqual([
-      "ES256",
-    ]);
-  });
-
-  it.runIf(mlDsaSupported)(
-    "mints an ML-DSA id_token that verifies against the published JWKS",
-    async () => {
-      const { server, grant, signingKey } = await createOidcServer(
-        await generateSigningKey("ML-DSA-44"),
-      );
-      const body = await exchangeCodeWithNonce(server, grant, "openid");
-
-      const header = JSON.parse(
-        new TextDecoder().decode(decodeBase64Url(body.id_token.split(".")[0])),
-      );
-      expect(header.alg).toStrictEqual("ML-DSA-44");
-      const jwks = await (
-        await server.handleJwksRequest(
-          new Request("https://auth.example.com/jwks"),
-        )
-      ).json();
-      expect(jwks.keys).toStrictEqual([signingKey.publicJwk]);
-      expect((await verifyJwt(body.id_token, jwks.keys[0]))?.sub).toStrictEqual(
-        "user-1",
-      );
-    },
-  );
 });

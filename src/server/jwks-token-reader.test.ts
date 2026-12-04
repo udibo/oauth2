@@ -1684,7 +1684,7 @@ async function resign(
 describe.runIf(mlDsaSupported)("JwksTokenReader with ML-DSA (RFC 9964)", () => {
   for (const alg of ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const) {
     it(`accepts a ${alg} access token by default`, async () => {
-      const key = await generateSigningKey(alg);
+      const key = await generateSigningKey({ alg });
       const { fetch } = jwksFetch({ keys: [key.publicJwk] });
       const reader = createReader(fetch);
       const accessToken = await issueAccessToken(key);
@@ -1698,7 +1698,7 @@ describe.runIf(mlDsaSupported)("JwksTokenReader with ML-DSA (RFC 9964)", () => {
   }
 
   it("refuses an ML-DSA token when the allowlist leaves ML-DSA out", async () => {
-    const key = await generateSigningKey("ML-DSA-65");
+    const key = await generateSigningKey({ alg: "ML-DSA-65" });
     const { fetch } = jwksFetch({ keys: [key.publicJwk] });
     const reader = createReader(fetch, { algorithms: ["ES256"] });
 
@@ -1706,7 +1706,7 @@ describe.runIf(mlDsaSupported)("JwksTokenReader with ML-DSA (RFC 9964)", () => {
   });
 
   it("accepts an ML-DSA token when the allowlist names only that level", async () => {
-    const key = await generateSigningKey("ML-DSA-65");
+    const key = await generateSigningKey({ alg: "ML-DSA-65" });
     const { fetch } = jwksFetch({ keys: [key.publicJwk] });
     const reader = createReader(fetch, { algorithms: ["ML-DSA-65"] });
 
@@ -1716,7 +1716,7 @@ describe.runIf(mlDsaSupported)("JwksTokenReader with ML-DSA (RFC 9964)", () => {
   });
 
   it("refuses a token whose header names another ML-DSA level than its key", async () => {
-    const key = await generateSigningKey("ML-DSA-44");
+    const key = await generateSigningKey({ alg: "ML-DSA-44" });
     const { fetch } = jwksFetch({ keys: [key.publicJwk] });
     const reader = createReader(fetch);
 
@@ -1728,7 +1728,7 @@ describe.runIf(mlDsaSupported)("JwksTokenReader with ML-DSA (RFC 9964)", () => {
   });
 
   it("refuses an AKP key published without an alg", async () => {
-    const key = await generateSigningKey("ML-DSA-44");
+    const key = await generateSigningKey({ alg: "ML-DSA-44" });
     const { alg: _alg, ...withoutAlg } = key.publicJwk;
     const { fetch } = jwksFetch({ keys: [withoutAlg] });
     const reader = createReader(fetch);

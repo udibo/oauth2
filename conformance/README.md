@@ -29,9 +29,10 @@ submission to the Foundation, and this package has not been submitted.
   Basic plan runs with the `code` response type, with `client_secret_basic`
   and, for one module, `client_secret_post`.
 - **Provider:** `idp dev` from this checkout's `dist/`, with `state` required
-  and consent granted automatically. Two confidential clients are registered
-  by hand, since the provider has no dynamic client registration. The Dynamic
-  plan is not run.
+  and consent granted automatically. It holds an ES256 and an RS256 signing
+  key. Two confidential clients are registered by hand, since the provider has
+  no dynamic client registration: `conformance-client` gets RS256 ID tokens
+  and `conformance-client-2` gets ES256 ones. The Dynamic plan is not run.
 - **Profiles:** `default` runs `idp.json` as written, with PKCE required.
   `pkce-optional` runs the same file with `"requirePKCE": false`. The Basic
   plan's code flow sends no PKCE challenge, so only the second profile tests
@@ -65,12 +66,11 @@ Results land in `/tmp/oauth2-conformance/results`.
 
 ### Config plan
 
-`oidcc-discovery-endpoint-verification` fails one check:
-
-- `id_token_signing_alg_values_supported` lacks `RS256`. ID tokens are signed
-  with ES256 only. OpenID Connect Core §15.1 makes RS256 mandatory to
-  implement for an OP, so this failure alone keeps the Config certification profile from
-  passing.
+`oidcc-discovery-endpoint-verification` failed one check:
+`id_token_signing_alg_values_supported` lacked `RS256`, which OpenID Connect
+Core §15.1 makes mandatory to implement for an OP. The provider now holds an
+RS256 key next to the ES256 one and lists both, so that expected failure is
+removed.
 
 ### Basic plan, `default` profile
 

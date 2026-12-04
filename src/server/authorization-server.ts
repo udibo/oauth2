@@ -92,7 +92,9 @@ import {
 } from "./resource-server.ts";
 import {
   defaultSubjectOf,
+  type SigningKey,
   type SigningKeyProvider,
+  signingAlgorithmsOf,
   signJwt,
   verifyJwt,
 } from "./signing-keys.ts";
@@ -1494,7 +1496,7 @@ export class AuthorizationServer<
     if (!this.signingKeys || !token.user || !context.issuer) return undefined;
     if (!token.scope?.has("openid")) return undefined;
 
-    const key = await this.signingKeys.getSigningKey();
+    const key = await this.#idTokenSigningKey(token.client);
     const now = Math.floor(Date.now() / 1000);
     const claims: Record<string, unknown> = {
       ...(await this.#oidcClaims(
@@ -1515,6 +1517,24 @@ export class AuthorizationServer<
     if (event?.acr !== undefined) claims.acr = event.acr;
     else delete claims.acr;
     return await signJwt(key, claims);
+  }
+
+  async #idTokenSigningKey(client: Client): Promise<SigningKey> {
+    const signingKeys = this.signingKeys!;
+    const alg = client.idTokenSignedResponseAlg;
+    if (alg === undefined) return await signingKeys.getSigningKey();
+    if (!signingAlgorithmsOf(signingKeys).includes(alg)) {
+      throw new ServerError(
+        `client ${client.id} requests ${alg} ID tokens, but no current ${alg} signing key is configured`,
+      );
+    }
+    const key = await signingKeys.getSigningKey(alg);
+    if (key.alg !== alg) {
+      throw new ServerError(
+        `the signing key provider returned a ${key.alg} key for ${alg}`,
+      );
+    }
+    return key;
   }
 
   async #oidcClaims(
@@ -2702,7 +2722,7 @@ export class AuthorizationServer<
     if (this.signingKeys) {
       this.#advertiseEndpoints(metadata, endpoints, true);
       metadata.id_token_signing_alg_values_supported = [
-        ...(this.signingKeys.algorithms ?? ["ES256"]),
+        ...signingAlgorithmsOf(this.signingKeys),
       ];
       metadata.subject_types_supported = ["public"];
       if (hasAuthCodeGrant && this.#acrValuesSupported?.length) {
@@ -2971,6 +2991,7 @@ export type {
 export {
   createJwtAccessTokenGenerator,
   exportSigningKeyJwk,
+  type GenerateSigningKeyOptions,
   generateSigningKey,
   importSigningKeyJwk,
   RotatingSigningKeyProvider,

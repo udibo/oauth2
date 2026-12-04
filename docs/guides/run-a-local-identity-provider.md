@@ -230,7 +230,8 @@ npx udibo-oauth2 idp dev --config idp.json
 | `scopesSupported`        | `openid profile email offline_access` | Advertised in discovery.                                                                                                                                         |
 | `accessTokenLifetime`    | `3600`                                | Seconds. Drop it to a few seconds to test expiry handling.                                                                                                       |
 | `grants`                 | all but `password`                    | Server-wide switches; each client also lists its own grants.                                                                                                     |
-| `signingKey`             | generated per process                 | A private signing JWK from `oidc keygen` (ES256, or ML-DSA with `--alg`). See below.                                                                             |
+| `signingKey`             | generated per process                 | A private JWK, or one per algorithm with the default first. See below.                                                                                           |
+| `signingAlgorithms`      | `["ES256"]`                           | Algorithms to generate per-process keys for when no key is pinned. Add `"RS256"` or an ML-DSA level for relying parties that need it. See [RS256 ID tokens](#rs256-id-tokens). |
 | `users[].id`             | the username                          | Becomes the `sub` claim.                                                                                                                                         |
 | `users[].claims`         | `{}`                                  | Released in the id_token and UserInfo response. Standard claims need their scope (`name` needs `profile`, `email` needs `email`); other claims are always released. |
 | `clients[].secret`       | none                                  | Omit for a public (PKCE-only) client, which cannot use `client_credentials`.                                                                                     |
@@ -240,6 +241,7 @@ npx udibo-oauth2 idp dev --config idp.json
 | `clients[].ownerUserId`  | none                                  | Puts a user on the client's `client_credentials` token. Omit it for a machine token with no user, whose subject is the client itself.                            |
 | `clients[].accessTokenFormat` | `"opaque"`                       | `"jwt"` issues signed RFC 9068 access tokens an API can verify offline. See [JWT access tokens](#jwt-access-tokens).                                             |
 | `clients[].audience`     | the client id                         | The `aud` claim of the client's JWT access tokens. Refused unless `accessTokenFormat` is `"jwt"`.                                                                |
+| `clients[].idTokenSignedResponseAlg` | the default key's algorithm | `"ES256"`, `"RS256"` or an ML-DSA level: the algorithm the client's ID tokens are signed with. The server must hold a key for it, or it refuses to start.                       |
 | `corsOrigins`            | `[]`                                  | Browser origins allowed to call the provider cross-origin, beyond the clients' redirect URI origins. Each is a bare `http(s)` origin; a path, a wildcard or `null` is refused. See [Browser apps and CORS](#browser-apps-and-cors). |
 
 Unknown fields are rejected rather than ignored, so a typo fails at startup
@@ -354,6 +356,31 @@ OIDC_SIGNING_KEY='{"kty":"EC",...}' npx udibo-oauth2 idp dev --config idp.json
 
 The server never writes key material to disk. When no key is supplied it says so
 on stderr — if you see that warning in CI, the key is not reaching the process.
+
+### RS256 ID tokens
+
+ID tokens are signed with ES256 unless a client asks for RS256. To serve a
+relying party that only verifies RS256, give the server an RS256 key as well and
+set `idTokenSignedResponseAlg` on that client:
+
+```json
+{
+  "signingAlgorithms": ["ES256", "RS256"],
+  "clients": [
+    {
+      "id": "legacy-rp",
+      "secret": "dev-secret",
+      "redirectUris": ["http://localhost:3000/callback"],
+      "idTokenSignedResponseAlg": "RS256"
+    }
+  ]
+}
+```
+
+To pin both keys, generate the second with `oidc keygen --alg RS256` and pass a
+JSON array of the two JWKs, ES256 first, as `OIDC_SIGNING_KEY` or `signingKey`.
+`signingAlgorithms` only applies when no key is pinned. Discovery lists every
+algorithm the server holds a key for, and `/jwks` publishes every key.
 
 ## Signing in
 

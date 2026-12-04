@@ -1449,10 +1449,9 @@ surface switches on with one option: `signingKeys`.
 
 ### Generate and persist a signing key
 
-Each key has one algorithm: ES256 (the default) or the post-quantum ML-DSA-44,
-ML-DSA-65 or ML-DSA-87 (RFC 9964). There is no RS256 option (see
-[Known Limitations](../known-limitations.md)); confirm your relying parties
-accept the algorithm you choose. Generate a key
+Keys are ES256 by default; a relying party that needs RS256 can have it (see
+[RS256 ID tokens](#rs256-id-tokens)), and post-quantum ML-DSA keys are
+available too (see [ML-DSA ID tokens](#ml-dsa-id-tokens)). Generate a key
 **once**, export the private JWK, and store it as a secret; every instance of a
 multi-instance deploy must load the same key, because an ephemeral per-instance
 key would fail verification across instances — see
@@ -1465,12 +1464,6 @@ secret manager as `OIDC_SIGNING_KEY`:
 ```sh
 npx udibo-oauth2 oidc keygen
 ```
-
-Add `--alg ML-DSA-44`, `--alg ML-DSA-65` or `--alg ML-DSA-87` for an ML-DSA key,
-printed as an `AKP` JWK whose private part is the 32-byte seed. ML-DSA needs a
-runtime whose Web Crypto implements it, such as Node.js 24.7 or later.
-[Signing algorithms](production-deployment.md#signing-algorithms) covers
-offering ML-DSA next to ES256 and the token sizes it brings.
 
 The JWK goes to stdout as a single line ready to paste into a secret store; the
 notes about handling it go to stderr, so piping stdout straight into your secret
@@ -1493,15 +1486,75 @@ const signingKey = await importSigningKeyJwk(
 const signingKeys = new StaticSigningKeyProvider(signingKey);
 ```
 
-`StaticSigningKeyProvider` covers the single-key case. For rotation, use
+`StaticSigningKeyProvider` covers the fixed-key case. For rotation, use
 `RotatingSigningKeyProvider`, which signs with the current key and publishes
 previous public keys, or implement the `SigningKeyProvider` interface yourself:
-`getSigningKey(algorithm?)` returns the key new tokens sign with (the current key
-for that algorithm, or your default), `getPublicJwks()` returns every public key
-a verifier may still need (current plus not-yet-expired old keys), and the
-optional `algorithms` lists the algorithms you hold a current key for, default
-first, for discovery. See
+`getSigningKey()` returns the key new tokens sign with, and `getPublicJwks()`
+returns every public key a verifier may still need (current plus
+not-yet-expired old keys). See
 [Signing keys and rotation](production-deployment.md#signing-keys-and-rotation).
+
+### RS256 ID tokens
+
+OpenID Connect Core §15.1 makes RS256 mandatory to implement for an OpenID
+Provider, and some relying parties verify nothing else. To serve them, generate
+an RS256 key next to the ES256 one and persist it the same way:
+
+```sh
+npx udibo-oauth2 oidc keygen --alg RS256
+```
+
+Pass both keys to the provider. The first is the default, so keep ES256 first:
+
+```ts
+import {
+  importSigningKeyJwk,
+  StaticSigningKeyProvider,
+} from "@udibo/oauth2/server/authorization";
+
+const signingKeys = new StaticSigningKeyProvider([
+  await importSigningKeyJwk(JSON.parse(process.env.OIDC_SIGNING_KEY!)),
+  await importSigningKeyJwk(JSON.parse(process.env.OIDC_RS256_SIGNING_KEY!)),
+]);
+```
+
+Then set `idTokenSignedResponseAlg: "RS256"` on each client that needs it
+(the `id_token_signed_response_alg` client metadata from OpenID Connect Dynamic
+Client Registration). Other clients keep ES256 ID tokens. Discovery lists both
+algorithms in `id_token_signing_alg_values_supported`, and `/jwks` publishes
+both public keys. A client that asks for an algorithm the provider has no
+current key for gets a `server_error` from the token endpoint, so add the key
+before you change the client.
+
+`RotatingSigningKeyProvider` takes the same list as `current`, with one key per
+algorithm. A custom `SigningKeyProvider` that holds RS256 keys sets
+`signingAlgorithms` and returns the key for the algorithm `getSigningKey(alg)`
+names.
+
+### ML-DSA ID tokens
+
+ML-DSA-44, ML-DSA-65 and ML-DSA-87 are the post-quantum signatures of FIPS 204,
+which RFC 9964 registers for JOSE with the `AKP` key type. They need a runtime
+whose Web Crypto implements them, such as Node.js 24.7 or later; on an older
+runtime, generating or importing an ML-DSA key fails with an error that says
+so. Generate a key the same way:
+
+```sh
+npx udibo-oauth2 oidc keygen --alg ML-DSA-44
+```
+
+The JWK is an `AKP` key whose private part is the 32-byte seed. Add it to the
+provider next to your ES256 key, then set `idTokenSignedResponseAlg:
+"ML-DSA-44"` on each client that verifies ML-DSA, exactly as for
+[RS256](#rs256-id-tokens). To sign every client's tokens with it, put the ML-DSA
+key first, since the first key is the default. Few client libraries verify
+ML-DSA yet, so check a client's library before you switch it.
+
+ML-DSA signatures are large: 2,420 bytes for ML-DSA-44, 3,309 for ML-DSA-65 and
+4,627 for ML-DSA-87, before base64url adds a third. An ID token with a typical
+claim set is about 3.8 KB with ML-DSA-44 and about 4.9 KB with ML-DSA-65. A
+browser only guarantees 4 KB per cookie, so a client that keeps ID tokens in a
+cookie fits only ML-DSA-44.
 
 ### Configure claims
 
@@ -1577,8 +1630,8 @@ With `signingKeys` configured:
   user) with `sub` plus your `userClaims`.
 - **`GET /.well-known/openid-configuration`** serves the discovery document with
   the OIDC members (`jwks_uri`, `userinfo_endpoint`,
-  `id_token_signing_alg_values_supported`, which lists the algorithms your
-  provider holds a current key for, default first). Without `signingKeys`,
+  `id_token_signing_alg_values_supported`, which lists the provider's
+  algorithms, `["ES256"]` by default). Without `signingKeys`,
   this endpoint — and JWKS and UserInfo — return 404, so relying parties fail
   fast instead of reading a document missing its required members.
 
@@ -1790,7 +1843,7 @@ but cannot check that you honored it. Any value not listed is refused with
 - [Deploy your application](production-deployment.md) — configuration inventory,
   the stores you provision and their retention, TLS and proxy assumptions,
   security headers, and the [hardening checklist](hardening-checklist.md).
-- [Known Limitations](../known-limitations.md) — no RS256 signing, the
+- [Known Limitations](../known-limitations.md) — the signing algorithms, the
   introspection field subset, no dynamic client registration, no provider-side
   logout-token emission, and the other honest walls.
 - [Protect an API](./protect-an-api.md#what-failures-look-like-on-the-wire)

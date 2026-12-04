@@ -418,6 +418,55 @@ describe("dev identity provider", () => {
   });
 });
 
+describe("dev identity provider RS256 ID tokens", () => {
+  it("signs an RS256 client's ID tokens with its RS256 key", async () => {
+    const ec = await generateSigningKey();
+    const rsa = await generateSigningKey({ alg: "RS256" });
+    const idp = await startDevIdentityProvider({
+      config: testConfig({
+        clients: defaultDevIdpConfig().clients.map((client) =>
+          client.id === "dev-client"
+            ? { ...client, idTokenSignedResponseAlg: "RS256" as const }
+            : client,
+        ),
+      }),
+      signingKey: [ec, rsa],
+    });
+    try {
+      const rsTokens = await mintTokens(idp, { clientId: "dev-client" });
+      const esTokens = await mintTokens(idp, { clientId: "dev-public-client" });
+
+      expect(
+        (await verifyJwt(rsTokens.id_token, rsa.publicJwk))?.sub,
+      ).toStrictEqual("user-alice");
+      expect(
+        (await verifyJwt(esTokens.id_token, ec.publicJwk))?.sub,
+      ).toStrictEqual("user-alice");
+    } finally {
+      await idp.shutdown();
+      await idp.finished;
+    }
+  });
+
+  it("refuses to start when a client asks for an algorithm it has no key for", async () => {
+    await expect(
+      startDevIdentityProvider({
+        config: testConfig({
+          clients: [
+            {
+              ...defaultDevIdpConfig().clients[0],
+              idTokenSignedResponseAlg: "RS256",
+            },
+          ],
+        }),
+        signingKey: await generateSigningKey(),
+      }),
+    ).rejects.toThrow(
+      "client dev-client asks for RS256 ID tokens, but the provider has no RS256 signing key",
+    );
+  });
+});
+
 async function mintTokens(
   idp: DevIdentityProvider,
   body: Record<string, unknown>,

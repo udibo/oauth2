@@ -277,6 +277,84 @@ describe("parseDevIdpConfig", () => {
     }
   });
 
+  it("keeps the signing algorithms, a pinned key list and a client's ID token algorithm", () => {
+    const config = parseDevIdpConfig({
+      signingAlgorithms: ["ES256", "RS256"],
+      clients: [
+        {
+          id: "rp",
+          redirectUris: ["https://rp.test/cb"],
+          idTokenSignedResponseAlg: "RS256",
+        },
+      ],
+    });
+    const pinned = parseDevIdpConfig({
+      signingKey: [
+        { kty: "EC", d: "a" },
+        { kty: "RSA", d: "b" },
+      ],
+    });
+
+    expect(config.signingAlgorithms).toStrictEqual(["ES256", "RS256"]);
+    expect(config.clients[0].idTokenSignedResponseAlg).toStrictEqual("RS256");
+    expect(pinned.signingKey).toStrictEqual([
+      { kty: "EC", d: "a" },
+      { kty: "RSA", d: "b" },
+    ]);
+  });
+
+  it("refuses an unknown, repeated or empty signing algorithm list", () => {
+    thrown(
+      () => parseDevIdpConfig({ signingAlgorithms: ["ES256", "HS256"] }),
+      Error,
+      "config.signingAlgorithms[1] must be one of ES256, RS256",
+    );
+    thrown(
+      () => parseDevIdpConfig({ signingAlgorithms: ["RS256", "RS256"] }),
+      Error,
+      "config.signingAlgorithms must not repeat an algorithm",
+    );
+    thrown(
+      () => parseDevIdpConfig({ signingAlgorithms: [] }),
+      Error,
+      "config.signingAlgorithms must be a non-empty array",
+    );
+    thrown(
+      () => parseDevIdpConfig({ signingKey: [] }),
+      Error,
+      "config.signingKey must list at least one key",
+    );
+  });
+
+  it("refuses signingAlgorithms next to a pinned signing key", () => {
+    thrown(
+      () =>
+        parseDevIdpConfig({
+          signingKey: { kty: "EC", d: "a" },
+          signingAlgorithms: ["ES256"],
+        }),
+      Error,
+      'config.signingAlgorithms cannot be combined with "signingKey"',
+    );
+  });
+
+  it("refuses a client ID token algorithm it cannot sign with", () => {
+    thrown(
+      () =>
+        parseDevIdpConfig({
+          clients: [
+            {
+              id: "rp",
+              redirectUris: ["https://rp.test/cb"],
+              idTokenSignedResponseAlg: "none",
+            },
+          ],
+        }),
+      Error,
+      "clients[0].idTokenSignedResponseAlg must be one of ES256, RS256",
+    );
+  });
+
   it("requires a private JWK when a signing key is pinned", () => {
     thrown(
       () => parseDevIdpConfig({ signingKey: { kty: "EC" } }),
