@@ -30,7 +30,8 @@ authorization = ["udibo-oauth2/authorization"]
 bff = ["udibo-oauth2/bff"]
 
 [package.metadata.docs.rs]
-all-features = true
+# Every feature but `fips`, whose build needs Go and Perl.
+features = ["resource", "authorization", "bff", "rust-crypto"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [lints]
