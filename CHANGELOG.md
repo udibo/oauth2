@@ -1,3 +1,9 @@
+## [0.85.0](https://github.com/udibo/oauth2/compare/0.84.0...0.85.0) (2026-12-04)
+
+### Features
+
+* **server:** accept JWT and opaque access tokens in one resource-server reader ([#271](https://github.com/udibo/oauth2/issues/271)) ([a091f11](https://github.com/udibo/oauth2/commit/a091f114bc502abdd52d5e4a517681654a81936f)), closes [#257](https://github.com/udibo/oauth2/issues/257)
+
 ## [0.84.0](https://github.com/udibo/oauth2/compare/0.83.0...0.84.0) (2026-12-04)
 
 ### Features
