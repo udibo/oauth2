@@ -38,7 +38,8 @@ export const STEPS: Record<string, CustomStep> = {
    * A DPoP proof JWT as `<as>` (default `dpop`), signed with `key` (from
    * `dpop_key`) for `method` and `url`. Optional: `access_token` adds `ath`,
    * `nonce` adds `nonce`, `jti` fixes the id, `iat_offset` shifts `iat` in
-   * seconds, and `typ` replaces `dpop+jwt`.
+   * seconds from the harness clock (`now`, which the runner passes), and `typ`
+   * replaces `dpop+jwt`.
    */
   async dpop(args) {
     const name = prefixed(args, "dpop");
@@ -48,7 +49,7 @@ export const STEPS: Record<string, CustomStep> = {
       htm: String(args.method ?? "POST"),
       htu: String(args.url),
       jti: typeof args.jti === "string" ? args.jti : randomUUID(),
-      iat: Math.floor(Date.now() / 1000) + Number(args.iat_offset ?? 0),
+      iat: Number(args.now) + Number(args.iat_offset ?? 0),
     };
     if (typeof args.access_token === "string") {
       claims.ath = createHash("sha256").update(args.access_token).digest("base64url");

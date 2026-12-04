@@ -149,7 +149,43 @@ describe("the client harness", () => {
     expect((await command("revoke")).status).toBe(200);
   });
 
-  it("answers info, and refuses the clock, unknown commands and non-POST controls", async () => {
+  it("moves the clock, reports it in epoch seconds and starts it over on reset", async () => {
+    const clock = (body: unknown): Promise<Response> =>
+      fetch(`${harness.url}/__conformance/clock`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    expect(await (await clock({ advance: 60 })).json()).toEqual({
+      now: 1767225660,
+    });
+    expect(await (await clock({ set: 1800000000 })).json()).toEqual({
+      now: 1800000000,
+    });
+    expect((await clock({ advance: -5 })).status).toBe(400);
+    await command("reset");
+    expect(await (await clock({ advance: 1 })).json()).toEqual({
+      now: 1767225601,
+    });
+  });
+
+  it("reads token expiry from the harness clock", async () => {
+    await command("reset");
+    await command("configure", {
+      issuer: issuerUrl,
+      client_id: "rp",
+      client_secret: "secret",
+      redirect_uri: "https://rp.example/callback",
+    });
+    const authorize = await command("authorize");
+    const state = new URL(String(authorize.json.url)).searchParams.get("state");
+    const tokens = await command("callback", {
+      url: `https://rp.example/callback?code=c&state=${state}&iss=${encodeURIComponent(issuerUrl)}`,
+    });
+    expect(tokens.json.expires_at).toBe(1767225600 + 60);
+  });
+
+  it("answers info, and refuses unknown commands and non-POST controls", async () => {
     expect(
       await (await fetch(`${harness.url}/__conformance/info`)).json(),
     ).toEqual({ language: "typescript", role: "client" });
