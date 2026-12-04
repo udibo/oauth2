@@ -64,7 +64,7 @@ jobs:
         with:
           node-version: 24
       - name: Test the release-age check
-        run: node --test scripts/
+        run: node --test scripts/*.test.ts
       - name: Check Cargo.lock
         run: node scripts/release-age.ts
 
