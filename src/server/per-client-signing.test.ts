@@ -150,10 +150,10 @@ describe("checkClientTokenSizes", () => {
       scope: "orders:read orders:write",
     });
 
-    expect(sizes.idToken.alg).toBe("RS256");
+    expect(sizes.idToken?.alg).toBe("RS256");
     expect(sizes.accessToken?.alg).toBe("ES256");
-    expect(sizes.idToken.bytes).toBeGreaterThan(400);
-    expect(sizes.idToken.bytes).toBeLessThan(DEFAULT_MAX_ID_TOKEN_BYTES);
+    expect(sizes.idToken!.bytes).toBeGreaterThan(400);
+    expect(sizes.idToken!.bytes).toBeLessThan(DEFAULT_MAX_ID_TOKEN_BYTES);
     expect(sizes.accessToken!.bytes).toBeLessThan(
       DEFAULT_MAX_ACCESS_TOKEN_BYTES,
     );
@@ -162,7 +162,7 @@ describe("checkClientTokenSizes", () => {
     );
   });
 
-  it("estimates an ID token at or a little above the size the server issues", async () => {
+  it("estimates an ID token with a short nonce at or a little above the size the server issues", async () => {
     const signingKeys = new StaticSigningKeyProvider(
       await generateSigningKey(),
     );
@@ -185,8 +185,53 @@ describe("checkClientTokenSizes", () => {
       exp: now + 3600,
     });
 
-    expect(sizes.idToken.bytes).toBeGreaterThanOrEqual(issued.length);
-    expect(sizes.idToken.bytes - issued.length).toBeLessThan(200);
+    expect(sizes.idToken!.bytes).toBeGreaterThanOrEqual(issued.length);
+    expect(sizes.idToken!.bytes - issued.length).toBeLessThan(200);
+  });
+
+  it("accepts a token exactly at its budget and refuses it one byte under", async () => {
+    const signingKeys = new StaticSigningKeyProvider(
+      await generateSigningKey(),
+    );
+    const options = { signingKeys, issuer: "https://auth.example.com" };
+    const { idToken, accessToken } = await checkClientTokenSizes(
+      { id: "client-1" },
+      options,
+    );
+
+    await expect(
+      checkClientTokenSizes(
+        { id: "client-1" },
+        {
+          ...options,
+          maxIdTokenBytes: idToken!.bytes,
+          maxAccessTokenBytes: accessToken!.bytes,
+        },
+      ),
+    ).resolves.toMatchObject({ idToken, accessToken });
+    await expect(
+      checkClientTokenSizes(
+        { id: "client-1" },
+        { ...options, maxIdTokenBytes: idToken!.bytes - 1 },
+      ),
+    ).rejects.toThrow(
+      `the ES256 ID token for client client-1 would be about ${idToken!.bytes} bytes, over the ${idToken!.bytes - 1}-byte maxIdTokenBytes budget`,
+    );
+  });
+
+  it("skips the ID token for a client that never receives one", async () => {
+    const sizes = await checkClientTokenSizes(
+      { id: "machine" },
+      {
+        signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+        issuer: "https://auth.example.com",
+        idToken: false,
+        maxIdTokenBytes: 1,
+      },
+    );
+
+    expect(sizes.idToken).toBeUndefined();
+    expect(sizes.accessToken?.alg).toBe("ES256");
   });
 
   it("leaves out the access token for a client that gets opaque tokens", async () => {
@@ -231,7 +276,7 @@ describe("checkClientTokenSizes", () => {
         },
       ),
     ).rejects.toThrow(
-      /^the ES256 access token for client client-1 would be about \d+ bytes, over the 100-byte maxTokenBytes budget$/,
+      /^the ES256 access token for client client-1 would be about \d+ bytes, over the 100-byte maxAccessTokenBytes budget$/,
     );
   });
 
@@ -261,7 +306,7 @@ describe("checkClientTokenSizes", () => {
         },
         options,
       );
-      expect(sizes.idToken.alg).toBe("ML-DSA-44");
+      expect(sizes.idToken?.alg).toBe("ML-DSA-44");
       expect(sizes.accessToken?.alg).toBe("ML-DSA-65");
     },
   );

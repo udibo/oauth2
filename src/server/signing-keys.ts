@@ -747,8 +747,8 @@ export interface TokenSize {
 
 /** The expected sizes {@link checkClientTokenSizes} reports. */
 export interface ClientTokenSizes {
-  /** The client's ID token. */
-  idToken: TokenSize;
+  /** The client's ID token; absent when `idToken: false` skipped it. */
+  idToken?: TokenSize;
   /** The client's JWT access token; absent when it gets opaque tokens. */
   accessToken?: TokenSize;
 }
@@ -757,6 +757,11 @@ export interface ClientTokenSizes {
 export interface CheckClientTokenSizesOptions {
   /** The provider the server signs with. */
   signingKeys: SigningKeyProvider;
+  /**
+   * `false` skips the ID token, for a client whose grants never issue one,
+   * such as a client-credentials-only client. Defaults to `true`.
+   */
+  idToken?: boolean;
   /** The issuer the tokens carry. */
   issuer: string;
   /**
@@ -790,9 +795,10 @@ const PLACEHOLDER_43 = "x".repeat(43);
  * tokens is refused at configuration time instead of failing every sign-in.
  *
  * Signs representative tokens with the client's algorithms and returns their
- * expected sizes. The estimate assumes a nonce, `auth_time` and a DPoP
- * binding, so it is at or slightly above what the server issues for the same
- * claims. Throws when an algorithm the client requests has no current key, or
+ * expected sizes. The estimate assumes a 43-character nonce, `auth_time` and
+ * a DPoP binding; a longer nonce, an `acr` claim or a token-exchange `act`
+ * claim makes the issued token larger, and issuance still enforces the budget
+ * then. Throws when an algorithm the client requests has no current key, or
  * when a token would exceed its budget, naming the expected size.
  *
  * @example
@@ -812,7 +818,7 @@ const PLACEHOLDER_43 = "x".repeat(43);
  *     idTokenClaims: { name: "Ada Lovelace", email: "ada@example.com" },
  *   },
  * );
- * console.log(sizes.idToken.bytes);
+ * console.log(sizes.idToken?.bytes);
  * ```
  */
 export async function checkClientTokenSizes(
@@ -829,32 +835,33 @@ export async function checkClientTokenSizes(
   const subject = options.subject ?? PLACEHOLDER_ID;
   const now = Math.floor(Date.now() / 1000);
 
-  const idKey = await clientSigningKey(
-    options.signingKeys,
-    client,
-    client.idTokenSignedResponseAlg,
-    "ID tokens",
-  );
-  const idToken = await signJwt(idKey, {
-    sub: subject,
-    ...options.idTokenClaims,
-    iss: options.issuer,
-    aud: client.id,
-    iat: now,
-    exp: now + 3600,
-    nonce: PLACEHOLDER_43,
-    auth_time: now,
-  });
-  const sizes: ClientTokenSizes = {
-    idToken: { alg: idKey.alg, bytes: idToken.length },
-  };
-  assertExpectedSize(
-    client,
-    "ID token",
-    sizes.idToken,
-    maxIdTokenBytes,
-    "maxIdTokenBytes",
-  );
+  const sizes: ClientTokenSizes = {};
+  if (options.idToken !== false) {
+    const idKey = await clientSigningKey(
+      options.signingKeys,
+      client,
+      client.idTokenSignedResponseAlg,
+      "ID tokens",
+    );
+    const idToken = await signJwt(idKey, {
+      sub: subject,
+      ...options.idTokenClaims,
+      iss: options.issuer,
+      aud: client.id,
+      iat: now,
+      exp: now + 3600,
+      nonce: PLACEHOLDER_43,
+      auth_time: now,
+    });
+    sizes.idToken = { alg: idKey.alg, bytes: idToken.length };
+    assertExpectedSize(
+      client,
+      "ID token",
+      sizes.idToken,
+      maxIdTokenBytes,
+      "maxIdTokenBytes",
+    );
+  }
 
   if (client.accessTokenFormat === "opaque") return sizes;
   const accessKey = await clientSigningKey(
@@ -882,7 +889,7 @@ export async function checkClientTokenSizes(
     "access token",
     sizes.accessToken,
     maxAccessTokenBytes,
-    "maxTokenBytes",
+    "maxAccessTokenBytes",
   );
   return sizes;
 }

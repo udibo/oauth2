@@ -209,8 +209,10 @@ async function assertClientsCanBeSigned(
             signingKeys,
             issuer: config.issuer ?? `http://${config.hostname}:65535`,
             subject: user.id,
+            idToken: client.grants.some(
+              (grant) => grant !== "client_credentials",
+            ),
             idTokenClaims: claims,
-            accessTokenClaims: claims,
             ...(audience === undefined ? {} : { audience }),
           },
         );

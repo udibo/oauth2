@@ -519,6 +519,82 @@ describe("dev identity provider RS256 ID tokens", () => {
   });
 
   it.runIf(mlDsaSupported)(
+    "starts a machine-only client on an ML-DSA-65 default key, which never issues it an ID token",
+    async () => {
+      const idp = await startDevIdentityProvider({
+        config: testConfig({
+          clients: [
+            {
+              id: "machine",
+              secret: "machine-secret",
+              redirectUris: [],
+              grants: ["client_credentials"],
+              accessTokenFormat: "jwt",
+              audience: "machine",
+            },
+          ],
+        }),
+        signingKey: await generateSigningKey({ alg: "ML-DSA-65" }),
+      });
+      await idp.shutdown();
+      await idp.finished;
+    },
+  );
+
+  it.runIf(mlDsaSupported)(
+    "refuses to start when a client's access tokens would not fit the size budget, without counting user claims they never carry",
+    async () => {
+      const client = {
+        id: "pq-api",
+        secret: "api-secret",
+        redirectUris: [],
+        grants: ["client_credentials"],
+        accessTokenFormat: "jwt" as const,
+        accessTokenSignedResponseAlg: "ML-DSA-87" as const,
+      };
+      const signingKey = (): Promise<SigningKey[]> =>
+        Promise.all([
+          generateSigningKey(),
+          generateSigningKey({ alg: "ML-DSA-87" }),
+        ]);
+      const users = [
+        {
+          id: "user-alice",
+          username: USERNAME,
+          password: PASSWORD,
+          claims: { profile: "x".repeat(1800) },
+        },
+      ];
+
+      const idp = await startDevIdentityProvider({
+        config: testConfig({
+          users,
+          clients: [{ ...client, audience: "https://api.example.com" }],
+        }),
+        signingKey: await signingKey(),
+      });
+      await idp.shutdown();
+      await idp.finished;
+      await expect(
+        startDevIdentityProvider({
+          config: testConfig({
+            users,
+            clients: [
+              {
+                ...client,
+                audience: `https://api.example.com/${"a".repeat(1500)}`,
+              },
+            ],
+          }),
+          signingKey: await signingKey(),
+        }),
+      ).rejects.toThrow(
+        /^the ML-DSA-87 access token for client pq-api would be about \d+ bytes, over the 7900-byte maxAccessTokenBytes budget for user user-alice$/,
+      );
+    },
+  );
+
+  it.runIf(mlDsaSupported)(
     "refuses to start when a client's ID tokens would not fit the size budget",
     async () => {
       await expect(

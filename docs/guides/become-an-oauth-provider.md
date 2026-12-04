@@ -1721,9 +1721,19 @@ console.log(sizes.accessToken?.bytes);
 ```
 
 Pass the same `maxIdTokenBytes` and `maxAccessTokenBytes` your server and
-generator use when you have raised them. The estimate assumes a nonce,
-`auth_time` and a DPoP binding, so it is at or slightly above what the server
-issues for the same claims.
+generator use when you have raised them, and `idToken: false` for a client
+whose grants never issue an ID token. The estimate assumes a 43-character
+nonce, `auth_time` and a DPoP binding; a longer nonce, an `acr` claim or a
+token-exchange `act` claim makes the issued token larger, and issuance still
+enforces the budget then.
+
+An opaque access token carries no `aud` of its own: the generator's `audience`
+applies only to JWTs. Introspection reports an audience only for a token bound
+to an RFC 8707 resource. If one authorization server serves several APIs and
+you switch a client to opaque tokens, bind its tokens to a resource with
+`tokenService.acceptedResource`,
+or have each API check the introspected `client_id` or `aud`, so a token meant
+for one API is not accepted by another.
 
 The generator's `userClaims` option is the same seam the server's `userClaims`
 option gives the id_token, so one claims computation (roles, permissions, an
