@@ -1,3 +1,14 @@
+## [0.87.0](https://github.com/udibo/oauth2/compare/0.86.1...0.87.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* inject a Clock wherever the package reads the time (#333)
+
+### Features
+
+* **passkeys:** add spec/passkeys.yaml and apply its two rules ([#337](https://github.com/udibo/oauth2/issues/337)) ([24509cc](https://github.com/udibo/oauth2/commit/24509cc96a3e457f49ef26a18a72536da14bf393)), closes [#297](https://github.com/udibo/oauth2/issues/297) [#278](https://github.com/udibo/oauth2/issues/278)
+* inject a Clock wherever the package reads the time ([#333](https://github.com/udibo/oauth2/issues/333)) ([8f980c4](https://github.com/udibo/oauth2/commit/8f980c49cbb1ed62d4e1e4108086a424fe0eb5a8)), closes [#290](https://github.com/udibo/oauth2/issues/290) [#293](https://github.com/udibo/oauth2/issues/293)
+
 ## [0.86.1](https://github.com/udibo/oauth2/compare/0.86.0...0.86.1) (2026-12-04)
 
 ### Bug Fixes
