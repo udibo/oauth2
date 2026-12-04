@@ -981,8 +981,10 @@ function isDeviceAuthorizationGrant<
  * Framework-agnostic: each `handle*Request` method takes a web `Request` and
  * returns a `Response`, so an adapter routes its endpoints to them. It holds a
  * {@linkcode ResourceServer} built from the same options as `resourceServer`,
- * which validates bearer tokens for this server's own UserInfo endpoint and
- * for any route you protect with it. Its issuer, endpoint URLs and services come per request from the
+ * which validates bearer tokens on any route you protect with it. A DPoP
+ * proof there must name the route: the context's `origin` (or the issuer's
+ * origin) plus the request path. The UserInfo endpoint checks proofs against
+ * its own URL. Its issuer, endpoint URLs and services come per request from the
  * `resolve` callback in {@linkcode AuthorizationServerOptions}.
  *
  * The handlers throw {@linkcode HttpError} subclasses on failure (e.g.
@@ -1024,7 +1026,9 @@ export class AuthorizationServer<
   }
   set throwOnError(value: boolean) {
     this.resourceServer.throwOnError = value;
+    this.#userInfoResourceServer.throwOnError = value;
   }
+  readonly #userInfoResourceServer: ResourceServer<Client, User, S>;
   /** Time source for issued-token expiry, codes and DPoP proofs. */
   protected readonly clock: Clock;
   /** Grants the server supports, keyed by `grant_type`. */
@@ -1082,7 +1086,7 @@ export class AuthorizationServer<
    *   empty or contains a space or non-ASCII character.
    */
   constructor(options: AuthorizationServerOptions<Client, User, S>) {
-    this.resourceServer = new ResourceServer<Client, User, S>({
+    const resourceServerOptions = {
       resolve: options.resolve,
       Scope: options.Scope,
       realm: options.realm,
@@ -1092,6 +1096,22 @@ export class AuthorizationServer<
       throwOnError: options.throwOnError,
       dpop: options.dpop,
       clock: options.clock,
+    };
+    this.resourceServer = new ResourceServer<Client, User, S>({
+      ...resourceServerOptions,
+      dpopUrl: (request, context) => {
+        const { issuer } = context as AuthorizationServerContext<
+          Client,
+          User,
+          S
+        >;
+        const origin =
+          context.origin ?? (issuer ? new URL(issuer).origin : undefined);
+        return origin && `${origin}${new URL(request.url).pathname}`;
+      },
+    });
+    this.#userInfoResourceServer = new ResourceServer<Client, User, S>({
+      ...resourceServerOptions,
       dpopUrl: (_request, context) =>
         this.#resolvedEndpoints(
           context as AuthorizationServerContext<Client, User, S>,
@@ -1691,8 +1711,8 @@ export class AuthorizationServer<
   async handleUserInfoRequest(request: Request): Promise<Response> {
     try {
       const { user, scope, token } =
-        await this.resourceServer.authenticate(request);
-      this.resourceServer.assertScope(scope, "openid");
+        await this.#userInfoResourceServer.authenticate(request);
+      this.#userInfoResourceServer.assertScope(scope, "openid");
       if (!user) {
         throw new InvalidTokenError("access token has no resource owner");
       }
@@ -1709,7 +1729,7 @@ export class AuthorizationServer<
         },
       });
     } catch (error) {
-      return this.resourceServer.handleAuthError(error);
+      return this.#userInfoResourceServer.handleAuthError(error);
     }
   }
 

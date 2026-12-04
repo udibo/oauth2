@@ -270,8 +270,8 @@ describe("DPoP at a resource server", () => {
   });
 });
 
-describe("DPoP at the UserInfo endpoint", () => {
-  it("accepts a bound token with a proof naming the UserInfo URL", async () => {
+describe("DPoP at the authorization server", () => {
+  async function issueBoundToken() {
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService<TestClient, TestUser>(
       userService,
@@ -320,21 +320,65 @@ describe("DPoP at the UserInfo endpoint", () => {
         token_type: string;
       };
     expect(tokenType).toBe("DPoP");
+    return { server, key, accessToken };
+  }
+
+  async function boundRequest(
+    key: ProofKey,
+    accessToken: string,
+    url: string,
+    htu: string,
+  ): Promise<Request> {
+    return new Request(url, {
+      headers: {
+        Authorization: `DPoP ${accessToken}`,
+        DPoP: await createProof(key, {
+          htm: "GET",
+          htu,
+          ath: await accessTokenHash(accessToken),
+        }),
+      },
+    });
+  }
+
+  it("accepts a bound token at UserInfo with a proof naming the UserInfo URL", async () => {
+    const { server, key, accessToken } = await issueBoundToken();
 
     const userinfo = await server.handleUserInfoRequest(
-      new Request("http://localhost/userinfo", {
-        headers: {
-          Authorization: `DPoP ${accessToken}`,
-          DPoP: await createProof(key, {
-            htm: "GET",
-            htu: "https://auth.example.com/userinfo",
-            ath: await accessTokenHash(accessToken),
-          }),
-        },
-      }),
+      await boundRequest(
+        key,
+        accessToken,
+        "http://localhost/userinfo",
+        "https://auth.example.com/userinfo",
+      ),
     );
 
     expect(userinfo.status).toBe(200);
     expect(((await userinfo.json()) as { sub: string }).sub).toBe("user-1");
+  });
+
+  it("binds a proof on a route its resource server protects to that route, not UserInfo", async () => {
+    const { server, key, accessToken } = await issueBoundToken();
+
+    const authenticated = await server.resourceServer.authenticate(
+      await boundRequest(
+        key,
+        accessToken,
+        "https://auth.example.com/api/orders",
+        "https://auth.example.com/api/orders",
+      ),
+    );
+    expect(authenticated.user?.id).toBe("user-1");
+
+    await expect(
+      server.resourceServer.authenticate(
+        await boundRequest(
+          key,
+          accessToken,
+          "https://auth.example.com/api/orders",
+          "https://auth.example.com/userinfo",
+        ),
+      ),
+    ).rejects.toThrow("DPoP proof htu does not match");
   });
 });
