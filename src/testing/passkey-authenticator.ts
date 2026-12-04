@@ -12,7 +12,7 @@ import type {
   PasskeyRegistrationOptions,
   PasskeyRegistrationResponse,
 } from "../identity/passkeys/service.ts";
-import { base64urlDecode, base64urlEncode } from "../utils/crypto.ts";
+import { base64urlEncode } from "../utils/crypto.ts";
 
 /**
  * A signature algorithm {@link TestPasskeyAuthenticator} can create passkeys
@@ -333,7 +333,9 @@ async function createKey(
       true,
       ["sign", "verify"],
     )) as CryptoKeyPair;
-    const jwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
+    const point = new Uint8Array(
+      await crypto.subtle.exportKey("raw", keyPair.publicKey),
+    );
     return {
       privateKey: keyPair.privateKey,
       coseKey: encodeCbor(
@@ -341,8 +343,8 @@ async function createKey(
           [1, 2],
           [3, alg],
           [-1, 1],
-          [-2, base64urlDecode(jwk.x ?? "")],
-          [-3, base64urlDecode(jwk.y ?? "")],
+          [-2, point.slice(1, 33)],
+          [-3, point.slice(33, 65)],
         ]),
       ),
     };
@@ -352,7 +354,9 @@ async function createKey(
       "sign",
       "verify",
     ])) as CryptoKeyPair;
-    const jwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
+    const publicKey = new Uint8Array(
+      await crypto.subtle.exportKey("raw", keyPair.publicKey),
+    );
     return {
       privateKey: keyPair.privateKey,
       coseKey: encodeCbor(
@@ -360,7 +364,7 @@ async function createKey(
           [1, 1],
           [3, alg],
           [-1, 6],
-          [-2, base64urlDecode(jwk.x ?? "")],
+          [-2, publicKey],
         ]),
       ),
     };
@@ -369,16 +373,16 @@ async function createKey(
     "sign",
     "verify",
   ])) as CryptoKeyPair;
-  const jwk = (await crypto.subtle.exportKey("jwk", keyPair.publicKey)) as {
-    pub?: string;
-  };
+  const publicKey = new Uint8Array(
+    await crypto.subtle.exportKey("raw-public" as "raw", keyPair.publicKey),
+  );
   return {
     privateKey: keyPair.privateKey,
     coseKey: encodeCbor(
       new Map<number, unknown>([
         [1, 7],
         [3, alg],
-        [-1, base64urlDecode(jwk.pub ?? "")],
+        [-1, publicKey],
       ]),
     ),
   };
