@@ -13,6 +13,7 @@ import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 
 import { HonoAuthorizationServer } from "../src/adapters/hono/authorization-server.ts";
+import { HonoResourceServer } from "../src/adapters/hono/resource-server.ts";
 import type { AuthenticationContext } from "../src/models/authentication.ts";
 import type { ClientInterface } from "../src/models/client.ts";
 import { BasicScope } from "../src/models/scope.ts";
@@ -25,6 +26,7 @@ import {
   TOKEN_EXCHANGE_GRANT_TYPE,
   TokenExchangeGrant,
 } from "../src/server/grants/token-exchange.ts";
+import { type DpopOptions, MemoryDpopReplayStore } from "../src/server/dpop.ts";
 import {
   createJwtAccessTokenGenerator,
   importSigningKeyJwk,
@@ -91,6 +93,8 @@ export interface Seed {
 export class UnsupportedSeedError extends Error {}
 
 const SUPPORTED_OPTIONS = new Set([
+  "dpop",
+  "dpop_nonce",
   "require_pkce",
   "access_token_lifetime",
   "refresh_token_lifetime",
@@ -132,8 +136,8 @@ function checkSupported(seed: Seed): void {
       unsupported("client audience is not supported by this harness yet");
     if (client.scopes !== undefined)
       unsupported("per-client scopes are not supported by this harness yet");
-    if (client.dpop_bound_access_tokens)
-      unsupported("DPoP is not supported by this harness yet");
+    if (client.dpop_bound_access_tokens && seed.options?.dpop !== true)
+      unsupported("dpop_bound_access_tokens needs options.dpop");
   }
 }
 
@@ -185,6 +189,16 @@ async function loginRequired(
     status: 302,
     headers: { location: location.href, "cache-control": "no-store" },
   });
+}
+
+function dpopOptions(requireNonce: boolean): DpopOptions {
+  const nonce = crypto.randomUUID();
+  return {
+    replayStore: new MemoryDpopReplayStore(),
+    ...(requireNonce
+      ? { nonce: { issue: () => nonce, check: (value) => value === nonce } }
+      : {}),
+  };
 }
 
 /** A server built from one seed, plus the login block `/authorize` reads. */
@@ -282,6 +296,18 @@ export async function buildFromSeed(
       ...(signingKeys ? { signingKeys } : {}),
     });
   }
+  const dpop =
+    options.dpop === true
+      ? dpopOptions(options.dpop_nonce === true)
+      : undefined;
+  const resourceServer = new HonoResourceServer<
+    ClientInterface,
+    HarnessUser,
+    BasicScope
+  >({
+    resolve: () => ({ services: { tokenService }, origin }),
+    ...(dpop ? { dpop } : {}),
+  });
   const server = new HonoAuthorizationServer<
     ClientInterface,
     HarnessUser,
@@ -291,6 +317,7 @@ export async function buildFromSeed(
     grants,
     ...(seed.scopes ? { scopesSupported: seed.scopes } : {}),
     ...(signingKeys ? { signingKeys } : {}),
+    ...(dpop ? { dpop } : {}),
     userClaims: (user, scope, authenticationContext) => ({
       ...claimsFor(user, scope),
       ...(authenticationContext?.amr ? { amr: authenticationContext.amr } : {}),
@@ -316,6 +343,9 @@ export async function buildFromSeed(
           ? { postLogoutRedirectUris: client.post_logout_redirect_uris }
           : {}),
         accessTokenFormat: client.access_token_format ?? "opaque",
+        ...(client.dpop_bound_access_tokens
+          ? { dpopBoundAccessTokens: true }
+          : {}),
         ...(client.id_token_signed_response_alg
           ? { idTokenSignedResponseAlg: client.id_token_signed_response_alg }
           : {}),
@@ -359,8 +389,8 @@ export async function buildFromSeed(
       },
     }),
   );
-  built.app.get("/__resource", server.protect(), (c) => {
-    const context = server.getContext(c);
+  built.app.get("/__resource", resourceServer.protect(), (c) => {
+    const context = resourceServer.getContext(c);
     return c.json({
       sub: context.user?.id ?? null,
       client_id: context.client.id,

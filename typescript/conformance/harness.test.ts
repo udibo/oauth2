@@ -54,11 +54,12 @@ describe("the conformance harness", () => {
   it("refuses a seed it cannot honour instead of ignoring part of it", async () => {
     const response = await control("reset", {
       ...seed,
-      options: { dpop: true },
+      options: { introspection_clients: ["service"] },
     });
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      error_description: "option dpop is not supported by this harness yet",
+      error_description:
+        "option introspection_clients is not supported by this harness yet",
     });
   });
 
@@ -136,6 +137,31 @@ describe("the conformance harness", () => {
     expect((await token("service", "service-secret")).split(".")).toHaveLength(
       1,
     );
+  });
+
+  it("accepts DPoP-bound clients only when the seed turns DPoP on", async () => {
+    const clients = (seed.clients as Record<string, unknown>[]).map((client) =>
+      client.id === "service"
+        ? { ...client, dpop_bound_access_tokens: true }
+        : client,
+    );
+    const without = await control("reset", { ...seed, clients });
+    expect(without.status).toBe(400);
+    expect(await without.json()).toMatchObject({
+      error_description: "dpop_bound_access_tokens needs options.dpop",
+    });
+    const withDpop = await control("reset", {
+      ...seed,
+      clients,
+      options: { dpop: true },
+    });
+    expect(withDpop.status).toBe(204);
+    const response = await fetch(`${harness.url}/token`, {
+      method: "POST",
+      headers: { authorization: `Basic ${btoa("service:service-secret")}` },
+      body: new URLSearchParams({ grant_type: "client_credentials" }),
+    });
+    expect(response.status).toBe(400);
   });
 
   it("refuses a clock change until the package has an injectable clock", async () => {
