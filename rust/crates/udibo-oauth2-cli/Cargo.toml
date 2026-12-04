@@ -1,0 +1,33 @@
+[package]
+name = "udibo-oauth2-cli"
+description = "The udibo-oauth2 command line: generate signing keys and inspect tokens."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+categories.workspace = true
+keywords.workspace = true
+
+[dependencies]
+udibo-oauth2.workspace = true
+
+[features]
+default = ["aws-lc-rs"]
+# Cryptography from aws-lc-rs.
+aws-lc-rs = ["udibo-oauth2/aws-lc-rs"]
+# aws-lc-rs's FIPS 140-3 validated module.
+fips = ["aws-lc-rs", "udibo-oauth2/fips"]
+
+[[bin]]
+name = "udibo-oauth2"
+path = "src/main.rs"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

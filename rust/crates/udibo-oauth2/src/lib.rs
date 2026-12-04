@@ -1,0 +1,25 @@
+//! OAuth 2.0 and OpenID Connect for Rust, with the same protocol behavior as the
+//! [`@udibo/oauth2`](https://github.com/udibo/oauth2/tree/main/typescript)
+//! TypeScript package.
+//!
+//! # Features
+//!
+//! Each role is a feature, so an application compiles only what it uses:
+//! `resource`, `authorization`, `client`, `bff`, `public-suffix` and
+//! `reqwest`.
+//!
+//! Cryptography comes from one backend:
+//!
+//! - `aws-lc-rs` (default): for servers. Add `fips` to use aws-lc-rs's FIPS 140-3
+//!   validated module.
+//! - `rust-crypto`: pure Rust, for `wasm32-unknown-unknown` and other targets
+//!   aws-lc-rs cannot build for. Turn off default features to use it. RSA keys
+//!   can verify signatures but not sign with this backend.
+//!
+//! When both are enabled, `aws-lc-rs` is used.
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
+#[cfg(not(any(feature = "aws-lc-rs", feature = "rust-crypto")))]
+compile_error!(
+    "udibo-oauth2 needs a crypto backend: enable the `aws-lc-rs` feature (the default) or, for wasm32, `rust-crypto`"
+);

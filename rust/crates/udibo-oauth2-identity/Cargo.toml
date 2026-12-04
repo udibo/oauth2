@@ -1,0 +1,26 @@
+[package]
+name = "udibo-oauth2-identity"
+description = "Sign-in, MFA, passkeys, external identity providers and account migration on top of udibo-oauth2."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+categories.workspace = true
+keywords.workspace = true
+
+[dependencies]
+udibo-oauth2 = { workspace = true, features = ["authorization", "aws-lc-rs"] }
+
+[features]
+# aws-lc-rs's FIPS 140-3 validated module.
+fips = ["udibo-oauth2/fips"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

@@ -1,0 +1,29 @@
+[package]
+name = "udibo-oauth2-testing"
+description = "Test helpers for applications built on udibo-oauth2: in-memory stores, fixed clocks and token builders."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+categories.workspace = true
+keywords.workspace = true
+
+[dependencies]
+udibo-oauth2.workspace = true
+
+[features]
+default = ["aws-lc-rs"]
+# Cryptography from aws-lc-rs.
+aws-lc-rs = ["udibo-oauth2/aws-lc-rs"]
+# Pure-Rust cryptography from RustCrypto.
+rust-crypto = ["udibo-oauth2/rust-crypto"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

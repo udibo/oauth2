@@ -363,7 +363,7 @@ describe("every workflow", () => {
   const dir = join(root, "..", ".github", "workflows");
   const files = readdirSync(dir).filter((name) => /\.ya?ml$/.test(name));
 
-  it("runs no job but the ci-cd.yml release job in an environment", () => {
+  it("runs no job but the TypeScript and Rust release jobs in an environment", () => {
     const environments: string[] = [];
     for (const file of files) {
       const { jobs } = parse(readFileSync(join(dir, file), "utf8")) as Workflow;
@@ -372,7 +372,10 @@ describe("every workflow", () => {
         if (environment) environments.push(`${file}: ${name} → ${environment}`);
       }
     }
-    expect(environments).toEqual(["ci-cd.yml: release → release"]);
+    expect(environments.sort()).toEqual([
+      "ci-cd.yml: release → release",
+      "rust-release.yml: release → crates-io",
+    ]);
   });
 
   it("pins each action to a full commit SHA", () => {

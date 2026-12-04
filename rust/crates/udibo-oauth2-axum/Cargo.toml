@@ -1,0 +1,37 @@
+[package]
+name = "udibo-oauth2-axum"
+description = "axum adapters for the udibo-oauth2 authorization server, resource server and backend-for-frontend."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+categories.workspace = true
+keywords.workspace = true
+
+[dependencies]
+udibo-oauth2.workspace = true
+
+[features]
+default = ["aws-lc-rs"]
+# Cryptography from aws-lc-rs.
+aws-lc-rs = ["udibo-oauth2/aws-lc-rs"]
+# aws-lc-rs's FIPS 140-3 validated module.
+fips = ["aws-lc-rs", "udibo-oauth2/fips"]
+# Pure-Rust cryptography from RustCrypto.
+rust-crypto = ["udibo-oauth2/rust-crypto"]
+# Routes and extractors for the resource server.
+resource = ["udibo-oauth2/resource"]
+# Routes for the authorization server.
+authorization = ["udibo-oauth2/authorization"]
+# Routes for backend-for-frontend sessions.
+bff = ["udibo-oauth2/bff"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true
