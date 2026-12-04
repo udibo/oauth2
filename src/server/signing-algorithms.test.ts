@@ -244,6 +244,31 @@ describe("verifyJwt algorithm binding", () => {
     expect((await verifyJwt(jwt, jwk))?.sub).toBe("x");
   });
 
+  it.each([
+    [
+      "an EC P-384 key without alg",
+      { kty: "EC", crv: "P-384", x: "x", y: "y" },
+    ],
+    ["an AKP key without alg", { kty: "AKP", pub: "x" }],
+    ["an ES256 alg on an AKP key", { kty: "AKP", alg: "ES256", pub: "x" }],
+    [
+      "an ES256 alg on a P-384 key",
+      { kty: "EC", crv: "P-384", alg: "ES256", x: "x", y: "y" },
+    ],
+    [
+      "an algorithm it does not sign with",
+      { kty: "RSA", alg: "RS256", n: "x", e: "AQAB" },
+    ],
+  ])("verifies nothing against %s", async (_name, jwk) => {
+    const key = await generateSigningKey();
+    const jwt = await signJwt(key, { sub: "x" });
+
+    expect(await verifyJwt(jwt, jwk as JsonWebKey)).toBe(undefined);
+    await expect(importSigningKeyJwk(jwk as JsonWebKey)).rejects.toThrow(
+      TypeError,
+    );
+  });
+
   it("never lets a caller's header override the key's algorithm", async () => {
     const key = await generateSigningKey();
     const jwt = await signJwt(key, { sub: "x" }, { alg: "none" });

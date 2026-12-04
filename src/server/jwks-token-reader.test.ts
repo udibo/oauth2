@@ -899,6 +899,18 @@ describe("JwksTokenReader", () => {
       expect(await reader.getToken(accessToken)).toBe(undefined);
     });
 
+    it("skips a published key of a type it cannot verify with and uses the rest", async () => {
+      const key = await createKey("key-a");
+      const { fetch } = jwksFetch({
+        keys: [{ kty: "OKP", crv: "Ed25519", x: "x", kid: "key-a" }, key.jwk],
+      });
+      const reader = createReader(fetch);
+
+      expect(
+        (await reader.getToken(await signToken(key, claimsFor())))?.user?.id,
+      ).toBe("user-1");
+    });
+
     it("rejects a header alg the published key does not carry", async () => {
       const key = await createKey("key-a");
       const { fetch } = jwksFetch({ keys: [key.jwk] });

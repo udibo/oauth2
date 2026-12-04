@@ -370,8 +370,14 @@ function verifyJwkOf(jwk: PublishedJwk): JsonWebKey {
   return { kty: jwk.kty, n: jwk.n, e: jwk.e, ext: true };
 }
 
+const VERIFIABLE_KEY_TYPES: ReadonlySet<unknown> = new Set([
+  "EC",
+  "RSA",
+  "AKP",
+]);
+
 function usableForVerification(jwk: PublishedJwk): boolean {
-  if (jwk.kty !== "EC" && jwk.kty !== "RSA" && jwk.kty !== "AKP") return false;
+  if (!VERIFIABLE_KEY_TYPES.has(jwk.kty)) return false;
   if (jwk.kty === "AKP" && jwk.alg === undefined) return false;
   if (jwk.use !== undefined && jwk.use !== "sig") return false;
   if (jwk.key_ops !== undefined) {
@@ -704,7 +710,6 @@ export class JwksTokenReader<
       if (kid !== undefined && entry.kid !== kid) return false;
       if (entry.alg !== undefined && entry.alg !== alg) return false;
       if (entry.jwk.kty !== spec.kty) return false;
-      if (spec.kty === "AKP" && entry.alg !== alg) return false;
       if (spec.crv !== undefined && entry.jwk.crv !== spec.crv) return false;
       return true;
     });
