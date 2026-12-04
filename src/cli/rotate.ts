@@ -6,7 +6,14 @@
  * @module
  */
 
-import { readFile, rename, writeFile } from "node:fs/promises";
+import {
+  readFile,
+  realpath,
+  rename,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
+import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
 import {
   exportSigningKeyJwk,
   generateSigningKey,
@@ -15,6 +22,7 @@ import {
 } from "../server/signing-keys.ts";
 
 const REMOVAL_MARGIN_SECONDS = 300;
+const MAX_TOKEN_LIFETIME_SECONDS = 315_360_000;
 
 interface RotateArgs {
   keys: string;
@@ -47,18 +55,31 @@ function parseRotateArgs(args: string[]): RotateArgs {
       throw new Error(`oidc rotate does not take ${arg}`);
     }
     const value = inline ?? args[++index];
-    if (value === undefined) throw new Error(`${flag} needs a value`);
+    if (
+      value === undefined ||
+      (inline === undefined && value.startsWith("--"))
+    ) {
+      throw new Error(`${flag} needs a value`);
+    }
     values.set(flag, value);
   }
   const keys = values.get("--keys");
   if (keys === undefined) throw new Error("oidc rotate needs --keys <file>");
+  if (/^\s*[[{]/.test(keys)) {
+    throw new Error(
+      "--keys takes the path of a key set file, not the key itself",
+    );
+  }
   const lifetime = values.get("--token-lifetime");
   if (lifetime === undefined) {
     throw new Error("oidc rotate needs --token-lifetime <seconds>");
   }
-  if (!/^[1-9][0-9]*$/.test(lifetime)) {
+  if (
+    !/^[1-9][0-9]*$/.test(lifetime) ||
+    Number(lifetime) > MAX_TOKEN_LIFETIME_SECONDS
+  ) {
     throw new Error(
-      `--token-lifetime must be a positive whole number of seconds, got: ${lifetime}`,
+      `--token-lifetime must be a positive whole number of seconds up to ${MAX_TOKEN_LIFETIME_SECONDS} (10 years), got: ${lifetime}`,
     );
   }
   const out = values.get("--out");
@@ -91,7 +112,7 @@ async function readKeySet(path: string): Promise<KeySet> {
     value = JSON.parse(await readFile(path, "utf8"));
   } catch (error) {
     if (error instanceof SyntaxError) throw new Error(`${path} is not JSON`);
-    throw error;
+    throw new Error(`could not read the --keys file (${errorCode(error)})`);
   }
   const set = toKeySet(value, path);
   if (set.current.length === 0) {
@@ -145,19 +166,40 @@ function algorithmOf(jwk: Jwk): string {
   return jwk.kty === "RSA" ? "RS256" : "ES256";
 }
 
+function errorCode(error: unknown): string {
+  return String((error as NodeJS.ErrnoException).code);
+}
+
+async function resolveLink(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch {
+    return path;
+  }
+}
+
 async function writePrivately(path: string, contents: string): Promise<void> {
-  const temporary = `${path}.${crypto.randomUUID()}.tmp`;
-  await writeFile(temporary, contents, { mode: 0o600, flag: "wx" });
-  await rename(temporary, path);
+  const target = await resolveLink(path);
+  const temporary = `${target}.${crypto.randomUUID()}.tmp`;
+  let created = false;
+  try {
+    await writeFile(temporary, contents, { mode: 0o600, flag: "wx" });
+    created = true;
+    await rename(temporary, target);
+  } catch (error) {
+    if (created) await unlink(temporary).catch(() => {});
+    throw new Error(`could not write the --out file (${errorCode(error)})`);
+  }
 }
 
 /**
  * Rotates one algorithm's signing key in a key set file: generates a new key,
  * puts it in the old key's place in `current`, and moves the old key to the
  * front of `previous`. Earlier `previous` keys are kept. Writes the set to
- * `--out` (mode 0600 on POSIX systems; Windows ignores file modes) or, with
- * `--stdout`, prints it; private keys are never printed otherwise. Prints the
- * earliest time the old key can be removed.
+ * `--out` (mode 0600 on POSIX systems; on Windows the file gets its folder's
+ * access list) or, with `--stdout`, prints it; private keys are never printed
+ * otherwise. A symlinked `--out` is written through to the file it points at.
+ * Prints the earliest time the old key can be removed.
  *
  * `--keys` holds one private JWK (as `oidc keygen` prints it), a list of
  * current keys with the default first, or `{ "current": [...],
@@ -174,6 +216,7 @@ export async function oidcRotate(args: string[]): Promise<void> {
     throw new Error(`the key set has no current ${alg} key to rotate`);
   }
   const old = set.current[index];
+  const oldKid = old.kid ?? (await jwkThumbprint(old));
   const replacement = await exportSigningKeyJwk(
     await generateSigningKey({ alg }),
   );
@@ -190,13 +233,13 @@ export async function oidcRotate(args: string[]): Promise<void> {
   );
   console.error(
     [
-      `Rotated the ${alg} signing key: kid ${replacement.kid} now signs, kid ${old.kid} is previous.`,
+      `Rotated the ${alg} signing key: kid ${replacement.kid} now signs, kid ${oldKid} is previous.`,
       "",
       "Deploy the new key set to every instance. Keep the previous key published",
       `until every token it signed has expired: the token lifetime (${options.tokenLifetimeSeconds} s)`,
       `plus ${REMOVAL_MARGIN_SECONDS / 60} minutes for clock skew, counted from when the last instance`,
       "stops signing with it.",
-      `Remove kid ${old.kid} from previous no earlier than ${removeAfter.toISOString()}`,
+      `Remove kid ${oldKid} from previous no earlier than ${removeAfter.toISOString()}`,
       "if you deploy now.",
     ].join("\n"),
   );

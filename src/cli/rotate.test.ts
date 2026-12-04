@@ -1,4 +1,15 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,18 +102,24 @@ describe("oidc rotate", () => {
     expect(result.stderr).toContain(
       `Remove kid ${old.kid} from previous no earlier than 2026-12-04T06:05:00.000Z`,
     );
-    const ownerOnly = process.platform === "win32" ? 0o666 : 0o600;
-    expect((await stat(out)).mode & 0o777).toBe(ownerOnly);
+    expect(result.stderr).not.toContain(String(rotated.current[0].d));
+    if (process.platform !== "win32") {
+      expect((await stat(out)).mode & 0o777).toBe(0o600);
+    }
   });
 
   it("writes a key set RotatingSigningKeyProvider loads, signing with the new key and publishing both", async () => {
     const old = await privateJwk();
     const keys = await writeKeys(old);
+    await chmod(keys, 0o644);
 
     expect(
       (await rotate(["--keys", keys, "--out", keys, "--token-lifetime", "60"]))
         .code,
     ).toBe(0);
+    if (process.platform !== "win32") {
+      expect((await stat(keys)).mode & 0o777).toBe(0o600);
+    }
     const rotated = await readKeySet(keys);
     const provider = new RotatingSigningKeyProvider({
       current: await Promise.all(rotated.current.map(importSigningKeyJwk)),
@@ -216,7 +233,7 @@ describe("oidc rotate", () => {
       ],
       [
         ["--keys", good, "--out", out, "--token-lifetime", "soon"],
-        "--token-lifetime must be a positive whole number of seconds, got: soon",
+        "--token-lifetime must be a positive whole number of seconds up to 315360000 (10 years), got: soon",
       ],
       [
         ["--keys", good, "--token-lifetime", "60"],
@@ -252,11 +269,31 @@ describe("oidc rotate", () => {
         `${badPrevious} previous must be a list of JWKs`,
       ],
       [["--keys", notAJwk, ...base], `${notAJwk} must hold JWK objects`],
+      [["--keys", missing, ...base], "could not read the --keys file (ENOENT)"],
       [
-        ["--keys", missing, ...base],
-        `ENOENT: no such file or directory, open '${missing}'`,
+        [
+          "--keys",
+          good,
+          "--out",
+          join(directory, "no-such-dir", "out.json"),
+          "--token-lifetime",
+          "60",
+        ],
+        "could not write the --out file (ENOENT)",
       ],
       [["--keys", good, ...base, "--alg"], "--alg needs a value"],
+      [
+        ["--keys", good, "--out", "--stdout", "--token-lifetime", "60"],
+        "--out needs a value",
+      ],
+      [
+        ["--keys", good, "--out", out, "--token-lifetime", "315360001"],
+        "--token-lifetime must be a positive whole number of seconds up to 315360000 (10 years), got: 315360001",
+      ],
+      [
+        ["--keys", JSON.stringify(jwk), "--stdout", "--token-lifetime", "60"],
+        "--keys takes the path of a key set file, not the key itself",
+      ],
     ];
     for (const [args, message] of cases) {
       const result = await rotate(args);
@@ -302,4 +339,75 @@ describe("oidc rotate", () => {
     expect(printed.current[1].alg).toBe("ES256");
     expect(printed.previous).toStrictEqual([es256]);
   });
+
+  it("leaves no temporary key file behind when --out cannot be replaced", async () => {
+    const jwk = await privateJwk();
+    const keys = await writeKeys(jwk);
+    const out = join(directory, "a-directory");
+    await mkdir(out);
+
+    const result = await rotate([
+      "--keys",
+      keys,
+      "--out",
+      out,
+      "--token-lifetime",
+      "60",
+    ]);
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(
+      /^error: could not write the --out file \(E[A-Z]+\)$/,
+    );
+    expect((await readdir(directory)).sort()).toStrictEqual([
+      "a-directory",
+      "keys.json",
+    ]);
+  });
+
+  it("names a key without kid by the thumbprint the provider publishes it under", async () => {
+    const { kid: _kid, ...old } = await privateJwk();
+    const keys = await writeKeys(old);
+
+    const result = await rotate([
+      "--keys",
+      keys,
+      "--stdout",
+      "--token-lifetime",
+      "60",
+    ]);
+
+    expect(result.code).toBe(0);
+    const { kid } = await importSigningKeyJwk(old);
+    expect(result.stderr).toContain(`kid ${kid} is previous.`);
+    expect(result.stderr).toContain(`Remove kid ${kid} from previous`);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "writes through a symlinked --out to the file it points at",
+    async () => {
+      const old = await privateJwk();
+      await mkdir(join(directory, "secrets"));
+      const target = join(directory, "secrets", "keys.json");
+      await writeFile(target, JSON.stringify(old));
+      const link = join(directory, "keys.json");
+      await symlink(target, link);
+
+      const result = await rotate([
+        "--keys",
+        link,
+        "--out",
+        link,
+        "--token-lifetime",
+        "60",
+      ]);
+
+      expect(result.code).toBe(0);
+      expect((await lstat(link)).isSymbolicLink()).toBe(true);
+      expect((await readKeySet(target)).previous).toStrictEqual([old]);
+      expect((await readdir(join(directory, "secrets"))).sort()).toStrictEqual([
+        "keys.json",
+      ]);
+    },
+  );
 });

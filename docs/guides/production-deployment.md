@@ -98,11 +98,16 @@ const signingKeys = new RotatingSigningKeyProvider({
 one private JWK (as `oidc keygen` prints it), a list of current keys, or a
 `{ "current": [...], "previous": [...] }` set; replaces the key for `--alg`
 (the default key when omitted) with a new one; moves the old key to the front
-of `previous`; and writes the set to `--out` with mode 0600 (Windows ignores file modes, so
-there the file takes its folder's permissions). It prints no
-private key material unless you pass `--stdout`. It also prints the earliest
-time the old key can be removed: the `--token-lifetime` you pass plus five
-minutes, counted from when every instance signs with the new key.
+of `previous`; and writes the set to `--out` with mode 0600, replacing the
+file in one step and writing through a symlink to the file it points at. It
+prints no private key material unless you pass `--stdout`. It also prints the
+earliest time the old key can be removed: the `--token-lifetime` you pass plus
+five minutes, counted from when every instance signs with the new key.
+
+On Windows, file modes do not apply: the written file gets its folder's access
+list, which can let other local users read it. Run the command in a folder
+only you can read, such as one under `%USERPROFILE%`, and re-apply any access
+list you set on the file after each rotation.
 
 ```sh
 npx udibo-oauth2 oidc rotate --keys signing-keys.json --out signing-keys.json \
