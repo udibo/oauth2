@@ -1,3 +1,13 @@
+## [0.93.0](https://github.com/udibo/oauth2/compare/0.92.0...0.93.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* **typescript:** OAuth2ClientBase and AbstractScope become interfaces (#361)
+
+### Code Refactoring
+
+* **typescript:** OAuth2ClientBase and AbstractScope become interfaces ([#361](https://github.com/udibo/oauth2/issues/361)) ([42fc88c](https://github.com/udibo/oauth2/commit/42fc88cfb69bc67ffd5ade12465295db430f2c3a)), closes [#292](https://github.com/udibo/oauth2/issues/292)
+
 ## [0.92.0](https://github.com/udibo/oauth2/compare/0.91.0...0.92.0) (2026-12-04)
 
 ### ⚠ BREAKING CHANGES
