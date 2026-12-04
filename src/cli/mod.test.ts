@@ -381,10 +381,10 @@ describe("runCli", () => {
     using log = vi.spyOn(console, "log").mockImplementation(() => {});
     using error = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    expect(await runCli(["oidc", "rotate"])).toStrictEqual(1);
+    expect(await runCli(["oidc", "revoke"])).toStrictEqual(1);
     expect(log).toHaveBeenCalledTimes(0);
     const message = String(error.mock.calls[0]?.[0]);
-    expect(message).toMatch(/unknown command "oidc rotate"/);
+    expect(message).toMatch(/unknown command "oidc revoke"/);
     assert(message.includes("oidc keygen"));
   });
 });

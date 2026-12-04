@@ -260,8 +260,8 @@ checks a consumer of every entrypoint, and imports each one on Node.
 | `/testing`, `/testing/contract`, `/hono/bff/testing`, `/react/testing` | Tested; need Vitest   | Not supported                               | Not verified  |
 | `udibo-oauth2` command (`bin`)                                         | Tested                | Not supported                               | Not supported |
 
-The `udibo-oauth2` development command prints OIDC signing keys (`oidc keygen`)
-and runs a [local identity provider](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md)
+The `udibo-oauth2` development command prints OIDC signing keys (`oidc keygen`),
+rotates them (`oidc rotate`) and runs a [local identity provider](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md)
 (`idp dev`). Nothing on the library path imports it.
 
 See [stability](https://github.com/udibo/oauth2/blob/main/docs/stability.md#runtime-support) for the support boundary.
@@ -8763,6 +8763,41 @@ const signingKeys = new RotatingSigningKeyProvider({
 });
 ```
 
+`oidc rotate` does the generate-and-promote step on a key set file. It reads
+one private JWK (as `oidc keygen` prints it), a list of current keys, or a
+`{ "current": [...], "previous": [...] }` set; replaces the key for `--alg`
+(the default key when omitted) with a new one; moves the old key to the front
+of `previous`; and writes the set to `--out` with mode 0600. It prints no
+private key material unless you pass `--stdout`. It also prints the earliest
+time the old key can be removed: the `--token-lifetime` you pass plus five
+minutes, counted from when every instance signs with the new key.
+
+```sh
+npx udibo-oauth2 oidc rotate --keys signing-keys.json --out signing-keys.json \
+  --alg ES256 --token-lifetime 3600
+```
+
+Load the written set into the provider:
+
+```ts
+import {
+  importSigningKeyJwk,
+  RotatingSigningKeyProvider,
+} from "@udibo/oauth2/server/authorization";
+
+declare const keySet: { current: JsonWebKey[]; previous: JsonWebKey[] };
+
+const provider = new RotatingSigningKeyProvider({
+  current: await Promise.all(keySet.current.map((jwk) => importSigningKeyJwk(jwk))),
+  previous: await Promise.all(
+    keySet.previous.map((jwk) => importSigningKeyJwk(jwk)),
+  ),
+});
+```
+
+When the removal time has passed, delete the old key from `previous` and
+deploy again.
+
 For routine rotation, keep the previous public key available through the longest
 outstanding token lifetime and relevant consumer cache windows. Compromise
 response may require retiring a key sooner and forcing reauthentication. Offline
@@ -11134,7 +11169,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 
 - **The `udibo-oauth2` command is Node-only.** It uses `node:http`, `node:fs`
   and `process`, so it runs on Node 22 or later and nowhere else. It is a
-  development tool (`oidc keygen`, `idp dev`); nothing on the library path
+  development tool (`oidc keygen`, `oidc rotate`, `idp dev`); nothing on the library path
   imports it, so its floor never constrains the rest of the package. Outside
   the command, the library path is Web-standard apart from `node:crypto`
   (`timingSafeEqual`) in `/identity` and `/identity/migration`, and one feature
@@ -11245,7 +11280,7 @@ subpath is a compatibility change.
 
 - Every subpath export listed in `package.json` `exports` (and in `jsr.json`),
   and every symbol those modules export, including their documented types. The
-  `udibo-oauth2` command and its subcommands (`oidc keygen`, `idp dev`) are
+  `udibo-oauth2` command and its subcommands (`oidc keygen`, `oidc rotate`, `idp dev`) are
   public too.
 - The **wire behavior** of the servers and adapters: endpoint request/response
   shapes, error codes, and challenge headers are API — a change that breaks a

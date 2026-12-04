@@ -885,7 +885,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 
 - **The `udibo-oauth2` command is Node-only.** It uses `node:http`, `node:fs`
   and `process`, so it runs on Node 22 or later and nowhere else. It is a
-  development tool (`oidc keygen`, `idp dev`); nothing on the library path
+  development tool (`oidc keygen`, `oidc rotate`, `idp dev`); nothing on the library path
   imports it, so its floor never constrains the rest of the package. Outside
   the command, the library path is Web-standard apart from `node:crypto`
   (`timingSafeEqual`) in `/identity` and `/identity/migration`, and one feature
