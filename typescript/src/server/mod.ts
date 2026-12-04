@@ -74,6 +74,7 @@ export {
 } from "../errors.ts";
 export type {
   OAuth2ErrorClass,
+  OAuth2ErrorOptions,
   OAuth2ProblemDetailsExtensions,
 } from "../errors.ts";
 

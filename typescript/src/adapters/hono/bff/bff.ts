@@ -2380,10 +2380,9 @@ export class HonoBff {
   #temporarilyUnavailable(c: Context): Response {
     return this.#errorResponse(
       c,
-      new TemporarilyUnavailableError(
-        502,
-        "token refresh temporarily unavailable",
-      ),
+      new TemporarilyUnavailableError("token refresh temporarily unavailable", {
+        status: 502,
+      }),
     );
   }
 
@@ -2888,7 +2887,8 @@ export class HonoBff {
       } catch (cause) {
         return this.#errorResponse(
           c,
-          new TemporarilyUnavailableError(502, "upstream request failed", {
+          new TemporarilyUnavailableError("upstream request failed", {
+            status: 502,
             cause,
           }),
         );
@@ -2913,7 +2913,8 @@ export class HonoBff {
         } catch (cause) {
           return this.#errorResponse(
             c,
-            new TemporarilyUnavailableError(502, "upstream request failed", {
+            new TemporarilyUnavailableError("upstream request failed", {
+              status: 502,
               cause,
             }),
           );

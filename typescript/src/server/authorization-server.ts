@@ -1329,8 +1329,8 @@ export class AuthorizationServer<
     });
     if (!bytes) {
       throw new InvalidRequestError(
-        413,
         `request body exceeds ${this.#maxBodyBytes} bytes`,
+        { status: 413 },
       );
     }
     return bytes;
@@ -1614,7 +1614,8 @@ export class AuthorizationServer<
   async handleOidcMetadataRequest(request: Request): Promise<Response> {
     if (!this.signingKeys) {
       return this.#handleEndpointError(
-        new OAuth2Error(404, "OIDC issuance is not enabled", {
+        new OAuth2Error("OIDC issuance is not enabled", {
+          status: 404,
           extensions: { error: "not_found" },
         }),
       );
@@ -1629,7 +1630,8 @@ export class AuthorizationServer<
   async handleJwksRequest(_request: Request): Promise<Response> {
     if (!this.signingKeys) {
       return this.#handleEndpointError(
-        new OAuth2Error(404, "OIDC issuance is not enabled", {
+        new OAuth2Error("OIDC issuance is not enabled", {
+          status: 404,
           extensions: { error: "not_found" },
         }),
       );
@@ -2181,9 +2183,8 @@ export class AuthorizationServer<
 
     const { searchParams } = redirectUrl;
     searchParams.set("error", error.extensions.error ?? "server_error");
-    // Use exposedMessage, never raw error.message, so 5xx server_error detail isn't leaked into the redirect.
-    const description =
-      error.extensions.error_description ?? error.exposedMessage;
+    // Use detail, never raw error.message, so 5xx server_error detail isn't leaked into the redirect.
+    const description = error.extensions.error_description ?? error.detail;
     if (description) {
       searchParams.set("error_description", description);
     }

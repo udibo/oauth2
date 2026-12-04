@@ -3405,7 +3405,8 @@ describe("AuthorizationServer", () => {
       result.authorizationCodeGrant.validateChallengeMethod = (
         _method?: string | null,
       ) => {
-        const error = new OAuth2Error(400, "test error with uri", {
+        const error = new OAuth2Error("test error with uri", {
+          status: 400,
           extensions: {
             error: "test_error",
             error_uri: "https://example.com/docs/error",

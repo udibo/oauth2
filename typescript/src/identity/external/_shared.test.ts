@@ -54,7 +54,7 @@ describe("describeError", () => {
   });
 
   it("renders an OAuth2 error as code plus description", () => {
-    const error = new InvalidGrantError({
+    const error = new InvalidGrantError(undefined, {
       extensions: {
         error: "invalid_grant",
         error_description: "code expired",
@@ -70,7 +70,7 @@ describe("describeError", () => {
   });
 
   it("bounds and flattens a hostile OAuth2 error_description", () => {
-    const error = new OAuth2Error({
+    const error = new OAuth2Error(undefined, {
       extensions: {
         error: "invalid_grant",
         error_description:
@@ -96,7 +96,7 @@ describe("describeError", () => {
   });
 
   it("renders the code alone when the description repeats it", () => {
-    const error = new OAuth2Error({
+    const error = new OAuth2Error(undefined, {
       extensions: { error: "server_error", error_description: "server_error" },
     });
     expect(describeError(error)).toStrictEqual("server_error");
