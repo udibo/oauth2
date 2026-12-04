@@ -36,6 +36,7 @@ const KNOWN_EXPORTS = {
   "./react/testing": "MockOAuth2Provider",
   "./testing": "createFakeTenant",
   "./testing/contract": "runLockoutStoreContractTests",
+  "./clock": "systemClock",
   "./crypto": "sha256Hash",
   "./url": "safeReturnTo",
 };

@@ -12,6 +12,7 @@
 import type { ReactNode } from "react";
 
 import { BffClient, SIGNED_OUT } from "@udibo/oauth2/client";
+import { epochSeconds, systemClock } from "@udibo/oauth2/clock";
 import { sha256Hash } from "@udibo/oauth2/crypto";
 import {
   DEFAULT_PBKDF2_ITERATIONS,
@@ -106,6 +107,7 @@ export function MockedSmokeConsumer(): ReactNode {
 }
 
 export const hash: (value: string) => Promise<string> = sha256Hash;
+export const nowSeconds: number = epochSeconds(systemClock);
 
 const SECRET = "an-npm-smoke-consumer-secret-of-at-least-32-bytes";
 
