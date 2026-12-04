@@ -5,6 +5,10 @@ import { isMain } from "./_main.ts";
 /** Package-relative path shared by release preparation and the packed consumer check. */
 export const SKILL_FILE = "skills/udibo-oauth2/SKILL.md";
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /** Update the skill's own version, exact npm pins and guide links for the release being packed. */
 export function skillAtVersion(source: string, version: string): string {
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
@@ -17,8 +21,11 @@ export function skillAtVersion(source: string, version: string): string {
     .replace(field, `  version: "${version}"`)
     .replaceAll(`@udibo/oauth2@${previous}`, `@udibo/oauth2@${version}`)
     .replaceAll(
-      `/udibo/oauth2/blob/${previous}/`,
-      `/udibo/oauth2/blob/${version}/`,
+      new RegExp(
+        `/udibo/oauth2/blob/${escapeRegExp(previous)}/(?:typescript/)?`,
+        "g",
+      ),
+      `/udibo/oauth2/blob/${version}/typescript/`,
     );
 }
 
