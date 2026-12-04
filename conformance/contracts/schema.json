@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udibo/oauth2/conformance/contracts/schema.json",
+  "title": "Store contract cases",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["suite", "trait", "runner", "source", "cases"],
+  "properties": {
+    "suite": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "trait": { "type": "string", "pattern": "^[A-Z][A-Za-z]*$" },
+    "runner": { "type": "string", "pattern": "^run[A-Za-z]+ContractTests$" },
+    "source": { "type": "string", "minLength": 1 },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "rule", "kind"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)+$" },
+          "rule": { "type": "string", "minLength": 1 },
+          "kind": { "enum": ["behavior", "race", "fault"] },
+          "guards": { "type": "string", "minLength": 1 }
+        },
+        "if": { "properties": { "kind": { "enum": ["race", "fault"] } } },
+        "then": { "required": ["guards"] }
+      }
+    }
+  }
+}

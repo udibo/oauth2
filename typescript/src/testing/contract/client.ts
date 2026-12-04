@@ -123,11 +123,11 @@ export function runClientServiceContractTests<
     });
 
     describe("get", () => {
-      it("returns undefined for an unknown id", async () => {
+      it("returns undefined for an unknown id [contract:client-service/get/returns-undefined-unknown-id]", async () => {
         expect(await clientService.get("missing")).toBe(undefined);
       });
 
-      it("returns the registered client", async () => {
+      it("returns the registered client [contract:client-service/get/returns-registered-client]", async () => {
         const client = makeClient(1);
         await options.addClient(clientService, client);
         const fetched = await clientService.get(client.id);
@@ -136,14 +136,14 @@ export function runClientServiceContractTests<
     });
 
     describe("getAuthenticated", () => {
-      it("returns the public client without a secret", async () => {
+      it("returns the public client without a secret [contract:client-service/getauthenticated/returns-public-client-without-secret]", async () => {
         const client = makeClient(2);
         await options.addClient(clientService, client);
         const auth = await clientService.getAuthenticated(client.id);
         expect(auth?.id).toStrictEqual(client.id);
       });
 
-      it("returns undefined for a public client that presents a secret", async () => {
+      it("returns undefined for a public client that presents a secret [contract:client-service/getauthenticated/returns-undefined-public-client-presents]", async () => {
         const client = makeClient(9);
         await options.addClient(clientService, client);
         expect(
@@ -151,20 +151,20 @@ export function runClientServiceContractTests<
         ).toBe(undefined);
       });
 
-      it("returns the public client when the presented secret is empty", async () => {
+      it("returns the public client when the presented secret is empty [contract:client-service/getauthenticated/returns-public-client-presented-secret]", async () => {
         const client = makeClient(10);
         await options.addClient(clientService, client);
         const auth = await clientService.getAuthenticated(client.id, "");
         expect(auth?.id).toStrictEqual(client.id);
       });
 
-      it("returns undefined for a confidential client when no secret is supplied", async () => {
+      it("returns undefined for a confidential client when no secret is supplied [contract:client-service/getauthenticated/returns-undefined-confidential-client-no]", async () => {
         const client = makeClient(3);
         await options.addClient(clientService, client, "secret");
         expect(await clientService.getAuthenticated(client.id)).toBe(undefined);
       });
 
-      it("returns undefined for a confidential client with a wrong secret", async () => {
+      it("returns undefined for a confidential client with a wrong secret [contract:client-service/getauthenticated/returns-undefined-confidential-client-wrong]", async () => {
         const client = makeClient(4);
         await options.addClient(clientService, client, "correct");
         expect(await clientService.getAuthenticated(client.id, "wrong")).toBe(
@@ -172,7 +172,7 @@ export function runClientServiceContractTests<
         );
       });
 
-      it("returns the confidential client with a matching secret", async () => {
+      it("returns the confidential client with a matching secret [contract:client-service/getauthenticated/returns-confidential-client-matching-secret]", async () => {
         const client = makeClient(5);
         await options.addClient(clientService, client, "matching");
         const auth = await clientService.getAuthenticated(
@@ -184,13 +184,13 @@ export function runClientServiceContractTests<
     });
 
     describe("getUser", () => {
-      it("resolves nothing for a client registered without a user, rather than failing", async () => {
+      it("resolves nothing for a client registered without a user, rather than failing [contract:client-service/getuser/resolves-nothing-client-registered-without]", async () => {
         const client = makeClient(6);
         await options.addClient(clientService, client);
         expect(await clientService.getUser(client)).toBe(undefined);
       });
 
-      it("returns the associated user when one was registered", async () => {
+      it("returns the associated user when one was registered [contract:client-service/getuser/returns-associated-user-was-registered]", async () => {
         const user = makeUser(7);
         const client = makeClient(7);
         await options.addUser(userService, user, "pw");
@@ -199,7 +199,7 @@ export function runClientServiceContractTests<
         expect(owner?.id).toStrictEqual(user.id);
       });
 
-      it("accepts a client id (not just a client object)", async () => {
+      it("accepts a client id (not just a client object) [contract:client-service/getuser/accepts-client-id]", async () => {
         const user = makeUser(8);
         const client = makeClient(8);
         await options.addUser(userService, user, "pw");

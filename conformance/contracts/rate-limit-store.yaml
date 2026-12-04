@@ -1,0 +1,30 @@
+suite: rate-limit-store
+trait: RateLimitStore
+runner: runRateLimitStoreContractTests
+source: typescript/src/testing/contract/rate-limit-store.ts
+cases:
+  - id: rate-limit-store/increment/opens-window-count-1-ends
+    rule: "increment: opens a window at count 1 that ends one window from now"
+    kind: behavior
+  - id: rate-limit-store/increment/counts-up-within-window-without
+    rule: "increment: counts up within the window without moving its end"
+    kind: behavior
+  - id: rate-limit-store/increment/opens-fresh-window-once-previous
+    rule: "increment: opens a fresh window once the previous one has lapsed"
+    kind: behavior
+  - id: rate-limit-store/increment/counts-each-key-own
+    rule: "increment: counts each key on its own"
+    kind: behavior
+  - id: rate-limit-store/increment/gives-every-concurrent-hit-own
+    rule: "increment: gives every concurrent hit its own count"
+    kind: race
+    guards: "Lost updates on a rate-limit counter under concurrent requests."
+  - id: rate-limit-store/reset/sends-key-back-fresh-window
+    rule: "reset: sends the key back to a fresh window"
+    kind: behavior
+  - id: rate-limit-store/reset/clears-only-key-given
+    rule: "reset: clears only the key it is given"
+    kind: behavior
+  - id: rate-limit-store/reset/no-op-key-no-counter
+    rule: "reset: is a no-op for a key with no counter"
+    kind: behavior

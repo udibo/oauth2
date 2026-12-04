@@ -122,17 +122,17 @@ export function runAuthRequestStorageContractTests(
     });
 
     describe("set / get / delete / clear", () => {
-      it("returns null for an unknown state", async () => {
+      it("returns null for an unknown state [contract:auth-request-storage/set-get-delete/returns-null-unknown-state]", async () => {
         expect(await store.get("no-such-state")).toBe(null);
       });
 
-      it("round-trips every field of a stored record", async () => {
+      it("round-trips every field of a stored record [contract:auth-request-storage/set-get-delete/round-trips-every-field-stored]", async () => {
         const stored = record();
         await store.set("state-1", stored);
         expect(await store.get("state-1")).toStrictEqual(stored);
       });
 
-      it("returns a recorded maxAge of null as null, not as an absent field", async () => {
+      it("returns a recorded maxAge of null as null, not as an absent field [contract:auth-request-storage/set-get-delete/returns-recorded-maxage-null-null]", async () => {
         const stored = record({ maxAge: null, scopeForwarded: false });
         await store.set("state-1", stored);
         expect(
@@ -142,14 +142,14 @@ export function runAuthRequestStorageContractTests(
         ).toStrictEqual(stored);
       });
 
-      it("keeps records under different states independent", async () => {
+      it("keeps records under different states independent [contract:auth-request-storage/set-get-delete/keeps-records-under-different-states]", async () => {
         await store.set("state-1", record({ codeVerifier: "verifier-1" }));
         await store.set("state-2", record({ codeVerifier: "verifier-2" }));
         expect((await store.get("state-1"))?.codeVerifier).toBe("verifier-1");
         expect((await store.get("state-2"))?.codeVerifier).toBe("verifier-2");
       });
 
-      it("deletes one record and leaves the others", async () => {
+      it("deletes one record and leaves the others [contract:auth-request-storage/set-get-delete/deletes-record-leaves-others]", async () => {
         await store.set("state-1", record());
         await store.set("state-2", record());
         await store.delete("state-1");
@@ -161,7 +161,7 @@ export function runAuthRequestStorageContractTests(
       });
 
       if (clearScope === "all") {
-        it("clears every record", async () => {
+        it("clears every record [contract:auth-request-storage/set-get-delete/clears-every-record]", async () => {
           await store.set("state-1", record());
           await store.set("state-2", record());
           await store.clear();
@@ -169,7 +169,7 @@ export function runAuthRequestStorageContractTests(
           expect(await store.get("state-2")).toBe(null);
         });
       } else {
-        it('leaves every in-progress record in place (clear: "scoped")', async () => {
+        it('leaves every in-progress record in place (clear: "scoped") [contract:auth-request-storage/set-get-delete/leaves-every-progress-record-place]', async () => {
           const first = record({ codeVerifier: "verifier-1" });
           const second = record({ codeVerifier: "verifier-2" });
           await store.set("state-1", first);
@@ -187,7 +187,7 @@ export function runAuthRequestStorageContractTests(
           ).toStrictEqual(first);
         });
 
-        it('removes a record past any lifetime (clear: "scoped")', async () => {
+        it('removes a record past any lifetime (clear: "scoped") [contract:auth-request-storage/set-get-delete/removes-record-past-any-lifetime]', async () => {
           await store.set("expired", record({ createdAt: 0 }));
           await store.clear();
           expect(
@@ -200,7 +200,7 @@ export function runAuthRequestStorageContractTests(
 
     if (expectTake) {
       describe("take", () => {
-        it("is implemented", () => {
+        it("is implemented [contract:auth-request-storage/take/implemented]", () => {
           assert(
             typeof store.take === "function",
             "take is optional, but without it DirectClient falls back to " +
@@ -210,7 +210,7 @@ export function runAuthRequestStorageContractTests(
           );
         });
 
-        it("returns the record and removes it", async () => {
+        it("returns the record and removes it [contract:auth-request-storage/take/returns-record-removes]", async () => {
           const stored = record();
           await store.set("state-1", stored);
           expect(await store.take!("state-1")).toStrictEqual(stored);
@@ -221,11 +221,11 @@ export function runAuthRequestStorageContractTests(
           expect(await store.take!("state-1")).toBe(null);
         });
 
-        it("returns null for an unknown state", async () => {
+        it("returns null for an unknown state [contract:auth-request-storage/take/returns-null-unknown-state]", async () => {
           expect(await store.take!("no-such-state")).toBe(null);
         });
 
-        it(`hands one record to exactly one of ${CONCURRENT_CALLERS} concurrent takes`, async () => {
+        it(`hands one record to exactly one of ${CONCURRENT_CALLERS} concurrent takes [contract:auth-request-storage/take/hands-record-exactly-n-concurrent]`, async () => {
           const stored = record();
           await store.set("state-1", stored);
           const results = await race(() => store.take!("state-1"));
@@ -239,7 +239,7 @@ export function runAuthRequestStorageContractTests(
           expect(await store.get("state-1")).toBe(null);
         });
 
-        it("hands each record to its own taker when two states are taken concurrently", async () => {
+        it("hands each record to its own taker when two states are taken concurrently [contract:auth-request-storage/take/hands-each-record-own-taker]", async () => {
           await store.set("state-1", record({ codeVerifier: "verifier-1" }));
           await store.set("state-2", record({ codeVerifier: "verifier-2" }));
           const [first, second] = await Promise.all([
@@ -251,7 +251,7 @@ export function runAuthRequestStorageContractTests(
         });
       });
     } else {
-      it.skip("take is not implemented — two callbacks racing on one state can both redeem it (take: false)", () => {});
+      it.skip("take is not implemented — two callbacks racing on one state can both redeem it (take: false) [contract:auth-request-storage/take-not-implemented-two-callbacks]", () => {});
     }
   });
 }

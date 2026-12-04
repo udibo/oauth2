@@ -105,29 +105,29 @@ export function runTokenReaderContractTests<
       await fixture.cleanup?.();
     });
 
-    it("echoes back the access token it was given", async () => {
+    it("echoes back the access token it was given [contract:token-reader/echoes-back-access-token-was]", async () => {
       const token = await fixture.reader.getToken(fixture.validAccessToken);
       expect(token?.accessToken).toBe(fixture.validAccessToken);
     });
 
-    it("projects the client the token was issued to", async () => {
+    it("projects the client the token was issued to [contract:token-reader/projects-client-token-was-issued]", async () => {
       const token = await fixture.reader.getToken(fixture.validAccessToken);
       expect(token?.client.id).toBe(fixture.expected.clientId);
     });
 
-    it("projects the user the token was issued for", async () => {
+    it("projects the user the token was issued for [contract:token-reader/projects-user-token-was-issued]", async () => {
       const token = await fixture.reader.getToken(fixture.validAccessToken);
       expect((token?.user as { id?: string } | undefined)?.id).toBe(
         fixture.expected.userId,
       );
     });
 
-    it("exposes the granted scope", async () => {
+    it("exposes the granted scope [contract:token-reader/exposes-granted-scope]", async () => {
       const token = await fixture.reader.getToken(fixture.validAccessToken);
       expect(token?.scope?.toString()).toBe(fixture.expected.scope);
     });
 
-    it("exposes an expiry as a Date when the token carries one", async () => {
+    it("exposes an expiry as a Date when the token carries one [contract:token-reader/exposes-expiry-date-token-carries]", async () => {
       const token = await fixture.reader.getToken(fixture.validAccessToken);
       assert(
         token?.accessTokenExpiresAt === undefined ||
@@ -135,7 +135,7 @@ export function runTokenReaderContractTests<
       );
     });
 
-    it("resolves undefined for tokens it cannot validate", async () => {
+    it("resolves undefined for tokens it cannot validate [contract:token-reader/resolves-undefined-tokens-cannot-validate]", async () => {
       for (const accessToken of fixture.invalidAccessTokens) {
         expect(
           await fixture.reader.getToken(accessToken),

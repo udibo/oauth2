@@ -1,0 +1,54 @@
+suite: token-rotation
+trait: TokenServiceInterface
+runner: runTokenRotationContractTests
+source: typescript/src/testing/contract/token-rotation.ts
+cases:
+  - id: token-rotation/implements-rotate-revokefamily-getrevokedrefreshtoken
+    rule: "Implements rotate, revokeFamily and getRevokedRefreshToken"
+    kind: behavior
+  - id: token-rotation/refuses-rotate-member-family-revoked
+    rule: "Refuses to rotate a member of a family revoked before it began"
+    kind: behavior
+  - id: token-rotation/leaves-no-live-member-family
+    rule: "Leaves no live member when the family is revoked while a rotation is in flight"
+    kind: race
+    guards: "A rotation inserting its successor after the family was revoked."
+  - id: token-rotation/leaves-no-live-member-code
+    rule: "Leaves no live member when the code that issued the family is replayed while a rotation is in flight"
+    kind: race
+    guards: "A code replay revoking the family while a rotation inserts a successor that survives."
+  - id: token-rotation/leaves-no-live-member-users
+    rule: "Leaves no live member when the user's tokens are revoked while a rotation is in flight"
+    kind: race
+    guards: "Revoking a user's tokens while a rotation inserts a successor that survives."
+  - id: token-rotation/revokes-successor-rotation-committed-before
+    rule: "Revokes the successor of a rotation that committed before the family was revoked"
+    kind: behavior
+  - id: token-rotation/gives-concurrent-rotations-refresh-token
+    rule: "Gives concurrent rotations of one refresh token exactly one successor"
+    kind: race
+    guards: "Two concurrent refreshes of one token each minting a successor."
+  - id: token-rotation/refuses-second-rotation-starts-first
+    rule: "Refuses a second rotation that starts while the first is held after its claim"
+    kind: race
+    guards: "A rotation claim that is not visible until the first rotation commits."
+  - id: token-rotation/answers-refresh-loses-claim-concurrent
+    rule: "Answers a refresh that loses the claim to a concurrent one with invalid_grant, keeping the winner's successor"
+    kind: race
+    guards: "The losing refresh being treated as replay and revoking the winner's family."
+  - id: token-rotation/answers-replay-arrives-rotation-held
+    rule: "Answers a replay that arrives while a rotation is held after its claim with invalid_grant, without revoking the family"
+    kind: race
+    guards: "An in-flight rotation being mistaken for theft, revoking a legitimate family."
+  - id: token-rotation/does-not-hold-rotation-another
+    rule: "Does not hold a rotation in another family behind a held one"
+    kind: race
+    guards: "A store-wide lock that blocks unrelated families."
+  - id: token-rotation/leaves-parent-live-persists-nothing
+    rule: "Leaves the parent live and persists nothing when the successor cannot be persisted"
+    kind: fault
+    guards: "A failed successor insert that burns the parent or leaves a partial successor."
+  - id: token-rotation/rolls-claim-back-insert-fails
+    rule: "Rolls the claim back when the insert fails after it"
+    kind: fault
+    guards: "A claim that commits even though the token insert after it failed."
