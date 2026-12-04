@@ -1,3 +1,13 @@
+## [0.92.0](https://github.com/udibo/oauth2/compare/0.91.0...0.92.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* **typescript:** the authorization server holds a resource server instead of extending it (#359)
+
+### Code Refactoring
+
+* **typescript:** the authorization server holds a resource server instead of extending it ([#359](https://github.com/udibo/oauth2/issues/359)) ([ba70d80](https://github.com/udibo/oauth2/commit/ba70d807fa568909a39bca8d0b19dd18b5ae883b)), closes [#292](https://github.com/udibo/oauth2/issues/292)
+
 ## [0.91.0](https://github.com/udibo/oauth2/compare/0.90.0...0.91.0) (2026-12-04)
 
 ### ⚠ BREAKING CHANGES
