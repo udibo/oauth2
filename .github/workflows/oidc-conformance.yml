@@ -28,17 +28,22 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
       - name: Setup pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: typescript/package.json
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: pnpm
+          cache-dependency-path: typescript/pnpm-lock.yaml
       - name: Install dependencies
+        working-directory: typescript
         run: pnpm install --frozen-lockfile
       - name: Build the package
+        working-directory: typescript
         run: pnpm build
       - name: Run the conformance suite
-        run: conformance/run.sh "$RUNNER_TEMP/conformance" "${{ matrix.profile }}"
+        run: conformance/oidf/run.sh "$RUNNER_TEMP/conformance" "${{ matrix.profile }}"
       - name: Upload the suite results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -82,11 +87,11 @@ jobs:
                 `The weekly OpenID Foundation conformance run failed: ${run}`,
                 "",
                 "A result differed from the profile's expected-failures file or",
-                "`conformance/expected-skips.json`, or the suite did not start. The failed",
+                "`conformance/oidf/expected-skips.json`, or the suite did not start. The failed",
                 "profile's log lists each unexpected failure, warning or skip, and its",
                 "`oidc-conformance-results-<profile>` artifact holds the suite's exported logs.",
                 "Fix the regression, or record a deliberate change in the expected files and",
-                "`conformance/README.md`. Close this issue after the run passes again.",
+                "`conformance/oidf/README.md`. Close this issue after the run passes again.",
               ].join("\n"),
             });
             core.warning(`Opened #${data.number} for the conformance failure`);
