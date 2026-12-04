@@ -1,3 +1,9 @@
+## [0.81.0](https://github.com/udibo/oauth2/compare/0.80.0...0.81.0) (2026-12-04)
+
+### Features
+
+* **passkeys:** make the accepted passkey algorithms configurable, including ML-DSA ([#266](https://github.com/udibo/oauth2/issues/266)) ([6069474](https://github.com/udibo/oauth2/commit/6069474a9052a63603abd8a89a6d346be59d1345)), closes [#255](https://github.com/udibo/oauth2/issues/255)
+
 ## [0.80.0](https://github.com/udibo/oauth2/compare/0.79.0...0.80.0) (2026-12-04)
 
 ### Features
