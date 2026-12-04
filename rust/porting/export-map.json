@@ -1,0 +1,625 @@
+{
+  "$comment": "Where each public TypeScript export lives in Rust. rust/scripts/export-map.ts generates rust/EXPORTS.md from it; see rust/PORTING.md.",
+  "files": {
+    "errors.ts": {
+      "crate": "udibo-oauth2",
+      "module": "error"
+    },
+    "models/client.ts": {
+      "crate": "udibo-oauth2",
+      "module": "models"
+    },
+    "models/token.ts": {
+      "crate": "udibo-oauth2",
+      "module": "models"
+    },
+    "models/scope.ts": {
+      "crate": "udibo-oauth2",
+      "module": "scope"
+    },
+    "models/authorization.ts": {
+      "crate": "udibo-oauth2",
+      "module": "models"
+    },
+    "models/authentication.ts": {
+      "crate": "udibo-oauth2",
+      "module": "models"
+    },
+    "models/authorization-code.ts": {
+      "crate": "udibo-oauth2",
+      "module": "models",
+      "feature": "authorization"
+    },
+    "models/device-authorization.ts": {
+      "crate": "udibo-oauth2",
+      "module": "models",
+      "feature": "authorization"
+    },
+    "models/responses.ts": {
+      "crate": "udibo-oauth2",
+      "module": "models",
+      "feature": "authorization"
+    },
+    "server/authorization-server.ts": {
+      "crate": "udibo-oauth2",
+      "module": "authorization",
+      "feature": "authorization"
+    },
+    "server/authentication-request.ts": {
+      "crate": "udibo-oauth2",
+      "module": "authorization",
+      "feature": "authorization"
+    },
+    "server/redirect-uri.ts": {
+      "crate": "udibo-oauth2",
+      "module": "authorization::redirect_uri",
+      "feature": "authorization"
+    },
+    "server/signing-keys.ts": {
+      "crate": "udibo-oauth2",
+      "module": "authorization::signing_keys",
+      "feature": "authorization"
+    },
+    "server/dpop.ts": {
+      "crate": "udibo-oauth2",
+      "module": "dpop",
+      "feature": "resource, authorization"
+    },
+    "server/services/token.ts": {
+      "crate": "udibo-oauth2",
+      "module": "services",
+      "feature": "resource, authorization"
+    },
+    "server/services/client.ts": {
+      "crate": "udibo-oauth2",
+      "module": "services",
+      "feature": "authorization"
+    },
+    "server/services/authorization-code.ts": {
+      "crate": "udibo-oauth2",
+      "module": "services",
+      "feature": "authorization"
+    },
+    "server/services/device-authorization.ts": {
+      "crate": "udibo-oauth2",
+      "module": "services",
+      "feature": "authorization"
+    },
+    "server/services/user.ts": {
+      "crate": "udibo-oauth2",
+      "module": "services",
+      "feature": "authorization"
+    },
+    "utils/pkce.ts": {
+      "crate": "udibo-oauth2",
+      "module": "pkce"
+    },
+    "utils/basic-auth.ts": {
+      "crate": "udibo-oauth2",
+      "module": "basic_auth"
+    },
+    "utils/crypto.ts": {
+      "crate": "udibo-oauth2",
+      "module": "crypto"
+    },
+    "server/utils/hash.ts": {
+      "crate": "udibo-oauth2",
+      "module": "crypto"
+    },
+    "utils/_buffer.ts": {
+      "skip": "Rust passes `&[u8]` and `Vec<u8>`; there is no ArrayBuffer to convert to."
+    },
+    "utils/url.ts": {
+      "crate": "udibo-oauth2",
+      "module": "url"
+    },
+    "server/resource-server.ts": {
+      "crate": "udibo-oauth2",
+      "module": "resource",
+      "feature": "resource"
+    },
+    "server/combined-token-reader.ts": {
+      "crate": "udibo-oauth2",
+      "module": "resource",
+      "feature": "resource"
+    },
+    "server/introspection-token-reader.ts": {
+      "crate": "udibo-oauth2",
+      "module": "resource",
+      "feature": "resource"
+    },
+    "server/jwks-token-reader.ts": {
+      "crate": "udibo-oauth2",
+      "module": "resource",
+      "feature": "resource"
+    },
+    "server/public-suffix/mod.ts": {
+      "crate": "udibo-oauth2",
+      "module": "public_suffix",
+      "feature": "public-suffix"
+    },
+    "server/public-suffix/rules.ts": {
+      "crate": "udibo-oauth2",
+      "module": "public_suffix",
+      "feature": "public-suffix"
+    },
+    "client/base.ts": {
+      "crate": "udibo-oauth2",
+      "module": "client",
+      "feature": "client"
+    },
+    "client/direct-client.ts": {
+      "crate": "udibo-oauth2",
+      "module": "client",
+      "feature": "client"
+    },
+    "client/dpop.ts": {
+      "crate": "udibo-oauth2",
+      "module": "client::dpop",
+      "feature": "client"
+    },
+    "client/discovery-cache.ts": {
+      "crate": "udibo-oauth2",
+      "module": "client",
+      "feature": "client"
+    },
+    "client/events.ts": {
+      "crate": "udibo-oauth2",
+      "module": "client",
+      "feature": "client"
+    },
+    "client/storage.ts": {
+      "crate": "udibo-oauth2",
+      "module": "client",
+      "feature": "client"
+    },
+    "client/check.ts": {
+      "crate": "udibo-oauth2",
+      "module": "client",
+      "feature": "client"
+    },
+    "client/bff-client.ts": {
+      "skip": "Browser-side client for a BFF; the Rust port skips browser code."
+    },
+    "client/browser-storage.ts": {
+      "skip": "Browser storage; the Rust port skips browser code."
+    },
+    "adapters/hono/bff/session-store.ts": {
+      "crate": "udibo-oauth2",
+      "module": "bff",
+      "feature": "bff"
+    },
+    "adapters/hono/bff/auth-request-store.ts": {
+      "crate": "udibo-oauth2",
+      "module": "bff",
+      "feature": "bff"
+    },
+    "adapters/hono/bff/bff.ts": {
+      "crate": "udibo-oauth2-axum",
+      "module": "bff",
+      "feature": "bff",
+      "stripPrefix": "Hono"
+    },
+    "adapters/hono/bff/proxy.ts": {
+      "crate": "udibo-oauth2-axum",
+      "module": "bff",
+      "feature": "bff",
+      "stripPrefix": "Hono"
+    },
+    "adapters/hono/bff/testing.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "bff",
+      "note": "Session helpers for BFF tests."
+    },
+    "adapters/hono/resource-server.ts": {
+      "crate": "udibo-oauth2-axum",
+      "module": "resource",
+      "feature": "resource",
+      "stripPrefix": "Hono"
+    },
+    "adapters/hono/_common.ts": {
+      "crate": "udibo-oauth2-axum",
+      "module": "",
+      "stripPrefix": "Hono"
+    },
+    "adapters/hono/authorization-server.ts": {
+      "crate": "udibo-oauth2-axum",
+      "module": "authorization",
+      "feature": "authorization",
+      "stripPrefix": "Hono"
+    },
+    "adapters/hono/identity.ts": {
+      "crate": "udibo-oauth2-axum",
+      "module": "identity",
+      "feature": "identity",
+      "stripPrefix": "Hono"
+    },
+    "adapters/hono/log.ts": {
+      "skip": "Rust logs through the `tracing` crate's spans and events instead of a logger option."
+    },
+    "adapters/express/resource-server.ts": {
+      "skip": "Express adapter; udibo-oauth2-axum is the Rust HTTP adapter."
+    },
+    "adapters/express/_common.ts": {
+      "skip": "Express adapter; udibo-oauth2-axum is the Rust HTTP adapter."
+    },
+    "adapters/express/authorization-server.ts": {
+      "skip": "Express adapter; udibo-oauth2-axum is the Rust HTTP adapter."
+    },
+    "testing/services.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": ""
+    },
+    "testing/server.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": ""
+    },
+    "testing/tenant.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": ""
+    },
+    "testing/passkey-authenticator.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "passkeys"
+    },
+    "identity/external/apple-client-secret.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "external::apple"
+    },
+    "identity/password.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "password"
+    },
+    "identity/identifier.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "identifier"
+    },
+    "identity/token-flow.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "token_flow"
+    },
+    "identity/delivery.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "delivery"
+    },
+    "identity/sign-in-link-binding.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "sign_in_link_binding"
+    },
+    "identity/session.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "session"
+    },
+    "identity/otp.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "otp"
+    },
+    "identity/lockout.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "lockout"
+    },
+    "identity/events.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "events"
+    },
+    "identity/rate-limit.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "rate_limit"
+    },
+    "identity/captcha.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "captcha"
+    },
+    "identity/password-policy.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "password_policy"
+    },
+    "identity/hibp.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "hibp"
+    },
+    "identity/migration.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "migration"
+    },
+    "identity/service.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": ""
+    },
+    "identity/errors.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "error"
+    },
+    "identity/external/errors.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "external"
+    },
+    "identity/external/provider.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "external"
+    },
+    "identity/external/flow.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "external"
+    },
+    "identity/external/oidc.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "external"
+    },
+    "identity/external/_shared.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "external"
+    },
+    "identity/external/oauth2.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "external"
+    },
+    "identity/external/google.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "external::google"
+    },
+    "identity/external/github.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "external::github"
+    },
+    "identity/external/discord.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "external::discord"
+    },
+    "identity/external/apple.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "external::apple"
+    },
+    "identity/mfa/totp.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "mfa"
+    },
+    "identity/mfa/recovery-codes.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "mfa"
+    },
+    "identity/mfa/service.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "mfa"
+    },
+    "identity/passkeys/service.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "passkeys"
+    },
+    "testing/contract/auth-request-storage.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/authorization-code.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/client.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/code-exchange.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/device-authorization.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/device-code-exchange.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/dpop.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/identity-session.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/identity-user-store.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/lockout-store.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/mfa-store.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/otp-store.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/passkey-store.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/rate-limit-store.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/tenant.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/token-exchange.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/token-flow-store.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/token-reader.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/token-rotation.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/token.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "testing/contract/user.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
+    "react/*": {
+      "skip": "React bindings; the Rust port skips browser code."
+    },
+    "server/grants/*": {
+      "crate": "udibo-oauth2",
+      "module": "authorization::grants",
+      "feature": "authorization"
+    }
+  },
+  "symbols": {
+    "models/scope.ts#AbstractScope": {
+      "name": "Scope",
+      "note": "Trait; `BasicScope` is the default implementation."
+    },
+    "models/scope.ts#ScopeConstructor": {
+      "skip": "A scope type parses with `FromStr`, which the `Scope` trait requires."
+    },
+    "utils/pkce.ts#ChallengeMethod": {
+      "note": "Trait with a `challenge(&self, verifier: &str) -> String` method."
+    },
+    "utils/pkce.ts#ChallengeMethods": {
+      "note": "Name-to-method map; `ChallengeMethods::default()` holds only `S256`."
+    },
+    "utils/pkce.ts#challengeMethods": {
+      "name": "ChallengeMethods::default",
+      "note": "The default map is the `Default` impl."
+    },
+    "utils/pkce.ts#CODE_VERIFIER_PATTERN": {
+      "skip": "Rust exposes no regex; `validate_code_verifier` checks the same characters."
+    },
+    "errors.ts#OAuth2Error": {
+      "name": "ErrorCode::OAuth2",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#OAuth2ErrorClass": {
+      "skip": "`ErrorCode` is the enum of error kinds; there are no per-kind classes."
+    },
+    "errors.ts#isOAuth2Error": {
+      "skip": "Rust's type system answers it: functions return `Result<_, OAuth2Error>`."
+    },
+    "errors.ts#toOAuth2Error": {
+      "name": "OAuth2Error::from",
+      "note": "`From` impls convert other errors."
+    },
+    "utils/_buffer.ts#toArrayBuffer": {
+      "skip": "No ArrayBuffer in Rust."
+    },
+    "errors.ts#InvalidRequestError": {
+      "name": "ErrorCode::InvalidRequest",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#InvalidClientError": {
+      "name": "ErrorCode::InvalidClient",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#InvalidGrantError": {
+      "name": "ErrorCode::InvalidGrant",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#UnauthorizedClientError": {
+      "name": "ErrorCode::UnauthorizedClient",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#UnsupportedTokenTypeError": {
+      "name": "ErrorCode::UnsupportedTokenType",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#UnsupportedGrantTypeError": {
+      "name": "ErrorCode::UnsupportedGrantType",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#AccessDeniedError": {
+      "name": "ErrorCode::AccessDenied",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#InvalidTokenError": {
+      "name": "ErrorCode::InvalidToken",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#InsufficientScopeError": {
+      "name": "ErrorCode::InsufficientScope",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#InsufficientPermissionsError": {
+      "name": "ErrorCode::InsufficientPermissions",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#UnsupportedResponseTypeError": {
+      "name": "ErrorCode::UnsupportedResponseType",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#InvalidTargetError": {
+      "name": "ErrorCode::InvalidTarget",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#InvalidDpopProofError": {
+      "name": "ErrorCode::InvalidDpopProof",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#UseDpopNonceError": {
+      "name": "ErrorCode::UseDpopNonce",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#InvalidScopeError": {
+      "name": "ErrorCode::InvalidScope",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#ServerError": {
+      "name": "ErrorCode::Server",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#TemporarilyUnavailableError": {
+      "name": "ErrorCode::TemporarilyUnavailable",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#AuthorizationPendingError": {
+      "name": "ErrorCode::AuthorizationPending",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#SlowDownError": {
+      "name": "ErrorCode::SlowDown",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#ExpiredTokenError": {
+      "name": "ErrorCode::ExpiredToken",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#LoginRequiredError": {
+      "name": "ErrorCode::LoginRequired",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#ConsentRequiredError": {
+      "name": "ErrorCode::ConsentRequired",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#InteractionRequiredError": {
+      "name": "ErrorCode::InteractionRequired",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#AccountSelectionRequiredError": {
+      "name": "ErrorCode::AccountSelectionRequired",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#RequestNotSupportedError": {
+      "name": "ErrorCode::RequestNotSupported",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    },
+    "errors.ts#RequestUriNotSupportedError": {
+      "name": "ErrorCode::RequestUriNotSupported",
+      "note": "Variant of the error-code enum generated from `spec/errors.yaml`."
+    }
+  }
+}
