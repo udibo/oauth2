@@ -1989,6 +1989,29 @@ describe("DirectClient", () => {
       expect(await client.refresh()).not.toBe(result.tokens.accessToken);
     });
 
+    it("keeps the stored ID token when a refresh response carries none", async () => {
+      const tokenStorage = new MemoryTokenStorage();
+      const client = new DirectClient({
+        clientId: testPublicClient.id,
+        redirectUri: REDIRECT_URI,
+        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        fetch: fixture.fetchImpl,
+        tokenStorage,
+        authRequestStorage: new MemoryAuthRequestStorage(),
+        refreshTokenStorage: new MemoryRefreshTokenStorage(),
+      });
+      const begin = await client.login({ returnTo: "/dashboard" });
+      const result = await client.handleAuthorizationCallback(
+        await performAuthorizeRedirect(fixture.authServer, begin.url),
+      );
+      await tokenStorage.set({ ...result.tokens, idToken: "earlier-id-token" });
+
+      const accessToken = await client.refresh();
+
+      expect(accessToken).not.toBe(result.tokens.accessToken);
+      expect((await tokenStorage.get())?.idToken).toBe("earlier-id-token");
+    });
+
     it("runs client credentials with neither storage", async () => {
       const client = new DirectClient({
         clientId: testClient.id,

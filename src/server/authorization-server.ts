@@ -90,7 +90,11 @@ import {
   type ResourceServerOptions,
   type ResourceServerServices,
 } from "./resource-server.ts";
-import { assertTokenBudget, assertTokenWithinBudget } from "./_token-budget.ts";
+import {
+  assertTokenBudget,
+  assertTokenWithinBudget,
+  isWithinTokenBudget,
+} from "./_token-budget.ts";
 import {
   DEFAULT_MAX_ID_TOKEN_BYTES,
   defaultSubjectOf,
@@ -1193,7 +1197,9 @@ export class AuthorizationServer<
   /**
    * Creates a token response. When the issuing `grant` is passed, an id_token
    * is only minted for grants that represent an end-user authentication
-   * (`grant.issuesIdToken !== false`).
+   * (`grant.issuesIdToken !== false`). For the refresh token grant, an
+   * id_token over `maxIdTokenBytes` is left out and logged instead of failing
+   * the response.
    */
   async createTokenResponse(
     token: Token<Client, User, S>,
@@ -1532,10 +1538,14 @@ export class AuthorizationServer<
     context: AuthorizationServerContext<Client, User, S>,
   ): Promise<string | undefined> {
     const signed = await this.#signIdToken(token, context);
-    if (!signed || signed.idToken.length > this.#maxIdTokenBytes) {
-      return undefined;
+    if (!signed) return undefined;
+    if (isWithinTokenBudget(signed.idToken, this.#maxIdTokenBytes)) {
+      return signed.idToken;
     }
-    return signed.idToken;
+    console.error(
+      `[@udibo/oauth2] left the ${signed.alg} ID token for client ${token.client.id} out of a refresh response: it is ${signed.idToken.length} bytes, over the ${this.#maxIdTokenBytes}-byte maxIdTokenBytes budget`,
+    );
+    return undefined;
   }
 
   async #signIdToken(

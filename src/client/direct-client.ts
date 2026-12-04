@@ -2145,6 +2145,10 @@ export class DirectClient extends OAuth2ClientBase {
         throw new InvalidGrantError("session changed during token exchange");
       }
       const bundle = responseToBundle(response);
+      if (preserveRefreshToken && bundle.idToken === undefined) {
+        const earlierIdToken = (await this.#tokenStorage.get())?.idToken;
+        if (earlierIdToken) bundle.idToken = earlierIdToken;
+      }
       await this.#tokenStorage.set(bundle);
       if (response.refresh_token) {
         await this.#refreshTokenStorage?.set(response.refresh_token);

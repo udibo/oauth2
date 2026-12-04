@@ -6,6 +6,10 @@ export function assertTokenBudget(value: number, name: string): void {
   }
 }
 
+export function isWithinTokenBudget(token: string, budget: number): boolean {
+  return token.length <= budget;
+}
+
 export function assertTokenWithinBudget(
   token: string,
   budget: number,
@@ -17,7 +21,7 @@ export function assertTokenWithinBudget(
     advice: string;
   },
 ): void {
-  if (token.length <= budget) return;
+  if (isWithinTokenBudget(token, budget)) return;
   throw new ServerError(
     `the ${description.alg} ${description.kind} for client ${description.clientId} is ${token.length} bytes, over the ${budget}-byte ${description.option} budget: release fewer claims, sign with a smaller algorithm, or ${description.advice}`,
   );

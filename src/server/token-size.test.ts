@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BasicScope } from "../models/scope.ts";
 import {
   basicAuthHeader,
@@ -147,22 +147,45 @@ describe("ID token size budget", () => {
     );
   });
 
-  it("leaves the ID token out of a refresh response when it has grown past the budget, and still rotates the refresh token", async () => {
-    const server = await createServer({ key: await generateSigningKey() });
-    const signedIn = await (await server.exchange()).json();
-    expect(signedIn.id_token).toEqual(expect.any(String));
+  it("issues a refreshed ID token exactly at the budget and leaves out one a byte over, logging it and still rotating the refresh token", async () => {
+    const key = await generateSigningKey();
+    const grownClaims = { profile: "x".repeat(200) };
+    const unbounded = await createServer({
+      key,
+      claims: grownClaims,
+      maxIdTokenBytes: Number.POSITIVE_INFINITY,
+    });
+    const length = (await (await unbounded.exchange()).json()).id_token
+      .length as number;
 
-    server.setClaims({ profile: "x".repeat(4000) });
-    const refreshed = await server.refresh(signedIn.refresh_token);
+    const atBudget = await createServer({ key, maxIdTokenBytes: length });
+    const signedIn = await (await atBudget.exchange()).json();
+    atBudget.setClaims(grownClaims);
+    const issued = await (
+      await atBudget.refresh(signedIn.refresh_token)
+    ).json();
+    expect(issued.id_token.length).toBe(length);
+
+    const overBudget = await createServer({ key, maxIdTokenBytes: length - 1 });
+    const before = await (await overBudget.exchange()).json();
+    expect(before.id_token).toEqual(expect.any(String));
+    overBudget.setClaims(grownClaims);
+    using consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const refreshed = await overBudget.refresh(before.refresh_token);
     expect(refreshed.status).toBe(200);
     const body = await refreshed.json();
     expect(body.id_token).toBeUndefined();
     expect(body.access_token).toEqual(expect.any(String));
     expect(body.refresh_token).toEqual(expect.any(String));
-    expect(body.refresh_token).not.toBe(signedIn.refresh_token);
+    expect(body.refresh_token).not.toBe(before.refresh_token);
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+      `[@udibo/oauth2] left the ES256 ID token for client client-1 out of a refresh response: it is ${length} bytes, over the ${length - 1}-byte maxIdTokenBytes budget`,
+    );
 
-    server.setClaims({});
-    const again = await (await server.refresh(body.refresh_token)).json();
+    overBudget.setClaims({});
+    const again = await (await overBudget.refresh(body.refresh_token)).json();
     expect(again.id_token).toEqual(expect.any(String));
   });
 

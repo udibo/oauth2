@@ -2501,8 +2501,12 @@ export class HonoBff {
     if (!refreshToken) return { status: "unavailable" };
     try {
       const result = await this.#client.exchangeRefreshToken(refreshToken);
+      const earlierIdToken = data.tokens?.idToken;
       const refreshed: SessionData = {
-        tokens: result.tokens,
+        tokens:
+          result.tokens.idToken === undefined && earlierIdToken
+            ? { ...result.tokens, idToken: earlierIdToken }
+            : result.tokens,
         refreshToken: result.refreshToken ?? refreshToken,
         user: data.user,
         sid: data.sid,
