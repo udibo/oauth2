@@ -23,3 +23,9 @@
 compile_error!(
     "udibo-oauth2 needs a crypto backend: enable the `aws-lc-rs` feature (the default) or, for wasm32, `rust-crypto`"
 );
+
+pub mod basic_auth;
+mod crypto;
+pub mod error;
+pub mod pkce;
+pub mod scope;

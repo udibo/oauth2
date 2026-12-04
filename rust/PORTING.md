@@ -1,0 +1,160 @@
+# Porting TypeScript to Rust
+
+Every Rust implementer, human or agent, follows this guide so the ports stay
+consistent. The goal is the same protocol behavior as `@udibo/oauth2` with an
+API a Rust user finds natural. Where the two pull apart, behavior wins over
+shape: a Rust function may take different arguments, but for the same request
+it must give the same answer, the same error code and the same error
+description.
+
+## Workflow for one module
+
+1. Read the TypeScript module and its `*.test.ts` file in full. The tests are
+   the specification; JSDoc can be out of date.
+2. Find the module's row in [`EXPORTS.md`](EXPORTS.md). If the planned Rust
+   path no longer fits, change `porting/export-map.json` in the same pull
+   request and run `node scripts/export-map.ts`.
+3. Port the tests first, case for case, as `#[cfg(test)]` unit tests or
+   doc tests. Keep each TypeScript case's inputs and expected outputs. Add a
+   case for every trap below that the module can hit.
+4. Port the code, following the patterns and traps below.
+5. Get an adversarial review (see _Review_), fix what it finds, and add each
+   finding as a test.
+6. Where shared vectors exist in `conformance/vectors/`, load them in the
+   tests; a vector beats a hand-copied case.
+
+## Naming
+
+Concept names are the same in both languages, cased per language.
+
+| TypeScript | Rust |
+| --- | --- |
+| `generateCodeVerifier` | `generate_code_verifier` |
+| `CODE_VERIFIER_MIN_LENGTH` | `CODE_VERIFIER_MIN_LENGTH` |
+| `BasicScope`, `AuthorizationServer` | same |
+| `TokenReaderInterface` | `TokenReader` (Rust traits carry no `Interface` suffix) |
+| `HonoBffOptions` | `BffOptions` in `udibo-oauth2-axum` (framework prefixes go) |
+| `models/scope.ts` | `udibo_oauth2::scope` |
+| error constant `InvalidScopeError` | `ErrorCode::InvalidScope` |
+
+`EXPORTS.md` applies these rules to every public export, and
+`porting/export-map.json` records the exceptions. CI fails when a TypeScript
+export has no row (`node scripts/export-map.ts --check`), so a new TypeScript
+export is mapped in the pull request that adds it.
+
+## Patterns
+
+| TypeScript | Rust |
+| --- | --- |
+| Interface with methods (a service, a store) | Trait. Optional methods get a default body or move to a second trait. |
+| Abstract class with a default subclass (`AbstractScope`, `BasicScope`) | Trait plus a struct that implements it (`Scope`, `BasicScope`) |
+| Class with state | Struct with private fields and methods |
+| `new Scope(text)` through a constructor type | `FromStr` (`text.parse::<S>()`), required by the trait |
+| `toString()` | `Display` |
+| `toJSON()` | `Serialize` |
+| `equals(other)` | `PartialEq` |
+| `size` getter | `len()` and `is_empty()` |
+| `[Symbol.iterator]` | `iter()` or a `tokens()` method returning `impl Iterator` |
+| A method taking `Foo \| string` | Takes `&Foo`; the caller parses the string first |
+| Method returning `this` for chaining | Returns `()`; chaining is cosmetic |
+| Union of string literals | `enum` with `as_str()` and `FromStr` |
+| Discriminated union | `enum` with data |
+| Options object (`{ a?: number }`) | A builder, or a struct with `Default` for plain data |
+| `Promise<T>` | `async fn` returning `T`; sync when the TypeScript is async only because Web Crypto is (hashing, HMAC) |
+| `Promise<T \| undefined>` | `Result<Option<T>, E>` when it can fail, `Option<T>` when it cannot |
+| A thrown `OAuth2Error` subclass | `Err(OAuth2Error)` with an `ErrorCode` |
+| `tryX()` returning `undefined` on failure | `try_x()` returning `Option`, written as `x().ok()` |
+| `Date`, `Date.now()` | The injected `Clock` and `SystemTime` |
+| Generic `<Client, User, Scope>` on every class | One `OAuth2Types` trait with associated `Client`, `User` and `Scope` types |
+| A `Record<string, Fn>` registry (`ChallengeMethods`) | A struct over `HashMap<String, Arc<dyn Trait>>` with `Default` holding the built-ins |
+| A regular expression on input | Hand-written byte checks; add a regex crate only for genuinely regular languages |
+| Web Crypto (`crypto.subtle`, `getRandomValues`) | `crate::crypto`, the provider; never a backend crate directly |
+
+## Traps
+
+Each of these has broken a port. Check every one the module can reach.
+
+- **`length` is UTF-16 code units**; Rust's `len()` is bytes. They agree only
+  for ASCII. When a check runs before a charset check that rejects non-ASCII
+  (PKCE's 43 to 128), byte length is safe; otherwise count with
+  `encode_utf16().count()` and say why.
+- **`number` is a float.** Decide the integer type from the domain (`u64`
+  seconds, `usize` lengths), reject negatives, fractions and values above
+  2^53 where the TypeScript would, and never `as`-cast input.
+- **`undefined`, `null` and missing JSON fields** are three cases. Serde makes
+  missing and `null` both `None` unless told otherwise; check what the
+  TypeScript does with each.
+- **Lone surrogates.** A JavaScript string can hold an unpaired UTF-16
+  surrogate; a Rust `&str` cannot. Where the TypeScript throws on one
+  (`encodeURIComponent`) or replaces it (`TextEncoder` gives U+FFFD), the Rust
+  input type rules the case out; note it in the review rather than emulate it.
+- **Falsy strings.** `if (!value)` treats `""` like a missing value.
+  `parse_basic_auth(Some(""))` must give "authorization header required", the
+  TypeScript's message for both.
+- **Milliseconds and seconds.** TypeScript `Date` is milliseconds; JWT and
+  OAuth fields are seconds. Name Rust fields and parameters with the unit or
+  use `Duration` and `SystemTime`.
+- **Duplicate form and query parameters.** `URLSearchParams.get` returns the
+  first; OAuth requires rejecting some duplicates. Port the TypeScript's exact
+  rule per parameter.
+- **base64 versus base64url, and padding.** `atob` accepts missing padding,
+  rejects `==` on a length not divisible by 4, ignores leftover bits and
+  rejects `-` and `_`. Match the decoder the TypeScript calls, not the one
+  that seems right.
+- **`atob` returns a byte string.** Each byte becomes the character U+0000 to
+  U+00FF, so raw UTF-8 reads as Latin-1 (`é` becomes `Ã©`). Basic auth keeps
+  this so both languages accept the same headers.
+- **`decodeURIComponent` throws** on a bad `%` sequence or invalid UTF-8
+  (overlong, surrogate). Find what the TypeScript does with the throw; basic
+  auth falls back to the raw segment.
+- **JavaScript regex semantics.** Without the `m` flag, `$` matches only at
+  the end of input; `.` never matches `\n`, `\r`, U+2028 or U+2029; `\w` is
+  ASCII `[A-Za-z0-9_]`; `[\w-.]` is a literal `-`. With the `i` flag and
+  without `u`, only ASCII letters fold.
+- **Header names are case-insensitive** and the `http` crate lowercases them;
+  header values are bytes, not guaranteed UTF-8.
+- **Panics on input.** `unwrap`, `expect`, `panic!` and slice indexing are
+  denied outside tests. Use `get`, `split_once`, `strip_prefix` and return an
+  error. The one allowed panic is the operating system's random number
+  generator failing (`crypto::random_bytes`), where Web Crypto throws and no
+  caller can continue safely.
+- **Side effects in `debug_assert!`** vanish in release builds. Never put a
+  call with an effect inside one.
+- **Object property lookups on a map.** TypeScript code guards against
+  `__proto__` and `toString`; a Rust `HashMap` has no prototype, so the guard
+  goes but the test that sends those names stays.
+- **Comparison of secrets.** Where the TypeScript uses a constant-time
+  compare, use `crypto`'s; where it uses `===` on a non-secret (a PKCE
+  challenge), plain `==` matches it.
+
+## Decisions
+
+| Decision | Why |
+| --- | --- |
+| Crypto backends are additive: with both `aws-lc-rs` and `rust-crypto`, aws-lc-rs is used; with neither, a compile error names the features. | Cargo unifies features across a dependency graph, so a compile error on both breaks any application whose dependencies choose differently, and breaks `--all-features` builds such as docs.rs. |
+| `getrandom`'s `wasm_js` feature is on for `wasm32-unknown-unknown` with `rust-crypto`. | Workers and browsers provide `crypto.getRandomValues`; without it the crate cannot build for the wasm target CI checks. |
+| PKCE challenge methods are a sync trait. | The TypeScript is async only because Web Crypto's digest is. |
+| `ErrorCode` is `#[non_exhaustive]`. | New OAuth error codes must not be a breaking change. |
+| JWS library: decided in #296 after the prototype. | |
+| Async store traits (`async-trait` or boxed futures): decided in #300. | |
+
+## Review
+
+Every ported module has one implementer and at least one adversarial reviewer
+working in a separate context. Give the reviewer the TypeScript file, its
+tests and the Rust file, tell it which differences are intended, and ask it to
+find inputs where the two disagree, running both where it can (`node` runs the
+TypeScript source directly). Every confirmed difference becomes a fix and a
+test, or a row in _Decisions_ with the reason.
+
+## Trial
+
+This guide was tried on scope, PKCE and basic auth
+(`udibo_oauth2::{scope, pkce, basic_auth}`) before it merged. The trial added
+the falsy-string, lone-surrogate, `atob` and JavaScript regex traps, the
+additive-backend and `wasm_js` decisions, and the rule that the random number
+generator is the only allowed panic. The implementer's own tests caught the
+falsy-string difference; the adversarial review then compared both languages
+on about 350,000 generated inputs across the three modules and found no
+remaining difference. The modules also pass `scope.json`, `pkce.json` and
+`basic-auth.json` from `conformance/vectors/`.

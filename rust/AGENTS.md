@@ -13,6 +13,10 @@ Rust API. Run every command from `rust/`.
 | `udibo-oauth2-testing` | Test helpers for applications: in-memory stores, fixed clocks, token builders |
 | `udibo-oauth2-cli` | The `udibo-oauth2` binary |
 
+Port a module by [`PORTING.md`](PORTING.md): its workflow, naming rule,
+pattern map, traps and review rule. [`EXPORTS.md`](EXPORTS.md), generated from
+`porting/export-map.json`, says where each TypeScript export lives in Rust.
+
 ## Gates
 
 CI (`.github/workflows/rust.yml`) runs each of these, and the `Rust CI` job
@@ -28,6 +32,9 @@ fails when any of them does. Run the ones your change reaches before pushing:
 - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps`
 - `cargo deny check`
 - `node scripts/release-age.ts` and `node --test scripts/*.test.ts`
+- `node scripts/export-map.ts --check`, which also runs when a pull request
+  changes only `typescript/src/`: a new TypeScript export needs a row in
+  `porting/export-map.json` (or a match from its rules) before it merges
 
 CI sets `CARGO_BUILD_WARNINGS=deny`, so a compiler or Cargo warning fails the
 build; set it locally to match.
