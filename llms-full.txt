@@ -6145,7 +6145,8 @@ database or Redis in production.
 `algorithms` lists the signature algorithms a new passkey may use, most
 preferred first. The browser passes them to the authenticator as
 `pubKeyCredParams`, the authenticator creates the passkey with the first one it
-supports, and a registration made with any other is refused. The default,
+supports, and a registration made with any other, or with a key whose type
+does not match its declared algorithm, is refused. The default,
 `DEFAULT_PASSKEY_ALGORITHMS`, is `["EdDSA", "ES256", "RS256"]`, which every
 current authenticator can meet.
 
@@ -6177,7 +6178,8 @@ const passkeys = new PasskeyService({
 - **ML-DSA needs a newer runtime.** Verifying it requires WebCrypto ML-DSA,
   such as Node 24.7 or later. On an older runtime, `startRegistration` and
   `finishRegistration` throw a `TypeError` instead of storing a passkey that
-  could never sign in.
+  could never sign in. Stored ML-DSA passkeys need that runtime to sign in
+  too, so do not move back to an older one once any exist.
 - **The constructor checks the list.** An empty list, an unknown name, or a
   repeated algorithm throws a `TypeError` at startup.
 

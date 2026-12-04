@@ -15,6 +15,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
+import { decodeCredentialPublicKey } from "@simplewebauthn/server/helpers";
 import type {
   AuthenticationResponseJSON,
   PublicKeyCredentialCreationOptionsJSON,
@@ -243,13 +244,15 @@ export interface PasskeyServiceOptions {
   /**
    * The algorithms a new passkey may use, most preferred first. They are sent
    * as `pubKeyCredParams`; the authenticator uses the first one it supports,
-   * and a registration made with any other is refused. Passkeys already
-   * stored keep signing in whatever their algorithm, so changing the list
-   * never locks anyone out. Defaults to {@link DEFAULT_PASSKEY_ALGORITHMS}.
+   * and a registration made with any other, or with a key whose type does
+   * not match its declared algorithm, is refused. Passkeys already stored
+   * keep signing in whatever their algorithm, so changing the list never
+   * locks anyone out. Defaults to {@link DEFAULT_PASSKEY_ALGORITHMS}.
    *
    * The ML-DSA algorithms need a runtime whose WebCrypto implements ML-DSA,
    * such as Node 24.7 or later; elsewhere registration throws a `TypeError`
-   * rather than store a passkey that could never sign in.
+   * rather than store a passkey that could never sign in. Stored ML-DSA
+   * passkeys also need that runtime to sign in, so keep it once any exist.
    */
   algorithms?: readonly PasskeyAlgorithm[];
   /**
@@ -634,6 +637,9 @@ export class PasskeyService {
       return await this.#registrationFailed(userId, "invalid");
     }
     const info = verified.registrationInfo;
+    if (!keyMatchesItsAlgorithm(info.credential.publicKey, this.#algorithms)) {
+      return await this.#registrationFailed(userId, "invalid");
+    }
     const passkey: Passkey = {
       credentialId: info.credential.id,
       userId,
@@ -871,6 +877,7 @@ export class PasskeyService {
     this.#runtimeSupport ??= firstUnverifiableAlgorithm(this.#algorithms);
     const unsupported = await this.#runtimeSupport;
     if (unsupported !== undefined) {
+      this.#runtimeSupport = undefined;
       throw new TypeError(
         `passkey algorithm ${unsupported} needs a runtime whose WebCrypto ` +
           "implements ML-DSA, such as Node 24.7 or later",
@@ -953,6 +960,43 @@ export class PasskeyService {
 
   #emit(event: IdentityEvent): Promise<void> {
     return dispatchIdentityEvent(this.#onEvent, "passkeys", event);
+  }
+}
+
+const COSE_KEY_TYPE = 1;
+const COSE_KEY_ALGORITHM = 3;
+const COSE_KEY_CURVE_OR_PUBLIC = -1;
+
+function keyMatchesItsAlgorithm(
+  publicKey: Uint8Array,
+  allowed: readonly PasskeyAlgorithm[],
+): boolean {
+  const key = decodeCredentialPublicKey(new Uint8Array(publicKey)) as Map<
+    number,
+    unknown
+  >;
+  const declared = key.get(COSE_KEY_ALGORITHM);
+  const algorithm = allowed.find(
+    (candidate) => COSE_ALGORITHM_IDS[candidate] === declared,
+  );
+  if (algorithm === undefined) return false;
+  const keyType = key.get(COSE_KEY_TYPE);
+  const curveOrPublic = key.get(COSE_KEY_CURVE_OR_PUBLIC);
+  switch (algorithm) {
+    case "EdDSA":
+      return keyType === 1 && curveOrPublic === 6;
+    case "ES256":
+      return keyType === 2 && curveOrPublic === 1;
+    case "RS256":
+      return keyType === 3;
+    case "ML-DSA-44":
+    case "ML-DSA-65":
+    case "ML-DSA-87":
+      return (
+        keyType === 7 &&
+        curveOrPublic instanceof Uint8Array &&
+        curveOrPublic.byteLength === ML_DSA_PUBLIC_KEY_BYTES[algorithm]
+      );
   }
 }
 

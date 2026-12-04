@@ -86,6 +86,12 @@ export interface TestPasskeyRegisterOptions {
    * not ask for it, as a misbehaving client could.
    */
   algorithm?: TestPasskeyAlgorithm;
+  /**
+   * Declare this COSE algorithm id in the public key instead of the key's
+   * real one, as a malformed or hostile client could, for testing that a
+   * server refuses a key whose type does not match its declared algorithm.
+   */
+  coseAlgorithm?: number;
 }
 
 interface HeldCredential extends TestPasskeyCredential {
@@ -163,7 +169,10 @@ export class TestPasskeyAuthenticator {
     const rpId = options.rp.id;
     if (!rpId) throw new TypeError("registration options carry no rp.id");
     const algorithm = overrides.algorithm ?? this.#chooseAlgorithm(options);
-    const { privateKey, coseKey } = await createKey(algorithm);
+    const { privateKey, coseKey } = await createKey(
+      algorithm,
+      overrides.coseAlgorithm,
+    );
     const credentialIdBytes = crypto.getRandomValues(new Uint8Array(16));
     const credentialId = base64urlEncode(credentialIdBytes);
     const signCount = this.#countSignatures ? 1 : 0;
@@ -315,8 +324,9 @@ export class TestPasskeyAuthenticator {
 
 async function createKey(
   algorithm: TestPasskeyAlgorithm,
+  declaredAlgorithm: number | undefined,
 ): Promise<{ privateKey: CryptoKey; coseKey: Uint8Array }> {
-  const alg = COSE_ALGORITHMS[algorithm];
+  const alg = declaredAlgorithm ?? COSE_ALGORITHMS[algorithm];
   if (algorithm === "ES256") {
     const keyPair = (await crypto.subtle.generateKey(
       { name: "ECDSA", namedCurve: "P-256" },

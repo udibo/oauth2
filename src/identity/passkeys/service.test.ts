@@ -959,6 +959,62 @@ describe("PasskeyService algorithms", () => {
     });
   });
 
+  it.each([
+    ["an Ed25519 key", "EdDSA", -48, ["ML-DSA-44"]],
+    ["a P-256 key", "ES256", -48, ["ML-DSA-44"]],
+    ["an Ed25519 key", "EdDSA", -7, ["ES256"]],
+    ["a P-256 key", "ES256", -8, ["EdDSA"]],
+    ["a P-256 key", "ES256", -257, ["RS256"]],
+  ] as const)(
+    "refuses %s (%s) that declares the offered COSE algorithm %i",
+    async (_label, algorithm, coseAlgorithm, offered) => {
+      using _importKey = vi
+        .spyOn(crypto.subtle, "importKey")
+        .mockResolvedValue({} as CryptoKey);
+      const { passkeys, store } = setup({ algorithms: offered });
+      const { ceremonyId, options } = await passkeys.startRegistration({
+        relyingParty: RP,
+        user: ADA,
+      });
+      const response = await new TestPasskeyAuthenticator({
+        origin: ORIGIN,
+        algorithms: [algorithm],
+      }).register(options, { algorithm, coseAlgorithm });
+      expect(
+        await passkeys.finishRegistration({
+          relyingParty: RP,
+          ceremonyId,
+          userId: ADA.id,
+          response,
+        }),
+      ).toStrictEqual({ registered: false, reason: "invalid" });
+      expect(await store.listPasskeys(ADA.id)).toStrictEqual([]);
+    },
+  );
+
+  it.runIf(RUNTIME_HAS_ML_DSA)(
+    "refuses an ML-DSA key whose size does not match the declared variant",
+    async () => {
+      const { passkeys, store } = setup({ algorithms: ["ML-DSA-65"] });
+      const { ceremonyId, options } = await passkeys.startRegistration({
+        relyingParty: RP,
+        user: ADA,
+      });
+      const response = await new TestPasskeyAuthenticator({
+        origin: ORIGIN,
+      }).register(options, { algorithm: "ML-DSA-44", coseAlgorithm: -49 });
+      expect(
+        await passkeys.finishRegistration({
+          relyingParty: RP,
+          ceremonyId,
+          userId: ADA.id,
+          response,
+        }),
+      ).toStrictEqual({ registered: false, reason: "invalid" });
+      expect(await store.listPasskeys(ADA.id)).toStrictEqual([]);
+    },
+  );
+
   it("keeps signing in passkeys whose algorithm is no longer offered", async () => {
     const store = new MemoryPasskeyStore();
     const challenges = new MemoryPasskeyChallengeStore();
@@ -995,6 +1051,15 @@ describe("PasskeyService algorithms", () => {
         }),
       TypeError,
       "RS1",
+    );
+    thrown(
+      () =>
+        new PasskeyService({
+          ...base,
+          algorithms: ["constructor" as PasskeyAlgorithm],
+        }),
+      TypeError,
+      "constructor",
     );
     thrown(
       () => new PasskeyService({ ...base, algorithms: ["ES256", "ES256"] }),
@@ -1057,6 +1122,27 @@ describe("PasskeyService algorithms", () => {
     expect(await store.listPasskeys(ADA.id)).toStrictEqual([]);
     const result = await starter.finishRegistration(finish);
     expect(result.registered).toBe(true);
+  });
+
+  it("probes the runtime again after it once reported ML-DSA unsupported", async () => {
+    using importKey = vi
+      .spyOn(crypto.subtle, "importKey")
+      .mockRejectedValueOnce(new Error("temporarily unavailable"))
+      .mockResolvedValue({} as CryptoKey);
+    const { passkeys } = setup({ algorithms: ["ML-DSA-44", "ES256"] });
+    await rejection(
+      () => passkeys.startRegistration({ relyingParty: RP, user: ADA }),
+      TypeError,
+      "ML-DSA-44",
+    );
+    const { options } = await passkeys.startRegistration({
+      relyingParty: RP,
+      user: ADA,
+    });
+    expect(options.pubKeyCredParams.map((param) => param.alg)).toStrictEqual([
+      -48, -7,
+    ]);
+    expect(importKey).toHaveBeenCalledTimes(2);
   });
 
   it("does not probe the runtime when no ML-DSA algorithm is configured", async () => {
