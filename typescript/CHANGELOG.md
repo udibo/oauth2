@@ -1,3 +1,13 @@
+## [0.88.0](https://github.com/udibo/oauth2/compare/0.87.0...0.88.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* **errors:** adopt @udibo/http-error 0.13.0 (#336)
+
+### Features
+
+* **errors:** adopt @udibo/http-error 0.13.0 ([#336](https://github.com/udibo/oauth2/issues/336)) ([12a3ced](https://github.com/udibo/oauth2/commit/12a3ced9e426f3bbc704456fb58419bafa7c866e)), closes [udibo/http-error#18](https://github.com/udibo/http-error/issues/18) [udibo/http-error#18](https://github.com/udibo/http-error/issues/18) [#275](https://github.com/udibo/oauth2/issues/275)
+
 ## [0.87.0](https://github.com/udibo/oauth2/compare/0.86.1...0.87.0) (2026-12-04)
 
 ### ⚠ BREAKING CHANGES
