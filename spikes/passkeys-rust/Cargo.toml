@@ -1,0 +1,21 @@
+[package]
+name = "passkeys-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Spike for udibo/oauth2#297: the passkey store contract over webauthn-rs-core"
+
+[workspace]
+
+[dependencies]
+webauthn-rs-core = "=0.6.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_cbor_2 = "0.13"
+base64 = "0.22"
+url = "2"
+rand = "0.9"
+thiserror = "2"
+
+[dev-dependencies]
+webauthn-rs = { version = "=0.6.2", features = ["danger-credential-internals"] }
