@@ -220,8 +220,46 @@ describe("the conformance harness", () => {
     expect(await refused.json()).toMatchObject({ error: "invalid_target" });
   });
 
-  it("refuses a clock change until the package has an injectable clock", async () => {
-    const response = await control("clock", { advance: 60 });
-    expect(response.status).toBe(400);
+  it("starts the server's clock at the seed's time and moves it only on a clock request", async () => {
+    const clients = (seed.clients as Record<string, unknown>[]).map((client) =>
+      client.id === "service"
+        ? { ...client, access_token_format: "jwt" }
+        : client,
+    );
+    expect(
+      (await control("reset", { ...seed, clients, clock: 1_800_000_000 }))
+        .status,
+    ).toBe(204);
+    const issuedAt = async (): Promise<unknown> => {
+      const response = await fetch(`${harness.url}/token`, {
+        method: "POST",
+        headers: { authorization: `Basic ${btoa("service:service-secret")}` },
+        body: new URLSearchParams({ grant_type: "client_credentials" }),
+      });
+      const { access_token } = (await response.json()) as {
+        access_token: string;
+      };
+      return JSON.parse(atob(access_token.split(".")[1]!)).iat;
+    };
+    expect(await issuedAt()).toBe(1_800_000_000);
+    const advanced = await control("clock", { advance: 60 });
+    expect(advanced.status).toBe(200);
+    expect(await advanced.json()).toEqual({ now: 1_800_000_060 });
+    expect(await issuedAt()).toBe(1_800_000_060);
+    const set = await control("clock", { set: 1_700_000_000 });
+    expect(await set.json()).toEqual({ now: 1_700_000_000 });
+    expect(await issuedAt()).toBe(1_700_000_000);
+  });
+
+  it("defaults the clock to 2026-01-01 and refuses a clock body it cannot apply", async () => {
+    expect((await control("reset", seed)).status).toBe(204);
+    expect(await (await control("clock", { advance: 1 })).json()).toEqual({
+      now: 1767225601,
+    });
+    for (const body of [{ advance: 0 }, { advance: 1.5 }, { set: "now" }, {}]) {
+      const refused = await control("clock", body);
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toMatchObject({ error: "invalid_request" });
+    }
   });
 });

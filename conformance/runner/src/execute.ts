@@ -133,7 +133,7 @@ export function check(snap: Snapshot, expected: ExpectSpec, target: string): str
   return problems;
 }
 
-async function control(target: string, path: string, body: unknown): Promise<void> {
+async function control(target: string, path: string, body: unknown): Promise<unknown> {
   const response = await fetch(new URL(`/__conformance/${path}`, target), {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -142,7 +142,8 @@ async function control(target: string, path: string, body: unknown): Promise<voi
   if (!response.ok) {
     throw new Error(`harness refused ${path} (${response.status}): ${await response.text()}`);
   }
-  await response.body?.cancel();
+  const text = await response.text();
+  return text ? JSON.parse(text) : undefined;
 }
 
 function describeSnapshot(snap: Snapshot): string {
@@ -155,7 +156,11 @@ function describeSnapshot(snap: Snapshot): string {
 async function runStep(target: string, step: Step, vars: Vars, index: number): Promise<void> {
   const label = `step ${index + 1}`;
   if (step.clock) {
-    await control(target, "clock", step.clock);
+    const moved = (await control(target, "clock", step.clock)) as { now?: unknown } | undefined;
+    if (typeof moved?.now !== "number") {
+      throw new Error(`${label}: the harness answered the clock step without a numeric now`);
+    }
+    vars.now = moved.now;
     return;
   }
   if (step.login) {
@@ -169,7 +174,8 @@ async function runStep(target: string, step: Step, vars: Vars, index: number): P
   if (step.call) {
     const run = STEPS[step.call];
     if (!run) throw new Error(`${label}: unknown step ${step.call}`);
-    Object.assign(vars, await run((interpolate(step.with ?? {}, vars) ?? {}) as Record<string, unknown>));
+    const args = (interpolate(step.with ?? {}, vars) ?? {}) as Record<string, unknown>;
+    Object.assign(vars, await run({ now: vars.now, ...args }));
     return;
   }
   const spec = interpolate(step.request, vars) as RequestSpec;
@@ -191,6 +197,9 @@ async function runStep(target: string, step: Step, vars: Vars, index: number): P
   }
 }
 
+/** The seed's default `clock` in epoch seconds, per HARNESS.md. */
+const DEFAULT_SEED_CLOCK = 1767225600;
+
 /** Resets the harness with the scenario's seed and runs its steps in order; throws on the first difference. */
 export async function runScenario(
   target: string,
@@ -202,6 +211,7 @@ export async function runScenario(
   const vars: Vars = {
     target: new URL(target).origin,
     issuer: typeof seed.issuer === "string" ? seed.issuer : new URL(target).origin,
+    now: typeof seed.clock === "number" ? seed.clock : DEFAULT_SEED_CLOCK,
   };
   for (const [index, step] of scenario.steps.entries()) {
     await runStep(target, step, vars, index);

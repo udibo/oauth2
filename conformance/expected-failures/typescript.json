@@ -10,11 +10,6 @@
     "issue": "https://github.com/udibo/oauth2/issues/346"
   },
   {
-    "id": "device.poll.expired",
-    "reason": "The harness cannot move the clock until the package's clock seam reaches it.",
-    "issue": "https://github.com/udibo/oauth2/issues/290"
-  },
-  {
     "id": "oidc.authorize.post",
     "reason": "ENDPOINT_METHODS mounts the authorization endpoint for GET only, so a POST answers 404.",
     "issue": "https://github.com/udibo/oauth2/issues/340"

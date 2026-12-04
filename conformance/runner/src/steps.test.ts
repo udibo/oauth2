@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { STEPS } from "./steps.ts";
 
 describe("dpop steps", () => {
-  it("signs a proof with the key's public JWK in the header and the request in the claims", async () => {
+  it("signs a proof with the key's public JWK in the header, the request in the claims and iat from the harness clock", async () => {
     const { key, key_jkt } = await STEPS.dpop_key!({ as: "key" });
     const { proof } = await STEPS.dpop!({
       as: "proof",
@@ -16,6 +16,7 @@ describe("dpop steps", () => {
       access_token: "token-value",
       nonce: "n-1",
       jti: "fixed",
+      now: 1767225600,
       iat_offset: -120,
     });
     const header = decodeProtectedHeader(proof as string);
@@ -29,7 +30,7 @@ describe("dpop steps", () => {
       nonce: "n-1",
       ath: createHash("sha256").update("token-value").digest("base64url"),
     });
-    expect(Math.floor(Date.now() / 1000) - (claims.iat as number)).toBeGreaterThanOrEqual(119);
+    expect(claims.iat).toStrictEqual(1767225480);
     await jwtVerify(proof as string, await importJWK(header.jwk!, "ES256"));
     expect(key_jkt).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });

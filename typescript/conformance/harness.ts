@@ -28,6 +28,7 @@ import {
   TokenExchangeGrant,
 } from "../src/server/grants/token-exchange.ts";
 import { type DpopOptions, MemoryDpopReplayStore } from "../src/server/dpop.ts";
+import { ManualClock } from "../src/testing/clock.ts";
 import {
   createJwtAccessTokenGenerator,
   importSigningKeyJwk,
@@ -91,6 +92,33 @@ export interface Seed {
   options?: Record<string, unknown>;
 }
 
+/** The seed's default `clock`, 2026-01-01T00:00:00Z, per `conformance/HARNESS.md`. */
+const DEFAULT_CLOCK_SECONDS = 1767225600;
+
+/**
+ * Applies a `POST /__conformance/clock` body, `{ set }` or `{ advance }` in
+ * epoch seconds, and returns why it was refused, if it was.
+ */
+export function moveClock(
+  clock: ManualClock,
+  body: unknown,
+): string | undefined {
+  const move = (body ?? {}) as { set?: unknown; advance?: unknown };
+  if (Number.isInteger(move.set) && move.advance === undefined) {
+    clock.set((move.set as number) * 1000);
+    return undefined;
+  }
+  if (
+    Number.isInteger(move.advance) &&
+    (move.advance as number) > 0 &&
+    move.set === undefined
+  ) {
+    clock.advance((move.advance as number) * 1000);
+    return undefined;
+  }
+  return "the body is { set: <epoch seconds> } or { advance: <positive seconds> }";
+}
+
 /** Thrown for a seed this harness cannot build; the control API answers `400`. */
 export class UnsupportedSeedError extends Error {}
 
@@ -120,11 +148,6 @@ function unsupported(message: string): never {
 }
 
 function checkSupported(seed: Seed): void {
-  if (seed.clock !== undefined) {
-    unsupported(
-      "clock: the TypeScript package has no injectable clock yet (#290)",
-    );
-  }
   if (seed.random !== undefined && seed.random !== "system") {
     unsupported(
       "random: deterministic randomness needs the test seam from #290",
@@ -198,10 +221,10 @@ async function loginRequired(
   });
 }
 
-function dpopOptions(requireNonce: boolean): DpopOptions {
+function dpopOptions(requireNonce: boolean, clock: ManualClock): DpopOptions {
   const nonce = crypto.randomUUID();
   return {
-    replayStore: new MemoryDpopReplayStore(),
+    replayStore: new MemoryDpopReplayStore({ clock }),
     ...(requireNonce
       ? { nonce: { issue: () => nonce, check: (value) => value === nonce } }
       : {}),
@@ -211,6 +234,7 @@ function dpopOptions(requireNonce: boolean): DpopOptions {
 /** A server built from one seed, plus the login block `/authorize` reads. */
 interface Built {
   app: Hono;
+  clock: ManualClock;
   login: SeedLogin;
   decideDevice(decision: DeviceDecision): Promise<string | undefined>;
 }
@@ -230,6 +254,7 @@ export async function buildFromSeed(
   checkSupported(seed);
   const issuer = seed.issuer ?? origin;
   const options = seed.options ?? {};
+  const clock = new ManualClock((seed.clock ?? DEFAULT_CLOCK_SECONDS) * 1000);
   const userService = new MemoryUserService<HarnessUser>();
   const clientService = new MemoryClientService<ClientInterface, HarnessUser>(
     userService,
@@ -238,7 +263,7 @@ export async function buildFromSeed(
     ClientInterface,
     HarnessUser,
     BasicScope
-  >({ clientService, userService });
+  >({ clientService, userService, clock });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
     ClientInterface,
     HarnessUser,
@@ -246,6 +271,7 @@ export async function buildFromSeed(
   >({
     clientService,
     userService,
+    clock,
     ...(typeof options.device_code_lifetime === "number"
       ? { lifetime: options.device_code_lifetime }
       : {}),
@@ -259,6 +285,7 @@ export async function buildFromSeed(
     userService,
     authorizationCodeService,
     deviceAuthorizationService,
+    clock,
     ...(typeof options.access_token_lifetime === "number"
       ? { accessTokenLifetime: options.access_token_lifetime }
       : {}),
@@ -298,18 +325,21 @@ export async function buildFromSeed(
       allowRefreshToken: grantTypes.has("refresh_token"),
       requirePKCE: options.require_pkce !== false,
       resourceIndicators: resources !== undefined,
+      clock,
     });
   }
   if (grantTypes.has("refresh_token")) {
     grants.refresh_token = new RefreshTokenGrant({
       resolve: () => ({ clientService, tokenService }),
       resourceIndicators: resources !== undefined,
+      clock,
     });
   }
   if (grantTypes.has("client_credentials")) {
     grants.client_credentials = new ClientCredentialsGrant({
       resolve: () => ({ clientService, tokenService }),
       resourceIndicators: resources !== undefined,
+      clock,
     });
   }
   if (grantTypes.has(DEVICE_CODE_GRANT_TYPE)) {
@@ -320,16 +350,19 @@ export async function buildFromSeed(
         deviceAuthorizationService,
       }),
       allowRefreshToken: grantTypes.has("refresh_token"),
+      clock,
     });
   }
   if (grantTypes.has("password")) {
     grants.password = new PasswordGrant({
       resolve: () => ({ clientService, tokenService, userService }),
+      clock,
     });
   }
 
   const built: Built = {
     app: new Hono(),
+    clock,
     login: seed.login ?? { user: null },
     decideDevice: async (decision) => {
       const authorization = await deviceAuthorizationService.getByUserCode(
@@ -361,6 +394,7 @@ export async function buildFromSeed(
     tokenService.generateAccessToken = createJwtAccessTokenGenerator({
       signingKeys,
       issuer,
+      clock,
       userClaims: (user, scope) =>
         claimsFor(user as HarnessUser, scope as BasicScope),
     });
@@ -371,11 +405,12 @@ export async function buildFromSeed(
       issuer,
       resourceIndicators: resources !== undefined,
       ...(signingKeys ? { signingKeys } : {}),
+      clock,
     });
   }
   const dpop =
     options.dpop === true
-      ? dpopOptions(options.dpop_nonce === true)
+      ? dpopOptions(options.dpop_nonce === true, clock)
       : undefined;
   const resourceServer = new HonoResourceServer<
     ClientInterface,
@@ -383,6 +418,7 @@ export async function buildFromSeed(
     BasicScope
   >({
     resolve: () => ({ services: { tokenService }, origin }),
+    clock,
     ...(dpop ? { dpop } : {}),
   });
   const server = new HonoAuthorizationServer<
@@ -396,6 +432,7 @@ export async function buildFromSeed(
       verificationUri: `${issuer}/device`,
     }),
     grants,
+    clock,
     ...(seed.scopes ? { scopesSupported: seed.scopes } : {}),
     ...(signingKeys ? { signingKeys } : {}),
     ...(dpop ? { dpop } : {}),
@@ -456,7 +493,7 @@ export async function buildFromSeed(
           );
         }
         const authenticationContext: AuthenticationContext = {
-          auth_time: built.login.auth_time ?? Math.floor(Date.now() / 1000),
+          auth_time: built.login.auth_time ?? Math.floor(clock.now() / 1000),
           ...(built.login.acr ? { acr: built.login.acr } : {}),
           ...(built.login.amr ? { amr: built.login.amr } : {}),
         };
@@ -533,11 +570,14 @@ export function createHarness(
           if (problem) return controlError(400, problem);
           return new Response(null, { status: 204 });
         }
-        case "/__conformance/clock":
-          return controlError(
-            400,
-            "clock: the TypeScript package has no injectable clock yet (#290)",
-          );
+        case "/__conformance/clock": {
+          if (!current) return controlError(400, "reset first");
+          const problem = moveClock(current.clock, body);
+          if (problem) return controlError(400, problem);
+          return Response.json({
+            now: Math.floor(current.clock.now() / 1000),
+          });
+        }
         default:
           return controlError(404, `no control route ${pathname}`);
       }
