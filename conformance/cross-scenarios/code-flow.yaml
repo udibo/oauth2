@@ -1,0 +1,63 @@
+area: cross.code-flow
+scenarios:
+  - id: cross.code-flow.sign-in-and-call
+    title: The client discovers the server, completes a code flow with PKCE and calls the protected resource
+    steps:
+      - client: configure
+        with: { issuer: "${issuer}", client_id: web-app, client_secret: web-app-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid read }
+        capture: { authorize: authorize_url }
+      - visit: "${authorize}"
+        expect:
+          status: { $one_of: [302, 303] }
+          location: { url: { $regex: "^https://rp\\.example/callback\\?" }, query: { code: { $type: string }, iss: "${issuer}" } }
+        capture: { callback: location }
+      - client: callback
+        with: { url: "${callback}" }
+        expect:
+          status: 200
+          json: { access_token: { $type: string }, token_type: { $regex: "^(?i:bearer)$" } }
+      - client: request
+        with: { method: GET, url: "${target}/__resource" }
+        expect:
+          status: 200
+          json: { status: 200, body: { sub: user-alice, client_id: web-app } }
+
+  - id: cross.code-flow.refresh-and-revoke
+    title: The client refreshes its tokens, and after it revokes the refresh token the server refuses to refresh again
+    steps:
+      - client: configure
+        with: { issuer: "${issuer}", client_id: web-app, client_secret: web-app-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid offline_access read }
+        capture: { authorize: authorize_url }
+      - visit: "${authorize}"
+        capture: { callback: location }
+      - client: callback
+        with: { url: "${callback}" }
+        expect: { status: 200, json: { refresh_token: { $type: string } } }
+        capture: { first_refresh: json.refresh_token }
+      - client: refresh
+        expect:
+          status: 200
+          json: { access_token: { $type: string }, refresh_token: { $type: string } }
+      - client: revoke
+        with: { token_type_hint: refresh_token }
+        expect: { status: 200 }
+      - client: refresh
+        expect: { status: 400, json: { error: invalid_grant } }
+
+  - id: cross.code-flow.tampered-state
+    title: The client refuses a callback whose state the server did not echo for this request
+    steps:
+      - client: configure
+        with: { issuer: "${issuer}", client_id: web-app, client_secret: web-app-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+        capture: { authorize: authorize_url }
+      - visit: "${authorize}"
+        capture: { code: query.code }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=${code}&state=forged&iss=${issuer}" }
+        expect: { status: 400, json: { access_token: { $absent: true } } }

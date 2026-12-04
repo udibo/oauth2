@@ -3,13 +3,15 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 /**
- * Parses `--target <url>` (a server harness) or `--client-target <url>` (a
- * client harness), with `--lang <name> [--junit <file>]`; throws on a
- * missing or invalid value.
+ * Parses `--target <url>` (a server harness), `--client-target <url>` (a
+ * client harness) or both (the cross run: the client harness against the
+ * server harness), with `--lang <name> [--junit <file>]`; throws on a missing
+ * or invalid value.
  */
 export function parseCli(argv: string[]): {
-  target: string;
-  mode: "server" | "client";
+  target?: string;
+  clientTarget?: string;
+  mode: "server" | "client" | "cross";
   lang: string;
   junit?: string;
 } {
@@ -23,23 +25,27 @@ export function parseCli(argv: string[]): {
     },
     strict: true,
   });
-  if (values.target && values["client-target"]) {
-    throw new Error("pass --target or --client-target, not both");
-  }
-  const target = values.target ?? values["client-target"];
-  if (!target || !URL.canParse(target)) {
+  const target = values.target;
+  const clientTarget = values["client-target"];
+  if (!target && !clientTarget) {
     throw new Error(
       "--target <url> or --client-target <url> is required: the harness URL from its `Listening on` line",
     );
   }
+  for (const [flag, value] of [["--target", target], ["--client-target", clientTarget]] as const) {
+    if (value !== undefined && !URL.canParse(value)) throw new Error(`${flag} must be a URL`);
+  }
   if (!values.lang) throw new Error("--lang <name> is required, such as typescript or rust");
   return {
-    target,
-    mode: values.target ? "server" : "client",
+    ...(target ? { target } : {}),
+    ...(clientTarget ? { clientTarget } : {}),
+    mode: target && clientTarget ? "cross" : target ? "server" : "client",
     lang: values.lang,
     ...(values.junit ? { junit: values.junit } : {}),
   };
 }
+
+const PROJECTS = { server: "suite", client: "client", cross: "cross" } as const;
 
 if (import.meta.main) {
   const options = parseCli(process.argv.slice(2));
@@ -49,13 +55,14 @@ if (import.meta.main) {
     : [];
   const result = spawnSync(
     process.execPath,
-    [vitest, "run", "--project", options.mode === "server" ? "suite" : "client", ...reporters],
+    [vitest, "run", "--project", PROJECTS[options.mode], ...reporters],
     {
       cwd: join(import.meta.dirname, ".."),
       stdio: "inherit",
       env: {
         ...process.env,
-        [options.mode === "server" ? "CONFORMANCE_TARGET" : "CONFORMANCE_CLIENT_TARGET"]: options.target,
+        ...(options.target ? { CONFORMANCE_TARGET: options.target } : {}),
+        ...(options.clientTarget ? { CONFORMANCE_CLIENT_TARGET: options.clientTarget } : {}),
         CONFORMANCE_LANG: options.lang,
       },
     },

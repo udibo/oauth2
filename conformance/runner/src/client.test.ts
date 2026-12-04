@@ -28,6 +28,31 @@ describe("parseClientScenarioFile", () => {
     expect(() => parseClientScenarioFile("f.yaml", file("[{ received: /token }]"))).toThrow('such as "POST /token"');
     expect(() =>
       parseClientScenarioFile("f.yaml", file('[{ fake: { "POST /token": {} }, expect: { count: 1 } }]')),
-    ).toThrow("belong to a client or received step");
+    ).toThrow("belong to a client, received or visit step");
+  });
+});
+
+describe("parseClientScenarioFile for cross scenarios", () => {
+  const cross = (body: string): string => `area: cross.flow\nscenarios:\n  - id: cross.flow.a\n    title: A\n${body}`;
+
+  it("reads a seed patch and client, visit and clock steps", () => {
+    const parsed = parseClientScenarioFile(
+      "f.yaml",
+      cross(
+        '    seed: { options: { dpop: true } }\n    steps: [{ client: authorize, capture: { u: authorize_url } }, { visit: "${u}", expect: { status: 302 } }, { clock: { advance: 1 } }]\n',
+      ),
+      "cross",
+    );
+    expect(parsed.scenarios[0]!.seed).toEqual({ options: { dpop: true } });
+    expect(parsed.scenarios[0]!.steps).toHaveLength(3);
+  });
+
+  it("refuses fake and received steps, and a seed on a client scenario", () => {
+    expect(() =>
+      parseClientScenarioFile("f.yaml", cross('    steps: [{ fake: { "POST /token": {} } }]\n'), "cross"),
+    ).toThrow("exactly one of client, visit, clock");
+    expect(() =>
+      parseClientScenarioFile("f.yaml", file("[{ client: reset }]").replace("    steps:", "    seed: {}\n    steps:")),
+    ).toThrow("only cross scenarios take one");
   });
 });

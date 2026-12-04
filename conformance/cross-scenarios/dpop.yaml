@@ -1,0 +1,23 @@
+area: cross.dpop
+scenarios:
+  - id: cross.dpop.bound-call
+    title: A DPoP client gets a DPoP-bound token from the server and calls the resource with a proof
+    seed: { options: { dpop: true } }
+    steps:
+      - client: configure
+        with: { issuer: "${issuer}", client_id: web-app, client_secret: web-app-secret, redirect_uri: https://rp.example/callback, dpop: true }
+      - client: authorize
+        with: { scope: openid read }
+        capture: { authorize: authorize_url }
+      - visit: "${authorize}"
+        capture: { callback: location }
+      - client: callback
+        with: { url: "${callback}" }
+        expect:
+          status: 200
+          json: { token_type: { $regex: "^(?i:dpop)$" } }
+      - client: request
+        with: { method: GET, url: "${target}/__resource" }
+        expect:
+          status: 200
+          json: { status: 200, body: { sub: user-alice } }

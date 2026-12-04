@@ -274,6 +274,92 @@ async function runStep(
   }
 }
 
+interface VisitResult {
+  status: number;
+  location: string | undefined;
+  query: Record<string, string>;
+}
+
+async function visit(url: string): Promise<VisitResult> {
+  const response = await fetch(url, { redirect: "manual" });
+  await response.body?.cancel();
+  const location = response.headers.get("location") ?? undefined;
+  const query =
+    location !== undefined && URL.canParse(location, url)
+      ? Object.fromEntries(new URL(location, url).searchParams)
+      : {};
+  return { status: response.status, location, query };
+}
+
+async function resetServer(serverTarget: string, seed: Record<string, unknown>): Promise<void> {
+  const reset = await command(serverTarget, "reset", seed);
+  if (reset.status >= 400) throw new Error(`server harness refused reset: ${JSON.stringify(reset.json)}`);
+}
+
+async function runCrossStep(
+  clientTarget: string,
+  serverTarget: string,
+  step: ClientStep,
+  vars: Vars,
+  label: string,
+): Promise<void> {
+  if (step.clock) {
+    const result = await command(serverTarget, "clock", step.clock);
+    if (result.status >= 400) throw new Error(`${label}: server harness refused clock: ${JSON.stringify(result.json)}`);
+    return;
+  }
+  const expected = step.expect ? (interpolate(step.expect, vars) as ClientExpect) : undefined;
+  let subject: unknown;
+  const problems: string[] = [];
+  if (step.client) {
+    const result = await command(clientTarget, `client/${step.client}`, interpolate(step.with ?? {}, vars));
+    subject = result;
+    if (expected) problems.push(...checkResult(result, expected));
+  } else {
+    const result = await visit(String(interpolate(step.visit, vars)));
+    subject = result;
+    if (expected?.status !== undefined) problems.push(...match(result.status, expected.status, "status"));
+    if (expected?.location !== undefined) {
+      problems.push(...match({ url: result.location, query: result.query }, expected.location, "location"));
+    }
+  }
+  if (problems.length > 0) {
+    throw new Error(
+      `${label} ${step.client ?? "visit"}:\n- ${problems.join("\n- ")}\ngot:\n${JSON.stringify(subject, null, 2).slice(0, 2000)}`,
+    );
+  }
+  for (const [name, source] of Object.entries(step.capture ?? {})) {
+    const value = captureFrom(subject, source);
+    if (value === undefined) {
+      throw new Error(`${label}: capture ${name} from ${source} found nothing\ngot:\n${JSON.stringify(subject)}`);
+    }
+    vars[name] = value;
+  }
+}
+
+/**
+ * Resets the server harness to the `default` seed with the scenario's patch
+ * and resets the client harness, then runs the steps with `issuer` and
+ * `target` (both the server harness) and `client_target` defined. A `visit`
+ * step GETs a URL without following redirects; it expects `status` and
+ * `location` (`url`, `query`) and captures `location` or `query.<name>`.
+ */
+export async function runCrossScenario(
+  clientTarget: string,
+  serverTarget: string,
+  scenario: ClientScenario,
+): Promise<void> {
+  const base = loadSeed("default");
+  await resetServer(serverTarget, scenario.seed ? mergeSeed(base, scenario.seed) : base);
+  const reset = await command(clientTarget, "client/reset", {});
+  if (reset.status >= 400) throw new Error(`client harness refused reset: ${JSON.stringify(reset.json)}`);
+  const origin = new URL(serverTarget).origin;
+  const vars: Vars = { issuer: origin, target: origin, client_target: new URL(clientTarget).origin };
+  for (const [index, step] of scenario.steps.entries()) {
+    await runCrossStep(clientTarget, serverTarget, step, vars, `step ${index + 1}`);
+  }
+}
+
 /**
  * Resets the client harness and the fake server, then runs the scenario's
  * steps in order with `issuer` (the fake server) and `target` (the harness)
