@@ -87,3 +87,21 @@ with `client.`. The runner starts a fake authorization server, whose URL is
 
 The expected-failures ledger holds client entries beside server ones.
 
+## Write a cross scenario
+
+Cross scenarios live in `cross-scenarios/`, with areas and ids that start with
+`cross.`. They drive one language's client harness against a server harness,
+so a client and server that each pass their own suite are shown to work
+together. `pnpm conformance --target <server> --client-target <client> --lang
+<name>` runs them. The runner resets the server harness to the `default` seed,
+patched by the scenario's optional `seed`, and defines `${issuer}` and
+`${target}` (the server harness) and `${client_target}`. Each step is one of:
+
+- `client` — a client harness command, as in client scenarios.
+- `visit` — a URL the runner GETs without following redirects, standing in for
+  the browser. `expect` checks `status` and `location` (`url`, `query`);
+  `capture` reads `location` or `query.<name>`.
+- `clock` — the server harness clock.
+
+Cross entries share the language's expected-failures ledger.
+
