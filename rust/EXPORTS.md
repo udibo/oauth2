@@ -160,16 +160,18 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `TokenExchangeGrantOptions` | `udibo_oauth2::authorization::grants::TokenExchangeGrantOptions` | authorization |  |
 | `TokenExchangeGrantServices` | `udibo_oauth2::authorization::grants::TokenExchangeGrantServices` | authorization |  |
 | `AccessTokenExtensions` | `udibo_oauth2::services::AccessTokenExtensions` | resource, authorization |  |
-| `AbstractTokenService` | `udibo_oauth2::services::AbstractTokenService` | resource, authorization |  |
-| `AbstractTokenServiceOptions` | `udibo_oauth2::services::AbstractTokenServiceOptions` | resource, authorization |  |
 | `AuthorizationCodeTokenService` | `udibo_oauth2::services::AuthorizationCodeTokenService` | resource, authorization |  |
 | `DeviceCodeTokenService` | `udibo_oauth2::services::DeviceCodeTokenService` | resource, authorization |  |
 | `RefreshTokenService` | `udibo_oauth2::services::RefreshTokenService` | resource, authorization |  |
 | `ResourcePolicyContext` | `udibo_oauth2::services::ResourcePolicyContext` | resource, authorization |  |
+| `TokenServiceDefaults` | `udibo_oauth2::services::TokenServiceDefaults` | resource, authorization |  |
+| `tokenServiceDefaults` | `udibo_oauth2::services::token_service_defaults` | resource, authorization |  |
+| `TokenServiceDefaultsOptions` | `udibo_oauth2::services::TokenServiceDefaultsOptions` | resource, authorization |  |
 | `TokenServiceInterface` | `udibo_oauth2::services::TokenService` | resource, authorization |  |
 | `ClientServiceInterface` | `udibo_oauth2::services::ClientService` | authorization |  |
-| `AbstractAuthorizationCodeService` | `udibo_oauth2::services::AbstractAuthorizationCodeService` | authorization |  |
-| `AbstractAuthorizationCodeServiceOptions` | `udibo_oauth2::services::AbstractAuthorizationCodeServiceOptions` | authorization |  |
+| `AuthorizationCodeServiceDefaults` | `udibo_oauth2::services::AuthorizationCodeServiceDefaults` | authorization |  |
+| `authorizationCodeServiceDefaults` | `udibo_oauth2::services::authorization_code_service_defaults` | authorization |  |
+| `AuthorizationCodeServiceDefaultsOptions` | `udibo_oauth2::services::AuthorizationCodeServiceDefaultsOptions` | authorization |  |
 | `AuthorizationCodeServiceInterface` | `udibo_oauth2::services::AuthorizationCodeService` | authorization |  |
 | `DeviceAuthorizationServiceInterface` | `udibo_oauth2::services::DeviceAuthorizationService` | authorization |  |
 | `UserServiceInterface` | `udibo_oauth2::services::UserService` | authorization |  |
