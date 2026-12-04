@@ -209,6 +209,27 @@ export interface PasskeyStore {
   removePasskey(userId: string, credentialId: string): Promise<boolean>;
 }
 
+/**
+ * A signature algorithm a passkey may use, by its COSE name. ML-DSA-44, -65
+ * and -87 are the post-quantum ML-DSA signatures (FIPS 204, RFC 9964); the
+ * others are elliptic-curve or RSA signatures.
+ */
+export type PasskeyAlgorithm =
+  | "ML-DSA-44"
+  | "ML-DSA-65"
+  | "ML-DSA-87"
+  | "EdDSA"
+  | "ES256"
+  | "RS256";
+
+/**
+ * The algorithms {@link PasskeyService} offers when `algorithms` is not set,
+ * most preferred first. Spread it to add an algorithm without restating the
+ * rest, such as `["ML-DSA-44", ...DEFAULT_PASSKEY_ALGORITHMS]`.
+ */
+export const DEFAULT_PASSKEY_ALGORITHMS: readonly PasskeyAlgorithm[] =
+  Object.freeze(["EdDSA", "ES256", "RS256"]);
+
 /** Options for {@link PasskeyService}. */
 export interface PasskeyServiceOptions {
   /** Where passkeys live. */
@@ -219,6 +240,18 @@ export interface PasskeyServiceOptions {
   maxPasskeysPerUser?: number;
   /** How long a ceremony stays open, in milliseconds. Defaults to five minutes. */
   challengeTtlMs?: number;
+  /**
+   * The algorithms a new passkey may use, most preferred first. They are sent
+   * as `pubKeyCredParams`; the authenticator uses the first one it supports,
+   * and a registration made with any other is refused. Passkeys already
+   * stored keep signing in whatever their algorithm, so changing the list
+   * never locks anyone out. Defaults to {@link DEFAULT_PASSKEY_ALGORITHMS}.
+   *
+   * The ML-DSA algorithms need a runtime whose WebCrypto implements ML-DSA,
+   * such as Node 24.7 or later; elsewhere registration throws a `TypeError`
+   * rather than store a passkey that could never sign in.
+   */
+  algorithms?: readonly PasskeyAlgorithm[];
   /**
    * Throttles {@link PasskeyService.finishAuthentication}: per user for a
    * ceremony bound to one, and per the caller's `rateLimitKey` for passkey
@@ -381,7 +414,21 @@ const DEFAULT_MAX_PASSKEYS = 25;
 const DEFAULT_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const MAX_NAME_LENGTH = 64;
 const MAX_USER_HANDLE_BYTES = 64;
-const SUPPORTED_ALGORITHMS = [-8, -7, -257];
+const COSE_ALGORITHM_IDS: Readonly<Record<PasskeyAlgorithm, number>> = {
+  "ML-DSA-44": -48,
+  "ML-DSA-65": -49,
+  "ML-DSA-87": -50,
+  EdDSA: -8,
+  ES256: -7,
+  RS256: -257,
+};
+const ML_DSA_PUBLIC_KEY_BYTES: Readonly<
+  Partial<Record<PasskeyAlgorithm, number>>
+> = {
+  "ML-DSA-44": 1312,
+  "ML-DSA-65": 1952,
+  "ML-DSA-87": 2592,
+};
 
 /**
  * Orchestrates passkey registration, sign-in, and management over app-owned
@@ -438,6 +485,9 @@ export class PasskeyService {
   readonly #challenges: PasskeyChallengeStore;
   readonly #maxPasskeys: number;
   readonly #challengeTtlMs: number;
+  readonly #algorithms: readonly PasskeyAlgorithm[];
+  readonly #algorithmIds: number[];
+  #runtimeSupport?: Promise<PasskeyAlgorithm | undefined>;
   readonly #rateLimiter?: RateLimiterLike;
   readonly #enforce: boolean;
   readonly #onEvent?: IdentityEventHook;
@@ -446,7 +496,8 @@ export class PasskeyService {
    * Builds the service around app-owned stores.
    *
    * @throws {TypeError} when `maxPasskeysPerUser` or `challengeTtlMs` is not a
-   * positive integer, so a miswired deploy fails at startup.
+   * positive integer, or `algorithms` is empty, repeats an algorithm, or names
+   * one this service does not support, so a miswired deploy fails at startup.
    */
   constructor(options: PasskeyServiceOptions) {
     const max = options.maxPasskeysPerUser ?? DEFAULT_MAX_PASSKEYS;
@@ -461,6 +512,12 @@ export class PasskeyService {
     this.#challenges = options.challenges;
     this.#maxPasskeys = max;
     this.#challengeTtlMs = ttl;
+    this.#algorithms = validateAlgorithms(
+      options.algorithms ?? DEFAULT_PASSKEY_ALGORITHMS,
+    );
+    this.#algorithmIds = this.#algorithms.map(
+      (algorithm) => COSE_ALGORITHM_IDS[algorithm],
+    );
     this.#rateLimiter = options.rateLimiter;
     this.#enforce = (options.protectionMode ?? "enforce") === "enforce";
     this.#onEvent = options.onEvent;
@@ -479,14 +536,16 @@ export class PasskeyService {
    *
    * @throws {IdentityError} `passkey_limit_reached` when the user already
    * holds the maximum number of passkeys.
-   * @throws {TypeError} when the user id is longer than 64 UTF-8 bytes or the
-   * relying party lists no origins.
+   * @throws {TypeError} when the user id is longer than 64 UTF-8 bytes, the
+   * relying party lists no origins, or the runtime cannot verify a configured
+   * ML-DSA algorithm.
    */
   async startRegistration(
     options: StartPasskeyRegistrationOptions,
   ): Promise<PasskeyCeremony<PasskeyRegistrationOptions>> {
     const { relyingParty, user } = options;
     assertRelyingParty(relyingParty);
+    await this.#assertRuntimeSupportsAlgorithms();
     const userHandle = new TextEncoder().encode(user.id);
     if (
       userHandle.byteLength === 0 ||
@@ -521,7 +580,7 @@ export class PasskeyService {
         requireResidentKey: true,
         userVerification: "preferred",
       },
-      supportedAlgorithmIDs: SUPPORTED_ALGORITHMS,
+      supportedAlgorithmIDs: this.#algorithmIds,
     });
     const ceremonyId = await this.#putChallenge({
       challenge: passkeyOptions.challenge,
@@ -537,11 +596,15 @@ export class PasskeyService {
    * is spent whatever the outcome. Attestation is never relied on: a
    * statement the authenticator volunteers must still be well-formed, but the
    * passkey is stored as unattested and no authenticator is preferred.
+   *
+   * @throws {TypeError} when the runtime cannot verify a configured ML-DSA
+   * algorithm; the challenge is left unspent.
    */
   async finishRegistration(
     options: FinishPasskeyRegistrationOptions,
   ): Promise<PasskeyRegistration> {
     const { relyingParty, userId } = options;
+    await this.#assertRuntimeSupportsAlgorithms();
     const challenge = await this.#takeChallenge(options.ceremonyId);
     if (!challenge) {
       return await this.#registrationFailed(userId, "expired_challenge");
@@ -562,7 +625,7 @@ export class PasskeyService {
         expectedRPID: relyingParty.id,
         requireUserPresence: true,
         requireUserVerification: false,
-        supportedAlgorithmIDs: SUPPORTED_ALGORITHMS,
+        supportedAlgorithmIDs: this.#algorithmIds,
       });
     } catch {
       return await this.#registrationFailed(userId, "invalid");
@@ -804,6 +867,17 @@ export class PasskeyService {
     return removed;
   }
 
+  async #assertRuntimeSupportsAlgorithms(): Promise<void> {
+    this.#runtimeSupport ??= firstUnverifiableAlgorithm(this.#algorithms);
+    const unsupported = await this.#runtimeSupport;
+    if (unsupported !== undefined) {
+      throw new TypeError(
+        `passkey algorithm ${unsupported} needs a runtime whose WebCrypto ` +
+          "implements ML-DSA, such as Node 24.7 or later",
+      );
+    }
+  }
+
   async #putChallenge(
     challenge: Omit<PasskeyChallenge, "expiresAt">,
   ): Promise<string> {
@@ -880,6 +954,53 @@ export class PasskeyService {
   #emit(event: IdentityEvent): Promise<void> {
     return dispatchIdentityEvent(this.#onEvent, "passkeys", event);
   }
+}
+
+function validateAlgorithms(
+  algorithms: readonly PasskeyAlgorithm[],
+): readonly PasskeyAlgorithm[] {
+  if (!Array.isArray(algorithms) || algorithms.length === 0) {
+    throw new TypeError("algorithms must list at least one passkey algorithm");
+  }
+  const seen = new Set<PasskeyAlgorithm>();
+  for (const algorithm of algorithms) {
+    if (!Object.hasOwn(COSE_ALGORITHM_IDS, algorithm)) {
+      throw new TypeError(
+        `unsupported passkey algorithm: ${String(algorithm)}`,
+      );
+    }
+    if (seen.has(algorithm)) {
+      throw new TypeError(`passkey algorithm listed twice: ${algorithm}`);
+    }
+    seen.add(algorithm);
+  }
+  return Object.freeze([...algorithms]);
+}
+
+async function firstUnverifiableAlgorithm(
+  algorithms: readonly PasskeyAlgorithm[],
+): Promise<PasskeyAlgorithm | undefined> {
+  for (const algorithm of algorithms) {
+    const publicKeyBytes = ML_DSA_PUBLIC_KEY_BYTES[algorithm];
+    if (publicKeyBytes === undefined) continue;
+    try {
+      await crypto.subtle.importKey(
+        "jwk",
+        {
+          kty: "AKP",
+          alg: algorithm,
+          pub: base64urlEncode(new Uint8Array(publicKeyBytes)),
+          ext: false,
+        } as JsonWebKey,
+        { name: algorithm },
+        false,
+        ["verify"],
+      );
+    } catch {
+      return algorithm;
+    }
+  }
+  return undefined;
 }
 
 function assertRelyingParty(relyingParty: PasskeyRelyingParty): void {

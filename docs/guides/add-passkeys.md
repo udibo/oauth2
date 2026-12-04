@@ -68,6 +68,9 @@ domain later means people add new passkeys there. Development hosts such as
 
 `PasskeyStore` holds one row per passkey. Nothing in it is secret — the public
 key verifies signatures, it cannot make them — so no encryption is needed.
+Store the public key in a variable-length binary column (`bytea`, `BLOB`) with
+no small length limit: an elliptic-curve key is under 100 bytes, but an ML-DSA
+key is 1.3 to 2.6 KB.
 
 ```ts
 import type {
@@ -146,6 +149,47 @@ const passkeys = new PasskeyService({
 
 The memory stores are for development and tests; back both seams with your
 database or Redis in production.
+
+## Choose the signature algorithms
+
+`algorithms` lists the signature algorithms a new passkey may use, most
+preferred first. The browser passes them to the authenticator as
+`pubKeyCredParams`, the authenticator creates the passkey with the first one it
+supports, and a registration made with any other is refused. The default,
+`DEFAULT_PASSKEY_ALGORITHMS`, is `["EdDSA", "ES256", "RS256"]`, which every
+current authenticator can meet.
+
+To accept post-quantum passkeys, add ML-DSA (`"ML-DSA-44"`, `"ML-DSA-65"`, or
+`"ML-DSA-87"`). Listed first, it is used by any authenticator that supports it,
+and every other authenticator falls back to the next algorithm:
+
+```ts
+import {
+  DEFAULT_PASSKEY_ALGORITHMS,
+  MemoryPasskeyChallengeStore,
+  MemoryPasskeyStore,
+  PasskeyService,
+} from "@udibo/oauth2/identity/passkeys";
+
+const passkeys = new PasskeyService({
+  store: new MemoryPasskeyStore(),
+  challenges: new MemoryPasskeyChallengeStore(),
+  algorithms: ["ML-DSA-44", ...DEFAULT_PASSKEY_ALGORITHMS],
+});
+```
+
+- **Changing the list affects only new passkeys.** Passkeys already stored keep
+  signing in whatever their algorithm, so narrowing the list never locks anyone
+  out. To move a person to a new algorithm, have them register another passkey
+  and remove the old one.
+- **Keep a fallback.** Few authenticators create ML-DSA passkeys yet. A list
+  with only ML-DSA refuses to register a passkey on every other authenticator.
+- **ML-DSA needs a newer runtime.** Verifying it requires WebCrypto ML-DSA,
+  such as Node 24.7 or later. On an older runtime, `startRegistration` and
+  `finishRegistration` throw a `TypeError` instead of storing a passkey that
+  could never sign in.
+- **The constructor checks the list.** An empty list, an unknown name, or a
+  repeated algorithm throws a `TypeError` at startup.
 
 ## Register a passkey
 
@@ -405,7 +449,9 @@ const result = await passkeys.finishAuthentication({
 
 Options such as `userVerified: false`, `synced: false`, and
 `countSignatures: true` model a security key; `authenticate(options, { origin })`
-models a phishing page. Real browser behavior — autofill, the cross-device QR
+models a phishing page. `algorithms: ["ML-DSA-44", "ES256"]` models an
+authenticator that can create post-quantum passkeys; it picks from the
+relying party's list the way a real one does. Real browser behavior — autofill, the cross-device QR
 flow, platform prompts — still needs a browser test; Chromium's DevTools
 protocol offers a virtual authenticator (`WebAuthn.addVirtualAuthenticator`) for
 that.

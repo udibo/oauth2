@@ -1,3 +1,4 @@
+import { decodeCredentialPublicKey } from "@simplewebauthn/server/helpers";
 import { assert, describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../../_test_fake-time.ts";
 import { rejection, thrown } from "../../_test_assert.ts";
@@ -7,9 +8,12 @@ import { IdentityError } from "../errors.ts";
 import type { IdentityEvent } from "../events.ts";
 import { MemoryRateLimitStore, RateLimiter } from "../rate-limit.ts";
 import {
+  DEFAULT_PASSKEY_ALGORITHMS,
   MemoryPasskeyChallengeStore,
   MemoryPasskeyStore,
   PASSKEY_AMR,
+  type Passkey,
+  type PasskeyAlgorithm,
   type PasskeyRelyingParty,
   PasskeyService,
   type PasskeyServiceOptions,
@@ -825,6 +829,238 @@ describe("PasskeyService authentication", () => {
     );
     assert(limited?.type === "passkey.verify.rate_limited");
     expect(limited.enforced).toBe(false);
+  });
+});
+
+function coseAlgorithmOf(passkey: Passkey): unknown {
+  return decodeCredentialPublicKey(new Uint8Array(passkey.publicKey)).get(3);
+}
+
+describe("PasskeyService algorithms", () => {
+  it("offers EdDSA, ES256 and RS256 by default", async () => {
+    const { passkeys } = setup();
+    const { options } = await passkeys.startRegistration({
+      relyingParty: RP,
+      user: ADA,
+    });
+    expect(options.pubKeyCredParams).toStrictEqual([
+      { alg: -8, type: "public-key" },
+      { alg: -7, type: "public-key" },
+      { alg: -257, type: "public-key" },
+    ]);
+    expect(DEFAULT_PASSKEY_ALGORITHMS).toStrictEqual([
+      "EdDSA",
+      "ES256",
+      "RS256",
+    ]);
+  });
+
+  it("offers the configured algorithms in preference order", async () => {
+    const { passkeys } = setup({
+      algorithms: ["ML-DSA-65", "ML-DSA-44", "ES256"],
+    });
+    const { options } = await passkeys.startRegistration({
+      relyingParty: RP,
+      user: ADA,
+    });
+    expect(options.pubKeyCredParams.map((param) => param.alg)).toStrictEqual([
+      -49, -48, -7,
+    ]);
+  });
+
+  it.each([
+    ["ML-DSA-44", -48, 1312],
+    ["ML-DSA-65", -49, 1952],
+    ["ML-DSA-87", -50, 2592],
+  ] as const)(
+    "registers and signs in with an %s passkey",
+    async (algorithm, coseAlgorithm, publicKeyBytes) => {
+      const { passkeys } = setup({ algorithms: [algorithm, "ES256"] });
+      const authenticator = new TestPasskeyAuthenticator({
+        origin: ORIGIN,
+        algorithms: ["ES256", algorithm],
+      });
+      const passkey = await register(passkeys, authenticator);
+      expect(coseAlgorithmOf(passkey)).toBe(coseAlgorithm);
+      expect(passkey.publicKey.byteLength).toBeGreaterThan(publicKeyBytes);
+
+      const result = await signIn(passkeys, authenticator);
+      assert(result.valid, "an ML-DSA passkey should sign in");
+      expect(result.userId).toBe(ADA.id);
+    },
+  );
+
+  it("refuses an ML-DSA assertion whose signature does not verify", async () => {
+    const { passkeys } = setup({ algorithms: ["ML-DSA-44"] });
+    const authenticator = new TestPasskeyAuthenticator({
+      origin: ORIGIN,
+      algorithms: ["ML-DSA-44"],
+    });
+    await register(passkeys, authenticator);
+    const { ceremonyId, options } = await passkeys.startAuthentication({
+      relyingParty: RP,
+    });
+    const response = await authenticator.authenticate(options);
+    const signature = base64urlDecode(response.response.signature);
+    signature[0] = (signature[0] ?? 0) ^ 0xff;
+    response.response.signature = base64urlEncode(signature);
+    expect(
+      await passkeys.finishAuthentication({
+        relyingParty: RP,
+        ceremonyId,
+        response,
+      }),
+    ).toStrictEqual({ valid: false, reason: "invalid" });
+  });
+
+  it("refuses a new passkey made with an algorithm it did not offer", async () => {
+    const { passkeys, events } = setup({ algorithms: ["ML-DSA-44"] });
+    const { ceremonyId, options } = await passkeys.startRegistration({
+      relyingParty: RP,
+      user: ADA,
+    });
+    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
+    const result = await passkeys.finishRegistration({
+      relyingParty: RP,
+      ceremonyId,
+      userId: ADA.id,
+      response: await authenticator.register(options, { algorithm: "ES256" }),
+    });
+    expect(result).toStrictEqual({ registered: false, reason: "invalid" });
+    expect(events).toContainEqual({
+      type: "passkey.registration.failed",
+      userId: ADA.id,
+      reason: "invalid",
+    });
+  });
+
+  it("keeps signing in passkeys whose algorithm is no longer offered", async () => {
+    const store = new MemoryPasskeyStore();
+    const challenges = new MemoryPasskeyChallengeStore();
+    const before = new PasskeyService({ store, challenges });
+    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
+    const passkey = await register(before, authenticator);
+    expect(coseAlgorithmOf(passkey)).toBe(-7);
+
+    const after = new PasskeyService({
+      store,
+      challenges,
+      algorithms: ["ML-DSA-44"],
+    });
+    const result = await signIn(after, authenticator);
+    assert(result.valid, "an existing ES256 passkey should still sign in");
+    expect(result.userId).toBe(ADA.id);
+  });
+
+  it("rejects an unusable algorithm list at construction", () => {
+    const base = {
+      store: new MemoryPasskeyStore(),
+      challenges: new MemoryPasskeyChallengeStore(),
+    };
+    thrown(
+      () => new PasskeyService({ ...base, algorithms: [] }),
+      TypeError,
+      "algorithms",
+    );
+    thrown(
+      () =>
+        new PasskeyService({
+          ...base,
+          algorithms: ["ES256", "RS1" as PasskeyAlgorithm],
+        }),
+      TypeError,
+      "RS1",
+    );
+    thrown(
+      () => new PasskeyService({ ...base, algorithms: ["ES256", "ES256"] }),
+      TypeError,
+      "ES256",
+    );
+  });
+
+  it("refuses to offer ML-DSA on a runtime that cannot verify it", async () => {
+    using importKey = vi
+      .spyOn(crypto.subtle, "importKey")
+      .mockRejectedValue(
+        new DOMException("Unrecognized algorithm name", "NotSupportedError"),
+      );
+    const { passkeys } = setup({ algorithms: ["ML-DSA-65", "ES256"] });
+    const error = await rejection(
+      () => passkeys.startRegistration({ relyingParty: RP, user: ADA }),
+      TypeError,
+      "ML-DSA-65",
+    );
+    expect(error.message).toContain("Node 24.7");
+    expect(importKey).toHaveBeenCalled();
+  });
+
+  it("refuses to finish an ML-DSA registration on a runtime that cannot verify it", async () => {
+    const store = new MemoryPasskeyStore();
+    const challenges = new MemoryPasskeyChallengeStore();
+    const algorithms: PasskeyAlgorithm[] = ["ML-DSA-44"];
+    const starter = new PasskeyService({ store, challenges, algorithms });
+    const { ceremonyId, options } = await starter.startRegistration({
+      relyingParty: RP,
+      user: ADA,
+    });
+    const response = await new TestPasskeyAuthenticator({
+      origin: ORIGIN,
+      algorithms: ["ML-DSA-44"],
+    }).register(options);
+
+    using _importKey = vi
+      .spyOn(crypto.subtle, "importKey")
+      .mockRejectedValue(
+        new DOMException("Unrecognized algorithm name", "NotSupportedError"),
+      );
+    const finisher = new PasskeyService({ store, challenges, algorithms });
+    await rejection(
+      () =>
+        finisher.finishRegistration({
+          relyingParty: RP,
+          ceremonyId,
+          userId: ADA.id,
+          response,
+        }),
+      TypeError,
+      "ML-DSA-44",
+    );
+    expect(await store.listPasskeys(ADA.id)).toStrictEqual([]);
+  });
+
+  it("does not probe the runtime when no ML-DSA algorithm is configured", async () => {
+    using importKey = vi.spyOn(crypto.subtle, "importKey");
+    const { passkeys } = setup({ algorithms: ["ES256"] });
+    await passkeys.startRegistration({ relyingParty: RP, user: ADA });
+    expect(importKey).not.toHaveBeenCalled();
+  });
+});
+
+describe("TestPasskeyAuthenticator algorithms", () => {
+  it("refuses to register when it supports none of the requested algorithms", async () => {
+    const { passkeys } = setup({ algorithms: ["ML-DSA-87"] });
+    const { options } = await passkeys.startRegistration({
+      relyingParty: RP,
+      user: ADA,
+    });
+    await rejection(
+      () => new TestPasskeyAuthenticator({ origin: ORIGIN }).register(options),
+      Error,
+      "none of the requested algorithms",
+    );
+  });
+
+  it("signs in with an EdDSA passkey", async () => {
+    const { passkeys } = setup();
+    const authenticator = new TestPasskeyAuthenticator({
+      origin: ORIGIN,
+      algorithms: ["EdDSA"],
+    });
+    const passkey = await register(passkeys, authenticator);
+    expect(coseAlgorithmOf(passkey)).toBe(-8);
+    expect(authenticator.credentials[0]?.algorithm).toBe("EdDSA");
+    const result = await signIn(passkeys, authenticator);
+    expect(result.valid).toBe(true);
   });
 });
 
