@@ -57,6 +57,9 @@ one client at a time.
   app-owned forms.
 - [Integration testing](guides/testing.md): route fixtures, persistent store
   contracts, and browser checks.
+- [Change signing algorithms and token formats](guides/change-signing-algorithms.md):
+  move to post-quantum ML-DSA keys and between JWT and opaque access tokens
+  without downtime.
 
 - [Local identity provider](guides/run-a-local-identity-provider.md): exercise
   your client against a local OAuth2/OIDC server without a hosted account.

@@ -1568,6 +1568,9 @@ falls back to the UserInfo endpoint when one is configured. To sign with
 ML-DSA-65 or ML-DSA-87, raise `maxIdTokenBytes` on the `AuthorizationServer`,
 and only for deployments whose clients keep ID tokens server-side.
 
+[Change signing algorithms and token formats](change-signing-algorithms.md)
+walks through moving a running deployment to ML-DSA one client at a time.
+
 ### Configure claims
 
 Add `signingKeys` — plus the two claim hooks — to the server options:
@@ -1729,11 +1732,12 @@ enforces the budget then.
 
 An opaque access token carries no `aud` of its own: the generator's `audience`
 applies only to JWTs. Introspection reports an audience only for a token bound
-to an RFC 8707 resource. If one authorization server serves several APIs and
-you switch a client to opaque tokens, bind its tokens to a resource with
-`tokenService.acceptedResource`,
-or have each API check the introspected `client_id` or `aud`, so a token meant
-for one API is not accepted by another.
+to an RFC 8707 resource, and `IntrospectionTokenReader` checks none. If one
+authorization server serves several APIs and you switch a client to opaque
+tokens, have each API check the introspected `client_id`, or bind the client's
+tokens to a resource with `tokenService.acceptedResource` and have each API
+check the introspected `aud`, so a token meant for one API is not accepted by
+another.
 
 The generator's `userClaims` option is the same seam the server's `userClaims`
 option gives the id_token, so one claims computation (roles, permissions, an
