@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { loadLedger, staleEntries } from "./ledger.ts";
+import { clientEntries, loadLedger, serverEntries, staleEntries } from "./ledger.ts";
 
 const root = mkdtempSync(join(tmpdir(), "ledger-"));
 mkdirSync(join(root, "expected-failures"));
@@ -46,5 +46,14 @@ describe("staleEntries", () => {
       { id: "gone", reason: "x", issue },
     ]);
     expect(staleEntries(loadLedger("demo", root), new Set(["a"]))).toEqual(["gone"]);
+  });
+});
+
+describe("clientEntries and serverEntries", () => {
+  it("split the ledger by the client. prefix", () => {
+    const entry = (id: string) => [id, { id, reason: "r", issue: "https://github.com/a/b/issues/1" }] as const;
+    const ledger = new Map([entry("client.flow.a"), entry("token.a")]);
+    expect([...clientEntries(ledger).keys()]).toEqual(["client.flow.a"]);
+    expect([...serverEntries(ledger).keys()]).toEqual(["token.a"]);
   });
 });

@@ -1,0 +1,199 @@
+area: client.code-flow
+scenarios:
+  - id: client.code-flow.authorize-url
+    title: The authorization URL carries response_type, client_id, redirect_uri, scope, state and an S256 PKCE challenge
+    steps:
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid read }
+        expect:
+          status: 200
+          authorize_url:
+            url: "${issuer}/authorize"
+            query:
+              response_type: code
+              client_id: rp
+              redirect_uri: https://rp.example/callback
+              scope: { $space_set: openid read }
+              state: { $regex: "^[A-Za-z0-9_-]{16,}$" }
+              code_challenge: { $regex: "^[A-Za-z0-9_-]{43}$" }
+              code_challenge_method: S256
+
+  - id: client.code-flow.state-differs-each-time
+    title: Each authorization request gets a fresh state and PKCE challenge
+    steps:
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+        capture: { first_state: authorize_url.query.state, first_challenge: authorize_url.query.code_challenge }
+      - client: authorize
+        with: { scope: openid }
+        expect:
+          authorize_url:
+            query:
+              state: { $not: "${first_state}" }
+              code_challenge: { $not: "${first_challenge}" }
+
+  - id: client.code-flow.exchange-basic
+    title: A confidential client exchanges the code with HTTP Basic, the redirect_uri and its code_verifier
+    steps:
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1, scope: openid read } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid read }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect:
+          status: 200
+          json: { access_token: at-1, refresh_token: rt-1, token_type: { $regex: "^(?i:bearer)$" } }
+      - received: POST /token
+        expect:
+          count: 1
+          request:
+            headers:
+              authorization: { $regex: "^Basic " }
+              content-type: { $regex: "^application/x-www-form-urlencoded" }
+            form:
+              grant_type: authorization_code
+              code: c-1
+              redirect_uri: https://rp.example/callback
+              code_verifier: { $regex: "^[A-Za-z0-9._~-]{43,128}$" }
+              client_secret: { $absent: true }
+
+  - id: client.code-flow.exchange-post
+    title: A client registered for client_secret_post sends its credentials in the form body
+    steps:
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600 } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback, token_endpoint_auth_method: client_secret_post }
+      - client: authorize
+        with: { scope: openid }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 200 }
+      - received: POST /token
+        expect:
+          request:
+            headers: { authorization: { $absent: true } }
+            form: { client_id: rp, client_secret: rp-secret }
+
+  - id: client.code-flow.exchange-public
+    title: A public client sends its client_id and no credentials
+    steps:
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600 } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: spa, redirect_uri: https://rp.example/callback, token_endpoint_auth_method: none }
+      - client: authorize
+        with: { scope: openid }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 200, json: { access_token: at-1 } }
+      - received: POST /token
+        expect:
+          request:
+            headers: { authorization: { $absent: true } }
+            form: { client_id: spa, client_secret: { $absent: true }, code_verifier: { $type: string } }
+
+  - id: client.code-flow.state-mismatch
+    title: A callback whose state the client did not issue is refused without calling the token endpoint
+    steps:
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=forged&iss=${issuer}" }
+        expect: { status: 400 }
+      - received: POST /token
+        expect: { count: 0 }
+
+  - id: client.code-flow.iss-mismatch
+    title: A callback whose iss names another issuer is refused (RFC 9207) without calling the token endpoint
+    steps:
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=https%3A%2F%2Fevil.example" }
+        expect: { status: 400 }
+      - received: POST /token
+        expect: { count: 0 }
+
+  - id: client.code-flow.iss-missing
+    title: When the server advertises iss in authorization responses, a callback without it is refused
+    steps:
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}" }
+        expect: { status: 400 }
+      - received: POST /token
+        expect: { count: 0 }
+
+  - id: client.code-flow.error-response
+    title: An error callback surfaces the server's error code
+    steps:
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?error=access_denied&state=${state}&iss=${issuer}" }
+        expect: { status: 400, json: { error: access_denied } }
+
+  - id: client.code-flow.token-error
+    title: A token endpoint error surfaces its error code
+    steps:
+      - fake:
+          "POST /token": { status: 400, json: { error: invalid_grant, error_description: code expired } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 400, json: { error: invalid_grant } }
+
+  - id: client.code-flow.malformed-token-response
+    title: A token response that is not JSON is an error, never a token
+    steps:
+      - fake:
+          "POST /token": { headers: { content-type: text/html }, text: "<html>maintenance</html>" }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 400, json: { access_token: { $absent: true } } }
+
+  - id: client.code-flow.token-response-without-access-token
+    title: A token response without access_token is an error
+    steps:
+      - fake:
+          "POST /token": { json: { token_type: Bearer, expires_in: 3600 } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 400 }

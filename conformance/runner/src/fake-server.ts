@@ -1,0 +1,167 @@
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+
+/** A response the fake authorization server sends for a scripted route. */
+export interface ScriptedResponse {
+  status?: number;
+  headers?: Record<string, string>;
+  json?: unknown;
+  text?: string;
+  /** Milliseconds to wait before answering, for timeout scenarios. */
+  delay_ms?: number;
+}
+
+/** A request the fake server received, as scenarios read it. */
+export interface ReceivedRequest {
+  method: string;
+  path: string;
+  query: Record<string, string | string[]>;
+  headers: Record<string, string>;
+  form: Record<string, string | string[]>;
+  body: string;
+}
+
+function collect(entries: Iterable<[string, string]>): Record<string, string | string[]> {
+  const result: Record<string, string | string[]> = {};
+  for (const [key, value] of entries) {
+    const current = result[key];
+    result[key] = current === undefined ? value : [...(Array.isArray(current) ? current : [current]), value];
+  }
+  return result;
+}
+
+async function readBody(request: IncomingMessage): Promise<string> {
+  let body = "";
+  for await (const chunk of request) body += String(chunk);
+  return body;
+}
+
+/** The metadata the fake server publishes for itself at both discovery paths. */
+export function fakeMetadata(issuer: string): Record<string, unknown> {
+  return {
+    issuer,
+    authorization_endpoint: `${issuer}/authorize`,
+    token_endpoint: `${issuer}/token`,
+    revocation_endpoint: `${issuer}/revoke`,
+    introspection_endpoint: `${issuer}/introspect`,
+    userinfo_endpoint: `${issuer}/userinfo`,
+    jwks_uri: `${issuer}/jwks`,
+    response_types_supported: ["code"],
+    grant_types_supported: ["authorization_code", "refresh_token", "client_credentials"],
+    code_challenge_methods_supported: ["S256"],
+    token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"],
+    authorization_response_iss_parameter_supported: true,
+    dpop_signing_alg_values_supported: ["ES256"],
+  };
+}
+
+/**
+ * A scriptable authorization server for client scenarios. It records every
+ * request and answers each route (`"POST /token"`) from its script, one
+ * response per request with the last one repeating. Discovery answers with
+ * {@link fakeMetadata} unless scripted; anything else unscripted is a 404.
+ */
+export class FakeServer {
+  readonly #server: Server;
+  #script = new Map<string, ScriptedResponse[]>();
+  #received: (ReceivedRequest & { route: string })[] = [];
+  url = "";
+
+  constructor() {
+    this.#server = createServer((request, response) => {
+      void this.#handle(request).then(({ status, headers, body, delay }) => {
+        const send = (): void => {
+          if (!response.destroyed) response.writeHead(status, headers).end(body);
+        };
+        if (delay > 0) setTimeout(send, delay).unref();
+        else send();
+      });
+    });
+  }
+
+  async #handle(request: IncomingMessage): Promise<{
+    status: number;
+    headers: Record<string, string>;
+    body: string;
+    delay: number;
+  }> {
+    const url = new URL(request.url ?? "/", this.url);
+    const body = await readBody(request);
+    const headers: Record<string, string> = {};
+    for (const [key, value] of Object.entries(request.headers)) {
+      if (typeof value === "string") headers[key] = value;
+    }
+    const isForm = (headers["content-type"] ?? "").startsWith("application/x-www-form-urlencoded");
+    const route = `${request.method} ${url.pathname}`;
+    this.#received.push({
+      route,
+      method: request.method ?? "GET",
+      path: url.pathname,
+      query: collect(url.searchParams),
+      headers,
+      form: isForm ? collect(new URLSearchParams(body)) : {},
+      body,
+    });
+    const queue = this.#script.get(route);
+    const scripted = queue && queue.length > 1 ? queue.shift() : queue?.[0];
+    if (scripted) {
+      const json = scripted.json === undefined ? undefined : JSON.stringify(scripted.json);
+      return {
+        status: scripted.status ?? 200,
+        headers: {
+          ...(json === undefined ? {} : { "content-type": "application/json" }),
+          ...scripted.headers,
+        },
+        body: json ?? scripted.text ?? "",
+        delay: scripted.delay_ms ?? 0,
+      };
+    }
+    if (
+      request.method === "GET" &&
+      (url.pathname === "/.well-known/oauth-authorization-server" ||
+        url.pathname === "/.well-known/openid-configuration")
+    ) {
+      return {
+        status: 200,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(fakeMetadata(this.url)),
+        delay: 0,
+      };
+    }
+    return { status: 404, headers: {}, body: "", delay: 0 };
+  }
+
+  /** Listens on `127.0.0.1` at a free port and sets {@link url}. */
+  async start(): Promise<void> {
+    await new Promise<void>((resolve) => this.#server.listen(0, "127.0.0.1", resolve));
+    this.url = `http://127.0.0.1:${(this.#server.address() as AddressInfo).port}`;
+  }
+
+  /** Replaces the responses for each route named in `routes`. */
+  script(routes: Record<string, ScriptedResponse | ScriptedResponse[]>): void {
+    for (const [route, responses] of Object.entries(routes)) {
+      this.#script.set(route, Array.isArray(responses) ? [...responses] : [responses]);
+    }
+  }
+
+  /** The requests received on `route`, oldest first. */
+  received(route: string): ReceivedRequest[] {
+    return this.#received
+      .filter((entry) => entry.route === route)
+      .map(({ route: _route, ...request }) => request);
+  }
+
+  /** Forgets the script and the recorded requests. */
+  reset(): void {
+    this.#script.clear();
+    this.#received = [];
+  }
+
+  /** Stops listening and drops open connections. */
+  async close(): Promise<void> {
+    await new Promise<void>((resolve) => {
+      this.#server.close(() => resolve());
+      this.#server.closeAllConnections();
+    });
+  }
+}

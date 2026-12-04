@@ -42,3 +42,13 @@ export function loadLedger(language: string, root: string = SUITE_ROOT): Map<str
 export function staleEntries(ledger: Map<string, LedgerEntry>, ids: Set<string>): string[] {
   return [...ledger.keys()].filter((id) => !ids.has(id));
 }
+
+/** The entries for client scenarios, whose ids start with `client.`. */
+export function clientEntries(ledger: Map<string, LedgerEntry>): Map<string, LedgerEntry> {
+  return new Map([...ledger].filter(([id]) => id.startsWith("client.")));
+}
+
+/** The entries for server scenarios: every id that does not start with `client.`. */
+export function serverEntries(ledger: Map<string, LedgerEntry>): Map<string, LedgerEntry> {
+  return new Map([...ledger].filter(([id]) => !id.startsWith("client.")));
+}

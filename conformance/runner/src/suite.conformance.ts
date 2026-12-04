@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { runScenario } from "./execute.ts";
-import { loadLedger, staleEntries } from "./ledger.ts";
+import { loadLedger, serverEntries, staleEntries } from "./ledger.ts";
 import { loadScenarioFiles } from "./scenario.ts";
 
 const target = process.env.CONFORMANCE_TARGET;
@@ -11,7 +11,7 @@ if (!target || !language) {
 }
 
 const files = loadScenarioFiles();
-const ledger = loadLedger(language);
+const ledger = serverEntries(loadLedger(language));
 const ids = new Set(files.flatMap((file) => file.scenarios.map(({ id }) => id)));
 
 describe("the expected-failures ledger", () => {
