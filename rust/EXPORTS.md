@@ -60,6 +60,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `UnsupportedTokenTypeError` | `udibo_oauth2::error::ErrorCode::UnsupportedTokenType` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `UseDpopNonceError` | `udibo_oauth2::error::ErrorCode::UseDpopNonce` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `OAuth2ErrorClass` |  |  | Not ported: `ErrorCode` is the enum of error kinds; there are no per-kind classes. |
+| `OAuth2ErrorOptions` | `udibo_oauth2::error::OAuth2ErrorOptions` |  |  |
 | `OAuth2ProblemDetailsExtensions` | `udibo_oauth2::error::OAuth2Error` |  | Its `code`, `description` and `uri` carry `error`, `error_description` and `error_uri`; problem-details output waits for the `udibo-http-error` crate (udibo/http-error#19). |
 | `AuthenticationOutcome` | `udibo_oauth2::authorization::AuthenticationOutcome` | authorization |  |
 | `satisfiesAuthenticationRequest` | `udibo_oauth2::authorization::satisfies_authentication_request` | authorization |  |
@@ -100,10 +101,17 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `ENDPOINT_METHODS` | `udibo_oauth2::authorization::ENDPOINT_METHODS` | authorization |  |
 | `AuthorizationServer` | `udibo_oauth2::authorization::AuthorizationServer` | authorization |  |
 | `localAuthServerFetch` | `udibo_oauth2::authorization::local_auth_server_fetch` | authorization |  |
-| `AbstractGrant` | `udibo_oauth2::authorization::grants::AbstractGrant` | authorization |  |
-| `DispatchableGrant` | `udibo_oauth2::authorization::grants::DispatchableGrant` | authorization |  |
+| `acceptScope` | `udibo_oauth2::authorization::grants::accept_scope` | authorization |  |
+| `authenticateGrantClient` | `udibo_oauth2::authorization::grants::authenticate_grant_client` | authorization |  |
+| `bindingExtensions` | `udibo_oauth2::authorization::grants::binding_extensions` | authorization |  |
+| `capAtFamilyExpiry` | `udibo_oauth2::authorization::grants::cap_at_family_expiry` | authorization |  |
+| `generateToken` | `udibo_oauth2::authorization::grants::generate_token` | authorization |  |
+| `Grant` | `udibo_oauth2::authorization::grants::Grant` | authorization |  |
 | `GrantOptions` | `udibo_oauth2::authorization::grants::GrantOptions` | authorization |  |
 | `GrantServices` | `udibo_oauth2::authorization::grants::GrantServices` | authorization |  |
+| `GrantSettings` | `udibo_oauth2::authorization::grants::GrantSettings` | authorization |  |
+| `grantSettings` | `udibo_oauth2::authorization::grants::grant_settings` | authorization |  |
+| `parseScope` | `udibo_oauth2::authorization::grants::parse_scope` | authorization |  |
 | `TokenRequestBinding` | `udibo_oauth2::authorization::grants::TokenRequestBinding` | authorization |  |
 | `AuthorizationCodeGrant` | `udibo_oauth2::authorization::grants::AuthorizationCodeGrant` | authorization |  |
 | `PKCEClientCredentials` | `udibo_oauth2::authorization::grants::PKCEClientCredentials` | authorization |  |
@@ -154,6 +162,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `AccessTokenExtensions` | `udibo_oauth2::services::AccessTokenExtensions` | resource, authorization |  |
 | `AbstractTokenService` | `udibo_oauth2::services::AbstractTokenService` | resource, authorization |  |
 | `AbstractTokenServiceOptions` | `udibo_oauth2::services::AbstractTokenServiceOptions` | resource, authorization |  |
+| `AuthorizationCodeTokenService` | `udibo_oauth2::services::AuthorizationCodeTokenService` | resource, authorization |  |
+| `DeviceCodeTokenService` | `udibo_oauth2::services::DeviceCodeTokenService` | resource, authorization |  |
+| `RefreshTokenService` | `udibo_oauth2::services::RefreshTokenService` | resource, authorization |  |
 | `ResourcePolicyContext` | `udibo_oauth2::services::ResourcePolicyContext` | resource, authorization |  |
 | `TokenServiceInterface` | `udibo_oauth2::services::TokenService` | resource, authorization |  |
 | `ClientServiceInterface` | `udibo_oauth2::services::ClientService` | authorization |  |
@@ -755,6 +766,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
+| `ManualClock` | `udibo_oauth2_testing::clock::ManualClock` |  |  |
 | `MemoryAuthorizationCodeService` | `udibo_oauth2_testing::MemoryAuthorizationCodeService` |  |  |
 | `MemoryAuthorizationCodeServiceOptions` | `udibo_oauth2_testing::MemoryAuthorizationCodeServiceOptions` |  |  |
 | `MemoryClientService` | `udibo_oauth2_testing::MemoryClientService` |  |  |
@@ -800,6 +812,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `UserServiceContractOptions` | `udibo_oauth2_testing::contract::UserServiceContractOptions` |  |  |
 | `ClientServiceContractOptions` | `udibo_oauth2_testing::contract::ClientServiceContractOptions` |  |  |
 | `runClientServiceContractTests` | `udibo_oauth2_testing::contract::run_client_service_contract_tests` |  |  |
+| `ContractTokenService` | `udibo_oauth2_testing::contract::ContractTokenService` |  |  |
 | `runTokenServiceContractTests` | `udibo_oauth2_testing::contract::run_token_service_contract_tests` |  |  |
 | `TokenServiceContractOptions` | `udibo_oauth2_testing::contract::TokenServiceContractOptions` |  |  |
 | `runTokenExchangeContractTests` | `udibo_oauth2_testing::contract::run_token_exchange_contract_tests` |  |  |
@@ -808,6 +821,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `DpopTokenStorageContractOptions` | `udibo_oauth2_testing::contract::DpopTokenStorageContractOptions` |  |  |
 | `runDpopReplayStoreContractTests` | `udibo_oauth2_testing::contract::run_dpop_replay_store_contract_tests` |  |  |
 | `runDpopTokenStorageContractTests` | `udibo_oauth2_testing::contract::run_dpop_token_storage_contract_tests` |  |  |
+| `RotationTokenService` | `udibo_oauth2_testing::contract::RotationTokenService` |  |  |
 | `runTokenRotationContractTests` | `udibo_oauth2_testing::contract::run_token_rotation_contract_tests` |  |  |
 | `TokenRotationBarriers` | `udibo_oauth2_testing::contract::TokenRotationBarriers` |  |  |
 | `TokenRotationContractOptions` | `udibo_oauth2_testing::contract::TokenRotationContractOptions` |  |  |
@@ -879,6 +893,14 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `unsealJson` | `udibo_oauth2::crypto::unseal_json` |  |  |
 | `sha256Hash` | `udibo_oauth2::crypto::sha256_hash` |  |  |
 | `toArrayBuffer` |  |  | Not ported: No ArrayBuffer in Rust. |
+
+## `@udibo/oauth2/clock`
+
+| TypeScript | Rust | Feature | Note |
+| --- | --- | --- | --- |
+| `Clock` | `udibo_oauth2::clock::Clock` |  |  |
+| `systemClock` | `udibo_oauth2::clock::SystemClock` |  | A unit struct implementing `Clock`. |
+| `epochSeconds` | `udibo_oauth2::clock::epoch_seconds` |  | Seconds since the Unix epoch from a `Clock`, as `u64`. |
 
 ## `@udibo/oauth2/url`
 

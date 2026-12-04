@@ -476,6 +476,14 @@
       "crate": "udibo-oauth2",
       "module": "authorization::grants",
       "feature": "authorization"
+    },
+    "utils/clock.ts": {
+      "crate": "udibo-oauth2",
+      "module": "clock"
+    },
+    "testing/clock.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "clock"
     }
   },
   "symbols": {
@@ -635,6 +643,13 @@
       "module": "models",
       "feature": "",
       "note": "In `models` because `Client` names it without the `authorization` feature."
+    },
+    "utils/clock.ts#systemClock": {
+      "name": "SystemClock",
+      "note": "A unit struct implementing `Clock`."
+    },
+    "utils/clock.ts#epochSeconds": {
+      "note": "Seconds since the Unix epoch from a `Clock`, as `u64`."
     }
   }
 }

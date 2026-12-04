@@ -31,6 +31,15 @@ impl Clock for SystemClock {
     }
 }
 
+/// Whole seconds since the Unix epoch, as JWT `iat`, `exp` and `nbf` claims
+/// use; 0 for a time before the epoch.
+pub fn epoch_seconds(clock: &(impl Clock + ?Sized)) -> u64 {
+    clock
+        .now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
 impl<C: Clock + ?Sized> Clock for std::sync::Arc<C> {
     fn now(&self) -> SystemTime {
         (**self).now()
@@ -59,6 +68,14 @@ mod tests {
         let now = SystemClock.now();
         assert!(now >= before);
         assert!(now <= SystemTime::now());
+    }
+
+    #[test]
+    fn epoch_seconds_rounds_down() {
+        let clock = Fixed(SystemTime::UNIX_EPOCH + Duration::from_millis(1_700_000_000_999));
+        assert_eq!(epoch_seconds(&clock), 1_700_000_000);
+        let before = Fixed(SystemTime::UNIX_EPOCH - Duration::from_secs(1));
+        assert_eq!(epoch_seconds(&before), 0);
     }
 
     #[test]
