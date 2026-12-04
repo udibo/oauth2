@@ -309,6 +309,7 @@ export async function buildFromSeed(
   if (grantTypes.has("client_credentials")) {
     grants.client_credentials = new ClientCredentialsGrant({
       resolve: () => ({ clientService, tokenService }),
+      resourceIndicators: resources !== undefined,
     });
   }
   if (grantTypes.has(DEVICE_CODE_GRANT_TYPE)) {
