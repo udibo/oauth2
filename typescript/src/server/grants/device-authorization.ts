@@ -213,13 +213,13 @@ export class DeviceAuthorizationGrant<
       throw new InvalidGrantError("device_code was issued to another client");
     }
 
-    if (authorization.expiresAt < new Date()) {
+    if (authorization.expiresAt.getTime() < this.clock.now()) {
       await deviceAuthorizationService.revoke(authorization);
       throw new ExpiredTokenError("device_code has expired");
     }
 
     if (authorization.lastPolled) {
-      const elapsed = Date.now() - authorization.lastPolled.getTime();
+      const elapsed = this.clock.now() - authorization.lastPolled.getTime();
       const minInterval = authorization.interval * 1000;
       if (elapsed < minInterval) {
         authorization.interval += 5;

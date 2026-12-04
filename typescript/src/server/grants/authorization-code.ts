@@ -528,7 +528,7 @@ export class AuthorizationCodeGrant<
     if (!authorizationCode) {
       throw await this.#refuseClaimedCode(tokenService, replay, "invalid code");
     }
-    if (authorizationCode.expiresAt < new Date()) {
+    if (authorizationCode.expiresAt.getTime() < this.clock.now()) {
       throw new InvalidGrantError("invalid code");
     }
 

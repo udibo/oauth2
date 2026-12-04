@@ -510,7 +510,7 @@ export function requireRecentAuth(
   c: Context,
   session: { authenticatedAt: number },
 ) {
-  if (!isRecentlyAuthenticated(session.authenticatedAt, 5 * 60_000)) {
+  if (!isRecentlyAuthenticated(session.authenticatedAt, 5 * 60_000, Date.now())) {
     return redirectToReauthentication(c);
   }
 }

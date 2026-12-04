@@ -28,6 +28,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../../utils/clock.ts";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 
@@ -149,6 +150,8 @@ export interface EncryptedCookieAuthRequestStorageOptions {
    * never the one dropped. Must be a positive integer.
    */
   maxPending?: number;
+  /** Time source for record expiry. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 const BASE_NAME = "oauth2_auth_request";
@@ -232,6 +235,7 @@ export interface AuthRequestStorageFactory {
  * ```
  */
 export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFactory {
+  readonly #clock: Clock;
   readonly #cookie: AuthRequestCookieOptions | undefined;
   readonly #secret: string;
   readonly #keyContext: string | undefined;
@@ -255,6 +259,7 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
    * positive integer.
    */
   constructor(options: EncryptedCookieAuthRequestStorageOptions) {
+    this.#clock = options.clock ?? systemClock;
     this.#cookie = options.cookie;
     this.#secret = options.secret;
     assertKeyContext(options.keyContext, AUTH_REQUEST_COOKIE_KEY_INFO);
@@ -291,7 +296,7 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
     const pending = await unsealJson<unknown>(await this.#key(), cookieValue);
     if (!isObject(pending)) return {};
 
-    const cutoff = Date.now() - this.#ttlMs;
+    const cutoff = this.#clock.now() - this.#ttlMs;
     return Object.fromEntries(
       Object.entries(pending).filter(
         (entry): entry is [string, AuthRequestRecord] =>

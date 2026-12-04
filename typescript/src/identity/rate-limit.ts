@@ -11,6 +11,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../utils/clock.ts";
 import { IdentityError } from "./errors.ts";
 import type { IdentityEvent, RateLimitedEventInit } from "./events.ts";
 
@@ -72,12 +73,12 @@ export interface RateLimitResult {
  * };
  *
  * const rateLimiter: RateLimiterLike = {
- *   async check(key, now = Date.now()) {
+ *   async check(key) {
  *     const { ok, msBeforeNext } = await myLimiter.consume(key);
  *     return {
  *       allowed: ok,
  *       remaining: 0,
- *       resetAt: now + msBeforeNext,
+ *       resetAt: Date.now() + msBeforeNext,
  *       retryAfterMs: ok ? 0 : msBeforeNext,
  *     };
  *   },
@@ -87,7 +88,7 @@ export interface RateLimitResult {
  */
 export interface RateLimiterLike {
   /** Record a hit for `key` and report whether it is within the limit. */
-  check(key: string, now?: number): Promise<RateLimitResult>;
+  check(key: string): Promise<RateLimitResult>;
   /** Clear `key`'s counter (e.g. on a successful sign-in). */
   reset(key: string): Promise<void>;
 }
@@ -109,6 +110,8 @@ export interface RateLimiterOptions {
    *   balancer a client gets `limit` hits per instance per window.
    */
   store: RateLimitStore;
+  /** Time source for the window. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 const DEFAULT_LIMIT = 10;
@@ -136,6 +139,7 @@ export class RateLimiter implements RateLimiterLike {
   readonly #limit: number;
   readonly #windowMs: number;
   readonly #store: RateLimitStore;
+  readonly #clock: Clock;
 
   /**
    * Fixes the `limit`/`windowMs` and the backing store.
@@ -147,10 +151,12 @@ export class RateLimiter implements RateLimiterLike {
     this.#limit = options.limit ?? DEFAULT_LIMIT;
     this.#windowMs = options.windowMs ?? DEFAULT_WINDOW_MS;
     this.#store = options.store;
+    this.#clock = options.clock ?? systemClock;
   }
 
   /** Record a hit for `key` and report whether it is within the limit. */
-  async check(key: string, now: number = Date.now()): Promise<RateLimitResult> {
+  async check(key: string): Promise<RateLimitResult> {
+    const now = this.#clock.now();
     const { count, resetAt } = await this.#store.increment(
       key,
       this.#windowMs,

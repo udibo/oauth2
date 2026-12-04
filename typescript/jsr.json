@@ -26,6 +26,7 @@
     "./testing": "./src/testing/mod.ts",
     "./testing/contract": "./src/testing/contract/mod.ts",
     "./crypto": "./src/utils/crypto.ts",
+    "./clock": "./src/utils/clock.ts",
     "./url": "./src/utils/url.ts"
   },
   "imports": {

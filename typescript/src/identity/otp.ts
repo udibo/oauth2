@@ -18,6 +18,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../utils/clock.ts";
 import { sha256Hash } from "../server/utils/hash.ts";
 import { timingSafeEqualString } from "../utils/crypto.ts";
 import { enforceRateLimit, type RateLimiterLike } from "./rate-limit.ts";
@@ -149,6 +150,8 @@ export interface EmailOtpServiceOptions {
    * proceed so adopters can observe thresholds before turning enforcement on.
    */
   protectionMode?: "enforce" | "log-only";
+  /** Time source for code expiry. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 /** Options for {@link EmailOtpService.request}. */
@@ -254,6 +257,7 @@ export class EmailOtpService {
   readonly #maxAttempts: number;
   readonly #rateLimiter?: RateLimiterLike;
   readonly #enforce: boolean;
+  readonly #clock: Clock;
 
   /** Wires the app-owned store and applies the digit/TTL/attempt defaults. */
   constructor(options: EmailOtpServiceOptions) {
@@ -263,6 +267,7 @@ export class EmailOtpService {
     this.#maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
     this.#rateLimiter = options.rateLimiter;
     this.#enforce = (options.protectionMode ?? "enforce") === "enforce";
+    this.#clock = options.clock ?? systemClock;
   }
 
   /**
@@ -289,7 +294,7 @@ export class EmailOtpService {
     });
     await this.#store.invalidate(email, purpose);
     const code = generateNumericCode(this.#digits);
-    const now = Date.now();
+    const now = this.#clock.now();
     const expiresAt = now + this.#ttlMs;
     const id = crypto.randomUUID();
     await this.#store.create({
@@ -352,7 +357,7 @@ export class EmailOtpService {
       timingSafeEqualString(submittedHash, submittedHash);
       return { status: "invalid" };
     }
-    if (record.expiresAt <= Date.now()) return { status: "expired" };
+    if (record.expiresAt <= this.#clock.now()) return { status: "expired" };
 
     const attempts = await this.#store.recordAttempt(record.id);
     if (attempts > record.maxAttempts) {

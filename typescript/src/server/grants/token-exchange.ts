@@ -206,11 +206,13 @@ function isActive<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
->(token: Token<Client, User, S> | undefined): token is Token<Client, User, S> {
+>(
+  token: Token<Client, User, S> | undefined,
+  now: number,
+): token is Token<Client, User, S> {
   return (
     token !== undefined &&
-    (!token.accessTokenExpiresAt ||
-      token.accessTokenExpiresAt.getTime() > Date.now())
+    (!token.accessTokenExpiresAt || token.accessTokenExpiresAt.getTime() > now)
   );
 }
 
@@ -438,7 +440,7 @@ export class TokenExchangeGrant<
     const requestedResource = this.#requestedTarget(body);
 
     const subject = await tokenService.getToken(subjectToken);
-    if (!isActive(subject)) {
+    if (!isActive(subject, this.clock.now())) {
       throw new InvalidGrantError("subject_token is not active");
     }
     record.subjectClientId = subject.client.id;
@@ -453,7 +455,7 @@ export class TokenExchangeGrant<
     let actor: ActorClaim;
     if (actorTokenValue !== undefined) {
       const resolved = await tokenService.getToken(actorTokenValue);
-      if (!isActive(resolved)) {
+      if (!isActive(resolved, this.clock.now())) {
         throw new InvalidGrantError("actor_token is not active");
       }
       if (resolved.client.id !== client.id) {
@@ -620,7 +622,7 @@ export class TokenExchangeGrant<
     }
     const { keys } = await signingKeys.getPublicJwks();
     for (const key of keys) {
-      const claims = await verifyJwt(subjectToken, key);
+      const claims = await verifyJwt(subjectToken, key, { clock: this.clock });
       if (claims) return claims;
     }
     throw new InvalidGrantError("subject_token is not active");

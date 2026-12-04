@@ -14,6 +14,7 @@
  * @module
  */
 
+import { type Clock, epochSeconds, systemClock } from "../utils/clock.ts";
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { AbstractScope, ScopeConstructor } from "../models/scope.ts";
@@ -165,6 +166,11 @@ export interface JwksTokenReaderOptions<
    * must tolerate an about-to-expire token.
    */
   clockSkewSeconds?: number;
+  /**
+   * Time source for claim checks and the key cache. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
   /**
    * How long a fetched JWKS is served before the next validation refreshes
    * it. Defaults to 600000 (10 minutes). A refresh that fails keeps serving
@@ -480,6 +486,7 @@ export class JwksTokenReader<
   readonly #clientIdClaim: string;
   readonly #tokenIdClaim: string;
   readonly #clockSkewSeconds: number;
+  readonly #clock: Clock;
   readonly #cacheMaxAgeMs: number;
   readonly #minFetchIntervalMs: number;
   readonly #fetchTimeoutMs: number;
@@ -535,6 +542,7 @@ export class JwksTokenReader<
     this.#tokenIdClaim = options.tokenIdClaim ?? "jti";
     this.#clockSkewSeconds = options.clockSkewSeconds ?? 30;
     assertClockSkewSeconds(this.#clockSkewSeconds);
+    this.#clock = options.clock ?? systemClock;
     this.#cacheMaxAgeMs = options.cacheMaxAgeMs ?? 600_000;
     this.#minFetchIntervalMs = options.minFetchIntervalMs ?? 30_000;
     this.#fetchTimeoutMs = options.fetchTimeoutMs ?? 5_000;
@@ -649,7 +657,7 @@ export class JwksTokenReader<
         : [];
     if (!audience.some((value) => this.#audience.includes(value))) return false;
 
-    const now = Math.floor(Date.now() / 1000);
+    const now = epochSeconds(this.#clock);
     if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp)) {
       return false;
     }
@@ -735,7 +743,7 @@ export class JwksTokenReader<
       await this.#refresh();
       return;
     }
-    if (Date.now() - this.#fetchedAt > this.#cacheMaxAgeMs) {
+    if (this.#clock.now() - this.#fetchedAt > this.#cacheMaxAgeMs) {
       void this.#refreshQuietly();
     }
   }
@@ -746,7 +754,7 @@ export class JwksTokenReader<
 
   async #refresh(): Promise<void> {
     if (this.#inFlight) return await this.#inFlight;
-    if (Date.now() - this.#lastAttemptAt < this.#minFetchIntervalMs) {
+    if (this.#clock.now() - this.#lastAttemptAt < this.#minFetchIntervalMs) {
       if (this.#entries.length === 0) {
         throw new TemporarilyUnavailableError("jwks is unavailable");
       }
@@ -758,7 +766,7 @@ export class JwksTokenReader<
       await promise;
     } finally {
       this.#inFlight = undefined;
-      this.#lastAttemptAt = Date.now();
+      this.#lastAttemptAt = this.#clock.now();
     }
   }
 
@@ -777,7 +785,7 @@ export class JwksTokenReader<
         alg: typeof jwk.alg === "string" ? jwk.alg : undefined,
         imported: new Map<string, CryptoKey>(),
       }));
-    this.#fetchedAt = Date.now();
+    this.#fetchedAt = this.#clock.now();
   }
 
   async #discoverJwksUri(): Promise<string> {

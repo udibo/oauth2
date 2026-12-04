@@ -17,6 +17,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import type {
   ClientCredentials,
   ClientInterface,
@@ -148,6 +149,8 @@ export interface GrantOptions<
    * never get one.
    */
   allowRefreshToken?: boolean;
+  /** Time source for expiry checks. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 /**
@@ -175,6 +178,8 @@ export abstract class AbstractGrant<
   Scope: ScopeConstructor<Scope>;
   /** Whether tokens with a user are issued a refresh token. */
   allowRefreshToken: boolean;
+  /** Time source for expiry checks. */
+  protected readonly clock: Clock;
   #resolve: (request: Request) => Services | Promise<Services>;
 
   /** Creates a grant from the shared {@linkcode GrantOptions}. */
@@ -183,6 +188,7 @@ export abstract class AbstractGrant<
     this.Scope =
       options.Scope ?? (BasicScope as unknown as ScopeConstructor<Scope>);
     this.#resolve = options.resolve;
+    this.clock = options.clock ?? systemClock;
   }
 
   /** The services this grant needs for `request`, from its `resolve` option. */
@@ -332,7 +338,7 @@ export abstract class AbstractGrant<
         scope,
       );
       if (refreshToken) {
-        const familyCreatedAt = new Date();
+        const familyCreatedAt = new Date(this.clock.now());
         const withRefresh: RefreshToken<Client, User, Scope> = {
           ...token,
           refreshToken,

@@ -16,6 +16,7 @@
  * @module
  */
 
+import { systemClock } from "../../../utils/clock.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import { delay } from "../../../utils/_delay.ts";
 import type { ClientInterface } from "../../../models/client.ts";
@@ -83,7 +84,7 @@ export async function createTestSession(
   bff: HonoBff,
   options: CreateTestSessionOptions = {},
 ): Promise<string> {
-  const now = Date.now();
+  const now = bff.clock.now();
   const data: SessionData = {
     tokens: {
       accessToken: options.tokens?.accessToken ?? crypto.randomUUID(),
@@ -163,7 +164,7 @@ export async function createAuthenticatedTestSession<
 ): Promise<string> {
   const accessToken = crypto.randomUUID();
   const accessTokenExpiresAt = new Date(
-    Date.now() + (options.accessTokenLifetime ?? 60 * 60) * 1000,
+    bff.clock.now() + (options.accessTokenLifetime ?? 60 * 60) * 1000,
   );
   await options.tokenService.save({
     accessToken,
@@ -212,9 +213,9 @@ export async function forceTokenExpiry(
     ...data,
     tokens: {
       ...data.tokens,
-      accessTokenExpiresAt: expiredAt ?? Date.now() - 1000,
+      accessTokenExpiresAt: expiredAt ?? bff.clock.now() - 1000,
     },
-    updatedAt: Date.now(),
+    updatedAt: bff.clock.now(),
   };
   const newValue = await bff.sessionStore.update(value, aged);
   return `${bff.cookieName}=${newValue}`;
@@ -366,7 +367,7 @@ export function runSessionStoreContractTests(
     });
 
     function sampleSession(): SessionData {
-      const now = Date.now();
+      const now = systemClock.now();
       return {
         tokens: {
           accessToken: "access-1",
@@ -419,7 +420,7 @@ export function runSessionStoreContractTests(
       const updated: SessionData = {
         ...sampleSession(),
         user: { sub: "u1", role: "admin" },
-        updatedAt: Date.now(),
+        updatedAt: systemClock.now(),
       };
       const newValue = await store.update(value, updated);
       const fetched = await store.read(newValue);

@@ -251,18 +251,29 @@ describe("verifyTotpCode", () => {
 
   it("rejects unusable digits, period, or windows configuration", async () => {
     await rejection(
-      () => verifyTotpCode({ secret, code: "123456", digits: 6.5 }),
+      () =>
+        verifyTotpCode({ secret, code: "123456", timestamp: 0, digits: 6.5 }),
       TypeError,
     );
     await rejection(
-      () => verifyTotpCode({ secret, code: "123456", periodSeconds: 0 }),
+      () =>
+        verifyTotpCode({
+          secret,
+          code: "123456",
+          timestamp: 0,
+          periodSeconds: 0,
+        }),
       TypeError,
     );
     await rejection(
-      () => verifyTotpCode({ secret, code: "123456", windows: -1 }),
+      () =>
+        verifyTotpCode({ secret, code: "123456", timestamp: 0, windows: -1 }),
       TypeError,
     );
-    await rejection(() => generateTotpCode({ secret, digits: 0 }), TypeError);
+    await rejection(
+      () => generateTotpCode({ secret, digits: 0, timestamp: 0 }),
+      TypeError,
+    );
   });
 
   it("skips negative time steps at the epoch boundary", async () => {

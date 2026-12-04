@@ -7,6 +7,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../utils/clock.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { ActorClaim, Token } from "../models/token.ts";
 import type { AbstractScope, ScopeConstructor } from "../models/scope.ts";
@@ -161,6 +162,11 @@ export interface ResourceServerOptions<
    */
   clockSkewSeconds?: number;
   /**
+   * Time source for expiry and DPoP proof-age checks. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
+  /**
    * The most bytes {@linkcode ResourceServer.getAccessToken} reads from a
    * form-encoded `POST` body while looking for an RFC 6750 §2.2
    * `access_token`, which it does only when no bearer `Authorization` header
@@ -311,6 +317,8 @@ export class ResourceServer<
     | ResourceServerContext<Client, User, S>
     | Promise<ResourceServerContext<Client, User, S>>;
 
+  /** Time source for expiry and DPoP proof-age checks. */
+  protected readonly clock: Clock;
   #clockSkewSeconds = 0;
   #maxTokenBodyBytes: number;
   #dpop?: DpopOptions;
@@ -374,6 +382,7 @@ export class ResourceServer<
     this.throwOnError = options.throwOnError ?? false;
     this.resolveContext = options.resolve;
     this.#dpop = options.dpop;
+    this.clock = options.clock ?? systemClock;
   }
 
   /**
@@ -599,7 +608,7 @@ export class ResourceServer<
     if (token.accessTokenExpiresAt) {
       const deadline =
         token.accessTokenExpiresAt.getTime() + this.clockSkewSeconds * 1000;
-      if (!Number.isFinite(deadline) || deadline < Date.now()) {
+      if (!Number.isFinite(deadline) || deadline < this.clock.now()) {
         throw new InvalidTokenError("access token has expired");
       }
     }
@@ -689,7 +698,7 @@ export class ResourceServer<
         accessToken: presented.accessToken,
         nonceRequired,
       },
-      dpop,
+      { clock: this.clock, ...dpop },
     ).catch((error: unknown) => {
       throw asUnauthorized(error);
     });

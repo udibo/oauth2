@@ -9,6 +9,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -269,6 +270,8 @@ export interface PasskeyServiceOptions {
   protectionMode?: "enforce" | "log-only";
   /** Receives `passkey.*` {@link IdentityEvent}s for audit capture. */
   onEvent?: IdentityEventHook;
+  /** Time source for ceremony expiry and passkey timestamps. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 /** A started ceremony: send `options` to the browser and keep `ceremonyId`. */
@@ -488,6 +491,7 @@ export class PasskeyService {
   readonly #challenges: PasskeyChallengeStore;
   readonly #maxPasskeys: number;
   readonly #challengeTtlMs: number;
+  readonly #clock: Clock;
   readonly #algorithms: readonly PasskeyAlgorithm[];
   readonly #algorithmIds: number[];
   #runtimeSupport?: Promise<PasskeyAlgorithm | undefined>;
@@ -515,6 +519,7 @@ export class PasskeyService {
     this.#challenges = options.challenges;
     this.#maxPasskeys = max;
     this.#challengeTtlMs = ttl;
+    this.#clock = options.clock ?? systemClock;
     this.#algorithms = validateAlgorithms(
       options.algorithms ?? DEFAULT_PASSKEY_ALGORITHMS,
     );
@@ -651,7 +656,7 @@ export class PasskeyService {
       multiDevice: info.credentialDeviceType === "multiDevice",
       backedUp: info.credentialBackedUp,
       name: normalizeName(options.name),
-      createdAt: new Date(),
+      createdAt: new Date(this.#clock.now()),
       lastUsedAt: null,
     };
     const added = await this.#store.addPasskey(passkey, this.#maxPasskeys);
@@ -803,7 +808,7 @@ export class PasskeyService {
         passkey.userId,
       );
     }
-    const usedAt = new Date();
+    const usedAt = new Date(this.#clock.now());
     const recorded = await this.#store.recordUse(credentialId, {
       previousSignCount: passkey.signCount,
       signCount: info.newCounter,
@@ -891,7 +896,7 @@ export class PasskeyService {
     const ceremonyId = randomToken(32);
     await this.#challenges.put(ceremonyId, {
       ...challenge,
-      expiresAt: Date.now() + this.#challengeTtlMs,
+      expiresAt: this.#clock.now() + this.#challengeTtlMs,
     });
     return ceremonyId;
   }
@@ -901,7 +906,8 @@ export class PasskeyService {
   ): Promise<PasskeyChallenge | undefined> {
     if (typeof ceremonyId !== "string" || ceremonyId === "") return undefined;
     const challenge = await this.#challenges.take(ceremonyId);
-    if (!challenge || challenge.expiresAt <= Date.now()) return undefined;
+    if (!challenge || challenge.expiresAt <= this.#clock.now())
+      return undefined;
     return challenge;
   }
 
@@ -1157,10 +1163,16 @@ export class MemoryPasskeyStore implements PasskeyStore {
  */
 export class MemoryPasskeyChallengeStore implements PasskeyChallengeStore {
   #challenges = new Map<string, PasskeyChallenge>();
+  #clock: Clock;
+
+  /** `clock` decides when stored challenges expire. Defaults to {@linkcode systemClock}. */
+  constructor(options: { clock?: Clock } = {}) {
+    this.#clock = options.clock ?? systemClock;
+  }
 
   /** Store a challenge. */
   put(ceremonyId: string, challenge: PasskeyChallenge): Promise<void> {
-    const now = Date.now();
+    const now = this.#clock.now();
     for (const [id, stored] of this.#challenges) {
       if (stored.expiresAt <= now) this.#challenges.delete(id);
     }

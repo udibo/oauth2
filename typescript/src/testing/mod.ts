@@ -45,6 +45,8 @@
  * @module
  */
 
+export { ManualClock } from "./clock.ts";
+
 export {
   MemoryAuthorizationCodeService,
   type MemoryAuthorizationCodeServiceOptions,

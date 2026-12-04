@@ -202,8 +202,8 @@ function timeStep(timestamp: number, periodSeconds: number): number {
 export interface GenerateTotpCodeOptions {
   /** The TOTP secret, as base32 or raw key bytes. */
   secret: string | Uint8Array;
-  /** Epoch milliseconds to generate the code for. Defaults to `Date.now()`. */
-  timestamp?: number;
+  /** Epoch milliseconds to generate the code for, from the caller's clock. */
+  timestamp: number;
   /** Code length. Defaults to `6`. */
   digits?: number;
   /** Time-step length in seconds. Defaults to `30`. */
@@ -221,7 +221,7 @@ export interface GenerateTotpCodeOptions {
  *
  * @example Mint the current code in a test
  * ```ts
- * const code = await generateTotpCode({ secret: base32 });
+ * const code = await generateTotpCode({ secret: base32, timestamp: Date.now() });
  * ```
  *
  * @throws {TypeError} if `digits` or `periodSeconds` is not a positive
@@ -236,7 +236,7 @@ export async function generateTotpCode(
   return await hotp(
     hmacKey,
     timeStep(
-      options.timestamp ?? Date.now(),
+      options.timestamp,
       options.periodSeconds ?? DEFAULT_PERIOD_SECONDS,
     ),
     options.digits ?? DEFAULT_DIGITS,
@@ -252,8 +252,8 @@ export interface VerifyTotpCodeOptions {
    * a code pasted in the spaced groups authenticator apps display verifies.
    */
   code: string;
-  /** Epoch milliseconds to verify against. Defaults to `Date.now()`. */
-  timestamp?: number;
+  /** Epoch milliseconds to verify against, from the caller's clock. */
+  timestamp: number;
   /**
    * How many time steps of clock skew to accept on each side of the current
    * step. Defaults to `1` (accepts the previous, current, and next step —
@@ -298,7 +298,7 @@ export type TotpVerification =
  *
  * @example Verify with replay rejection
  * ```ts
- * const result = await verifyTotpCode({ secret, code });
+ * const result = await verifyTotpCode({ secret, code, timestamp: Date.now() });
  * if (result.valid && result.matchedStep > lastAcceptedStep) {
  *   lastAcceptedStep = result.matchedStep; // persist atomically
  *   // accepted
@@ -321,7 +321,7 @@ export async function verifyTotpCode(
     return { valid: false };
   }
   const hmacKey = await importHotpKey(toKeyBytes(options.secret), algorithm);
-  const step = timeStep(options.timestamp ?? Date.now(), periodSeconds);
+  const step = timeStep(options.timestamp, periodSeconds);
   const candidates: number[] = [];
   for (let offset = -windows; offset <= windows; offset++) {
     if (step + offset >= 0) candidates.push(step + offset);

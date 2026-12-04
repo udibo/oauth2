@@ -25,6 +25,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../../utils/clock.ts";
 import { InvalidGrantError } from "../../../errors.ts";
 import type { TokenBundle, UserInfoClaims } from "../../../client/mod.ts";
 import { sealJson, unsealJson } from "../../../utils/crypto.ts";
@@ -274,6 +275,8 @@ export interface MemorySessionStoreOptions {
    * longest timer delay).
    */
   refreshLockWaitMs?: number;
+  /** Time source for refresh leases and the lock wait. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 interface MemoryLease {
@@ -301,6 +304,7 @@ function timerMs(name: string, value: number | undefined): number {
 export class MemorySessionStore
   implements SessionStore, BackchannelLogoutStore, RefreshLockStore
 {
+  readonly #clock: Clock;
   #sessions = new Map<string, SessionData>();
   #leases = new Map<string, MemoryLease>();
   #lockWaiters = new Map<string, Set<() => void>>();
@@ -314,6 +318,7 @@ export class MemorySessionStore
   constructor(options: MemorySessionStoreOptions = {}) {
     this.#leaseMs = timerMs("refreshLeaseMs", options.refreshLeaseMs);
     this.#lockWaitMs = timerMs("refreshLockWaitMs", options.refreshLockWaitMs);
+    this.#clock = options.clock ?? systemClock;
   }
 
   /** Stores the session under a fresh random id and returns it as the cookie value. */
@@ -362,7 +367,7 @@ export class MemorySessionStore
     const renewal = Number.isFinite(this.#leaseMs)
       ? setInterval(() => {
           if (this.#holds(cookieValue, lease)) {
-            lease.expiresAt = Date.now() + this.#leaseMs;
+            lease.expiresAt = this.#clock.now() + this.#leaseMs;
           } else {
             clearInterval(renewal);
           }
@@ -380,9 +385,9 @@ export class MemorySessionStore
   }
 
   async #acquire(cookieValue: string): Promise<MemoryLease> {
-    const deadline = Date.now() + this.#lockWaitMs;
+    const deadline = this.#clock.now() + this.#lockWaitMs;
     for (;;) {
-      const now = Date.now();
+      const now = this.#clock.now();
       const held = this.#leases.get(cookieValue);
       if (!held || held.expiresAt <= now) {
         const lease = { expiresAt: now + this.#leaseMs };
@@ -428,7 +433,8 @@ export class MemorySessionStore
 
   #holds(cookieValue: string, lease: MemoryLease): boolean {
     return (
-      this.#leases.get(cookieValue) === lease && lease.expiresAt > Date.now()
+      this.#leases.get(cookieValue) === lease &&
+      lease.expiresAt > this.#clock.now()
     );
   }
 
@@ -536,6 +542,8 @@ export interface EncryptedCookieSessionStoreOptions {
    * milliseconds.
    */
   maxAgeMs?: number;
+  /** Time source for the sealed session's age. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 interface SealedSession {
@@ -604,6 +612,7 @@ function isSealedSession(value: unknown): value is SealedSession {
 export class EncryptedCookieSessionStore
   implements SessionStore, BoundedSessionStore
 {
+  readonly #clock: Clock;
   #secrets: Array<string | Uint8Array>;
   #keyPromises: Array<Promise<CryptoKey> | undefined>;
   #keyContext: string | undefined;
@@ -621,6 +630,7 @@ export class EncryptedCookieSessionStore
    * finite number of milliseconds.
    */
   constructor(options: EncryptedCookieSessionStoreOptions) {
+    this.#clock = options.clock ?? systemClock;
     const secrets = Array.isArray(options.secret)
       ? options.secret
       : [options.secret];
@@ -661,7 +671,7 @@ export class EncryptedCookieSessionStore
 
   /** Encrypts the session into the cookie value under the current secret; there is no server-side record. */
   async create(data: SessionData): Promise<string> {
-    const sealed: SealedSession = { issuedAt: Date.now(), data };
+    const sealed: SealedSession = { issuedAt: this.#clock.now(), data };
     return await sealJson(await this.#key(0), sealed);
   }
 
@@ -685,7 +695,7 @@ export class EncryptedCookieSessionStore
   }
 
   #isExpired(issuedAt: number): boolean {
-    return Date.now() - issuedAt > this.#maxAgeMs;
+    return this.#clock.now() - issuedAt > this.#maxAgeMs;
   }
 
   /** Re-encrypts the data into a fresh cookie value under the current secret. */

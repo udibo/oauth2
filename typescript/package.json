@@ -134,6 +134,10 @@
       "types": "./dist/utils/crypto.d.ts",
       "default": "./dist/utils/crypto.js"
     },
+    "./clock": {
+      "types": "./dist/utils/clock.d.ts",
+      "default": "./dist/utils/clock.js"
+    },
     "./url": {
       "types": "./dist/utils/url.d.ts",
       "default": "./dist/utils/url.js"
