@@ -61,6 +61,12 @@ export interface TestPasskeyAuthenticateOptions {
   userVerified?: boolean;
   /** Report this sign count instead of the next one. */
   signCount?: number;
+  /**
+   * Report the passkey as synced (backup-eligible and backed up) or not for
+   * this assertion, as an authenticator whose backup eligibility changed
+   * since registration would.
+   */
+  synced?: boolean;
 }
 
 /** A credential the {@link TestPasskeyAuthenticator} holds. */
@@ -92,6 +98,11 @@ export interface TestPasskeyRegisterOptions {
    * server refuses a key whose type does not match its declared algorithm.
    */
   coseAlgorithm?: number;
+  /**
+   * Send this attestation statement instead of `none`, as an authenticator
+   * that volunteers one the relying party did not request would.
+   */
+  attestation?: { format: string; statement: Map<string, unknown> };
 }
 
 interface HeldCredential extends TestPasskeyCredential {
@@ -190,6 +201,7 @@ export class TestPasskeyAuthenticator {
         rpId,
         signCount,
         this.#userVerified,
+        this.#synced,
         true,
       ),
       attestedCredential,
@@ -201,8 +213,8 @@ export class TestPasskeyAuthenticator {
     );
     const attestationObject = encodeCbor(
       new Map<string, unknown>([
-        ["fmt", "none"],
-        ["attStmt", new Map()],
+        ["fmt", overrides.attestation?.format ?? "none"],
+        ["attStmt", overrides.attestation?.statement ?? new Map()],
         ["authData", authenticatorData],
       ]),
     );
@@ -254,6 +266,7 @@ export class TestPasskeyAuthenticator {
       credential.rpId,
       overrides.signCount ?? credential.signCount,
       overrides.userVerified ?? this.#userVerified,
+      overrides.synced ?? this.#synced,
       false,
     );
     const clientDataJSON = clientData(
@@ -303,6 +316,7 @@ export class TestPasskeyAuthenticator {
     rpId: string,
     signCount: number,
     userVerified: boolean,
+    synced: boolean,
     attestedCredentialData: boolean,
   ): Promise<Uint8Array> {
     const rpIdHash = new Uint8Array(
@@ -314,7 +328,7 @@ export class TestPasskeyAuthenticator {
     const flags =
       0x01 |
       (userVerified ? 0x04 : 0) |
-      (this.#synced ? 0x08 | 0x10 : 0) |
+      (synced ? 0x08 | 0x10 : 0) |
       (attestedCredentialData ? 0x40 : 0);
     const counter = new Uint8Array(4);
     new DataView(counter.buffer).setUint32(0, signCount);

@@ -126,6 +126,92 @@ describe("PasskeyService registration", () => {
     });
   });
 
+  it("ignores an attestation statement the authenticator volunteers", async () => {
+    const { passkeys } = setup();
+    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
+    const { ceremonyId, options } = await passkeys.startRegistration({
+      relyingParty: RP,
+      user: ADA,
+    });
+    const result = await passkeys.finishRegistration({
+      relyingParty: RP,
+      ceremonyId,
+      userId: ADA.id,
+      response: await authenticator.register(options, {
+        attestation: {
+          format: "packed",
+          statement: new Map<string, unknown>([
+            ["alg", -7],
+            ["sig", new Uint8Array([1, 2, 3])],
+          ]),
+        },
+      }),
+    });
+    assert(result.registered);
+  });
+
+  it("ignores an attestation statement in a format it does not know", async () => {
+    const { passkeys } = setup();
+    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
+    const { ceremonyId, options } = await passkeys.startRegistration({
+      relyingParty: RP,
+      user: ADA,
+    });
+    const result = await passkeys.finishRegistration({
+      relyingParty: RP,
+      ceremonyId,
+      userId: ADA.id,
+      response: await authenticator.register(options, {
+        attestation: {
+          format: "made-up",
+          statement: new Map<string, unknown>([["x", "y"]]),
+        },
+      }),
+    });
+    expect(result.registered).toBe(true);
+  });
+
+  it("refuses an attestation object that is not well-formed", async () => {
+    const { passkeys } = setup();
+    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
+    const { ceremonyId, options } = await passkeys.startRegistration({
+      relyingParty: RP,
+      user: ADA,
+    });
+    const response = await authenticator.register(options, {
+      attestation: {
+        format: "packed",
+        statement: "not a map" as unknown as Map<string, unknown>,
+      },
+    });
+    expect(
+      await passkeys.finishRegistration({
+        relyingParty: RP,
+        ceremonyId,
+        userId: ADA.id,
+        response,
+      }),
+    ).toStrictEqual({ registered: false, reason: "invalid" });
+  });
+
+  it("cuts a long name at 64 code points without splitting one", async () => {
+    const { passkeys } = setup();
+    const authenticator = new TestPasskeyAuthenticator({ origin: ORIGIN });
+    const { ceremonyId, options } = await passkeys.startRegistration({
+      relyingParty: RP,
+      user: ADA,
+    });
+    const result = await passkeys.finishRegistration({
+      relyingParty: RP,
+      ceremonyId,
+      userId: ADA.id,
+      response: await authenticator.register(options),
+      name: "🔑".repeat(70),
+    });
+    assert(result.registered);
+    expect(result.passkey.name).toBe("🔑".repeat(64));
+  });
+
   it("records a security key as bound to one device", async () => {
     const { passkeys } = setup();
     const key = new TestPasskeyAuthenticator({ origin: ORIGIN, synced: false });
@@ -720,6 +806,28 @@ describe("PasskeyService authentication", () => {
         response,
       }),
     ).toStrictEqual({ valid: false, reason: "invalid" });
+  });
+
+  it("refuses an assertion whose backup eligibility changed since registration", async () => {
+    const { passkeys, events } = setup();
+    const synced = new TestPasskeyAuthenticator({ origin: ORIGIN });
+    await register(passkeys, synced);
+    expect(await signIn(passkeys, synced, { synced: false })).toStrictEqual({
+      valid: false,
+      reason: "invalid",
+    });
+
+    const key = new TestPasskeyAuthenticator({ origin: ORIGIN, synced: false });
+    await register(passkeys, key, BOB);
+    expect(await signIn(passkeys, key, { synced: true })).toStrictEqual({
+      valid: false,
+      reason: "invalid",
+    });
+    expect(events.at(-1)).toMatchObject({
+      type: "passkey.verify.failed",
+      reason: "invalid",
+    });
+    expect((await signIn(passkeys, key)).valid).toBe(true);
   });
 
   it("accepts an increasing counter and refuses one that goes backwards", async () => {

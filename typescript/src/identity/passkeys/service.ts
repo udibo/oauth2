@@ -15,7 +15,11 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
-import { decodeCredentialPublicKey } from "@simplewebauthn/server/helpers";
+import {
+  decodeCredentialPublicKey,
+  isoBase64URL,
+  isoCBOR,
+} from "@simplewebauthn/server/helpers";
 import type {
   AuthenticationResponseJSON,
   PublicKeyCredentialCreationOptionsJSON,
@@ -596,9 +600,10 @@ export class PasskeyService {
 
   /**
    * Verify the browser's response and store the new passkey. The challenge
-   * is spent whatever the outcome. Attestation is never relied on: a
-   * statement the authenticator volunteers must still be well-formed, but the
-   * passkey is stored as unattested and no authenticator is preferred.
+   * is spent whatever the outcome. Attestation is never requested or relied
+   * on: a statement the authenticator volunteers anyway is ignored, whatever
+   * its format, so the attestation object only has to be well-formed CBOR.
+   * The passkey is stored as unattested and no authenticator is preferred.
    *
    * @throws {TypeError} when the runtime cannot verify a configured ML-DSA
    * algorithm; the challenge is left unspent.
@@ -622,7 +627,7 @@ export class PasskeyService {
     let verified;
     try {
       verified = await verifyRegistrationResponse({
-        response: options.response,
+        response: withoutAttestationStatement(options.response),
         expectedChallenge: challenge.challenge,
         expectedOrigin: [...relyingParty.origins],
         expectedRPID: relyingParty.id,
@@ -793,6 +798,9 @@ export class PasskeyService {
       return await this.#verifyFailed("invalid", credentialId, passkey.userId);
     }
     const info = verified.authenticationInfo;
+    if ((info.credentialDeviceType === "multiDevice") !== passkey.multiDevice) {
+      return await this.#verifyFailed("invalid", credentialId, passkey.userId);
+    }
     if (
       (info.newCounter > 0 || passkey.signCount > 0) &&
       info.newCounter <= passkey.signCount
@@ -967,6 +975,42 @@ const COSE_KEY_TYPE = 1;
 const COSE_KEY_ALGORITHM = 3;
 const COSE_KEY_CURVE_OR_PUBLIC = -1;
 
+function withoutAttestationStatement(
+  response: RegistrationResponseJSON,
+): RegistrationResponseJSON {
+  const attestation = isoCBOR.decodeFirst<unknown>(
+    isoBase64URL.toBuffer(response.response.attestationObject),
+  );
+  if (
+    !(attestation instanceof Map) ||
+    typeof attestation.get("fmt") !== "string" ||
+    !(attestation.get("attStmt") instanceof Map) ||
+    !(attestation.get("authData") instanceof Uint8Array)
+  ) {
+    throw new TypeError("malformed attestation object");
+  }
+  if (
+    attestation.get("fmt") === "none" &&
+    attestation.get("attStmt").size === 0
+  ) {
+    return response;
+  }
+  const unattested = new Map<string, unknown>([
+    ["fmt", "none"],
+    ["attStmt", new Map()],
+    ["authData", attestation.get("authData")],
+  ]);
+  return {
+    ...response,
+    response: {
+      ...response.response,
+      attestationObject: isoBase64URL.fromBuffer(
+        isoCBOR.encode(unattested as never),
+      ),
+    },
+  };
+}
+
 function keyMatchesItsAlgorithm(
   publicKey: Uint8Array,
   allowed: readonly PasskeyAlgorithm[],
@@ -1054,7 +1098,7 @@ function assertRelyingParty(relyingParty: PasskeyRelyingParty): void {
 }
 
 function normalizeName(name: string | undefined): string {
-  const trimmed = (name ?? "").trim().slice(0, MAX_NAME_LENGTH);
+  const trimmed = [...(name ?? "").trim()].slice(0, MAX_NAME_LENGTH).join("");
   return trimmed === "" ? "Passkey" : trimmed;
 }
 
