@@ -18,6 +18,6 @@ This repository holds `@udibo/oauth2` and its ports. No language owns the root:
   language; concept names match, cased per language.
 - Follow Conventional Commits and the PR template. Squash-merge your own PR
   once every CI job is green on its head and it has no conflicts; a merge that
-  changes `typescript/`, `spec/` or `conformance/` can release the TypeScript
-  package through semantic-release. Do not publish by hand, enable the release
+  changes a file the TypeScript package publishes can release it through
+  semantic-release (`typescript/scripts/release-commits.ts` lists them). Do not publish by hand, enable the release
   gate, or change repository visibility without an explicit request.
