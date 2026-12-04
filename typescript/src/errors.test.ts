@@ -125,6 +125,13 @@ describe("InvalidRequestError", () => {
     expect(error.message).toBe("missing parameter");
   });
 
+  it("replaces the class title with a title option", () => {
+    const error = new InvalidRequestError("m", { title: "Bad Filter" });
+    expect(error.title).toBe("Bad Filter");
+    expect(error.toJSON().title).toBe("Bad Filter");
+    expect(new InvalidRequestError("m").title).toBe("Invalid Request");
+  });
+
   it("should accept cause", () => {
     const cause = new Error("original error");
     const error = new InvalidRequestError("failed", { cause });

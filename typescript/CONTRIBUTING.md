@@ -125,8 +125,8 @@ that, and a change that erodes one is a change to the positioning.
   go in `handleConsent`, which is **optional**: with no handler configured the
   request is treated as consented, so a self-hosted server whose clients are all
   first-party is never forced to write one.
-- **Errors are `HttpError`.** `OAuth2Error` and friends are built with
-  `createHttpErrorClass` from `@udibo/http-error`, so `instanceof HttpError`
+- **Errors are `HttpError`.** `OAuth2Error` and friends subclass
+  `HttpError` from `@udibo/http-error`, so `instanceof HttpError`
   holds and each carries `extensions.error` — the OAuth2 code — plus a status.
   That is what lets a consumer render them as RFC 9457 problem details with the
   codes as extensions (`errorFormat`). Never re-flatten one to a generic

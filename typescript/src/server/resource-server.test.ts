@@ -5,6 +5,7 @@ import { BasicScope } from "../models/scope.ts";
 import {
   AccessDeniedError,
   InsufficientScopeError,
+  InvalidDpopProofError,
   InvalidTokenError,
   type OAuth2Error,
   ServerError,
@@ -19,6 +20,7 @@ import {
   type TestUser,
 } from "../testing/_test_fixtures.ts";
 import type { Token } from "../models/token.ts";
+import { MemoryDpopReplayStore } from "./dpop.ts";
 import { BEARER_TOKEN, ResourceServer } from "./resource-server.ts";
 
 const testUser: TestUser = { id: "user-1", username: "testuser" };
@@ -565,6 +567,23 @@ describe("ResourceServer", () => {
       expect(challenge).not.toContain("acme-secret");
       expect(challenge).toBe(
         `Bearer realm="Service", error="invalid_token", error_description="${body.error_description}"`,
+      );
+    });
+
+    it("keeps an unexposed message out of the DPoP challenge", () => {
+      const server = new ResourceServer<TestClient, TestUser>({
+        resolve: () => ({ services: {} }) as never,
+        dpop: { replayStore: new MemoryDpopReplayStore() },
+      });
+
+      const challenge = server.buildWwwAuthenticate(
+        new InvalidDpopProofError(secret, { expose: false }),
+      );
+
+      expect(challenge).not.toContain("acme-secret");
+      expect(challenge).toContain('DPoP realm="Service", algs="');
+      expect(challenge).toMatch(
+        /, error="invalid_dpop_proof", error_description="The server cannot process the request due to a client error\."$/,
       );
     });
 
