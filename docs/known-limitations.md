@@ -687,6 +687,23 @@ fetch redirects. A trusted provider configuration is part of that boundary.
     window; `HonoBff`'s `sessionMaxAgeMs` (also 14 days) is the absolute one,
     and the constructor throws if the two are configured to disagree. Genuine
     revocation still requires a DB-backed store.
+- **`EncryptedCookieSessionStore` has to fit the whole session in one cookie.**
+  Browsers are only required to keep 4096 bytes per cookie, attributes
+  included (RFC 6265 §6.1), and drop a larger one without an error. `HonoBff`
+  refuses to send a session cookie whose name and value pass 3900 bytes and
+  throws `SessionCookieTooLargeError` instead: a sign-in fails with
+  `server_error`, carrying the error as the `cause` passed to
+  `onCallbackError`, and a refresh lets it reach your app's error handler. A
+  session with ES256-signed ID and access tokens seals to about 2 KB. Tokens
+  signed with ML-DSA do not fit: one ML-DSA-44 ID token is about 3.7 KB before
+  encryption, and a session with ML-DSA-44 ID and access tokens seals to about
+  10 KB. The session is not split across several cookies, since that would add
+  those bytes to every request and pass the 8 KB request-header limit common
+  proxies apply. Use a stateful `SessionStore`, whose cookie holds only a
+  session id, for any client whose tokens are signed with ML-DSA. An
+  authorization server that moves to ML-DSA mid-session fails each
+  encrypted-cookie session's next refresh the same way, so switch the store
+  before the signing algorithm.
 - **A new sign-in replaces only the sessions the BFF can see from that
   browser.** In `sessionMode: "own"`, the callback destroys the session cookie
   it receives, the session the browser presented at `/auth/login`, and the

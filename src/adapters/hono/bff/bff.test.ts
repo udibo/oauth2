@@ -44,7 +44,12 @@ import {
   EncryptedCookieAuthRequestStorage,
   MemoryAuthRequestStorageFactory,
 } from "./auth-request-store.ts";
-import { type BffCallbackError, HonoBff, type HonoBffOptions } from "./bff.ts";
+import {
+  type BffCallbackError,
+  HonoBff,
+  type HonoBffOptions,
+  SessionCookieTooLargeError,
+} from "./bff.ts";
 import {
   EncryptedCookieSessionStore,
   MemorySessionStore,
@@ -104,6 +109,68 @@ const testClient: TestClient = {
   redirectUris: [REDIRECT_URI],
 };
 const CLIENT_SECRET = "shh";
+
+const ML_DSA_44 = { alg: "ML-DSA-44", signatureBytes: 2420 };
+const ES256 = { alg: "ES256", signatureBytes: 64 };
+
+interface SizedTokens {
+  accessToken: string;
+  idToken: string;
+}
+
+function base64urlJson(value: unknown): string {
+  return Buffer.from(JSON.stringify(value)).toString("base64url");
+}
+
+/**
+ * A JWT with realistic claims and a random signature of the algorithm's fixed
+ * length (FIPS 204 for ML-DSA, RFC 7518 for ES256), so its size matches a
+ * token signed with that algorithm.
+ */
+function sizedJwt(
+  algorithm: { alg: string; signatureBytes: number },
+  claims: Record<string, unknown>,
+): string {
+  return [
+    base64urlJson({ alg: algorithm.alg, typ: "JWT", kid: "2026-12-signing" }),
+    base64urlJson(claims),
+    Buffer.from(
+      crypto.getRandomValues(new Uint8Array(algorithm.signatureBytes)),
+    ).toString("base64url"),
+  ].join(".");
+}
+
+function sizedTokens(algorithm: {
+  alg: string;
+  signatureBytes: number;
+}): SizedTokens {
+  const iat = Math.floor(Date.now() / 1000);
+  const common = {
+    iss: "https://auth.example.com",
+    sub: "9f1c2b7e-4d3a-4e8b-a6f0-2c5d8e1b3a79",
+    iat,
+    exp: iat + 3600,
+  };
+  return {
+    accessToken: sizedJwt(algorithm, {
+      ...common,
+      aud: "https://api.example.com",
+      client_id: testClient.id,
+      scope: "openid profile email offline_access",
+      jti: crypto.randomUUID(),
+    }),
+    idToken: sizedJwt(algorithm, {
+      ...common,
+      aud: testClient.id,
+      auth_time: iat,
+      nonce: crypto.randomUUID(),
+      sid: crypto.randomUUID(),
+      email: "alex.rivera@example.com",
+      email_verified: true,
+      name: "Alex Rivera",
+    }),
+  };
+}
 
 async function buildFixture(
   options: {
@@ -477,6 +544,161 @@ describe("HonoBff", () => {
         TypeError,
         "{ forRequest: () => storage }",
       );
+    });
+  });
+
+  describe("session cookie size", () => {
+    const SECRET = "a-session-secret-of-at-least-32-bytes!!";
+
+    function issueOnSignIn(tokens: SizedTokens): Disposable {
+      const exchange = fixture.oauthClient.exchangeAuthorizationCode.bind(
+        fixture.oauthClient,
+      );
+      return vi
+        .spyOn(fixture.oauthClient, "exchangeAuthorizationCode")
+        .mockImplementation(async (...args) => {
+          const result = await exchange(...args);
+          return { ...result, tokens: { ...result.tokens, ...tokens } };
+        });
+    }
+
+    function encryptedCookieBff(extra: Partial<HonoBffOptions> = {}): HonoBff {
+      return makeBff({
+        sessionStore: new EncryptedCookieSessionStore({ secret: SECRET }),
+        ...extra,
+      });
+    }
+
+    it("refuses a sign-in whose ML-DSA-44 tokens would not fit in the session cookie", async () => {
+      using _signIn = issueOnSignIn(sizedTokens(ML_DSA_44));
+      const res = await completeLogin(makeApp(encryptedCookieBff()));
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toStrictEqual({
+        error: "server_error",
+        error_description: "the session is too large to store in a cookie",
+      });
+      expect(cookieValue(res, "oauth2_session")).toBeUndefined();
+    });
+
+    it("passes onCallbackError a cause that names the size, the limit and the fix", async () => {
+      using _signIn = issueOnSignIn(sizedTokens(ML_DSA_44));
+      const errors: BffCallbackError[] = [];
+      const bff = encryptedCookieBff({
+        onCallbackError: (c, error) => {
+          errors.push(error);
+          return c.text("sign-in failed", 400);
+        },
+      });
+      const res = await completeLogin(makeApp(bff));
+      await res.body?.cancel();
+
+      expect(errors).toHaveLength(1);
+      const [{ error, cause }] = errors;
+      expect(error).toBe("server_error");
+      assert(cause instanceof SessionCookieTooLargeError);
+      expect(cause.limit).toBe(3900);
+      expect(cause.size).toBeGreaterThan(3900);
+      expect(cause.message).toContain(`${cause.size} bytes`);
+      expect(cause.message).toContain("stateful SessionStore");
+    });
+
+    it("signs in with ES256 tokens in the session cookie", async () => {
+      const tokens = sizedTokens(ES256);
+      using _signIn = issueOnSignIn(tokens);
+      const bff = encryptedCookieBff();
+      const res = await completeLogin(makeApp(bff));
+
+      expect(res.status).toBe(302);
+      const pair = jar(res).find((cookie) =>
+        cookie.startsWith("oauth2_session="),
+      );
+      assert(pair);
+      expect(pair.length).toBeLessThanOrEqual(3900);
+      const session = await readTestSession(bff, pair);
+      expect(session?.tokens.idToken).toBe(tokens.idToken);
+    });
+
+    it("signs in with ML-DSA-44 tokens when a stateful store keeps them", async () => {
+      const tokens = sizedTokens(ML_DSA_44);
+      using _signIn = issueOnSignIn(tokens);
+      const bff = makeBff({ sessionStore: new MemorySessionStore() });
+      const res = await completeLogin(makeApp(bff));
+
+      expect(res.status).toBe(302);
+      const cookie = `oauth2_session=${cookieValue(res, "oauth2_session")}`;
+      const session = await readTestSession(bff, cookie);
+      expect(session?.tokens.idToken).toBe(tokens.idToken);
+    });
+
+    it("destroys a stored session whose cookie value would not fit", async () => {
+      const store = new MemorySessionStore();
+      const oversized = "s".repeat(4000);
+      using _create = vi.spyOn(store, "create").mockResolvedValue(oversized);
+      using destroy = vi.spyOn(store, "destroy");
+      const res = await completeLogin(
+        makeApp(makeBff({ sessionStore: store })),
+      );
+
+      expect(res.status).toBe(400);
+      expect(destroy).toHaveBeenCalledWith(oversized);
+      expect(cookieValue(res, "oauth2_session")).toBeUndefined();
+    });
+
+    it("keeps the app's session when its update would not fit in sessionMode: shared", async () => {
+      const store = new EncryptedCookieSessionStore({ secret: SECRET });
+      using destroy = vi.spyOn(store, "destroy");
+      using _signIn = issueOnSignIn(sizedTokens(ML_DSA_44));
+      const bff = makeBff({ sessionStore: store, sessionMode: "shared" });
+      const cookie = await createTestSession(bff, {
+        user: { sub: testUser.id },
+      });
+      const res = await completeLogin(makeApp(bff), "/auth/login", {
+        headers: { cookie },
+      });
+
+      expect(res.status).toBe(400);
+      expect(destroy).not.toHaveBeenCalled();
+      expect(cookieValue(res, "oauth2_session")).toBeUndefined();
+    });
+
+    it("fails a refresh whose ML-DSA-44 tokens would not fit in the session cookie", async () => {
+      const bff = encryptedCookieBff();
+      const cookie = await createTestSession(bff, {
+        tokens: { ...sizedTokens(ES256), accessTokenExpiresAt: 0 },
+        refreshToken: "refresh-1",
+      });
+      using _refresh = vi
+        .spyOn(fixture.oauthClient, "exchangeRefreshToken")
+        .mockImplementation(() => {
+          const tokens = sizedTokens(ML_DSA_44);
+          return Promise.resolve({
+            tokens: { ...tokens, tokenType: "Bearer" },
+            refreshToken: "refresh-2",
+            raw: {
+              access_token: tokens.accessToken,
+              token_type: "Bearer",
+              id_token: tokens.idToken,
+              refresh_token: "refresh-2",
+            },
+          });
+        });
+      const errors: unknown[] = [];
+      const app = makeApp(bff);
+      app.use("/api/*", bff.attachToken());
+      app.get("/api/me", (c) => c.text("ok"));
+      app.onError((error, c) => {
+        errors.push(error);
+        return c.text("internal error", 500);
+      });
+
+      const res = await app.request("/api/me", { headers: { cookie } });
+      await res.body?.cancel();
+
+      expect(res.status).toBe(500);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toBeInstanceOf(SessionCookieTooLargeError);
+      expect(cookieValue(res, "oauth2_session")).toBeUndefined();
     });
   });
 

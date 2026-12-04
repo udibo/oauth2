@@ -13,7 +13,8 @@
  *   *is* the encrypted token bundle (AES-GCM with a server-held secret),
  *   no server-side storage needed. Pros: no infrastructure beyond the
  *   secret. Cons: revocation requires `/revoke` + cookie clear, cookie
- *   grows with token size, key rotation needs care.
+ *   grows with token size and must stay under about 4 KB, key rotation
+ *   needs care.
  *
  * A raw "token in cookie" store is deliberately **not** shipped: a leaked
  * log line containing the cookie would yield a working bearer token. The
@@ -579,6 +580,15 @@ function isSealedSession(value: unknown): value is SealedSession {
  *   make `destroy` real.
  * - Rotate the secret without a fleet-wide sign-out by passing an ordered list;
  *   see {@linkcode EncryptedCookieSessionStoreOptions.secret}.
+ *
+ * Size limit: the whole session, tokens and cached claims included, has to fit
+ * in one cookie. Browsers are only required to store 4096 bytes per cookie, so
+ * `HonoBff` refuses a session cookie whose name and value pass 3900 bytes and
+ * throws `SessionCookieTooLargeError` instead of sending a cookie the browser
+ * would drop. Sessions with ES256- or RS256-signed tokens fit. Tokens signed
+ * with ML-DSA do not: a single ML-DSA-44 ID token is about 3.7 KB before
+ * encryption. Use a stateful {@link SessionStore} for any client whose ID
+ * tokens or access tokens are signed with ML-DSA.
  *
  * @example Rotating the secret with a grace window
  * ```ts

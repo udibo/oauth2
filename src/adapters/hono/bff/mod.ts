@@ -29,6 +29,7 @@ export {
   type HonoBffOptions,
   type HonoBffPaths,
   type HonoBffResourceServer,
+  SessionCookieTooLargeError,
 } from "./bff.ts";
 export {
   type AuthRequestCookieOptions,
