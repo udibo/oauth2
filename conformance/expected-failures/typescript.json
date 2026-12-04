@@ -3,5 +3,10 @@
     "id": "client-credentials.scope.unknown-scope-rejected",
     "reason": "The default token service grants any requested scope; scopesSupported only feeds discovery.",
     "issue": "https://github.com/udibo/oauth2/issues/331"
+  },
+  {
+    "id": "oidc.authorize.post",
+    "reason": "ENDPOINT_METHODS mounts the authorization endpoint for GET only, so a POST answers 404.",
+    "issue": "https://github.com/udibo/oauth2/issues/340"
   }
 ]

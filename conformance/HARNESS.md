@@ -118,6 +118,9 @@ consent page, the harness decides from the current `login` block instead:
 - `acr`, `amr`, `auth_time` — the authentication context the ID token carries.
   `auth_time` defaults to the clock's time at the request.
 
+An RP-initiated logout at `/end_session` ends the session: afterwards `user`
+is `null` until the next reset or `POST /__conformance/login`.
+
 The harness answers the authorization request with the redirect the real
 adapter produces after login and consent, so the runner reads the `code`,
 `state` and `iss` from the `Location` header.
