@@ -6,7 +6,7 @@ languages, proven by one conformance suite.
 | Language | Package | Directory |
 | --- | --- | --- |
 | TypeScript | [`@udibo/oauth2`](https://www.npmjs.com/package/@udibo/oauth2) on npm and [JSR](https://jsr.io/@udibo/oauth2) | [`typescript/`](typescript/README.md) |
-| Rust | in progress | `rust/` |
+| Rust | in progress | [`rust/`](rust/README.md) |
 
 [`conformance/`](conformance/) holds the language-neutral test suite every
 implementation runs, and [`conformance/oidf/`](conformance/oidf/README.md) the
