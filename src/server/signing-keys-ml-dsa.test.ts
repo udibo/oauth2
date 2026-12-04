@@ -290,8 +290,21 @@ describe("importing a key whose public half does not match", () => {
     );
   });
 
+  it("refuses an RS256 JWK whose modulus belongs to another key, whether Web Crypto or the self-check catches it", async () => {
+    const jwk = await exportSigningKeyJwk(
+      await generateSigningKey({ alg: "RS256" }),
+    );
+    const other = await exportSigningKeyJwk(
+      await generateSigningKey({ alg: "RS256" }),
+    );
+
+    await expect(importSigningKeyJwk({ ...jwk, n: other.n })).rejects.toThrow(
+      /^(the RS256 signing key's public half does not verify its own signature|Invalid keyData)$/,
+    );
+  });
+
   it.runIf(mlDsaSupported)(
-    "refuses an AKP JWK whose pub belongs to another key",
+    "leaves an AKP JWK whose pub belongs to another key to Web Crypto, which rejects it at import",
     async () => {
       const jwk: AkpJwk = await exportSigningKeyJwk(
         await generateSigningKey({ alg: "ML-DSA-44" }),

@@ -12,6 +12,7 @@ import {
 } from "../testing/_test_fixtures.ts";
 import { AuthorizationServer } from "./authorization-server.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
+import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import {
   createJwtAccessTokenGenerator,
   DEFAULT_MAX_ACCESS_TOKEN_BYTES,
@@ -32,7 +33,7 @@ const testUser: TestUser = { id: "user-1", username: "testuser" };
 const testClient: TestClient = {
   id: "client-1",
   confidential: true,
-  grants: ["authorization_code"],
+  grants: ["authorization_code", "refresh_token"],
   redirectUris: ["https://example.com/callback"],
 };
 
@@ -55,14 +56,20 @@ async function createServer(options: {
     resolve: () => ({ clientService, tokenService, authorizationCodeService }),
     requirePKCE: false,
   });
+  const refreshTokenGrant = new RefreshTokenGrant<
+    TestClient,
+    TestUser,
+    BasicScope
+  >({ resolve: () => ({ clientService, tokenService }) });
+  let claims = options.claims ?? {};
   const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
     resolve: () => ({
       services: { clientService, tokenService },
       issuer: "https://auth.example.com",
     }),
-    grants: { authorization_code: grant },
+    grants: { authorization_code: grant, refresh_token: refreshTokenGrant },
     signingKeys: new StaticSigningKeyProvider(options.key),
-    userClaims: () => options.claims ?? {},
+    userClaims: () => claims,
     throwOnError: options.throwOnError ?? false,
     ...(options.maxIdTokenBytes === undefined
       ? {}
@@ -89,7 +96,17 @@ async function createServer(options: {
       ),
     );
   };
-  return { exchange };
+  const refresh = async (refreshToken: string): Promise<Response> =>
+    await server.handleTokenRequest(
+      tokenRequest(
+        { grant_type: "refresh_token", refresh_token: refreshToken },
+        basicAuthHeader(testClient.id, "secret"),
+      ),
+    );
+  const setClaims = (next: Record<string, unknown>): void => {
+    claims = next;
+  };
+  return { exchange, refresh, setClaims };
 }
 
 describe("ID token size budget", () => {
@@ -115,7 +132,10 @@ describe("ID token size budget", () => {
     const overBudget = await createServer({ key, maxIdTokenBytes: length - 1 });
     const refused = await overBudget.exchange();
     expect(refused.status).toBe(500);
-    expect((await refused.json()).error).toBe("server_error");
+    expect(await refused.json()).toEqual({
+      error: "server_error",
+      error_description: "The server encountered an unexpected condition.",
+    });
 
     const surfaced = await createServer({
       key,
@@ -125,6 +145,25 @@ describe("ID token size budget", () => {
     await expect(surfaced.exchange()).rejects.toThrow(
       `the ES256 ID token for client client-1 is ${length} bytes, over the ${length - 1}-byte maxIdTokenBytes budget: release fewer claims, sign with a smaller algorithm, or raise maxIdTokenBytes for clients that keep ID tokens out of cookies`,
     );
+  });
+
+  it("leaves the ID token out of a refresh response when it has grown past the budget, and still rotates the refresh token", async () => {
+    const server = await createServer({ key: await generateSigningKey() });
+    const signedIn = await (await server.exchange()).json();
+    expect(signedIn.id_token).toEqual(expect.any(String));
+
+    server.setClaims({ profile: "x".repeat(4000) });
+    const refreshed = await server.refresh(signedIn.refresh_token);
+    expect(refreshed.status).toBe(200);
+    const body = await refreshed.json();
+    expect(body.id_token).toBeUndefined();
+    expect(body.access_token).toEqual(expect.any(String));
+    expect(body.refresh_token).toEqual(expect.any(String));
+    expect(body.refresh_token).not.toBe(signedIn.refresh_token);
+
+    server.setClaims({});
+    const again = await (await server.refresh(body.refresh_token)).json();
+    expect(again.id_token).toEqual(expect.any(String));
   });
 
   it("refuses an ES256 ID token whose claims push it past the default budget", async () => {

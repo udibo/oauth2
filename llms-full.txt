@@ -2467,7 +2467,9 @@ cookie fits only ML-DSA-44.
 The server refuses to issue an ID token longer than `maxIdTokenBytes`, 3,900
 bytes by default, so a token a browser would drop fails the token request
 instead. The request gets `server_error`, and the error (surfaced with
-`throwOnError`) names the token's size, algorithm and client. To sign with
+`throwOnError`) names the token's size, algorithm and client. A refresh
+leaves an oversized ID token out of its response instead, as OpenID Connect
+allows, so the client still receives its new refresh token. To sign with
 ML-DSA-65 or ML-DSA-87, raise `maxIdTokenBytes` on the `AuthorizationServer`,
 and only for deployments whose clients keep ID tokens server-side.
 
