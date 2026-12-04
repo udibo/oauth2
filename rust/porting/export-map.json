@@ -650,6 +650,18 @@
     },
     "utils/clock.ts#epochSeconds": {
       "note": "Seconds since the Unix epoch from a `Clock`, as `u64`."
+    },
+    "utils/crypto.ts#deriveSealKey": {
+      "note": "Synchronous. Returns a `SealKey` holding the derived AES-256-GCM key, zeroed on drop."
+    },
+    "utils/crypto.ts#randomToken": {
+      "note": "Takes the byte count; the TypeScript default is 32."
+    },
+    "utils/crypto.ts#base64urlDecode": {
+      "note": "Returns `Result<Vec<u8>, Base64UrlError>` where the TypeScript throws."
+    },
+    "utils/crypto.ts#unseal": {
+      "note": "Returns `Option<Vec<u8>>`: `None` where the TypeScript returns `null`."
     }
   }
 }
