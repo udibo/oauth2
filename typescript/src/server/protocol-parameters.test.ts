@@ -23,7 +23,7 @@ import {
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
 import { DeviceAuthorizationGrant } from "./grants/device-authorization.ts";
-import type { DispatchableGrant } from "./grants/grant.ts";
+import type { Grant } from "./grants/grant.ts";
 import { PasswordGrant } from "./grants/password.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 
@@ -81,7 +81,7 @@ async function createFixture(
     resolve: grantResolve,
   });
   let extensions: Record<string, FormDataEntryValue[]> = {};
-  const grants: Record<string, DispatchableGrant<TestClient, TestUser>> = {
+  const grants: Record<string, Grant<TestClient, TestUser>> = {
     client_credentials: clientCredentials,
     authorization_code: new AuthorizationCodeGrant({ resolve: grantResolve }),
     refresh_token: new RefreshTokenGrant({ resolve: grantResolve }),

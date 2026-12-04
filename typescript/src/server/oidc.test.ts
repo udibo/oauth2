@@ -22,6 +22,7 @@ import {
 } from "./authorization-server.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
+import { generateToken } from "./grants/grant.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import {
   createJwtAccessTokenGenerator,
@@ -1286,7 +1287,8 @@ describe("JWT access token expiry", () => {
       resolve: () => ({ clientService, tokenService }),
     });
 
-    const token = await grant.generateToken(
+    const token = await generateToken(
+      grant,
       testClient,
       testUser,
       new BasicScope("read"),
@@ -1314,7 +1316,8 @@ describe("JWT access token expiry", () => {
       resolve: () => ({ clientService, tokenService }),
     });
 
-    const token = await grant.generateToken(
+    const token = await generateToken(
+      grant,
       testClient,
       testUser,
       new BasicScope("read"),

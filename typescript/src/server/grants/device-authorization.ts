@@ -12,7 +12,11 @@
 import type { DeviceCodeTokenService } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type {
+  AbstractScope,
+  BasicScope,
+  ScopeConstructor,
+} from "../../models/scope.ts";
 import {
   AccessDeniedError,
   AuthorizationPendingError,
@@ -25,10 +29,16 @@ import {
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import type { DeviceAuthorizationServiceInterface } from "../services/device-authorization.ts";
 import type { TokenServiceInterface } from "../services/token.ts";
+import type { Clock } from "../../utils/clock.ts";
 import {
-  AbstractGrant,
+  acceptScope,
+  authenticateGrantClient,
+  bindingExtensions,
+  generateToken,
+  type Grant,
   type GrantOptions,
   type GrantServices,
+  grantSettings,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -87,12 +97,18 @@ export class DeviceAuthorizationGrant<
   Client extends ClientInterface,
   User,
   S extends AbstractScope = BasicScope,
-> extends AbstractGrant<
-  Client,
-  User,
-  S,
-  DeviceAuthorizationGrantServices<Client, User, S>
-> {
+> implements Grant<Client, User, S> {
+  /** Constructor used to parse scope strings into scope objects. */
+  readonly Scope: ScopeConstructor<S>;
+  /** Whether tokens with a user are issued a refresh token. */
+  readonly allowRefreshToken: boolean;
+  /** Time source for expiry checks. */
+  readonly clock: Clock;
+  readonly #resolve: (
+    request: Request,
+  ) =>
+    | DeviceAuthorizationGrantServices<Client, User, S>
+    | Promise<DeviceAuthorizationGrantServices<Client, User, S>>;
   /**
    * The grant type identifier.
    * @see https://datatracker.ietf.org/doc/html/rfc8628#section-3.4
@@ -101,10 +117,11 @@ export class DeviceAuthorizationGrant<
 
   /** Creates the grant from its {@linkcode DeviceAuthorizationGrantOptions}. */
   constructor(options: DeviceAuthorizationGrantOptions<Client, User, S>) {
-    super({
-      ...options,
-      allowRefreshToken: options.allowRefreshToken ?? true,
-    });
+    const settings = grantSettings(options, true);
+    this.Scope = settings.Scope;
+    this.allowRefreshToken = settings.allowRefreshToken;
+    this.clock = settings.clock;
+    this.#resolve = options.resolve;
   }
 
   /**
@@ -139,6 +156,27 @@ export class DeviceAuthorizationGrant<
     };
 
     return await deviceAuthorizationService.save(deviceAuthorization);
+  }
+
+  /** The services this grant needs for `request`, from its `resolve` option. */
+  protected resolveServices(
+    request: Request,
+  ): Promise<DeviceAuthorizationGrantServices<Client, User, S>> {
+    return Promise.resolve(this.#resolve(request));
+  }
+
+  /**
+   * Authenticates the client presenting this grant's token request against
+   * the grant's `clientService`, from the credentials the request presents.
+   *
+   * @throws {InvalidClientError} If authentication fails.
+   */
+  async getAuthenticatedClient(
+    request: Request,
+    body: FormData,
+  ): Promise<Client> {
+    const { clientService } = await this.resolveServices(request);
+    return await authenticateGrantClient(request, body, clientService);
   }
 
   /**
@@ -285,7 +323,7 @@ export class DeviceAuthorizationGrant<
     let accepted: S | undefined;
     try {
       accepted =
-        (await this.acceptedScope(
+        (await acceptScope(
           client,
           authorization.user,
           authorization.scope,
@@ -317,7 +355,8 @@ export class DeviceAuthorizationGrant<
     tokenService: TokenServiceInterface<Client, User, S>,
     binding: TokenRequestBinding | undefined,
   ): Promise<Token<Client, User, S>> {
-    return await this.generateToken(
+    return await generateToken(
+      this,
       client,
       user,
       scope,
@@ -325,7 +364,7 @@ export class DeviceAuthorizationGrant<
       undefined,
       undefined,
       undefined,
-      this.bindingExtensions(binding),
+      bindingExtensions(binding),
     );
   }
 

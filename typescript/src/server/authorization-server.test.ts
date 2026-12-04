@@ -28,7 +28,7 @@ import {
   type AuthorizationServerOptions,
   type RotatedOutRevocationEvent,
 } from "./authorization-server.ts";
-import type { DispatchableGrant } from "./grants/grant.ts";
+import type { Grant } from "./grants/grant.ts";
 import {
   generateSigningKey,
   StaticSigningKeyProvider,
@@ -39,11 +39,7 @@ import type { IsPublicSuffix } from "./redirect-uri.ts";
 const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 
 /** A grant that dispatches token requests but serves no endpoint of its own. */
-class TokenOnlyGrant implements DispatchableGrant<
-  TestClient,
-  TestUser,
-  BasicScope
-> {
+class TokenOnlyGrant implements Grant<TestClient, TestUser, BasicScope> {
   readonly grantType: string;
 
   constructor(grantType: string) {

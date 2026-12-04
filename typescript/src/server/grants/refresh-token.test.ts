@@ -18,6 +18,7 @@ import {
   type TestUser,
   tokenRequest,
 } from "../../testing/_test_fixtures.ts";
+import { generateToken } from "./grant.ts";
 import { RefreshTokenGrant } from "./refresh-token.ts";
 
 /** A client-authenticated refresh-token exchange for the given token. */
@@ -1272,7 +1273,8 @@ describe("RefreshTokenGrant", () => {
         refreshTokenMaxLifetime: 600,
       });
 
-      const issued = (await grant.generateToken(
+      const issued = (await generateToken(
+        grant,
         client,
         testUser,
         undefined,

@@ -13,6 +13,7 @@ import {
 } from "../testing/_test_fixtures.ts";
 import { AuthorizationServer } from "./authorization-server.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
+import { generateToken } from "./grants/grant.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import {
   createJwtAccessTokenGenerator,
@@ -191,7 +192,8 @@ describe("authentication event propagation", () => {
     const grant = new RefreshTokenGrant<TestClient, TestUser>({
       resolve: () => ({ clientService, tokenService }),
     });
-    const token = await grant.generateToken(
+    const token = await generateToken(
+      grant,
       { id: "machine" },
       undefined,
       new BasicScope("read"),

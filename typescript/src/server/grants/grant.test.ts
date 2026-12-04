@@ -12,7 +12,18 @@ import type { ClientCredentials } from "../../models/client.ts";
 import { basicAuthHeader, tokenRequest } from "../../testing/_test_fixtures.ts";
 import type { ClientServiceInterface } from "../services/client.ts";
 import type { TokenServiceInterface } from "../services/token.ts";
-import { AbstractGrant } from "./grant.ts";
+import type { Clock } from "../../utils/clock.ts";
+import type { ScopeConstructor } from "../../models/scope.ts";
+import { extractClientCredentials } from "../client-authentication.ts";
+import {
+  acceptScope,
+  authenticateGrantClient,
+  generateToken,
+  type Grant,
+  type GrantOptions,
+  grantSettings,
+  parseScope,
+} from "./grant.ts";
 
 interface Client extends ClientInterface {
   id: string;
@@ -26,15 +37,59 @@ interface User {
 
 type Scope = BasicScope;
 
-class TestGrant extends AbstractGrant<Client, User> {
+/**
+ * A third-party grant built the way the package's own grants are: it
+ * implements `Grant` and composes the shared functions.
+ */
+class TestGrant implements Grant<Client, User> {
   readonly grantType = "test";
+  readonly Scope: ScopeConstructor<Scope>;
+  readonly allowRefreshToken: boolean;
+  readonly clock: Clock;
+  readonly #resolve: GrantOptions<Client, User>["resolve"];
 
-  /** Public passthrough so tests can exercise the protected helper. */
-  override getClientCredentials(
+  constructor(options: GrantOptions<Client, User>) {
+    const settings = grantSettings(options);
+    this.Scope = settings.Scope;
+    this.allowRefreshToken = settings.allowRefreshToken;
+    this.clock = settings.clock;
+    this.#resolve = options.resolve;
+  }
+
+  getClientCredentials(request: Request, body: FormData): ClientCredentials {
+    return extractClientCredentials(request, body);
+  }
+
+  parseScope(scopeText?: string | null): Scope | undefined {
+    return parseScope(this.Scope, scopeText);
+  }
+
+  acceptedScope(
+    client: Client,
+    user: User | undefined,
+    scope: Scope | null | undefined,
+    tokenService: TokenServiceInterface<Client, User>,
+  ): Promise<Scope | null | undefined> {
+    return acceptScope(client, user, scope, tokenService);
+  }
+
+  generateToken(
+    ...args: Parameters<typeof generateToken<Client, User, Scope>> extends [
+      unknown,
+      ...infer Rest,
+    ]
+      ? Rest
+      : never
+  ): Promise<Token<Client, User>> {
+    return generateToken(this, ...args);
+  }
+
+  async getAuthenticatedClient(
     request: Request,
     body: FormData,
-  ): ClientCredentials {
-    return super.getClientCredentials(request, body);
+  ): Promise<Client> {
+    const { clientService } = await this.#resolve(request);
+    return await authenticateGrantClient(request, body, clientService);
   }
 
   token(
@@ -177,7 +232,7 @@ function createTestGrant(options: CreateTestGrantOptions = {}) {
   return { grant, clientService, tokenService };
 }
 
-describe("AbstractGrant", () => {
+describe("a grant composed from the shared grant functions", () => {
   const testClient: Client = { id: "client-1", secret: "secret" };
   const testUser: User = { id: "user-1", username: "testuser" };
 
