@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udibo/oauth2/conformance/schema/seed.schema.json",
+  "title": "Conformance harness seed",
+  "description": "The body of POST /__conformance/reset. See conformance/HARNESS.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "clients"
+  ],
+  "properties": {
+    "$comment": {
+      "type": "string"
+    },
+    "issuer": {
+      "type": "string",
+      "format": "uri"
+    },
+    "clock": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "random": {
+      "oneOf": [
+        {
+          "const": "system"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "seed"
+          ],
+          "properties": {
+            "seed": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "signing_keys": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "kty",
+          "kid",
+          "alg"
+        ],
+        "properties": {
+          "kty": {
+            "enum": [
+              "EC",
+              "RSA",
+              "OKP"
+            ]
+          },
+          "kid": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alg": {
+            "enum": [
+              "ES256",
+              "RS256",
+              "EdDSA"
+            ]
+          }
+        }
+      }
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[\\x21\\x23-\\x5B\\x5D-\\x7E]+$"
+      },
+      "uniqueItems": true
+    },
+    "users": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "username",
+          "password"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1
+          },
+          "password": {
+            "type": "string"
+          },
+          "claims": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "clients": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "grant_types"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 1
+          },
+          "redirect_uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "post_logout_redirect_uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "grant_types": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "enum": [
+                "authorization_code",
+                "refresh_token",
+                "client_credentials",
+                "password",
+                "urn:ietf:params:oauth:grant-type:device_code",
+                "urn:ietf:params:oauth:grant-type:token-exchange"
+              ]
+            }
+          },
+          "scopes": {
+            "description": "Scopes this client may request; defaults to every seeded scope.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token_endpoint_auth_method": {
+            "enum": [
+              "client_secret_basic",
+              "client_secret_post",
+              "none"
+            ]
+          },
+          "access_token_format": {
+            "enum": [
+              "opaque",
+              "jwt"
+            ]
+          },
+          "id_token_signed_response_alg": {
+            "enum": [
+              "ES256",
+              "RS256",
+              "EdDSA"
+            ]
+          },
+          "access_token_signed_response_alg": {
+            "enum": [
+              "ES256",
+              "RS256",
+              "EdDSA"
+            ]
+          },
+          "audience": {
+            "type": "string"
+          },
+          "owner_user_id": {
+            "type": "string"
+          },
+          "dpop_bound_access_tokens": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "login": {
+      "$ref": "#/$defs/login"
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "require_pkce": {
+          "type": "boolean"
+        },
+        "authorization_code_lifetime": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "access_token_lifetime": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "refresh_token_lifetime": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "device_code_lifetime": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "refresh_token_rotation": {
+          "type": "boolean"
+        },
+        "dpop": {
+          "type": "boolean"
+        },
+        "dpop_nonce": {
+          "type": "boolean"
+        },
+        "resource_indicators": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "introspection_clients": {
+          "description": "Client ids allowed to call the introspection endpoint.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "login": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "user"
+      ],
+      "properties": {
+        "user": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "approve": {
+          "oneOf": [
+            {
+              "enum": [
+                "requested",
+                "deny"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "acr": {
+          "type": "string"
+        },
+        "amr": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "auth_time": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

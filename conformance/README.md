@@ -1,0 +1,56 @@
+# Conformance
+
+One protocol suite that every implementation of `@udibo/oauth2` passes, so the
+TypeScript package and its ports behave the same.
+
+| Path | Holds |
+| --- | --- |
+| [`HARNESS.md`](HARNESS.md) | The contract each language's harness implements so the runner can drive it over HTTP |
+| [`schema/`](schema/) | JSON Schemas for the harness seed and the scenario files |
+| `scenarios/` | Declarative scenarios, one file per protocol area, each case with a stable id |
+| `vectors/` | Exact-answer fixtures for pure functions that each language loads in its unit tests |
+| `contracts/` | Store contract cases that cannot be tested over HTTP, by id |
+| `expected-failures/` | Each language's ledger of scenario ids it does not pass yet, with an issue for each |
+| [`oidf/`](oidf/README.md) | The OpenID Foundation certification run against the TypeScript `idp dev` server |
+
+A language reaches parity when its expected-failures ledger is empty. CI fails
+on a failure that is not in the ledger and on a ledgered scenario that passes,
+so the ledger only shrinks by fixing behavior. There is no way to skip a
+scenario.
+
+## Run it
+
+Start a harness, then point the runner at the URL it prints:
+
+```sh
+(cd typescript && pnpm install && node conformance/harness.ts)
+# Listening on http://127.0.0.1:53817
+cd conformance/runner && pnpm install
+pnpm conformance --target http://127.0.0.1:53817 --lang typescript
+```
+
+`.github/workflows/conformance.yml` does the same for every pull request and
+writes a summary by area to the job. `pnpm test` and `pnpm check` in
+`conformance/runner/` cover the runner itself.
+
+## Write a scenario
+
+A scenario file covers one area, names a seed from `fixtures/seeds/`, and lists
+scenarios with stable ids that start with the area (`token.refresh.rotation`).
+Each step is one of:
+
+- `request` — `method`, `path`, `query`, `headers`, `form` (a list value sends
+  the parameter more than once), `json`, `basic` (client credentials) or
+  `bearer`. Redirects are never followed. Add `expect` with `status`,
+  `headers`, `json` and `location` (`url`, `query`, `fragment`), and `capture`
+  to save `json.<path>`, `header.<name>` or `location.query.<name>` as a
+  variable.
+- `clock` — `{ set: <epoch s> }` or `{ advance: <s> }`.
+- `login` — replaces who `/authorize` treats as signed in.
+- `call` — a step from `runner/src/steps.ts` (`pkce`, `random`) for what YAML
+  cannot say, with arguments in `with`.
+
+`${name}` inserts a variable; `target` and `issuer` are always defined.
+Expectations match the keys they name; a mapping of `$` keys is a matcher:
+`$type`, `$regex`, `$absent`, `$present`, `$one_of`, `$includes`, `$not`,
+`$space_set` and `$jwt` (`header` and `claims`).
