@@ -1,0 +1,207 @@
+area: token-exchange
+seed:
+  extends: default
+  clients:
+    - { id: legacy-app, secret: legacy-secret, grant_types: [password], token_endpoint_auth_method: client_secret_basic }
+    - id: gateway
+      secret: gateway-secret
+      grant_types: ["urn:ietf:params:oauth:grant-type:token-exchange", client_credentials]
+      token_endpoint_auth_method: client_secret_basic
+      access_token_format: jwt
+    - { id: service, secret: service-secret, grant_types: [client_credentials], token_endpoint_auth_method: client_secret_basic }
+scenarios:
+  - id: token-exchange.delegation.client-as-actor
+    title: Exchanging a user's token without an actor token delegates to the calling client, named in act
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read write }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form:
+            grant_type: "urn:ietf:params:oauth:grant-type:token-exchange"
+            subject_token: "${subject}"
+            subject_token_type: "urn:ietf:params:oauth:token-type:access_token"
+        expect:
+          status: 200
+          headers: { cache-control: { $includes: no-store } }
+          json:
+            issued_token_type: "urn:ietf:params:oauth:token-type:access_token"
+            token_type: { $regex: "^(?i:bearer|n_a)$" }
+            refresh_token: { $absent: true }
+            scope: { $one_of: [{ $space_set: read write }, { $absent: true }] }
+            access_token:
+              $jwt:
+                claims: { sub: user-alice, client_id: gateway, act: { sub: gateway } }
+        capture: { exchanged: json.access_token }
+      - request: { path: /__resource, bearer: "${exchanged}" }
+        expect: { status: 200, json: { sub: user-alice, client_id: gateway } }
+
+  - id: token-exchange.delegation.actor-token
+    title: With an actor token issued to the calling client, act names that token's subject
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { actor: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form:
+            grant_type: "urn:ietf:params:oauth:grant-type:token-exchange"
+            subject_token: "${subject}"
+            subject_token_type: "urn:ietf:params:oauth:token-type:access_token"
+            actor_token: "${actor}"
+            actor_token_type: "urn:ietf:params:oauth:token-type:access_token"
+        expect:
+          status: 200
+          json:
+            access_token: { $jwt: { claims: { sub: user-alice, act: { sub: gateway } } } }
+
+  - id: token-exchange.delegation.nested-act
+    title: Exchanging an already delegated token nests the earlier actor instead of flattening it
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token" }
+        expect: { status: 200 }
+        capture: { first: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${first}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token" }
+        expect:
+          status: 200
+          json:
+            access_token: { $jwt: { claims: { sub: user-alice, act: { sub: gateway, act: { sub: gateway } } } } }
+
+  - id: token-exchange.scope.narrowed
+    title: A requested scope the subject token holds narrows the exchanged token
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read write }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token", scope: read }
+        expect:
+          status: 200
+          json: { access_token: { $jwt: { claims: { scope: read } } } }
+
+  - id: token-exchange.scope.widening-rejected
+    title: A scope the subject token does not hold answers invalid_scope
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token", scope: read write }
+        expect: { status: 400, json: { error: invalid_scope } }
+
+  - id: token-exchange.subject.machine-token-refused
+    title: A subject token without a user is refused
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token" }
+        expect: { status: 400, json: { error: { $one_of: [invalid_grant, invalid_request] }, access_token: { $absent: true } } }
+
+  - id: token-exchange.subject.unknown-token
+    title: An unknown subject token answers invalid_grant
+    steps:
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: not-a-token, subject_token_type: "urn:ietf:params:oauth:token-type:access_token" }
+        expect: { status: 400, json: { error: invalid_grant } }
+
+  - id: token-exchange.subject.unsupported-type
+    title: An unsupported subject_token_type answers invalid_request
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:saml2" }
+        expect: { status: 400, json: { error: invalid_request } }
+
+  - id: token-exchange.revocation.follows-subject
+    title: Revoking the subject token also revokes the token exchanged from it
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token" }
+        capture: { exchanged: json.access_token }
+      - request:
+          path: /revoke
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { token: "${subject}" }
+        expect: { status: 200 }
+      - request: { path: /__resource, bearer: "${exchanged}" }
+        expect: { status: 401 }
+
+  - id: token-exchange.client.not-registered
+    title: A client not registered for token exchange answers unauthorized_client
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token" }
+        expect: { status: 400, json: { error: unauthorized_client } }
+
+  - id: token-exchange.target.audience-without-policy
+    title: An audience the server has no resource policy for answers invalid_target
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token", audience: "https://api.example/" }
+        expect: { status: 400, json: { error: invalid_target } }

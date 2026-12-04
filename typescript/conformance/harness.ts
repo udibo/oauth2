@@ -22,6 +22,11 @@ import { ClientCredentialsGrant } from "../src/server/grants/client-credentials.
 import { PasswordGrant } from "../src/server/grants/password.ts";
 import { RefreshTokenGrant } from "../src/server/grants/refresh-token.ts";
 import {
+  TOKEN_EXCHANGE_GRANT_TYPE,
+  TokenExchangeGrant,
+} from "../src/server/grants/token-exchange.ts";
+import {
+  createJwtAccessTokenGenerator,
   importSigningKeyJwk,
   type SigningAlgorithm,
   StaticSigningKeyProvider,
@@ -96,6 +101,7 @@ const TYPED_GRANTS = new Set([
   "refresh_token",
   "client_credentials",
   "password",
+  TOKEN_EXCHANGE_GRANT_TYPE,
 ]);
 
 function unsupported(message: string): never {
@@ -259,6 +265,23 @@ export async function buildFromSeed(
   const keys = await Promise.all(
     (seed.signing_keys ?? []).map((jwk) => importSigningKeyJwk(jwk)),
   );
+  const signingKeys =
+    keys.length > 0 ? new StaticSigningKeyProvider(keys) : undefined;
+  if (signingKeys) {
+    tokenService.generateAccessToken = createJwtAccessTokenGenerator({
+      signingKeys,
+      issuer,
+      userClaims: (user, scope) =>
+        claimsFor(user as HarnessUser, scope as BasicScope),
+    });
+  }
+  if (grantTypes.has(TOKEN_EXCHANGE_GRANT_TYPE)) {
+    grants[TOKEN_EXCHANGE_GRANT_TYPE] = new TokenExchangeGrant({
+      resolve: () => ({ clientService, tokenService }),
+      issuer,
+      ...(signingKeys ? { signingKeys } : {}),
+    });
+  }
   const server = new HonoAuthorizationServer<
     ClientInterface,
     HarnessUser,
@@ -267,9 +290,7 @@ export async function buildFromSeed(
     resolve: () => ({ services: { clientService, tokenService }, issuer }),
     grants,
     ...(seed.scopes ? { scopesSupported: seed.scopes } : {}),
-    ...(keys.length > 0
-      ? { signingKeys: new StaticSigningKeyProvider(keys) }
-      : {}),
+    ...(signingKeys ? { signingKeys } : {}),
     userClaims: (user, scope, authenticationContext) => ({
       ...claimsFor(user, scope),
       ...(authenticationContext?.amr ? { amr: authenticationContext.amr } : {}),
@@ -294,9 +315,7 @@ export async function buildFromSeed(
         ...(client.post_logout_redirect_uris
           ? { postLogoutRedirectUris: client.post_logout_redirect_uris }
           : {}),
-        ...(client.access_token_format
-          ? { accessTokenFormat: client.access_token_format }
-          : {}),
+        accessTokenFormat: client.access_token_format ?? "opaque",
         ...(client.id_token_signed_response_alg
           ? { idTokenSignedResponseAlg: client.id_token_signed_response_alg }
           : {}),

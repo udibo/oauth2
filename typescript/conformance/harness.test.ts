@@ -107,6 +107,37 @@ describe("the conformance harness", () => {
     expect(location.searchParams.get("error")).toBe("login_required");
   });
 
+  it("issues JWT access tokens only to clients registered for them", async () => {
+    const clients = (seed.clients as Record<string, unknown>[]).map((client) =>
+      client.id === "service"
+        ? { ...client, access_token_format: "jwt" }
+        : client,
+    );
+    expect((await control("reset", { ...seed, clients })).status).toBe(204);
+    const token = async (id: string, secret: string): Promise<string> => {
+      const response = await fetch(`${harness.url}/token`, {
+        method: "POST",
+        headers: { authorization: `Basic ${btoa(`${id}:${secret}`)}` },
+        body: new URLSearchParams({ grant_type: "client_credentials" }),
+      });
+      return ((await response.json()) as { access_token: string }).access_token;
+    };
+    expect((await token("service", "service-secret")).split(".")).toHaveLength(
+      3,
+    );
+    const opaque = clients.map((client) =>
+      client.id === "service"
+        ? { ...client, access_token_format: undefined }
+        : client,
+    );
+    expect((await control("reset", { ...seed, clients: opaque })).status).toBe(
+      204,
+    );
+    expect((await token("service", "service-secret")).split(".")).toHaveLength(
+      1,
+    );
+  });
+
   it("refuses a clock change until the package has an injectable clock", async () => {
     const response = await control("clock", { advance: 60 });
     expect(response.status).toBe(400);

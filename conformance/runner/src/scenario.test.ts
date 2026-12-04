@@ -45,6 +45,35 @@ describe("parseScenarioFile", () => {
   });
 });
 
+describe("a file seed that extends a fixture", () => {
+  const root = mkdtempSync(join(tmpdir(), "seeds-"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  it("merges the patch onto the named fixture, replacing lists", () => {
+    mkdirSync(join(root, "fixtures", "seeds"), { recursive: true });
+    writeFileSync(
+      join(root, "fixtures", "seeds", "base.json"),
+      JSON.stringify({ scopes: ["read"], clients: [{ id: "a" }], options: { require_pkce: true } }),
+    );
+    const parsed = parseScenarioFile(
+      "t.yaml",
+      "area: token\nseed: { extends: base, clients: [{ id: b }], options: { access_token_lifetime: 60 } }\nscenarios:\n  - id: token.a\n    title: A\n    steps: [{ clock: { advance: 1 } }]\n",
+      root,
+    );
+    expect(parsed.seed).toEqual({
+      scopes: ["read"],
+      clients: [{ id: "b" }],
+      options: { require_pkce: true, access_token_lifetime: 60 },
+    });
+  });
+
+  it("refuses an extends that is not a fixture name", () => {
+    expect(() =>
+      parseScenarioFile("t.yaml", "area: token\nseed: { extends: 1 }\nscenarios: []\n", root),
+    ).toThrow("seed.extends must name a fixture");
+  });
+});
+
 describe("loadScenarioFiles", () => {
   const root = mkdtempSync(join(tmpdir(), "scenarios-"));
   afterAll(() => rmSync(root, { recursive: true, force: true }));
