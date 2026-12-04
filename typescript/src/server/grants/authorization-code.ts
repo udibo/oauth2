@@ -13,7 +13,11 @@ import type {
   ClientInterface,
 } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type {
+  AbstractScope,
+  BasicScope,
+  ScopeConstructor,
+} from "../../models/scope.ts";
 import {
   InvalidClientError,
   InvalidGrantError,
@@ -33,14 +37,21 @@ import {
   assertStoredResource,
   resourceIndicatorOf,
 } from "../_resource-indicator.ts";
-import { authenticateClientCredentials } from "../client-authentication.ts";
+import {
+  authenticateClientCredentials,
+  extractClientCredentials,
+} from "../client-authentication.ts";
 import { sha256Hash } from "../utils/hash.ts";
 import type { ClientServiceInterface } from "../services/client.ts";
 import type { AuthorizationCodeServiceInterface } from "../services/authorization-code.ts";
+import type { Clock } from "../../utils/clock.ts";
 import {
-  AbstractGrant,
+  bindingExtensions,
+  generateToken,
+  type Grant,
   type GrantOptions,
   type GrantServices,
+  grantSettings,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -239,12 +250,18 @@ export class AuthorizationCodeGrant<
   Client extends ClientInterface,
   User,
   S extends AbstractScope = BasicScope,
-> extends AbstractGrant<
-  Client,
-  User,
-  S,
-  AuthorizationCodeGrantServices<Client, User, S>
-> {
+> implements Grant<Client, User, S> {
+  /** Constructor used to parse scope strings into scope objects. */
+  readonly Scope: ScopeConstructor<S>;
+  /** Whether tokens with a user are issued a refresh token. */
+  readonly allowRefreshToken: boolean;
+  /** Time source for expiry checks. */
+  readonly clock: Clock;
+  readonly #resolve: (
+    request: Request,
+  ) =>
+    | AuthorizationCodeGrantServices<Client, User, S>
+    | Promise<AuthorizationCodeGrantServices<Client, User, S>>;
   /** The OAuth2 grant type: `authorization_code`. */
   readonly grantType = "authorization_code";
   /** The PKCE challenge methods this grant accepts. Defaults to `S256` only. */
@@ -271,16 +288,24 @@ export class AuthorizationCodeGrant<
 
   /** Creates the grant from its {@linkcode AuthorizationCodeGrantOptions}. */
   constructor(options: AuthorizationCodeGrantOptions<Client, User, S>) {
-    super({
-      ...options,
-      allowRefreshToken: options.allowRefreshToken ?? true,
-    });
+    const settings = grantSettings(options, true);
+    this.Scope = settings.Scope;
+    this.allowRefreshToken = settings.allowRefreshToken;
+    this.clock = settings.clock;
+    this.#resolve = options.resolve;
     this.challengeMethods = options.challengeMethods ?? defaultChallengeMethods;
     this.requirePKCE = options.requirePKCE ?? true;
     this.requireClientAuthentication =
       options.requireClientAuthentication ?? true;
     this.#onCodeReuse = options.onCodeReuse;
     this.resourceIndicators = options.resourceIndicators ?? false;
+  }
+
+  /** The services this grant needs for `request`, from its `resolve` option. */
+  protected resolveServices(
+    request: Request,
+  ): Promise<AuthorizationCodeGrantServices<Client, User, S>> {
+    return Promise.resolve(this.#resolve(request));
   }
 
   /**
@@ -291,11 +316,11 @@ export class AuthorizationCodeGrant<
    * `code_verifier` drops the `client_secret` from the returned credentials,
    * so the client is looked up rather than authenticated.
    */
-  protected override getClientCredentials(
+  protected getClientCredentials(
     request: Request,
     body: FormData,
   ): PKCEClientCredentials {
-    const credentials = super.getClientCredentials(request, body);
+    const credentials = extractClientCredentials(request, body);
 
     const codeVerifier = body.get("code_verifier");
     if (typeof codeVerifier === "string") {
@@ -329,7 +354,7 @@ export class AuthorizationCodeGrant<
    *
    * @throws {InvalidClientError} When the client is unknown or its credentials do not authenticate it.
    */
-  override async getAuthenticatedClient(
+  async getAuthenticatedClient(
     request: Request,
     body: FormData,
   ): Promise<Client> {
@@ -535,7 +560,8 @@ export class AuthorizationCodeGrant<
     let token: Token<Client, User, S>;
     try {
       await this.#checkExchange(authorizationCode, client, body);
-      token = await this.generateToken(
+      token = await generateToken(
+        this,
         client,
         authorizationCode.user,
         authorizationCode.scope,
@@ -543,7 +569,7 @@ export class AuthorizationCodeGrant<
         authorizationCode.authenticationContext,
         undefined,
         resource,
-        this.bindingExtensions(binding),
+        bindingExtensions(binding),
       );
     } catch (error) {
       await this.#consumeFailedExchange(

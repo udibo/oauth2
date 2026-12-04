@@ -74,7 +74,12 @@ import {
 } from "./authentication-request.ts";
 import type { IsPublicSuffix } from "./redirect-uri.ts";
 import { isRedirectUriPattern, matchRedirectUri } from "./redirect-uri.ts";
-import type { DispatchableGrant, TokenRequestBinding } from "./grants/grant.ts";
+import {
+  acceptScope,
+  type Grant,
+  parseScope,
+  type TokenRequestBinding,
+} from "./grants/grant.ts";
 import {
   DPOP_SIGNING_ALGORITHMS,
   type DpopOptions,
@@ -204,7 +209,7 @@ export interface AuthorizationServerGrants<
   S extends AbstractScope,
 > {
   /** Maps an OAuth2 `grant_type` value to the grant that handles it. */
-  [grantType: string]: DispatchableGrant<Client, User, S>;
+  [grantType: string]: Grant<Client, User, S>;
 }
 
 /**
@@ -943,7 +948,7 @@ function isAuthorizationCodeGrant<
   User,
   S extends AbstractScope,
 >(
-  grant: DispatchableGrant<Client, User, S>,
+  grant: Grant<Client, User, S>,
 ): grant is AuthorizationCodeGrant<Client, User, S> {
   return grant instanceof AuthorizationCodeGrant;
 }
@@ -953,7 +958,7 @@ function isDeviceAuthorizationGrant<
   User,
   S extends AbstractScope,
 >(
-  grant: DispatchableGrant<Client, User, S>,
+  grant: Grant<Client, User, S>,
 ): grant is DeviceAuthorizationGrant<Client, User, S> {
   return grant instanceof DeviceAuthorizationGrant;
 }
@@ -1210,7 +1215,7 @@ export class AuthorizationServer<
   async createTokenResponse(
     token: Token<Client, User, S>,
     context: AuthorizationServerContext<Client, User, S>,
-    grant?: DispatchableGrant<Client, User, S>,
+    grant?: Grant<Client, User, S>,
   ): Promise<Response> {
     const body = this.bearerToken(token, context.services);
     if (grant?.issuedTokenType) body.issued_token_type = grant.issuedTokenType;
@@ -1264,7 +1269,7 @@ export class AuthorizationServer<
     }
   }
 
-  #grantFromBody(body: FormData): DispatchableGrant<Client, User, S> {
+  #grantFromBody(body: FormData): Grant<Client, User, S> {
     const grantType = body.get("grant_type");
     if (typeof grantType !== "string") {
       throw new InvalidRequestError("grant_type parameter required");
@@ -1340,7 +1345,7 @@ export class AuthorizationServer<
   }
 
   async #beginClientAuthenticatedRequest<
-    G extends DispatchableGrant<Client, User, S> | undefined = undefined,
+    G extends Grant<Client, User, S> | undefined = undefined,
   >(
     request: Request,
     options: {
@@ -2073,7 +2078,7 @@ export class AuthorizationServer<
     }
 
     this.#validateResponseType(params.responseType);
-    const requestedScope = grant.parseScope(params.scope);
+    const requestedScope = parseScope(grant.Scope, params.scope);
     this.#validateChallenge(grant, params);
     const resourcePolicy = this.#resourcePolicy(grant, services.tokenService);
     const resource = resourcePolicy
@@ -2113,7 +2118,6 @@ export class AuthorizationServer<
     );
 
     const consented = await this.#resolveScopeAndConsent({
-      grant,
       client,
       user,
       requestedScope,
@@ -2300,7 +2304,6 @@ export class AuthorizationServer<
   }
 
   async #resolveScopeAndConsent(options: {
-    grant: AuthorizationCodeGrant<Client, User, S>;
     client: Client;
     user: User;
     requestedScope: S | undefined;
@@ -2310,7 +2313,6 @@ export class AuthorizationServer<
     authentication: AuthenticationRequest;
   }): Promise<{ scope: S | undefined } | Response> {
     const {
-      grant,
       client,
       user,
       requestedScope,
@@ -2320,7 +2322,7 @@ export class AuthorizationServer<
       authentication,
     } = options;
 
-    const acceptedScope = await grant.acceptedScope(
+    const acceptedScope = await acceptScope(
       client,
       user,
       requestedScope,
@@ -2860,7 +2862,9 @@ export class AuthorizationServer<
 
       const scopeText = body.get("scope");
       const scope =
-        typeof scopeText === "string" ? grant.parseScope(scopeText) : undefined;
+        typeof scopeText === "string"
+          ? parseScope(grant.Scope, scopeText)
+          : undefined;
 
       // RFC 8628 §3.2 requires a verification_uri the user can visit.
       if (!context.verificationUri) {
@@ -3016,12 +3020,19 @@ export function localAuthServerFetch<
   };
 }
 
-export { AbstractGrant } from "./grants/grant.ts";
-export type {
-  DispatchableGrant,
-  GrantOptions,
-  GrantServices,
-  TokenRequestBinding,
+export {
+  acceptScope,
+  authenticateGrantClient,
+  bindingExtensions,
+  capAtFamilyExpiry,
+  generateToken,
+  type Grant,
+  type GrantOptions,
+  type GrantServices,
+  type GrantSettings,
+  grantSettings,
+  parseScope,
+  type TokenRequestBinding,
 } from "./grants/grant.ts";
 export { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 export type { PKCEClientCredentials } from "./grants/authorization-code.ts";

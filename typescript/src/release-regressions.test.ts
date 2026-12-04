@@ -27,6 +27,7 @@ import {
   MemorySessionStore,
   type SessionData,
 } from "./adapters/hono/bff/session-store.ts";
+import { generateToken } from "./server/grants/grant.ts";
 import { RefreshTokenGrant } from "./server/grants/refresh-token.ts";
 import {
   exchangeToken,
@@ -50,7 +51,7 @@ async function refreshFixture() {
     resolve: () => ({ clientService, tokenService }),
   });
   const token = await tokenService.save(
-    await grant.generateToken(client, user, undefined, tokenService),
+    await generateToken(grant, client, user, undefined, tokenService),
   );
   if (!("refreshToken" in token)) {
     throw new Error("fixture needs a refresh token");

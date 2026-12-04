@@ -7,7 +7,11 @@
 import type { RefreshTokenService } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { RefreshToken } from "../../models/token.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type {
+  AbstractScope,
+  BasicScope,
+  ScopeConstructor,
+} from "../../models/scope.ts";
 import {
   InvalidGrantError,
   InvalidRequestError,
@@ -18,10 +22,18 @@ import {
   assertStoredResource,
   resourceIndicatorOf,
 } from "../_resource-indicator.ts";
+import type { Clock } from "../../utils/clock.ts";
+import { extractClientCredentials } from "../client-authentication.ts";
 import {
-  AbstractGrant,
+  authenticateGrantClient,
+  bindingExtensions,
+  capAtFamilyExpiry,
+  generateToken,
+  type Grant,
   type GrantOptions,
   type GrantServices,
+  grantSettings,
+  parseScope,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -140,12 +152,18 @@ export class RefreshTokenGrant<
   Client extends ClientInterface,
   User,
   S extends AbstractScope = BasicScope,
-> extends AbstractGrant<
-  Client,
-  User,
-  S,
-  RefreshTokenGrantServices<Client, User, S>
-> {
+> implements Grant<Client, User, S> {
+  /** Constructor used to parse scope strings into scope objects. */
+  readonly Scope: ScopeConstructor<S>;
+  /** Whether tokens with a user are issued a refresh token. */
+  readonly allowRefreshToken: boolean;
+  /** Time source for expiry checks. */
+  readonly clock: Clock;
+  readonly #resolve: (
+    request: Request,
+  ) =>
+    | RefreshTokenGrantServices<Client, User, S>
+    | Promise<RefreshTokenGrantServices<Client, User, S>>;
   /** The OAuth2 grant type: `refresh_token`. */
   readonly grantType = "refresh_token";
   #onTokenReuse?: (
@@ -160,7 +178,11 @@ export class RefreshTokenGrant<
 
   /** Creates the grant from its {@linkcode RefreshTokenGrantOptions}. */
   constructor(options: RefreshTokenGrantOptions<Client, User, S>) {
-    super({ ...options, allowRefreshToken: true });
+    const settings = grantSettings({ ...options, allowRefreshToken: true });
+    this.Scope = settings.Scope;
+    this.allowRefreshToken = settings.allowRefreshToken;
+    this.clock = settings.clock;
+    this.#resolve = options.resolve;
     this.#onTokenReuse = options.onTokenReuse;
     const graceSeconds = options.replayGraceSeconds ?? 0;
     if (!Number.isFinite(graceSeconds) || graceSeconds < 0) {
@@ -170,6 +192,27 @@ export class RefreshTokenGrant<
     }
     this.#replayGraceSeconds = graceSeconds;
     this.resourceIndicators = options.resourceIndicators ?? false;
+  }
+
+  /** The services this grant needs for `request`, from its `resolve` option. */
+  protected resolveServices(
+    request: Request,
+  ): Promise<RefreshTokenGrantServices<Client, User, S>> {
+    return Promise.resolve(this.#resolve(request));
+  }
+
+  /**
+   * Authenticates the client presenting this grant's token request against
+   * the grant's `clientService`, from the credentials the request presents.
+   *
+   * @throws {InvalidClientError} If authentication fails.
+   */
+  async getAuthenticatedClient(
+    request: Request,
+    body: FormData,
+  ): Promise<Client> {
+    const { clientService } = await this.resolveServices(request);
+    return await authenticateGrantClient(request, body, clientService);
   }
 
   /**
@@ -252,7 +295,7 @@ export class RefreshTokenGrant<
 
     if (
       currentToken.confirmation &&
-      !this.getClientCredentials(request, body).clientSecret &&
+      !extractClientCredentials(request, body).clientSecret &&
       binding?.confirmation?.jkt !== currentToken.confirmation.jkt
     ) {
       throw new InvalidGrantError("refresh_token is bound to another DPoP key");
@@ -274,7 +317,7 @@ export class RefreshTokenGrant<
     let nextScope = scope;
     const requestedScopeText = body.get("scope");
     if (typeof requestedScopeText === "string") {
-      const requestedScope = this.parseScope(requestedScopeText);
+      const requestedScope = parseScope(this.Scope, requestedScopeText);
       if (requestedScope) {
         if (!scope || !scope.has(requestedScope)) {
           throw new InvalidScopeError(
@@ -297,7 +340,8 @@ export class RefreshTokenGrant<
       throw new InvalidGrantError("refresh_token family expired");
     }
 
-    const nextToken = await this.generateToken(
+    const nextToken = await generateToken(
+      this,
       client,
       user,
       nextScope,
@@ -305,7 +349,7 @@ export class RefreshTokenGrant<
       currentToken.authenticationContext,
       familyExpiresAt,
       resource,
-      this.bindingExtensions(binding),
+      bindingExtensions(binding),
     );
 
     const nextRefreshToken: RefreshToken<Client, User, S> =
@@ -323,7 +367,7 @@ export class RefreshTokenGrant<
     nextRefreshToken.familyCreatedAt =
       currentToken.familyCreatedAt ?? nextRefreshToken.familyCreatedAt;
     if (familyExpiresAt) {
-      this.capAtFamilyExpiry(nextRefreshToken, familyExpiresAt);
+      capAtFamilyExpiry(nextRefreshToken, familyExpiresAt);
     }
 
     const rotated = await tokenService.rotate(currentToken, nextRefreshToken);

@@ -13,19 +13,32 @@ import {
   ServerError,
 } from "../../errors.ts";
 import type { ClientInterface } from "../../models/client.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type {
+  AbstractScope,
+  BasicScope,
+  ScopeConstructor,
+} from "../../models/scope.ts";
 import type { ActorClaim, Token } from "../../models/token.ts";
 import {
   resourceIndicatorOf,
   resourcePolicyFor,
 } from "../_resource-indicator.ts";
-import { authenticateClientCredentials } from "../client-authentication.ts";
+import {
+  authenticateClientCredentials,
+  extractClientCredentials,
+} from "../client-authentication.ts";
 import { type SigningKeyProvider, verifyJwt } from "../signing-keys.ts";
 import { sha256Hash } from "../utils/hash.ts";
+import type { Clock } from "../../utils/clock.ts";
 import {
-  AbstractGrant,
+  acceptScope,
+  bindingExtensions,
+  generateToken,
+  type Grant,
   type GrantOptions,
   type GrantServices,
+  grantSettings,
+  parseScope,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -299,12 +312,18 @@ export class TokenExchangeGrant<
   Client extends ClientInterface,
   User,
   S extends AbstractScope = BasicScope,
-> extends AbstractGrant<
-  Client,
-  User,
-  S,
-  TokenExchangeGrantServices<Client, User, S>
-> {
+> implements Grant<Client, User, S> {
+  /** Constructor used to parse scope strings into scope objects. */
+  readonly Scope: ScopeConstructor<S>;
+  /** Whether tokens with a user are issued a refresh token. */
+  readonly allowRefreshToken: boolean;
+  /** Time source for expiry checks. */
+  readonly clock: Clock;
+  readonly #resolve: (
+    request: Request,
+  ) =>
+    | TokenExchangeGrantServices<Client, User, S>
+    | Promise<TokenExchangeGrantServices<Client, User, S>>;
   /** The OAuth2 grant type: `urn:ietf:params:oauth:grant-type:token-exchange`. */
   readonly grantType: typeof TOKEN_EXCHANGE_GRANT_TYPE =
     TOKEN_EXCHANGE_GRANT_TYPE;
@@ -323,7 +342,11 @@ export class TokenExchangeGrant<
    * @throws {RangeError} If `maxActorDepth` is not an integer from 1 to 8.
    */
   constructor(options: TokenExchangeGrantOptions<Client, User, S>) {
-    super({ ...options, allowRefreshToken: false });
+    const settings = grantSettings({ ...options, allowRefreshToken: false });
+    this.Scope = settings.Scope;
+    this.allowRefreshToken = settings.allowRefreshToken;
+    this.clock = settings.clock;
+    this.#resolve = options.resolve;
     this.resourceIndicators = options.resourceIndicators ?? false;
     const depth = options.maxActorDepth ?? DEFAULT_MAX_ACTOR_DEPTH;
     if (
@@ -339,17 +362,24 @@ export class TokenExchangeGrant<
     this.#options = options;
   }
 
+  /** The services this grant needs for `request`, from its `resolve` option. */
+  protected resolveServices(
+    request: Request,
+  ): Promise<TokenExchangeGrantServices<Client, User, S>> {
+    return Promise.resolve(this.#resolve(request));
+  }
+
   /**
    * Authenticates the client. A request without a client secret is refused
    * unless `allowPublicClient` admits the client.
    * @throws {InvalidClientError} If authentication fails or a public client
    * is not admitted.
    */
-  override async getAuthenticatedClient(
+  async getAuthenticatedClient(
     request: Request,
     body: FormData,
   ): Promise<Client> {
-    const credentials = this.getClientCredentials(request, body);
+    const credentials = extractClientCredentials(request, body);
     const { clientService } = await this.resolveServices(request);
     const client = await authenticateClientCredentials(
       credentials,
@@ -550,7 +580,8 @@ export class TokenExchangeGrant<
     const issuedActor = impersonate ? subject.actor : actor;
     record.actor = issuedActor;
 
-    const token = await this.generateToken(
+    const token = await generateToken(
+      this,
       client,
       subject.user,
       scope,
@@ -561,7 +592,7 @@ export class TokenExchangeGrant<
       issuedActor || binding?.confirmation
         ? {
             ...(issuedActor ? { actor: issuedActor } : {}),
-            ...this.bindingExtensions(binding),
+            ...bindingExtensions(binding),
           }
         : undefined,
     );
@@ -608,8 +639,13 @@ export class TokenExchangeGrant<
   ): Promise<S | null | undefined> {
     const scopeText = body.get("scope");
     const requested =
-      this.parseScope(typeof scopeText === "string" ? scopeText : undefined) ??
-      (subject.scope ? this.parseScope(subject.scope.toString()) : undefined);
+      parseScope(
+        this.Scope,
+        typeof scopeText === "string" ? scopeText : undefined,
+      ) ??
+      (subject.scope
+        ? parseScope(this.Scope, subject.scope.toString())
+        : undefined);
     const within = (scope: S | null | undefined): boolean =>
       !scope ||
       scope.size === 0 ||
@@ -617,7 +653,7 @@ export class TokenExchangeGrant<
         subject.scope.has(scope) &&
         (!actorToken || (!!actorToken.scope && actorToken.scope.has(scope))));
     if (!within(requested)) throw new InvalidScopeError("invalid scope");
-    const accepted = await this.acceptedScope(
+    const accepted = await acceptScope(
       client,
       subject.user,
       requested,
