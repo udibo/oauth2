@@ -1,3 +1,19 @@
+## [0.89.0](https://github.com/udibo/oauth2/compare/0.88.0...0.89.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* grants implement one Grant interface and share functions (#348)
+* require the atomic store operations and delete the fallback paths (#344)
+
+### Features
+
+* grants implement one Grant interface and share functions ([#348](https://github.com/udibo/oauth2/issues/348)) ([fc38519](https://github.com/udibo/oauth2/commit/fc385190e6a019e6cff8d47fe1715488747dcfbf)), closes [#292](https://github.com/udibo/oauth2/issues/292) [#291](https://github.com/udibo/oauth2/issues/291) [#344](https://github.com/udibo/oauth2/issues/344) [#345](https://github.com/udibo/oauth2/issues/345)
+* require the atomic store operations and delete the fallback paths ([#344](https://github.com/udibo/oauth2/issues/344)) ([a26ffef](https://github.com/udibo/oauth2/commit/a26ffefb3c5675c62a7c67a0a08bb33292b60c3d)), closes [#291](https://github.com/udibo/oauth2/issues/291) [#288](https://github.com/udibo/oauth2/issues/288)
+
+### Bug Fixes
+
+* **conformance:** opt the harness's client credentials and token exchange grants into resource indicators ([#349](https://github.com/udibo/oauth2/issues/349)) ([f74e2ed](https://github.com/udibo/oauth2/commit/f74e2ed06b7b0a75954d241f79cbe7ca44a87997)), closes [#344](https://github.com/udibo/oauth2/issues/344) [#345](https://github.com/udibo/oauth2/issues/345)
+
 ## [0.88.0](https://github.com/udibo/oauth2/compare/0.87.0...0.88.0) (2026-12-04)
 
 ### ⚠ BREAKING CHANGES
