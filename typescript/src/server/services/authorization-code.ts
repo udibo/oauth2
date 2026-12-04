@@ -7,8 +7,6 @@ import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
-import type { ClientServiceInterface } from "./client.ts";
-import type { UserServiceInterface } from "./user.ts";
 
 /**
  * Service interface for authorization code management.
@@ -18,9 +16,6 @@ export interface AuthorizationCodeServiceInterface<
   User,
   Scope extends AbstractScope = BasicScope,
 > {
-  /** Lifetime of authorization codes in seconds. */
-  lifetime: number;
-
   /** Generates an authorization code string. */
   generateCode(
     client: Client,
@@ -65,87 +60,66 @@ export interface AuthorizationCodeServiceInterface<
   ): Promise<boolean>;
 }
 
-/** Options for configuring an abstract authorization code service. */
-export interface AbstractAuthorizationCodeServiceOptions<
-  Client extends ClientInterface,
-  User,
-> {
+/** Options for {@linkcode authorizationCodeServiceDefaults}. */
+export interface AuthorizationCodeServiceDefaultsOptions {
   /** Lifetime of authorization codes in seconds. Defaults to 600 (10 minutes). */
   lifetime?: number;
-  /** Client service for hydrating authorization codes. */
-  clientService?: ClientServiceInterface<Client, User>;
-  /** User service for hydrating authorization codes. */
-  userService?: UserServiceInterface<User>;
   /** Time source for code expiry. Defaults to {@linkcode systemClock}. */
   clock?: Clock;
 }
 
 /**
- * Abstract authorization code service with sensible defaults.
- *
- * Provides default implementations for:
- * - `generateCode` — crypto.randomUUID()
- * - `expiresAt` — based on lifetime setting
- *
- * Subclasses must implement the storage methods: `get`, `save`, `revoke`
+ * The authorization-code-service methods
+ * {@linkcode authorizationCodeServiceDefaults} supplies.
  */
-export abstract class AbstractAuthorizationCodeService<
+export type AuthorizationCodeServiceDefaults<
   Client extends ClientInterface,
   User,
   Scope extends AbstractScope = BasicScope,
-> implements AuthorizationCodeServiceInterface<Client, User, Scope> {
-  /** Lifetime of authorization codes in seconds. */
-  lifetime: number;
-  /** Client service used by subclasses to hydrate authorization codes. */
-  protected clientService?: ClientServiceInterface<Client, User>;
-  /** User service used by subclasses to hydrate authorization codes. */
-  protected userService?: UserServiceInterface<User>;
-  /** Time source for code expiry. */
-  protected clock: Clock;
+> = Pick<
+  AuthorizationCodeServiceInterface<Client, User, Scope>,
+  "generateCode" | "expiresAt"
+>;
 
-  /** Lifetime defaults to 600 seconds (10 minutes) when not supplied. */
-  constructor(options?: AbstractAuthorizationCodeServiceOptions<Client, User>) {
-    this.lifetime = options?.lifetime ?? 600;
-    this.clientService = options?.clientService;
-    this.userService = options?.userService;
-    this.clock = options?.clock ?? systemClock;
-  }
-
-  /** Generates an opaque authorization code string via `crypto.randomUUID()`. */
-  generateCode(
-    _client: Client,
-    _user: User,
-    _scope?: Scope | null,
-  ): Promise<string> {
-    return Promise.resolve(crypto.randomUUID());
-  }
-
-  /** Computes the code expiry as now plus {@linkcode lifetime}. */
-  expiresAt(
-    _client: Client,
-    _user: User,
-    _scope?: Scope | null,
-  ): Promise<Date> {
-    return Promise.resolve(new Date(this.clock.now() + this.lifetime * 1000));
-  }
-
-  /** Retrieves a persisted authorization code by its string value. */
-  abstract get(
-    code: string,
-  ): Promise<AuthorizationCode<Client, User, Scope> | undefined>;
-
-  /** Persists an authorization code and returns the saved record. */
-  abstract save(
-    authorizationCode: AuthorizationCode<Client, User, Scope>,
-  ): Promise<AuthorizationCode<Client, User, Scope>>;
-
-  /**
-   * Revokes an authorization code given as a record or string. Resolves `true`
-   * only for the call that removed a live code, and `false` for every other
-   * call; the compare and delete must be atomic, since the authorization code
-   * grant relies on this boolean for single use.
-   */
-  abstract revoke(
-    authorizationCode: AuthorizationCode<Client, User, Scope> | string,
-  ): Promise<boolean>;
+/**
+ * Default implementations of the authorization-code-service methods that are
+ * not storage, for a service to compose with its own `get`, `save` and
+ * `revoke`: `generateCode` returns `crypto.randomUUID()` and `expiresAt` is
+ * now plus `lifetime` (600 seconds by default).
+ *
+ * @example
+ * ```ts
+ * import {
+ *   type AuthorizationCodeServiceInterface,
+ *   authorizationCodeServiceDefaults,
+ * } from "@udibo/oauth2/server/authorization";
+ * import type { ClientInterface } from "@udibo/oauth2/server";
+ *
+ * interface AppUser {
+ *   id: string;
+ * }
+ * declare const storage: Pick<
+ *   AuthorizationCodeServiceInterface<ClientInterface, AppUser>,
+ *   "get" | "save" | "revoke"
+ * >;
+ *
+ * const codes: AuthorizationCodeServiceInterface<ClientInterface, AppUser> = {
+ *   ...authorizationCodeServiceDefaults({ lifetime: 300 }),
+ *   ...storage,
+ * };
+ * ```
+ */
+export function authorizationCodeServiceDefaults<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope = BasicScope,
+>(
+  options: AuthorizationCodeServiceDefaultsOptions = {},
+): AuthorizationCodeServiceDefaults<Client, User, Scope> {
+  const lifetime = options.lifetime ?? 600;
+  const clock = options.clock ?? systemClock;
+  return {
+    generateCode: () => Promise.resolve(crypto.randomUUID()),
+    expiresAt: () => Promise.resolve(new Date(clock.now() + lifetime * 1000)),
+  };
 }

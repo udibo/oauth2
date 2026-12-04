@@ -10,8 +10,6 @@ import type {
   TokenConfirmation,
 } from "../../models/token.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
-import type { ClientServiceInterface } from "./client.ts";
-import type { UserServiceInterface } from "./user.ts";
 
 /**
  * Identifies which grant is asking
@@ -219,8 +217,8 @@ export interface TokenServiceInterface<
    * that date has passed; a refresh-token record without `familyCreatedAt` is
    * never capped. Return `undefined` and the family is never capped, however
    * the service is otherwise configured. Implement it to cap per client (see
-   * {@linkcode AbstractTokenService.refreshTokenMaxLifetime} for the
-   * service-wide version, which is what the abstract implementation reads).
+   * {@linkcode tokenServiceDefaults} for the service-wide version, its
+   * `refreshTokenMaxLifetime` option).
    *
    * `user` is the refreshed token's own — `undefined` when the store returns a
    * token that has none, so cap from the client alone in that case.
@@ -526,216 +524,114 @@ export interface RefreshTokenService<
   ): Promise<boolean>;
 }
 
-/** Options for configuring an abstract token service. */
-export interface AbstractTokenServiceOptions<
-  Client extends ClientInterface,
-  User,
-> {
+/** Options for {@linkcode tokenServiceDefaults}. */
+export interface TokenServiceDefaultsOptions {
   /** Lifetime of access tokens in seconds. Defaults to 3600 (1 hour). */
   accessTokenLifetime?: number;
   /** Lifetime of refresh tokens in seconds. Defaults to 1209600 (14 days). */
   refreshTokenLifetime?: number;
   /**
-   * Absolute lifetime of a refresh-token family in seconds, read by this
-   * class's {@linkcode AbstractTokenService.refreshTokenFamilyExpiresAt}. Omit
-   * to leave families uncapped, so rotation extends a family indefinitely.
-   * Must be at least `refreshTokenLifetime`.
+   * Absolute lifetime of a refresh-token family in seconds, read by
+   * `refreshTokenFamilyExpiresAt`. Omit to leave families uncapped, so
+   * rotation extends a family indefinitely. Must be at least
+   * `refreshTokenLifetime`.
    */
   refreshTokenMaxLifetime?: number;
-  /** Client service for hydrating tokens. */
-  clientService?: ClientServiceInterface<Client, User>;
-  /** User service for hydrating tokens. */
-  userService?: UserServiceInterface<User>;
   /** Time source for token expiry. Defaults to {@linkcode systemClock}. */
   clock?: Clock;
 }
 
 /**
- * Abstract token service with sensible defaults for token generation.
- *
- * Provides default implementations for:
- * - `acceptedScope` — accepts scope as-is
- * - `generateAccessToken` / `generateRefreshToken` — crypto.randomUUID()
- * - `accessTokenExpiresAt` / `refreshTokenExpiresAt` — based on lifetime settings
- *
- * Subclasses must implement the storage methods:
- * `getToken`, `getRefreshToken`, `save`, `revoke`, `getRevokedRefreshToken`,
- * `revokeFamily` and `revokeByUser`, plus the capability interfaces
- * ({@linkcode AuthorizationCodeTokenService}, {@linkcode DeviceCodeTokenService},
- * {@linkcode RefreshTokenService}) for the grants they serve.
+ * The token-service methods {@linkcode tokenServiceDefaults} supplies: scope
+ * acceptance, opaque token generation and lifetime-based expiry.
  */
-export abstract class AbstractTokenService<
+export type TokenServiceDefaults<
   Client extends ClientInterface,
   User,
   Scope extends AbstractScope = BasicScope,
-> implements TokenServiceInterface<Client, User, Scope> {
-  /** Lifetime of access tokens in seconds. */
-  accessTokenLifetime: number;
-  /** Lifetime of refresh tokens in seconds. */
-  refreshTokenLifetime: number;
-  /**
-   * Absolute lifetime of a refresh-token family in seconds, or `undefined` for
-   * an uncapped family. Enforced only through this class's
-   * {@linkcode refreshTokenFamilyExpiresAt}: an override that ignores it
-   * ignores the cap.
-   */
-  refreshTokenMaxLifetime?: number;
-  /** Client service used by subclasses to hydrate tokens. */
-  protected clientService?: ClientServiceInterface<Client, User>;
-  /** User service used by subclasses to hydrate tokens. */
-  protected userService?: UserServiceInterface<User>;
-  /** Time source for token expiry. */
-  protected clock: Clock;
+> = Pick<
+  TokenServiceInterface<Client, User, Scope>,
+  | "acceptedScope"
+  | "generateAccessToken"
+  | "generateRefreshToken"
+  | "accessTokenExpiresAt"
+  | "refreshTokenExpiresAt"
+  | "refreshTokenFamilyExpiresAt"
+>;
 
-  /**
-   * Lifetimes default to 3600 seconds (access) and 1209600 seconds / 14 days
-   * (refresh) when not supplied. `refreshTokenMaxLifetime` has no default —
-   * refresh-token families are uncapped unless one is configured.
-   *
-   * @throws {TypeError} If `refreshTokenLifetime` exceeds
-   * `refreshTokenMaxLifetime`, which would truncate every issued refresh token.
-   */
-  constructor(options?: AbstractTokenServiceOptions<Client, User>) {
-    this.accessTokenLifetime = options?.accessTokenLifetime ?? 3600;
-    this.refreshTokenLifetime = options?.refreshTokenLifetime ?? 1209600;
-    this.refreshTokenMaxLifetime = options?.refreshTokenMaxLifetime;
-    if (
-      this.refreshTokenMaxLifetime !== undefined &&
-      this.refreshTokenLifetime > this.refreshTokenMaxLifetime
-    ) {
-      throw new TypeError(
-        "refreshTokenLifetime must not exceed refreshTokenMaxLifetime",
-      );
-    }
-    this.clientService = options?.clientService;
-    this.userService = options?.userService;
-    this.clock = options?.clock ?? systemClock;
-  }
-
-  /**
-   * Accepts the requested scope unchanged. Override to narrow or reject scope
-   * (return `false` to reject with `invalid_scope`).
-   */
-  acceptedScope(
-    _client: Client,
-    _user: User | undefined,
-    scope?: Scope | null,
-  ): Promise<Scope | null | undefined | false> {
-    return Promise.resolve(scope);
-  }
-
-  /** Generates an opaque access token string. Override to issue a different format. */
-  generateAccessToken(
-    _client: Client,
-    _user: User | undefined,
-    _scope?: Scope | null,
-    _authenticationContext?: AuthenticationContext,
-    _expiresAt?: Date,
-    _resource?: string,
-  ): Promise<string> {
-    return Promise.resolve(crypto.randomUUID());
-  }
-
-  /** Generates an opaque refresh token string. Override to issue a different format. */
-  generateRefreshToken(
-    _client: Client,
-    _user: User,
-    _scope?: Scope | null,
-  ): Promise<string | undefined> {
-    return Promise.resolve(crypto.randomUUID());
-  }
-
-  /** Computes the access token expiry as now plus {@linkcode accessTokenLifetime}. */
-  accessTokenExpiresAt(
-    _client: Client,
-    _user: User | undefined,
-    _scope?: Scope | null,
-  ): Promise<Date | undefined> {
-    return Promise.resolve(
-      new Date(this.clock.now() + this.accessTokenLifetime * 1000),
+/**
+ * Default implementations of the token-service methods that are not storage,
+ * for a token service to compose with its own storage methods:
+ *
+ * - `acceptedScope` accepts the requested scope unchanged.
+ * - `generateAccessToken` and `generateRefreshToken` return
+ *   `crypto.randomUUID()`.
+ * - `accessTokenExpiresAt` and `refreshTokenExpiresAt` are now plus the
+ *   configured lifetime (3600 seconds and 14 days by default).
+ * - `refreshTokenFamilyExpiresAt` is the family's anchor plus
+ *   `refreshTokenMaxLifetime`, or `undefined` when none is configured.
+ *
+ * Replace any of them by defining your own method after the spread.
+ *
+ * @throws {TypeError} If `refreshTokenLifetime` exceeds
+ * `refreshTokenMaxLifetime`, which would truncate every issued refresh token.
+ *
+ * @example
+ * ```ts
+ * import {
+ *   type TokenServiceInterface,
+ *   tokenServiceDefaults,
+ * } from "@udibo/oauth2/server/authorization";
+ * import type { ClientInterface } from "@udibo/oauth2/server";
+ *
+ * interface AppUser {
+ *   id: string;
+ * }
+ * declare const storage: Omit<
+ *   TokenServiceInterface<ClientInterface, AppUser>,
+ *   keyof ReturnType<typeof tokenServiceDefaults>
+ * >;
+ *
+ * const tokenService: TokenServiceInterface<ClientInterface, AppUser> = {
+ *   ...tokenServiceDefaults({ accessTokenLifetime: 900 }),
+ *   ...storage,
+ * };
+ * ```
+ */
+export function tokenServiceDefaults<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope = BasicScope,
+>(
+  options: TokenServiceDefaultsOptions = {},
+): TokenServiceDefaults<Client, User, Scope> {
+  const accessTokenLifetime = options.accessTokenLifetime ?? 3600;
+  const refreshTokenLifetime = options.refreshTokenLifetime ?? 1209600;
+  const refreshTokenMaxLifetime = options.refreshTokenMaxLifetime;
+  if (
+    refreshTokenMaxLifetime !== undefined &&
+    refreshTokenLifetime > refreshTokenMaxLifetime
+  ) {
+    throw new TypeError(
+      "refreshTokenLifetime must not exceed refreshTokenMaxLifetime",
     );
   }
-
-  /** Computes the refresh token expiry as now plus {@linkcode refreshTokenLifetime}. */
-  refreshTokenExpiresAt(
-    _client: Client,
-    _user: User,
-    _scope?: Scope | null,
-  ): Promise<Date | undefined> {
-    return Promise.resolve(
-      new Date(this.clock.now() + this.refreshTokenLifetime * 1000),
-    );
-  }
-
-  /**
-   * Computes the family's absolute expiry as its anchor plus
-   * {@linkcode refreshTokenMaxLifetime}, or `undefined` when no cap is
-   * configured. Override to cap per client instead of service-wide.
-   */
-  refreshTokenFamilyExpiresAt(
-    _client: Client,
-    _user: User | undefined,
-    familyCreatedAt: Date,
-    _scope?: Scope | null,
-  ): Promise<Date | undefined> {
-    return Promise.resolve(
-      this.refreshTokenMaxLifetime == null
-        ? undefined
-        : new Date(
-            familyCreatedAt.getTime() + this.refreshTokenMaxLifetime * 1000,
-          ),
-    );
-  }
-
-  /** Retrieves a persisted token by its access token string. */
-  abstract getToken(
-    accessToken: string,
-  ): Promise<Token<Client, User, Scope> | undefined>;
-
-  /** Retrieves a persisted token by its refresh token string. */
-  abstract getRefreshToken(
-    refreshToken: string,
-  ): Promise<RefreshToken<Client, User, Scope> | undefined>;
-
-  /** Persists a refresh token and returns the saved record. */
-  abstract save(
-    token: RefreshToken<Client, User, Scope>,
-  ): Promise<RefreshToken<Client, User, Scope>>;
-  /** Persists an access token and returns the saved record. */
-  abstract save(
-    token: Token<Client, User, Scope>,
-  ): Promise<Token<Client, User, Scope>>;
-  /** Persists either token kind and returns the saved record. */
-  abstract save(
-    token: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
-  ): Promise<Token<Client, User, Scope> | RefreshToken<Client, User, Scope>>;
-
-  /** Revokes a token record. Resolves true if a token was revoked. */
-  abstract revoke(
-    token: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
-  ): Promise<boolean>;
-  /**
-   * Revokes a token by string, using `hint` (`access_token`/`refresh_token`,
-   * RFC 7009 §2.1) to disambiguate which kind to look up first.
-   */
-  abstract revoke(token: string, hint?: string | null): Promise<boolean>;
-  /** Revokes a token given as a record or string. Resolves true if revoked. */
-  abstract revoke(
-    token:
-      | Token<Client, User, Scope>
-      | RefreshToken<Client, User, Scope>
-      | string,
-    hint?: string | null,
-  ): Promise<boolean>;
-
-  /** {@inheritDoc TokenServiceInterface.getRevokedRefreshToken} */
-  abstract getRevokedRefreshToken(
-    refreshToken: string,
-  ): Promise<RefreshToken<Client, User, Scope> | undefined>;
-
-  /** {@inheritDoc TokenServiceInterface.revokeFamily} */
-  abstract revokeFamily(familyId: string): Promise<boolean>;
-
-  /** {@inheritDoc TokenServiceInterface.revokeByUser} */
-  abstract revokeByUser(userId: string): Promise<boolean>;
+  const clock = options.clock ?? systemClock;
+  return {
+    acceptedScope: (_client, _user, scope) => Promise.resolve(scope),
+    generateAccessToken: () => Promise.resolve(crypto.randomUUID()),
+    generateRefreshToken: () => Promise.resolve(crypto.randomUUID()),
+    accessTokenExpiresAt: () =>
+      Promise.resolve(new Date(clock.now() + accessTokenLifetime * 1000)),
+    refreshTokenExpiresAt: () =>
+      Promise.resolve(new Date(clock.now() + refreshTokenLifetime * 1000)),
+    refreshTokenFamilyExpiresAt: (_client, _user, familyCreatedAt) =>
+      Promise.resolve(
+        refreshTokenMaxLifetime === undefined
+          ? undefined
+          : new Date(
+              familyCreatedAt.getTime() + refreshTokenMaxLifetime * 1000,
+            ),
+      ),
+  };
 }

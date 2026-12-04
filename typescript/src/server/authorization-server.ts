@@ -3098,18 +3098,20 @@ export type {
 
 export {
   type AccessTokenExtensions,
-  AbstractTokenService,
-  type AbstractTokenServiceOptions,
   type AuthorizationCodeTokenService,
   type DeviceCodeTokenService,
   type RefreshTokenService,
   type ResourcePolicyContext,
+  type TokenServiceDefaults,
+  tokenServiceDefaults,
+  type TokenServiceDefaultsOptions,
   type TokenServiceInterface,
 } from "./services/token.ts";
 export type { ClientServiceInterface } from "./services/client.ts";
 export {
-  AbstractAuthorizationCodeService,
-  type AbstractAuthorizationCodeServiceOptions,
+  type AuthorizationCodeServiceDefaults,
+  authorizationCodeServiceDefaults,
+  type AuthorizationCodeServiceDefaultsOptions,
   type AuthorizationCodeServiceInterface,
 } from "./services/authorization-code.ts";
 export type { DeviceAuthorizationServiceInterface } from "./services/device-authorization.ts";
