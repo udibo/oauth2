@@ -55,8 +55,10 @@ below get you there before you need it.
 ## Choose an ML-DSA level
 
 ML-DSA signatures are much larger than ES256 signatures. Measured with this
-package's `checkClientTokenSizes`, with a user who has a name, an email address
-and five scopes:
+package's `checkClientTokenSizes` for the client `orders-api-client` of
+`https://auth.example.com`, a user with a name and a verified email address,
+and five scopes (your sizes move with your claims; the differences between
+algorithms do not):
 
 | Algorithm | ID token    | Access token |
 | --------- | ----------- | ------------ |
@@ -74,14 +76,18 @@ cap a header at 8 KB. So:
 - **ID tokens:** use ML-DSA-44. Raise `maxIdTokenBytes` for ML-DSA-65 or
   ML-DSA-87 only when every client keeps ID tokens on the server, never in a
   cookie.
-- **Access tokens:** any level fits with a typical claim set. Large custom
-  claims with ML-DSA-87 can reach the budget; `checkClientTokenSizes` tells you
-  before a user does.
+- **Access tokens:** any level fits with a typical claim set, so a client can
+  take ML-DSA-65 or ML-DSA-87 access tokens with ML-DSA-44 ID tokens. Large
+  custom claims with ML-DSA-87 can reach the budget; `checkClientTokenSizes`
+  tells you before a user does.
 - **Sessions:** a `HonoBff` session in an `EncryptedCookieSessionStore` holds
   its tokens in the cookie and does not fit ML-DSA tokens. Use a stateful
   `SessionStore`, whose cookie holds only a session id.
 
-ML-DSA-87 is the level CNSA 2.0 requires, if that applies to you.
+ML-DSA-87 is the level CNSA 2.0 requires, if that applies to you. The default
+key also signs the ID tokens of every client without its own
+`idTokenSignedResponseAlg`, so make ML-DSA-44 the default (step 3) and set a
+higher level per client for access tokens.
 
 ## Move to ML-DSA without downtime
 
@@ -117,7 +123,11 @@ against the ES256 key, which is still published.
 
 Call `checkClientTokenSizes` when you save the setting. It throws when the
 provider has no current key for the algorithm or a token would exceed its
-budget, so a bad setting fails when you make it, not when a user signs in.
+budget, so those mistakes fail when you make them, not when a user signs in.
+It does not know where the client keeps its session: a `HonoBff` client on an
+`EncryptedCookieSessionStore` passes the check with ML-DSA-44 and then fails at
+sign-in, because its session cookie would be too large. Move such a client to a
+stateful `SessionStore` before you switch it.
 
 Start with a client you control whose verifier you know handles ML-DSA (see
 [Which verifiers handle ML-DSA](#which-verifiers-handle-ml-dsa)). A client that
@@ -126,9 +136,18 @@ from the token endpoint, so always add the key before you change a client.
 
 ### 3. Make ML-DSA the default
 
-When every client without its own setting can verify ML-DSA, move the ML-DSA
-key first in `current` and deploy. New tokens for those clients are signed with
-it. Clients that set `"ES256"` explicitly keep ES256.
+Moving the ML-DSA key first in `current` makes it sign the ID tokens and JWT
+access tokens of every client without its own setting. Clients that set
+`"ES256"` explicitly keep ES256. Before you deploy the reordered key set:
+
+- Check that every client without its own setting can verify ML-DSA, and that
+  none of them keeps its session in a cookie (see step 2).
+- Run `checkClientTokenSizes` for every client against the reordered key set.
+  An ML-DSA-65 or ML-DSA-87 default fails it for every client that receives ID
+  tokens unless you have raised `maxIdTokenBytes`; deploying anyway makes those
+  clients' sign-ins fail with `server_error`.
+
+Then deploy. New tokens for those clients are signed with the ML-DSA key.
 
 ### 4. Retire the old key
 
@@ -139,7 +158,9 @@ tokens it signed keep verifying. Discovery stops listing ES256.
 Keep it in `previous` until every token it signed has expired: your longest
 access or ID token lifetime, plus a margin for clock skew, counted from when
 the last instance stopped signing with it. Then delete it from `previous` and
-deploy again. A client that still asks for ES256 after the key leaves `current`
+deploy again. After that, an ID token the old key signed no longer works as an
+`id_token_hint` at sign-out, so a client that sends only the hint loses its
+post-logout redirect for sessions that started before the switch. A client that still asks for ES256 after the key leaves `current`
 gets `server_error`, so check client settings before step 4.
 
 Refresh tokens are not signed, so none of this affects them.
@@ -158,32 +179,42 @@ npx udibo-oauth2 oidc rotate --keys signing-keys.json --out signing-keys.json \
 
 After a suspected leak, delete the old key from `previous` sooner and have
 users sign in again: an API that verifies offline keeps accepting tokens the
-old key signed for as long as the key is published.
+old key signed for as long as the key is published, and for as long as it
+stays in the API's cached copy of the JWKS after that (`JwksTokenReader`
+refreshes it every 10 minutes by default).
 
 ## Move a client between JWT and opaque access tokens
 
-Set `accessTokenFormat: "opaque"` on the client to issue it random access
-tokens that APIs check through introspection. Set it back to `"jwt"`, or remove
-it, to return to signed JWTs. Either way, tokens already issued stay valid
-until they expire, and an API on `CombinedTokenReader` accepts both during and
-after the change.
+When your token service issues access tokens with
+`createJwtAccessTokenGenerator`, set `accessTokenFormat: "opaque"` on a client
+to issue it random access tokens that APIs check through introspection. Set it
+back to `"jwt"`, or remove it, to return to signed JWTs. Either way, tokens
+already issued stay valid until they expire, and an API on
+`CombinedTokenReader` accepts both during and after the change. Before you
+switch a client to opaque tokens:
 
-An opaque token carries no audience. If one authorization server serves several
-APIs, bind the client's tokens to a resource with
-`tokenService.acceptedResource`, or have each API check the introspected
-`client_id` or `aud`, before you switch it (see
-[Choose each client's access token algorithm and format](become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format)).
+- **Audience.** An opaque token carries no audience, and
+  `IntrospectionTokenReader` checks none. If one authorization server serves
+  several APIs, have each API check the introspected `client_id`, or bind the
+  client's tokens to a resource with `tokenService.acceptedResource` and have
+  each API check the introspected `aud`. Without one of these, a token meant
+  for one API is accepted by another (see
+  [Choose each client's access token algorithm and format](become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format)).
+- **Claims.** Introspection returns only protocol fields such as `sub`,
+  `scope` and `client_id` by default. If your APIs read claims that the
+  generator's `userClaims` puts in JWTs, such as roles, return the same claims
+  from the server's `introspectionClaims` option first.
 
 ### JWT or opaque access tokens
 
 |                       | JWT access tokens                                                                             | Opaque access tokens                                                                    |
 | --------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Checking a token      | The API verifies the signature against the cached JWKS: no call per request.                  | The API calls the introspection endpoint, usually with a short cache.                   |
+| Checking a token      | The API verifies the signature against the cached JWKS: no call per request.                  | The API calls the introspection endpoint for each request.                              |
 | Revocation            | Takes effect when the token expires; keep lifetimes short.                                    | Takes effect at the next introspection call.                                            |
-| Size                  | 643 bytes with ES256; 3.8 to 6.7 KB with ML-DSA.                                              | 43 bytes with any algorithm.                                                            |
-| Forged signatures     | A forged signature is accepted until the key is retired, so the signature algorithm matters. | Nothing to forge: only the authorization server can say a token is active.              |
-| Availability          | APIs keep working while the authorization server is down, until their JWKS cache expires.     | APIs depend on the introspection endpoint for every uncached token.                     |
-| Claims for the API    | In the token.                                                                                 | In the introspection response.                                                          |
+| Size                  | 643 bytes with ES256; 3.8 to 6.7 KB with ML-DSA.                                              | 43 bytes from `createJwtAccessTokenGenerator`, with any algorithm.                      |
+| Forged signatures     | A forged signature is accepted while its key is published, so the signature algorithm matters. | Nothing to forge: only the authorization server can say a token is active.            |
+| Availability          | APIs that have fetched the JWKS keep working while the authorization server is down.          | APIs depend on the introspection endpoint for every request.                            |
+| Claims for the API    | In the token.                                                                                 | In the introspection response, once `introspectionClaims` returns them.                 |
 
 JWTs suit APIs that need low latency or must keep working when the
 authorization server is unreachable. Opaque tokens suit APIs that need prompt
@@ -213,9 +244,11 @@ the default until they do.
 
 ## Run it locally first
 
-The [local identity provider](run-a-local-identity-provider.md) takes the same
+The [local identity provider](run-a-local-identity-provider.md) takes these
 settings in its configuration file: `signingKey` or `signingAlgorithms` for
-its keys, and `idTokenSignedResponseAlg`, `accessTokenSignedResponseAlg` and
-`accessTokenFormat` on each client. It refuses to start when a client asks for
-an algorithm it has no key for or a token would exceed its budget, so you can
-try a change against your own clients before you deploy it.
+its keys, and `idTokenSignedResponseAlg`, `accessTokenFormat` and
+`accessTokenSignedResponseAlg` on each client. Its clients get opaque access
+tokens unless they set `"accessTokenFormat": "jwt"`, which
+`accessTokenSignedResponseAlg` requires. It refuses to start when a client asks
+for an algorithm it has no key for or a token would exceed its budget, so you
+can try a change against your own clients before you deploy it.
