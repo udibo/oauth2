@@ -890,7 +890,7 @@ describe("HonoAuthorizationServer", () => {
     });
   });
 
-  describe("protect() inherited from resource-server adapter", () => {
+  describe("protect() on the held resource server", () => {
     it("protects a route on the same Hono app with a token issued here", async () => {
       const app = new Hono();
       app.route(
@@ -924,7 +924,46 @@ describe("HonoAuthorizationServer", () => {
     });
   });
 
-  describe("requireScope() inherited from resource-server adapter", () => {
+  describe("authenticate() and handleAuthError()", () => {
+    it("authenticates inline and answers a missing token with a 401 challenge", async () => {
+      const app = new Hono();
+      app.route(
+        "/oauth2",
+        server.routes({
+          authenticateUser: () => Promise.resolve({ user: testUser }),
+        }),
+      );
+      app.get("/inline", async (c) => {
+        try {
+          const ctx = await server.authenticate(c);
+          return c.json({ clientId: ctx.client.id });
+        } catch (error) {
+          return server.handleAuthError(error);
+        }
+      });
+
+      const refused = await app.request("/inline");
+      expect(refused.status).toBe(401);
+      expect(refused.headers.get("WWW-Authenticate")).toBe(
+        'Bearer realm="Service"',
+      );
+
+      const tokenRes = await app.request(
+        "/oauth2/token",
+        formRequestInit(
+          { grant_type: "client_credentials" },
+          basicAuthHeader("client-1", "secret"),
+        ),
+      );
+      const { access_token } = await tokenRes.json();
+      const accepted = await app.request("/inline", {
+        headers: { Authorization: `Bearer ${access_token}` },
+      });
+      expect(await accepted.json()).toStrictEqual({ clientId: "client-1" });
+    });
+  });
+
+  describe("requireScope() on the held resource server", () => {
     it("enforces per-route scopes after a single protect()", async () => {
       const app = new Hono();
       app.route(
