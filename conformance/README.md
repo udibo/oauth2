@@ -37,7 +37,9 @@ writes a summary by area to the job. `pnpm test` and `pnpm check` in
 
 A scenario file covers one area, names a seed from `fixtures/seeds/`, and lists
 scenarios with stable ids that start with the area (`token.refresh.rotation`).
-Each step is one of:
+A file seed can also be a mapping with `extends: <fixture>` and the fields to
+change, and a scenario's own `seed` patches the file's. Mappings merge; lists
+such as `clients` are replaced whole. Each step is one of:
 
 - `request` — `method`, `path`, `query`, `headers`, `form` (a list value sends
   the parameter more than once), `json`, `basic` (client credentials) or

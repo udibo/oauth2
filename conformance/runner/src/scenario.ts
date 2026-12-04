@@ -91,6 +91,17 @@ export function mergeSeed(
   return merged;
 }
 
+function extendSeed(
+  path: string,
+  seed: Record<string, unknown>,
+  root: string,
+): Record<string, unknown> {
+  const { extends: base, ...patch } = seed;
+  if (base === undefined) return seed;
+  if (typeof base !== "string") fail(path, "seed.extends must name a fixture");
+  return mergeSeed(loadSeed(base, root), patch);
+}
+
 function validateStep(path: string, step: unknown): Step {
   if (!isRecord(step)) fail(path, "a step must be a mapping");
   const kinds = STEP_KINDS.filter((kind) => kind in step);
@@ -129,7 +140,7 @@ export function parseScenarioFile(
     typeof data.seed === "string"
       ? loadSeed(data.seed, root)
       : isRecord(data.seed)
-        ? data.seed
+        ? extendSeed(path, data.seed, root)
         : fail(path, "seed must name a fixture or be a mapping");
   if (!Array.isArray(data.scenarios) || data.scenarios.length === 0) {
     fail(path, "scenarios must be a non-empty list");
