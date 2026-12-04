@@ -1,0 +1,34 @@
+area: client.safety
+scenarios:
+  - id: client.safety.token-timeout
+    title: A token endpoint slower than the configured timeout fails the exchange with a local error
+    steps:
+      - fake:
+          "POST /token": { delay_ms: 5000, json: { access_token: at-late, token_type: Bearer, expires_in: 3600 } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback, timeout_ms: 500 }
+        expect: { status: 200 }
+      - client: authorize
+        with: { scope: openid }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect:
+          status: 400
+          json: { error: client_error, access_token: { $absent: true } }
+
+  - id: client.safety.private-network-refused
+    title: With private networks disallowed, a loopback issuer is refused before any request is sent
+    steps:
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback, allow_private_network: false }
+        expect: { status: 200 }
+      - client: authorize
+        with: { scope: openid }
+        expect:
+          status: 400
+          json: { error: client_error, url: { $absent: true } }
+      - received: GET /.well-known/oauth-authorization-server
+        expect: { count: 0 }
+      - received: GET /.well-known/openid-configuration
+        expect: { count: 0 }
