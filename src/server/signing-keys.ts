@@ -21,6 +21,8 @@ import { base64urlDecode, base64urlEncode } from "../utils/crypto.ts";
 import type { AuthenticationContext } from "../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../utils/authentication-context.ts";
 import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
+import { ServerError } from "../errors.ts";
+import type { AccessTokenFormat } from "../models/client.ts";
 import { assertTokenBudget, assertTokenWithinBudget } from "./_token-budget.ts";
 import type { AccessTokenExtensions } from "./services/token.ts";
 
@@ -623,7 +625,7 @@ export function createJwtAccessTokenGenerator(options: {
     authenticationContext?: AuthenticationContext,
   ) => Record<string, unknown> | Promise<Record<string, unknown>>;
 }): (
-  client: { id: string },
+  client: JwtAccessTokenClient,
   user: unknown,
   scope?: { toString(): string } | null,
   authenticationContext?: AuthenticationContext,
@@ -644,10 +646,16 @@ export function createJwtAccessTokenGenerator(options: {
     resource,
     extensions,
   ) => {
+    if (client.accessTokenFormat === "opaque") return opaqueAccessToken();
     const event = user
       ? snapshotAuthenticationContext(authenticationContext)
       : undefined;
-    const key = await options.signingKeys.getSigningKey();
+    const key = await clientSigningKey(
+      options.signingKeys,
+      client,
+      client.accessTokenSignedResponseAlg,
+      "access tokens",
+    );
     const now = Math.floor(Date.now() / 1000);
     const extraClaims =
       user && options.userClaims
@@ -685,4 +693,209 @@ export function createJwtAccessTokenGenerator(options: {
     });
     return token;
   };
+}
+
+/**
+ * The client fields {@link createJwtAccessTokenGenerator} reads: a
+ * `ClientInterface` satisfies it.
+ */
+export interface JwtAccessTokenClient {
+  /** The client's identifier, the token's `client_id`. */
+  id: string;
+  /** The algorithm to sign this client's access tokens with. */
+  accessTokenSignedResponseAlg?: SigningAlgorithm;
+  /** `"opaque"` issues a random access token instead of a JWT. */
+  accessTokenFormat?: AccessTokenFormat;
+}
+
+function opaqueAccessToken(): string {
+  return base64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+/**
+ * The current key for a client's requested algorithm, or the provider's
+ * default key when it requests none.
+ */
+export async function clientSigningKey(
+  signingKeys: SigningKeyProvider,
+  client: { id: string },
+  alg: SigningAlgorithm | undefined,
+  kind: string,
+): Promise<SigningKey> {
+  if (alg === undefined) return await signingKeys.getSigningKey();
+  if (!signingAlgorithmsOf(signingKeys).includes(alg)) {
+    throw new ServerError(
+      `client ${client.id} requests ${alg} ${kind}, but no current ${alg} signing key is configured`,
+    );
+  }
+  const key = await signingKeys.getSigningKey(alg);
+  if (key.alg !== alg) {
+    throw new ServerError(
+      `the signing key provider returned a ${key.alg} key for ${alg}`,
+    );
+  }
+  return key;
+}
+
+/** The algorithm and expected length of one token. */
+export interface TokenSize {
+  /** The algorithm the token is signed with. */
+  alg: SigningAlgorithm;
+  /** The token's expected length in bytes. */
+  bytes: number;
+}
+
+/** The expected sizes {@link checkClientTokenSizes} reports. */
+export interface ClientTokenSizes {
+  /** The client's ID token. */
+  idToken: TokenSize;
+  /** The client's JWT access token; absent when it gets opaque tokens. */
+  accessToken?: TokenSize;
+}
+
+/** Options for {@link checkClientTokenSizes}. */
+export interface CheckClientTokenSizesOptions {
+  /** The provider the server signs with. */
+  signingKeys: SigningKeyProvider;
+  /** The issuer the tokens carry. */
+  issuer: string;
+  /**
+   * Claims a typical user of this client receives in the ID token, as
+   * `userClaims` returns them. Use the largest realistic values.
+   */
+  idTokenClaims?: Record<string, unknown>;
+  /** Extra claims a typical user receives in the access token. */
+  accessTokenClaims?: Record<string, unknown>;
+  /** The `sub` the tokens carry. Defaults to a 36-character placeholder. */
+  subject?: string;
+  /** The access token's `aud`. Defaults to the client id. */
+  audience?: string;
+  /** The `scope` the access token carries. */
+  scope?: string;
+  /** The ID token budget. Defaults to {@link DEFAULT_MAX_ID_TOKEN_BYTES}. */
+  maxIdTokenBytes?: number;
+  /**
+   * The access token budget. Defaults to
+   * {@link DEFAULT_MAX_ACCESS_TOKEN_BYTES}.
+   */
+  maxAccessTokenBytes?: number;
+}
+
+const PLACEHOLDER_ID = "00000000-0000-0000-0000-000000000000";
+const PLACEHOLDER_43 = "x".repeat(43);
+
+/**
+ * Check, when a client is created or its settings change, that the tokens it
+ * would receive fit their size budgets, so a choice such as ML-DSA-65 ID
+ * tokens is refused at configuration time instead of failing every sign-in.
+ *
+ * Signs representative tokens with the client's algorithms and returns their
+ * expected sizes. The estimate assumes a nonce, `auth_time` and a DPoP
+ * binding, so it is at or slightly above what the server issues for the same
+ * claims. Throws when an algorithm the client requests has no current key, or
+ * when a token would exceed its budget, naming the expected size.
+ *
+ * @example
+ * ```ts
+ * import {
+ *   checkClientTokenSizes,
+ *   generateSigningKey,
+ *   StaticSigningKeyProvider,
+ * } from "@udibo/oauth2/server/authorization";
+ *
+ * const signingKeys = new StaticSigningKeyProvider(await generateSigningKey());
+ * const sizes = await checkClientTokenSizes(
+ *   { id: "dashboard", idTokenSignedResponseAlg: "ES256" },
+ *   {
+ *     signingKeys,
+ *     issuer: "https://auth.example.com",
+ *     idTokenClaims: { name: "Ada Lovelace", email: "ada@example.com" },
+ *   },
+ * );
+ * console.log(sizes.idToken.bytes);
+ * ```
+ */
+export async function checkClientTokenSizes(
+  client: JwtAccessTokenClient & {
+    idTokenSignedResponseAlg?: SigningAlgorithm;
+  },
+  options: CheckClientTokenSizesOptions,
+): Promise<ClientTokenSizes> {
+  const maxIdTokenBytes = options.maxIdTokenBytes ?? DEFAULT_MAX_ID_TOKEN_BYTES;
+  assertTokenBudget(maxIdTokenBytes, "maxIdTokenBytes");
+  const maxAccessTokenBytes =
+    options.maxAccessTokenBytes ?? DEFAULT_MAX_ACCESS_TOKEN_BYTES;
+  assertTokenBudget(maxAccessTokenBytes, "maxAccessTokenBytes");
+  const subject = options.subject ?? PLACEHOLDER_ID;
+  const now = Math.floor(Date.now() / 1000);
+
+  const idKey = await clientSigningKey(
+    options.signingKeys,
+    client,
+    client.idTokenSignedResponseAlg,
+    "ID tokens",
+  );
+  const idToken = await signJwt(idKey, {
+    sub: subject,
+    ...options.idTokenClaims,
+    iss: options.issuer,
+    aud: client.id,
+    iat: now,
+    exp: now + 3600,
+    nonce: PLACEHOLDER_43,
+    auth_time: now,
+  });
+  const sizes: ClientTokenSizes = {
+    idToken: { alg: idKey.alg, bytes: idToken.length },
+  };
+  assertExpectedSize(
+    client,
+    "ID token",
+    sizes.idToken,
+    maxIdTokenBytes,
+    "maxIdTokenBytes",
+  );
+
+  if (client.accessTokenFormat === "opaque") return sizes;
+  const accessKey = await clientSigningKey(
+    options.signingKeys,
+    client,
+    client.accessTokenSignedResponseAlg,
+    "access tokens",
+  );
+  const payload: Record<string, unknown> = {
+    ...options.accessTokenClaims,
+    iss: options.issuer,
+    sub: subject,
+    client_id: client.id,
+    aud: options.audience ?? client.id,
+    iat: now,
+    exp: now + 3600,
+    jti: PLACEHOLDER_ID,
+    cnf: { jkt: PLACEHOLDER_43 },
+  };
+  if (options.scope) payload.scope = options.scope;
+  const accessToken = await signJwt(accessKey, payload, { typ: "at+jwt" });
+  sizes.accessToken = { alg: accessKey.alg, bytes: accessToken.length };
+  assertExpectedSize(
+    client,
+    "access token",
+    sizes.accessToken,
+    maxAccessTokenBytes,
+    "maxTokenBytes",
+  );
+  return sizes;
+}
+
+function assertExpectedSize(
+  client: { id: string },
+  kind: string,
+  size: TokenSize,
+  budget: number,
+  option: string,
+): void {
+  if (size.bytes <= budget) return;
+  throw new Error(
+    `the ${size.alg} ${kind} for client ${client.id} would be about ${size.bytes} bytes, over the ${budget}-byte ${option} budget`,
+  );
 }

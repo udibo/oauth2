@@ -1668,6 +1668,63 @@ The generator refuses to issue an access token longer than its
 signing algorithm fits with a typical claim set; a large `userClaims` result
 with ML-DSA-87 is the case that reaches it.
 
+#### Choose each client's access token algorithm and format
+
+Two client settings change how the generator issues a client's access tokens,
+with no code change:
+
+- `accessTokenSignedResponseAlg` signs the client's JWTs with that algorithm,
+  such as `"ML-DSA-44"` for an API that verifies ML-DSA, while other clients
+  keep the provider's default key. The provider must hold a current key for
+  it, or the token request fails with `server_error`.
+- `accessTokenFormat: "opaque"` issues the client a random access token instead
+  of a JWT. Resource servers resolve it through introspection, as with the
+  default token service. `"jwt"`, or leaving it unset, keeps signed JWTs.
+
+Both take effect for tokens issued after the change; tokens already issued stay
+valid until they expire. `idTokenSignedResponseAlg` does the same for the
+client's ID tokens.
+
+To refuse a setting at configuration time rather than on a sign-in, call
+`checkClientTokenSizes` when a client is created or its settings change. It
+signs representative tokens with the client's algorithms and the claims a
+typical user receives, returns their expected sizes, and throws when an
+algorithm has no current key or a token would exceed its budget:
+
+```ts
+import {
+  checkClientTokenSizes,
+  generateSigningKey,
+  StaticSigningKeyProvider,
+} from "@udibo/oauth2/server/authorization";
+
+const signingKeys = new StaticSigningKeyProvider([
+  await generateSigningKey(),
+  await generateSigningKey({ alg: "ML-DSA-44" }),
+]);
+
+const sizes = await checkClientTokenSizes(
+  {
+    id: "orders-api-client",
+    idTokenSignedResponseAlg: "ES256",
+    accessTokenSignedResponseAlg: "ML-DSA-44",
+  },
+  {
+    signingKeys,
+    issuer: "https://auth.example.com",
+    idTokenClaims: { name: "Ada Lovelace", email: "ada@example.com" },
+    audience: "https://orders.example.com",
+    scope: "orders:read orders:write",
+  },
+);
+console.log(sizes.accessToken?.bytes);
+```
+
+Pass the same `maxIdTokenBytes` and `maxAccessTokenBytes` your server and
+generator use when you have raised them. The estimate assumes a nonce,
+`auth_time` and a DPoP binding, so it is at or slightly above what the server
+issues for the same claims.
+
 The generator's `userClaims` option is the same seam the server's `userClaims`
 option gives the id_token, so one claims computation (roles, permissions, an
 organization) can feed both. It runs only when a resource owner is behind the

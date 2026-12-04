@@ -38,6 +38,7 @@ import { PasswordGrant } from "../../server/grants/password.ts";
 import { RefreshTokenGrant } from "../../server/grants/refresh-token.ts";
 import { satisfiesAuthenticationRequest } from "../../server/authentication-request.ts";
 import {
+  checkClientTokenSizes,
   createJwtAccessTokenGenerator,
   type SigningKey,
   type SigningKeyProvider,
@@ -179,6 +180,49 @@ class DevIdpTokenService extends MemoryTokenService<
   }
 }
 
+async function assertClientsCanBeSigned(
+  config: DevIdpConfig,
+  signingKeys: StaticSigningKeyProvider,
+): Promise<void> {
+  for (const client of config.clients) {
+    for (const [alg, kind] of [
+      [client.idTokenSignedResponseAlg, "ID tokens"],
+      [client.accessTokenSignedResponseAlg, "access tokens"],
+    ] as const) {
+      if (alg && !signingKeys.signingAlgorithms.includes(alg)) {
+        throw new Error(
+          `client ${client.id} asks for ${alg} ${kind}, but the provider has ` +
+            `no ${alg} signing key; add one to "signingKey" or "signingAlgorithms"`,
+        );
+      }
+    }
+    const audience = jwtAudienceOf(client);
+    for (const user of config.users) {
+      const claims = { preferred_username: user.username, ...user.claims };
+      try {
+        await checkClientTokenSizes(
+          {
+            ...client,
+            accessTokenFormat: audience === undefined ? "opaque" : "jwt",
+          },
+          {
+            signingKeys,
+            issuer: config.issuer ?? `http://${config.hostname}:65535`,
+            subject: user.id,
+            idTokenClaims: claims,
+            accessTokenClaims: claims,
+            ...(audience === undefined ? {} : { audience }),
+          },
+        );
+      } catch (error) {
+        throw new Error(`${(error as Error).message} for user ${user.id}`, {
+          cause: error,
+        });
+      }
+    }
+  }
+}
+
 function jwtAudiences(config: DevIdpConfig): Map<string, string> {
   const audiences = new Map<string, string>();
   for (const client of config.clients) {
@@ -296,6 +340,11 @@ async function createState(
         postLogoutRedirectUris: postLogoutRedirectUrisOf(client),
         ...(client.idTokenSignedResponseAlg
           ? { idTokenSignedResponseAlg: client.idTokenSignedResponseAlg }
+          : {}),
+        ...(client.accessTokenSignedResponseAlg
+          ? {
+              accessTokenSignedResponseAlg: client.accessTokenSignedResponseAlg,
+            }
           : {}),
       },
       client.secret,
@@ -904,15 +953,7 @@ export async function startDevIdentityProvider(
   const adminToken = options.adminToken ?? crypto.randomUUID();
   const issuer = { value: config.issuer ?? "" };
   const signingKeys = new StaticSigningKeyProvider(options.signingKey);
-  for (const client of config.clients) {
-    const alg = client.idTokenSignedResponseAlg;
-    if (alg && !signingKeys.signingAlgorithms.includes(alg)) {
-      throw new Error(
-        `client ${client.id} asks for ${alg} ID tokens, but the provider has ` +
-          `no ${alg} signing key; add one to "signingKey" or "signingAlgorithms"`,
-      );
-    }
-  }
+  await assertClientsCanBeSigned(config, signingKeys);
   let state = await createState(config, signingKeys, issuer);
 
   const corsOrigins = corsOriginsOf(config);

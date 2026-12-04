@@ -9,7 +9,11 @@
  * @module
  */
 
-export type { ClientCredentials, ClientInterface } from "../models/client.ts";
+export type {
+  AccessTokenFormat,
+  ClientCredentials,
+  ClientInterface,
+} from "../models/client.ts";
 export type { AuthorizeAuthenticationRequest } from "./authorization-server.ts";
 export type {
   AuthenticationContext,

@@ -96,6 +96,7 @@ import {
   isWithinTokenBudget,
 } from "./_token-budget.ts";
 import {
+  clientSigningKey,
   DEFAULT_MAX_ID_TOKEN_BYTES,
   defaultSubjectOf,
   type SigningKey,
@@ -1579,21 +1580,12 @@ export class AuthorizationServer<
   }
 
   async #idTokenSigningKey(client: Client): Promise<SigningKey> {
-    const signingKeys = this.signingKeys!;
-    const alg = client.idTokenSignedResponseAlg;
-    if (alg === undefined) return await signingKeys.getSigningKey();
-    if (!signingAlgorithmsOf(signingKeys).includes(alg)) {
-      throw new ServerError(
-        `client ${client.id} requests ${alg} ID tokens, but no current ${alg} signing key is configured`,
-      );
-    }
-    const key = await signingKeys.getSigningKey(alg);
-    if (key.alg !== alg) {
-      throw new ServerError(
-        `the signing key provider returned a ${key.alg} key for ${alg}`,
-      );
-    }
-    return key;
+    return await clientSigningKey(
+      this.signingKeys!,
+      client,
+      client.idTokenSignedResponseAlg,
+      "ID tokens",
+    );
   }
 
   async #oidcClaims(
@@ -3048,6 +3040,9 @@ export type {
   ClientCredentialsGrantServices,
 } from "./grants/client-credentials.ts";
 export {
+  checkClientTokenSizes,
+  type CheckClientTokenSizesOptions,
+  type ClientTokenSizes,
   createJwtAccessTokenGenerator,
   DEFAULT_MAX_ACCESS_TOKEN_BYTES,
   DEFAULT_MAX_ID_TOKEN_BYTES,
@@ -3063,6 +3058,8 @@ export {
   type SigningKeyProvider,
   signJwt,
   StaticSigningKeyProvider,
+  type JwtAccessTokenClient,
+  type TokenSize,
   verifyJwt,
   type VerifyJwtOptions,
 } from "./signing-keys.ts";
