@@ -24,8 +24,9 @@ The key words "MUST", "MUST NOT", "SHOULD" and "MAY" are used as in RFC 2119.
   `Listening on <url>` to standard output, where `<url>` is its origin, such as
   `Listening on http://127.0.0.1:53817`. The runner reads that line; it never
   guesses a port.
-- It MUST exit when its standard input closes or on `SIGTERM`, so a killed
-  runner never leaves it serving.
+- It MUST exit on `SIGTERM` and `SIGINT`. With `--exit-with-stdin` it MUST
+  also exit when its standard input closes, so a test that spawns it can never
+  leave it serving after the test process dies.
 - It starts **unseeded**: every protocol endpoint answers `503` with a JSON body
   `{ "error": "not_seeded" }` until the first reset.
 - It MUST NOT read the environment or files for configuration beyond `--port`.

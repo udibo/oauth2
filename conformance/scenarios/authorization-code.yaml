@@ -1,0 +1,100 @@
+area: authorization-code
+seed: default
+scenarios:
+  - id: authorization-code.pkce.happy-path
+    title: A confidential client exchanges a PKCE-bound code for tokens, with state and iss echoed
+    steps:
+      - call: pkce
+      - call: random
+        with: { as: state }
+      - request:
+          path: /authorize
+          query:
+            response_type: code
+            client_id: web-app
+            redirect_uri: https://rp.example/callback
+            scope: openid offline_access
+            state: "${state}"
+            code_challenge: "${pkce_challenge}"
+            code_challenge_method: S256
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query:
+              state: "${state}"
+              iss: "${issuer}"
+              code: { $type: string }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form:
+            grant_type: authorization_code
+            code: "${code}"
+            redirect_uri: https://rp.example/callback
+            code_verifier: "${pkce_verifier}"
+        expect:
+          status: 200
+          headers:
+            cache-control: { $includes: no-store }
+          json:
+            token_type: { $regex: "^(?i:bearer)$" }
+            access_token: { $type: string }
+            refresh_token: { $type: string }
+            expires_in: { $type: number }
+            scope: { $space_set: openid offline_access }
+            id_token:
+              $jwt:
+                header: { alg: ES256, kid: conformance-es256 }
+                claims: { iss: "${issuer}", aud: web-app, sub: user-alice }
+
+  - id: authorization-code.single-use.reused-code-rejected
+    title: A code works once; the second exchange answers invalid_grant
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query:
+            response_type: code
+            client_id: web-app
+            redirect_uri: https://rp.example/callback
+            scope: openid
+            state: s
+            code_challenge: "${pkce_challenge}"
+            code_challenge_method: S256
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 200 }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 400
+          headers:
+            cache-control: { $includes: no-store }
+          json: { error: invalid_grant }
+
+  - id: authorization-code.pkce.wrong-verifier-rejected
+    title: A code exchanged with the wrong code_verifier answers invalid_grant
+    steps:
+      - call: pkce
+      - call: pkce
+        with: { as: other }
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${other_verifier}" }
+        expect:
+          status: 400
+          json: { error: invalid_grant }

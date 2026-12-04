@@ -1,0 +1,419 @@
+/**
+ * The TypeScript server harness for the language-neutral conformance suite:
+ * the package's real endpoints through the Hono adapter, in-memory stores,
+ * and the control API `conformance/HARNESS.md` defines. Run it with
+ * `node conformance/harness.ts`; it prints `Listening on <url>`.
+ *
+ * @module
+ */
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+
+import { serve } from "@hono/node-server";
+import { Hono } from "hono";
+
+import { HonoAuthorizationServer } from "../src/adapters/hono/authorization-server.ts";
+import type { AuthenticationContext } from "../src/models/authentication.ts";
+import type { ClientInterface } from "../src/models/client.ts";
+import { BasicScope } from "../src/models/scope.ts";
+import type { AuthorizationServerOptions } from "../src/server/authorization-server.ts";
+import { AuthorizationCodeGrant } from "../src/server/grants/authorization-code.ts";
+import { ClientCredentialsGrant } from "../src/server/grants/client-credentials.ts";
+import { PasswordGrant } from "../src/server/grants/password.ts";
+import { RefreshTokenGrant } from "../src/server/grants/refresh-token.ts";
+import {
+  importSigningKeyJwk,
+  type SigningAlgorithm,
+  StaticSigningKeyProvider,
+} from "../src/server/signing-keys.ts";
+import {
+  MemoryAuthorizationCodeService,
+  MemoryClientService,
+  MemoryTokenService,
+  MemoryUserService,
+} from "../src/testing/services.ts";
+
+interface HarnessUser {
+  id: string;
+  username: string;
+  claims: Record<string, unknown>;
+}
+
+interface SeedClient {
+  id: string;
+  secret?: string;
+  redirect_uris?: string[];
+  post_logout_redirect_uris?: string[];
+  grant_types: string[];
+  token_endpoint_auth_method?: string;
+  access_token_format?: "opaque" | "jwt";
+  id_token_signed_response_alg?: SigningAlgorithm;
+  access_token_signed_response_alg?: SigningAlgorithm;
+  owner_user_id?: string;
+  scopes?: string[];
+  audience?: string;
+  dpop_bound_access_tokens?: boolean;
+}
+
+/** The `login` block of a seed: who `/authorize` treats as signed in and what they approve. */
+export interface SeedLogin {
+  user: string | null;
+  approve?: "requested" | "deny" | string[];
+  acr?: string;
+  amr?: string[];
+  auth_time?: number;
+}
+
+/** The body of `POST /__conformance/reset`; `conformance/schema/seed.schema.json` is its schema. */
+export interface Seed {
+  issuer?: string;
+  clock?: number;
+  random?: "system" | { seed: string };
+  signing_keys?: (JsonWebKey & { kid: string; alg: string })[];
+  scopes?: string[];
+  users?: {
+    id: string;
+    username: string;
+    password: string;
+    claims?: Record<string, unknown>;
+  }[];
+  clients: SeedClient[];
+  login?: SeedLogin;
+  options?: Record<string, unknown>;
+}
+
+/** Thrown for a seed this harness cannot build; the control API answers `400`. */
+export class UnsupportedSeedError extends Error {}
+
+const SUPPORTED_OPTIONS = new Set([
+  "require_pkce",
+  "access_token_lifetime",
+  "refresh_token_lifetime",
+]);
+
+const TYPED_GRANTS = new Set([
+  "authorization_code",
+  "refresh_token",
+  "client_credentials",
+  "password",
+]);
+
+function unsupported(message: string): never {
+  throw new UnsupportedSeedError(message);
+}
+
+function checkSupported(seed: Seed): void {
+  if (seed.clock !== undefined) {
+    unsupported(
+      "clock: the TypeScript package has no injectable clock yet (#290)",
+    );
+  }
+  if (seed.random !== undefined && seed.random !== "system") {
+    unsupported(
+      "random: deterministic randomness needs the test seam from #290",
+    );
+  }
+  for (const key of Object.keys(seed.options ?? {})) {
+    if (!SUPPORTED_OPTIONS.has(key))
+      unsupported(`option ${key} is not supported by this harness yet`);
+  }
+  for (const client of seed.clients) {
+    for (const grant of client.grant_types) {
+      if (!TYPED_GRANTS.has(grant))
+        unsupported(`grant ${grant} is not supported by this harness yet`);
+    }
+    if (client.audience !== undefined)
+      unsupported("client audience is not supported by this harness yet");
+    if (client.scopes !== undefined)
+      unsupported("per-client scopes are not supported by this harness yet");
+    if (client.dpop_bound_access_tokens)
+      unsupported("DPoP is not supported by this harness yet");
+  }
+}
+
+function claimsFor(
+  user: HarnessUser,
+  scope: BasicScope | null | undefined,
+): Record<string, unknown> {
+  const granted = new Set(scope?.toString().split(" ") ?? []);
+  const claims: Record<string, unknown> = {};
+  if (granted.has("profile")) {
+    for (const key of [
+      "name",
+      "given_name",
+      "family_name",
+      "preferred_username",
+    ]) {
+      if (user.claims[key] !== undefined) claims[key] = user.claims[key];
+    }
+  }
+  if (granted.has("email")) {
+    for (const key of ["email", "email_verified"]) {
+      if (user.claims[key] !== undefined) claims[key] = user.claims[key];
+    }
+  }
+  return claims;
+}
+
+/** A server built from one seed, plus the login block `/authorize` reads. */
+interface Built {
+  app: Hono;
+  login: SeedLogin;
+}
+
+/** Builds the authorization server, its stores and its routes from a seed. */
+export async function buildFromSeed(
+  seed: Seed,
+  origin: string,
+): Promise<Built> {
+  checkSupported(seed);
+  const issuer = seed.issuer ?? origin;
+  const options = seed.options ?? {};
+  const userService = new MemoryUserService<HarnessUser>();
+  const clientService = new MemoryClientService<ClientInterface, HarnessUser>(
+    userService,
+  );
+  const authorizationCodeService = new MemoryAuthorizationCodeService<
+    ClientInterface,
+    HarnessUser,
+    BasicScope
+  >({ clientService, userService });
+  const tokenService = new MemoryTokenService<
+    ClientInterface,
+    HarnessUser,
+    BasicScope
+  >({
+    clientService,
+    userService,
+    authorizationCodeService,
+    ...(typeof options.access_token_lifetime === "number"
+      ? { accessTokenLifetime: options.access_token_lifetime }
+      : {}),
+    ...(typeof options.refresh_token_lifetime === "number"
+      ? { refreshTokenLifetime: options.refresh_token_lifetime }
+      : {}),
+  });
+
+  const grantTypes = new Set(
+    seed.clients.flatMap((client) => client.grant_types),
+  );
+  const grants: AuthorizationServerOptions<
+    ClientInterface,
+    HarnessUser,
+    BasicScope
+  >["grants"] = {};
+  if (grantTypes.has("authorization_code")) {
+    grants.authorization_code = new AuthorizationCodeGrant({
+      resolve: () => ({
+        clientService,
+        tokenService,
+        authorizationCodeService,
+      }),
+      allowRefreshToken: grantTypes.has("refresh_token"),
+      requirePKCE: options.require_pkce !== false,
+    });
+  }
+  if (grantTypes.has("refresh_token")) {
+    grants.refresh_token = new RefreshTokenGrant({
+      resolve: () => ({ clientService, tokenService }),
+    });
+  }
+  if (grantTypes.has("client_credentials")) {
+    grants.client_credentials = new ClientCredentialsGrant({
+      resolve: () => ({ clientService, tokenService }),
+    });
+  }
+  if (grantTypes.has("password")) {
+    grants.password = new PasswordGrant({
+      resolve: () => ({ clientService, tokenService, userService }),
+    });
+  }
+
+  const keys = await Promise.all(
+    (seed.signing_keys ?? []).map((jwk) => importSigningKeyJwk(jwk)),
+  );
+  const server = new HonoAuthorizationServer<
+    ClientInterface,
+    HarnessUser,
+    BasicScope
+  >({
+    resolve: () => ({ services: { clientService, tokenService }, issuer }),
+    grants,
+    ...(seed.scopes ? { scopesSupported: seed.scopes } : {}),
+    ...(keys.length > 0
+      ? { signingKeys: new StaticSigningKeyProvider(keys) }
+      : {}),
+    userClaims: (user, scope) => claimsFor(user, scope),
+  });
+
+  for (const user of seed.users ?? []) {
+    await userService.add(
+      { id: user.id, username: user.username, claims: user.claims ?? {} },
+      user.password,
+    );
+  }
+  for (const client of seed.clients) {
+    await clientService.add(
+      {
+        id: client.id,
+        grants: client.grant_types,
+        ...(client.redirect_uris ? { redirectUris: client.redirect_uris } : {}),
+        ...(client.post_logout_redirect_uris
+          ? { postLogoutRedirectUris: client.post_logout_redirect_uris }
+          : {}),
+        ...(client.access_token_format
+          ? { accessTokenFormat: client.access_token_format }
+          : {}),
+        ...(client.id_token_signed_response_alg
+          ? { idTokenSignedResponseAlg: client.id_token_signed_response_alg }
+          : {}),
+        ...(client.access_token_signed_response_alg
+          ? {
+              accessTokenSignedResponseAlg:
+                client.access_token_signed_response_alg,
+            }
+          : {}),
+      },
+      client.secret,
+      client.owner_user_id,
+    );
+  }
+
+  const built: Built = { app: new Hono(), login: seed.login ?? { user: null } };
+  built.app.route(
+    "/",
+    server.routes({
+      authenticateUser: async () => {
+        const id = built.login.user;
+        const user = id === null ? undefined : await userService.get(id);
+        if (!user) return null;
+        const authenticationContext: AuthenticationContext = {
+          auth_time: built.login.auth_time ?? Math.floor(Date.now() / 1000),
+          ...(built.login.acr ? { acr: built.login.acr } : {}),
+          ...(built.login.amr ? { amr: built.login.amr } : {}),
+        };
+        return { user, authenticationContext };
+      },
+      handleConsent: async () => {
+        const approve = built.login.approve ?? "requested";
+        if (approve === "deny") return { approved: false };
+        if (approve === "requested") return { approved: true };
+        return { approved: true, scope: new BasicScope(approve.join(" ")) };
+      },
+    }),
+  );
+  built.app.get("/__resource", server.protect(), (c) => {
+    const context = server.getContext(c);
+    return c.json({
+      sub: context.user?.id ?? null,
+      client_id: context.client.id,
+      scope: context.scope?.toString() ?? null,
+    });
+  });
+  return built;
+}
+
+function controlError(status: number, message: string): Response {
+  return Response.json(
+    { error: "invalid_request", error_description: message },
+    { status },
+  );
+}
+
+/** The harness as a `fetch` handler; `origin` is its own URL, the default issuer. */
+export function createHarness(
+  origin: () => string,
+): (request: Request) => Promise<Response> {
+  let current: Built | undefined;
+  return async (request) => {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/__conformance/info") {
+      return Response.json({
+        language: "typescript",
+        version: process.env.npm_package_version ?? "dev",
+        features: [],
+      });
+    }
+    if (pathname.startsWith("/__conformance/")) {
+      if (request.method !== "POST")
+        return controlError(405, "control requests are POST");
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
+        return controlError(400, "the body must be JSON");
+      }
+      switch (pathname) {
+        case "/__conformance/reset":
+          try {
+            current = await buildFromSeed(body as Seed, origin());
+          } catch (error) {
+            current = undefined;
+            return controlError(
+              400,
+              error instanceof Error ? error.message : String(error),
+            );
+          }
+          return new Response(null, { status: 204 });
+        case "/__conformance/login":
+          if (!current) return controlError(400, "reset first");
+          current.login = body as SeedLogin;
+          return new Response(null, { status: 204 });
+        case "/__conformance/clock":
+          return controlError(
+            400,
+            "clock: the TypeScript package has no injectable clock yet (#290)",
+          );
+        default:
+          return controlError(404, `no control route ${pathname}`);
+      }
+    }
+    if (!current)
+      return Response.json({ error: "not_seeded" }, { status: 503 });
+    return await current.app.fetch(request);
+  };
+}
+
+/** Starts the harness on `127.0.0.1` and resolves with its URL once it accepts connections. */
+export async function startHarness(
+  port = 0,
+): Promise<{ url: string; close(): Promise<void> }> {
+  let url = "";
+  const server = serve({
+    fetch: createHarness(() => url),
+    port,
+    hostname: "127.0.0.1",
+    overrideGlobalObjects: false,
+  }) as Server;
+  await new Promise<void>((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return {
+    url,
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
+}
+
+if (import.meta.main) {
+  const index = process.argv.indexOf("--port");
+  const harness = await startHarness(
+    index === -1 ? 0 : Number(process.argv[index + 1]),
+  );
+  console.log(`Listening on ${harness.url}`);
+  const stop = (): void => {
+    void harness.close().then(() => process.exit(0));
+  };
+  if (process.argv.includes("--exit-with-stdin")) {
+    process.stdin.on("end", stop);
+    process.stdin.on("close", stop);
+    process.stdin.resume();
+  }
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+}

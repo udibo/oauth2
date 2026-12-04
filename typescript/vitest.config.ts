@@ -26,7 +26,7 @@ const config: ViteUserConfig = defineConfig({
         extends: true,
         test: {
           name: "scripts",
-          include: ["scripts/**/*.test.ts"],
+          include: ["scripts/**/*.test.ts", "conformance/**/*.test.ts"],
           exclude: ["node_modules"],
         },
       },

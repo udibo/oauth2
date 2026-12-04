@@ -17,3 +17,40 @@ A language reaches parity when its expected-failures ledger is empty. CI fails
 on a failure that is not in the ledger and on a ledgered scenario that passes,
 so the ledger only shrinks by fixing behavior. There is no way to skip a
 scenario.
+
+## Run it
+
+Start a harness, then point the runner at the URL it prints:
+
+```sh
+(cd typescript && pnpm install && node conformance/harness.ts)
+# Listening on http://127.0.0.1:53817
+cd conformance/runner && pnpm install
+pnpm conformance --target http://127.0.0.1:53817 --lang typescript
+```
+
+`.github/workflows/conformance.yml` does the same for every pull request and
+writes a summary by area to the job. `pnpm test` and `pnpm check` in
+`conformance/runner/` cover the runner itself.
+
+## Write a scenario
+
+A scenario file covers one area, names a seed from `fixtures/seeds/`, and lists
+scenarios with stable ids that start with the area (`token.refresh.rotation`).
+Each step is one of:
+
+- `request` — `method`, `path`, `query`, `headers`, `form` (a list value sends
+  the parameter more than once), `json`, `basic` (client credentials) or
+  `bearer`. Redirects are never followed. Add `expect` with `status`,
+  `headers`, `json` and `location` (`url`, `query`, `fragment`), and `capture`
+  to save `json.<path>`, `header.<name>` or `location.query.<name>` as a
+  variable.
+- `clock` — `{ set: <epoch s> }` or `{ advance: <s> }`.
+- `login` — replaces who `/authorize` treats as signed in.
+- `call` — a step from `runner/src/steps.ts` (`pkce`, `random`) for what YAML
+  cannot say, with arguments in `with`.
+
+`${name}` inserts a variable; `target` and `issuer` are always defined.
+Expectations match the keys they name; a mapping of `$` keys is a matcher:
+`$type`, `$regex`, `$absent`, `$present`, `$one_of`, `$includes`, `$not`,
+`$space_set` and `$jwt` (`header` and `claims`).
