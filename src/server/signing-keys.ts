@@ -21,6 +21,7 @@ import { base64urlDecode, base64urlEncode } from "../utils/crypto.ts";
 import type { AuthenticationContext } from "../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../utils/authentication-context.ts";
 import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
+import { assertTokenBudget, assertTokenWithinBudget } from "./_token-budget.ts";
 import type { AccessTokenExtensions } from "./services/token.ts";
 
 /** The JWS algorithms a {@link SigningKey} can sign with. */
@@ -40,6 +41,23 @@ export const SIGNING_ALGORITHMS = [
  * an ID token about 3.8 KB.
  */
 export type SigningAlgorithm = (typeof SIGNING_ALGORITHMS)[number];
+
+/**
+ * The default largest ID token, in bytes, the authorization server issues
+ * (`maxIdTokenBytes`). A browser only guarantees 4,096 bytes per cookie, name
+ * and attributes included (RFC 6265 §6.1), so this leaves room for both. With
+ * typical claims, ES256, RS256 and ML-DSA-44 ID tokens fit; ML-DSA-65 and
+ * ML-DSA-87 do not.
+ */
+export const DEFAULT_MAX_ID_TOKEN_BYTES = 3900;
+
+/**
+ * The default largest JWT access token, in bytes, that
+ * {@link createJwtAccessTokenGenerator} issues (`maxTokenBytes`). Common
+ * proxies cap one request header at 8 KB, and the token travels in the
+ * `Authorization` header. Every algorithm fits with typical claims.
+ */
+export const DEFAULT_MAX_ACCESS_TOKEN_BYTES = 7900;
 
 /** A ready-to-use signing key: private half signs, public JWK is published. */
 export interface SigningKey {
@@ -417,8 +435,9 @@ export async function exportSigningKeyJwk(
  * same `kid`.
  *
  * @throws {Error} When the `alg` is unsupported or does not match the key
- * type, an RSA modulus is shorter than 2048 bits, the key does not import, or
- * it is ML-DSA on a runtime whose Web Crypto lacks it.
+ * type, an RSA modulus is shorter than 2048 bits, the key does not import,
+ * its public members do not verify a signature its private key makes, or it
+ * is ML-DSA on a runtime whose Web Crypto lacks it.
  */
 export async function importSigningKeyJwk(
   jwk: JsonWebKey & { kid?: string },
@@ -430,12 +449,18 @@ export async function importSigningKeyJwk(
     ]),
   );
   const kid = jwk.kid ?? (await jwkThumbprint(jwk));
-  return {
+  const key: SigningKey = {
     kid,
     alg,
     privateKey,
     publicJwk: publicJwkOf(jwk, kid, alg),
   };
+  if (!(await verifyJwt(await signJwt(key, {}), key.publicJwk))) {
+    throw new Error(
+      `the ${alg} signing key's public half does not verify its own signature`,
+    );
+  }
+  return key;
 }
 
 /**
@@ -573,6 +598,13 @@ export function createJwtAccessTokenGenerator(options: {
   /** Maps a user to the `sub` claim. Defaults to the user's `id` property. */
   subjectOf?: (user: unknown) => string;
   /**
+   * Largest access token, in bytes, the generator issues. A token over it is
+   * refused with a `ServerError` that names its size, instead of being issued
+   * to a client or API that cannot carry it. Defaults to
+   * {@link DEFAULT_MAX_ACCESS_TOKEN_BYTES}; `Infinity` turns the check off.
+   */
+  maxTokenBytes?: number;
+  /**
    * Extra claims for the resource owner's tokens — the same seam
    * `AuthorizationServer`'s `userClaims` option gives the id_token, so one
    * claims computation can feed both. Called only when a user is present: a
@@ -601,6 +633,8 @@ export function createJwtAccessTokenGenerator(options: {
 ) => Promise<string> {
   const lifetime = options.lifetimeSeconds ?? 3600;
   const subjectOf = options.subjectOf ?? defaultSubjectOf;
+  const maxTokenBytes = options.maxTokenBytes ?? DEFAULT_MAX_ACCESS_TOKEN_BYTES;
+  assertTokenBudget(maxTokenBytes, "maxTokenBytes");
   return async (
     client,
     user,
@@ -640,6 +674,15 @@ export function createJwtAccessTokenGenerator(options: {
     if (extensions?.confirmation) {
       payload.cnf = { jkt: extensions.confirmation.jkt };
     } else delete payload.cnf;
-    return await signJwt(key, payload, { typ: "at+jwt" });
+    const token = await signJwt(key, payload, { typ: "at+jwt" });
+    assertTokenWithinBudget(token, maxTokenBytes, {
+      kind: "access token",
+      alg: key.alg,
+      clientId: client.id,
+      option: "maxTokenBytes",
+      advice:
+        "raise maxTokenBytes if every resource server accepts larger headers",
+    });
+    return token;
   };
 }

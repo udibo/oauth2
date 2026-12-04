@@ -5417,6 +5417,103 @@ describe("HonoBff", () => {
       expect(rotated !== sess).toStrictEqual(true);
     });
 
+    it("keeps the session's ID token when a refresh response carries none", async () => {
+      const { tokenService } = fixture;
+      tokenService.accessTokenLifetime = 1;
+
+      const store = new MemorySessionStore();
+      const bff = new HonoBff({
+        ...memoryStores(),
+        client: fixture.oauthClient,
+        cookie: { secure: false },
+        defaultReturnTo: "/",
+        csrf: false,
+        refreshSkewSeconds: 60,
+        sessionStore: store,
+      });
+      const resourceServer = new HonoResourceServer({
+        resolve: () => ({ services: { tokenService } }),
+      });
+      const app = new Hono();
+      app.route("/auth", bff.routes());
+      app.use("/api/*", bff.attachToken(), resourceServer.protect());
+      app.get("/api/me", (c) => c.json({ ok: true }));
+
+      const cbRes = await completeLogin(app);
+      const sess = cookieValue(cbRes, "oauth2_session")!;
+      const seeded = (await store.read(sess))!;
+      await store.update(sess, {
+        ...seeded,
+        tokens: { ...seeded.tokens, idToken: "earlier-id-token" },
+      });
+
+      const apiRes = await app.request("/api/me", {
+        headers: { cookie: `oauth2_session=${sess}` },
+      });
+      expect(apiRes.status).toBe(200);
+      await apiRes.body?.cancel();
+
+      const afterRefresh = (await store.read(sess))!;
+      expect(afterRefresh.tokens.accessToken).not.toBe(
+        seeded.tokens.accessToken,
+      );
+      expect(afterRefresh.tokens.idToken).toBe("earlier-id-token");
+    });
+
+    it("replaces the session's ID token with the one a refresh response carries", async () => {
+      const { tokenService } = fixture;
+      tokenService.accessTokenLifetime = 1;
+
+      const store = new MemorySessionStore();
+      const bff = new HonoBff({
+        ...memoryStores(),
+        client: fixture.oauthClient,
+        cookie: { secure: false },
+        defaultReturnTo: "/",
+        csrf: false,
+        refreshSkewSeconds: 60,
+        sessionStore: store,
+      });
+      const resourceServer = new HonoResourceServer({
+        resolve: () => ({ services: { tokenService } }),
+      });
+      const app = new Hono();
+      app.route("/auth", bff.routes());
+      app.use("/api/*", bff.attachToken(), resourceServer.protect());
+      app.get("/api/me", (c) => c.json({ ok: true }));
+
+      const cbRes = await completeLogin(app);
+      const sess = cookieValue(cbRes, "oauth2_session")!;
+      const seeded = (await store.read(sess))!;
+      await store.update(sess, {
+        ...seeded,
+        tokens: { ...seeded.tokens, idToken: "earlier-id-token" },
+      });
+
+      const exchangeRefreshToken =
+        fixture.oauthClient.exchangeRefreshToken.bind(fixture.oauthClient);
+      using _ = vi
+        .spyOn(fixture.oauthClient, "exchangeRefreshToken")
+        .mockImplementation(async (refreshToken) => {
+          const result = await exchangeRefreshToken(refreshToken);
+          return {
+            ...result,
+            tokens: { ...result.tokens, idToken: "fresh-id-token" },
+          };
+        });
+      const apiRes = await app.request("/api/me", {
+        headers: { cookie: `oauth2_session=${sess}` },
+      });
+      expect(apiRes.status).toBe(200);
+      await apiRes.body?.cancel();
+
+      const afterRefresh = (await store.read(sess))!;
+      expect(afterRefresh.tokens.accessToken).not.toBe(
+        seeded.tokens.accessToken,
+      );
+      expect(afterRefresh.tokens.idToken).toBe("fresh-id-token");
+    });
+
     it("keeps the session's sid across a refresh so back-channel logout still matches", async () => {
       const { tokenService } = fixture;
       tokenService.accessTokenLifetime = 1;
