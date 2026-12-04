@@ -25,6 +25,8 @@ export interface FileEntry {
 
 export interface SymbolEntry {
   name?: string;
+  module?: string;
+  feature?: string;
   note?: string;
   skip?: string;
 }
@@ -107,13 +109,14 @@ export function buildRows(
     }
     if (!entry.crate) throw new Error(`${symbol.file} needs a crate or a skip reason`);
     const name = override.name ?? rustName(symbol.name, kindOf(symbol), entry.stripPrefix);
-    const path = [entry.crate.replaceAll("-", "_"), entry.module, name].filter(Boolean).join("::");
+    const module = override.module ?? entry.module;
+    const path = [entry.crate.replaceAll("-", "_"), module, name].filter(Boolean).join("::");
     rows.push({
       specifier: symbol.specifier,
       name: symbol.name,
       rust: path,
       crate: entry.crate,
-      feature: entry.feature ?? "",
+      feature: override.feature ?? entry.feature ?? "",
       note: override.note ?? entry.note ?? "",
     });
   }

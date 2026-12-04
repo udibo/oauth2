@@ -1,0 +1,55 @@
+//! [`OAuth2Types`], which names an application's client, user and scope types.
+
+use std::fmt::Debug;
+
+use crate::models::Client;
+use crate::scope::Scope;
+
+/// The client, user and scope types an application uses, named once instead
+/// of as three generic parameters on every model and service.
+///
+/// # Example
+///
+/// ```
+/// use udibo_oauth2::models::Client;
+/// use udibo_oauth2::scope::BasicScope;
+/// use udibo_oauth2::OAuth2Types;
+///
+/// #[derive(Clone, Debug)]
+/// struct MyClient {
+///     id: String,
+///     grants: Vec<String>,
+/// }
+///
+/// impl Client for MyClient {
+///     fn id(&self) -> &str {
+///         &self.id
+///     }
+///
+///     fn grants(&self) -> &[String] {
+///         &self.grants
+///     }
+/// }
+///
+/// #[derive(Clone, Debug)]
+/// struct MyUser {
+///     id: String,
+/// }
+///
+/// #[derive(Clone, Debug)]
+/// struct App;
+///
+/// impl OAuth2Types for App {
+///     type Client = MyClient;
+///     type User = MyUser;
+///     type Scope = BasicScope;
+/// }
+/// ```
+pub trait OAuth2Types: Clone + Debug + Send + Sync + 'static {
+    /// The application's client type.
+    type Client: Client + Clone + Debug + Send + Sync + 'static;
+    /// The application's user type.
+    type User: Clone + Debug + Send + Sync + 'static;
+    /// The application's scope type, usually [`BasicScope`](crate::scope::BasicScope).
+    type Scope: Scope + Debug + Send + Sync + 'static;
+}

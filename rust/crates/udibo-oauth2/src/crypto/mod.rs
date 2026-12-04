@@ -275,3 +275,8 @@ pub(crate) fn random_bytes<const N: usize>() -> [u8; N] {
     Active::fill_random(&mut bytes);
     bytes
 }
+
+/// Whether `a` and `b` are equal, in time that depends only on their lengths.
+pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    Active::constant_time_eq(a, b)
+}

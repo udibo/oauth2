@@ -176,7 +176,7 @@ mod tests {
     }
 
     fn parse(header: &str) -> Result<BasicAuth, String> {
-        parse_basic_auth(Some(header)).map_err(|e| e.description().to_owned())
+        parse_basic_auth(Some(header)).map_err(|e| e.exposed_description().to_owned())
     }
 
     fn auth(name: &str, pass: &str) -> BasicAuth {
@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn requires_a_header() {
         assert_eq!(
-            parse_basic_auth(None).unwrap_err().description(),
+            parse_basic_auth(None).unwrap_err().exposed_description(),
             "authorization header required"
         );
         assert_eq!(parse(""), Err("authorization header required".into()));

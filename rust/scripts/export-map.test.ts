@@ -85,6 +85,21 @@ describe("buildRows", () => {
     );
   });
 
+  it("lets a symbol move to another module and feature", () => {
+    const rows = buildRows(
+      [{ name: "SigningAlgorithm", file: "server/grants/keys.ts", specifier }],
+      {
+        ...map,
+        symbols: { "server/grants/keys.ts#SigningAlgorithm": { module: "models", feature: "" } },
+      },
+      kinds,
+    );
+    assert.deepEqual(
+      rows.map((r) => [r.rust, r.feature]),
+      [["udibo_oauth2::models::SigningAlgorithm", ""]],
+    );
+  });
+
   it("throws naming every unmapped file", () => {
     assert.throws(
       () =>

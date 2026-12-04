@@ -25,7 +25,19 @@ compile_error!(
 );
 
 pub mod basic_auth;
+pub mod clock;
 mod crypto;
 pub mod error;
+pub mod models;
 pub mod pkce;
 pub mod scope;
+pub mod secret;
+mod types;
+
+pub use types::OAuth2Types;
+
+/// The HTTP request type the framework's handlers take.
+pub type Request = http::Request<bytes::Bytes>;
+
+/// The HTTP response type the framework's handlers return.
+pub type Response = http::Response<bytes::Bytes>;
