@@ -1,0 +1,97 @@
+# The fields the authorization server advertises in its RFC 8414 metadata.
+# The OpenID configuration document is the same document, served only when
+# signing keys are configured; without them it answers 404 not_found.
+#
+# A field appears when every condition in its `when` holds; an empty list means
+# always. A field with `value` always carries exactly that value.
+conditions:
+  - name: authorization_code_grant
+    description: The authorization_code grant is registered.
+  - name: device_authorization
+    description: >-
+      The urn:ietf:params:oauth:grant-type:device_code grant is registered, or
+      the deployment sets the device authorization endpoint URL.
+  - name: challenge_methods
+    description: The authorization_code grant has at least one PKCE challenge method.
+  - name: scopes_supported
+    description: The deployment configures the scopes it supports.
+  - name: claims_supported
+    description: The deployment configures the claims it supports.
+  - name: dpop
+    description: DPoP is enabled.
+  - name: signing_keys
+    description: Signing keys are configured, which turns on OpenID Connect.
+  - name: end_session
+    description: An end-session handler is configured.
+  - name: acr_values
+    description: The deployment configures at least one supported acr value.
+fields:
+  - name: issuer
+    when: []
+    source: The issuer. A deployment with no issuer cannot serve metadata.
+  - name: authorization_endpoint
+    when: []
+    source: endpoints.yaml
+  - name: token_endpoint
+    when: []
+    source: endpoints.yaml
+  - name: revocation_endpoint
+    when: []
+    source: endpoints.yaml
+  - name: introspection_endpoint
+    when: []
+    source: endpoints.yaml
+  - name: device_authorization_endpoint
+    when: [device_authorization]
+    source: endpoints.yaml
+  - name: grant_types_supported
+    when: []
+    source: The registered grant types.
+  - name: token_endpoint_auth_methods_supported
+    when: []
+    value: [client_secret_basic, client_secret_post, none]
+  - name: code_challenge_methods_supported
+    when: [challenge_methods]
+    source: The authorization_code grant's challenge methods; S256 by default.
+  - name: response_types_supported
+    when: []
+    source: "[code] with the authorization_code grant, otherwise an empty list."
+  - name: authorization_response_iss_parameter_supported
+    when: [authorization_code_grant]
+    value: true
+  - name: prompt_values_supported
+    when: [authorization_code_grant]
+    source: The configured prompt values; none, login and consent by default.
+  - name: request_parameter_supported
+    when: [authorization_code_grant]
+    value: false
+  - name: request_uri_parameter_supported
+    when: [authorization_code_grant]
+    value: false
+  - name: scopes_supported
+    when: [scopes_supported]
+    source: The configured scopes.
+  - name: claims_supported
+    when: [claims_supported]
+    source: The configured claims.
+  - name: dpop_signing_alg_values_supported
+    when: [dpop]
+    value: [ES256]
+  - name: jwks_uri
+    when: [signing_keys]
+    source: endpoints.yaml
+  - name: userinfo_endpoint
+    when: [signing_keys]
+    source: endpoints.yaml
+  - name: end_session_endpoint
+    when: [signing_keys, end_session]
+    source: endpoints.yaml
+  - name: id_token_signing_alg_values_supported
+    when: [signing_keys]
+    source: The algorithms of the configured signing keys.
+  - name: subject_types_supported
+    when: [signing_keys]
+    value: [public]
+  - name: acr_values_supported
+    when: [signing_keys, authorization_code_grant, acr_values]
+    source: The configured acr values.
