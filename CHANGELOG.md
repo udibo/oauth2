@@ -1,3 +1,9 @@
+## [0.84.0](https://github.com/udibo/oauth2/compare/0.83.0...0.84.0) (2026-12-04)
+
+### Features
+
+* **server:** let each client choose its access token algorithm and format ([#270](https://github.com/udibo/oauth2/issues/270)) ([805d397](https://github.com/udibo/oauth2/commit/805d397a8bfdb0656f62b42b4d7eb72751f01b11)), closes [#254](https://github.com/udibo/oauth2/issues/254)
+
 ## [0.83.0](https://github.com/udibo/oauth2/compare/0.82.0...0.83.0) (2026-12-04)
 
 ### ⚠ BREAKING CHANGES
