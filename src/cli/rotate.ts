@@ -6,14 +6,9 @@
  * @module
  */
 
-import {
-  readFile,
-  realpath,
-  rename,
-  unlink,
-  writeFile,
-} from "node:fs/promises";
+import { lstat, open, readFile, rename, unlink } from "node:fs/promises";
 import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
+import { looksLikeJson, shownArgument } from "./_arguments.ts";
 import {
   exportSigningKeyJwk,
   generateSigningKey,
@@ -52,7 +47,7 @@ function parseRotateArgs(args: string[]): RotateArgs {
       ? [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]
       : [arg, undefined];
     if (!["--keys", "--out", "--alg", "--token-lifetime"].includes(flag)) {
-      throw new Error(`oidc rotate does not take ${arg}`);
+      throw new Error(`oidc rotate does not take ${shownArgument(arg)}`);
     }
     const value = inline ?? args[++index];
     if (
@@ -65,7 +60,7 @@ function parseRotateArgs(args: string[]): RotateArgs {
   }
   const keys = values.get("--keys");
   if (keys === undefined) throw new Error("oidc rotate needs --keys <file>");
-  if (/^\s*[[{]/.test(keys)) {
+  if (looksLikeJson(keys)) {
     throw new Error(
       "--keys takes the path of a key set file, not the key itself",
     );
@@ -79,7 +74,7 @@ function parseRotateArgs(args: string[]): RotateArgs {
     Number(lifetime) > MAX_TOKEN_LIFETIME_SECONDS
   ) {
     throw new Error(
-      `--token-lifetime must be a positive whole number of seconds up to ${MAX_TOKEN_LIFETIME_SECONDS} (10 years), got: ${lifetime}`,
+      `--token-lifetime must be a positive whole number of seconds up to ${MAX_TOKEN_LIFETIME_SECONDS} (10 years), got: ${shownArgument(lifetime)}`,
     );
   }
   const out = values.get("--out");
@@ -94,7 +89,7 @@ function parseRotateArgs(args: string[]): RotateArgs {
     !SIGNING_ALGORITHMS.includes(alg as SigningAlgorithm)
   ) {
     throw new Error(
-      `oidc rotate --alg must be one of ${SIGNING_ALGORITHMS.join(", ")}, got: ${alg}`,
+      `oidc rotate --alg must be one of ${SIGNING_ALGORITHMS.join(", ")}, got: ${shownArgument(alg)}`,
     );
   }
   return {
@@ -170,24 +165,34 @@ function errorCode(error: unknown): string {
   return String((error as NodeJS.ErrnoException).code);
 }
 
-async function resolveLink(path: string): Promise<string> {
+async function isSymlink(path: string): Promise<boolean> {
   try {
-    return await realpath(path);
+    return (await lstat(path)).isSymbolicLink();
   } catch {
-    return path;
+    return false;
   }
 }
 
 async function writePrivately(path: string, contents: string): Promise<void> {
-  const target = await resolveLink(path);
-  const temporary = `${target}.${crypto.randomUUID()}.tmp`;
-  let created = false;
+  if (await isSymlink(path)) {
+    throw new Error("--out is a symlink; pass the path of the file itself");
+  }
+  const temporary = `${path}.${crypto.randomUUID()}.tmp`;
+  let handle;
   try {
-    await writeFile(temporary, contents, { mode: 0o600, flag: "wx" });
-    created = true;
-    await rename(temporary, target);
+    handle = await open(temporary, "wx", 0o600);
   } catch (error) {
-    if (created) await unlink(temporary).catch(() => {});
+    throw new Error(`could not write the --out file (${errorCode(error)})`);
+  }
+  try {
+    try {
+      await handle.writeFile(contents);
+    } finally {
+      await handle.close();
+    }
+    await rename(temporary, path);
+  } catch (error) {
+    await unlink(temporary).catch(() => {});
     throw new Error(`could not write the --out file (${errorCode(error)})`);
   }
 }
@@ -198,7 +203,7 @@ async function writePrivately(path: string, contents: string): Promise<void> {
  * front of `previous`. Earlier `previous` keys are kept. Writes the set to
  * `--out` (mode 0600 on POSIX systems; on Windows the file gets its folder's
  * access list) or, with `--stdout`, prints it; private keys are never printed
- * otherwise. A symlinked `--out` is written through to the file it points at.
+ * otherwise. A symlinked `--out` is refused.
  * Prints the earliest time the old key can be removed.
  *
  * `--keys` holds one private JWK (as `oidc keygen` prints it), a list of

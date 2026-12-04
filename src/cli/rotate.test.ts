@@ -294,6 +294,18 @@ describe("oidc rotate", () => {
         ["--keys", JSON.stringify(jwk), "--stdout", "--token-lifetime", "60"],
         "--keys takes the path of a key set file, not the key itself",
       ],
+      [
+        [JSON.stringify(jwk), "--stdout", "--token-lifetime", "60"],
+        "oidc rotate does not take a JSON value (not shown)",
+      ],
+      [
+        ["--keys", good, ...base, "--alg", JSON.stringify(jwk)],
+        "oidc rotate --alg must be one of ES256, RS256, ML-DSA-44, ML-DSA-65, ML-DSA-87, got: a JSON value (not shown)",
+      ],
+      [
+        ["--keys", good, "--out", out, "--token-lifetime", JSON.stringify(jwk)],
+        "--token-lifetime must be a positive whole number of seconds up to 315360000 (10 years), got: a JSON value (not shown)",
+      ],
     ];
     for (const [args, message] of cases) {
       const result = await rotate(args);
@@ -384,30 +396,30 @@ describe("oidc rotate", () => {
   });
 
   it.skipIf(process.platform === "win32")(
-    "writes through a symlinked --out to the file it points at",
+    "refuses a symlinked --out instead of writing where it points",
     async () => {
       const old = await privateJwk();
-      await mkdir(join(directory, "secrets"));
-      const target = join(directory, "secrets", "keys.json");
-      await writeFile(target, JSON.stringify(old));
-      const link = join(directory, "keys.json");
-      await symlink(target, link);
+      const keys = await writeKeys(old);
+      const elsewhere = join(directory, "elsewhere.txt");
+      await writeFile(elsewhere, "keep me");
+      const link = join(directory, "out.json");
+      await symlink(elsewhere, link);
 
       const result = await rotate([
         "--keys",
-        link,
+        keys,
         "--out",
         link,
         "--token-lifetime",
         "60",
       ]);
 
-      expect(result.code).toBe(0);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toBe(
+        "error: --out is a symlink; pass the path of the file itself",
+      );
+      expect(await readFile(elsewhere, "utf8")).toBe("keep me");
       expect((await lstat(link)).isSymbolicLink()).toBe(true);
-      expect((await readKeySet(target)).previous).toStrictEqual([old]);
-      expect((await readdir(join(directory, "secrets"))).sort()).toStrictEqual([
-        "keys.json",
-      ]);
     },
   );
 });

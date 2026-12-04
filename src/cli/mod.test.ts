@@ -110,6 +110,20 @@ describe("oidc keygen", () => {
     expect(log).toHaveBeenCalledTimes(0);
     expect(String(error.mock.calls[0]?.[0])).toMatch(/takes only --alg/);
   });
+
+  it("does not repeat an argument that looks like a pasted key", async () => {
+    using _log = vi.spyOn(console, "log").mockImplementation(() => {});
+    using error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const pasted = '{"kty":"EC","d":"private-scalar"}';
+
+    expect(await runCli(["oidc", "keygen", pasted])).toStrictEqual(1);
+    expect(await runCli(["oidc", "keygen", "--alg", pasted])).toStrictEqual(1);
+
+    expect(error.mock.calls.map((call) => String(call[0]))).toStrictEqual([
+      "error: oidc keygen takes only --alg <ES256|RS256|ML-DSA-44|ML-DSA-65|ML-DSA-87>, got: a JSON value (not shown)",
+      "error: oidc keygen --alg must be one of ES256, RS256, ML-DSA-44, ML-DSA-65, ML-DSA-87, got: a JSON value (not shown)",
+    ]);
+  });
 });
 
 const ADMIN_TOKEN = "test-admin-token";

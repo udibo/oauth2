@@ -11,6 +11,7 @@ import {
   SIGNING_ALGORITHMS,
   type SigningAlgorithm,
 } from "../server/signing-keys.ts";
+import { shownArgument } from "./_arguments.ts";
 
 const GUIDANCE = [
   "Store the JWK printed on stdout as the OIDC_SIGNING_KEY secret in your",
@@ -30,12 +31,12 @@ function parseKeygenArgs(args: string[]): SigningAlgorithm {
       : args;
   if (flag !== "--alg" || value === undefined || rest.length > 0) {
     throw new Error(
-      `oidc keygen takes only --alg <${SIGNING_ALGORITHMS.join("|")}>, got: ${args.join(" ")}`,
+      `oidc keygen takes only --alg <${SIGNING_ALGORITHMS.join("|")}>, got: ${args.map(shownArgument).join(" ")}`,
     );
   }
   if (!SIGNING_ALGORITHMS.includes(value as SigningAlgorithm)) {
     throw new Error(
-      `oidc keygen --alg must be one of ${SIGNING_ALGORITHMS.join(", ")}, got: ${value}`,
+      `oidc keygen --alg must be one of ${SIGNING_ALGORITHMS.join(", ")}, got: ${shownArgument(value)}`,
     );
   }
   return value as SigningAlgorithm;
