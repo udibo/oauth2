@@ -52,13 +52,14 @@ import {
   DirectClient,
   type LoginRedirect,
   type LogoutRedirect,
-  OAuth2ClientBase,
+  type OAuth2ClientBase,
   type OAuth2ClientEvent,
   type OAuth2Error,
   type SessionState,
   type TokenBundle,
   type UserInfoClaims,
 } from "../client/mod.ts";
+import { EventBus, type OAuth2ClientEventListener } from "../client/events.ts";
 
 import { OAuth2Context, type OAuth2State } from "./context.ts";
 
@@ -197,10 +198,8 @@ const MOCK_LOGIN_URL = "mock://login";
  * {@link createMockBffClient} / {@link createMockDirectClient} are what a
  * narrowing component wants.
  */
-export class MockOAuth2Client
-  extends OAuth2ClientBase
-  implements MockOAuth2Controls
-{
+export class MockOAuth2Client implements OAuth2ClientBase, MockOAuth2Controls {
+  readonly #events = new EventBus();
   readonly #core: MockCore;
 
   /**
@@ -210,8 +209,12 @@ export class MockOAuth2Client
    * is a signed-out client.
    */
   constructor(state: MockOAuth2ClientState = {}) {
-    super();
-    this.#core = new MockCore(state, (event) => this.emit(event));
+    this.#core = new MockCore(state, (event) => this.#events.emit(event));
+  }
+
+  /** Subscribes to the events the mock's controls emit. */
+  subscribe(listener: OAuth2ClientEventListener): () => void {
+    return this.#events.subscribe(listener);
   }
 
   /** The starting state, defaults applied. */

@@ -51,11 +51,17 @@ import {
   type LogoutOptions,
   type LogoutRedirect,
   mergedHeaders,
-  OAuth2ClientBase,
+  clientFetch,
+  type OAuth2ClientBase,
   type SessionState,
   SIGNED_OUT,
   type UserInfoClaims,
 } from "./base.ts";
+import {
+  EventBus,
+  type OAuth2ClientEvent,
+  type OAuth2ClientEventListener,
+} from "./events.ts";
 import { SessionStorageAuthRequestStorage } from "./browser-storage.ts";
 import {
   authorizationResponseIssuerProblem,
@@ -577,7 +583,10 @@ const MAX_DPOP_NONCE_ORIGINS = 32;
  * const tokens = await client.getClientCredentialsToken({ scope: "jobs:run" });
  * ```
  */
-export class DirectClient extends OAuth2ClientBase {
+export class DirectClient implements OAuth2ClientBase {
+  readonly #events = new EventBus();
+  /** The configured `fetch`, or the global one resolved at call time. */
+  protected readonly fetchImpl: typeof fetch;
   readonly #clock: Clock;
   readonly #clientId: string;
   readonly #clientSecret?: string;
@@ -622,7 +631,7 @@ export class DirectClient extends OAuth2ClientBase {
    * would ship to every visitor in the bundle.
    */
   constructor(options: DirectClientOptions) {
-    super(options);
+    this.fetchImpl = clientFetch(options.fetch);
     this.#clock = options.clock ?? systemClock;
     if (options.endpoints && options.issuer) {
       throw new TypeError("pass either `endpoints` or `issuer`, not both");
@@ -653,6 +662,19 @@ export class DirectClient extends OAuth2ClientBase {
     if (options.dpop !== undefined && options.dpop !== true) {
       this.#dpopKey = Promise.resolve(options.dpop.key);
     }
+  }
+
+  /**
+   * Subscribes to `authenticated` / `logged_out` / `token_refreshed` /
+   * `error` events. Returns a function that removes the listener.
+   */
+  subscribe(listener: OAuth2ClientEventListener): () => void {
+    return this.#events.subscribe(listener);
+  }
+
+  /** Publishes an event to every subscriber. */
+  protected emit(event: OAuth2ClientEvent): void {
+    this.#events.emit(event);
   }
 
   /** True when the client was given a secret and authenticates via Basic. */
