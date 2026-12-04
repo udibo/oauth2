@@ -7,12 +7,49 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+defaults:
+  run:
+    working-directory: typescript
 concurrency:
   group: oauth2-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
+  # A pull request that changes only another language's directory skips the
+  # TypeScript jobs; skipped jobs still satisfy required checks.
+  changes:
+    name: Detect TypeScript changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      typescript: ${{ steps.diff.outputs.typescript }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+      - name: List the changed paths
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "typescript=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$BASE"...HEAD | grep -qE '^(typescript/|spec/|conformance/|\.github/)'; then
+            echo "typescript=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "typescript=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
     name: Check and test on Node ${{ matrix.node }} (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -31,11 +68,14 @@ jobs:
           fetch-depth: 0
       - name: Setup pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: typescript/package.json
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
+          cache-dependency-path: typescript/pnpm-lock.yaml
       - name: Check public release references
         if: github.event_name == 'pull_request' && matrix.coverage
         env:
@@ -57,12 +97,14 @@ jobs:
         if: ${{ matrix.coverage }}
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
         with:
-          files: coverage/lcov.info
+          files: typescript/coverage/lcov.info
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
 
   package:
     name: Build and smoke-test the package on Node ${{ matrix.node }}
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -74,11 +116,14 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
       - name: Setup pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: typescript/package.json
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
+          cache-dependency-path: typescript/pnpm-lock.yaml
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build the npm package
@@ -110,6 +155,8 @@ jobs:
 
   react-browser:
     name: React browser tests
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -117,11 +164,14 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
       - name: Setup pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: typescript/package.json
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: pnpm
+          cache-dependency-path: typescript/pnpm-lock.yaml
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Install Chromium
@@ -131,7 +181,7 @@ jobs:
 
   release:
     name: Release @udibo/oauth2 to npm and JSR
-    needs: [test, package, react-browser]
+    needs: [changes, test, package, react-browser]
     if: >-
       github.event_name == 'push'
       && github.ref == 'refs/heads/main'
@@ -152,6 +202,8 @@ jobs:
           ssh-key: ${{ secrets.DEPLOY_KEY }}
       - name: Setup pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: typescript/package.json
       # No `registry-url` on purpose: it makes setup-node write an .npmrc whose
       # auth line is a placeholder, which @semantic-release/npm then reads
       # instead of exchanging the OIDC token.

@@ -1,37 +1,23 @@
-# OAuth2 agent instructions
+# Agent instructions
 
-This repository is the public `@udibo/oauth2` package: a pnpm package on Node
-22 or later, published library in `src/`, and standalone examples and templates
-alongside it. Source is erasable TypeScript with explicit `.ts` import
-extensions; `tsc` builds the npm package and the same files publish to JSR.
+This repository holds `@udibo/oauth2` and its ports. No language owns the root:
 
-- Run `pnpm test` for the package and script tests (Vitest) and `pnpm test:coverage` for
-  coverage. Pass a path to run one file, for example
-  `pnpm test src/utils/crypto.test.ts`.
-- Run `pnpm test:browser` after changing the React form components. It drives
-  them in headless Chromium through Playwright (`pnpm exec playwright install
-  chromium` once); jsdom cannot show where focus goes while a submit is pending.
-- Run `pnpm check` for lint (oxlint, type-aware), formatting (oxfmt), types and
-  the documentation gates (JSDoc coverage, snippet type-checking, links, and
-  `llms-full.txt`). Run `pnpm fmt` to format changes, and `pnpm llms:generate`
-  after editing a guide.
-- Run `pnpm build` then `pnpm smoke` to pack the package and prove it from a
-  clean Node consumer. Run `pnpm jsr:dry-run` to check the JSR publish.
-- Use explicit exported return types, `expect` assertions from Vitest and
-  contract-level JSDoc for public APIs. Leave no open handles after a suite.
-- Reproduce behavioral bugs with failing tests before fixing them. Keep
-  security-sensitive storage operations atomic and test concurrent callers.
-- Public docs serve developers and coding agents integrating an application with
-  Udibo or hosting authorization for their own app. Keep hosted-platform
-  internals and business operations out of the package docs. Do not label
-  Udibo's hosted service or its pricing as beta, preview, provisional or new;
-  point readers to https://www.udibo.com/ for getting an account, and do not
-  imply self-serve signup is available.
-- Public docs explain package usage. Do not add per-document changelogs or
-  internal-business frontmatter; release history belongs in `CHANGELOG.md`.
+| Directory | Holds |
+| --- | --- |
+| `typescript/` | The published `@udibo/oauth2` package. Read `typescript/AGENTS.md` before working there. |
+| `rust/` | The Rust port (Cargo workspace), once it lands. |
+| `spec/` | Language-neutral facts every implementation agrees on: error codes, endpoints, defaults, metadata. |
+| `conformance/` | The protocol suite that every implementation passes; `conformance/oidf/` is the OpenID Foundation certification run. |
+
+- Run each language's commands from its own directory. Never run `pnpm` at the
+  repository root.
+- A change to `spec/` or `conformance/` affects every language: CI runs all of
+  them, and the change lands with each implementation updated or with an entry
+  in that language's expected-failures ledger.
+- Behavior is the same across languages and the public API is idiomatic per
+  language; concept names match, cased per language.
 - Follow Conventional Commits and the PR template. Squash-merge your own PR
-  once every CI job is green on its head and it has no conflicts, even when
-  the merge releases a version through semantic-release; no separate request
-  is needed. Do not publish by hand, enable the release gate, or change
-  repository visibility without an explicit request.
-- See `CONTRIBUTING.md` for development and `PUBLISHING.md` for release setup.
+  once every CI job is green on its head and it has no conflicts; a merge that
+  changes `typescript/`, `spec/` or `conformance/` can release the TypeScript
+  package through semantic-release. Do not publish by hand, enable the release
+  gate, or change repository visibility without an explicit request.

@@ -24,20 +24,26 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
       - name: Setup pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: typescript/package.json
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: pnpm
+          cache-dependency-path: typescript/pnpm-lock.yaml
       - name: Install dependencies
+        working-directory: typescript
         run: pnpm install --frozen-lockfile
       - name: Check the bundled Public Suffix List
         id: psl
+        working-directory: typescript
         run: pnpm psl:check --report="$RUNNER_TEMP/psl-drift.md"
       # The check writes the report only when rules changed; a fetch failure leaves none.
       - name: Regenerate the drifted snapshot
         id: snapshot
         if: failure() && steps.psl.conclusion == 'failure'
+        working-directory: typescript
         run: |
           test -f "$RUNNER_TEMP/psl-drift.md" || exit 0
           pnpm psl:update
@@ -79,11 +85,11 @@ jobs:
           BRANCH: automation/public-suffix-list
           TITLE: "fix(server): refresh the bundled Public Suffix List"
         run: |
-          cp "$RUNNER_TEMP/psl/rules.ts" src/server/public-suffix/rules.ts
+          cp "$RUNNER_TEMP/psl/rules.ts" typescript/src/server/public-suffix/rules.ts
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add src/server/public-suffix/rules.ts
+          git add typescript/src/server/public-suffix/rules.ts
           git commit -m "$TITLE"
           git push --force origin "$BRANCH"
           {
@@ -93,7 +99,7 @@ jobs:
             echo
             echo "## Changes"
             echo
-            echo "- Regenerate \`src/server/public-suffix/rules.ts\` from publicsuffix.org."
+            echo "- Regenerate \`typescript/src/server/public-suffix/rules.ts\` from publicsuffix.org."
             echo
             echo "## Testing"
             echo
@@ -149,7 +155,7 @@ jobs:
                 "The check opens a `fix:` pull request itself when upstream rules change, so this",
                 "means the list could not be fetched or the pull request could not be opened.",
                 "Inspect the run log. To refresh by hand, run `pnpm psl:update` from this",
-                "repository's root, review the snapshot diff, run `pnpm check` and `pnpm test`,",
+                "repository's typescript/ directory, review the snapshot diff, run `pnpm check` and `pnpm test`,",
                 "and open a `fix:` PR.",
                 "The snapshot controls which wildcard redirect URIs are accepted.",
                 "Close this issue after the check passes again.",
