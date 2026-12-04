@@ -49,10 +49,14 @@ const otherClient: TestClient = {
 function createTestServices() {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
+  });
+  const tokenService = new MemoryTokenService({
+    clientService,
+    userService,
+    authorizationCodeService,
   });
   return { userService, clientService, tokenService, authorizationCodeService };
 }

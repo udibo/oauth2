@@ -4,6 +4,7 @@
  * @module
  */
 
+import type { AuthorizationCodeTokenService } from "../services/token.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { AuthenticationContext } from "../../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../../utils/authentication-context.ts";
@@ -49,6 +50,8 @@ export interface AuthorizationCodeGrantServices<
   User,
   S extends AbstractScope,
 > extends GrantServices<Client, User, S> {
+  /** Issues tokens and exchanges a code for its token in one atomic step. */
+  tokenService: AuthorizationCodeTokenService<Client, User, S>;
   /** Generates, stores, and looks up authorization codes for the exchange. */
   authorizationCodeService: AuthorizationCodeServiceInterface<Client, User, S>;
 }
@@ -473,13 +476,9 @@ export class AuthorizationCodeGrant<
    * claim wins receives a token, given an atomic
    * `authorizationCodeService.revoke`.
    *
-   * When the token service implements
-   * {@linkcode TokenServiceInterface.exchangeCode}, the grant claims the code
-   * and saves the token in that one call. Otherwise it claims the code with
-   * `authorizationCodeService.revoke` before its checks and saves the token
-   * with `tokenService.save` after them; a replay that lands between those
-   * two calls finds no token to revoke, so the token saved afterwards stays
-   * live.
+   * The grant claims the code and saves the token in one call to
+   * {@linkcode AuthorizationCodeTokenService.exchangeCode}, so a replay always
+   * finds the token to revoke.
    *
    * A code presented after it was claimed, whether it was gone when the
    * request read it or a concurrent exchange won the claim, even one that
@@ -532,14 +531,6 @@ export class AuthorizationCodeGrant<
       throw new InvalidGrantError("invalid code");
     }
 
-    const exchangeCode = tokenService.exchangeCode?.bind(tokenService);
-    if (
-      !exchangeCode &&
-      !(await authorizationCodeService.revoke(authorizationCode))
-    ) {
-      throw await this.#refuseClaimedCode(tokenService, replay);
-    }
-
     const resource = authorizationCode.resource ?? undefined;
     let token: Token<Client, User, S>;
     try {
@@ -555,14 +546,12 @@ export class AuthorizationCodeGrant<
         this.bindingExtensions(binding),
       );
     } catch (error) {
-      if (exchangeCode) {
-        await this.#consumeFailedExchange(
-          authorizationCodeService,
-          tokenService,
-          authorizationCode,
-          replay,
-        );
-      }
+      await this.#consumeFailedExchange(
+        authorizationCodeService,
+        tokenService,
+        authorizationCode,
+        replay,
+      );
       throw error;
     }
     token.code = code;
@@ -572,22 +561,18 @@ export class AuthorizationCodeGrant<
     }
 
     let saved: Token<Client, User, S> | undefined;
-    if (exchangeCode) {
-      try {
-        saved = await exchangeCode(authorizationCode, token);
-      } catch (error) {
-        if (isOAuth2Error(error)) {
-          await this.#consumeFailedExchange(
-            authorizationCodeService,
-            tokenService,
-            authorizationCode,
-            replay,
-          );
-        }
-        throw error;
+    try {
+      saved = await tokenService.exchangeCode(authorizationCode, token);
+    } catch (error) {
+      if (isOAuth2Error(error)) {
+        await this.#consumeFailedExchange(
+          authorizationCodeService,
+          tokenService,
+          authorizationCode,
+          replay,
+        );
       }
-    } else {
-      saved = await tokenService.save(token);
+      throw error;
     }
     if (!saved) {
       throw await this.#refuseClaimedCode(tokenService, replay);

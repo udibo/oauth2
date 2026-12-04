@@ -102,10 +102,14 @@ async function createTestGrant(
 ) {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
+  });
+  const tokenService = new MemoryTokenService({
+    clientService,
+    userService,
+    authorizationCodeService,
   });
 
   await userService.add(testUser, "password");
@@ -146,13 +150,14 @@ describe("AuthorizationCodeGrant", () => {
     it("should allow custom challengeMethods", () => {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService(userService);
-      const tokenService = new MemoryTokenService({
-        clientService,
-        userService,
-      });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
         clientService,
         userService,
+      });
+      const tokenService = new MemoryTokenService({
+        clientService,
+        userService,
+        authorizationCodeService,
       });
 
       const customMethod = (_verifier: string) =>
@@ -176,13 +181,14 @@ describe("AuthorizationCodeGrant", () => {
     it("defaults requirePKCE to true when the option is omitted", () => {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService(userService);
-      const tokenService = new MemoryTokenService({
-        clientService,
-        userService,
-      });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
         clientService,
         userService,
+      });
+      const tokenService = new MemoryTokenService({
+        clientService,
+        userService,
+        authorizationCodeService,
       });
       const grant = new TestAuthorizationCodeGrant<
         TestClient,
@@ -333,13 +339,14 @@ describe("AuthorizationCodeGrant", () => {
     it("should throw ServerError for unimplemented challenge method", async () => {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService(userService);
-      const tokenService = new MemoryTokenService({
-        clientService,
-        userService,
-      });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
         clientService,
         userService,
+      });
+      const tokenService = new MemoryTokenService({
+        clientService,
+        userService,
+        authorizationCodeService,
       });
 
       const grant = new TestAuthorizationCodeGrant<
@@ -982,13 +989,14 @@ describe("AuthorizationCodeGrant", () => {
     it("requires PKCE by default (OAuth 2.1)", async () => {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService(userService);
-      const tokenService = new MemoryTokenService({
-        clientService,
-        userService,
-      });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
         clientService,
         userService,
+      });
+      const tokenService = new MemoryTokenService({
+        clientService,
+        userService,
+        authorizationCodeService,
       });
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
@@ -1414,13 +1422,14 @@ describe("AuthorizationCodeGrant", () => {
     it("issues a token to only one of two concurrent exchanges of the same code", async () => {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService(userService);
-      const tokenService = new MemoryTokenService({
-        clientService,
-        userService,
-      });
       const authorizationCodeService = new RacingAuthorizationCodeService({
         clientService,
         userService,
+      });
+      const tokenService = new MemoryTokenService({
+        clientService,
+        userService,
+        authorizationCodeService,
       });
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
@@ -1479,7 +1488,6 @@ describe("AuthorizationCodeGrant", () => {
 
     async function createReplayGrant(
       options: {
-        pairCodeStore?: boolean;
         onCodeReuse?: (event: CodeReuseEvent<TestClient>) => void;
       } = {},
     ) {
@@ -1492,9 +1500,7 @@ describe("AuthorizationCodeGrant", () => {
       const tokenService = new MemoryTokenService({
         clientService,
         userService,
-        ...(options.pairCodeStore === false
-          ? {}
-          : { authorizationCodeService }),
+        authorizationCodeService,
       });
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
@@ -1612,40 +1618,36 @@ describe("AuthorizationCodeGrant", () => {
       ]);
     });
 
-    for (const pairCodeStore of [true, false]) {
-      it(`ends the refresh tokens rotated from the code's token when its own client replays it${pairCodeStore ? "" : ", with a two-step store"}`, async () => {
-        const { grant, services, tokenService } = await createReplayGrant({
-          pairCodeStore,
-        });
-        const refreshGrant = new RefreshTokenGrant<
-          TestClient,
-          TestUser,
-          BasicScope
-        >({ resolve: () => services });
-        const issued = await exchange(grant, testClient);
-        const rotated = (await exchangeToken(
-          refreshGrant,
-          tokenRequest({
-            grant_type: "refresh_token",
-            refresh_token: issued.refreshToken,
-          }),
-          testClient,
-        )) as RefreshToken<TestClient, TestUser, BasicScope>;
-        expect(await isLive(tokenService, rotated)).toBe(true);
+    it(`ends the refresh tokens rotated from the code's token when its own client replays it`, async () => {
+      const { grant, services, tokenService } = await createReplayGrant();
+      const refreshGrant = new RefreshTokenGrant<
+        TestClient,
+        TestUser,
+        BasicScope
+      >({ resolve: () => services });
+      const issued = await exchange(grant, testClient);
+      const rotated = (await exchangeToken(
+        refreshGrant,
+        tokenRequest({
+          grant_type: "refresh_token",
+          refresh_token: issued.refreshToken,
+        }),
+        testClient,
+      )) as RefreshToken<TestClient, TestUser, BasicScope>;
+      expect(await isLive(tokenService, rotated)).toBe(true);
 
-        await rejection(
-          () => exchange(grant, testClient),
-          InvalidGrantError,
-          "code already used",
-        );
+      await rejection(
+        () => exchange(grant, testClient),
+        InvalidGrantError,
+        "code already used",
+      );
 
-        expect(
-          await isLive(tokenService, rotated),
-          "a replayed code ends the session it started, including the " +
-            "refresh tokens rotated from it",
-        ).toBe(false);
-      });
-    }
+      expect(
+        await isLive(tokenService, rotated),
+        "a replayed code ends the session it started, including the " +
+          "refresh tokens rotated from it",
+      ).toBe(false);
+    });
 
     it("still revokes on the code's own client's replay after another client's replay revoked nothing", async () => {
       const { grant, tokenService, reuseEvents } = await createReplayGrant();
@@ -1654,20 +1656,6 @@ describe("AuthorizationCodeGrant", () => {
       await rejection(() => exchange(grant, otherClient), InvalidGrantError);
       await rejection(() => exchange(grant, testClient), InvalidGrantError);
 
-      expect(await isLive(tokenService, issued)).toBe(false);
-      expect(reuseEvents).toHaveLength(1);
-    });
-
-    it("gates revocation on the presenting client with a two-step store too", async () => {
-      const { grant, tokenService, reuseEvents } = await createReplayGrant({
-        pairCodeStore: false,
-      });
-      const issued = await exchange(grant, testClient);
-
-      await rejection(() => exchange(grant, otherClient), InvalidGrantError);
-      expect(await isLive(tokenService, issued)).toBe(true);
-
-      await rejection(() => exchange(grant, testClient), InvalidGrantError);
       expect(await isLive(tokenService, issued)).toBe(false);
       expect(reuseEvents).toHaveLength(1);
     });
@@ -1703,7 +1691,7 @@ describe("AuthorizationCodeGrant", () => {
         reached.resolve();
         await release.promise;
       };
-      const { exchangeCode } = tokenService;
+      const exchangeCode = tokenService.exchangeCode.bind(tokenService);
       const heldGrant = new AuthorizationCodeGrant<
         TestClient,
         TestUser,
@@ -1725,15 +1713,11 @@ describe("AuthorizationCodeGrant", () => {
             },
           ),
           tokenService: passThrough(tokenService, {
-            exchangeCode:
-              exchangeCode &&
-              (async (
-                ...args: Parameters<NonNullable<typeof exchangeCode>>
-              ) => {
-                const saved = await exchangeCode(...args);
-                if (saved) await holdOnce();
-                return saved;
-              }),
+            exchangeCode: async (...args: Parameters<typeof exchangeCode>) => {
+              const saved = await exchangeCode(...args);
+              if (saved) await holdOnce();
+              return saved;
+            },
           }),
         }),
         requirePKCE: false,
@@ -1957,176 +1941,172 @@ describe("AuthorizationCodeGrant", () => {
       );
     }
 
-    for (const pairCodeStore of [true, false]) {
-      const store = pairCodeStore ? "" : ", with a two-step store";
+    it(`revokes nothing when a public client's replay presents no code_verifier`, async () => {
+      const { grant, authorizationCodeService, tokenService, reuseEvents } =
+        await createReplayGrant();
+      const issued = await issuePublicCode(
+        grant,
+        authorizationCodeService,
+        generateCodeVerifier(),
+      );
 
-      it(`revokes nothing when a public client's replay presents no code_verifier${store}`, async () => {
+      await rejection(
+        () => replayPublicCode(grant),
+        InvalidGrantError,
+        "invalid code",
+      );
+
+      expect(
+        await isLive(tokenService, issued),
+        "a public client is named by client_id alone, so a leaked spent " +
+          "code without its verifier must not end the session it started",
+      ).toBe(true);
+      expect(reuseEvents).toStrictEqual([]);
+    });
+
+    for (const [credentials, headers, fields] of [
+      ["an empty Basic secret", basicAuthHeader(publicApp.id, ""), {}],
+      [
+        "an empty client_secret",
+        {},
+        { client_id: publicApp.id, client_secret: "" },
+      ],
+    ] as const) {
+      it(`revokes nothing when a public client's replay presents ${credentials} and no code_verifier`, async () => {
         const { grant, authorizationCodeService, tokenService, reuseEvents } =
-          await createReplayGrant({ pairCodeStore });
+          await createReplayGrant();
         const issued = await issuePublicCode(
           grant,
           authorizationCodeService,
           generateCodeVerifier(),
         );
+        const request = tokenRequest(
+          {
+            grant_type: "authorization_code",
+            code: "public-code",
+            ...fields,
+          },
+          headers,
+        );
+        const body = await request.clone().formData();
+        const client = await grant.getAuthenticatedClient(request, body);
 
         await rejection(
-          () => replayPublicCode(grant),
-          InvalidGrantError,
-          "invalid code",
-        );
-
-        expect(
-          await isLive(tokenService, issued),
-          "a public client is named by client_id alone, so a leaked spent " +
-            "code without its verifier must not end the session it started",
-        ).toBe(true);
-        expect(reuseEvents).toStrictEqual([]);
-      });
-
-      for (const [credentials, headers, fields] of [
-        ["an empty Basic secret", basicAuthHeader(publicApp.id, ""), {}],
-        [
-          "an empty client_secret",
-          {},
-          { client_id: publicApp.id, client_secret: "" },
-        ],
-      ] as const) {
-        it(`revokes nothing when a public client's replay presents ${credentials} and no code_verifier${store}`, async () => {
-          const { grant, authorizationCodeService, tokenService, reuseEvents } =
-            await createReplayGrant({ pairCodeStore });
-          const issued = await issuePublicCode(
-            grant,
-            authorizationCodeService,
-            generateCodeVerifier(),
-          );
-          const request = tokenRequest(
-            {
-              grant_type: "authorization_code",
-              code: "public-code",
-              ...fields,
-            },
-            headers,
-          );
-          const body = await request.clone().formData();
-          const client = await grant.getAuthenticatedClient(request, body);
-
-          await rejection(
-            () => grant.token(request, client, body),
-            InvalidGrantError,
-          );
-
-          expect(
-            await isLive(tokenService, issued),
-            "an empty secret carries no credential, so it must not stand in " +
-              "for the verifier",
-          ).toBe(true);
-          expect(reuseEvents).toStrictEqual([]);
-        });
-      }
-
-      it(`revokes nothing when another public client presents the code with the verifier that redeemed it${store}`, async () => {
-        const { grant, authorizationCodeService, tokenService, reuseEvents } =
-          await createReplayGrant({ pairCodeStore });
-        const verifier = generateCodeVerifier();
-        const issued = await issuePublicCode(
-          grant,
-          authorizationCodeService,
-          verifier,
-        );
-
-        await rejection(
-          () =>
-            exchangeToken(
-              grant,
-              tokenRequest({
-                grant_type: "authorization_code",
-                code: "public-code",
-                client_id: otherPublicApp.id,
-                code_verifier: verifier,
-              }),
-              otherPublicApp,
-            ),
+          () => grant.token(request, client, body),
           InvalidGrantError,
         );
 
         expect(
           await isLive(tokenService, issued),
-          "a matching verifier does not lift the client check",
-        ).toBe(true);
-        expect(reuseEvents).toStrictEqual([]);
-      });
-
-      it(`revokes nothing when a public client's replay presents another code_verifier${store}`, async () => {
-        const { grant, authorizationCodeService, tokenService, reuseEvents } =
-          await createReplayGrant({ pairCodeStore });
-        const issued = await issuePublicCode(
-          grant,
-          authorizationCodeService,
-          generateCodeVerifier(),
-        );
-
-        await rejection(
-          () =>
-            replayPublicCode(grant, { code_verifier: generateCodeVerifier() }),
-          InvalidGrantError,
-          "invalid code",
-        );
-
-        expect(
-          await isLive(tokenService, issued),
-          "only the verifier that redeemed the code proves the replay comes " +
-            "from the party that started the authorization",
-        ).toBe(true);
-        expect(reuseEvents).toStrictEqual([]);
-      });
-
-      it(`revokes and reports when a public client's replay presents the code_verifier that redeemed the code${store}`, async () => {
-        const { grant, authorizationCodeService, tokenService, reuseEvents } =
-          await createReplayGrant({ pairCodeStore });
-        const verifier = generateCodeVerifier();
-        const issued = await issuePublicCode(
-          grant,
-          authorizationCodeService,
-          verifier,
-        );
-        await rejection(
-          () =>
-            replayPublicCode(grant, { code_verifier: generateCodeVerifier() }),
-          InvalidGrantError,
-        );
-
-        await rejection(
-          () => replayPublicCode(grant, { code_verifier: verifier }),
-          InvalidGrantError,
-          "code already used",
-        );
-
-        expect(await isLive(tokenService, issued)).toBe(false);
-        expect(reuseEvents).toStrictEqual([
-          { codeHash: await sha256Hash("public-code"), client: publicApp },
-        ]);
-      });
-
-      it(`revokes nothing when a public client replays a code issued without PKCE${store}`, async () => {
-        const { grant, authorizationCodeService, tokenService, reuseEvents } =
-          await createReplayGrant({ pairCodeStore });
-        const issued = await issuePublicCode(grant, authorizationCodeService);
-
-        await rejection(() => replayPublicCode(grant), InvalidGrantError);
-        await rejection(
-          () =>
-            replayPublicCode(grant, { code_verifier: generateCodeVerifier() }),
-          InvalidGrantError,
-        );
-
-        expect(
-          await isLive(tokenService, issued),
-          "a code issued without PKCE binds no verifier, and a public " +
-            "client proves nothing else, so no replay of it can revoke",
+          "an empty secret carries no credential, so it must not stand in " +
+            "for the verifier",
         ).toBe(true);
         expect(reuseEvents).toStrictEqual([]);
       });
     }
+
+    it(`revokes nothing when another public client presents the code with the verifier that redeemed it`, async () => {
+      const { grant, authorizationCodeService, tokenService, reuseEvents } =
+        await createReplayGrant();
+      const verifier = generateCodeVerifier();
+      const issued = await issuePublicCode(
+        grant,
+        authorizationCodeService,
+        verifier,
+      );
+
+      await rejection(
+        () =>
+          exchangeToken(
+            grant,
+            tokenRequest({
+              grant_type: "authorization_code",
+              code: "public-code",
+              client_id: otherPublicApp.id,
+              code_verifier: verifier,
+            }),
+            otherPublicApp,
+          ),
+        InvalidGrantError,
+      );
+
+      expect(
+        await isLive(tokenService, issued),
+        "a matching verifier does not lift the client check",
+      ).toBe(true);
+      expect(reuseEvents).toStrictEqual([]);
+    });
+
+    it(`revokes nothing when a public client's replay presents another code_verifier`, async () => {
+      const { grant, authorizationCodeService, tokenService, reuseEvents } =
+        await createReplayGrant();
+      const issued = await issuePublicCode(
+        grant,
+        authorizationCodeService,
+        generateCodeVerifier(),
+      );
+
+      await rejection(
+        () =>
+          replayPublicCode(grant, { code_verifier: generateCodeVerifier() }),
+        InvalidGrantError,
+        "invalid code",
+      );
+
+      expect(
+        await isLive(tokenService, issued),
+        "only the verifier that redeemed the code proves the replay comes " +
+          "from the party that started the authorization",
+      ).toBe(true);
+      expect(reuseEvents).toStrictEqual([]);
+    });
+
+    it(`revokes and reports when a public client's replay presents the code_verifier that redeemed the code`, async () => {
+      const { grant, authorizationCodeService, tokenService, reuseEvents } =
+        await createReplayGrant();
+      const verifier = generateCodeVerifier();
+      const issued = await issuePublicCode(
+        grant,
+        authorizationCodeService,
+        verifier,
+      );
+      await rejection(
+        () =>
+          replayPublicCode(grant, { code_verifier: generateCodeVerifier() }),
+        InvalidGrantError,
+      );
+
+      await rejection(
+        () => replayPublicCode(grant, { code_verifier: verifier }),
+        InvalidGrantError,
+        "code already used",
+      );
+
+      expect(await isLive(tokenService, issued)).toBe(false);
+      expect(reuseEvents).toStrictEqual([
+        { codeHash: await sha256Hash("public-code"), client: publicApp },
+      ]);
+    });
+
+    it(`revokes nothing when a public client replays a code issued without PKCE`, async () => {
+      const { grant, authorizationCodeService, tokenService, reuseEvents } =
+        await createReplayGrant();
+      const issued = await issuePublicCode(grant, authorizationCodeService);
+
+      await rejection(() => replayPublicCode(grant), InvalidGrantError);
+      await rejection(
+        () =>
+          replayPublicCode(grant, { code_verifier: generateCodeVerifier() }),
+        InvalidGrantError,
+      );
+
+      expect(
+        await isLive(tokenService, issued),
+        "a code issued without PKCE binds no verifier, and a public " +
+          "client proves nothing else, so no replay of it can revoke",
+      ).toBe(true);
+      expect(reuseEvents).toStrictEqual([]);
+    });
 
     it("gates a confidential client looked up by id on its code_verifier when client authentication is not required", async () => {
       const { services, authorizationCodeService, tokenService, reuseEvents } =

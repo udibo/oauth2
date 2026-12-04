@@ -24,12 +24,11 @@ That is phase A of a two-phase path, and it changes no users. This guide's
 import belongs to phase B, described in
 [Move to another authorization server](#move-to-another-authorization-server).
 
-Automatic upgrades require the optional `IdentityUserStore.replaceCredential`
-capability. It atomically compares the currently stored credential with the
-expected credential before replacing it; `undefined` expects no native
-credential during legacy import. If a password reset won the race, return
-`false`. Stores without this capability still authenticate, but skip automatic
-rehashing and legacy migration. Explicit resets use `setCredential`.
+Automatic upgrades go through `IdentityUserStore.replaceCredential`. It
+atomically compares the currently stored credential with the expected
+credential before replacing it; `undefined` expects no native credential during
+legacy import. If a password reset won the race, return `false`. Resets use
+`resetCredential`.
 
 ## The model: upgrade-on-login
 
@@ -315,13 +314,11 @@ of the package than the one `IdentityService` runs from, because the service
 recognizes it with `instanceof`.
 
 With `AccountLockout`, the attempt is counted before the password is checked
-and taken back afterwards, which needs the optional `LockoutStore.release`. An
-attempt refused because the account is locked is taken back the same way.
-`MemoryLockoutStore` implements it; for your own store, implement it as one
-atomic write, and run `runLockoutStoreContractTests` with `release: true`.
-Without it the attempt stays counted. A lockout of your own that implements
-`reserveAttempt` takes the attempt back through `releaseAttempt`; one without
-`reserveAttempt` simply does not record a failure.
+and taken back afterwards through `LockoutStore.release`. An attempt refused
+because the account is locked is taken back the same way. `MemoryLockoutStore`
+implements it; for your own store, implement it as one atomic write, and run
+`runLockoutStoreContractTests`. A lockout of your own takes the attempt back
+through `releaseAttempt`.
 
 `verifyLegacyPassword` rethrows `PasswordNotCheckedError` instead of resolving
 `false`, so a dry run does not report an unchecked password as wrong.

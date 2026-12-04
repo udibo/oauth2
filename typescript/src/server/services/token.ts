@@ -122,10 +122,11 @@ export interface TokenServiceInterface<
   ): Promise<Scope | null | undefined | false>;
 
   /**
-   * Decides whether one RFC 8707 resource may be bound to a token. Its
-   * presence opts client-credentials issuance into one resource per token;
-   * the authorization code grant consults it at the authorization endpoint
-   * only when constructed with `resourceIndicators: true`. Called after
+   * Decides whether one RFC 8707 resource may be bound to a token. Required
+   * by, and read only by, a grant constructed with `resourceIndicators: true`
+   * (authorization code, at the authorization endpoint; client credentials;
+   * token exchange); such a grant fails with `ServerError` without it. Its
+   * presence alone changes nothing. Called after
    * client authentication and scope acceptance (after consent at the
    * authorization endpoint, with the consented scope), even when no resource
    * was supplied. Only `true` accepts; other results refuse with
@@ -143,8 +144,7 @@ export interface TokenServiceInterface<
    * stored as given and becomes the token's `aud`, which a resource server
    * expecting the canonical value rejects.
    *
-   * Leave this method absent to preserve legacy extension-parameter behavior.
-   * Enabling it requires persisting `Token.resource` and forwarding the sixth
+   * Enabling resource indicators requires persisting `Token.resource` and forwarding the sixth
    * `generateAccessToken` argument to signed-token generation. The device
    * authorization and password grants do not support resource indicators.
    */
@@ -217,8 +217,7 @@ export interface TokenServiceInterface<
    * **This method is the whole cap.** The grants clamp a rotation's access and
    * refresh expiries to the date it returns and answer `invalid_grant` once
    * that date has passed; a refresh-token record without `familyCreatedAt` is
-   * never capped. Return `undefined` — or leave the method off
-   * entirely, which is the default — and the family is never capped, however
+   * never capped. Return `undefined` and the family is never capped, however
    * the service is otherwise configured. Implement it to cap per client (see
    * {@linkcode AbstractTokenService.refreshTokenMaxLifetime} for the
    * service-wide version, which is what the abstract implementation reads).
@@ -226,7 +225,7 @@ export interface TokenServiceInterface<
    * `user` is the refreshed token's own — `undefined` when the store returns a
    * token that has none, so cap from the client alone in that case.
    */
-  refreshTokenFamilyExpiresAt?(
+  refreshTokenFamilyExpiresAt(
     client: Client,
     user: User | undefined,
     familyCreatedAt: Date,
@@ -266,11 +265,10 @@ export interface TokenServiceInterface<
    * live token, and `false` for every other call, including concurrent calls
    * for the same token.
    *
-   * **Implementations must compare and delete atomically**, whether or not
-   * the service implements `rotate` or `revokeRotated`: without them the
-   * refresh grant claims a refresh token through this boolean, so a revoke
-   * that reads then deletes lets overlapping refreshes each save a live
-   * successor. In SQL this is a `DELETE` whose affected-row count is the
+   * **Implementations must compare and delete atomically**: the revocation
+   * endpoint and the grants build single-use checks on this boolean, so a
+   * revoke that reads then deletes answers true to every overlapping caller.
+   * In SQL this is a `DELETE` whose affected-row count is the
    * answer. `runTokenServiceContractTests` races concurrent callers on one
    * refresh token to check it.
    */
@@ -298,55 +296,99 @@ export interface TokenServiceInterface<
   ): Promise<boolean>;
 
   /**
-   * Revokes a refresh token that has just been superseded by rotation.
-   * Atomically claims the active token: resolves `true` once, and `false` for
-   * concurrent or repeated claims. The grant saves a successor only after a
-   * successful claim. `revoke` carries the same guarantee in every store.
+   * Looks up a refresh token that has already been revoked/rotated out. The
+   * refresh grant's reuse detection reads it, and so does the revocation
+   * endpoint, to revoke the family of a token rotation replaced. Implement
+   * this (with {@linkcode revokeFamily}) by keeping revoked refresh-token
+   * records findable instead of deleting them; when absent, reuse detection
+   * is silently disabled and `/revoke` cannot reach a successor.
    *
-   * Rotation is bookkeeping inside a **continuing** grant: the person stays
-   * signed in and the successor token takes over. Implement this when
-   * {@linkcode revoke} carries end-of-grant side effects — ending the session
-   * the token belongs to, cascading to sibling records — so a routine refresh
-   * cannot terminate the very session it renews. When absent, the refresh
-   * grant falls back to {@linkcode revoke}.
-   *
-   * Stamp the revoked record with {@linkcode RefreshToken.rotatedAt} here and
-   * return it, with its `familyId`, from {@linkcode getRevokedRefreshToken}.
-   * The refresh grant's `replayGraceSeconds` reads it, and the revocation
-   * endpoint revokes the family of a token presented after rotation replaced
-   * it, so a sign-out racing a refresh still ends the successor.
+   * Return the tombstone unconditionally. Apply any replay grace through
+   * `RefreshTokenGrantOptions.replayGraceSeconds`, judged on the store's clock
+   * by {@linkcode isWithinReplayGrace} when it needs one, never by hiding
+   * recent tombstones here: a hidden tombstone also hides the family from a
+   * sign-out racing the refresh, which then leaves the successor live.
    */
-  revokeRotated?(token: RefreshToken<Client, User, Scope>): Promise<boolean>;
+  getRevokedRefreshToken(
+    refreshToken: string,
+  ): Promise<RefreshToken<Client, User, Scope> | undefined>;
 
   /**
-   * Rotates a refresh token in one atomic step: claims `current` and persists
-   * `next`, its successor in the same family, or does neither. Resolves the
-   * saved successor, or `undefined` with nothing persisted when `current` was
-   * already claimed or revoked, or its family has been revoked. Concurrent
-   * calls for one `current` produce exactly one successor.
+   * Revokes every token belonging to a rotation family — called by the
+   * refresh grant when a rotated-out member is replayed, so a stolen token
+   * can't keep a session alive, and by the revocation endpoint when it is
+   * given a token whose tombstone carries {@linkcode RefreshToken.rotatedAt}.
+   * Returns true if anything was revoked.
    *
-   * When implemented, the refresh grant calls it instead of
-   * {@linkcode revokeRotated} (or {@linkcode revoke}) followed by
-   * {@linkcode save}. Without it, the grant claims and saves in two calls,
-   * and a request that presents `current` between them finds it revoked with
-   * no live successor: reuse detection revokes the family and fires
-   * `onTokenReuse`, so a benign concurrent refresh signs the person out, and a
-   * store whose `revokeFamily` does not keep the family revoked leaves the
-   * successor live.
+   * `/revoke` ends the family without firing `onTokenReuse`; it reports the
+   * revocation to `AuthorizationServerOptions.onRotatedOutRevocation` instead.
    *
-   * Treat the claim as a rotation, never an end of grant: stamp the
-   * rotated-out record with {@linkcode RefreshToken.rotatedAt} exactly as
-   * {@linkcode revokeRotated} does, keep it findable through
-   * {@linkcode getRevokedRefreshToken}, and revoke its access token as
-   * `revokeRotated` would. Make it linearizable with
-   * {@linkcode revokeFamily}, as that method requires.
-   * `runTokenRotationContractTests` checks it under concurrent callers, with
+   * Make it linearizable with {@linkcode RefreshTokenService.rotate}: once this resolves,
+   * the family has no live member and no later `rotate` of a member
+   * succeeds, and a `rotate` that committed before this began has its
+   * successor revoked. A store whose `rotate` can be paused between its claim
+   * and its insert meets this by taking one per-family lock in both methods.
+   */
+  revokeFamily(familyId: string): Promise<boolean>;
+
+  /**
+   * Revokes every token issued to the user: access tokens, refresh tokens and
+   * their rotation families. Call it when the account's password is reset,
+   * its credentials change or it is compromised, after ending the sessions
+   * that could obtain new tokens. Resolves `true` when at least one live
+   * token was removed.
+   *
+   * Keep the user's families revoked as {@linkcode revokeFamily} does: a
+   * successor that a rotation which claimed before this call saves
+   * afterwards must be stored already revoked. With {@linkcode rotate}, make
+   * the two linearizable as `revokeFamily` and `rotate` are: take the lock of
+   * each of the user's families, including one whose member a rotation has
+   * claimed and not yet replaced, so a rotation in flight either commits
+   * before the sweep and has its successor revoked, or fails. A refresh token
+   * saved without a `familyId` has no family to keep revoked. Authorization
+   * codes and device approvals not yet exchanged are not tokens; end them in
+   * their own stores. `runTokenRotationContractTests` checks the race with
+   * `rotate`.
+   */
+  revokeByUser(userId: string): Promise<boolean>;
+}
+
+/*
+
+/**
+ * The token service the authorization code grant needs: a
+ * {@linkcode TokenServiceInterface} that also exchanges a code for its token
+ * atomically and revokes a replayed code's tokens.
+ */
+export interface AuthorizationCodeTokenService<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope = BasicScope,
+> extends TokenServiceInterface<Client, User, Scope> {
+  /**
+   * Exchanges an authorization code in one atomic step: claims
+   * `authorizationCode` as `AuthorizationCodeServiceInterface.revoke`
+   * would, and persists `token`, the token issued from it, or does neither.
+   * Resolves the saved token, or `undefined` with nothing persisted when the
+   * code was already claimed or never stored. Concurrent calls for one code
+   * persist exactly one token. `token.code` is already set to the code.
+   *
+   * The authorization code grant calls it for every exchange, so a replay
+   * never arrives between a claim and a save: it finds the token
+   * {@linkcode revokeCode} can revoke.
+   *
+   * After a successful call the code service's `get` must resolve `undefined`
+   * for the code, as after `revoke`. A failed insert must leave the code
+   * claimable. Store the token so `revokeCode` finds it by the code, with its
+   * {@linkcode Token.codeVerifierHash}, and make the two linearizable, as
+   * `revokeCode` requires.
+   * `runCodeExchangeContractTests` checks it under concurrent callers, with
    * the store's barrier wired between its claim and its insert.
    */
-  rotate?(
-    current: RefreshToken<Client, User, Scope>,
-    next: RefreshToken<Client, User, Scope>,
-  ): Promise<RefreshToken<Client, User, Scope> | undefined>;
+  exchangeCode(
+    authorizationCode: AuthorizationCode<Client, User, Scope>,
+    token: Token<Client, User, Scope>,
+  ): Promise<Token<Client, User, Scope> | undefined>;
 
   /**
    * Revokes all tokens issued with the given authorization code, called by the
@@ -389,36 +431,18 @@ export interface TokenServiceInterface<
     client?: Client,
     codeVerifierHash?: string,
   ): Promise<boolean>;
+}
 
-  /**
-   * Exchanges an authorization code in one atomic step: claims
-   * `authorizationCode` as `AuthorizationCodeServiceInterface.revoke`
-   * would, and persists `token`, the token issued from it, or does neither.
-   * Resolves the saved token, or `undefined` with nothing persisted when the
-   * code was already claimed or never stored. Concurrent calls for one code
-   * persist exactly one token. `token.code` is already set to the code.
-   *
-   * When implemented, the authorization code grant calls it instead of
-   * claiming the code through the authorization code service and saving the
-   * token with {@linkcode save}. Without it, the grant claims and saves in two
-   * calls, and a replay that arrives between them finds the code claimed but
-   * no token to revoke: the replay is refused, and the token the first
-   * exchange saves next stays live. With it, a replay finds the token
-   * {@linkcode revokeCode} can revoke.
-   *
-   * After a successful call the code service's `get` must resolve `undefined`
-   * for the code, as after `revoke`. A failed insert must leave the code
-   * claimable. Store the token so `revokeCode` finds it by the code, with its
-   * {@linkcode Token.codeVerifierHash}, and make the two linearizable, as
-   * `revokeCode` requires.
-   * `runCodeExchangeContractTests` checks it under concurrent callers, with
-   * the store's barrier wired between its claim and its insert.
-   */
-  exchangeCode?(
-    authorizationCode: AuthorizationCode<Client, User, Scope>,
-    token: Token<Client, User, Scope>,
-  ): Promise<Token<Client, User, Scope> | undefined>;
-
+/**
+ * The token service the device authorization grant needs: a
+ * {@linkcode TokenServiceInterface} that also redeems an approved device
+ * authorization for its token atomically.
+ */
+export interface DeviceCodeTokenService<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope = BasicScope,
+> extends TokenServiceInterface<Client, User, Scope> {
   /**
    * Redeems an approved device authorization in one atomic step: claims
    * `authorization` as `DeviceAuthorizationServiceInterface.revoke` would,
@@ -427,87 +451,56 @@ export interface TokenServiceInterface<
    * nothing persisted when the authorization was already claimed or never
    * stored. Concurrent calls for one device code persist exactly one token.
    *
-   * When implemented, the device authorization grant calls it instead of
-   * claiming with `revoke` and saving with {@linkcode save}. Without it, the
-   * grant claims and then saves in two calls, so a save that fails after the
-   * claim spends the user's approval and the device must start over. A failed
-   * insert must leave the authorization claimable; committing the delete and
-   * the insert in one database transaction meets this.
+   * The device authorization grant calls it for every approved poll. A
+   * failed insert must leave the authorization claimable, so the device's
+   * next poll can still redeem it; committing the delete and the insert in
+   * one database transaction meets this.
    */
-  exchangeDeviceCode?(
+  exchangeDeviceCode(
     authorization: DeviceAuthorization<Client, User, Scope>,
     token: Token<Client, User, Scope>,
   ): Promise<Token<Client, User, Scope> | undefined>;
+}
 
+/**
+ * The token service the refresh token grant needs: a
+ * {@linkcode TokenServiceInterface} that also rotates refresh tokens
+ * atomically and answers the replay-grace questions.
+ */
+export interface RefreshTokenService<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope = BasicScope,
+> extends TokenServiceInterface<Client, User, Scope> {
   /**
-   * Looks up a refresh token that has already been revoked/rotated out. The
-   * refresh grant's reuse detection reads it, and so does the revocation
-   * endpoint, to revoke the family of a token rotation replaced. Implement
-   * this (with {@linkcode revokeFamily}) by keeping revoked refresh-token
-   * records findable instead of deleting them; when absent, reuse detection
-   * is silently disabled and `/revoke` cannot reach a successor.
+   * Rotates a refresh token in one atomic step: claims `current` and persists
+   * `next`, its successor in the same family, or does neither. Resolves the
+   * saved successor, or `undefined` with nothing persisted when `current` was
+   * already claimed or revoked, or its family has been revoked. Concurrent
+   * calls for one `current` produce exactly one successor.
    *
-   * Return the tombstone unconditionally. Apply any replay grace through
-   * `RefreshTokenGrantOptions.replayGraceSeconds`, judged on the store's clock
-   * by {@linkcode isWithinReplayGrace} when it needs one, never by hiding
-   * recent tombstones here: a hidden tombstone also hides the family from a
-   * sign-out racing the refresh, which then leaves the successor live.
+   * The refresh grant calls it for every refresh, so claiming and saving
+   * never happen in two calls a concurrent request could fall between.
+   *
+   * Treat the claim as a rotation, never an end of grant: stamp the
+   * rotated-out record with {@linkcode RefreshToken.rotatedAt}, keep it
+   * findable through {@linkcode getRevokedRefreshToken}, and revoke its access
+   * token. Make it linearizable with
+   * {@linkcode revokeFamily}, as that method requires.
+   * `runTokenRotationContractTests` checks it under concurrent callers, with
+   * the store's barrier wired between its claim and its insert.
    */
-  getRevokedRefreshToken?(
-    refreshToken: string,
+  rotate(
+    current: RefreshToken<Client, User, Scope>,
+    next: RefreshToken<Client, User, Scope>,
   ): Promise<RefreshToken<Client, User, Scope> | undefined>;
 
   /**
-   * Revokes every token belonging to a rotation family — called by the
-   * refresh grant when a rotated-out member is replayed, so a stolen token
-   * can't keep a session alive, and by the revocation endpoint when it is
-   * given a token whose tombstone carries {@linkcode RefreshToken.rotatedAt}.
-   * Returns true if anything was revoked.
-   *
-   * `/revoke` ends the family without firing `onTokenReuse`; it reports the
-   * revocation to `AuthorizationServerOptions.onRotatedOutRevocation` instead.
-   *
-   * Without {@linkcode rotate}, keep the family revoked: a successor that a
-   * concurrent rotation saves after this call must be stored already revoked,
-   * as `MemoryTokenService` does. A store that implements `rotate` meets this
-   * through the linearizability below, since the refresh grant then never
-   * saves a rotation's successor separately.
-   *
-   * With {@linkcode rotate}, make the two linearizable: once this resolves,
-   * the family has no live member and no later `rotate` of a member
-   * succeeds, and a `rotate` that committed before this began has its
-   * successor revoked. A store whose `rotate` can be paused between its claim
-   * and its insert meets this by taking one per-family lock in both methods.
-   */
-  revokeFamily?(familyId: string): Promise<boolean>;
-
-  /**
-   * Revokes every token issued to the user: access tokens, refresh tokens and
-   * their rotation families. Call it when the account's password is reset,
-   * its credentials change or it is compromised, after ending the sessions
-   * that could obtain new tokens. Resolves `true` when at least one live
-   * token was removed.
-   *
-   * Keep the user's families revoked as {@linkcode revokeFamily} does: a
-   * successor that a rotation which claimed before this call saves
-   * afterwards must be stored already revoked. With {@linkcode rotate}, make
-   * the two linearizable as `revokeFamily` and `rotate` are: take the lock of
-   * each of the user's families, including one whose member a rotation has
-   * claimed and not yet replaced, so a rotation in flight either commits
-   * before the sweep and has its successor revoked, or fails. A refresh token
-   * saved without a `familyId` has no family to keep revoked. Authorization
-   * codes and device approvals not yet exchanged are not tokens; end them in
-   * their own stores. `runTokenRotationContractTests` checks the race with
-   * `rotate`.
-   */
-  revokeByUser?(userId: string): Promise<boolean>;
-
-  /**
    * Whether the rotation family still has a live, unexpired refresh token.
-   * Read by the refresh grant's `replayGraceSeconds`: without it, the grace
-   * never applies and every replay is treated as reuse.
+   * Read by the refresh grant's `replayGraceSeconds`: while it answers
+   * `false`, the grace never applies and every replay is treated as reuse.
    */
-  hasLiveRefreshToken?(familyId: string): Promise<boolean>;
+  hasLiveRefreshToken(familyId: string): Promise<boolean>;
 
   /**
    * Whether `tombstone`, a record {@linkcode getRevokedRefreshToken} just
@@ -527,7 +520,7 @@ export interface TokenServiceInterface<
    * Implementing this never licenses hiding a tombstone from
    * `getRevokedRefreshToken`.
    */
-  isWithinReplayGrace?(
+  isWithinReplayGrace(
     tombstone: RefreshToken<Client, User, Scope>,
     graceSeconds: number,
   ): Promise<boolean>;
@@ -566,7 +559,10 @@ export interface AbstractTokenServiceOptions<
  * - `accessTokenExpiresAt` / `refreshTokenExpiresAt` — based on lifetime settings
  *
  * Subclasses must implement the storage methods:
- * `getToken`, `getRefreshToken`, `save`, `revoke`, `revokeCode`
+ * `getToken`, `getRefreshToken`, `save`, `revoke`, `getRevokedRefreshToken`,
+ * `revokeFamily` and `revokeByUser`, plus the capability interfaces
+ * ({@linkcode AuthorizationCodeTokenService}, {@linkcode DeviceCodeTokenService},
+ * {@linkcode RefreshTokenService}) for the grants they serve.
  */
 export abstract class AbstractTokenService<
   Client extends ClientInterface,
@@ -732,16 +728,14 @@ export abstract class AbstractTokenService<
     hint?: string | null,
   ): Promise<boolean>;
 
-  /**
-   * Revokes every token issued from the given authorization code, returning
-   * true if any were revoked (signaling code replay per RFC 6819 §4.4.1.1).
-   * Revoke nothing when `client` is not the client the tokens were issued to,
-   * or when `codeVerifierHash` is given and is not the one they were saved
-   * with ({@linkcode TokenServiceInterface.revokeCode} explains why).
-   */
-  abstract revokeCode(
-    code: string,
-    client?: Client,
-    codeVerifierHash?: string,
-  ): Promise<boolean>;
+  /** {@inheritDoc TokenServiceInterface.getRevokedRefreshToken} */
+  abstract getRevokedRefreshToken(
+    refreshToken: string,
+  ): Promise<RefreshToken<Client, User, Scope> | undefined>;
+
+  /** {@inheritDoc TokenServiceInterface.revokeFamily} */
+  abstract revokeFamily(familyId: string): Promise<boolean>;
+
+  /** {@inheritDoc TokenServiceInterface.revokeByUser} */
+  abstract revokeByUser(userId: string): Promise<boolean>;
 }

@@ -49,14 +49,18 @@ async function createHarness(options: { maxTransientAgeMs?: number } = {}) {
   const clientService = new MemoryClientService<TestClient, TestUser>(
     userService,
   );
-  const tokenService = new MemoryTokenService<TestClient, TestUser, BasicScope>(
-    { clientService, userService },
-  );
   const authorizationCodeService = new MemoryAuthorizationCodeService<
     TestClient,
     TestUser,
     BasicScope
   >({ clientService, userService });
+  const tokenService = new MemoryTokenService<TestClient, TestUser, BasicScope>(
+    {
+      clientService,
+      userService,
+      authorizationCodeService,
+    },
+  );
   await userService.add(user, "password");
   await clientService.add(webClient, "web-secret");
   const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({

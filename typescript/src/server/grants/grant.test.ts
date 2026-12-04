@@ -143,7 +143,19 @@ class MockTokenService implements TokenServiceInterface<Client, User> {
     return Promise.resolve(true);
   }
 
-  revokeCode(_code: string): Promise<boolean> {
+  refreshTokenFamilyExpiresAt(): Promise<Date | undefined> {
+    return Promise.resolve(undefined);
+  }
+
+  getRevokedRefreshToken(): Promise<RefreshToken<Client, User> | undefined> {
+    return Promise.resolve(undefined);
+  }
+
+  revokeFamily(): Promise<boolean> {
+    return Promise.resolve(false);
+  }
+
+  revokeByUser(): Promise<boolean> {
     return Promise.resolve(false);
   }
 }

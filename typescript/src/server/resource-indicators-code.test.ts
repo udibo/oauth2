@@ -71,7 +71,6 @@ async function fixture(
     code?: boolean;
     refresh?: boolean;
     policy?: Policy | false;
-    atomic?: boolean;
     audience?: string;
   } = {},
 ) {
@@ -81,11 +80,15 @@ async function fixture(
   );
   await userService.add(ALICE, "unused");
   await clientService.add(CLIENT, SECRET);
-  const tokenService = new MemoryTokenService({ clientService, userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService<
     TestClient,
     TestUser
   >({ clientService, userService });
+  const tokenService = new MemoryTokenService({
+    clientService,
+    userService,
+    authorizationCodeService,
+  });
   const policy = vi.fn<Policy>(
     options.policy ||
       (async (client, user, resource) =>
@@ -96,17 +99,15 @@ async function fixture(
   if (options.policy !== false) {
     Object.assign(tokenService, { acceptedResource: policy });
   }
-  if (options.atomic) {
-    Object.assign(tokenService, {
-      exchangeCode: async (
-        code: AuthorizationCode<TestClient, TestUser>,
-        token: Bound,
-      ) =>
-        (await authorizationCodeService.revoke(code))
-          ? await tokenService.save(token)
-          : undefined,
-    });
-  }
+  Object.assign(tokenService, {
+    exchangeCode: async (
+      code: AuthorizationCode<TestClient, TestUser>,
+      token: Bound,
+    ) =>
+      (await authorizationCodeService.revoke(code))
+        ? await tokenService.save(token)
+        : undefined,
+  });
   const signingKey = await generateSigningKey();
   if (options.audience !== undefined) {
     const generate = createJwtAccessTokenGenerator({
@@ -498,183 +499,175 @@ describe("authorization request with resourceIndicators", () => {
   });
 });
 
-for (const atomic of [false, true]) {
-  describe(`authorization code exchange with resourceIndicators (${atomic ? "exchangeCode" : "revoke then save"})`, () => {
-    for (const [name, resources] of [
-      ["omits", []],
-      ["repeats", [RESOURCE]],
-    ] as const) {
-      it(`binds the access and refresh tokens to the code's resource when the request ${name} it`, async () => {
-        const f = await fixture({ atomic });
-        const response = await f.exchange(await f.issueCode(), resources);
-        const body = await response.json();
-        expect(response.status, JSON.stringify(body)).toBe(200);
-        expect(
-          (await f.tokenService.getToken(body.access_token))?.resource,
-        ).toBe(RESOURCE);
-        expect(
-          (await f.tokenService.getRefreshToken(body.refresh_token))?.resource,
-        ).toBe(RESOURCE);
-        expect(f.generated.mock.calls[0]?.at(5)).toBe(RESOURCE);
-        expect(f.policy).toHaveBeenCalledOnce();
-      });
-    }
-
-    for (const [name, value] of SPELLING_VARIANTS) {
-      it(`refuses ${name} and consumes the code`, async () => {
-        const f = await fixture({ atomic });
-        const code = await f.issueCode();
-        await expectInvalidTarget(await f.exchange(code, [value]));
-        expect(f.generated).not.toHaveBeenCalled();
-        expect(f.savedTokens).not.toHaveBeenCalled();
-        const retry = await f.exchange(code, [RESOURCE]);
-        expect((await retry.json()).error).toBe("invalid_grant");
-        expect(f.savedTokens).not.toHaveBeenCalled();
-      });
-    }
-
-    for (const [name, resources] of MALFORMED) {
-      it(`refuses ${name} and consumes the code`, async () => {
-        const f = await fixture({ atomic });
-        const code = await f.issueCode();
-        await expectInvalidTarget(await f.exchange(code, resources));
-        expect(f.savedTokens).not.toHaveBeenCalled();
-        expect((await (await f.exchange(code)).json()).error).toBe(
-          "invalid_grant",
-        );
-      });
-    }
-
-    it("issues unbound tokens from a code issued without a resource", async () => {
-      const f = await fixture({ atomic });
-      const body = await issueTokens(f, []);
-      expect(
-        (await f.tokenService.getToken(body.access_token))?.resource,
-      ).toBeUndefined();
+describe("authorization code exchange with resourceIndicators", () => {
+  for (const [name, resources] of [
+    ["omits", []],
+    ["repeats", [RESOURCE]],
+  ] as const) {
+    it(`binds the access and refresh tokens to the code's resource when the request ${name} it`, async () => {
+      const f = await fixture();
+      const response = await f.exchange(await f.issueCode(), resources);
+      const body = await response.json();
+      expect(response.status, JSON.stringify(body)).toBe(200);
+      expect((await f.tokenService.getToken(body.access_token))?.resource).toBe(
+        RESOURCE,
+      );
       expect(
         (await f.tokenService.getRefreshToken(body.refresh_token))?.resource,
-      ).toBeUndefined();
-      expect(f.generated.mock.calls[0]).toHaveLength(5);
+      ).toBe(RESOURCE);
+      expect(f.generated.mock.calls[0]?.at(5)).toBe(RESOURCE);
+      expect(f.policy).toHaveBeenCalledOnce();
     });
+  }
 
-    it("refuses to add a resource at the token request to a code issued without one", async () => {
-      const f = await fixture({ atomic });
-      const code = await f.issueCode([]);
-      await expectInvalidTarget(await f.exchange(code, [RESOURCE]));
+  for (const [name, value] of SPELLING_VARIANTS) {
+    it(`refuses ${name} and consumes the code`, async () => {
+      const f = await fixture();
+      const code = await f.issueCode();
+      await expectInvalidTarget(await f.exchange(code, [value]));
+      expect(f.generated).not.toHaveBeenCalled();
+      expect(f.savedTokens).not.toHaveBeenCalled();
+      const retry = await f.exchange(code, [RESOURCE]);
+      expect((await retry.json()).error).toBe("invalid_grant");
+      expect(f.savedTokens).not.toHaveBeenCalled();
+    });
+  }
+
+  for (const [name, resources] of MALFORMED) {
+    it(`refuses ${name} and consumes the code`, async () => {
+      const f = await fixture();
+      const code = await f.issueCode();
+      await expectInvalidTarget(await f.exchange(code, resources));
       expect(f.savedTokens).not.toHaveBeenCalled();
       expect((await (await f.exchange(code)).json()).error).toBe(
         "invalid_grant",
       );
     });
+  }
 
-    it("keeps PKCE ahead of the resource check", async () => {
-      const f = await fixture({ atomic });
-      const code = await f.issueCode();
-      const response = await f.exchange(
-        code,
-        [RESOURCE],
-        generateCodeVerifier(),
-      );
-      expect((await response.json()).error).toBe("invalid_grant");
-      expect(f.savedTokens).not.toHaveBeenCalled();
+  it("issues unbound tokens from a code issued without a resource", async () => {
+    const f = await fixture();
+    const body = await issueTokens(f, []);
+    expect(
+      (await f.tokenService.getToken(body.access_token))?.resource,
+    ).toBeUndefined();
+    expect(
+      (await f.tokenService.getRefreshToken(body.refresh_token))?.resource,
+    ).toBeUndefined();
+    expect(f.generated.mock.calls[0]).toHaveLength(5);
+  });
+
+  it("refuses to add a resource at the token request to a code issued without one", async () => {
+    const f = await fixture();
+    const code = await f.issueCode([]);
+    await expectInvalidTarget(await f.exchange(code, [RESOURCE]));
+    expect(f.savedTokens).not.toHaveBeenCalled();
+    expect((await (await f.exchange(code)).json()).error).toBe("invalid_grant");
+  });
+
+  it("keeps PKCE ahead of the resource check", async () => {
+    const f = await fixture();
+    const code = await f.issueCode();
+    const response = await f.exchange(code, [RESOURCE], generateCodeVerifier());
+    expect((await response.json()).error).toBe("invalid_grant");
+    expect(f.savedTokens).not.toHaveBeenCalled();
+  });
+
+  it("refuses a token store that drops the binding and revokes what it saved", async () => {
+    const f = await fixture();
+    const realGet = f.tokenService.getToken.bind(f.tokenService);
+    vi.spyOn(f.tokenService, "getToken").mockImplementation(async (value) => {
+      const stored = await realGet(value);
+      if (stored) delete stored.resource;
+      return stored;
     });
+    const response = await f.exchange(await f.issueCode());
+    const body = await response.json();
+    expect(response.status).toBe(500);
+    expect(body.access_token).toBeUndefined();
+    const saved = f.savedTokens.mock.calls[0]?.[0];
+    assert(saved);
+    expect(await realGet(saved.accessToken)).toBeUndefined();
+  });
 
-    it("refuses a token store that drops the binding and revokes what it saved", async () => {
-      const f = await fixture({ atomic });
-      const realGet = f.tokenService.getToken.bind(f.tokenService);
-      vi.spyOn(f.tokenService, "getToken").mockImplementation(async (value) => {
+  it("refuses a token store that drops the binding from refresh-token reads", async () => {
+    const f = await fixture();
+    const realGet = f.tokenService.getRefreshToken.bind(f.tokenService);
+    vi.spyOn(f.tokenService, "getRefreshToken").mockImplementation(
+      async (value) => {
         const stored = await realGet(value);
         if (stored) delete stored.resource;
         return stored;
-      });
-      const response = await f.exchange(await f.issueCode());
-      const body = await response.json();
-      expect(response.status).toBe(500);
-      expect(body.access_token).toBeUndefined();
-      const saved = f.savedTokens.mock.calls[0]?.[0];
-      assert(saved);
-      expect(await realGet(saved.accessToken)).toBeUndefined();
-    });
+      },
+    );
+    const response = await f.exchange(await f.issueCode());
+    expect(response.status).toBe(500);
+    expect((await response.json()).refresh_token).toBeUndefined();
+  });
 
-    it("refuses a token store that drops the binding from refresh-token reads", async () => {
-      const f = await fixture({ atomic });
-      const realGet = f.tokenService.getRefreshToken.bind(f.tokenService);
-      vi.spyOn(f.tokenService, "getRefreshToken").mockImplementation(
-        async (value) => {
-          const stored = await realGet(value);
-          if (stored) delete stored.resource;
-          return stored;
-        },
-      );
-      const response = await f.exchange(await f.issueCode());
-      expect(response.status).toBe(500);
-      expect((await response.json()).refresh_token).toBeUndefined();
-    });
-
-    for (const read of ["getToken", "getRefreshToken"] as const) {
-      it(`answers invalid_grant and returns no token when ${read} finds the saved token gone`, async () => {
-        const f = await fixture({ atomic });
-        const realGet = f.tokenService.getToken.bind(f.tokenService);
-        const realGetRefresh = f.tokenService.getRefreshToken.bind(
-          f.tokenService,
-        );
-        const code = await f.issueCode();
-        vi.spyOn(f.tokenService, read).mockResolvedValue(undefined);
-        const response = await f.exchange(code);
-        const body = await response.json();
-        expect(response.status, JSON.stringify(body)).toBe(400);
-        expect(body.error).toBe("invalid_grant");
-        expect(body.access_token).toBeUndefined();
-        expect(body.refresh_token).toBeUndefined();
-        const saved = f.savedTokens.mock.calls[0]?.[0] as BoundRefresh;
-        assert(saved);
-        expect(await realGet(saved.accessToken)).toBeUndefined();
-        expect(await realGetRefresh(saved.refreshToken)).toBeUndefined();
-      });
-    }
-
-    it("answers invalid_grant to the exchange whose token a replay of its code revoked before the read-back", async () => {
-      const f = await fixture({ atomic });
-      const code = await f.issueCode();
+  for (const read of ["getToken", "getRefreshToken"] as const) {
+    it(`answers invalid_grant and returns no token when ${read} finds the saved token gone`, async () => {
+      const f = await fixture();
       const realGet = f.tokenService.getToken.bind(f.tokenService);
-      let replay: Promise<Response> | undefined;
-      vi.spyOn(f.tokenService, "getToken").mockImplementation(async (value) => {
-        replay ??= f.exchange(code, [OTHER]);
-        await replay;
-        return await realGet(value);
-      });
-      const matching = await f.exchange(code, [RESOURCE]);
-      assert(replay);
-      const replayed = await replay;
-      expect(replayed.status).toBe(400);
-      expect((await replayed.json()).error).toBe("invalid_grant");
-      const body = await matching.json();
-      expect(matching.status, JSON.stringify(body)).toBe(400);
+      const realGetRefresh = f.tokenService.getRefreshToken.bind(
+        f.tokenService,
+      );
+      const code = await f.issueCode();
+      vi.spyOn(f.tokenService, read).mockResolvedValue(undefined);
+      const response = await f.exchange(code);
+      const body = await response.json();
+      expect(response.status, JSON.stringify(body)).toBe(400);
       expect(body.error).toBe("invalid_grant");
       expect(body.access_token).toBeUndefined();
-      expect(f.savedTokens).toHaveBeenCalledTimes(1);
-      const saved = f.savedTokens.mock.calls[0][0];
-      expect(saved.resource).toBe(RESOURCE);
+      expect(body.refresh_token).toBeUndefined();
+      const saved = f.savedTokens.mock.calls[0]?.[0] as BoundRefresh;
+      assert(saved);
       expect(await realGet(saved.accessToken)).toBeUndefined();
+      expect(await realGetRefresh(saved.refreshToken)).toBeUndefined();
     });
+  }
 
-    it("revokes the token a matching exchange was issued when its code is replayed after the read-back", async () => {
-      const f = await fixture({ atomic });
-      const code = await f.issueCode();
-      const matching = await f.exchange(code, [RESOURCE]);
-      const body = await matching.json();
-      expect(matching.status, JSON.stringify(body)).toBe(200);
-      expect((await f.tokenService.getToken(body.access_token))?.resource).toBe(
-        RESOURCE,
-      );
-      const replayed = await f.exchange(code, [OTHER]);
-      expect(replayed.status).toBe(400);
-      expect((await replayed.json()).error).toBe("invalid_grant");
-      expect(await f.tokenService.getToken(body.access_token)).toBeUndefined();
-      expect(f.savedTokens).toHaveBeenCalledTimes(1);
+  it("answers invalid_grant to the exchange whose token a replay of its code revoked before the read-back", async () => {
+    const f = await fixture();
+    const code = await f.issueCode();
+    const realGet = f.tokenService.getToken.bind(f.tokenService);
+    let replay: Promise<Response> | undefined;
+    vi.spyOn(f.tokenService, "getToken").mockImplementation(async (value) => {
+      replay ??= f.exchange(code, [OTHER]);
+      await replay;
+      return await realGet(value);
     });
+    const matching = await f.exchange(code, [RESOURCE]);
+    assert(replay);
+    const replayed = await replay;
+    expect(replayed.status).toBe(400);
+    expect((await replayed.json()).error).toBe("invalid_grant");
+    const body = await matching.json();
+    expect(matching.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_grant");
+    expect(body.access_token).toBeUndefined();
+    expect(f.savedTokens).toHaveBeenCalledTimes(1);
+    const saved = f.savedTokens.mock.calls[0][0];
+    expect(saved.resource).toBe(RESOURCE);
+    expect(await realGet(saved.accessToken)).toBeUndefined();
   });
-}
+
+  it("revokes the token a matching exchange was issued when its code is replayed after the read-back", async () => {
+    const f = await fixture();
+    const code = await f.issueCode();
+    const matching = await f.exchange(code, [RESOURCE]);
+    const body = await matching.json();
+    expect(matching.status, JSON.stringify(body)).toBe(200);
+    expect((await f.tokenService.getToken(body.access_token))?.resource).toBe(
+      RESOURCE,
+    );
+    const replayed = await f.exchange(code, [OTHER]);
+    expect(replayed.status).toBe(400);
+    expect((await replayed.json()).error).toBe("invalid_grant");
+    expect(await f.tokenService.getToken(body.access_token)).toBeUndefined();
+    expect(f.savedTokens).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("OIDC with a resource-bound code", () => {
   it("still issues the id_token for the client while the access token targets the resource", async () => {
@@ -772,16 +765,6 @@ describe("refresh with resourceIndicators", () => {
       (await f.tokenService.getRefreshToken(body.refresh_token))?.resource,
     ).toBeUndefined();
     expect(f.generated.mock.lastCall).toHaveLength(5);
-  });
-
-  it("keeps the binding through the two-step rotation without rotate", async () => {
-    const f = await fixture();
-    Object.assign(f.tokenService, { rotate: undefined });
-    const issued = await issueTokens(f);
-    const body = await (await f.refresh(issued.refresh_token)).json();
-    expect(
-      (await f.tokenService.getRefreshToken(body.refresh_token))?.resource,
-    ).toBe(RESOURCE);
   });
 
   it("refuses a successor whose store dropped the binding", async () => {
@@ -980,37 +963,35 @@ describe("additional resource binding cases", () => {
     expect((await response.json()).access_token).toBeUndefined();
   });
 
-  for (const atomic of [false, true]) {
-    it(`never issues an unbound or mismatched token from concurrent exchanges of one code (${atomic ? "exchangeCode" : "revoke then save"})`, async () => {
-      const f = await fixture({ atomic });
-      const code = await f.issueCode();
-      const [matching, mismatching] = await Promise.all([
-        f.exchange(code, [RESOURCE]),
-        f.exchange(code, [OTHER]),
-      ]);
-      expect(mismatching.status).toBe(400);
-      expect(["invalid_target", "invalid_grant"]).toContain(
-        (await mismatching.json()).error,
-      );
-      const body = await matching.json();
-      expect([200, 400], JSON.stringify(body)).toContain(matching.status);
-      if (matching.status === 400) expect(body.error).toBe("invalid_grant");
-      const live = (
-        await Promise.all(
-          f.savedTokens.mock.calls.map(([saved]) =>
-            f.tokenService.getToken(saved.accessToken),
-          ),
-        )
-      ).filter((token) => token !== undefined);
-      expect(live.map((token) => token.resource)).toStrictEqual(
-        live.map(() => RESOURCE),
-      );
-      expect(
-        f.savedTokens.mock.calls.map(([saved]) => saved.resource),
-      ).toStrictEqual(f.savedTokens.mock.calls.map(() => RESOURCE));
-      expect(f.savedTokens.mock.calls.length).toBeLessThanOrEqual(1);
-    });
-  }
+  it("never issues an unbound or mismatched token from concurrent exchanges of one code", async () => {
+    const f = await fixture();
+    const code = await f.issueCode();
+    const [matching, mismatching] = await Promise.all([
+      f.exchange(code, [RESOURCE]),
+      f.exchange(code, [OTHER]),
+    ]);
+    expect(mismatching.status).toBe(400);
+    expect(["invalid_target", "invalid_grant"]).toContain(
+      (await mismatching.json()).error,
+    );
+    const body = await matching.json();
+    expect([200, 400], JSON.stringify(body)).toContain(matching.status);
+    if (matching.status === 400) expect(body.error).toBe("invalid_grant");
+    const live = (
+      await Promise.all(
+        f.savedTokens.mock.calls.map(([saved]) =>
+          f.tokenService.getToken(saved.accessToken),
+        ),
+      )
+    ).filter((token) => token !== undefined);
+    expect(live.map((token) => token.resource)).toStrictEqual(
+      live.map(() => RESOURCE),
+    );
+    expect(
+      f.savedTokens.mock.calls.map(([saved]) => saved.resource),
+    ).toStrictEqual(f.savedTokens.mock.calls.map(() => RESOURCE));
+    expect(f.savedTokens.mock.calls.length).toBeLessThanOrEqual(1);
+  });
 
   it("never issues a mismatched successor from concurrent refreshes", async () => {
     const f = await fixture();

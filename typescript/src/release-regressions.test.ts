@@ -255,9 +255,16 @@ for (const legacy of [false, true]) {
       getCredential: () => Promise.resolve(credential),
       getLegacyCredential: () =>
         Promise.resolve(legacy ? "legacy-password" : null),
+      emailOf: () => undefined,
+      clearLegacyCredential: () => Promise.resolve(),
+      markEmailVerified: () => Promise.resolve(),
       setCredential: (_id: string, value: PasswordCredential) => {
         credential = value;
         return Promise.resolve();
+      },
+      resetCredential: (_id: string, value: PasswordCredential) => {
+        credential = value;
+        return Promise.resolve(0);
       },
       replaceCredential: (
         _id: string,
@@ -377,26 +384,6 @@ it("release: backchannel logout wins against an in-flight BFF refresh", async ()
   const response = await pending;
   expect(await response.text()).toStrictEqual("none");
   expect(await store.read(cookie)).toStrictEqual(null);
-});
-
-it("release: a rotation-specific claim also permits only one successor", async () => {
-  const { grant, tokenService, client, token } = await refreshFixture();
-  Object.assign(tokenService, {
-    rotate: undefined,
-    revokeRotated: tokenService.revoke.bind(tokenService),
-  });
-  const results = await Promise.allSettled(
-    [1, 2].map(() =>
-      exchangeToken(
-        grant,
-        tokenRequest({ refresh_token: token.refreshToken }),
-        client,
-      ),
-    ),
-  );
-  expect(results.filter((r) => r.status === "fulfilled").length).toStrictEqual(
-    1,
-  );
 });
 
 for (const fails of [false, true]) {

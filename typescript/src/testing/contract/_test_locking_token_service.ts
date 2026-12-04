@@ -1,9 +1,11 @@
 import type { ClientInterface } from "../../models/client.ts";
 import type { BasicScope } from "../../models/scope.ts";
 import type { RefreshToken, Token } from "../../models/token.ts";
-import type { TokenServiceInterface } from "../../server/services/token.ts";
 import type { MemoryUserShape } from "../services.ts";
-import type { TokenRotationBarriers } from "./token-rotation.ts";
+import type {
+  RotationTokenService,
+  TokenRotationBarriers,
+} from "./token-rotation.ts";
 
 type AnyToken<C extends ClientInterface, U> =
   | Token<C, U, BasicScope>
@@ -20,7 +22,7 @@ type AnyToken<C extends ClientInterface, U> =
 export class LockingTokenService<
   C extends ClientInterface,
   U extends MemoryUserShape,
-> implements TokenServiceInterface<C, U, BasicScope> {
+> implements RotationTokenService<C, U, BasicScope> {
   accessTokenLifetime = 3600;
   refreshTokenLifetime = 1_209_600;
   readonly #barriers: TokenRotationBarriers;
@@ -85,6 +87,10 @@ export class LockingTokenService<
     );
   }
 
+  refreshTokenFamilyExpiresAt(): Promise<Date | undefined> {
+    return Promise.resolve(undefined);
+  }
+
   getToken(accessToken: string): Promise<Token<C, U, BasicScope> | undefined> {
     const token = this.#byAccess.get(accessToken);
     return Promise.resolve(token && { ...token });
@@ -133,7 +139,9 @@ export class LockingTokenService<
     return Promise.resolve(true);
   }
 
-  revokeRotated(token: RefreshToken<C, U, BasicScope>): Promise<boolean> {
+  protected claimRotated(
+    token: RefreshToken<C, U, BasicScope>,
+  ): Promise<boolean> {
     const found = this.#byRefresh.get(token.refreshToken);
     if (!found) return Promise.resolve(false);
     this.#remove(found, new Date());
@@ -155,6 +163,23 @@ export class LockingTokenService<
       this.#insert(successor);
       return next;
     });
+  }
+
+  isWithinReplayGrace(
+    tombstone: RefreshToken<C, U, BasicScope>,
+    graceSeconds: number,
+  ): Promise<boolean> {
+    const rotatedAt = this.#revoked.get(tombstone.refreshToken)?.rotatedAt;
+    return Promise.resolve(
+      rotatedAt !== undefined &&
+        Date.now() - rotatedAt.getTime() <= graceSeconds * 1000,
+    );
+  }
+
+  exchangeCode(): Promise<Token<C, U, BasicScope> | undefined> {
+    return Promise.reject(
+      new Error("LockingTokenService does not exchange authorization codes"),
+    );
   }
 
   revokeFamily(familyId: string): Promise<boolean> {

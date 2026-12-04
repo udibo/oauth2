@@ -36,10 +36,14 @@ async function createServer(maxBodyBytes?: number) {
   const calls = { resolve: 0, endSession: 0 };
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService({
     clientService,
     userService,
+  });
+  const tokenService = new MemoryTokenService({
+    clientService,
+    userService,
+    deviceAuthorizationService,
   });
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);

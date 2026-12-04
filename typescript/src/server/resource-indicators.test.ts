@@ -67,7 +67,10 @@ async function fixture(
   if (options.policy !== false)
     Object.assign(tokenService, { acceptedResource: policy });
   const services = { clientService, tokenService };
-  const machine = new ClientCredentialsGrant({ resolve: () => services });
+  const machine = new ClientCredentialsGrant({
+    resolve: () => services,
+    resourceIndicators: options.policy !== false,
+  });
   const refresh = new RefreshTokenGrant({ resolve: () => services });
   const configuration = {
     resolve: () => ({ services, issuer: ISSUER }),

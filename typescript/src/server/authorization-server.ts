@@ -62,7 +62,10 @@ import {
   authenticateClientCredentials,
   extractClientCredentials,
 } from "./client-authentication.ts";
-import { resourceIndicatorOf } from "./_resource-indicator.ts";
+import {
+  resourceIndicatorOf,
+  resourcePolicyFor,
+} from "./_resource-indicator.ts";
 import {
   assertSupportedValues,
   authenticationShortfall,
@@ -2163,13 +2166,7 @@ export class AuthorizationServer<
     grant: AuthorizationCodeGrant<Client, User, S>,
     tokenService: TokenServiceInterface<Client, User, S>,
   ): TokenServiceInterface<Client, User, S>["acceptedResource"] {
-    if (!grant.resourceIndicators) return undefined;
-    if (!tokenService.acceptedResource) {
-      throw new ServerError(
-        "resourceIndicators requires tokenService.acceptedResource",
-      );
-    }
-    return tokenService.acceptedResource;
+    return resourcePolicyFor(grant.resourceIndicators, tokenService);
   }
 
   #authorizeErrorResponse(
@@ -2402,8 +2399,8 @@ export class AuthorizationServer<
    * when a refresh token was live at lookup but `revoke` answers `false`
    * because a concurrent rotation claimed it first. A sign-out that races
    * the client's own refresh therefore still ends the session. A token
-   * revoked other than by rotation, a token with no family, and a service
-   * without `getRevokedRefreshToken` and `revokeFamily` revoke nothing more.
+   * revoked other than by rotation and a token with no family revoke nothing
+   * more.
    * The refresh grant's `replayGraceSeconds` does not apply here, and
    * `onTokenReuse` does not fire; the server reports the revocation to
    * {@linkcode AuthorizationServerOptions.onRotatedOutRevocation} instead.
@@ -2463,9 +2460,6 @@ export class AuthorizationServer<
     value: string,
     client: Client,
   ): Promise<void> {
-    if (!tokenService.getRevokedRefreshToken || !tokenService.revokeFamily) {
-      return;
-    }
     const rotatedOut = await tokenService.getRevokedRefreshToken(value);
     if (
       rotatedOut?.rotatedAt &&
@@ -3095,6 +3089,9 @@ export {
   type AccessTokenExtensions,
   AbstractTokenService,
   type AbstractTokenServiceOptions,
+  type AuthorizationCodeTokenService,
+  type DeviceCodeTokenService,
+  type RefreshTokenService,
   type ResourcePolicyContext,
   type TokenServiceInterface,
 } from "./services/token.ts";

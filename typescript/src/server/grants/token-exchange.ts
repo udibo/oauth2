@@ -15,7 +15,10 @@ import {
 import type { ClientInterface } from "../../models/client.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import type { ActorClaim, Token } from "../../models/token.ts";
-import { resourceIndicatorOf } from "../_resource-indicator.ts";
+import {
+  resourceIndicatorOf,
+  resourcePolicyFor,
+} from "../_resource-indicator.ts";
 import { authenticateClientCredentials } from "../client-authentication.ts";
 import { type SigningKeyProvider, verifyJwt } from "../signing-keys.ts";
 import { sha256Hash } from "../utils/hash.ts";
@@ -130,6 +133,15 @@ export interface TokenExchangeGrantOptions<
   GrantOptions<Client, User, S, TokenExchangeGrantServices<Client, User, S>>,
   "allowRefreshToken"
 > {
+  /**
+   * Opts issuance into single-resource indicators (RFC 8707), decided by the
+   * token service's `acceptedResource`, which must then be implemented.
+   * Defaults to `false`, which refuses `resource` and `audience` on the
+   * request and inherits the subject token's binding.
+   *
+   * @default false
+   */
+  resourceIndicators?: boolean;
   /**
    * The most `act` levels an issued token may carry, from 1 to 8. Defaults
    * to 4. An exchange that would exceed it is refused with `invalid_grant`.
@@ -250,8 +262,9 @@ function earliest(...dates: (Date | undefined)[]): Date | undefined {
  * used. `acceptedScope` may narrow it but never widen it. The expiry is no
  * later than the subject's and the actor's. `resource` and `audience` name one
  * absolute URI, checked by `tokenService.acceptedResource` with
- * `{ grantType: TOKEN_EXCHANGE_GRANT_TYPE }`; without them, the subject's
- * resource binding is inherited.
+ * `{ grantType: TOKEN_EXCHANGE_GRANT_TYPE }` when the grant enables
+ * `resourceIndicators`; without them, the subject's resource binding is
+ * inherited.
  *
  * **Storage.** The token service must persist `Token.actor` and
  * `Token.exchangedFrom`, and treat a token as revoked once the token it was
@@ -301,6 +314,8 @@ export class TokenExchangeGrant<
   readonly issuedTokenType: typeof ACCESS_TOKEN_TYPE = ACCESS_TOKEN_TYPE;
   /** The most `act` levels an issued token may carry. */
   readonly maxActorDepth: number;
+  /** Whether issuance binds one RFC 8707 resource per token. */
+  readonly resourceIndicators: boolean;
   readonly #options: TokenExchangeGrantOptions<Client, User, S>;
 
   /**
@@ -309,6 +324,7 @@ export class TokenExchangeGrant<
    */
   constructor(options: TokenExchangeGrantOptions<Client, User, S>) {
     super({ ...options, allowRefreshToken: false });
+    this.resourceIndicators = options.resourceIndicators ?? false;
     const depth = options.maxActorDepth ?? DEFAULT_MAX_ACTOR_DEPTH;
     if (
       !Number.isInteger(depth) ||
@@ -491,7 +507,10 @@ export class TokenExchangeGrant<
     record.scope = scope;
 
     let resource = requestedResource ?? subject.resource;
-    const resourcePolicy = tokenService.acceptedResource;
+    const resourcePolicy = resourcePolicyFor(
+      this.resourceIndicators,
+      tokenService,
+    );
     if (resourcePolicy !== undefined) {
       if (
         (await resourcePolicy.call(

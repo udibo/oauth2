@@ -43,14 +43,15 @@ async function createFixture(
   const clientService = new MemoryClientService<TestClient, TestUser>(
     userService,
   );
-  const tokenService = new MemoryTokenService<TestClient, TestUser>({
-    clientService,
-    userService,
-  });
   const authorizationCodeService = new MemoryAuthorizationCodeService<
     TestClient,
     TestUser
   >({ clientService, userService });
+  const tokenService = new MemoryTokenService<TestClient, TestUser>({
+    clientService,
+    userService,
+    authorizationCodeService,
+  });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
     TestClient,
     TestUser

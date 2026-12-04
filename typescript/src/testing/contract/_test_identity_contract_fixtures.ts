@@ -66,6 +66,9 @@ export function userFixture(
     findByIdentifier(identifier) {
       return this.findByEmail(identifier);
     },
+    emailOf(user) {
+      return users.get(user.id)?.email;
+    },
     getCredential(id) {
       requireUuid(id);
       return Promise.resolve(
@@ -174,8 +177,6 @@ export function userFixture(
       return revoked;
     },
   };
-  if (fault === "cas-missing") delete store.replaceCredential;
-  if (fault === "reset-missing") delete store.resetCredential;
   return {
     store,
     unknownUserId: uuid(999),

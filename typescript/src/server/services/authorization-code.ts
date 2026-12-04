@@ -50,15 +50,12 @@ export interface AuthorizationCodeServiceInterface<
   /**
    * Revokes an authorization code, accepting the record or its raw string.
    *
-   * **Implementations must compare and delete atomically**, whether or not
-   * the token service implements `exchangeCode`. Without it the authorization
-   * code grant claims a code by revoking it and issues a token only to the
-   * caller whose revoke resolved `true`, so this boolean is the single-use
-   * guarantee (RFC 6749 §4.1.2): resolve `true` only for the call that removed
-   * a live code, and `false` for every other call — a code already revoked,
-   * expired, or never stored. An implementation that reads then deletes in two
-   * steps, or that returns `true` unconditionally, lets two concurrent
-   * exchanges of one code both mint tokens. In SQL this is a
+   * **Implementations must compare and delete atomically**: resolve `true`
+   * only for the call that removed a live code, and `false` for every other
+   * call — a code already revoked, expired, or never stored. An
+   * implementation that reads then deletes in two steps, or that returns
+   * `true` unconditionally, lets two concurrent revocations both claim the
+   * code. In SQL this is a
    * `DELETE ... WHERE code = $1` whose affected-row count is the answer.
    * `runAuthorizationCodeServiceContractTests` races concurrent callers on one
    * code to check it.

@@ -62,14 +62,24 @@ function build(
     getCredential(userId) {
       return Promise.resolve(creds.get(userId));
     },
+    emailOf(user) {
+      return byId.get(user.id)?.email;
+    },
     setCredential(userId, credential) {
       creds.set(userId, credential);
       return Promise.resolve();
     },
+    resetCredential(userId, credential) {
+      creds.set(userId, credential);
+      return Promise.resolve(0);
+    },
+    replaceCredential: () => Promise.resolve(false),
     markEmailVerified(userId, email) {
       verifiedCalls.push({ userId, email });
       return Promise.resolve();
     },
+    getLegacyCredential: () => Promise.resolve(null),
+    clearLegacyCredential: () => Promise.resolve(),
   };
 
   const sent: DeliveryMessage[] = [];
@@ -358,8 +368,14 @@ describe("honoIdentityRoutes", () => {
       },
       findByIdentifier: () => Promise.resolve(undefined),
       findByEmail: () => Promise.resolve(undefined),
+      emailOf: () => undefined,
       getCredential: () => Promise.resolve(undefined),
       setCredential: () => Promise.resolve(),
+      resetCredential: () => Promise.resolve(0),
+      replaceCredential: () => Promise.resolve(false),
+      markEmailVerified: () => Promise.resolve(),
+      getLegacyCredential: () => Promise.resolve(null),
+      clearLegacyCredential: () => Promise.resolve(),
     };
     const service = new IdentityService<TestUser>({
       users: store,
