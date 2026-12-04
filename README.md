@@ -195,8 +195,8 @@ checks a consumer of every entrypoint, and imports each one on Node.
 | `/testing`, `/testing/contract`, `/hono/bff/testing`, `/react/testing` | Tested; need Vitest   | Not supported                               | Not verified  |
 | `udibo-oauth2` command (`bin`)                                         | Tested                | Not supported                               | Not supported |
 
-The `udibo-oauth2` development command prints OIDC signing keys (`oidc keygen`)
-and runs a [local identity provider](docs/guides/run-a-local-identity-provider.md)
+The `udibo-oauth2` development command prints OIDC signing keys (`oidc keygen`),
+rotates them (`oidc rotate`) and runs a [local identity provider](docs/guides/run-a-local-identity-provider.md)
 (`idp dev`). Nothing on the library path imports it.
 
 See [stability](docs/stability.md#runtime-support) for the support boundary.

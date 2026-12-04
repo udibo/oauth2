@@ -5,17 +5,20 @@
  *
  * ```sh
  * npx udibo-oauth2 oidc keygen
+ * npx udibo-oauth2 oidc rotate --keys keys.json --out keys.json --token-lifetime 3600
  * npx udibo-oauth2 idp dev
  * ```
  *
- * No command writes to disk. `idp dev` serves a socket and reads its config
- * file and `OIDC_SIGNING_KEY` from the environment.
+ * Only `oidc rotate --out` writes to disk. `idp dev` serves a socket and reads
+ * its config file and `OIDC_SIGNING_KEY` from the environment.
  *
  * @module
  */
 
 import { idpDev } from "./idp/mod.ts";
 import { oidcKeygen } from "./keygen.ts";
+import { oidcRotate } from "./rotate.ts";
+import { shownArgument } from "./_arguments.ts";
 
 interface Command {
   summary: string;
@@ -27,8 +30,16 @@ const commands = new Map<string, Command>([
     "oidc keygen",
     {
       summary:
-        "Generate an OIDC signing key for OIDC_SIGNING_KEY (--alg ES256|RS256).",
+        "Generate an OIDC signing key for OIDC_SIGNING_KEY (--alg, ES256 by default).",
       run: oidcKeygen,
+    },
+  ],
+  [
+    "oidc rotate",
+    {
+      summary:
+        "Replace one algorithm's signing key in a key set file, keeping the old one as previous.",
+      run: oidcRotate,
     },
   ],
   [
@@ -101,7 +112,9 @@ export async function runCli(
   }
   const match = matchCommand(args);
   if (!match) {
-    console.error(`error: unknown command "${args.join(" ")}"\n\n${usage()}`);
+    console.error(
+      `error: unknown command "${args.map(shownArgument).join(" ")}"\n\n${usage()}`,
+    );
     return 1;
   }
   try {

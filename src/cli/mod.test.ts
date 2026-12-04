@@ -110,6 +110,26 @@ describe("oidc keygen", () => {
     expect(log).toHaveBeenCalledTimes(0);
     expect(String(error.mock.calls[0]?.[0])).toMatch(/takes only --alg/);
   });
+
+  it("does not repeat an argument that looks like a pasted key", async () => {
+    using _log = vi.spyOn(console, "log").mockImplementation(() => {});
+    using error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const pasted = '{"kty":"EC","d":"private-scalar"}';
+    const quoted = `'${pasted}'`;
+    const encoded = Buffer.from(pasted).toString("base64");
+
+    expect(await runCli(["oidc", "keygen", pasted])).toStrictEqual(1);
+    expect(await runCli(["oidc", "keygen", "--alg", quoted])).toStrictEqual(1);
+    expect(await runCli(["oidc", encoded])).toStrictEqual(1);
+
+    const messages = error.mock.calls.map((call) => String(call[0]));
+    expect(messages.slice(0, 2)).toStrictEqual([
+      "error: oidc keygen takes only --alg <ES256|RS256|ML-DSA-44|ML-DSA-65|ML-DSA-87>, got: (not shown)",
+      "error: oidc keygen --alg must be one of ES256, RS256, ML-DSA-44, ML-DSA-65, ML-DSA-87, got: (not shown)",
+    ]);
+    expect(messages[2]).toMatch(/^error: unknown command "oidc \(not shown\)"/);
+    expect(messages.join("\n")).not.toContain("private-scalar");
+  });
 });
 
 const ADMIN_TOKEN = "test-admin-token";
@@ -381,10 +401,10 @@ describe("runCli", () => {
     using log = vi.spyOn(console, "log").mockImplementation(() => {});
     using error = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    expect(await runCli(["oidc", "rotate"])).toStrictEqual(1);
+    expect(await runCli(["oidc", "revoke"])).toStrictEqual(1);
     expect(log).toHaveBeenCalledTimes(0);
     const message = String(error.mock.calls[0]?.[0]);
-    expect(message).toMatch(/unknown command "oidc rotate"/);
+    expect(message).toMatch(/unknown command "oidc revoke"/);
     assert(message.includes("oidc keygen"));
   });
 });

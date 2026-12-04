@@ -94,6 +94,48 @@ const signingKeys = new RotatingSigningKeyProvider({
 });
 ```
 
+`oidc rotate` does the generate-and-promote step on a key set file. It reads
+one private JWK (as `oidc keygen` prints it), a list of current keys, or a
+`{ "current": [...], "previous": [...] }` set; replaces the key for `--alg`
+(the default key when omitted) with a new one; moves the old key to the front
+of `previous`; and writes the set to `--out` with mode 0600, replacing the
+file in one step. It refuses an `--out` that is a symlink; pass the path of
+the file itself. It
+prints no private key material unless you pass `--stdout`. It also prints the
+earliest time the old key can be removed: the `--token-lifetime` you pass plus
+five minutes, counted from when every instance signs with the new key.
+
+On Windows, file modes do not apply: the written file gets its folder's access
+list, which can let other local users read it. Run the command in a folder
+only you can read, such as one under `%USERPROFILE%`, and re-apply any access
+list you set on the file after each rotation.
+
+```sh
+npx udibo-oauth2 oidc rotate --keys signing-keys.json --out signing-keys.json \
+  --alg ES256 --token-lifetime 3600
+```
+
+Load the written set into the provider:
+
+```ts
+import {
+  importSigningKeyJwk,
+  RotatingSigningKeyProvider,
+} from "@udibo/oauth2/server/authorization";
+
+declare const keySet: { current: JsonWebKey[]; previous: JsonWebKey[] };
+
+const provider = new RotatingSigningKeyProvider({
+  current: await Promise.all(keySet.current.map((jwk) => importSigningKeyJwk(jwk))),
+  previous: await Promise.all(
+    keySet.previous.map((jwk) => importSigningKeyJwk(jwk)),
+  ),
+});
+```
+
+When the removal time has passed, delete the old key from `previous` and
+deploy again.
+
 For routine rotation, keep the previous public key available through the longest
 outstanding token lifetime and relevant consumer cache windows. Compromise
 response may require retiring a key sooner and forcing reauthentication. Offline

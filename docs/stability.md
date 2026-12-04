@@ -53,7 +53,7 @@ subpath is a compatibility change.
 
 - Every subpath export listed in `package.json` `exports` (and in `jsr.json`),
   and every symbol those modules export, including their documented types. The
-  `udibo-oauth2` command and its subcommands (`oidc keygen`, `idp dev`) are
+  `udibo-oauth2` command and its subcommands (`oidc keygen`, `oidc rotate`, `idp dev`) are
   public too.
 - The **wire behavior** of the servers and adapters: endpoint request/response
   shapes, error codes, and challenge headers are API — a change that breaks a
