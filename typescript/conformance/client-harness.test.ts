@@ -21,6 +21,7 @@ beforeAll(async () => {
           issuer: issuerUrl,
           authorization_endpoint: `${issuerUrl}/authorize`,
           token_endpoint: `${issuerUrl}/token`,
+          revocation_endpoint: `${issuerUrl}/revoke`,
           authorization_response_iss_parameter_supported: true,
         }),
       );
@@ -108,6 +109,81 @@ describe("the client harness", () => {
     });
     expect(denied.status).toBe(400);
     expect(denied.json.error).toBe("access_denied");
+  });
+
+  it("refreshes, calls a resource with the token, and revokes what it holds", async () => {
+    await command("reset");
+    await command("configure", {
+      issuer: issuerUrl,
+      client_id: "rp",
+      client_secret: "rp-secret",
+      redirect_uri: "https://rp.example/callback",
+    });
+    const authorize = await command("authorize", {
+      scope: "openid",
+      extra: { prompt_hint: "x" },
+    });
+    expect(String(authorize.json.url)).toContain("prompt_hint=x");
+    const state = new URL(String(authorize.json.url)).searchParams.get("state");
+    await command("callback", {
+      url: `https://rp.example/callback?code=c-1&state=${state}&iss=${encodeURIComponent(issuerUrl)}`,
+    });
+    expect((await command("refresh")).json.access_token).toBe("at-1");
+    expect(new URLSearchParams(tokenRequests.at(-1)).get("grant_type")).toBe(
+      "refresh_token",
+    );
+    const resource = await command("request", {
+      method: "POST",
+      url: `${issuerUrl}/resource`,
+      body: { a: 1 },
+    });
+    expect(resource.json).toMatchObject({
+      status: 200,
+      body: { access_token: "at-1" },
+    });
+    expect(tokenRequests.at(-1)).toBe('{"a":1}');
+    expect(
+      (await command("revoke", { token_type_hint: "refresh_token" })).status,
+    ).toBe(200);
+    expect(new URLSearchParams(tokenRequests.at(-1)).get("token")).toBe("rt-1");
+    expect((await command("revoke")).status).toBe(200);
+  });
+
+  it("answers info, and refuses the clock, unknown commands and non-POST controls", async () => {
+    expect(
+      await (await fetch(`${harness.url}/__conformance/info`)).json(),
+    ).toEqual({ language: "typescript", role: "client" });
+    expect(
+      (await fetch(`${harness.url}/__conformance/client/reset`)).status,
+    ).toBe(405);
+    const clock = await fetch(`${harness.url}/__conformance/clock`, {
+      method: "POST",
+      body: "{}",
+    });
+    expect(clock.status).toBe(400);
+    expect(
+      (
+        await fetch(`${harness.url}/__conformance/elsewhere`, {
+          method: "POST",
+        })
+      ).status,
+    ).toBe(404);
+    await command("configure", { issuer: issuerUrl, client_id: "rp" });
+    expect((await command("launch")).json.error_description).toBe(
+      "no client command launch",
+    );
+    expect((await command("revoke")).json.error_description).toBe(
+      "no access_token held",
+    );
+    expect(
+      (
+        await command("configure", {
+          issuer: issuerUrl,
+          client_id: "rp",
+          timeout_ms: 5,
+        })
+      ).status,
+    ).toBe(400);
   });
 
   it("refuses a configuration DirectClient cannot honour instead of ignoring it", async () => {
