@@ -56,6 +56,11 @@ function configure(body: ClientConfiguration): Session {
       "timeout_ms: DirectClient has no configurable request timeout",
     );
   }
+  if (body.allow_private_network === false) {
+    throw new UnsupportedConfigurationError(
+      "allow_private_network: DirectClient cannot refuse private addresses",
+    );
+  }
   const tokens = new MemoryTokenStorage();
   const refreshTokens = new MemoryRefreshTokenStorage();
   const client = new DirectClient({

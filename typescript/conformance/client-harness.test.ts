@@ -195,4 +195,23 @@ describe("the client harness", () => {
     expect(response.status).toBe(400);
     expect(response.json.error_description).toMatch(/client_secret_post/);
   });
+
+  it("refuses to disallow private networks, since DirectClient cannot", async () => {
+    const response = await command("configure", {
+      issuer: issuerUrl,
+      client_id: "rp",
+      allow_private_network: false,
+    });
+    expect(response.status).toBe(400);
+    expect(response.json.error_description).toMatch(/allow_private_network/);
+    expect(
+      (
+        await command("configure", {
+          issuer: issuerUrl,
+          client_id: "rp",
+          allow_private_network: true,
+        })
+      ).status,
+    ).toBe(200);
+  });
 });

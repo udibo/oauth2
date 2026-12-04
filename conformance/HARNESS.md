@@ -175,6 +175,14 @@ command is a `POST` with a JSON body and answers `200` with a JSON result or
 | `/__conformance/client/request` | `method`, `url`, optional `body` | `{ "status": ..., "headers": {...}, "body": ... }` of an authenticated call to a resource |
 | `/__conformance/client/reset` | none | `{}`; forgets configuration, tokens and cached discovery |
 
+`timeout_ms` bounds each request the client sends; a slower answer fails the
+command with `client_error`. `allow_private_network` defaults to `true`, since
+a configured issuer on a private network is a supported deployment; `false`
+makes the client refuse any configured or discovered endpoint on a loopback,
+private, link-local or unique-local address before it sends a request. A
+harness answers `400` to a `configure` it cannot honour rather than ignoring
+the setting.
+
 The client harness MUST use the same injected clock contract (`/__conformance/clock`)
 so expiry handling is deterministic.
 
