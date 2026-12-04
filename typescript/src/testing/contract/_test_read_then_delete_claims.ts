@@ -3,6 +3,7 @@ import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import type { BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
+import type { TokenTypeHint } from "../../server/services/token.ts";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
@@ -67,17 +68,12 @@ type TestToken = Token<TestClient, TestUser, BasicScope>;
 
 function stored(
   tokens: MemoryTokenService<TestClient, TestUser>,
-  token: TestToken | string,
-  hint?: string | null,
+  value: string,
+  tokenType: TokenTypeHint,
 ): Promise<TestToken | undefined> {
-  if (typeof token === "string") {
-    return hint === "refresh_token"
-      ? tokens.getRefreshToken(token)
-      : tokens.getToken(token);
-  }
-  return "refreshToken" in token && typeof token.refreshToken === "string"
-    ? tokens.getRefreshToken(token.refreshToken)
-    : tokens.getToken(token.accessToken);
+  return tokenType === "refresh_token"
+    ? tokens.getRefreshToken(value)
+    : tokens.getToken(value);
 }
 
 function memoryServices() {
@@ -226,7 +222,7 @@ function deviceServicesWithFaulty(
               async () => {
                 if (!pending) return;
                 await delay(WRITE_LATENCY_MS);
-                await devices.revoke(full.deviceCode);
+                await devices.revoke(full);
                 await devices.save({
                   ...full,
                   authorized: true,
@@ -310,68 +306,13 @@ if (fault === "code-revoke") {
       );
       const claims = new ReadThenDelete();
       const authorizationCodeService = overridden(codes, {
-        revoke: (authorizationCode) =>
+        revoke: (code) =>
           claims.claim(
-            async () =>
-              (await codes.get(
-                typeof authorizationCode === "string"
-                  ? authorizationCode
-                  : authorizationCode.code,
-              )) !== undefined,
-            () => codes.revoke(authorizationCode),
+            async () => (await codes.get(code)) !== undefined,
+            () => codes.revoke(code),
           ),
       });
       return { ...services, authorizationCodeService };
-    },
-    addUser,
-    addClient,
-  });
-} else if (fault === "code-revoke-marks-record") {
-  runAuthorizationCodeServiceContractTests<TestClient, TestUser>({
-    describeName: "a code store whose revoke marks the record it was handed",
-    makeServices: () => {
-      const services = memoryServices();
-      const codes = new MemoryAuthorizationCodeService<TestClient, TestUser>(
-        services,
-      );
-      const claims = new MarksHandedRecord();
-      const authorizationCodeService = overridden(codes, {
-        revoke: (authorizationCode) =>
-          claims.claim(
-            authorizationCode,
-            async () =>
-              (await codes.get(
-                typeof authorizationCode === "string"
-                  ? authorizationCode
-                  : authorizationCode.code,
-              )) !== undefined,
-            () => codes.revoke(authorizationCode),
-          ),
-      });
-      return { ...services, authorizationCodeService };
-    },
-    addUser,
-    addClient,
-  });
-} else if (fault === "token-revoke-marks-record") {
-  runTokenServiceContractTests<TestClient, TestUser>({
-    describeName: "a token store whose revoke marks the record it was handed",
-    makeServices: () => {
-      const services = memoryServices();
-      const tokens = new MemoryTokenService<TestClient, TestUser>(services);
-      const claims = new MarksHandedRecord();
-      const tokenService = overridden(tokens, {
-        revoke: ((token: TestToken | string, hint?: string | null) =>
-          claims.claim(
-            token,
-            async () => (await stored(tokens, token, hint)) !== undefined,
-            () =>
-              typeof token === "string"
-                ? tokens.revoke(token, hint)
-                : tokens.revoke(token),
-          )) as typeof tokens.revoke,
-      });
-      return { ...services, tokenService };
     },
     addUser,
     addClient,
@@ -391,11 +332,7 @@ if (fault === "code-revoke") {
           saved.add(authorizationCode.code);
           return codes.save(authorizationCode);
         },
-        revoke: async (authorizationCode) => {
-          const code =
-            typeof authorizationCode === "string"
-              ? authorizationCode
-              : authorizationCode.code;
+        revoke: async (code) => {
           await codes.revoke(code);
           return saved.has(code);
         },
@@ -478,14 +415,11 @@ if (fault === "code-revoke") {
       const tokens = new MemoryTokenService<TestClient, TestUser>(services);
       const claims = new ReadThenDelete();
       const tokenService = overridden(tokens, {
-        revoke: ((token: TestToken | string, hint?: string | null) =>
+        revoke: (value: string, tokenType: TokenTypeHint) =>
           claims.claim(
-            async () => (await stored(tokens, token, hint)) !== undefined,
-            () =>
-              typeof token === "string"
-                ? tokens.revoke(token, hint)
-                : tokens.revoke(token),
-          )) as typeof tokens.revoke,
+            async () => (await stored(tokens, value, tokenType)) !== undefined,
+            () => tokens.revoke(value, tokenType),
+          ),
       });
       return { ...services, tokenService };
     },

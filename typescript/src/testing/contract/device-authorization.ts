@@ -167,29 +167,12 @@ export function runDeviceAuthorizationServiceContractTests<
         assert(refetched?.lastPolled instanceof Date);
       });
 
-      it("revoke deletes by object and by string [contract:device-authorization-service/revoke-deletes-object-string]", async () => {
-        const auth1 = await makeDeviceAuth();
-        await deviceService.save(auth1);
-        expect(await deviceService.revoke(auth1)).toBe(true);
-        expect(await deviceService.getByDeviceCode(auth1.deviceCode)).toBe(
-          undefined,
-        );
-
-        const auth2 = await makeDeviceAuth();
-        await deviceService.save(auth2);
-        expect(await deviceService.revoke(auth2.deviceCode)).toBe(true);
-        expect(await deviceService.getByDeviceCode(auth2.deviceCode)).toBe(
-          undefined,
-        );
-      });
-
       it("revoke answers true only for the call that removed a live authorization [contract:device-authorization-service/revoke-answers-true-only-call]", async () => {
         const auth = await makeDeviceAuth();
         await deviceService.save(auth);
 
         expect(await deviceService.revoke(auth)).toBe(true);
         expect(await deviceService.revoke(auth)).toBe(false);
-        expect(await deviceService.revoke(auth.deviceCode)).toBe(false);
       });
 
       interface SavedDeviceAuth {
@@ -248,12 +231,6 @@ export function runDeviceAuthorizationServiceContractTests<
       it("revoke by full record clears both the device-code and user-code lookups [contract:device-authorization-service/revoke-full-record-clears-both]", async () => {
         const { auth } = await saveDeviceAuth();
         expect(await deviceService.revoke(auth)).toBe(true);
-        await assertUnreachableByEitherCode(auth);
-      });
-
-      it("revoke by raw device code clears both the device-code and user-code lookups [contract:device-authorization-service/revoke-raw-device-code-clears]", async () => {
-        const { auth } = await saveDeviceAuth();
-        expect(await deviceService.revoke(auth.deviceCode)).toBe(true);
         await assertUnreachableByEitherCode(auth);
       });
 

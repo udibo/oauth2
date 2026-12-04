@@ -32,7 +32,7 @@ function typedStore(
   const typed: Partial<MemoryTokenService<TestClient, TestUser>> = {
     acceptedScope: (client, user, scope) =>
       scope && ![...scope].every((value) => scopes.includes(value))
-        ? Promise.resolve(false)
+        ? Promise.resolve({ kind: "reject" })
         : tokenService.acceptedScope(client, user, scope),
     save: ((token: TestRefreshToken) => {
       checkFamily(token.familyId);
@@ -179,12 +179,6 @@ describe("runTokenServiceContractTests single-use claims", () => {
       "token-revoke",
       [
         "a token store whose revoke reads then deletes revoke claims a saved refresh token for exactly one of 8 concurrent callers",
-      ],
-    ],
-    [
-      "token-revoke-marks-record",
-      [
-        "a token store whose revoke marks the record it was handed revoke claims a saved refresh token for exactly one of 8 concurrent callers",
       ],
     ],
   ];

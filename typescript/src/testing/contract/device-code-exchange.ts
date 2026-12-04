@@ -311,9 +311,7 @@ export function runDeviceCodeExchangeContractTests<
           await deviceService.getByUserCode(authorization.userCode),
           "an exchanged authorization must not resolve by its user code",
         ).toBe(undefined);
-        expect(await deviceService.revoke(authorization.deviceCode)).toBe(
-          false,
-        );
+        expect(await deviceService.revoke(authorization)).toBe(false);
       });
 
       it("refuses an authorization that was already claimed, persisting nothing [contract:device-code-exchange/refuses-authorization-was-already-claimed]", async () => {

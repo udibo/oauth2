@@ -48,17 +48,14 @@ cases:
   - id: token-service/save-getrefreshtoken/returns-undefined-unknown-refresh-token
     rule: "save + getRefreshToken: returns undefined for an unknown refresh token"
     kind: behavior
-  - id: token-service/revoke/revokes-token-object
-    rule: "revoke: revokes by token object"
-    kind: behavior
   - id: token-service/revoke/revokes-access-token-string
-    rule: "revoke: revokes by access token string"
+    rule: "revoke: revokes by access token value"
     kind: behavior
   - id: token-service/revoke/revokes-refresh-token-string-hint
-    rule: "revoke: revokes by refresh token string when hint='refresh_token'"
+    rule: "revoke: revokes by refresh token value when tokenType is 'refresh_token'"
     kind: behavior
   - id: token-service/revoke/returns-false-unknown-token-string
-    rule: "revoke: returns false for an unknown token string"
+    rule: "revoke: returns false for an unknown token value"
     kind: behavior
   - id: token-service/revoke/answers-true-only-call-removed
     rule: "revoke: answers true only for the call that removed a live token"

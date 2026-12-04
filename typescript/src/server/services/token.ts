@@ -76,6 +76,20 @@ export interface TokenReaderInterface<
   ): Promise<Token<Client, User, Scope> | undefined>;
 }
 
+/** Which kind of token a raw value names, as RFC 7009 §2.1 hints it. */
+export type TokenTypeHint = "access_token" | "refresh_token";
+
+/**
+ * What {@linkcode TokenServiceInterface.acceptedScope} decides: grant the
+ * requested scope, grant a different one in its place (such as a default when
+ * none was requested), or refuse with
+ * `invalid_scope`.
+ */
+export type ScopeDecision<Scope extends AbstractScope = BasicScope> =
+  | { kind: "accept" }
+  | { kind: "grant"; scope: Scope }
+  | { kind: "reject" };
+
 /**
  * Full service interface for token lifecycle management.
  *
@@ -106,18 +120,17 @@ export interface TokenServiceInterface<
   refreshTokenLifetime: number;
 
   /**
-   * Validates and returns the accepted scope for a client and user. Return a
-   * scope to grant it (it may narrow the requested scope, RFC 6749 §3.3),
-   * `null`/`undefined` to accept the requested scope as-is, or `false` to
-   * reject with `invalid_scope`. `user` is `undefined` for a client acting as
-   * its own resource owner (client credentials).
-   * @returns The accepted scope, null/undefined to accept as-is, or false to reject.
+   * Decides the scope to grant a client and user: `{ kind: "accept" }` grants
+   * the requested scope as-is, `{ kind: "grant", scope }` grants `scope` in
+   * its place (RFC 6749 §3.3), and `{ kind: "reject" }` answers
+   * `invalid_scope`. `user` is `undefined` for a client acting as its own
+   * resource owner (client credentials).
    */
   acceptedScope(
     client: Client,
     user: User | undefined,
     scope?: Scope | null,
-  ): Promise<Scope | null | undefined | false>;
+  ): Promise<ScopeDecision<Scope>>;
 
   /**
    * Decides whether one RFC 8707 resource may be bound to a token. Required
@@ -259,9 +272,11 @@ export interface TokenServiceInterface<
   ): Promise<Token<Client, User, Scope> | RefreshToken<Client, User, Scope>>;
 
   /**
-   * Revokes a token record. Resolves `true` only for the call that removed a
-   * live token, and `false` for every other call, including concurrent calls
-   * for the same token.
+   * Revokes a token by its raw value, as the revocation endpoint receives it.
+   * `tokenType` names which kind the value is; revoking either value of a
+   * token removes the whole token. Resolves `true` only for the call that
+   * removed a live token, and `false` for every other call, including
+   * concurrent calls for the same token.
    *
    * **Implementations must compare and delete atomically**: the revocation
    * endpoint and the grants build single-use checks on this boolean, so a
@@ -270,28 +285,7 @@ export interface TokenServiceInterface<
    * answer. `runTokenServiceContractTests` races concurrent callers on one
    * refresh token to check it.
    */
-  revoke(
-    token: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
-  ): Promise<boolean>;
-  /**
-   * Revokes a token by string, using `hint` (`access_token`/`refresh_token`,
-   * RFC 7009 §2.1) to disambiguate which kind to look up first. Resolves
-   * `true` only for the call that removed a live token, atomically, as the
-   * record form does.
-   */
-  revoke(token: string, hint?: string | null): Promise<boolean>;
-  /**
-   * Revokes a token given as a record or string. Resolves `true` only for the
-   * call that removed a live token: compare and delete atomically, so
-   * concurrent calls for one token see exactly one `true`.
-   */
-  revoke(
-    token:
-      | Token<Client, User, Scope>
-      | RefreshToken<Client, User, Scope>
-      | string,
-    hint?: string | null,
-  ): Promise<boolean>;
+  revoke(value: string, tokenType: TokenTypeHint): Promise<boolean>;
 
   /**
    * Looks up a refresh token that has already been revoked/rotated out. The
@@ -618,7 +612,7 @@ export function tokenServiceDefaults<
   }
   const clock = options.clock ?? systemClock;
   return {
-    acceptedScope: (_client, _user, scope) => Promise.resolve(scope),
+    acceptedScope: () => Promise.resolve({ kind: "accept" }),
     generateAccessToken: () => Promise.resolve(crypto.randomUUID()),
     generateRefreshToken: () => Promise.resolve(crypto.randomUUID()),
     accessTokenExpiresAt: () =>

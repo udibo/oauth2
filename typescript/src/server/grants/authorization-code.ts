@@ -473,7 +473,7 @@ export class AuthorizationCodeGrant<
           ?.resource !== resource)
     ) {
       try {
-        await authorizationCodeService.revoke(authorizationCode);
+        await authorizationCodeService.revoke(authorizationCode.code);
       } catch (error) {
         console.error(
           "[@udibo/oauth2] could not revoke a code whose store dropped its resource:",
@@ -673,7 +673,7 @@ export class AuthorizationCodeGrant<
     replay: CodeReplay<Client>,
   ): Promise<void> {
     try {
-      if (!(await authorizationCodeService.revoke(authorizationCode))) {
+      if (!(await authorizationCodeService.revoke(authorizationCode.code))) {
         await this.#refuseClaimedCode(tokenService, replay);
       }
     } catch (error) {

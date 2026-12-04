@@ -10,12 +10,6 @@ describe("runAuthorizationCodeServiceContractTests rejects faulty stores", () =>
       ],
     ],
     [
-      "code-revoke-marks-record",
-      [
-        "a code store whose revoke marks the record it was handed revoke claims a saved code for exactly one of 8 concurrent callers",
-      ],
-    ],
-    [
       "code-revoke-answers-saved",
       [
         "a code store whose revoke answers whether the code was saved revoke answers false for a code it already revoked",

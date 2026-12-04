@@ -160,7 +160,11 @@ export interface DeviceAuthorizationServiceInterface<
   ): Promise<DeviceAuthorization<Client, User, Scope>>;
 
   /**
-   * Revokes a device authorization, accepting the record or its raw device code.
+   * Revokes a device authorization, given a record this store returned from
+   * {@linkcode DeviceAuthorizationServiceInterface.getByDeviceCode} or
+   * {@linkcode DeviceAuthorizationServiceInterface.getByUserCode}. A record
+   * from `getByUserCode` carries no device code, so resolve it by whichever
+   * code it has.
    *
    * **Implementations must compare and delete atomically.** The device
    * authorization grant claims an approved authorization by revoking it and
@@ -181,6 +185,6 @@ export interface DeviceAuthorizationServiceInterface<
    * authorization for a token.
    */
   revoke(
-    authorization: DeviceAuthorization<Client, User, Scope> | string,
+    authorization: DeviceAuthorization<Client, User, Scope>,
   ): Promise<boolean>;
 }

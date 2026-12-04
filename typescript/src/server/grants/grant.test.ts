@@ -11,7 +11,10 @@ import {
 import type { ClientCredentials } from "../../models/client.ts";
 import { basicAuthHeader, tokenRequest } from "../../testing/_test_fixtures.ts";
 import type { ClientServiceInterface } from "../services/client.ts";
-import type { TokenServiceInterface } from "../services/token.ts";
+import type {
+  ScopeDecision,
+  TokenServiceInterface,
+} from "../services/token.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { ScopeConstructor } from "../../models/scope.ts";
 import { extractClientCredentials } from "../client-authentication.ts";
@@ -137,18 +140,18 @@ class MockClientService implements ClientServiceInterface<Client, User> {
 class MockTokenService implements TokenServiceInterface<Client, User> {
   accessTokenLifetime = 3600;
   refreshTokenLifetime = 86400;
-  private acceptedScopeResult: BasicScope | null | undefined | false;
+  private decision: ScopeDecision<BasicScope>;
 
-  constructor(acceptedScopeResult?: BasicScope | null | undefined | false) {
-    this.acceptedScopeResult = acceptedScopeResult;
+  constructor(decision: ScopeDecision<BasicScope> = { kind: "accept" }) {
+    this.decision = decision;
   }
 
   acceptedScope(
     _client: Client,
     _user: User,
     _scope?: BasicScope | null,
-  ): Promise<BasicScope | null | undefined | false> {
-    return Promise.resolve(this.acceptedScopeResult);
+  ): Promise<ScopeDecision<BasicScope>> {
+    return Promise.resolve(this.decision);
   }
 
   generateAccessToken(): Promise<string> {
@@ -187,14 +190,7 @@ class MockTokenService implements TokenServiceInterface<Client, User> {
     return Promise.resolve(token);
   }
 
-  revoke(
-    token: Token<Client, User> | RefreshToken<Client, User>,
-  ): Promise<boolean>;
-  revoke(token: string, hint?: string | null): Promise<boolean>;
-  revoke(
-    _token: Token<Client, User> | RefreshToken<Client, User> | string,
-    _hint?: string | null,
-  ): Promise<boolean> {
+  revoke(): Promise<boolean> {
     return Promise.resolve(true);
   }
 
@@ -217,12 +213,12 @@ class MockTokenService implements TokenServiceInterface<Client, User> {
 
 interface CreateTestGrantOptions {
   allowRefreshToken?: boolean;
-  acceptedScopeResult?: Scope | null | undefined | false;
+  scopeDecision?: ScopeDecision<BasicScope>;
 }
 
 function createTestGrant(options: CreateTestGrantOptions = {}) {
   const clientService = new MockClientService();
-  const tokenService = new MockTokenService(options.acceptedScopeResult);
+  const tokenService = new MockTokenService(options.scopeDecision);
 
   const grant = new TestGrant({
     resolve: () => ({ clientService, tokenService }),
@@ -288,10 +284,10 @@ describe("a grant composed from the shared grant functions", () => {
   });
 
   describe("acceptedScope", () => {
-    it("should return accepted scope from token service", async () => {
+    it("grants the narrowed scope a narrow decision names", async () => {
       const acceptedScope = new BasicScope("read");
       const { grant, tokenService } = createTestGrant({
-        acceptedScopeResult: acceptedScope,
+        scopeDecision: { kind: "grant", scope: acceptedScope },
       });
       const result = await grant.acceptedScope(
         testClient,
@@ -302,24 +298,10 @@ describe("a grant composed from the shared grant functions", () => {
       expect(result).toBe(acceptedScope);
     });
 
-    it("should accept the requested scope as-is when token service returns null", async () => {
-      const requested = new BasicScope("read");
-      const { grant, tokenService } = createTestGrant({
-        acceptedScopeResult: null,
-      });
-      const result = await grant.acceptedScope(
-        testClient,
-        testUser,
-        requested,
-        tokenService,
-      );
-      expect(result).toBe(requested);
-    });
-
-    it("should accept the requested scope as-is when token service returns undefined", async () => {
+    it("grants the requested scope as-is on an accept decision", async () => {
       const requested = new BasicScope("read write");
       const { grant, tokenService } = createTestGrant({
-        acceptedScopeResult: undefined,
+        scopeDecision: { kind: "accept" },
       });
       const result = await grant.acceptedScope(
         testClient,
@@ -331,9 +313,7 @@ describe("a grant composed from the shared grant functions", () => {
     });
 
     it("should return undefined when no scope was requested and none granted", async () => {
-      const { grant, tokenService } = createTestGrant({
-        acceptedScopeResult: undefined,
-      });
+      const { grant, tokenService } = createTestGrant();
       const result = await grant.acceptedScope(
         testClient,
         testUser,
@@ -343,9 +323,9 @@ describe("a grant composed from the shared grant functions", () => {
       expect(result).toBe(undefined);
     });
 
-    it("should throw InvalidScopeError when token service returns false with scope", async () => {
+    it("throws InvalidScopeError on a reject decision with a requested scope", async () => {
       const { grant, tokenService } = createTestGrant({
-        acceptedScopeResult: false,
+        scopeDecision: { kind: "reject" },
       });
       await rejection(
         () =>
@@ -360,9 +340,9 @@ describe("a grant composed from the shared grant functions", () => {
       );
     });
 
-    it("should throw InvalidScopeError when token service returns false without scope", async () => {
+    it("throws InvalidScopeError on a reject decision with no requested scope", async () => {
       const { grant, tokenService } = createTestGrant({
-        acceptedScopeResult: false,
+        scopeDecision: { kind: "reject" },
       });
       await rejection(
         () =>
@@ -642,7 +622,10 @@ describe("a grant composed from the shared grant functions", () => {
 
     it("acceptedScope uses services passed per call, not this.services", async () => {
       const { grant } = createTestGrant();
-      const altTokenService = new MockTokenService(new BasicScope("alt"));
+      const altTokenService = new MockTokenService({
+        kind: "grant",
+        scope: new BasicScope("alt"),
+      });
 
       const result = await grant.acceptedScope(
         testClient,

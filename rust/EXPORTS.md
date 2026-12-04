@@ -164,10 +164,12 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `DeviceCodeTokenService` | `udibo_oauth2::services::DeviceCodeTokenService` | resource, authorization |  |
 | `RefreshTokenService` | `udibo_oauth2::services::RefreshTokenService` | resource, authorization |  |
 | `ResourcePolicyContext` | `udibo_oauth2::services::ResourcePolicyContext` | resource, authorization |  |
+| `ScopeDecision` | `udibo_oauth2::services::ScopeDecision` | resource, authorization |  |
 | `TokenServiceDefaults` | `udibo_oauth2::services::TokenServiceDefaults` | resource, authorization |  |
 | `tokenServiceDefaults` | `udibo_oauth2::services::token_service_defaults` | resource, authorization |  |
 | `TokenServiceDefaultsOptions` | `udibo_oauth2::services::TokenServiceDefaultsOptions` | resource, authorization |  |
 | `TokenServiceInterface` | `udibo_oauth2::services::TokenService` | resource, authorization |  |
+| `TokenTypeHint` | `udibo_oauth2::services::TokenTypeHint` | resource, authorization |  |
 | `ClientServiceInterface` | `udibo_oauth2::services::ClientService` | authorization |  |
 | `AuthorizationCodeServiceDefaults` |  |  | Not ported: The defaults are trait methods; see `authorizationCodeServiceDefaults`. |
 | `authorizationCodeServiceDefaults` |  |  | Not ported: `AuthorizationCodeService`'s `generate_code` and `expires_at` have default methods, configured by overriding `lifetime` and `clock`. |

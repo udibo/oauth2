@@ -164,20 +164,6 @@ export function runAuthorizationCodeServiceContractTests<
         expect(await codeService.get(code)).toBe(undefined);
       });
 
-      it("revoke deletes the code by object [contract:authorization-code-service/revoke-deletes-code-object]", async () => {
-        const code = await codeService.generateCode(client, user);
-        const ac: AuthorizationCode<C, U, S> = {
-          code,
-          expiresAt: await codeService.expiresAt(client, user),
-          client,
-          user,
-        };
-        await codeService.save(ac);
-        const ok = await codeService.revoke(ac);
-        expect(ok).toBe(true);
-        expect(await codeService.get(code)).toBe(undefined);
-      });
-
       it("revoke returns false for an unknown code [contract:authorization-code-service/revoke-returns-false-unknown-code]", async () => {
         expect(await codeService.revoke("missing")).toBe(false);
       });
@@ -192,9 +178,9 @@ export function runAuthorizationCodeServiceContractTests<
         });
         const saved = await codeService.get(code);
         expect(saved).not.toBe(undefined);
-        expect(await codeService.revoke(saved!)).toBe(true);
+        expect(await codeService.revoke(saved!.code)).toBe(true);
         expect(
-          await codeService.revoke(saved!),
+          await codeService.revoke(saved!.code),
           "a token request without exchangeCode claims the code by revoking " +
             "it; a second true lets a replay mint another token",
         ).toBe(false);
@@ -210,7 +196,7 @@ export function runAuthorizationCodeServiceContractTests<
         });
         const saved = await codeService.get(code);
         expect(saved).not.toBe(undefined);
-        const claims = await race(() => codeService.revoke({ ...saved! }));
+        const claims = await race(() => codeService.revoke(saved!.code));
         expect(
           claims.filter(Boolean).length,
           "overlapping exchanges of one code must not each be told they " +

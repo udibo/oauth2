@@ -1544,7 +1544,10 @@ export class AuthorizationServer<
     context: AuthorizationServerContext<Client, User, S>,
   ): Promise<void> {
     try {
-      await context.services.tokenService.revoke(token);
+      await context.services.tokenService.revoke(
+        token.accessToken,
+        "access_token",
+      );
     } catch (error) {
       console.error(
         "[@udibo/oauth2] could not revoke a token refused for its DPoP binding:",
@@ -3139,10 +3142,12 @@ export {
   type DeviceCodeTokenService,
   type RefreshTokenService,
   type ResourcePolicyContext,
+  type ScopeDecision,
   type TokenServiceDefaults,
   tokenServiceDefaults,
   type TokenServiceDefaultsOptions,
   type TokenServiceInterface,
+  type TokenTypeHint,
 } from "./services/token.ts";
 export type { ClientServiceInterface } from "./services/client.ts";
 export {

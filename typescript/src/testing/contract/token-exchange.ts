@@ -185,7 +185,7 @@ export function runTokenExchangeContractTests<
       const grandchild = await exchangeFrom(child, actor);
       const greatGrandchild = await exchangeFrom(grandchild, actor);
 
-      await tokenService.revoke(subject);
+      await tokenService.revoke(subject, "access_token");
 
       expect(await tokenService.getToken(child)).toBeUndefined();
       expect(await tokenService.getToken(grandchild)).toBeUndefined();
@@ -199,7 +199,7 @@ export function runTokenExchangeContractTests<
         client_id: agentClient.id,
       });
 
-      await tokenService.revoke(child);
+      await tokenService.revoke(child, "access_token");
 
       expect(await tokenService.getToken(child)).toBeUndefined();
       expect((await tokenService.getToken(subject))?.accessToken).toBe(subject);

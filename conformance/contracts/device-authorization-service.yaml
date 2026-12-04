@@ -24,17 +24,11 @@ cases:
   - id: device-authorization-service/updatelastpolled-records-poll-time
     rule: "UpdateLastPolled records a poll time"
     kind: behavior
-  - id: device-authorization-service/revoke-deletes-object-string
-    rule: "Revoke deletes by object and by string"
-    kind: behavior
   - id: device-authorization-service/revoke-answers-true-only-call
     rule: "Revoke answers true only for the call that removed a live authorization"
     kind: behavior
   - id: device-authorization-service/revoke-full-record-clears-both
     rule: "Revoke by full record clears both the device-code and user-code lookups"
-    kind: behavior
-  - id: device-authorization-service/revoke-raw-device-code-clears
-    rule: "Revoke by raw device code clears both the device-code and user-code lookups"
     kind: behavior
   - id: device-authorization-service/revoke-accepts-record-getbydevicecode-returns
     rule: "Revoke accepts the record getByDeviceCode returns and clears both lookups"

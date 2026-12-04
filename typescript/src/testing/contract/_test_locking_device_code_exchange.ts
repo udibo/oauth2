@@ -75,7 +75,7 @@ class SaveThenRevokeTokenService extends MemoryTokenService<
       }
       if (this.#awaitsBarrier) await this.#barriers.afterClaim();
       await this.save(token);
-      if (!(await this.#devices.revoke(authorization.deviceCode))) {
+      if (!(await this.#devices.revoke(authorization))) {
         return undefined;
       }
       return token;

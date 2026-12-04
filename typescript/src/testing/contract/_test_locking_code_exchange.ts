@@ -52,11 +52,7 @@ class LockingAuthorizationCodeService extends MemoryAuthorizationCodeService<
     this.#locks = locks;
   }
 
-  override revoke(authorizationCode: TestCode | string): Promise<boolean> {
-    const code =
-      typeof authorizationCode === "string"
-        ? authorizationCode
-        : authorizationCode.code;
+  override revoke(code: string): Promise<boolean> {
     return this.#locks.hold(code, () => this.revokeHeld(code));
   }
 

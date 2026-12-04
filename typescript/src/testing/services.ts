@@ -46,6 +46,8 @@ import type {
   AuthorizationCodeTokenService,
   DeviceCodeTokenService,
   RefreshTokenService,
+  ScopeDecision,
+  TokenTypeHint,
 } from "../server/services/token.ts";
 import { ServerError } from "../errors.ts";
 import type { UserServiceInterface } from "../server/services/user.ts";
@@ -241,12 +243,10 @@ export class MemoryClientService<
 
   /**
    * Resolves the user registered as the client's owner via the `ownerUserId`
-   * passed to {@linkcode add}, or `undefined` when none was set. Accepts the
-   * client or its id.
+   * passed to {@linkcode add}, or `undefined` when none was set.
    */
-  getUser(client: C | string): Promise<U | undefined> {
-    const id = typeof client === "string" ? client : client.id;
-    const userId = this.#ownerUserIdByClientId.get(id);
+  getUser(client: C): Promise<U | undefined> {
+    const userId = this.#ownerUserIdByClientId.get(client.id);
     if (!userId) return Promise.resolve(undefined);
     return this.#userService.get(userId);
   }
@@ -433,14 +433,15 @@ export class MemoryTokenService<
 
   /**
    * Accepts the requested scope verbatim; the stub performs no scope
-   * narrowing. Return `false` from a subclass to reject a request.
+   * narrowing. Return `{ kind: "reject" }` from a subclass to refuse a
+   * request.
    */
   acceptedScope(
     _client: C,
     _user: U,
-    scope?: S | null,
-  ): Promise<S | null | undefined | false> {
-    return Promise.resolve(scope);
+    _scope?: S | null,
+  ): Promise<ScopeDecision<S>> {
+    return Promise.resolve({ kind: "accept" });
   }
 
   /** Mints a random opaque access token. */
@@ -670,36 +671,13 @@ export class MemoryTokenService<
   }
 
   /**
-   * Removes the given token and its paired access/refresh entry. Resolves
-   * `true` when something was removed, `false` otherwise.
+   * Removes a token by its raw access or refresh token value, as `tokenType`
+   * names. Resolves `true` when something was removed.
    */
-  revoke(token: Token<C, U, S>): Promise<boolean>;
-  /**
-   * Removes the given refresh token and its paired access entry. Resolves
-   * `true` when something was removed, `false` otherwise.
-   */
-  revoke(token: RefreshToken<C, U, S>): Promise<boolean>;
-  /**
-   * Removes a token by its raw string value. Pass `hint` of `"refresh_token"`
-   * to look it up as a refresh token; any other value treats it as an access
-   * token. Resolves `true` when something was removed.
-   */
-  revoke(token: string, hint?: string | null): Promise<boolean>;
-  async revoke(
-    token: Token<C, U, S> | RefreshToken<C, U, S> | string,
-    hint?: string | null,
-  ): Promise<boolean> {
-    if (typeof token !== "string") {
-      if ("refreshToken" in token && token.refreshToken) {
-        hint = "refresh_token";
-        token = token.refreshToken;
-      } else {
-        token = token.accessToken;
-      }
-    }
-    const hashed = await sha256Hash(token);
+  async revoke(value: string, tokenType: TokenTypeHint): Promise<boolean> {
+    const hashed = await sha256Hash(value);
     const stored =
-      hint === "refresh_token"
+      tokenType === "refresh_token"
         ? this.#tokensByRefreshHash.get(hashed)
         : this.#tokensByAccessHash.get(hashed);
     if (!stored) return false;
@@ -1038,16 +1016,10 @@ export class MemoryAuthorizationCodeService<
   }
 
   /**
-   * Removes a code, accepting the record or its raw string. Resolves `true`
-   * when a code was removed, `false` otherwise.
+   * Removes a code by its raw value. Resolves `true` when a code was removed,
+   * `false` otherwise.
    */
-  async revoke(
-    authorizationCode: AuthorizationCode<C, U, S> | string,
-  ): Promise<boolean> {
-    const code =
-      typeof authorizationCode === "string"
-        ? authorizationCode
-        : authorizationCode.code;
+  async revoke(code: string): Promise<boolean> {
     return this.#codes.delete(await sha256Hash(code));
   }
 }
@@ -1321,24 +1293,14 @@ export class MemoryDeviceAuthorizationService<
   }
 
   /**
-   * Removes a device authorization, accepting a raw device code or any record
-   * this store returns — including the partially hydrated ones from
-   * {@linkcode getByDeviceCode} and {@linkcode getByUserCode}, which are
-   * resolved back to the stored entry so both its device-code and user-code
-   * index entries are dropped. Resolves `true` only for the call that removed
-   * a live authorization, `false` otherwise.
+   * Removes a device authorization, given any record this store returns —
+   * including the partially hydrated ones from {@linkcode getByDeviceCode} and
+   * {@linkcode getByUserCode}, which are resolved back to the stored entry so
+   * both its device-code and user-code index entries are dropped. Resolves
+   * `true` only for the call that removed a live authorization, `false`
+   * otherwise.
    */
-  async revoke(
-    authorization: DeviceAuthorization<C, U, S> | string,
-  ): Promise<boolean> {
-    if (typeof authorization === "string") {
-      const hashed = await sha256Hash(authorization);
-      const stored = this.#byDeviceCode.get(hashed);
-      if (!stored) return false;
-      this.#byDeviceCode.delete(hashed);
-      this.#byUserCode.delete(stored.userCodeHash);
-      return true;
-    }
+  async revoke(authorization: DeviceAuthorization<C, U, S>): Promise<boolean> {
     const stored = await this.#findStored(authorization);
     if (!stored) return false;
     const deleted = this.#byDeviceCode.delete(stored.deviceCodeHash);

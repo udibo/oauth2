@@ -2094,10 +2094,7 @@ describe("AuthorizationServer", () => {
             if (token === original.refreshToken && successor === null) {
               successor = await rotate(rotating, original.refreshToken);
             }
-            return await revokeToken(
-              token as string,
-              hint as string | null | undefined,
-            );
+            return await revokeToken(token, hint);
           });
 
         const response = await revoke(rotating, {

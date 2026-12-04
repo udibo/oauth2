@@ -311,9 +311,10 @@ describe("resource policy and persisted authority", () => {
 
   it("checks the final narrowed scope rather than the requested scope", async () => {
     const f = await fixture();
-    vi.spyOn(f.tokenService, "acceptedScope").mockResolvedValue(
-      new BasicScope("read"),
-    );
+    vi.spyOn(f.tokenService, "acceptedScope").mockResolvedValue({
+      kind: "grant",
+      scope: new BasicScope("read"),
+    });
     const response = await f.send([RESOURCE]);
     expect(response.status).toBe(200);
     expect(f.policy.mock.calls[0]?.[3]?.toString()).toBe("read");
@@ -337,7 +338,9 @@ describe("resource policy and persisted authority", () => {
 
   it("does not generate a token when scope acceptance fails", async () => {
     const f = await fixture();
-    vi.spyOn(f.tokenService, "acceptedScope").mockResolvedValue(false);
+    vi.spyOn(f.tokenService, "acceptedScope").mockResolvedValue({
+      kind: "reject",
+    });
     const response = await f.send([RESOURCE]);
     expect((await response.json()).error).toBe("invalid_scope");
     expect(f.policy).not.toHaveBeenCalled();
@@ -470,7 +473,7 @@ describe("resource-bound JWT audience", () => {
       }),
     );
     expect((await response.json()).aud).toBe(claims?.aud);
-    await f.tokenService.revoke(issued.access_token);
+    await f.tokenService.revoke(issued.access_token, "access_token");
     const revoked = await f.server.handleIntrospectionRequest(
       new Request(`${ISSUER}/introspect`, {
         method: "POST",

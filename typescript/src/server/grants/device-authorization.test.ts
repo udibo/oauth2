@@ -57,17 +57,11 @@ class RacingDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
   }
 
   override async revoke(
-    authorization:
-      | DeviceAuthorization<TestClient, TestUser, BasicScope>
-      | string,
+    authorization: DeviceAuthorization<TestClient, TestUser, BasicScope>,
   ): Promise<boolean> {
     await this.#bothRead.promise;
-    const deviceCode =
-      typeof authorization === "string"
-        ? authorization
-        : authorization.deviceCode;
-    if (this.#claimedDeviceCodes.has(deviceCode)) return false;
-    this.#claimedDeviceCodes.add(deviceCode);
+    if (this.#claimedDeviceCodes.has(authorization.deviceCode)) return false;
+    this.#claimedDeviceCodes.add(authorization.deviceCode);
     return await super.revoke(authorization);
   }
 }
@@ -349,7 +343,7 @@ describe("DeviceAuthorizationGrant", () => {
       const { tokenService, deviceAuthorizationService, poll } =
         await createApprovedGrant({});
       using accepted = vi.spyOn(tokenService, "acceptedScope");
-      accepted.mockResolvedValue(false);
+      accepted.mockResolvedValue({ kind: "reject" });
       using save = vi.spyOn(tokenService, "save");
       using generate = vi.spyOn(tokenService, "generateAccessToken");
 
@@ -365,7 +359,10 @@ describe("DeviceAuthorizationGrant", () => {
     it("issues the narrowed scope when the policy narrows it", async () => {
       const { tokenService, poll } = await createApprovedGrant({});
       using accepted = vi.spyOn(tokenService, "acceptedScope");
-      accepted.mockResolvedValue(new BasicScope("read"));
+      accepted.mockResolvedValue({
+        kind: "grant",
+        scope: new BasicScope("read"),
+      });
 
       const token = await poll();
 
@@ -379,7 +376,10 @@ describe("DeviceAuthorizationGrant", () => {
       const { tokenService, deviceAuthorizationService, poll } =
         await createApprovedGrant({});
       using accepted = vi.spyOn(tokenService, "acceptedScope");
-      accepted.mockResolvedValue(new BasicScope("read admin delete"));
+      accepted.mockResolvedValue({
+        kind: "grant",
+        scope: new BasicScope("read admin delete"),
+      });
       using save = vi.spyOn(tokenService, "save");
       using generate = vi.spyOn(tokenService, "generateAccessToken");
 
@@ -400,7 +400,10 @@ describe("DeviceAuthorizationGrant", () => {
       const { tokenService, deviceAuthorizationService, poll } =
         await createApprovedGrant({ scope: "" });
       using accepted = vi.spyOn(tokenService, "acceptedScope");
-      accepted.mockResolvedValue(new BasicScope("read"));
+      accepted.mockResolvedValue({
+        kind: "grant",
+        scope: new BasicScope("read"),
+      });
       using save = vi.spyOn(tokenService, "save");
 
       await rejection(
@@ -418,7 +421,10 @@ describe("DeviceAuthorizationGrant", () => {
     it("issues the approved scope unchanged when the policy returns an equal scope", async () => {
       const { tokenService, poll } = await createApprovedGrant({});
       using accepted = vi.spyOn(tokenService, "acceptedScope");
-      accepted.mockResolvedValue(new BasicScope("admin read"));
+      accepted.mockResolvedValue({
+        kind: "grant",
+        scope: new BasicScope("admin read"),
+      });
 
       expect((await poll()).scope?.toString()).toBe("admin read");
     });
