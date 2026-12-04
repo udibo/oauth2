@@ -24,5 +24,5 @@ pub use authorization_code::{
     AuthorizationCodeRef, AuthorizationCodeService, DEFAULT_AUTHORIZATION_CODE_LIFETIME,
 };
 pub use client::{ClientRef, ClientService};
-pub use device_authorization::{DeviceAuthorizationRef, DeviceAuthorizationService};
+pub use device_authorization::{DeviceAuthorizationKey, DeviceAuthorizationService};
 pub use user::UserService;

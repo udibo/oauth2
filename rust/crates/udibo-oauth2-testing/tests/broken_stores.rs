@@ -10,7 +10,7 @@ use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
-    AuthorizationCodeRef, AuthorizationCodeService, DeviceAuthorizationRef,
+    AuthorizationCodeRef, AuthorizationCodeService, DeviceAuthorizationKey,
     DeviceAuthorizationService, async_trait,
 };
 use udibo_oauth2_testing::contract::{
@@ -101,48 +101,36 @@ impl<S: DeviceAuthorizationService<App> + ?Sized> DeviceAuthorizationService<App
 
     async fn approve(
         &self,
-        authorization: &DeviceAuthorization<App>,
+        key: DeviceAuthorizationKey<'_>,
         user: common::TestUser,
         scope: Option<BasicScope>,
     ) -> Result<DeviceAuthorization<App>, OAuth2Error> {
-        self.0.approve(authorization, user, scope).await
+        self.0.approve(key, user, scope).await
     }
 
     async fn deny(
         &self,
-        authorization: &DeviceAuthorization<App>,
+        key: DeviceAuthorizationKey<'_>,
     ) -> Result<DeviceAuthorization<App>, OAuth2Error> {
-        self.0.deny(authorization).await
+        self.0.deny(key).await
     }
 
     async fn update_last_polled(
         &self,
-        authorization: &DeviceAuthorization<App>,
+        key: DeviceAuthorizationKey<'_>,
+        interval: Duration,
     ) -> Result<DeviceAuthorization<App>, OAuth2Error> {
-        self.0.update_last_polled(authorization).await
+        self.0.update_last_polled(key, interval).await
     }
 
-    async fn revoke(
-        &self,
-        authorization: DeviceAuthorizationRef<'_, App>,
-    ) -> Result<bool, OAuth2Error> {
-        let live = match authorization {
-            DeviceAuthorizationRef::DeviceCode(code) => {
-                self.0.get_by_device_code(code).await?.is_some()
-            }
-            DeviceAuthorizationRef::Record(record) if !record.device_code.is_empty() => self
-                .0
-                .get_by_device_code(record.device_code.expose_secret())
-                .await?
-                .is_some(),
-            DeviceAuthorizationRef::Record(record) => self
-                .0
-                .get_by_user_code(record.user_code.expose_secret())
-                .await?
-                .is_some(),
-        };
+    async fn revoke(&self, key: DeviceAuthorizationKey<'_>) -> Result<bool, OAuth2Error> {
+        let live = match key {
+            DeviceAuthorizationKey::DeviceCode(code) => self.0.get_by_device_code(code).await?,
+            DeviceAuthorizationKey::UserCode(code) => self.0.get_by_user_code(code).await?,
+        }
+        .is_some();
         yield_once().await;
-        self.0.revoke(authorization).await?;
+        self.0.revoke(key).await?;
         Ok(live)
     }
 }

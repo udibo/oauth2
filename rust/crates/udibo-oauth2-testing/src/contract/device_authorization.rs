@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::models::{Client as _, DeviceAuthorization};
-use udibo_oauth2::services::DeviceAuthorizationRef;
+use udibo_oauth2::services::DeviceAuthorizationKey;
 
 use super::{CONCURRENT_CALLERS, DeviceAuthorizationFixture, ServicesFixture, race};
 
@@ -195,7 +195,7 @@ async fn assert_unreachable_by_either_code<F: DeviceAuthorizationFixture>(
 async fn revoke<F: DeviceAuthorizationFixture>(fixture: &F, auth: &Authorization<F>) -> bool {
     fixture
         .device_authorization_service()
-        .revoke(DeviceAuthorizationRef::Record(auth))
+        .revoke(DeviceAuthorizationKey::of(auth))
         .await
         .unwrap()
 }
@@ -206,7 +206,7 @@ async fn revoke_device_code<F: DeviceAuthorizationFixture>(
 ) -> bool {
     fixture
         .device_authorization_service()
-        .revoke(DeviceAuthorizationRef::DeviceCode(
+        .revoke(DeviceAuthorizationKey::DeviceCode(
             auth.device_code.expose_secret(),
         ))
         .await
@@ -220,7 +220,7 @@ async fn approve<F: DeviceAuthorizationFixture>(
 ) -> Option<Authorization<F>> {
     fixture
         .device_authorization_service()
-        .approve(auth, user.clone(), None)
+        .approve(DeviceAuthorizationKey::of(auth), user.clone(), None)
         .await
         .ok()
 }
@@ -229,7 +229,11 @@ async fn deny<F: DeviceAuthorizationFixture>(
     fixture: &F,
     auth: &Authorization<F>,
 ) -> Option<Authorization<F>> {
-    fixture.device_authorization_service().deny(auth).await.ok()
+    fixture
+        .device_authorization_service()
+        .deny(DeviceAuthorizationKey::of(auth))
+        .await
+        .ok()
 }
 
 fn user_id_of<F: DeviceAuthorizationFixture>(
@@ -360,7 +364,10 @@ pub async fn update_last_polled_records_poll_time<F: DeviceAuthorizationFixture>
     let auth = make_device_auth(fixture, &setup).await;
     let devices = fixture.device_authorization_service();
     devices.save(auth.clone()).await.unwrap();
-    let updated = devices.update_last_polled(&auth).await.unwrap();
+    let updated = devices
+        .update_last_polled(DeviceAuthorizationKey::of(&auth), devices.interval())
+        .await
+        .unwrap();
     assert!(updated.last_polled.is_some());
     assert!(
         by_device_code(fixture, &auth)
@@ -480,8 +487,13 @@ pub async fn revoke_answers_true_exactly_n<F: DeviceAuthorizationFixture>(fixtur
 pub async fn revoke_user_code_hydrated_record<F: DeviceAuthorizationFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let saved = save_device_auth(fixture, &setup).await;
-    approve(fixture, &saved.by_user_code, &setup.user).await;
-    revoke(fixture, &saved.by_user_code).await;
+    approve(fixture, &saved.by_user_code, &setup.user)
+        .await
+        .expect("approving a pending authorization should succeed");
+    assert!(
+        revoke(fixture, &saved.by_user_code).await,
+        "revoking by the user-code record should claim the authorization"
+    );
     assert!(
         by_device_code(fixture, &saved.auth).await.is_none(),
         "a cancelled authorization must not stay redeemable by its device code"
@@ -514,7 +526,9 @@ pub async fn approve_accepts_record_get_by_device_code_returns<F: DeviceAuthoriz
 ) {
     let setup = setup(fixture).await;
     let saved = save_device_auth(fixture, &setup).await;
-    approve(fixture, &saved.by_device_code, &setup.user).await;
+    approve(fixture, &saved.by_device_code, &setup.user)
+        .await
+        .expect("approving by the device-code record should succeed");
     assert!(
         by_user_code(fixture, &saved.auth)
             .await
@@ -576,7 +590,9 @@ pub async fn approve_refuses_authorization_user_already<F: DeviceAuthorizationFi
     let saved = save_device_auth(fixture, &setup).await;
     let other = fixture.make_user(2);
     fixture.add_user(&other, "pw").await;
-    approve(fixture, &saved.by_user_code, &setup.user).await;
+    approve(fixture, &saved.by_user_code, &setup.user)
+        .await
+        .expect("the first approval should succeed");
     assert!(
         approve(fixture, &saved.by_user_code, &other)
             .await
@@ -597,7 +613,9 @@ pub async fn approve_refuses_denied_authorization_which<F: DeviceAuthorizationFi
 ) {
     let setup = setup(fixture).await;
     let saved = save_device_auth(fixture, &setup).await;
-    deny(fixture, &saved.by_user_code).await;
+    deny(fixture, &saved.by_user_code)
+        .await
+        .expect("denying a pending authorization should succeed");
     assert!(
         approve(fixture, &saved.by_user_code, &setup.user)
             .await
@@ -614,7 +632,9 @@ pub async fn approve_refuses_denied_authorization_which<F: DeviceAuthorizationFi
 pub async fn deny_refuses_approved_authorization_which<F: DeviceAuthorizationFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let saved = save_device_auth(fixture, &setup).await;
-    approve(fixture, &saved.by_user_code, &setup.user).await;
+    approve(fixture, &saved.by_user_code, &setup.user)
+        .await
+        .expect("approving a pending authorization should succeed");
     assert!(
         deny(fixture, &saved.by_user_code).await.is_none(),
         "a decision is final: deny after approve must fail; cancel with revoke"
@@ -624,13 +644,25 @@ pub async fn deny_refuses_approved_authorization_which<F: DeviceAuthorizationFix
     assert!(!refetched.denied);
 }
 
+struct Expired<T: OAuth2Types> {
+    auth: DeviceAuthorization<T>,
+    by_user_code: DeviceAuthorization<T>,
+}
+
 async fn save_expired<F: DeviceAuthorizationFixture>(
     fixture: &F,
     setup: &Setup<Types<F>>,
-) -> Saved<Types<F>> {
+) -> Expired<Types<F>> {
     let mut auth = make_device_auth(fixture, setup).await;
     auth.expires_at = SystemTime::now() - Duration::from_secs(1);
-    save_and_read(fixture, auth).await
+    let devices = fixture.device_authorization_service();
+    devices.save(auth.clone()).await.unwrap();
+    let by_user_code = devices
+        .get_by_user_code(auth.user_code.expose_secret())
+        .await
+        .unwrap()
+        .expect("get_by_user_code should resolve what was saved");
+    Expired { auth, by_user_code }
 }
 
 /// `approve` refuses an expired authorization.
@@ -746,9 +778,12 @@ pub async fn update_last_polled_accepts_record_get_by_device_code_returns<
 ) {
     let setup = setup(fixture).await;
     let saved = save_device_auth(fixture, &setup).await;
-    let updated = fixture
-        .device_authorization_service()
-        .update_last_polled(&saved.by_device_code)
+    let devices = fixture.device_authorization_service();
+    let updated = devices
+        .update_last_polled(
+            DeviceAuthorizationKey::of(&saved.by_device_code),
+            devices.interval(),
+        )
         .await
         .unwrap();
     assert!(updated.last_polled.is_some());

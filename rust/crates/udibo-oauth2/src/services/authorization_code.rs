@@ -5,7 +5,7 @@ use async_trait::async_trait;
 
 use crate::OAuth2Types;
 use crate::clock::{Clock, SystemClock};
-use crate::error::OAuth2Error;
+use crate::error::{ErrorCode, OAuth2Error};
 use crate::models::AuthorizationCode;
 
 /// [`AuthorizationCodeService::lifetime`]'s default: 10 minutes.
@@ -68,7 +68,12 @@ pub trait AuthorizationCodeService<T: OAuth2Types>: Send + Sync {
         scope: Option<&T::Scope>,
     ) -> Result<SystemTime, OAuth2Error> {
         let _ = (client, user, scope);
-        Ok(self.clock().now() + self.lifetime())
+        self.clock()
+            .now()
+            .checked_add(self.lifetime())
+            .ok_or_else(|| {
+                OAuth2Error::new(ErrorCode::Server, "the code lifetime overflows the clock")
+            })
     }
 
     /// How long the default [`expires_at`](Self::expires_at) keeps a code
@@ -95,8 +100,8 @@ pub trait AuthorizationCodeService<T: OAuth2Types>: Send + Sync {
     ) -> Result<AuthorizationCode<T>, OAuth2Error>;
 
     /// Deletes a code, answering `true` only for the call that removed a live
-    /// code and `false` for every other: a code already revoked, expired or
-    /// never stored.
+    /// code and `false` for every other: a code already revoked or never
+    /// stored.
     ///
     /// **Compare and delete atomically.** A store that reads then deletes in
     /// two steps, or answers `true` unconditionally, lets two concurrent

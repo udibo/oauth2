@@ -9,8 +9,10 @@ use udibo_oauth2::crypto::{base64url_decode, random_token, sha256_hash};
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::{Client as _, DeviceAuthorization};
 use udibo_oauth2::services::{
-    ClientService, DeviceAuthorizationRef, DeviceAuthorizationService, UserService, async_trait,
+    ClientService, DeviceAuthorizationKey, DeviceAuthorizationService, UserService, async_trait,
 };
+
+use udibo_oauth2::error::ErrorCode;
 
 use super::{MemoryUserShape, lock, refused};
 
@@ -40,20 +42,18 @@ struct Records<S> {
 }
 
 impl<S> Records<S> {
-    fn find_key(&self, authorization: &DeviceAuthorizationLookup<'_>) -> Option<String> {
-        if !authorization.device_code.is_empty() {
-            let hash = sha256_hash(authorization.device_code);
-            if self.by_device_code.contains_key(&hash) {
-                return Some(hash);
+    /// The device-code hash of the stored authorization `key` names.
+    fn find_key(&self, key: DeviceAuthorizationKey<'_>) -> Option<String> {
+        match key {
+            DeviceAuthorizationKey::DeviceCode(code) => {
+                let hash = sha256_hash(code);
+                self.by_device_code.contains_key(&hash).then_some(hash)
             }
-        }
-        if !authorization.user_code.is_empty() {
-            return self
+            DeviceAuthorizationKey::UserCode(code) => self
                 .device_code_by_user_code
-                .get(&sha256_hash(authorization.user_code))
-                .cloned();
+                .get(&sha256_hash(code))
+                .cloned(),
         }
-        None
     }
 
     fn remove(&mut self, device_code_hash: &str) -> bool {
@@ -63,20 +63,6 @@ impl<S> Records<S> {
                 true
             }
             None => false,
-        }
-    }
-}
-
-struct DeviceAuthorizationLookup<'a> {
-    device_code: &'a str,
-    user_code: &'a str,
-}
-
-impl<'a, T: OAuth2Types> From<&'a DeviceAuthorization<T>> for DeviceAuthorizationLookup<'a> {
-    fn from(authorization: &'a DeviceAuthorization<T>) -> Self {
-        Self {
-            device_code: authorization.device_code.expose_secret(),
-            user_code: authorization.user_code.expose_secret(),
         }
     }
 }
@@ -177,20 +163,22 @@ impl<T: OAuth2Types> MemoryDeviceAuthorizationService<T> {
         Ok(Some(record))
     }
 
+    /// Applies a decision to the pending authorization `key` names, in one
+    /// step under the lock, and returns its device-code hash.
     fn decide(
         &self,
-        authorization: &DeviceAuthorization<T>,
+        key: DeviceAuthorizationKey<'_>,
         method: Decision,
         apply: impl FnOnce(&mut Stored<T::Scope>),
-    ) -> Result<(), OAuth2Error> {
+    ) -> Result<String, OAuth2Error> {
         let mut records = lock(&self.records);
-        let key = records
-            .find_key(&authorization.into())
+        let hash = records
+            .find_key(key)
             .ok_or_else(|| refused(method.not_found()))?;
         let now = self.clock.now();
         let stored = records
             .by_device_code
-            .get_mut(&key)
+            .get_mut(&hash)
             .ok_or_else(|| refused(method.not_found()))?;
         if stored.authorized || stored.denied {
             return Err(refused(method.decided()));
@@ -199,7 +187,22 @@ impl<T: OAuth2Types> MemoryDeviceAuthorizationService<T> {
             return Err(refused(method.expired()));
         }
         apply(stored);
-        Ok(())
+        Ok(hash)
+    }
+
+    /// The stored record, carrying the code `key` names.
+    async fn reread(
+        &self,
+        hash: &str,
+        key: DeviceAuthorizationKey<'_>,
+    ) -> Result<DeviceAuthorization<T>, OAuth2Error> {
+        let (device_code, user_code) = match key {
+            DeviceAuthorizationKey::DeviceCode(code) => (code, ""),
+            DeviceAuthorizationKey::UserCode(code) => ("", code),
+        };
+        self.hydrate(hash, device_code, user_code)
+            .await?
+            .ok_or_else(|| refused("device authorization not found"))
     }
 }
 
@@ -275,7 +278,9 @@ where
         _client: &T::Client,
         _scope: Option<&T::Scope>,
     ) -> Result<SystemTime, OAuth2Error> {
-        Ok(self.clock.now() + self.lifetime)
+        self.clock.now().checked_add(self.lifetime).ok_or_else(|| {
+            OAuth2Error::new(ErrorCode::Server, "the device lifetime overflows the clock")
+        })
     }
 
     async fn save(
@@ -327,64 +332,52 @@ where
 
     async fn approve(
         &self,
-        authorization: &DeviceAuthorization<T>,
+        key: DeviceAuthorizationKey<'_>,
         user: T::User,
         scope: Option<T::Scope>,
     ) -> Result<DeviceAuthorization<T>, OAuth2Error> {
-        let mut granted = authorization.scope.clone();
-        self.decide(authorization, Decision::Approve, |stored| {
+        let hash = self.decide(key, Decision::Approve, |stored| {
             stored.authorized = true;
             stored.user_id = Some(user.id().to_owned());
             if scope.is_some() {
-                stored.scope.clone_from(&scope);
+                stored.scope = scope;
             }
-            granted.clone_from(&stored.scope);
         })?;
-        let mut approved = authorization.clone();
-        approved.authorized = true;
-        approved.user = Some(user);
-        approved.scope = granted;
-        Ok(approved)
+        self.reread(&hash, key).await
     }
 
     async fn deny(
         &self,
-        authorization: &DeviceAuthorization<T>,
+        key: DeviceAuthorizationKey<'_>,
     ) -> Result<DeviceAuthorization<T>, OAuth2Error> {
-        self.decide(authorization, Decision::Deny, |stored| stored.denied = true)?;
-        let mut denied = authorization.clone();
-        denied.denied = true;
-        Ok(denied)
+        let hash = self.decide(key, Decision::Deny, |stored| stored.denied = true)?;
+        self.reread(&hash, key).await
     }
 
     async fn update_last_polled(
         &self,
-        authorization: &DeviceAuthorization<T>,
+        key: DeviceAuthorizationKey<'_>,
+        interval: Duration,
     ) -> Result<DeviceAuthorization<T>, OAuth2Error> {
         let now = self.clock.now();
-        {
+        let hash = {
             let mut records = lock(&self.records);
-            let stored = records
-                .find_key(&authorization.into())
-                .and_then(|key| records.by_device_code.get_mut(&key))
+            let hash = records
+                .find_key(key)
                 .ok_or_else(|| refused("updateLastPolled: device authorization not found"))?;
-            stored.last_polled = Some(now);
-            stored.interval = authorization.interval;
-        }
-        let mut updated = authorization.clone();
-        updated.last_polled = Some(now);
-        Ok(updated)
+            if let Some(stored) = records.by_device_code.get_mut(&hash) {
+                stored.last_polled = Some(now);
+                stored.interval = interval;
+            }
+            hash
+        };
+        self.reread(&hash, key).await
     }
 
-    async fn revoke(
-        &self,
-        authorization: DeviceAuthorizationRef<'_, T>,
-    ) -> Result<bool, OAuth2Error> {
+    async fn revoke(&self, key: DeviceAuthorizationKey<'_>) -> Result<bool, OAuth2Error> {
         let mut records = lock(&self.records);
-        let key = match authorization {
-            DeviceAuthorizationRef::DeviceCode(device_code) => Some(sha256_hash(device_code)),
-            DeviceAuthorizationRef::Record(record) => records.find_key(&record.into()),
-        };
-        Ok(key.is_some_and(|key| records.remove(&key)))
+        Ok(records
+            .find_key(key)
+            .is_some_and(|hash| records.remove(&hash)))
     }
 }
