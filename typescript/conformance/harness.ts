@@ -369,6 +369,7 @@ export async function buildFromSeed(
     grants[TOKEN_EXCHANGE_GRANT_TYPE] = new TokenExchangeGrant({
       resolve: () => ({ clientService, tokenService }),
       issuer,
+      resourceIndicators: resources !== undefined,
       ...(signingKeys ? { signingKeys } : {}),
     });
   }
