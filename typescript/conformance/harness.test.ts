@@ -164,6 +164,38 @@ describe("the conformance harness", () => {
     expect(response.status).toBe(400);
   });
 
+  it("records a device decision by user code and refuses an unknown one", async () => {
+    const clients = [
+      {
+        id: "tv-app",
+        grant_types: ["urn:ietf:params:oauth:grant-type:device_code"],
+        token_endpoint_auth_method: "none",
+      },
+    ];
+    expect((await control("reset", { ...seed, clients })).status).toBe(204);
+    const authorization = (await (
+      await fetch(`${harness.url}/device_authorization`, {
+        method: "POST",
+        body: new URLSearchParams({ client_id: "tv-app", scope: "read" }),
+      })
+    ).json()) as { device_code: string; user_code: string };
+    expect((await control("device", { user_code: "not-a-code" })).status).toBe(
+      400,
+    );
+    expect(
+      (await control("device", { user_code: authorization.user_code })).status,
+    ).toBe(204);
+    const token = await fetch(`${harness.url}/token`, {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+        client_id: "tv-app",
+        device_code: authorization.device_code,
+      }),
+    });
+    expect(token.status).toBe(200);
+  });
+
   it("refuses a clock change until the package has an injectable clock", async () => {
     const response = await control("clock", { advance: 60 });
     expect(response.status).toBe(400);

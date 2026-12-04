@@ -49,6 +49,7 @@ such as `clients` are replaced whole. Each step is one of:
   variable.
 - `clock` — `{ set: <epoch s> }` or `{ advance: <s> }`.
 - `login` — replaces who `/authorize` treats as signed in.
+- `device` — approves or denies a device authorization by its `user_code`.
 - `call` — a step from `runner/src/steps.ts` (`pkce`, `random`, `dpop_key`,
   `dpop`) for what YAML cannot say, with arguments in `with`.
 

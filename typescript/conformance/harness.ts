@@ -20,6 +20,7 @@ import { BasicScope } from "../src/models/scope.ts";
 import type { AuthorizationServerOptions } from "../src/server/authorization-server.ts";
 import { AuthorizationCodeGrant } from "../src/server/grants/authorization-code.ts";
 import { ClientCredentialsGrant } from "../src/server/grants/client-credentials.ts";
+import { DeviceAuthorizationGrant } from "../src/server/grants/device-authorization.ts";
 import { PasswordGrant } from "../src/server/grants/password.ts";
 import { RefreshTokenGrant } from "../src/server/grants/refresh-token.ts";
 import {
@@ -36,6 +37,7 @@ import {
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
+  MemoryDeviceAuthorizationService,
   MemoryTokenService,
   MemoryUserService,
 } from "../src/testing/services.ts";
@@ -92,7 +94,10 @@ export interface Seed {
 /** Thrown for a seed this harness cannot build; the control API answers `400`. */
 export class UnsupportedSeedError extends Error {}
 
+const DEVICE_CODE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
+
 const SUPPORTED_OPTIONS = new Set([
+  "device_code_lifetime",
   "dpop",
   "dpop_nonce",
   "require_pkce",
@@ -106,6 +111,7 @@ const TYPED_GRANTS = new Set([
   "client_credentials",
   "password",
   TOKEN_EXCHANGE_GRANT_TYPE,
+  DEVICE_CODE_GRANT_TYPE,
 ]);
 
 function unsupported(message: string): never {
@@ -205,6 +211,14 @@ function dpopOptions(requireNonce: boolean): DpopOptions {
 interface Built {
   app: Hono;
   login: SeedLogin;
+  decideDevice(decision: DeviceDecision): Promise<string | undefined>;
+}
+
+/** The body of `POST /__conformance/device`: the user's decision on a device code. */
+export interface DeviceDecision {
+  user_code: string;
+  approve?: "requested" | "deny" | string[];
+  user?: string;
 }
 
 /** Builds the authorization server, its stores and its routes from a seed. */
@@ -224,6 +238,17 @@ export async function buildFromSeed(
     HarnessUser,
     BasicScope
   >({ clientService, userService });
+  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
+    ClientInterface,
+    HarnessUser,
+    BasicScope
+  >({
+    clientService,
+    userService,
+    ...(typeof options.device_code_lifetime === "number"
+      ? { lifetime: options.device_code_lifetime }
+      : {}),
+  });
   const tokenService = new MemoryTokenService<
     ClientInterface,
     HarnessUser,
@@ -232,6 +257,7 @@ export async function buildFromSeed(
     clientService,
     userService,
     authorizationCodeService,
+    deviceAuthorizationService,
     ...(typeof options.access_token_lifetime === "number"
       ? { accessTokenLifetime: options.access_token_lifetime }
       : {}),
@@ -269,13 +295,46 @@ export async function buildFromSeed(
       resolve: () => ({ clientService, tokenService }),
     });
   }
+  if (grantTypes.has(DEVICE_CODE_GRANT_TYPE)) {
+    grants[DEVICE_CODE_GRANT_TYPE] = new DeviceAuthorizationGrant({
+      resolve: () => ({
+        clientService,
+        tokenService,
+        deviceAuthorizationService,
+      }),
+      allowRefreshToken: grantTypes.has("refresh_token"),
+    });
+  }
   if (grantTypes.has("password")) {
     grants.password = new PasswordGrant({
       resolve: () => ({ clientService, tokenService, userService }),
     });
   }
 
-  const built: Built = { app: new Hono(), login: seed.login ?? { user: null } };
+  const built: Built = {
+    app: new Hono(),
+    login: seed.login ?? { user: null },
+    decideDevice: async (decision) => {
+      const authorization = await deviceAuthorizationService.getByUserCode(
+        decision.user_code,
+      );
+      if (!authorization) return "unknown user_code";
+      const approve = decision.approve ?? "requested";
+      if (approve === "deny") {
+        await deviceAuthorizationService.deny(authorization);
+        return undefined;
+      }
+      const id = decision.user ?? built.login.user;
+      const user = id ? await userService.get(id) : undefined;
+      if (!user) return "no user to approve as";
+      await deviceAuthorizationService.approve(
+        authorization,
+        user,
+        approve === "requested" ? undefined : new BasicScope(approve.join(" ")),
+      );
+      return undefined;
+    },
+  };
   const keys = await Promise.all(
     (seed.signing_keys ?? []).map((jwk) => importSigningKeyJwk(jwk)),
   );
@@ -313,7 +372,11 @@ export async function buildFromSeed(
     HarnessUser,
     BasicScope
   >({
-    resolve: () => ({ services: { clientService, tokenService }, issuer }),
+    resolve: () => ({
+      services: { clientService, tokenService },
+      issuer,
+      verificationUri: `${issuer}/device`,
+    }),
     grants,
     ...(seed.scopes ? { scopesSupported: seed.scopes } : {}),
     ...(signingKeys ? { signingKeys } : {}),
@@ -446,6 +509,12 @@ export function createHarness(
           if (!current) return controlError(400, "reset first");
           current.login = body as SeedLogin;
           return new Response(null, { status: 204 });
+        case "/__conformance/device": {
+          if (!current) return controlError(400, "reset first");
+          const problem = await current.decideDevice(body as DeviceDecision);
+          if (problem) return controlError(400, problem);
+          return new Response(null, { status: 204 });
+        }
         case "/__conformance/clock":
           return controlError(
             400,
