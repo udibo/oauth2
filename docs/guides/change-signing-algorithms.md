@@ -56,7 +56,8 @@ below get you there before you need it.
 
 ML-DSA signatures are much larger than ES256 signatures. Measured with this
 package's `checkClientTokenSizes` for the client `orders-api-client` of
-`https://auth.example.com`, a user with a name and a verified email address,
+`https://auth.example.com`, an access token audience of
+`https://orders.example.com`, a user with a name and a verified email address,
 and five scopes (your sizes move with your claims; the differences between
 algorithms do not):
 
@@ -142,9 +143,10 @@ access tokens of every client without its own setting. Clients that set
 
 - Check that every client without its own setting can verify ML-DSA, and that
   none of them keeps its session in a cookie (see step 2).
-- Run `checkClientTokenSizes` for every client against the reordered key set.
-  An ML-DSA-65 or ML-DSA-87 default fails it for every client that receives ID
-  tokens unless you have raised `maxIdTokenBytes`; deploying anyway makes those
+- Run `checkClientTokenSizes` for every client against the reordered key set,
+  passing the server's `maxIdTokenBytes` if you have raised it. An ML-DSA-65
+  or ML-DSA-87 default fails it for every client that receives ID tokens and
+  has no `idTokenSignedResponseAlg` of its own; deploying anyway makes those
   clients' sign-ins fail with `server_error`.
 
 Then deploy. New tokens for those clients are signed with the ML-DSA key.
@@ -160,8 +162,9 @@ access or ID token lifetime, plus a margin for clock skew, counted from when
 the last instance stopped signing with it. Then delete it from `previous` and
 deploy again. After that, an ID token the old key signed no longer works as an
 `id_token_hint` at sign-out, so a client that sends only the hint loses its
-post-logout redirect for sessions that started before the switch. A client that still asks for ES256 after the key leaves `current`
-gets `server_error`, so check client settings before step 4.
+post-logout redirect for sessions that started before the switch. A client that
+still asks for ES256 after the key leaves `current` gets `server_error`, so
+check client settings before step 4.
 
 Refresh tokens are not signed, so none of this affects them.
 
