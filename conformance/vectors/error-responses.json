@@ -1,0 +1,122 @@
+{
+  "description": "Error response bodies in the two formats: the RFC 6749 section 5.2 `oauth2` format and the RFC 9457 `problem_details` format (shared with @udibo/http-error). An error is built from its code, an optional message, an optional error_uri and optional extension members. A 5xx error never exposes its message; it shows the default description from spec/errors.yaml instead. Compare bodies as JSON objects; member order does not matter.",
+  "cases": [
+    {
+      "name": "client error with a message",
+      "code": "invalid_request",
+      "message": "code_verifier is required",
+      "status": 400,
+      "oauth2": {
+        "content_type": "application/json;charset=UTF-8",
+        "body": {
+          "error": "invalid_request",
+          "error_description": "code_verifier is required"
+        }
+      },
+      "problem_details": {
+        "content_type": "application/problem+json",
+        "body": {
+          "error": "invalid_request",
+          "status": 400,
+          "title": "Invalid Request",
+          "detail": "code_verifier is required"
+        }
+      }
+    },
+    {
+      "name": "client error without a message uses the default description",
+      "code": "invalid_client",
+      "status": 401,
+      "oauth2": {
+        "content_type": "application/json;charset=UTF-8",
+        "body": {
+          "error": "invalid_client",
+          "error_description": "Authentication is required to access this resource."
+        }
+      },
+      "problem_details": {
+        "content_type": "application/problem+json",
+        "body": {
+          "error": "invalid_client",
+          "status": 401,
+          "title": "Invalid Client",
+          "detail": "Authentication is required to access this resource."
+        }
+      }
+    },
+    {
+      "name": "server error never exposes its message",
+      "code": "server_error",
+      "message": "database password is hunter2",
+      "status": 500,
+      "oauth2": {
+        "content_type": "application/json;charset=UTF-8",
+        "body": {
+          "error": "server_error",
+          "error_description": "The server encountered an unexpected condition."
+        }
+      },
+      "problem_details": {
+        "content_type": "application/problem+json",
+        "body": {
+          "error": "server_error",
+          "status": 500,
+          "title": "Server Error",
+          "detail": "The server encountered an unexpected condition."
+        }
+      }
+    },
+    {
+      "name": "error_uri",
+      "code": "invalid_grant",
+      "message": "code expired",
+      "error_uri": "https://docs.example.com/errors/invalid_grant",
+      "status": 400,
+      "oauth2": {
+        "content_type": "application/json;charset=UTF-8",
+        "body": {
+          "error": "invalid_grant",
+          "error_description": "code expired",
+          "error_uri": "https://docs.example.com/errors/invalid_grant"
+        }
+      },
+      "problem_details": {
+        "content_type": "application/problem+json",
+        "body": {
+          "error": "invalid_grant",
+          "error_uri": "https://docs.example.com/errors/invalid_grant",
+          "status": 400,
+          "title": "Invalid Grant",
+          "detail": "code expired",
+          "type": "https://docs.example.com/errors/invalid_grant"
+        }
+      }
+    },
+    {
+      "name": "extension member",
+      "code": "insufficient_scope",
+      "message": "needs write",
+      "extensions": {
+        "requiredScope": "write"
+      },
+      "status": 403,
+      "oauth2": {
+        "content_type": "application/json;charset=UTF-8",
+        "body": {
+          "error": "insufficient_scope",
+          "error_description": "needs write"
+        }
+      },
+      "problem_details": {
+        "content_type": "application/problem+json",
+        "body": {
+          "error": "insufficient_scope",
+          "requiredScope": "write",
+          "status": 403,
+          "title": "Insufficient Scope",
+          "detail": "needs write"
+        }
+      }
+    }
+  ]
+}

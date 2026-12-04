@@ -1,0 +1,33 @@
+{
+  "description": "MFA recovery codes. A generated code is two groups of 8 characters from the alphabet, joined by a hyphen. Normalizing uppercases and strips every character outside 0-9 and A-Z. The stored hash is lowercase hex SHA-256 of the normalized code's UTF-8 bytes.",
+  "alphabet": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
+  "format": "^[0-9A-HJKMNP-TV-Z]{8}-[0-9A-HJKMNP-TV-Z]{8}$",
+  "normalized_length": 16,
+  "cases": [
+    {
+      "input": "ABCD2345-EFGH6789",
+      "normalized": "ABCD2345EFGH6789",
+      "hash": "314d0391c297e5142ab14c76bf799f3c04a1e1a01deb862d0a3ba2b7def8f538"
+    },
+    {
+      "input": "abcd2345-efgh6789",
+      "normalized": "ABCD2345EFGH6789",
+      "hash": "314d0391c297e5142ab14c76bf799f3c04a1e1a01deb862d0a3ba2b7def8f538"
+    },
+    {
+      "input": "ABCD2345EFGH6789",
+      "normalized": "ABCD2345EFGH6789",
+      "hash": "314d0391c297e5142ab14c76bf799f3c04a1e1a01deb862d0a3ba2b7def8f538"
+    },
+    {
+      "input": " abcd 2345 - efgh 6789 ",
+      "normalized": "ABCD2345EFGH6789",
+      "hash": "314d0391c297e5142ab14c76bf799f3c04a1e1a01deb862d0a3ba2b7def8f538"
+    },
+    {
+      "input": "0123456789ABCDEF",
+      "normalized": "0123456789ABCDEF",
+      "hash": "2125b2c332b1113aae9bfc5e9f7e3b4c91d828cb942c2df1eeb02502eccae9e9"
+    }
+  ]
+}
