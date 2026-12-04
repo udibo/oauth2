@@ -1,0 +1,164 @@
+suite: token-service
+trait: TokenServiceInterface
+runner: runTokenServiceContractTests
+source: typescript/src/testing/contract/token.ts
+cases:
+  - id: token-service/preserves-exact-resource-through-save
+    rule: "Preserves the exact resource through save and lookup with or without a user"
+    kind: behavior
+  - id: token-service/resource-bound-refresh/preserves-exact-resource-through-save
+    rule: "resource-bound refresh tokens: preserves the exact resource through save, getToken and getRefreshToken"
+    kind: behavior
+  - id: token-service/resource-bound-refresh/preserves-exact-resource-rotations-successor
+    rule: "resource-bound refresh tokens: preserves the exact resource on a rotation's successor and on the rotated-out record"
+    kind: behavior
+  - id: token-service/generateaccesstoken-generaterefreshtoken/produces-unique-access-tokens
+    rule: "generateAccessToken / generateRefreshToken: produces unique access tokens"
+    kind: behavior
+  - id: token-service/generateaccesstoken-generaterefreshtoken/produces-unique-refresh-tokens
+    rule: "generateAccessToken / generateRefreshToken: produces unique refresh tokens (or undefined to opt out)"
+    kind: behavior
+  - id: token-service/acceptedscope/returns-requested-scope-unchanged-simple
+    rule: "acceptedScope: returns the requested scope unchanged for the simple case"
+    kind: behavior
+  - id: token-service/save-gettoken/round-trips-access-only-token
+    rule: "save + getToken: round-trips an access-only token"
+    kind: behavior
+  - id: token-service/save-gettoken/returns-undefined-unknown-access-token
+    rule: "save + getToken: returns undefined for an unknown access token"
+    kind: behavior
+  - id: token-service/tokens-no-user/generates-access-token-client-no
+    rule: "tokens with no user: generates an access token for a client with no user"
+    kind: behavior
+  - id: token-service/tokens-no-user/accepts-scope-client-no-user
+    rule: "tokens with no user: accepts scope for a client with no user"
+    kind: behavior
+  - id: token-service/tokens-no-user/dates-expiry-access-token-no
+    rule: "tokens with no user: dates the expiry of an access token with no user"
+    kind: behavior
+  - id: token-service/tokens-no-user/round-trips-token-no-user
+    rule: "tokens with no user: round-trips a token with no user"
+    kind: behavior
+  - id: token-service/tokens-no-user/revokes-token-no-user
+    rule: "tokens with no user: revokes a token with no user"
+    kind: behavior
+  - id: token-service/save-getrefreshtoken/round-trips-refresh-token
+    rule: "save + getRefreshToken: round-trips a refresh token"
+    kind: behavior
+  - id: token-service/save-getrefreshtoken/returns-undefined-unknown-refresh-token
+    rule: "save + getRefreshToken: returns undefined for an unknown refresh token"
+    kind: behavior
+  - id: token-service/revoke/revokes-token-object
+    rule: "revoke: revokes by token object"
+    kind: behavior
+  - id: token-service/revoke/revokes-access-token-string
+    rule: "revoke: revokes by access token string"
+    kind: behavior
+  - id: token-service/revoke/revokes-refresh-token-string-hint
+    rule: "revoke: revokes by refresh token string when hint='refresh_token'"
+    kind: behavior
+  - id: token-service/revoke/returns-false-unknown-token-string
+    rule: "revoke: returns false for an unknown token string"
+    kind: behavior
+  - id: token-service/revoke/answers-true-only-call-removed
+    rule: "revoke: answers true only for the call that removed a live token"
+    kind: behavior
+  - id: token-service/revoke/claims-saved-refresh-token-exactly
+    rule: "revoke: claims a saved refresh token for exactly one of several concurrent callers"
+    kind: race
+    guards: "Concurrent revocations of one refresh token each reporting that they claimed it."
+  - id: token-service/revokebyuser/revokes-every-access-refresh-token
+    rule: "revokeByUser: revokes every access and refresh token issued to the user and no one else's"
+    kind: behavior
+  - id: token-service/revokebyuser/keeps-users-families-revoked-after
+    rule: "revokeByUser: keeps the user's families revoked after revokeByUser"
+    kind: behavior
+  - id: token-service/revokebyuser/answers-false-user-no-tokens
+    rule: "revokeByUser: answers false for a user with no tokens"
+    kind: behavior
+  - id: token-service/revokecode/revokes-every-token-issued-under
+    rule: "revokeCode: revokes every token issued under a given authorization code"
+    kind: behavior
+  - id: token-service/revokecode/returns-false-no-tokens-were
+    rule: "revokeCode: returns false when no tokens were issued for the code"
+    kind: behavior
+  - id: token-service/revokecode/revokes-nothing-client-other-than
+    rule: "revokeCode: revokes nothing for a client other than the one the code's tokens were issued to"
+    kind: behavior
+  - id: token-service/revokecode/revokes-client-codes-tokens-were
+    rule: "revokeCode: revokes for the client the code's tokens were issued to, after another client was refused"
+    kind: behavior
+  - id: token-service/revokecode/revokes-nothing-rotated-family-client
+    rule: "revokeCode: revokes nothing in a rotated family for a client other than the one the code's tokens were issued to"
+    kind: behavior
+  - id: token-service/revokecode/revokecode-ignores-presenting-client-any
+    rule: "revokeCode: revokeCode ignores the presenting client — any client that presents a spent code revokes its tokens (revokeCodeChecksClient: false)"
+    kind: behavior
+  - id: token-service/revokecode/revokes-nothing-codeverifierhash-other-than
+    rule: "revokeCode: revokes nothing for a codeVerifierHash other than the one the code's tokens were saved with"
+    kind: behavior
+  - id: token-service/revokecode/revokes-codeverifierhash-codes-tokens-were
+    rule: "revokeCode: revokes for the codeVerifierHash the code's tokens were saved with, after another was refused"
+    kind: behavior
+  - id: token-service/revokecode/revokes-nothing-another-client-presents
+    rule: "revokeCode: revokes nothing for another client that presents the codeVerifierHash the code's tokens were saved with"
+    kind: behavior
+  - id: token-service/revokecode/revokes-nothing-codeverifierhash-codes-tokens
+    rule: "revokeCode: revokes nothing for a codeVerifierHash when the code's tokens were saved without one"
+    kind: behavior
+  - id: token-service/revokecode/revokes-code-saved-codeverifierhash-none
+    rule: "revokeCode: revokes a code saved with a codeVerifierHash when none is passed, for a client that authenticated"
+    kind: behavior
+  - id: token-service/revokecode/revokes-nothing-rotated-family-codeverifierhash
+    rule: "revokeCode: revokes nothing in a rotated family for a codeVerifierHash other than the one the code's tokens were saved with"
+    kind: behavior
+  - id: token-service/revokecode/revokecode-ignores-presented-verifier-replay
+    rule: "revokeCode: revokeCode ignores the presented verifier — a replay that names a public client, with any verifier, revokes its spent code's tokens (revokeCodeChecksVerifier: false)"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/keeps-rotated-out-refresh-token
+    rule: "refresh-token rotation family: keeps a rotated-out refresh token findable, with its family"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/does-not-report-live-refresh
+    rule: "refresh-token rotation family: does not report a live refresh token as revoked"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/returns-undefined-refresh-token-was
+    rule: "refresh-token rotation family: returns undefined for a refresh token that was never issued"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/revokes-every-live-member-replayed
+    rule: "refresh-token rotation family: revokes every live member of a replayed token's family"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/leaves-other-families-untouched
+    rule: "refresh-token rotation family: leaves other families untouched"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/returns-false-family-has-no
+    rule: "refresh-token rotation family: returns false when the family has no live tokens"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/rotates-call-parent-spent-stamped
+    rule: "refresh-token rotation family: rotates in one call: the parent is spent and stamped, the successor live"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/refuses-rotate-refresh-token-no
+    rule: "refresh-token rotation family: refuses to rotate a refresh token that is no longer live, persisting nothing"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/finds-rotated-out-tokens-family
+    rule: "refresh-token rotation family: finds a rotated-out token's family, so revoking it ends the live successor"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/revokes-rotated-successors-replayed-codes
+    rule: "refresh-token rotation family: revokes the rotated successors of a replayed code's tokens, leaving other families live"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/leaves-rotatedat-unset-token-revoked
+    rule: "refresh-token rotation family: leaves rotatedAt unset on a token revoked other than by rotation"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/reports-whether-family-still-has
+    rule: "refresh-token rotation family: reports whether a family still has a live refresh token"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/does-not-count-expired-refresh
+    rule: "refresh-token rotation family: does not count an expired refresh token as live"
+    kind: behavior
+  - id: token-service/refresh-token-rotation/returns-tombstone-token-inside-replay
+    rule: "refresh-token rotation family: returns the tombstone of a token inside its replay grace, so revoking it ends the successor"
+    kind: race
+    guards: "A grace-period replay that cannot find the successor to revoke."
+  - id: token-service/refresh-token-rotation/judges-rotated-out-token-inside
+    rule: "refresh-token rotation family: judges a rotated-out token inside a one-second grace, then outside it once the second has passed"
+    kind: race
+    guards: "Clock rounding that extends or skips the replay grace window."

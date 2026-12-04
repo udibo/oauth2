@@ -1,6 +1,6 @@
 /**
- * Contract test suite for {@link TokenServiceInterface.exchangeCode} and its
- * linearizability with {@link TokenServiceInterface.revokeCode}.
+ * Contract test suite for {@link AuthorizationCodeTokenService.exchangeCode} and its
+ * linearizability with {@link AuthorizationCodeTokenService.revokeCode}.
  *
  * `runTokenServiceContractTests` checks `revokeCode` for one caller. This
  * suite checks the atomic code exchange under concurrent callers: two
@@ -34,7 +34,7 @@ import {
 } from "../../server/grants/authorization-code.ts";
 import type { AuthorizationCodeServiceInterface } from "../../server/services/authorization-code.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
-import type { TokenServiceInterface } from "../../server/services/token.ts";
+import type { AuthorizationCodeTokenService } from "../../server/services/token.ts";
 import type { UserServiceInterface } from "../../server/services/user.ts";
 import { sha256Hash } from "../../server/utils/hash.ts";
 import {
@@ -45,7 +45,7 @@ import type { MemoryUserShape } from "../services.ts";
 import { race } from "./_race.ts";
 
 /**
- * The point inside a store's {@linkcode TokenServiceInterface.exchangeCode}
+ * The point inside a store's {@linkcode AuthorizationCodeTokenService.exchangeCode}
  * at which {@link runCodeExchangeContractTests} holds an exchange. Wire it
  * into a test build of the store.
  */
@@ -73,7 +73,7 @@ export interface CodeExchangeContractServices<
   /** The code store `exchangeCode` claims codes from. */
   authorizationCodeService: AuthorizationCodeServiceInterface<C, U, S>;
   /** The token service under test. It must implement `exchangeCode`. */
-  tokenService: TokenServiceInterface<C, U, S>;
+  tokenService: AuthorizationCodeTokenService<C, U, S>;
 }
 
 /** Options for {@link runCodeExchangeContractTests}. */
@@ -181,9 +181,9 @@ async function settledWithin<T>(
 
 /**
  * Runs the code exchange contract suite: concurrent schedules of
- * {@linkcode TokenServiceInterface.exchangeCode} against itself, and against
+ * {@linkcode AuthorizationCodeTokenService.exchangeCode} against itself, and against
  * a replay of the code through the authorization code grant, which calls
- * {@linkcode TokenServiceInterface.revokeCode}. The service must implement
+ * {@linkcode AuthorizationCodeTokenService.revokeCode}. The service must implement
  * `exchangeCode`.
  */
 export function runCodeExchangeContractTests<
@@ -202,7 +202,7 @@ export function runCodeExchangeContractTests<
     () => {
       let services: CodeExchangeContractServices<C, U, S>;
       let codeService: AuthorizationCodeServiceInterface<C, U, S>;
-      let tokenService: TokenServiceInterface<C, U, S>;
+      let tokenService: AuthorizationCodeTokenService<C, U, S>;
       let user: U;
       let client: C;
       let armed: Hold | undefined;
@@ -234,10 +234,6 @@ export function runCodeExchangeContractTests<
         authorizationCode: AuthorizationCode<C, U, S>,
         token: Token<C, U, S>,
       ): Promise<Token<C, U, S> | undefined> {
-        assert(
-          typeof tokenService.exchangeCode === "function",
-          "runCodeExchangeContractTests needs a token service that implements exchangeCode",
-        );
         return tokenService.exchangeCode(authorizationCode, token);
       }
 
@@ -356,14 +352,7 @@ export function runCodeExchangeContractTests<
         );
       }
 
-      it("implements exchangeCode", () => {
-        assert(
-          typeof tokenService.exchangeCode === "function",
-          "the code exchange contract covers exchangeCode",
-        );
-      });
-
-      it("claims the code and saves its token in one call, findable by the code", async () => {
+      it("claims the code and saves its token in one call, findable by the code [contract:code-exchange/claims-code-saves-token-call]", async () => {
         const authorizationCode = await savedCode();
         const token = await tokenFor(authorizationCode);
 
@@ -384,7 +373,7 @@ export function runCodeExchangeContractTests<
       });
 
       if (options.supportedResource !== undefined) {
-        it("keeps the code's resource on the token it saves", async () => {
+        it("keeps the code's resource on the token it saves [contract:code-exchange/keeps-codes-resource-token-saves]", async () => {
           const resource = options.supportedResource!;
           const authorizationCode = await savedCode();
           authorizationCode.resource = resource;
@@ -400,7 +389,7 @@ export function runCodeExchangeContractTests<
         });
       }
 
-      it("revokes the token it saved for the codeVerifierHash it was saved with", async () => {
+      it("revokes the token it saved for the codeVerifierHash it was saved with [contract:code-exchange/revokes-token-saved-codeverifierhash-was]", async () => {
         const authorizationCode = await savedCode();
         const token = await tokenFor(authorizationCode);
         await exchangeCode(authorizationCode, token);
@@ -418,7 +407,7 @@ export function runCodeExchangeContractTests<
       });
 
       if (expectCodeVerifierCheck) {
-        it("keeps the token's codeVerifierHash, so revokeCode refuses another verifier and revokes for its own", async () => {
+        it("keeps the token's codeVerifierHash, so revokeCode refuses another verifier and revokes for its own [contract:code-exchange/keeps-tokens-codeverifierhash-so-revokecode]", async () => {
           const authorizationCode = await savedCode();
           const token = await tokenFor(authorizationCode);
           await exchangeCode(authorizationCode, token);
@@ -445,10 +434,10 @@ export function runCodeExchangeContractTests<
           expect(await live([token])).toStrictEqual([]);
         });
       } else {
-        it.skip("revokeCode ignores the presented verifier — a replay that names a public client, with any verifier, revokes the token exchangeCode saved (revokeCodeChecksVerifier: false)", () => {});
+        it.skip("revokeCode ignores the presented verifier — a replay that names a public client, with any verifier, revokes the token exchangeCode saved (revokeCodeChecksVerifier: false) [contract:code-exchange/revokecode-ignores-presented-verifier-replay]", () => {});
       }
 
-      it("refuses a code that was already claimed or never stored, persisting nothing", async () => {
+      it("refuses a code that was already claimed or never stored, persisting nothing [contract:code-exchange/refuses-code-was-already-claimed]", async () => {
         const claimed = await savedCode();
         await codeService.revoke(claimed.code);
         const afterClaim = await tokenFor(claimed);
@@ -463,7 +452,7 @@ export function runCodeExchangeContractTests<
         expect(await live([afterClaim, forUnknown])).toStrictEqual([]);
       });
 
-      it("gives concurrent exchanges of one code exactly one token", async () => {
+      it("gives concurrent exchanges of one code exactly one token [contract:code-exchange/gives-concurrent-exchanges-code-exactly]", async () => {
         const authorizationCode = await savedCode();
         const tokens = await race(() => tokenFor(authorizationCode));
 
@@ -478,7 +467,7 @@ export function runCodeExchangeContractTests<
         expect(await live(tokens)).toHaveLength(1);
       });
 
-      it("revokes the exchanged token when the code's own client replays it through the grant", async () => {
+      it("revokes the exchanged token when the code's own client replays it through the grant [contract:code-exchange/revokes-exchanged-token-codes-own]", async () => {
         const authorizationCode = await savedCode();
         const reuseEvents: CodeReuseEvent<C>[] = [];
         const grant = codeGrant(reuseEvents);
@@ -494,7 +483,7 @@ export function runCodeExchangeContractTests<
         expect(reuseEvents).toHaveLength(1);
       });
 
-      it("leaves no live token when the code is replayed through the grant while its exchange is in flight", async () => {
+      it("leaves no live token when the code is replayed through the grant while its exchange is in flight [contract:code-exchange/leaves-no-live-token-code]", async () => {
         const authorizationCode = await savedCode();
         const reuseEvents: CodeReuseEvent<C>[] = [];
         const grant = codeGrant(reuseEvents);
@@ -534,7 +523,7 @@ export function runCodeExchangeContractTests<
         expect(reuseEvents).toHaveLength(1);
       });
 
-      it("refuses a second exchange that starts while the first is held after its claim", async ({
+      it("refuses a second exchange that starts while the first is held after its claim [contract:code-exchange/refuses-second-exchange-starts-first]", async ({
         skip,
       }) => {
         skip(
@@ -557,7 +546,7 @@ export function runCodeExchangeContractTests<
         expect(await live([first, second])).toStrictEqual([first.accessToken]);
       });
 
-      it("does not hold an exchange of another code behind a held one", async ({
+      it("does not hold an exchange of another code behind a held one [contract:code-exchange/does-not-hold-exchange-another]", async ({
         skip,
       }) => {
         skip(
@@ -585,7 +574,7 @@ export function runCodeExchangeContractTests<
         expect((await exchange)?.accessToken).toBe(token.accessToken);
       });
 
-      it("leaves the code claimable and persists nothing when the token cannot be persisted", async () => {
+      it("leaves the code claimable and persists nothing when the token cannot be persisted [contract:code-exchange/leaves-code-claimable-persists-nothing]", async () => {
         const authorizationCode = await savedCode();
         const unpersistable = await tokenFor(authorizationCode);
         const accessToken = unpersistable.accessToken;
@@ -614,7 +603,7 @@ export function runCodeExchangeContractTests<
         ).toBe(retry.accessToken);
       });
 
-      it("rolls the claim back when the insert fails after it", async ({
+      it("rolls the claim back when the insert fails after it [contract:code-exchange/rolls-claim-back-insert-fails]", async ({
         skip,
       }) => {
         skip(

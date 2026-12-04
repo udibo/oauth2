@@ -1,3 +1,30 @@
+## [0.88.0](https://github.com/udibo/oauth2/compare/0.87.0...0.88.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* **errors:** adopt @udibo/http-error 0.13.0 (#336)
+
+### Features
+
+* **errors:** adopt @udibo/http-error 0.13.0 ([#336](https://github.com/udibo/oauth2/issues/336)) ([12a3ced](https://github.com/udibo/oauth2/commit/12a3ced9e426f3bbc704456fb58419bafa7c866e)), closes [udibo/http-error#18](https://github.com/udibo/http-error/issues/18) [udibo/http-error#18](https://github.com/udibo/http-error/issues/18) [#275](https://github.com/udibo/oauth2/issues/275)
+
+## [0.87.0](https://github.com/udibo/oauth2/compare/0.86.1...0.87.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* inject a Clock wherever the package reads the time (#333)
+
+### Features
+
+* **passkeys:** add spec/passkeys.yaml and apply its two rules ([#337](https://github.com/udibo/oauth2/issues/337)) ([24509cc](https://github.com/udibo/oauth2/commit/24509cc96a3e457f49ef26a18a72536da14bf393)), closes [#297](https://github.com/udibo/oauth2/issues/297) [#278](https://github.com/udibo/oauth2/issues/278)
+* inject a Clock wherever the package reads the time ([#333](https://github.com/udibo/oauth2/issues/333)) ([8f980c4](https://github.com/udibo/oauth2/commit/8f980c49cbb1ed62d4e1e4108086a424fe0eb5a8)), closes [#290](https://github.com/udibo/oauth2/issues/290) [#293](https://github.com/udibo/oauth2/issues/293)
+
+## [0.86.1](https://github.com/udibo/oauth2/compare/0.86.0...0.86.1) (2026-12-04)
+
+### Bug Fixes
+
+* **skill:** keep versioned guide links valid across the typescript/ move ([#330](https://github.com/udibo/oauth2/issues/330)) ([64e0fef](https://github.com/udibo/oauth2/commit/64e0fef7acaaacde30357a72e25ee2be289ddd9f)), closes [#325](https://github.com/udibo/oauth2/issues/325) [#277](https://github.com/udibo/oauth2/issues/277)
+
 ## [0.86.0](https://github.com/udibo/oauth2/compare/0.85.0...0.86.0) (2026-12-04)
 
 ### Features

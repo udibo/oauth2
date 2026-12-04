@@ -1,0 +1,11 @@
+suite: dpop-token-storage
+trait: TokenServiceInterface
+runner: runDpopTokenStorageContractTests
+source: typescript/src/testing/contract/dpop.ts
+cases:
+  - id: dpop-token-storage/keeps-bound-tokens-confirmation-through
+    rule: "Keeps a bound token's confirmation through every read"
+    kind: behavior
+  - id: dpop-token-storage/reads-token-saved-without-confirmation
+    rule: "Reads a token saved without a confirmation back without one"
+    kind: behavior

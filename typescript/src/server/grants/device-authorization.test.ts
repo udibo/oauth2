@@ -151,10 +151,14 @@ const testClient: TestClient = { id: "client-1", confidential: true };
 async function createTestGrant() {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService({
     clientService,
     userService,
+  });
+  const tokenService = new MemoryTokenService({
+    clientService,
+    userService,
+    deviceAuthorizationService,
   });
 
   await userService.add(testUser, "password");
@@ -189,10 +193,14 @@ async function createGrantWithStore<
   const clientService = new MemoryClientService<TestClient, TestUser>(
     userService,
   );
-  const tokenService = new MemoryTokenService({ clientService, userService });
   const deviceAuthorizationService = createStore({
     clientService,
     userService,
+  });
+  const tokenService = new MemoryTokenService({
+    clientService,
+    userService,
+    deviceAuthorizationService,
   });
 
   await userService.add(testUser, "password");
@@ -253,7 +261,6 @@ async function createExchangingGrant() {
 }
 
 async function createApprovedGrant(options: {
-  atomicExchange: boolean;
   scope?: string;
   interval?: number;
 }) {
@@ -267,9 +274,7 @@ async function createApprovedGrant(options: {
     BasicScope
   >({ clientService, userService });
   const tokenService = new MemoryTokenService<TestClient, TestUser, BasicScope>(
-    options.atomicExchange
-      ? { clientService, userService, deviceAuthorizationService }
-      : { clientService, userService },
+    { clientService, userService, deviceAuthorizationService },
   );
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
@@ -307,14 +312,9 @@ async function createApprovedGrant(options: {
 }
 
 describe("DeviceAuthorizationGrant", () => {
-  describe.each([
-    { path: "revoke then save", atomicExchange: false },
-    { path: "atomic exchangeDeviceCode", atomicExchange: true },
-  ])("scope policy ($path)", ({ atomicExchange }) => {
+  describe("scope policy", () => {
     it("binds the token to the request's DPoP key", async () => {
-      const { tokenService, grant } = await createApprovedGrant({
-        atomicExchange,
-      });
+      const { tokenService, grant } = await createApprovedGrant({});
       const request = tokenRequest({
         grant_type: "urn:ietf:params:oauth:grant-type:device_code",
         device_code: "scoped-code",
@@ -333,9 +333,7 @@ describe("DeviceAuthorizationGrant", () => {
     });
 
     it("asks acceptedScope about the stored scope for the approving user", async () => {
-      const { tokenService, poll } = await createApprovedGrant({
-        atomicExchange,
-      });
+      const { tokenService, poll } = await createApprovedGrant({});
       using accepted = vi.spyOn(tokenService, "acceptedScope");
 
       await poll();
@@ -349,7 +347,7 @@ describe("DeviceAuthorizationGrant", () => {
 
     it("refuses with invalid_scope, issues nothing and spends the approval when the policy refuses", async () => {
       const { tokenService, deviceAuthorizationService, poll } =
-        await createApprovedGrant({ atomicExchange });
+        await createApprovedGrant({});
       using accepted = vi.spyOn(tokenService, "acceptedScope");
       accepted.mockResolvedValue(false);
       using save = vi.spyOn(tokenService, "save");
@@ -365,9 +363,7 @@ describe("DeviceAuthorizationGrant", () => {
     });
 
     it("issues the narrowed scope when the policy narrows it", async () => {
-      const { tokenService, poll } = await createApprovedGrant({
-        atomicExchange,
-      });
+      const { tokenService, poll } = await createApprovedGrant({});
       using accepted = vi.spyOn(tokenService, "acceptedScope");
       accepted.mockResolvedValue(new BasicScope("read"));
 
@@ -381,7 +377,7 @@ describe("DeviceAuthorizationGrant", () => {
 
     it("refuses with invalid_scope, issues nothing and spends the approval when the policy widens the approved scope", async () => {
       const { tokenService, deviceAuthorizationService, poll } =
-        await createApprovedGrant({ atomicExchange });
+        await createApprovedGrant({});
       using accepted = vi.spyOn(tokenService, "acceptedScope");
       accepted.mockResolvedValue(new BasicScope("read admin delete"));
       using save = vi.spyOn(tokenService, "save");
@@ -402,7 +398,7 @@ describe("DeviceAuthorizationGrant", () => {
 
     it("refuses with invalid_scope and spends the approval when the approval named no scope and the policy returns one", async () => {
       const { tokenService, deviceAuthorizationService, poll } =
-        await createApprovedGrant({ atomicExchange, scope: "" });
+        await createApprovedGrant({ scope: "" });
       using accepted = vi.spyOn(tokenService, "acceptedScope");
       accepted.mockResolvedValue(new BasicScope("read"));
       using save = vi.spyOn(tokenService, "save");
@@ -420,9 +416,7 @@ describe("DeviceAuthorizationGrant", () => {
     });
 
     it("issues the approved scope unchanged when the policy returns an equal scope", async () => {
-      const { tokenService, poll } = await createApprovedGrant({
-        atomicExchange,
-      });
+      const { tokenService, poll } = await createApprovedGrant({});
       using accepted = vi.spyOn(tokenService, "acceptedScope");
       accepted.mockResolvedValue(new BasicScope("admin read"));
 
@@ -430,10 +424,7 @@ describe("DeviceAuthorizationGrant", () => {
     });
 
     it("records the poll when the policy itself fails, so an immediate retry is told to slow down", async () => {
-      const { tokenService, poll } = await createApprovedGrant({
-        atomicExchange,
-        interval: 5,
-      });
+      const { tokenService, poll } = await createApprovedGrant({ interval: 5 });
       using accepted = vi.spyOn(tokenService, "acceptedScope");
       accepted.mockRejectedValueOnce(new Error("scope policy unavailable"));
 
@@ -445,7 +436,7 @@ describe("DeviceAuthorizationGrant", () => {
 
     it("keeps the approval claimable when the policy itself fails", async () => {
       const { tokenService, deviceAuthorizationService, poll } =
-        await createApprovedGrant({ atomicExchange });
+        await createApprovedGrant({});
       const failure = new Error("scope policy unavailable");
       using accepted = vi.spyOn(tokenService, "acceptedScope");
       accepted.mockRejectedValueOnce(failure);
@@ -1340,13 +1331,14 @@ describe("DeviceAuthorizationGrant", () => {
     it("should not include refresh token when allowRefreshToken is false", async () => {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService(userService);
-      const tokenService = new MemoryTokenService({
-        clientService,
-        userService,
-      });
       const deviceAuthorizationService = new MemoryDeviceAuthorizationService({
         clientService,
         userService,
+      });
+      const tokenService = new MemoryTokenService({
+        clientService,
+        userService,
+        deviceAuthorizationService,
       });
 
       await userService.add(testUser, "password");

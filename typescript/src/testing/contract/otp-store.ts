@@ -112,11 +112,11 @@ export function runOtpStoreContractTests(
     });
 
     describe("create / findActive", () => {
-      it("returns null when the pair has no code", async () => {
+      it("returns null when the pair has no code [contract:otp-store/create-findactive/returns-null-pair-has-no]", async () => {
         expect(await store.findActive(EMAIL, PURPOSE)).toBe(null);
       });
 
-      it("round-trips every field of a created record", async () => {
+      it("round-trips every field of a created record [contract:otp-store/create-findactive/round-trips-every-field-created]", async () => {
         const created = record({ codeHash: "hash-1", maxAttempts: 3 });
         await store.create(created);
         const found = await store.findActive(EMAIL, PURPOSE);
@@ -130,7 +130,7 @@ export function runOtpStoreContractTests(
         expect(found.maxAttempts).toBe(3);
       });
 
-      it("returns the most recently created active record", async () => {
+      it("returns the most recently created active record [contract:otp-store/create-findactive/returns-most-recently-created-active]", async () => {
         const now = Date.now();
         const older = record({ createdAt: now - 1000, codeHash: "old" });
         const newer = record({ createdAt: now, codeHash: "new" });
@@ -143,7 +143,7 @@ export function runOtpStoreContractTests(
       });
 
       if (oneActiveCode) {
-        it("replaces the pair's active code (oneActiveCode)", async () => {
+        it("replaces the pair's active code (oneActiveCode) [contract:otp-store/create-findactive/replaces-pairs-active-code]", async () => {
           const now = Date.now();
           const older = record({ createdAt: now - 1000, codeHash: "old" });
           const newer = record({ createdAt: now, codeHash: "new" });
@@ -156,9 +156,9 @@ export function runOtpStoreContractTests(
           ).toBe(false);
           expect((await store.findActive(EMAIL, PURPOSE))?.id).toBe(newer.id);
         });
-        it.skip("a store keeping one code per pair returns the code created last, whatever its createdAt — there is no other code to order it against (oneActiveCode: true)", () => {});
+        it.skip("a store keeping one code per pair returns the code created last, whatever its createdAt — there is no other code to order it against (oneActiveCode: true) [contract:otp-store/create-findactive/store-keeping-code-per-pair]", () => {});
       } else {
-        it("returns the greatest createdAt, not the last inserted", async () => {
+        it("returns the greatest createdAt, not the last inserted [contract:otp-store/create-findactive/returns-greatest-createdat-not-last]", async () => {
           const now = Date.now();
           const higher = record({ createdAt: now });
           const lower = record({ createdAt: now - 1000 });
@@ -173,7 +173,7 @@ export function runOtpStoreContractTests(
         });
       }
 
-      it("returns an expired record rather than hiding it", async () => {
+      it("returns an expired record rather than hiding it [contract:otp-store/create-findactive/returns-expired-record-rather-than]", async () => {
         await store.create(record({ expiresAt: Date.now() - 1000 }));
         assert(
           (await store.findActive(EMAIL, PURPOSE)) !== null,
@@ -182,7 +182,7 @@ export function runOtpStoreContractTests(
         );
       });
 
-      it("scopes lookups by email and by purpose", async () => {
+      it("scopes lookups by email and by purpose [contract:otp-store/create-findactive/scopes-lookups-email-purpose]", async () => {
         await store.create(record());
         expect(await store.findActive(OTHER_EMAIL, PURPOSE)).toBe(null);
         expect(await store.findActive(EMAIL, OTHER_PURPOSE)).toBe(null);
@@ -190,7 +190,7 @@ export function runOtpStoreContractTests(
     });
 
     describe("consume", () => {
-      it(`claims an active code for exactly one of ${CONCURRENT_CALLERS} concurrent consumers`, async () => {
+      it(`claims an active code for exactly one of ${CONCURRENT_CALLERS} concurrent consumers [contract:otp-store/consume/claims-active-code-exactly-n]`, async () => {
         const created = record();
         await store.create(created);
         const results = await race(() => store.consume(created.id));
@@ -201,14 +201,14 @@ export function runOtpStoreContractTests(
         ).toBe(1);
         expect(await store.consume(crypto.randomUUID())).toBe(false);
       });
-      it("takes the record out of the active set", async () => {
+      it("takes the record out of the active set [contract:otp-store/consume/takes-record-out-active-set]", async () => {
         const created = record();
         await store.create(created);
         await store.consume(created.id);
         expect(await store.findActive(EMAIL, PURPOSE)).toBe(null);
       });
 
-      it("retires every older active code for the pair", async () => {
+      it("retires every older active code for the pair [contract:otp-store/consume/retires-every-older-active-code]", async () => {
         const now = Date.now();
         const oldest = record({ createdAt: now - 2000 });
         const older = record({ createdAt: now - 1000 });
@@ -227,7 +227,7 @@ export function runOtpStoreContractTests(
       });
 
       if (manyActiveCodes) {
-        it("leaves a code newer than the claimed one active", async () => {
+        it("leaves a code newer than the claimed one active [contract:otp-store/consume/leaves-code-newer-than-claimed]", async () => {
           const now = Date.now();
           const claimed = record({ createdAt: now - 1000 });
           const newer = record({ createdAt: now });
@@ -241,7 +241,7 @@ export function runOtpStoreContractTests(
           ).toBe(newer.id);
         });
 
-        it("retires nothing when the claim fails", async () => {
+        it("retires nothing when the claim fails [contract:otp-store/consume/retires-nothing-claim-fails]", async () => {
           const now = Date.now();
           const older = record({ createdAt: now - 1000 });
           const discarded = record({ createdAt: now });
@@ -256,10 +256,10 @@ export function runOtpStoreContractTests(
           ).toBe(older.id);
         });
       } else {
-        it.skip("a store keeping one code per pair has no newer or older code beside the claimed one — a re-send replaces the code a sign-in is verifying, so that sign-in reports invalid and the user enters the new code (oneActiveCode: true)", () => {});
+        it.skip("a store keeping one code per pair has no newer or older code beside the claimed one — a re-send replaces the code a sign-in is verifying, so that sign-in reports invalid and the user enters the new code (oneActiveCode: true) [contract:otp-store/consume/store-keeping-code-per-pair]", () => {});
       }
 
-      it("leaves other emails and other purposes active", async () => {
+      it("leaves other emails and other purposes active [contract:otp-store/consume/leaves-other-emails-other-purposes]", async () => {
         const now = Date.now();
         const claimed = record({ createdAt: now });
         const others = [
@@ -280,7 +280,7 @@ export function runOtpStoreContractTests(
         }
       });
 
-      it("is a no-op for an unknown id", async () => {
+      it("is a no-op for an unknown id [contract:otp-store/consume/no-op-unknown-id]", async () => {
         const created = record();
         await store.create(created);
         await store.consume(crypto.randomUUID());
@@ -290,7 +290,7 @@ export function runOtpStoreContractTests(
 
     describe("invalidateById", () => {
       if (manyActiveCodes) {
-        it("deactivates only the named record", async () => {
+        it("deactivates only the named record [contract:otp-store/invalidatebyid/deactivates-only-named-record]", async () => {
           const now = Date.now();
           const undelivered = record({ createdAt: now });
           const previous = record({ createdAt: now - 1000 });
@@ -304,10 +304,10 @@ export function runOtpStoreContractTests(
           ).toBe(previous.id);
         });
       } else {
-        it.skip("a store keeping one code per pair has no older code to keep — when overlapping requests each send a code and the later send fails, discarding it leaves no code the user can enter (oneActiveCode: true)", () => {});
+        it.skip("a store keeping one code per pair has no older code to keep — when overlapping requests each send a code and the later send fails, discarding it leaves no code the user can enter (oneActiveCode: true) [contract:otp-store/invalidatebyid/store-keeping-code-per-pair]", () => {});
       }
 
-      it("leaves a newer code active", async () => {
+      it("leaves a newer code active [contract:otp-store/invalidatebyid/leaves-newer-code-active]", async () => {
         const now = Date.now();
         const older = record({ createdAt: now - 1000 });
         const newer = record({ createdAt: now });
@@ -321,7 +321,7 @@ export function runOtpStoreContractTests(
         ).toBe(newer.id);
       });
 
-      it("is a no-op for an unknown id", async () => {
+      it("is a no-op for an unknown id [contract:otp-store/invalidatebyid/no-op-unknown-id]", async () => {
         const created = record();
         await store.create(created);
         await store.invalidateById(crypto.randomUUID());
@@ -330,14 +330,14 @@ export function runOtpStoreContractTests(
     });
 
     describe("invalidate", () => {
-      it("deactivates every active code for the pair", async () => {
+      it("deactivates every active code for the pair [contract:otp-store/invalidate/deactivates-every-active-code-pair]", async () => {
         await store.create(record({ createdAt: Date.now() - 1000 }));
         await store.create(record());
         await store.invalidate(EMAIL, PURPOSE);
         expect(await store.findActive(EMAIL, PURPOSE)).toBe(null);
       });
 
-      it("leaves other emails and other purposes alone", async () => {
+      it("leaves other emails and other purposes alone [contract:otp-store/invalidate/leaves-other-emails-other-purposes]", async () => {
         await store.create(record());
         await store.create(record({ email: OTHER_EMAIL }));
         await store.create(record({ purpose: OTHER_PURPOSE }));
@@ -346,14 +346,14 @@ export function runOtpStoreContractTests(
         assert((await store.findActive(EMAIL, OTHER_PURPOSE)) !== null);
       });
 
-      it("is a no-op when the pair has no active code", async () => {
+      it("is a no-op when the pair has no active code [contract:otp-store/invalidate/no-op-pair-has-no]", async () => {
         await store.invalidate(EMAIL, PURPOSE);
         expect(await store.findActive(EMAIL, PURPOSE)).toBe(null);
       });
     });
 
     describe("recordAttempt", () => {
-      it("returns the count after the increment", async () => {
+      it("returns the count after the increment [contract:otp-store/recordattempt/returns-count-after-increment]", async () => {
         const created = record();
         await store.create(created);
         expect(await store.recordAttempt(created.id)).toBe(1);
@@ -361,11 +361,11 @@ export function runOtpStoreContractTests(
         expect(await store.recordAttempt(created.id)).toBe(3);
       });
 
-      it("returns 0 for an unknown id", async () => {
+      it("returns 0 for an unknown id [contract:otp-store/recordattempt/returns-0-unknown-id]", async () => {
         expect(await store.recordAttempt(crypto.randomUUID())).toBe(0);
       });
 
-      it("counts each record separately", async () => {
+      it("counts each record separately [contract:otp-store/recordattempt/counts-each-record-separately]", async () => {
         const mine = record();
         const theirs = record({ email: OTHER_EMAIL });
         await store.create(mine);
@@ -375,7 +375,7 @@ export function runOtpStoreContractTests(
         expect(await store.recordAttempt(theirs.id)).toBe(1);
       });
 
-      it("gives every concurrent guess its own count", async () => {
+      it("gives every concurrent guess its own count [contract:otp-store/recordattempt/gives-every-concurrent-guess-own]", async () => {
         const created = record({ maxAttempts: 5 });
         await store.create(created);
         const counts = await Promise.all(
@@ -391,7 +391,7 @@ export function runOtpStoreContractTests(
     });
 
     describe("EmailOtpService over the store", () => {
-      it("leaves no older code redeemable after a successful verify", async () => {
+      it("leaves no older code redeemable after a successful verify [contract:otp-store/emailotpservice-over-store/leaves-no-older-code-redeemable]", async () => {
         const overlapping = new EmailOtpService({
           store: {
             create: (created) => store.create(created),

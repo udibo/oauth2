@@ -95,18 +95,18 @@ export function runAuthorizationCodeServiceContractTests<
         await options.addClient(clientService, client);
       });
 
-      it("generateCode returns unique strings", async () => {
+      it("generateCode returns unique strings [contract:authorization-code-service/generatecode-returns-unique-strings]", async () => {
         const a = await codeService.generateCode(client, user);
         const b = await codeService.generateCode(client, user);
         expect(a !== b).toStrictEqual(true);
       });
 
-      it("expiresAt returns a future date", async () => {
+      it("expiresAt returns a future date [contract:authorization-code-service/expiresat-returns-future-date]", async () => {
         const expires = await codeService.expiresAt(client, user);
         expect(expires.getTime() > Date.now()).toStrictEqual(true);
       });
 
-      it("save + get round-trips an authorization code", async () => {
+      it("save + get round-trips an authorization code [contract:authorization-code-service/save-get-round-trips-authorization]", async () => {
         const code = await codeService.generateCode(client, user);
         const expiresAt = await codeService.expiresAt(client, user);
         const ac: AuthorizationCode<C, U, S> = {
@@ -129,7 +129,7 @@ export function runAuthorizationCodeServiceContractTests<
       });
 
       if (options.supportedResource !== undefined) {
-        it("preserves the exact resource through save and get", async () => {
+        it("preserves the exact resource through save and get [contract:authorization-code-service/preserves-exact-resource-through-save]", async () => {
           const resource = options.supportedResource!;
           const code = await codeService.generateCode(client, user);
           const saved = await codeService.save({
@@ -147,11 +147,11 @@ export function runAuthorizationCodeServiceContractTests<
         });
       }
 
-      it("get returns undefined for an unknown code", async () => {
+      it("get returns undefined for an unknown code [contract:authorization-code-service/get-returns-undefined-unknown-code]", async () => {
         expect(await codeService.get("missing")).toBe(undefined);
       });
 
-      it("revoke deletes the code by string", async () => {
+      it("revoke deletes the code by string [contract:authorization-code-service/revoke-deletes-code-string]", async () => {
         const code = await codeService.generateCode(client, user);
         await codeService.save({
           code,
@@ -164,7 +164,7 @@ export function runAuthorizationCodeServiceContractTests<
         expect(await codeService.get(code)).toBe(undefined);
       });
 
-      it("revoke deletes the code by object", async () => {
+      it("revoke deletes the code by object [contract:authorization-code-service/revoke-deletes-code-object]", async () => {
         const code = await codeService.generateCode(client, user);
         const ac: AuthorizationCode<C, U, S> = {
           code,
@@ -178,11 +178,11 @@ export function runAuthorizationCodeServiceContractTests<
         expect(await codeService.get(code)).toBe(undefined);
       });
 
-      it("revoke returns false for an unknown code", async () => {
+      it("revoke returns false for an unknown code [contract:authorization-code-service/revoke-returns-false-unknown-code]", async () => {
         expect(await codeService.revoke("missing")).toBe(false);
       });
 
-      it("revoke answers false for a code it already revoked", async () => {
+      it("revoke answers false for a code it already revoked [contract:authorization-code-service/revoke-answers-false-code-already]", async () => {
         const code = await codeService.generateCode(client, user);
         await codeService.save({
           code,
@@ -200,7 +200,7 @@ export function runAuthorizationCodeServiceContractTests<
         ).toBe(false);
       });
 
-      it(`revoke claims a saved code for exactly one of ${CONCURRENT_CALLERS} concurrent callers`, async () => {
+      it(`revoke claims a saved code for exactly one of ${CONCURRENT_CALLERS} concurrent callers [contract:authorization-code-service/revoke-claims-saved-code-exactly]`, async () => {
         const code = await codeService.generateCode(client, user);
         await codeService.save({
           code,

@@ -50,21 +50,25 @@ interface IdentityUserStore<User extends IdentityUser> {
   ): Promise<User>;
   findByIdentifier(identifier: string): Promise<User | undefined>;
   findByEmail(email: string): Promise<User | undefined>;
+  emailOf(user: User): string | undefined | Promise<string | undefined>;
   getCredential(userId: string): Promise<PasswordCredential | undefined>;
   setCredential(userId: string, credential: PasswordCredential): Promise<void>;
-  replaceCredential?(
+  resetCredential(userId: string, credential: PasswordCredential): Promise<number>;
+  replaceCredential(
     userId: string,
     expected: PasswordCredential | undefined,
     credential: PasswordCredential,
     binding?: { legacyCredential?: string },
   ): Promise<boolean>;
-  markEmailVerified?(userId: string, email?: string): Promise<void>;
+  markEmailVerified(userId: string, email?: string): Promise<void>;
+  getLegacyCredential(userId: string): Promise<string | null>;
+  clearLegacyCredential(userId: string): Promise<void>;
 }
 ```
 
-The interface also carries the optional migration hooks `getLegacyCredential` /
-`clearLegacyCredential`, used only when importing hashes from another provider —
-see [migrate-from-another-provider.md](migrate-from-another-provider.md).
+`getLegacyCredential` and `clearLegacyCredential` hold hashes imported from
+another provider. A store that never imports them returns `null` and does
+nothing — see [migrate-from-another-provider.md](migrate-from-another-provider.md).
 
 Each method's contract, including what it must do for enumeration safety:
 
@@ -89,9 +93,9 @@ Each method's contract, including what it must do for enumeration safety:
   since given up is refused. Normalize here as you do at write time — a
   lookup that case-folds lets a link requested with a differently cased
   address still redeem.
-- **`emailOf(user)`** (optional, recommended) — the address stored for the user
-  `findByEmail` returned. With it, reset links, sign-in links and sign-in codes
-  go to that address rather than to the string the requester typed, so a lookup
+- **`emailOf(user)`** — the address stored for the user `findByEmail`
+  returned. Reset links, sign-in links and sign-in codes go to that address
+  rather than to the string the requester typed, so a lookup
   that folds case or Unicode never mails a spelling the account does not hold.
   The request throttles still key on the typed address, lower-cased, so pass
   the service an address normalized the way `findByEmail` folds it.
@@ -99,19 +103,21 @@ Each method's contract, including what it must do for enumeration safety:
   `undefined` for accounts with no password (e.g. SSO-only). The service burns a
   comparable hashing delay on `undefined` so a password-less account is not
   distinguishable by response timing — you just return what's there.
-- **`setCredential(userId, credential)`** — overwrite the credential; called by
-  password reset. Nothing else: session revocation and lockout clearing are the
-  service's job.
-- **`replaceCredential(userId, expected, credential)`** — optional atomic
+- **`setCredential(userId, credential)`** — overwrite the credential, for your
+  own admin tooling and seeding.
+- **`resetCredential(userId, credential)`** — complete a password reset in one
+  transaction: write the credential, drop any imported hash, and revoke every
+  session of the user your database holds. Return how many sessions it
+  revoked. On a throw, none of those writes may survive.
+- **`replaceCredential(userId, expected, credential)`** — atomic
   compare-and-set for automatic rehash and imported-password upgrades. Compare
   the stored hash, salt and params with `expected`; `undefined` means no native
-  credential may exist. Return `false` without writing if anything changed.
-  Without this hook sign-in still works, but automatic upgrades are skipped. A
+  credential may exist. Return `false` without writing if anything changed. A
   store that keeps imported hashes also compares `binding.legacyCredential`
   ([migrating users](migrate-from-another-provider.md#wiring-it-up)).
 - **`markEmailVerified(userId, email?)`** — flip your verified flag, for the
-  address the verification link was minted for. Optional; omit it if you don't
-  verify email. Predicate the update on both the id **and** the address (see
+  address the verification link was minted for. Predicate the update on both
+  the id **and** the address (see
   below) — a one-argument implementation still compiles and is still vulnerable.
 
 Over Drizzle/Postgres:
@@ -262,9 +268,10 @@ const argon2: PasswordHasherLike = {
 };
 ```
 
-Implement `hash` and `verify` and you are done; implement the optional
-`needsRehash` together with the store's `replaceCredential` to enable
-rehash-on-successful-sign-in. This is the answer to "the package only ships
+Implement `hash`, `verify` and `needsRehash`; return `true` from `needsRehash`
+for a credential minted with outdated settings, and the service re-hashes the
+just-verified password through the store's `replaceCredential`. Return `false`
+to never rehash. This is the answer to "the package only ships
 PBKDF2" — PBKDF2 is the zero-dependency floor, not a ceiling.
 
 Construct it explicitly only when something else needs the same hasher — for
@@ -297,8 +304,8 @@ interface TokenFlowStore {
   save(record: TokenFlowRecord): Promise<void>;
   get(tokenHash: string): Promise<TokenFlowRecord | null>;
   markConsumed(tokenHash: string, consumedAt: number): Promise<boolean>;
-  deleteBySubject?(purpose: string, subject: string): Promise<void>;
-  replacePending?(record: TokenFlowRecord): Promise<void>;
+  deleteBySubject(purpose: string, subject: string): Promise<void>;
+  replacePending(record: TokenFlowRecord): Promise<void>;
 }
 ```
 
@@ -309,13 +316,12 @@ can't be replayed as a working link. `get` returns a record whatever its state,
 expired and consumed included. `markConsumed` must be a conditional write
 (`UPDATE … WHERE token_hash = $1 AND consumed_at IS NULL`, checking the row
 count) that returns `true` only for the caller that claimed the record — that is
-what keeps a link single-use under concurrent redemption. Implement the optional
-`deleteBySubject`: the service uses it (via `invalidateExisting`) to void a
-user's outstanding reset links whenever a new one is issued, so only the latest
-emailed link works. Implement the optional `replacePending` too: it deletes the
-pair's pending records and saves the new one in one atomic step, serialized on
-`(purpose, subject)`. Without it the service deletes and then saves, so two
-concurrent requests can each leave a live link.
+what keeps a link single-use under concurrent redemption. `deleteBySubject`
+voids a user's outstanding links for one purpose, for example after a password
+reset. `replacePending` deletes the pair's pending records and saves the new
+one in one atomic step, serialized on `(purpose, subject)`, so when a new reset
+link is issued only the latest emailed link works, even under two concurrent
+requests.
 
 ```ts
 import { TokenFlowService } from "@udibo/oauth2/identity";
@@ -429,19 +435,18 @@ set. `revokeAllByUser` runs after the write; if it throws, `resetPassword` emits
 `password_reset.failed` (`session_revocation_failed`, with the `userId`) and
 rethrows. The link is spent and the new password is in effect by then, so handle
 that event: call `revokeAllByUser(userId)` again once the session store is back.
-When your users and sessions share a database, implement the optional
-`IdentityUserStore.resetCredential` as well. It writes the password and revokes
-the stored sessions in one transaction, so a database failure cannot split them.
-A configured `sessions` service still runs after the commit, for session state
-outside the database.
+`IdentityUserStore.resetCredential` writes the password and revokes the
+sessions your database holds in one transaction, so a database failure cannot
+split them. A configured `sessions` service still runs after the commit, for
+session state outside the database.
 [Recover from partial failures](recover-from-partial-failures.md) lists every
 state a failing store can leave behind and how to finish each one.
 
 `resetPassword` also voids the subject's outstanding **passwordless**
 credentials — a pending sign-in link and a pending sign-in code — so a magic
 link an attacker triggered before the reset stops working. Both calls are
-best-effort: `TokenFlowStore.deleteBySubject` is optional, and a store that does
-not implement it leaves outstanding links redeemable until they expire. See
+best-effort: a failing `TokenFlowStore.deleteBySubject` leaves outstanding
+links redeemable until they expire. See
 [known limitations](../known-limitations.md).
 
 ### Listing sessions
@@ -510,7 +515,7 @@ export function requireRecentAuth(
   c: Context,
   session: { authenticatedAt: number },
 ) {
-  if (!isRecentlyAuthenticated(session.authenticatedAt, 5 * 60_000)) {
+  if (!isRecentlyAuthenticated(session.authenticatedAt, 5 * 60_000, Date.now())) {
     return redirectToReauthentication(c);
   }
 }
@@ -671,7 +676,7 @@ Implement the small `RateLimitStore` / `LockoutStore` interfaces over Redis or
 your database (lockout columns on the users table also give admins
 visibility). Both `increment` contracts require atomicity — a read-modify-write
 lets concurrent attempts share a count, admitting guesses past the lockout
-threshold or slipping a burst past the limiter. Implement the optional
+threshold or slipping a burst past the limiter. Implement
 `LockoutStore.lock` as one conditional write as well: it locks the account only
 while the stored count still stands, so a lock computed by an over-budget
 attempt cannot land after a concurrent successful sign-in cleared the count. It
@@ -679,7 +684,7 @@ leaves a lock that is still active alone and returns the end in force, so
 concurrent attempts past the threshold cannot move the lock past the
 `lockedUntil` the `lockout` event reported; it returns `undefined` when it
 wrote nothing because the count no longer stands.
-Implement the optional `LockoutStore.release` as one atomic write too: it takes
+Implement `LockoutStore.release` as one atomic write too: it takes
 back an attempt whose password was never checked
 ([a verifier that cannot check](migrate-from-another-provider.md#when-a-verifier-cannot-check-the-password)).
 

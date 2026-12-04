@@ -4,9 +4,14 @@
  * @module
  */
 
+import type { RefreshTokenService } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { RefreshToken } from "../../models/token.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type {
+  AbstractScope,
+  BasicScope,
+  ScopeConstructor,
+} from "../../models/scope.ts";
 import {
   InvalidGrantError,
   InvalidRequestError,
@@ -17,21 +22,32 @@ import {
   assertStoredResource,
   resourceIndicatorOf,
 } from "../_resource-indicator.ts";
+import type { Clock } from "../../utils/clock.ts";
+import { extractClientCredentials } from "../client-authentication.ts";
 import {
-  AbstractGrant,
+  authenticateGrantClient,
+  bindingExtensions,
+  capAtFamilyExpiry,
+  generateToken,
+  type Grant,
   type GrantOptions,
   type GrantServices,
+  grantSettings,
+  parseScope,
   type TokenRequestBinding,
 } from "./grant.ts";
 
 const REPLAY_GRACE_CLOCK_TOLERANCE_SECONDS = 300;
 
 /** Services required by the refresh token grant. */
-export type RefreshTokenGrantServices<
+export interface RefreshTokenGrantServices<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
-> = GrantServices<Client, User, S>;
+> extends GrantServices<Client, User, S> {
+  /** Issues tokens and rotates refresh tokens in one atomic step. */
+  tokenService: RefreshTokenService<Client, User, S>;
+}
 
 /**
  * What the refresh grant observed when a rotated-out refresh token was
@@ -63,8 +79,7 @@ export interface RefreshTokenGrantOptions<
   /**
    * Called when reuse detection catches a rotated-out refresh token being
    * replayed by the client it was issued to (after the family was revoked) —
-   * record it as a security event. Reuse detection runs only when the token
-   * service implements both `getRevokedRefreshToken` and `revokeFamily`.
+   * record it as a security event.
    *
    * Trigger point `token-reuse` (see `docs/trigger-points.md`).
    * Fire-and-forget: it is awaited, but a throw is caught and logged, never
@@ -94,12 +109,10 @@ export interface RefreshTokenGrantOptions<
    * keeps the session and the user is the one signed out. Keep the window to
    * seconds.
    *
-   * Needs a token service that sets {@linkcode RefreshToken.rotatedAt} in
-   * `revokeRotated` and implements `hasLiveRefreshToken`; with any other
-   * service the grace never applies. The window is measured by the token
-   * service's `isWithinReplayGrace` when it implements one, on the store's
-   * clock, and otherwise by comparing `rotatedAt` with this process's clock.
-   * The store's answer is honored only while `rotatedAt` is no more than five
+   * Needs a token service whose `rotate` sets {@linkcode RefreshToken.rotatedAt}
+   * and whose `hasLiveRefreshToken` reports the family's live token. The
+   * window is measured by the token service's `isWithinReplayGrace`, on the
+   * store's clock. The store's answer is honored only while `rotatedAt` is no more than five
    * minutes ahead of this process's clock and no more than the grace plus
    * five minutes behind it, so a faulty store check cannot excuse replays
    * indefinitely.
@@ -139,12 +152,18 @@ export class RefreshTokenGrant<
   Client extends ClientInterface,
   User,
   S extends AbstractScope = BasicScope,
-> extends AbstractGrant<
-  Client,
-  User,
-  S,
-  RefreshTokenGrantServices<Client, User, S>
-> {
+> implements Grant<Client, User, S> {
+  /** Constructor used to parse scope strings into scope objects. */
+  readonly Scope: ScopeConstructor<S>;
+  /** Whether tokens with a user are issued a refresh token. */
+  readonly allowRefreshToken: boolean;
+  /** Time source for expiry checks. */
+  readonly clock: Clock;
+  readonly #resolve: (
+    request: Request,
+  ) =>
+    | RefreshTokenGrantServices<Client, User, S>
+    | Promise<RefreshTokenGrantServices<Client, User, S>>;
   /** The OAuth2 grant type: `refresh_token`. */
   readonly grantType = "refresh_token";
   #onTokenReuse?: (
@@ -159,7 +178,11 @@ export class RefreshTokenGrant<
 
   /** Creates the grant from its {@linkcode RefreshTokenGrantOptions}. */
   constructor(options: RefreshTokenGrantOptions<Client, User, S>) {
-    super({ ...options, allowRefreshToken: true });
+    const settings = grantSettings({ ...options, allowRefreshToken: true });
+    this.Scope = settings.Scope;
+    this.allowRefreshToken = settings.allowRefreshToken;
+    this.clock = settings.clock;
+    this.#resolve = options.resolve;
     this.#onTokenReuse = options.onTokenReuse;
     const graceSeconds = options.replayGraceSeconds ?? 0;
     if (!Number.isFinite(graceSeconds) || graceSeconds < 0) {
@@ -171,23 +194,38 @@ export class RefreshTokenGrant<
     this.resourceIndicators = options.resourceIndicators ?? false;
   }
 
+  /** The services this grant needs for `request`, from its `resolve` option. */
+  protected resolveServices(
+    request: Request,
+  ): Promise<RefreshTokenGrantServices<Client, User, S>> {
+    return Promise.resolve(this.#resolve(request));
+  }
+
+  /**
+   * Authenticates the client presenting this grant's token request against
+   * the grant's `clientService`, from the credentials the request presents.
+   *
+   * @throws {InvalidClientError} If authentication fails.
+   */
+  async getAuthenticatedClient(
+    request: Request,
+    body: FormData,
+  ): Promise<Client> {
+    const { clientService } = await this.resolveServices(request);
+    return await authenticateGrantClient(request, body, clientService);
+  }
+
   /**
    * Handles a token request for the refresh token grant. Issues a new access
    * token (and rotates the refresh token when the token service supports it)
    * from a valid, unexpired refresh token.
    *
    * Rotation claims the exchanged token and saves its successor in one call
-   * to the token service's `rotate` when implemented. Otherwise it takes two
-   * calls: it revokes the exchanged token through `revokeRotated` when
-   * implemented, falling back to `revoke` — so a service whose `revoke` ends
-   * the owning session can keep this bookkeeping step from signing the
-   * person out — and then saves the successor. A refresh that presents the
-   * exchanged token between those two calls is treated as reuse
-   * ({@linkcode TokenServiceInterface.rotate} describes the cost).
+   * to {@linkcode RefreshTokenService.rotate}.
    *
    * Rotation renews the refresh token's sliding lifetime, bounded by the
-   * family's absolute cap when the token service implements
-   * {@linkcode TokenServiceInterface.refreshTokenFamilyExpiresAt} and the
+   * family's absolute cap from
+   * {@linkcode TokenServiceInterface.refreshTokenFamilyExpiresAt} when the
    * record carries a {@linkcode RefreshToken.familyCreatedAt} anchor: both the
    * access and refresh expiries are clamped to the family's ceiling, and once
    * the cap has passed the exchange fails, so the client must obtain a fresh
@@ -224,30 +262,28 @@ export class RefreshTokenGrant<
       // Reuse detection: an unknown-but-previously-rotated token means the
       // old member of a rotation family was replayed (stolen or raced) —
       // revoke the entire family so neither party keeps a live session.
-      if (tokenService.getRevokedRefreshToken && tokenService.revokeFamily) {
-        const replayed =
-          await tokenService.getRevokedRefreshToken(refreshTokenStr);
-        if (
-          replayed?.familyId &&
-          replayed.client.id.toString() === client.id.toString() &&
-          !(await this.#withinReplayGrace(tokenService, replayed))
-        ) {
-          const familyRevoked = await tokenService.revokeFamily(
-            replayed.familyId,
-          );
-          await this.#notifyTokenReuse({
-            familyId: replayed.familyId,
-            client: replayed.client,
-            user: replayed.user,
-            familyRevoked,
-          });
-        }
+      const replayed =
+        await tokenService.getRevokedRefreshToken(refreshTokenStr);
+      if (
+        replayed?.familyId &&
+        replayed.client.id.toString() === client.id.toString() &&
+        !(await this.#withinReplayGrace(tokenService, replayed))
+      ) {
+        const familyRevoked = await tokenService.revokeFamily(
+          replayed.familyId,
+        );
+        await this.#notifyTokenReuse({
+          familyId: replayed.familyId,
+          client: replayed.client,
+          user: replayed.user,
+          familyRevoked,
+        });
       }
       throw new InvalidGrantError("invalid refresh_token");
     }
     if (
       currentToken.refreshTokenExpiresAt &&
-      currentToken.refreshTokenExpiresAt < new Date()
+      currentToken.refreshTokenExpiresAt.getTime() < this.clock.now()
     ) {
       throw new InvalidGrantError("invalid refresh_token");
     }
@@ -259,7 +295,7 @@ export class RefreshTokenGrant<
 
     if (
       currentToken.confirmation &&
-      !this.getClientCredentials(request, body).clientSecret &&
+      !extractClientCredentials(request, body).clientSecret &&
       binding?.confirmation?.jkt !== currentToken.confirmation.jkt
     ) {
       throw new InvalidGrantError("refresh_token is bound to another DPoP key");
@@ -281,7 +317,7 @@ export class RefreshTokenGrant<
     let nextScope = scope;
     const requestedScopeText = body.get("scope");
     if (typeof requestedScopeText === "string") {
-      const requestedScope = this.parseScope(requestedScopeText);
+      const requestedScope = parseScope(this.Scope, requestedScopeText);
       if (requestedScope) {
         if (!scope || !scope.has(requestedScope)) {
           throw new InvalidScopeError(
@@ -292,20 +328,20 @@ export class RefreshTokenGrant<
       }
     }
 
-    const familyExpiresAt =
-      currentToken.familyCreatedAt && tokenService.refreshTokenFamilyExpiresAt
-        ? await tokenService.refreshTokenFamilyExpiresAt(
-            client,
-            user,
-            currentToken.familyCreatedAt,
-            nextScope,
-          )
-        : undefined;
-    if (familyExpiresAt && familyExpiresAt.getTime() <= Date.now()) {
+    const familyExpiresAt = currentToken.familyCreatedAt
+      ? await tokenService.refreshTokenFamilyExpiresAt(
+          client,
+          user,
+          currentToken.familyCreatedAt,
+          nextScope,
+        )
+      : undefined;
+    if (familyExpiresAt && familyExpiresAt.getTime() <= this.clock.now()) {
       throw new InvalidGrantError("refresh_token family expired");
     }
 
-    const nextToken = await this.generateToken(
+    const nextToken = await generateToken(
+      this,
       client,
       user,
       nextScope,
@@ -313,7 +349,7 @@ export class RefreshTokenGrant<
       currentToken.authenticationContext,
       familyExpiresAt,
       resource,
-      this.bindingExtensions(binding),
+      bindingExtensions(binding),
     );
 
     const nextRefreshToken: RefreshToken<Client, User, S> =
@@ -331,30 +367,17 @@ export class RefreshTokenGrant<
     nextRefreshToken.familyCreatedAt =
       currentToken.familyCreatedAt ?? nextRefreshToken.familyCreatedAt;
     if (familyExpiresAt) {
-      this.capAtFamilyExpiry(nextRefreshToken, familyExpiresAt);
+      capAtFamilyExpiry(nextRefreshToken, familyExpiresAt);
     }
 
-    if (tokenService.rotate) {
-      const rotated = await tokenService.rotate(currentToken, nextRefreshToken);
-      if (!rotated) {
-        throw new InvalidGrantError("refresh_token was already consumed");
-      }
-      if (this.resourceIndicators) {
-        await assertStoredResource(tokenService, rotated, resource);
-      }
-      return rotated;
-    }
-    const claimed = tokenService.revokeRotated
-      ? await tokenService.revokeRotated(currentToken)
-      : await tokenService.revoke(currentToken);
-    if (!claimed) {
+    const rotated = await tokenService.rotate(currentToken, nextRefreshToken);
+    if (!rotated) {
       throw new InvalidGrantError("refresh_token was already consumed");
     }
-    const saved = await tokenService.save(nextRefreshToken);
     if (this.resourceIndicators) {
-      await assertStoredResource(tokenService, saved, resource);
+      await assertStoredResource(tokenService, rotated, resource);
     }
-    return saved;
+    return rotated;
   }
 
   async #withinReplayGrace(
@@ -365,16 +388,15 @@ export class RefreshTokenGrant<
     if (this.#replayGraceSeconds === 0 || !rotatedAt || !familyId) {
       return false;
     }
-    const elapsedMs = Date.now() - rotatedAt.getTime();
-    const withinWindow = tokenService.isWithinReplayGrace
-      ? this.#withinClockTolerance(elapsedMs) &&
-        (await tokenService.isWithinReplayGrace(
-          replayed,
-          this.#replayGraceSeconds,
-        ))
-      : elapsedMs <= this.#replayGraceSeconds * 1000;
+    const elapsedMs = this.clock.now() - rotatedAt.getTime();
+    const withinWindow =
+      this.#withinClockTolerance(elapsedMs) &&
+      (await tokenService.isWithinReplayGrace(
+        replayed,
+        this.#replayGraceSeconds,
+      ));
     if (!withinWindow) return false;
-    return (await tokenService.hasLiveRefreshToken?.(familyId)) ?? false;
+    return await tokenService.hasLiveRefreshToken(familyId);
   }
 
   #withinClockTolerance(elapsedMs: number): boolean {

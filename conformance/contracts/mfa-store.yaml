@@ -1,0 +1,92 @@
+suite: mfa-store
+trait: MfaStore
+runner: runMfaStoreContractTests
+source: typescript/src/testing/contract/mfa-store.ts
+cases:
+  - id: mfa-store/gettotp-setpendingtotp/returns-undefined-user-no-record
+    rule: "getTotp / setPendingTotp: returns undefined for a user with no record"
+    kind: behavior
+  - id: mfa-store/gettotp-setpendingtotp/stores-pending-secret-without-activating
+    rule: "getTotp / setPendingTotp: stores a pending secret without activating it"
+    kind: behavior
+  - id: mfa-store/gettotp-setpendingtotp/replaces-previous-pending-secret
+    rule: "getTotp / setPendingTotp: replaces a previous pending secret"
+    kind: behavior
+  - id: mfa-store/gettotp-setpendingtotp/keeps-active-credential-new-enrollment
+    rule: "getTotp / setPendingTotp: keeps an active credential when a new enrollment starts"
+    kind: behavior
+  - id: mfa-store/gettotp-setpendingtotp/keeps-each-users-record-separate
+    rule: "getTotp / setPendingTotp: keeps each user's record separate"
+    kind: behavior
+  - id: mfa-store/activatetotp/promotes-matching-pending-secret-clears
+    rule: "activateTotp: promotes the matching pending secret and clears it"
+    kind: behavior
+  - id: mfa-store/activatetotp/refuses-user-has-no-pending
+    rule: "activateTotp: refuses when the user has no pending secret"
+    kind: behavior
+  - id: mfa-store/activatetotp/refuses-secret-newer-enrollment-replaced
+    rule: "activateTotp: refuses a secret a newer enrollment replaced, changing nothing"
+    kind: behavior
+  - id: mfa-store/activatetotp/activates-exactly-n-concurrent-confirmations
+    rule: "activateTotp: activates for exactly one of several concurrent confirmations"
+    kind: race
+    guards: "Concurrent TOTP confirmations each activating enrollment."
+  - id: mfa-store/activatetotp/activates-exactly-two-concurrent-enrollments
+    rule: "activateTotp: activates for exactly one of two concurrent enrollments"
+    kind: race
+    guards: "Two concurrent enrollments both becoming active, leaving the user with an unknown secret."
+  - id: mfa-store/cleartotp/removes-active-credential-any-pending
+    rule: "clearTotp: removes the active credential and any pending secret"
+    kind: behavior
+  - id: mfa-store/cleartotp/no-op-user-no-record
+    rule: "clearTotp: is a no-op for a user with no record"
+    kind: behavior
+  - id: mfa-store/advancelaststep/advances-higher-step
+    rule: "advanceLastStep: advances to a higher step"
+    kind: behavior
+  - id: mfa-store/advancelaststep/refuses-step-already-spent
+    rule: "advanceLastStep: refuses the step already spent"
+    kind: behavior
+  - id: mfa-store/advancelaststep/refuses-earlier-step-leaving-guard
+    rule: "advanceLastStep: refuses an earlier step, leaving the guard where it was"
+    kind: behavior
+  - id: mfa-store/advancelaststep/refuses-user-no-record
+    rule: "advanceLastStep: refuses for a user with no record"
+    kind: behavior
+  - id: mfa-store/advancelaststep/admits-exactly-n-concurrent-claims
+    rule: "advanceLastStep: admits exactly one of several concurrent claims on the same step"
+    kind: race
+    guards: "A TOTP code replayed concurrently within its time step being accepted twice."
+  - id: mfa-store/advancelaststep/never-regresses-under-concurrent-claims
+    rule: "advanceLastStep: never regresses under concurrent claims on different steps"
+    kind: race
+    guards: "A later step's claim being overwritten by an earlier one, reopening replay."
+  - id: mfa-store/recovery-hashes-user/reads-none-redeems-none
+    rule: "recovery hashes for a user without a credential: reads none and redeems none"
+    kind: behavior
+  - id: mfa-store/recovery-hashes/returns-empty-list-user-none
+    rule: "recovery hashes: returns an empty list for a user with none"
+    kind: behavior
+  - id: mfa-store/recovery-hashes/replaces-stored-set-exactly
+    rule: "recovery hashes: replaces the stored set exactly"
+    kind: behavior
+  - id: mfa-store/recovery-hashes/clears-set-given-empty-list
+    rule: "recovery hashes: clears the set when given an empty list"
+    kind: behavior
+  - id: mfa-store/recovery-hashes/keeps-each-users-codes-separate
+    rule: "recovery hashes: keeps each user's codes separate"
+    kind: behavior
+  - id: mfa-store/recovery-hashes/burns-consumed-hash-refuses-afterwards
+    rule: "recovery hashes: burns a consumed hash and refuses it afterwards"
+    kind: behavior
+  - id: mfa-store/recovery-hashes/refuses-hash-was-never-stored
+    rule: "recovery hashes: refuses a hash that was never stored"
+    kind: behavior
+  - id: mfa-store/recovery-hashes/burns-code-exactly-n-concurrent
+    rule: "recovery hashes: burns a code for exactly one of several concurrent redemptions"
+    kind: race
+    guards: "A recovery code redeemed concurrently being accepted more than once."
+  - id: mfa-store/recovery-hashes/burns-both-codes-two-different
+    rule: "recovery hashes: burns both codes when two different ones are redeemed concurrently"
+    kind: race
+    guards: "A read-modify-write of the code list that loses one of two concurrent burns."

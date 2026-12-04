@@ -20,13 +20,24 @@
 
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type {
+  AbstractScope,
+  BasicScope,
+  ScopeConstructor,
+} from "../../models/scope.ts";
 import { InvalidGrantError, InvalidRequestError } from "../../errors.ts";
 import type { UserServiceInterface } from "../services/user.ts";
+import type { Clock } from "../../utils/clock.ts";
 import {
-  AbstractGrant,
+  acceptScope,
+  authenticateGrantClient,
+  bindingExtensions,
+  generateToken,
+  type Grant,
   type GrantOptions,
   type GrantServices,
+  grantSettings,
+  parseScope,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -86,21 +97,28 @@ export class PasswordGrant<
   Client extends ClientInterface,
   User,
   S extends AbstractScope = BasicScope,
-> extends AbstractGrant<
-  Client,
-  User,
-  S,
-  PasswordGrantServices<Client, User, S>
-> {
+> implements Grant<Client, User, S> {
+  /** Constructor used to parse scope strings into scope objects. */
+  readonly Scope: ScopeConstructor<S>;
+  /** Whether tokens with a user are issued a refresh token. */
+  readonly allowRefreshToken: boolean;
+  /** Time source for expiry checks. */
+  readonly clock: Clock;
+  readonly #resolve: (
+    request: Request,
+  ) =>
+    | PasswordGrantServices<Client, User, S>
+    | Promise<PasswordGrantServices<Client, User, S>>;
   /** The OAuth2 grant type: `password`. */
   readonly grantType = "password";
 
   /** Creates the grant from its {@linkcode PasswordGrantOptions}. */
   constructor(options: PasswordGrantOptions<Client, User, S>) {
-    super({
-      ...options,
-      allowRefreshToken: options.allowRefreshToken ?? true,
-    });
+    const settings = grantSettings(options, true);
+    this.Scope = settings.Scope;
+    this.allowRefreshToken = settings.allowRefreshToken;
+    this.clock = settings.clock;
+    this.#resolve = options.resolve;
   }
 
   /**
@@ -124,7 +142,8 @@ export class PasswordGrant<
     const { tokenService, userService } = await this.resolveServices(request);
 
     const scopeText = body.get("scope");
-    let scope = this.parseScope(
+    let scope = parseScope(
+      this.Scope,
       typeof scopeText === "string" ? scopeText : undefined,
     );
 
@@ -143,15 +162,11 @@ export class PasswordGrant<
       throw new InvalidGrantError("user authentication failed");
     }
 
-    const acceptedScope = await this.acceptedScope(
-      client,
-      user,
-      scope,
-      tokenService,
-    );
+    const acceptedScope = await acceptScope(client, user, scope, tokenService);
     scope = acceptedScope ?? undefined;
 
-    const token = await this.generateToken(
+    const token = await generateToken(
+      this,
       client,
       user,
       scope,
@@ -159,8 +174,29 @@ export class PasswordGrant<
       undefined,
       undefined,
       undefined,
-      this.bindingExtensions(binding),
+      bindingExtensions(binding),
     );
     return await tokenService.save(token);
+  }
+
+  /** The services this grant needs for `request`, from its `resolve` option. */
+  protected resolveServices(
+    request: Request,
+  ): Promise<PasswordGrantServices<Client, User, S>> {
+    return Promise.resolve(this.#resolve(request));
+  }
+
+  /**
+   * Authenticates the client presenting this grant's token request against
+   * the grant's `clientService`, from the credentials the request presents.
+   *
+   * @throws {InvalidClientError} If authentication fails.
+   */
+  async getAuthenticatedClient(
+    request: Request,
+    body: FormData,
+  ): Promise<Client> {
+    const { clientService } = await this.resolveServices(request);
+    return await authenticateGrantClient(request, body, clientService);
   }
 }

@@ -155,7 +155,7 @@ export function runTokenExchangeContractTests<
       });
     }
 
-    it("round-trips a nested actor chain and the exchange link", async () => {
+    it("round-trips a nested actor chain and the exchange link [contract:token-exchange/round-trips-nested-actor-chain]", async () => {
       const subject = await save(subjectClient);
       const actor: ActorClaim = {
         sub: agentClient.id,
@@ -170,7 +170,7 @@ export function runTokenExchangeContractTests<
       expect(read?.exchangedFrom).toBe(await sha256Hash(subject));
     });
 
-    it("leaves a token saved without an actor without one", async () => {
+    it("leaves a token saved without an actor without one [contract:token-exchange/leaves-token-saved-without-actor]", async () => {
       const subject = await save(subjectClient);
       const read = await tokenService.getToken(subject);
 
@@ -178,7 +178,7 @@ export function runTokenExchangeContractTests<
       expect(read?.exchangedFrom).toBeUndefined();
     });
 
-    it("ends exchanged tokens, recursively, when the subject is revoked", async () => {
+    it("ends exchanged tokens, recursively, when the subject is revoked [contract:token-exchange/ends-exchanged-tokens-recursively-subject]", async () => {
       const actor = { sub: agentClient.id, client_id: agentClient.id };
       const subject = await save(subjectClient);
       const child = await exchangeFrom(subject, actor);
@@ -192,7 +192,7 @@ export function runTokenExchangeContractTests<
       expect(await tokenService.getToken(greatGrandchild)).toBeUndefined();
     });
 
-    it("keeps the subject when an exchanged token is revoked", async () => {
+    it("keeps the subject when an exchanged token is revoked [contract:token-exchange/keeps-subject-exchanged-token-revoked]", async () => {
       const subject = await save(subjectClient);
       const child = await exchangeFrom(subject, {
         sub: agentClient.id,

@@ -1,0 +1,56 @@
+suite: token-flow-store
+trait: TokenFlowStore
+runner: runTokenFlowStoreContractTests
+source: typescript/src/testing/contract/token-flow-store.ts
+cases:
+  - id: token-flow-store/save-get/returns-null-unknown-token-hash
+    rule: "save / get: returns null for an unknown token hash"
+    kind: behavior
+  - id: token-flow-store/save-get/round-trips-every-field-saved
+    rule: "save / get: round-trips every field of a saved record"
+    kind: behavior
+  - id: token-flow-store/save-get/returns-expired-record-rather-than
+    rule: "save / get: returns an expired record rather than hiding it"
+    kind: behavior
+  - id: token-flow-store/save-get/keeps-records-different-hashes-independent
+    rule: "save / get: keeps records with different hashes independent"
+    kind: behavior
+  - id: token-flow-store/markconsumed/claims-live-record-stamps
+    rule: "markConsumed: claims a live record and stamps it"
+    kind: behavior
+  - id: token-flow-store/markconsumed/refuses-record-already-consumed-keeping
+    rule: "markConsumed: refuses a record already consumed, keeping the first stamp"
+    kind: behavior
+  - id: token-flow-store/markconsumed/refuses-unknown-token-hash
+    rule: "markConsumed: refuses an unknown token hash"
+    kind: behavior
+  - id: token-flow-store/markconsumed/claims-token-exactly-n-concurrent
+    rule: "markConsumed: claims a token for exactly one of several concurrent redemptions"
+    kind: race
+    guards: "A single-use link redeemed concurrently more than once."
+  - id: token-flow-store/markconsumed/claims-both-tokens-two-different
+    rule: "markConsumed: claims both tokens when two different ones are redeemed concurrently"
+    kind: race
+    guards: "A read-modify-write that loses one of two concurrent claims."
+  - id: token-flow-store/replacepending/replaces-pairs-pending-records-new
+    rule: "replacePending: replaces the pair's pending records with the new one"
+    kind: behavior
+  - id: token-flow-store/replacepending/keeps-consumed-records-other-subjects
+    rule: "replacePending: keeps consumed records, other subjects and other purposes"
+    kind: behavior
+  - id: token-flow-store/replacepending/leaves-exactly-n-concurrent-replacements
+    rule: "replacePending: leaves exactly one of several concurrent replacements pending"
+    kind: race
+    guards: "Concurrent replacements leaving more than one live link."
+  - id: token-flow-store/deletebysubject/drops-pending-tokens
+    rule: "deleteBySubject: drops the pending tokens for one (purpose, subject)"
+    kind: behavior
+  - id: token-flow-store/deletebysubject/leaves-other-subjects-other-purposes
+    rule: "deleteBySubject: leaves other subjects and other purposes alone"
+    kind: behavior
+  - id: token-flow-store/deletebysubject/no-op-pair-has-no
+    rule: "deleteBySubject: is a no-op when the pair has no tokens"
+    kind: behavior
+  - id: token-flow-store/deletebysubject/keeps-already-consumed-record-so
+    rule: "deleteBySubject: keeps an already-consumed record so it still reads as consumed"
+    kind: behavior

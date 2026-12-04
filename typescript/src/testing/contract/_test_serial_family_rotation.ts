@@ -35,7 +35,7 @@ class UnlockedRotateTokenService extends LockingTokenService<
   ): Promise<TestRefreshToken | undefined> {
     this.checkFamilyId(current.familyId);
     this.checkFamilyId(next.familyId);
-    if (!(await this.revokeRotated(current))) return undefined;
+    if (!(await this.claimRotated(current))) return undefined;
     await this.#barriers.afterClaim();
     return await this.save({ ...next });
   }

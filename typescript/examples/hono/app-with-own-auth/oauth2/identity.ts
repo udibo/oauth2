@@ -83,6 +83,22 @@ const store: IdentityUserStore<DemoUser> = {
   setCredential(userId, credential) {
     return userService.setCredential(userId, credential);
   },
+  async resetCredential(userId, credential) {
+    await userService.setCredential(userId, credential);
+    return await appSessions.revokeAllByUser(userId);
+  },
+  async replaceCredential(userId, expected, credential) {
+    const current = await userService.getCredential(userId);
+    if (JSON.stringify(current) !== JSON.stringify(expected)) return false;
+    await userService.setCredential(userId, credential);
+    return true;
+  },
+  getLegacyCredential() {
+    return Promise.resolve(null);
+  },
+  clearLegacyCredential() {
+    return Promise.resolve();
+  },
   async markEmailVerified(userId, email) {
     const user = await userService.get(userId);
     if (!user) return;

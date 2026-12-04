@@ -7,6 +7,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { DUPLICATE_ISS_PROBLEM } from "../../client/_issuer-refusal.ts";
 import { timingSafeEqualString } from "../../utils/crypto.ts";
 import { generateCodeVerifier, generateState } from "../../utils/pkce.ts";
@@ -32,6 +33,8 @@ export interface ExternalAuthFlowOptions {
    * {@link DEFAULT_MAX_TRANSIENT_AGE_MS}.
    */
   maxTransientAgeMs?: number;
+  /** Time source for transient ages. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 /** Input to {@link ExternalAuthFlow.start}. */
@@ -99,12 +102,14 @@ export class ExternalAuthFlow {
   /** The connector this flow drives. */
   readonly provider: ExternalProvider;
   readonly #maxTransientAgeMs: number;
+  readonly #clock: Clock;
 
   /** Creates a flow for one configured provider. */
   constructor(options: ExternalAuthFlowOptions) {
     this.provider = options.provider;
     this.#maxTransientAgeMs =
       options.maxTransientAgeMs ?? DEFAULT_MAX_TRANSIENT_AGE_MS;
+    this.#clock = options.clock ?? systemClock;
   }
 
   /**
@@ -139,7 +144,7 @@ export class ExternalAuthFlow {
         nonce,
         provider: this.provider.id,
         redirectUri: input.redirectUri,
-        createdAt: Date.now(),
+        createdAt: this.#clock.now(),
       },
     };
   }
@@ -170,7 +175,7 @@ export class ExternalAuthFlow {
           `with that provider.`,
       );
     }
-    if (Date.now() - transient.createdAt > this.#maxTransientAgeMs) {
+    if (this.#clock.now() - transient.createdAt > this.#maxTransientAgeMs) {
       throw new ExternalAuthError(
         providerId,
         "transient_expired",

@@ -18,6 +18,8 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../utils/clock.ts";
+
 /** Per-account lockout state. */
 export interface LockoutRecord {
   /**
@@ -39,7 +41,7 @@ export interface LockoutStore {
    * `AccountLockout` passes the clock it was given as `now`, for a store that
    * expires records; a store that keeps them until cleared can ignore it.
    */
-  get(userId: string, now?: number): Promise<LockoutRecord | undefined>;
+  get(userId: string, now: number): Promise<LockoutRecord | undefined>;
   /**
    * Add one attempt and return the new record: an expired lock resets the
    * count to 1 and drops the lock; otherwise `failures + 1` with any active
@@ -53,10 +55,12 @@ export interface LockoutStore {
   /**
    * Persist the account's record, replacing any existing one rather than
    * merging: a record with no `lockedUntil` leaves the account unlocked.
+   * `AccountLockout` never calls it; admin tooling and
+   * `runLockoutStoreContractTests` use it to put an account in a known state.
    */
   set(userId: string, record: LockoutRecord): Promise<void>;
   /**
-   * Optional: lock the account while its stored count is still at least
+   * Lock the account while its stored count is still at least
    * `record.failures`, keeping the stored count, and resolve the lock end now
    * in force, or `undefined` when the count no longer stands and nothing was
    * written. A lock still active at `now` is left alone and its end is the
@@ -67,22 +71,20 @@ export interface LockoutStore {
    * locked_until`, resolving `undefined` when no row matched), never a read
    * then a write. `now` is the clock `increment` was given.
    *
-   * `AccountLockout` calls it instead of {@link LockoutStore.set} when an
-   * attempt's count reaches `maxAttempts`, and reports the end it resolves.
-   * Concurrent attempts past the threshold each call it, so a store that
-   * overwrites an active lock moves the end past the one the lockout event
-   * reported. Without it, the lock is an unconditional `set` after
-   * `increment`: concurrent over-budget attempts can then move the end, and
-   * one whose lock lands after a concurrent {@link LockoutStore.clear}
-   * re-locks an account that just signed in, and no lockout event reports it.
+   * `AccountLockout` calls it when an attempt's count reaches `maxAttempts`,
+   * and reports the end it resolves. Concurrent attempts past the threshold
+   * each call it, so a store that overwrites an active lock moves the end
+   * past the one the lockout event reported, and one that writes without the
+   * count condition re-locks an account a concurrent
+   * {@link LockoutStore.clear} just signed in.
    */
-  lock?(
+  lock(
     userId: string,
     record: LockoutRecord & { lockedUntil: number },
     now: number,
   ): Promise<number | undefined>;
   /**
-   * Optional: take back one attempt `increment` counted, as one atomic write:
+   * Take back one attempt `increment` counted, as one atomic write:
    * `failures - 1` (never below zero), dropping `lockedUntil` when the new
    * count is below `maxAttempts`
    * (`UPDATE … SET failures = failures - 1, locked_until = CASE WHEN
@@ -95,9 +97,9 @@ export interface LockoutStore {
    *
    * `AccountLockout.releaseAttempt` calls it for an attempt whose password was
    * never checked, including an attempt refused because the account was
-   * locked. Without it the attempt stays counted.
+   * locked.
    */
-  release?(userId: string, maxAttempts: number, now: number): Promise<void>;
+  release(userId: string, maxAttempts: number, now: number): Promise<void>;
   /** Clear the account's record (successful sign-in or unlock). */
   clear(userId: string): Promise<void>;
 }
@@ -120,9 +122,11 @@ export interface AccountLockoutOptions {
    *   on one instance does not stop sign-in on another.
    */
   store: LockoutStore;
+  /** Time source for failure counts and locks. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
-/** The outcome of {@link AccountLockout.recordFailure}. */
+/** The outcome of {@link AccountLockoutLike.reserveAttempt}. */
 export interface LockoutFailureResult {
   /** Consecutive failures after this one. */
   failures: number;
@@ -163,19 +167,24 @@ export interface LockoutStatus {
  * declare const backoff: {
  *   read(userId: string): Promise<{ failures: number; until?: number }>;
  *   bump(userId: string): Promise<{ failures: number; until?: number }>;
+ *   unbump(userId: string): Promise<void>;
  *   clear(userId: string): Promise<void>;
  * };
  *
  * const lockout: AccountLockoutLike = {
- *   async status(userId, now = Date.now()) {
+ *   async status(userId) {
  *     const { failures, until } = await backoff.read(userId);
- *     const locked = until !== undefined && until > now;
+ *     const locked = until !== undefined && until > Date.now();
  *     return { locked, failures, lockedUntil: locked ? until : undefined };
  *   },
- *   async recordFailure(userId, now = Date.now()) {
+ *   async reserveAttempt(userId) {
  *     const { failures, until } = await backoff.bump(userId);
- *     const locked = until !== undefined && until > now;
+ *     const locked = until !== undefined && until > Date.now();
  *     return { failures, locked, justLocked: locked, lockedUntil: until };
+ *   },
+ *   async releaseAttempt(userId) {
+ *     await backoff.unbump(userId);
+ *     return true;
  *   },
  *   reset: (userId) => backoff.clear(userId),
  * };
@@ -183,52 +192,36 @@ export interface LockoutStatus {
  */
 export interface AccountLockoutLike {
   /** The account's current lock state. An expired lock must read as unlocked. */
-  status(userId: string, now?: number): Promise<LockoutStatus>;
-  /**
-   * Record one failed attempt and report the resulting state. `justLocked` must
-   * be true for exactly one attempt per lock — `IdentityService` fires the
-   * lockout event and any unlock email off it. `IdentityService` calls it after
-   * a wrong password only when {@link AccountLockoutLike.reserveAttempt} is
-   * absent.
-   */
-  recordFailure(userId: string, now?: number): Promise<LockoutFailureResult>;
+  status(userId: string): Promise<LockoutStatus>;
   /**
    * Count one sign-in attempt atomically before its password is checked, and
-   * report the resulting state the way {@link AccountLockoutLike.recordFailure}
-   * does. `IdentityService` checks the password only when the result is
+   * report the resulting state. `justLocked` must be true for exactly one
+   * attempt per lock — `IdentityService` fires the lockout event and any
+   * unlock email off it. `IdentityService` checks the password only when the result is
    * unlocked or `justLocked` — the attempt that reaches the threshold is still
    * checked — and refuses the rest under `"enforce"`, taking a refused
-   * attempt back through {@link AccountLockoutLike.releaseAttempt} when it is
-   * implemented. A wrong password then
+   * attempt back through {@link AccountLockoutLike.releaseAttempt}. A wrong
+   * password then
    * fires the lockout event off the reservation's `justLocked`; a success
    * calls {@link AccountLockoutLike.reset}; an attempt that throws stays
    * counted and, when its reservation was `justLocked`, still fires the
    * lockout event.
-   *
-   * Optional. Without it `IdentityService` reads
-   * {@link AccountLockoutLike.status} and calls `recordFailure` only after a
-   * wrong password, so concurrent guesses that all read the account unlocked
-   * are each checked and can exceed the threshold. {@link AccountLockout}
-   * implements it.
    */
-  reserveAttempt?(userId: string, now?: number): Promise<LockoutFailureResult>;
+  reserveAttempt(userId: string): Promise<LockoutFailureResult>;
   /**
    * Take back one attempt {@link AccountLockoutLike.reserveAttempt} counted,
    * because its password was never checked, and resolve whether it is no
    * longer counted. Undo any lock that attempt's count created, unless the
    * attempts still counted reach the threshold on their own.
    *
-   * Optional, and used only alongside `reserveAttempt`. `IdentityService`
-   * calls it when a legacy verifier throws `PasswordNotCheckedError` and, under
+   * `IdentityService` calls it when a legacy verifier throws `PasswordNotCheckedError` and, under
    * `"enforce"`, for an attempt it refuses because the account is locked. When
    * the released reservation was `justLocked` and the account is still locked
-   * afterwards, the service fires the lockout event. When it is absent,
-   * resolves `false` or throws, the attempt stays counted and, when its
-   * reservation was `justLocked`, the lockout event still fires.
-   * {@link AccountLockout} implements it when its store implements
-   * {@link LockoutStore.release}.
+   * afterwards, the service fires the lockout event. When it resolves `false`
+   * or throws, the attempt stays counted and, when its reservation was
+   * `justLocked`, the lockout event still fires.
    */
-  releaseAttempt?(userId: string, now?: number): Promise<boolean>;
+  releaseAttempt(userId: string): Promise<boolean>;
   /** Clear the account's failures and any lock (successful sign-in, unlock). */
   reset(userId: string): Promise<void>;
 }
@@ -252,6 +245,7 @@ export class AccountLockout implements AccountLockoutLike {
   readonly #maxAttempts: number;
   readonly #lockDurationMs: number;
   readonly #store: LockoutStore;
+  readonly #clock: Clock;
 
   /**
    * Fixes the thresholds and the backing store.
@@ -264,13 +258,12 @@ export class AccountLockout implements AccountLockoutLike {
     this.#maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
     this.#lockDurationMs = options.lockDurationMs ?? DEFAULT_LOCK_DURATION_MS;
     this.#store = options.store;
+    this.#clock = options.clock ?? systemClock;
   }
 
   /** The account's current lock state. An expired lock reads as not locked. */
-  async status(
-    userId: string,
-    now: number = Date.now(),
-  ): Promise<LockoutStatus> {
+  async status(userId: string): Promise<LockoutStatus> {
+    const now = this.#clock.now();
     const record = await this.#store.get(userId, now);
     if (!record) return { locked: false, failures: 0 };
     const locked = record.lockedUntil !== undefined && record.lockedUntil > now;
@@ -285,11 +278,8 @@ export class AccountLockout implements AccountLockoutLike {
    * Record one failed attempt, locking the account when the consecutive-failure
    * threshold is crossed. An attempt after a lock expired starts a fresh count.
    */
-  recordFailure(
-    userId: string,
-    now: number = Date.now(),
-  ): Promise<LockoutFailureResult> {
-    return this.#count(userId, now);
+  recordFailure(userId: string): Promise<LockoutFailureResult> {
+    return this.#count(userId, this.#clock.now());
   }
 
   /**
@@ -297,31 +287,23 @@ export class AccountLockout implements AccountLockoutLike {
    * accounting as {@link recordFailure}: of any number of concurrent attempts,
    * only the first `maxAttempts` come back unlocked or `justLocked`.
    */
-  reserveAttempt(
-    userId: string,
-    now: number = Date.now(),
-  ): Promise<LockoutFailureResult> {
-    return this.#count(userId, now);
+  reserveAttempt(userId: string): Promise<LockoutFailureResult> {
+    return this.#count(userId, this.#clock.now());
   }
 
   /**
    * Take back one attempt {@link reserveAttempt} counted whose password was
    * never checked, dropping the lock when the remaining count is below
-   * `maxAttempts`. Resolves `false`, leaving the attempt counted, when the
-   * store does not implement {@link LockoutStore.release}.
+   * `maxAttempts`.
    */
-  async releaseAttempt(
-    userId: string,
-    now: number = Date.now(),
-  ): Promise<boolean> {
-    if (!this.#store.release) return false;
-    await this.#store.release(userId, this.#maxAttempts, now);
+  async releaseAttempt(userId: string): Promise<boolean> {
+    await this.#store.release(userId, this.#maxAttempts, this.#clock.now());
     return true;
   }
 
   async #count(
     userId: string,
-    now: number = Date.now(),
+    now: number,
     recounted = false,
   ): Promise<LockoutFailureResult> {
     const record = await this.#store.increment(userId, now);
@@ -337,7 +319,7 @@ export class AccountLockout implements AccountLockoutLike {
     }
 
     if (failures >= this.#maxAttempts) {
-      const lockedUntil = await this.#lock(
+      const lockedUntil = await this.#store.lock(
         userId,
         { failures, lockedUntil: now + this.#lockDurationMs },
         now,
@@ -355,16 +337,6 @@ export class AccountLockout implements AccountLockoutLike {
     }
 
     return { failures, locked: false, justLocked: false };
-  }
-
-  async #lock(
-    userId: string,
-    record: LockoutRecord & { lockedUntil: number },
-    now: number,
-  ): Promise<number | undefined> {
-    if (this.#store.lock) return this.#store.lock(userId, record, now);
-    await this.#store.set(userId, record);
-    return record.lockedUntil;
   }
 
   /** Clear the account's failures and any lock (successful sign-in, unlock). */
@@ -387,6 +359,11 @@ export interface MemoryLockoutStoreOptions {
    * count.
    */
   maxEntries?: number;
+  /**
+   * Time source for records written by `set`, which receives no time.
+   * Defaults to {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 interface MemoryLockoutEntry {
@@ -417,6 +394,7 @@ export class MemoryLockoutStore implements LockoutStore {
   readonly #entries = new Map<string, MemoryLockoutEntry>();
   readonly #ttlMs: number;
   readonly #maxEntries: number;
+  readonly #clock: Clock;
   #writesSinceSweep = 0;
 
   /**
@@ -429,6 +407,7 @@ export class MemoryLockoutStore implements LockoutStore {
   constructor(options: MemoryLockoutStoreOptions = {}) {
     this.#ttlMs = options.ttlMs ?? DEFAULT_LOCKOUT_TTL_MS;
     this.#maxEntries = options.maxEntries ?? DEFAULT_MAX_LOCKOUT_RECORDS;
+    this.#clock = options.clock ?? systemClock;
     if (!(this.#ttlMs > 0)) {
       throw new RangeError(
         "MemoryLockoutStore ttlMs must be a positive number or Infinity, " +
@@ -456,10 +435,7 @@ export class MemoryLockoutStore implements LockoutStore {
   }
 
   /** The stored record for `userId`, or `undefined` once it has expired. */
-  get(
-    userId: string,
-    now: number = Date.now(),
-  ): Promise<LockoutRecord | undefined> {
+  get(userId: string, now: number): Promise<LockoutRecord | undefined> {
     const entry = this.#entries.get(userId);
     if (entry && this.#expired(entry, now)) {
       this.#entries.delete(userId);
@@ -498,7 +474,7 @@ export class MemoryLockoutStore implements LockoutStore {
    * record for an account with none is timed from now.
    */
   set(userId: string, record: LockoutRecord): Promise<void> {
-    const touchedAt = this.#entries.get(userId)?.touchedAt ?? Date.now();
+    const touchedAt = this.#entries.get(userId)?.touchedAt ?? this.#clock.now();
     this.#entries.set(userId, { record, touchedAt });
     this.#collect(userId, touchedAt);
     return Promise.resolve();

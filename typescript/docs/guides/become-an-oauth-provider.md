@@ -61,13 +61,17 @@ Three services back the server:
   `@udibo/oauth2/testing/contract` pins all three rules.
 - **`TokenServiceInterface<Client, User, Scope>`** — token generation, storage,
   and revocation. Extend `AbstractTokenService` (from
-  `@udibo/oauth2/server/authorization`) and implement the five storage methods
-  (`getToken`, `getRefreshToken`, `save`, `revoke`, `revokeCode`); generation,
-  expiry math, and scope acceptance come with overridable defaults. Two optional
-  methods, `getRevokedRefreshToken` and `revokeFamily`, enable refresh-token
-  reuse detection (covered below). The optional `revokeByUser(userId)` ends
-  every token issued to a user, refresh-token families included, for a
-  password reset or a compromised account.
+  `@udibo/oauth2/server/authorization`) and implement the storage methods
+  (`getToken`, `getRefreshToken`, `save`, `revoke`, `getRevokedRefreshToken`,
+  `revokeFamily`, `revokeByUser`); generation, expiry math, and scope
+  acceptance come with overridable defaults. `getRevokedRefreshToken` and
+  `revokeFamily` drive refresh-token reuse detection (covered below), and
+  `revokeByUser(userId)` ends every token issued to a user, refresh-token
+  families included, for a password reset or a compromised account. Each grant
+  also needs its capability: `AuthorizationCodeTokenService` (`exchangeCode`,
+  `revokeCode`) for the authorization code grant, `DeviceCodeTokenService`
+  (`exchangeDeviceCode`) for the device grant, and `RefreshTokenService`
+  (`rotate`, `hasLiveRefreshToken`, `isWithinReplayGrace`) for refresh tokens.
 - **`AuthorizationCodeServiceInterface<Client, User, Scope>`** — single-use code
   storage for the authorization-code grant; extend
   `AbstractAuthorizationCodeService`.
@@ -95,7 +99,8 @@ import {
   type AuthorizationCodeServiceInterface,
   type ClientServiceInterface,
   RefreshTokenGrant,
-  type TokenServiceInterface,
+  type AuthorizationCodeTokenService,
+  type RefreshTokenService,
 } from "@udibo/oauth2/server/authorization";
 import type { ClientInterface } from "@udibo/oauth2/server";
 
@@ -108,7 +113,7 @@ interface AppUser {
 }
 
 declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: TokenServiceInterface<AppClient, AppUser>;
+declare const tokenService: AuthorizationCodeTokenService<AppClient, AppUser> & RefreshTokenService<AppClient, AppUser>;
 declare const authorizationCodeService: AuthorizationCodeServiceInterface<
   AppClient,
   AppUser
@@ -148,8 +153,9 @@ For machine-to-machine callers, add
 
 ### Restrict machine tokens to one resource
 
-Implement the optional `tokenService.acceptedResource` method to opt the
-client-credentials grant into single-resource issuance from
+Pass `resourceIndicators: true` to `ClientCredentialsGrant` and implement
+`tokenService.acceptedResource` to opt the client-credentials grant into
+single-resource issuance from
 [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707.html). After authenticating the
 client and accepting its scope, the grant validates the form's `resource` as
 one absolute URI without a fragment, preserves its spelling, and calls the
@@ -184,9 +190,9 @@ stored and used as `aud` exactly as sent. A resource URI is an
 identifier, never a URL the library fetches. A multi-tenant API should use a
 resource specific to the destination tenant, for example
 `https://api.example.com/workspaces/one`. Multiple values, even equal repeats,
-and malformed values are refused with `invalid_target`. With no policy method,
-`resource` remains an ignored extension as before; such issuance does not
-claim a resource binding. The token endpoint still accepts only form-encoded
+and malformed values are refused with `invalid_target`. Without
+`resourceIndicators`, `resource` remains an ignored extension; such issuance
+does not claim a resource binding. The token endpoint still accepts only form-encoded
 requests.
 
 The token store must persist `Token.resource` exactly and restore it on every
@@ -234,13 +240,14 @@ import {
   RefreshTokenGrant,
   type AuthorizationCodeServiceInterface,
   type ClientServiceInterface,
-  type TokenServiceInterface,
+  type AuthorizationCodeTokenService,
+  type RefreshTokenService,
 } from "@udibo/oauth2/server/authorization";
 
 interface McpClient { id: string; grants?: string[]; redirectUris?: string[] }
 interface Person { id: string }
 declare const clientService: ClientServiceInterface<McpClient, Person>;
-declare const tokenService: TokenServiceInterface<McpClient, Person>;
+declare const tokenService: AuthorizationCodeTokenService<McpClient, Person> & RefreshTokenService<McpClient, Person>;
 declare const authorizationCodeService: AuthorizationCodeServiceInterface<
   McpClient,
   Person
@@ -852,7 +859,7 @@ import {
   AuthorizationCodeGrant,
   type AuthorizationCodeServiceInterface,
   type ClientServiceInterface,
-  type TokenServiceInterface,
+  type AuthorizationCodeTokenService,
 } from "@udibo/oauth2/server/authorization";
 import type { ClientInterface } from "@udibo/oauth2/server";
 
@@ -865,7 +872,7 @@ interface AppUser {
 }
 
 declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: TokenServiceInterface<AppClient, AppUser>;
+declare const tokenService: AuthorizationCodeTokenService<AppClient, AppUser>;
 declare const authorizationCodeService: AuthorizationCodeServiceInterface<
   AppClient,
   AppUser
@@ -886,18 +893,16 @@ const codeGrant = new AuthorizationCodeGrant<AppClient, AppUser>({
 });
 ```
 
-Implement the optional `exchangeCode(authorizationCode, token)` on your token
-service so the grant claims the code and saves its token as one step, as a
-database transaction does. It resolves the saved token, or `undefined` with
-nothing saved when the code was already claimed. Without it, the grant claims
-the code through `authorizationCodeService.revoke` and saves the token in a
-second call, and a replay that lands between the two finds no token to revoke:
-the token saved next stays live. With it, make `revokeCode` see the token, with
+Implement `exchangeCode(authorizationCode, token)` on your token service so
+the grant claims the code and saves its token as one step, as a database
+transaction does. It resolves the saved token, or `undefined` with nothing
+saved when the code was already claimed. Make `revokeCode` see the token, with
 its `codeVerifierHash`, from the moment the code's claim is visible; committing
 both together does that.
 `runCodeExchangeContractTests` checks it (see
 [testing](testing.md#persistent-storage-contracts)). `MemoryTokenService`
-implements it when you pass it the `authorizationCodeService` the grant uses.
+implements it when you pass it the `authorizationCodeService` the grant uses,
+and throws `ServerError` from `exchangeCode` without one.
 
 See [Known Limitations](../known-limitations.md) for the full list of deliberate
 deviations.
@@ -1068,8 +1073,8 @@ working and the tests you would write against a single refresh still pass.
 A record returned from `getRefreshToken` or `getRevokedRefreshToken` may carry
 an empty `accessToken`. The server never reads the access token from those
 lookups, so a store that keeps only digests returns `""` there, as
-`MemoryTokenService` does; it hands the record back to your own `revoke`,
-`revokeRotated` and `rotate` unchanged. A refresh token presented for
+`MemoryTokenService` does; it hands the record back to your own `revoke` and
+`rotate` unchanged. A refresh token presented for
 introspection reaches your `canIntrospectToken` and `introspectionClaims` hooks
 as that same record, so those hooks may see an empty `accessToken` and must not
 rely on it. `save`, `rotate` and the exchange methods return the
@@ -1079,7 +1084,7 @@ response's `access_token`.
 ## Capping a rotation family's absolute lifetime
 
 Rotation renews the refresh token's lifetime every exchange, so a client that
-refreshes often enough holds a credential forever. Implement the optional
+refreshes often enough holds a credential forever. Implement
 `refreshTokenFamilyExpiresAt(client, user, familyCreatedAt, scope?)` to put an
 absolute ceiling on the family. That gives you the sliding-window-with-maximum
 shape: each exchange renews the refresh token, but the whole chain still dies at
@@ -1106,15 +1111,14 @@ and once it has passed the exchange answers `invalid_grant`, so the client must
 obtain a fresh authorization. `AbstractTokenService` implements the method from
 its own `refreshTokenMaxLifetime` option (service-wide, and rejected at
 construction if it is shorter than `refreshTokenLifetime`); override it, as
-above, to cap per client. **The method is the whole cap** — leave it off, or
-return `undefined`, and families are never capped. A record with no
+above, to cap per client. **The method is the whole cap** — return
+`undefined` and families are never capped. A record with no
 `familyCreatedAt` (one stored before you added the cap) rotates once uncapped
 and is anchored from then on.
 
-Reuse detection activates when your token service implements the two optional
-methods: keep revoked refresh-token records findable via
-`getRevokedRefreshToken`, and implement `revokeFamily(familyId)` to kill every
-token in a chain. When a rotated-out token is replayed — stolen, or a client
+Reuse detection rests on two token service methods: keep revoked refresh-token
+records findable via `getRevokedRefreshToken`, and implement
+`revokeFamily(familyId)` to kill every token in a chain. When a rotated-out token is replayed — stolen, or a client
 raced itself — the grant revokes the whole family so neither party keeps a live
 session, then invokes your `onTokenReuse` hook so the event lands in your audit
 log:
@@ -1123,7 +1127,7 @@ log:
 import {
   type ClientServiceInterface,
   RefreshTokenGrant,
-  type TokenServiceInterface,
+  type RefreshTokenService,
 } from "@udibo/oauth2/server/authorization";
 import type { ClientInterface } from "@udibo/oauth2/server";
 
@@ -1136,7 +1140,7 @@ interface AppUser {
 }
 
 declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: TokenServiceInterface<AppClient, AppUser>;
+declare const tokenService: RefreshTokenService<AppClient, AppUser>;
 declare const auditLog: {
   record(entry: Record<string, unknown>): Promise<void>;
 };
@@ -1155,30 +1159,21 @@ const refreshGrant = new RefreshTokenGrant<AppClient, AppUser>({
 });
 ```
 
-If the token service omits those two methods, reuse detection is silently
-disabled and a replayed token simply fails with `invalid_grant` — rotation still
-happens, but a theft can't be distinguished from a typo. `MemoryTokenService`
-implements both, so the detection path is exercisable in tests.
+A `getRevokedRefreshToken` that forgets revoked records disables reuse
+detection silently: a replayed token simply fails with `invalid_grant`, and a
+theft can't be distinguished from a typo. `MemoryTokenService` keeps them, so
+the detection path is exercisable in tests.
 
 ### Atomic rotation
 
-Implement the optional `rotate(current, next)` so a refresh claims the presented
-token and saves its successor as one step. It resolves the saved successor, or
+Implement `rotate(current, next)` so a refresh claims the presented token and
+saves its successor as one step. It resolves the saved successor, or
 `undefined` with nothing saved when `current` was already claimed or revoked, or
 its family has been revoked; the grant answers `undefined` with `invalid_grant`.
-Stamp the rotated-out record with `rotatedAt` exactly as `revokeRotated` does,
-or `replayGraceSeconds` and the revocation endpoint's family revocation stop
-applying. `MemoryTokenService` implements it.
-
-Without `rotate`, the grant claims the token with `revokeRotated` (or `revoke`)
-and saves the successor in a second call. A refresh that presents the same token
-between those calls, such as a client's own concurrent request, finds it
-revoked with no live successor. Reuse detection takes that for theft: it revokes
-the family and fires `onTokenReuse`. A store that keeps a revoked family
-revoked then stores the successor already revoked, so the client that refreshed
-is signed out; a store that does not leaves that successor live in a family the
-server revoked. With `rotate`, a concurrent refresh either claims the token
-first or loses the claim and gets a plain `invalid_grant`.
+Stamp the rotated-out record with `rotatedAt`, or `replayGraceSeconds` and the
+revocation endpoint's family revocation stop applying. A concurrent refresh
+either claims the token first or loses the claim and gets a plain
+`invalid_grant`. `MemoryTokenService` implements it.
 
 When your `rotate` awaits I/O between its claim and its insert, as a database
 transaction does, `revokeFamily` must still be linearizable with it: once
@@ -1204,7 +1199,7 @@ import {
   type ClientServiceInterface,
   RefreshTokenGrant,
   type TokenReuseEvent,
-  type TokenServiceInterface,
+  type RefreshTokenService,
 } from "@udibo/oauth2/server/authorization";
 import type { ClientInterface } from "@udibo/oauth2/server";
 
@@ -1217,7 +1212,7 @@ interface AppUser {
 }
 
 declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: TokenServiceInterface<AppClient, AppUser>;
+declare const tokenService: RefreshTokenService<AppClient, AppUser>;
 declare function onTokenReuse(
   event: TokenReuseEvent<AppClient, AppUser>,
 ): Promise<void>;
@@ -1244,12 +1239,11 @@ Keep the window to seconds, and
 prefer fixing the race at the client, for example with `HonoBff`'s
 `RefreshLockStore` on a shared session store.
 
-The grace needs two things from your token service. `revokeRotated` stamps the
-revoked record with `rotatedAt`, which `getRevokedRefreshToken` returns, and
+The grace needs two things from your token service. `rotate` stamps the
+rotated-out record with `rotatedAt`, which `getRevokedRefreshToken` returns, and
 `hasLiveRefreshToken(familyId)` reports whether the family still has a live
-token. `MemoryTokenService` implements both. With a service that lacks either,
-the grace never applies. `runTokenServiceContractTests` checks both when a
-service implements them.
+token. `MemoryTokenService` implements both. `runTokenServiceContractTests`
+checks both.
 
 By default the grant measures the window by comparing `rotatedAt` with its own
 clock. If your store stamps `rotatedAt` from its own clock, such as the
@@ -1331,17 +1325,17 @@ tokens this way, and the answer is the same `200` either way.
 
 Three cases revoke nothing more. A token revoked other than by rotation has no
 `rotatedAt`, so presenting it again does not cascade. A rotated-out token issued
-to another client leaves that client's family alone. A token service without
-`getRevokedRefreshToken` and `revokeFamily`, or one whose `revokeRotated` does
-not stamp `rotatedAt`, keeps the earlier behavior: the endpoint answers `200`
-and the successor stays live until it expires. `replayGraceSeconds` excuses a
+to another client leaves that client's family alone. A token service whose
+`rotate` does not stamp `rotatedAt` keeps the earlier behavior: the endpoint
+answers `200` and the successor stays live until it expires.
+`replayGraceSeconds` excuses a
 straggling refresh only, never a revocation, and this path does not call
 `onTokenReuse`, since a sign-out is not a replay. It calls the server's
 `onRotatedOutRevocation` instead, once, with the family, the client, the user
 and whether `revokeFamily` revoked anything, so you can record it next to your
 reuse events. `runTokenServiceContractTests`
-checks that a service implementing `revokeRotated` returns the family and client
-from a rotated-out token.
+checks that `getRevokedRefreshToken` returns the family and client from a
+rotated-out token.
 
 Return the tombstone from `getRevokedRefreshToken` unconditionally. Apply a
 replay grace through `replayGraceSeconds`, judged on the store's clock by
@@ -1349,14 +1343,8 @@ replay grace through `replayGraceSeconds`, judged on the store's clock by
 hiding recently rotated tombstones in the store: a hidden tombstone also hides
 the family from a sign-out that races the refresh.
 
-Without `rotate`, the refresh grant saves the successor after it claims the
-presented token, as two storage calls. A revocation that lands between them
-finds no live successor to revoke. To close that gap, `revokeFamily` must record
-the revoked family and `save` must store any later member of it already revoked.
-`MemoryTokenService` does; a custom store needs the same, and reuse detection
-relies on it too. `runTokenServiceContractTests` checks it for a service without
-`rotate`. A store that implements
-[`rotate`](#atomic-rotation) has no such gap, provided `revokeFamily` is
+Because [`rotate`](#atomic-rotation) claims the token and saves its successor
+in one step, a revocation cannot land between them, provided `revokeFamily` is
 linearizable with it.
 
 This puts a real requirement on your token service: `getRefreshToken` must
@@ -1898,7 +1886,7 @@ const authenticateUser: HonoAuthenticateUserFn<AppUser> = async (
   };
   if (
     authentication &&
-    !satisfiesAuthenticationRequest(authentication, result)
+    !satisfiesAuthenticationRequest(authentication, result, Date.now())
   ) {
     return login;
   }

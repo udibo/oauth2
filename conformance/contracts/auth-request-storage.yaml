@@ -1,0 +1,50 @@
+suite: auth-request-storage
+trait: AuthRequestStorage
+runner: runAuthRequestStorageContractTests
+source: typescript/src/testing/contract/auth-request-storage.ts
+cases:
+  - id: auth-request-storage/set-get-delete/returns-null-unknown-state
+    rule: "set / get / delete / clear: returns null for an unknown state"
+    kind: behavior
+  - id: auth-request-storage/set-get-delete/round-trips-every-field-stored
+    rule: "set / get / delete / clear: round-trips every field of a stored record"
+    kind: behavior
+  - id: auth-request-storage/set-get-delete/returns-recorded-maxage-null-null
+    rule: "set / get / delete / clear: returns a recorded maxAge of null as null, not as an absent field"
+    kind: behavior
+  - id: auth-request-storage/set-get-delete/keeps-records-under-different-states
+    rule: "set / get / delete / clear: keeps records under different states independent"
+    kind: behavior
+  - id: auth-request-storage/set-get-delete/deletes-record-leaves-others
+    rule: "set / get / delete / clear: deletes one record and leaves the others"
+    kind: behavior
+  - id: auth-request-storage/set-get-delete/clears-every-record
+    rule: "set / get / delete / clear: clears every record"
+    kind: behavior
+  - id: auth-request-storage/set-get-delete/leaves-every-progress-record-place
+    rule: "set / get / delete / clear: leaves every in-progress record in place (clear: \"scoped\")"
+    kind: behavior
+  - id: auth-request-storage/set-get-delete/removes-record-past-any-lifetime
+    rule: "set / get / delete / clear: removes a record past any lifetime (clear: \"scoped\")"
+    kind: behavior
+  - id: auth-request-storage/take/implemented
+    rule: "take: is implemented"
+    kind: behavior
+  - id: auth-request-storage/take/returns-record-removes
+    rule: "take: returns the record and removes it"
+    kind: behavior
+  - id: auth-request-storage/take/returns-null-unknown-state
+    rule: "take: returns null for an unknown state"
+    kind: behavior
+  - id: auth-request-storage/take/hands-record-exactly-n-concurrent
+    rule: "take: hands one record to exactly one of several concurrent takes"
+    kind: race
+    guards: "A get-then-delete take that lets two callbacks for one login state both redeem it."
+  - id: auth-request-storage/take/hands-each-record-own-taker
+    rule: "take: hands each record to its own taker when two states are taken concurrently"
+    kind: race
+    guards: "A take that serializes or mixes up records across different states."
+  - id: auth-request-storage/take-not-implemented-two-callbacks
+    rule: "Take is not implemented — two callbacks racing on one state can both redeem it (take: false)"
+    kind: race
+    guards: "Documents the replay window a store without an atomic take leaves open."

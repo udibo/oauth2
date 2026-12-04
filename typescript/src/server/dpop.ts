@@ -5,6 +5,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../utils/clock.ts";
 import type { ClientInterface } from "../models/client.ts";
 import { InvalidDpopProofError, UseDpopNonceError } from "../errors.ts";
 import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
@@ -63,10 +64,16 @@ export interface DpopReplayStore {
 export class MemoryDpopReplayStore implements DpopReplayStore {
   #spent = new Map<string, number>();
   #nextPrune = 0;
+  #clock: Clock;
+
+  /** `clock` decides when spent keys expire. Defaults to {@linkcode systemClock}. */
+  constructor(options: { clock?: Clock } = {}) {
+    this.#clock = options.clock ?? systemClock;
+  }
 
   /** Records `key` as spent until `expiresAt`; `false` when it already was. */
   spend(key: string, expiresAt: Date): Promise<boolean> {
-    const now = Date.now();
+    const now = this.#clock.now();
     if (now >= this.#nextPrune) {
       this.#nextPrune = now + PRUNE_INTERVAL_MS;
       for (const [spentKey, until] of this.#spent) {
@@ -132,6 +139,11 @@ export interface DpopOptions {
   maxFutureSeconds?: number;
   /** Server-provided nonces. Proofs need no nonce when absent. */
   nonce?: DpopNonceOptions;
+  /**
+   * Time source for the `iat` window. Defaults to the server's `clock` when
+   * the server verifies the proof, and to {@linkcode systemClock} otherwise.
+   */
+  clock?: Clock;
 }
 
 /** What a proof is checked against by {@linkcode verifyDpopProof}. */
@@ -343,7 +355,7 @@ function assertClaims(
   if (typeof iat !== "number" || !Number.isFinite(iat)) {
     throw new InvalidDpopProofError("DPoP proof iat is invalid");
   }
-  const now = Date.now() / 1000;
+  const now = (options.clock ?? systemClock).now() / 1000;
   if (
     iat < now - maxAgeOf(options) ||
     iat > now + (options.maxFutureSeconds ?? 5)

@@ -1,3 +1,4 @@
+import { type Clock, systemClock } from "../utils/clock.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { Token } from "../models/token.ts";
 import { AuthorizationCodeGrant } from "../server/grants/authorization-code.ts";
@@ -249,6 +250,11 @@ export interface FakeTenantOptions {
    * built from it.
    */
   issuer: string;
+  /**
+   * Time source for the tenant's tokens, sessions and invitations, so a test
+   * can cross expiries with a `ManualClock`. Defaults to {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 /**
@@ -845,6 +851,7 @@ export async function createFakeTenant(
   options: FakeTenantOptions,
 ): Promise<FakeTenant> {
   const issuer = new URL(options.issuer).origin;
+  const clock = options.clock ?? systemClock;
   const signingKeys = new StaticSigningKeyProvider(await generateSigningKey());
   const users = new Map<string, FakeTenantUser>();
   const userMetadata = new Map<string, Record<string, unknown>>();
@@ -940,8 +947,13 @@ export async function createFakeTenant(
     FakeTenantClient,
     FakeTenantUser
   >(userService);
+  const authorizationCodeService = new MemoryAuthorizationCodeService<
+    FakeTenantClient,
+    FakeTenantUser,
+    BasicScope
+  >({ clientService, userService, clock });
   const tokenService = new TenantTokenService(
-    { clientService, userService },
+    { clientService, userService, clock, authorizationCodeService },
     (userId) => pendingIssuance.get(userId),
     (accessToken, issuance, client) =>
       credentials.set(accessToken, {
@@ -953,6 +965,7 @@ export async function createFakeTenant(
       createJwtAccessTokenGenerator({
         signingKeys,
         issuer,
+        clock,
         audience: client.audience ?? client.id,
         userClaims: user
           ? () => ({
@@ -962,11 +975,6 @@ export async function createFakeTenant(
           : undefined,
       })(client, user, scope),
   );
-  const authorizationCodeService = new MemoryAuthorizationCodeService<
-    FakeTenantClient,
-    FakeTenantUser,
-    BasicScope
-  >({ clientService, userService });
 
   const server = new AuthorizationServer<
     FakeTenantClient,
@@ -991,16 +999,19 @@ export async function createFakeTenant(
           authorizationCodeService,
         }),
         allowRefreshToken: true,
+        clock,
       }),
       refresh_token: new RefreshTokenGrant({
         resolve: () => ({ clientService, tokenService }),
+        clock,
       }),
       client_credentials: new ConfidentialClientCredentialsGrant(
-        { resolve: () => ({ clientService, tokenService }) },
+        { resolve: () => ({ clientService, tokenService }), clock },
         isConfidential,
       ),
     },
     signingKeys,
+    clock,
     scopesSupported: [
       "openid",
       "profile",
@@ -1224,7 +1235,7 @@ export async function createFakeTenant(
   };
 
   const startSession = (chosen: ChosenSignIn): LoginSession => {
-    const now = new Date();
+    const now = new Date(clock.now());
     const session: LoginSession = {
       id: crypto.randomUUID(),
       secret: crypto.randomUUID(),
@@ -1259,7 +1270,7 @@ export async function createFakeTenant(
         ? requestedOrganization(requested, user.id)
         : (chosen.organizationId ?? soleOrganizationOf(user.id));
       const continued = continuedSession(request, user.id);
-      if (continued) continued.lastActiveAt = new Date();
+      if (continued) continued.lastActiveAt = new Date(clock.now());
       else started = startSession(chosen);
       issued = {
         userId: user.id,
@@ -1372,7 +1383,7 @@ export async function createFakeTenant(
           const session = signIn.sessionId
             ? loginSessions.get(signIn.sessionId)
             : undefined;
-          if (session) session.lastActiveAt = new Date();
+          if (session) session.lastActiveAt = new Date(clock.now());
           const issued = (await response.clone().json()) as {
             access_token: string;
             refresh_token?: string;
@@ -1471,7 +1482,7 @@ export async function createFakeTenant(
       "invitedByUserId" | "acceptedAt" | "returnTo"
     >,
   ): MembershipGrant => {
-    const now = new Date();
+    const now = new Date(clock.now());
     const grant: MembershipGrant = {
       id: crypto.randomUUID(),
       organizationId: organization.id,
@@ -1491,7 +1502,7 @@ export async function createFakeTenant(
     );
 
   const acceptGrant = (grant: MembershipGrant): MembershipGrant => {
-    const now = new Date();
+    const now = new Date(clock.now());
     grant.acceptedAt = now;
     grant.updatedAt = now;
     grant.returnTo = null;
@@ -1509,7 +1520,7 @@ export async function createFakeTenant(
     if (existing) return acceptGrant(existing);
     return newGrant(organization, userId, role, {
       invitedByUserId,
-      acceptedAt: new Date(),
+      acceptedAt: new Date(clock.now()),
       returnTo: null,
     });
   };
@@ -1591,7 +1602,7 @@ export async function createFakeTenant(
     );
     const email = users.get(userId)?.email?.toLowerCase();
     if (!email) return;
-    const now = new Date();
+    const now = new Date(clock.now());
     for (const invitation of invitations.values()) {
       if (
         invitation.organizationId === organization.id &&
@@ -1653,7 +1664,7 @@ export async function createFakeTenant(
         constraint: "organizations_tenant_slug_unique",
       });
     }
-    const now = new Date();
+    const now = new Date(clock.now());
     const organization: Organization = {
       id: crypto.randomUUID(),
       slug,
@@ -1706,7 +1717,7 @@ export async function createFakeTenant(
     if (body.metadata !== undefined) {
       organization.metadata = body.metadata as Record<string, unknown>;
     }
-    organization.updatedAt = new Date();
+    organization.updatedAt = new Date(clock.now());
     return Response.json(organizationJson(organization));
   });
 
@@ -1965,7 +1976,7 @@ export async function createFakeTenant(
       );
     }
     if (undefinedRole) return undefinedRole;
-    const now = new Date();
+    const now = new Date(clock.now());
     const invitation: Invitation = {
       id: crypto.randomUUID(),
       organizationId: organization.id,
@@ -1994,7 +2005,7 @@ export async function createFakeTenant(
     if (!["", "outstanding", "unaccepted"].includes(status)) {
       return invalid("status", "status must be outstanding or unaccepted");
     }
-    const now = Date.now();
+    const now = clock.now();
     return Response.json(
       page(
         [...invitations.values()]
@@ -2025,7 +2036,7 @@ export async function createFakeTenant(
       ) {
         return problem(404, "Organization invitation not found");
       }
-      invitation.deletedAt = new Date();
+      invitation.deletedAt = new Date(clock.now());
       invitation.updatedAt = invitation.deletedAt;
       return new Response(null, { status: 204 });
     },
@@ -2042,7 +2053,7 @@ export async function createFakeTenant(
     const { email, emailVerified = true } = caller.user;
     const unverifiedEmail = email && !emailVerified ? email : null;
     const address = email?.toLowerCase();
-    const now = Date.now();
+    const now = clock.now();
     const invited =
       address && !unverifiedEmail
         ? [...invitations.values()].filter(
@@ -2083,12 +2094,12 @@ export async function createFakeTenant(
       ) {
         return Response.json({ status: "wrong-account" });
       }
-      if (invitation.expiresAt.getTime() <= Date.now()) {
+      if (invitation.expiresAt.getTime() <= clock.now()) {
         return Response.json({ status: "expired" });
       }
       const organization = organizations.get(invitation.organizationId);
       if (!organization) return Response.json({ status: "invalid" });
-      invitation.acceptedAt = new Date();
+      invitation.acceptedAt = new Date(clock.now());
       invitation.acceptedByUserId = caller.user.id;
       invitation.updatedAt = invitation.acceptedAt;
       const membership = grantAccepted(
@@ -2502,7 +2513,7 @@ export async function createFakeTenant(
       if (organizations.has(organization.id)) {
         throw new Error(`Organization "${organization.id}" already exists`);
       }
-      const now = new Date();
+      const now = new Date(clock.now());
       organizations.set(organization.id, {
         id: organization.id,
         slug: organization.slug,
@@ -2526,7 +2537,7 @@ export async function createFakeTenant(
       for (const role of new Set(roles)) {
         newGrant(organization, userId, role, {
           invitedByUserId: null,
-          acceptedAt: new Date(),
+          acceptedAt: new Date(clock.now()),
           returnTo: null,
         });
       }
@@ -2593,7 +2604,7 @@ export async function createFakeTenant(
         provider: account.provider,
         displayName: account.displayName ?? account.provider,
         email: account.email ?? null,
-        createdAt: new Date(),
+        createdAt: new Date(clock.now()),
       };
       linkedAccounts.set(linked.id, linked);
       return linked.id;

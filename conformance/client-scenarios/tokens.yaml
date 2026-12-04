@@ -1,0 +1,109 @@
+area: client.tokens
+scenarios:
+  - id: client.tokens.refresh-rotation
+    title: Refreshing sends the held refresh token and keeps the rotated one the server returns
+    steps:
+      - fake:
+          "POST /token":
+            - { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1 } }
+            - { json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2 } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid offline_access }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 200 }
+      - client: refresh
+        expect: { status: 200, json: { access_token: at-2, refresh_token: rt-2 } }
+      - received: POST /token
+        expect:
+          count: 2
+          request:
+            headers: { authorization: { $regex: "^Basic " } }
+            form: { grant_type: refresh_token, refresh_token: rt-1 }
+
+  - id: client.tokens.refresh-keeps-token-without-rotation
+    title: When the refresh response has no refresh token, the client keeps the one it holds
+    steps:
+      - fake:
+          "POST /token":
+            - { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1 } }
+            - { json: { access_token: at-2, token_type: Bearer, expires_in: 3600 } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid offline_access }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+      - client: refresh
+        expect: { status: 200, json: { access_token: at-2, refresh_token: rt-1 } }
+
+  - id: client.tokens.revoke-access-token
+    title: Revoking sends the token with its type hint and client authentication
+    steps:
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1 } }
+          "POST /revoke": { status: 200 }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+      - client: revoke
+        with: { token_type_hint: refresh_token }
+        expect: { status: 200 }
+      - received: POST /revoke
+        expect:
+          request:
+            headers: { authorization: { $regex: "^Basic " } }
+            form: { token: rt-1, token_type_hint: refresh_token }
+
+  - id: client.tokens.bearer-on-resource-requests
+    title: A resource request carries the access token as a Bearer token
+    steps:
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600 } }
+          "GET /resource": { json: { ok: true } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+      - client: request
+        with: { method: GET, url: "${issuer}/resource" }
+        expect: { status: 200, json: { status: 200, body: { ok: true } } }
+      - received: GET /resource
+        expect:
+          request: { headers: { authorization: "Bearer at-1" } }
+
+  - id: client.tokens.refresh-on-invalid-token
+    title: When the resource answers invalid_token, the client refreshes once and retries with the new token
+    steps:
+      - fake:
+          "POST /token":
+            - { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1 } }
+            - { json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2 } }
+          "GET /resource":
+            - { status: 401, headers: { www-authenticate: 'Bearer error="invalid_token"' } }
+            - { json: { ok: true } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid offline_access }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+      - client: request
+        with: { method: GET, url: "${issuer}/resource" }
+        expect: { status: 200, json: { status: 200 } }
+      - received: GET /resource
+        expect:
+          count: 2
+          request: { headers: { authorization: "Bearer at-2" } }

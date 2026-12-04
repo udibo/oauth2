@@ -1,0 +1,49 @@
+area: errors
+seed: default
+scenarios:
+  - id: errors.token.unsupported-grant-type
+    title: An unknown grant_type answers 400 unsupported_grant_type with no-store
+    steps:
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: urn:example:nope }
+        expect:
+          status: 400
+          headers:
+            cache-control: { $includes: no-store }
+            content-type: { $regex: "^application/json" }
+          json: { error: unsupported_grant_type }
+
+  - id: errors.token.missing-grant-type
+    title: A token request without grant_type answers invalid_request
+    steps:
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { code: x }
+        expect: { status: 400, json: { error: invalid_request } }
+
+  - id: errors.token.json-body-rejected
+    title: The token endpoint accepts only form-encoded bodies
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          json: { grant_type: client_credentials }
+        expect: { status: 400, json: { error: invalid_request } }
+
+  - id: errors.token.get-not-allowed
+    title: The token endpoint does not answer GET
+    steps:
+      - request: { method: GET, path: /token }
+        expect: { status: { $one_of: [404, 405] } }
+
+  - id: errors.token.duplicate-parameter-rejected
+    title: A repeated token parameter answers invalid_request
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, scope: [read, write] }
+        expect: { status: 400, json: { error: invalid_request } }

@@ -1,0 +1,104 @@
+suite: lockout-store
+trait: LockoutStore
+runner: runLockoutStoreContractTests
+source: typescript/src/testing/contract/lockout-store.ts
+cases:
+  - id: lockout-store/get/returns-undefined-account-no-record
+    rule: "get: returns undefined for an account with no record"
+    kind: behavior
+  - id: lockout-store/increment/records-first-failure
+    rule: "increment: records the first failure as one"
+    kind: behavior
+  - id: lockout-store/increment/adds-failure-per-call
+    rule: "increment: adds one failure per call"
+    kind: behavior
+  - id: lockout-store/increment/counts-each-account-own
+    rule: "increment: counts each account on its own"
+    kind: behavior
+  - id: lockout-store/increment/keeps-active-lock-counting-failure
+    rule: "increment: keeps an active lock while counting the failure"
+    kind: fault
+    guards: "Counting a failure that clears or shortens an active lock."
+  - id: lockout-store/increment/starts-fresh-count-once-lock
+    rule: "increment: starts a fresh count once the lock has expired"
+    kind: behavior
+  - id: lockout-store/increment/gives-every-concurrent-failure-own
+    rule: "increment: gives every concurrent failure its own count"
+    kind: race
+    guards: "Lost updates when concurrent failed sign-ins read and write the same count."
+  - id: lockout-store/increment/gives-every-concurrent-attempt-against
+    rule: "increment: gives every concurrent attempt against an active lock its own count"
+    kind: race
+    guards: "Lost updates on the count while the account is locked."
+  - id: lockout-store/set/persists-record-given
+    rule: "set: persists the record as given"
+    kind: behavior
+  - id: lockout-store/set/replaces-record-was-already-there
+    rule: "set: replaces a record that was already there"
+    kind: behavior
+  - id: lockout-store/lock/locks-account-count-stands-keeping
+    rule: "lock: locks the account while its count stands, keeping the count"
+    kind: fault
+    guards: "A lock that resets the failure count or applies to a stale count."
+  - id: lockout-store/lock/locks-later-attempts-counted-past
+    rule: "lock: locks when later attempts counted past the lock's own count"
+    kind: fault
+    guards: "A conditional lock that fails because more attempts arrived after the count was read."
+  - id: lockout-store/lock/leaves-active-locks-end-alone
+    rule: "lock: leaves an active lock's end alone and reports it"
+    kind: behavior
+  - id: lockout-store/lock/gives-concurrent-locks-end
+    rule: "lock: gives concurrent locks one end"
+    kind: race
+    guards: "Concurrent locks extending the lock end more than once."
+  - id: lockout-store/lock/replaces-lock-has-expired
+    rule: "lock: replaces a lock that has expired"
+    kind: behavior
+  - id: lockout-store/lock/refuses-once-account-was-cleared
+    rule: "lock: refuses once the account was cleared"
+    kind: behavior
+  - id: lockout-store/lock/refuses-once-fresh-count-started
+    rule: "lock: refuses once a fresh count started below the lock's count"
+    kind: behavior
+  - id: lockout-store/lock/locks-only-account-given
+    rule: "lock: locks only the account it is given"
+    kind: behavior
+  - id: lockout-store/release/takes-back-counted-attempt
+    rule: "release: takes back one counted attempt"
+    kind: behavior
+  - id: lockout-store/release/leaves-no-count-behind-last
+    rule: "release: leaves no count behind for the last attempt"
+    kind: behavior
+  - id: lockout-store/release/never-takes-count-below-zero
+    rule: "release: never takes the count below zero"
+    kind: behavior
+  - id: lockout-store/release/drops-lock-once-count-falls
+    rule: "release: drops the lock once the count falls below maxAttempts"
+    kind: behavior
+  - id: lockout-store/release/keeps-lock-count-still-reaches
+    rule: "release: keeps the lock while the count still reaches maxAttempts"
+    kind: fault
+    guards: "A release that drops the lock while the account is still over its limit."
+  - id: lockout-store/release/takes-back-exactly-attempt-per
+    rule: "release: takes back exactly one attempt per release among concurrent attempts"
+    kind: race
+    guards: "A release that takes back more or fewer attempts than it was given when attempts race it."
+  - id: lockout-store/release/takes-back-attempt-per-concurrent
+    rule: "release: takes back one attempt per concurrent release"
+    kind: race
+    guards: "Lost updates when concurrent releases read and write the same count."
+  - id: lockout-store/release/leaves-record-whose-lock-has
+    rule: "release: leaves a record whose lock has expired as it is"
+    kind: behavior
+  - id: lockout-store/release/releases-only-account-given
+    rule: "release: releases only the account it is given"
+    kind: behavior
+  - id: lockout-store/clear/drops-accounts-failures-lock
+    rule: "clear: drops the account's failures and lock"
+    kind: behavior
+  - id: lockout-store/clear/clears-only-account-given
+    rule: "clear: clears only the account it is given"
+    kind: behavior
+  - id: lockout-store/clear/no-op-account-no-record
+    rule: "clear: is a no-op for an account with no record"
+    kind: behavior

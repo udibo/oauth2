@@ -85,25 +85,25 @@ export function runMfaStoreContractTests(
     });
 
     describe("getTotp / setPendingTotp", () => {
-      it("returns undefined for a user with no record", async () => {
+      it("returns undefined for a user with no record [contract:mfa-store/gettotp-setpendingtotp/returns-undefined-user-no-record]", async () => {
         expect(await store.getTotp(USER)).toBe(undefined);
       });
 
-      it("stores a pending secret without activating it", async () => {
+      it("stores a pending secret without activating it [contract:mfa-store/gettotp-setpendingtotp/stores-pending-secret-without-activating]", async () => {
         await store.setPendingTotp(USER, SECRET_A);
         const record = await store.getTotp(USER);
         expect(record?.pendingSecretBase32).toStrictEqual(SECRET_A);
         expect(record?.secretBase32).toBe(undefined);
       });
 
-      it("replaces a previous pending secret", async () => {
+      it("replaces a previous pending secret [contract:mfa-store/gettotp-setpendingtotp/replaces-previous-pending-secret]", async () => {
         await store.setPendingTotp(USER, SECRET_A);
         await store.setPendingTotp(USER, SECRET_B);
         const record = await store.getTotp(USER);
         expect(record?.pendingSecretBase32).toStrictEqual(SECRET_B);
       });
 
-      it("keeps an active credential when a new enrollment starts", async () => {
+      it("keeps an active credential when a new enrollment starts [contract:mfa-store/gettotp-setpendingtotp/keeps-active-credential-new-enrollment]", async () => {
         await store.setPendingTotp(USER, SECRET_A);
         await store.activateTotp(USER, SECRET_A, 100);
         await store.setPendingTotp(USER, SECRET_B);
@@ -113,14 +113,14 @@ export function runMfaStoreContractTests(
         expect(record?.pendingSecretBase32).toStrictEqual(SECRET_B);
       });
 
-      it("keeps each user's record separate", async () => {
+      it("keeps each user's record separate [contract:mfa-store/gettotp-setpendingtotp/keeps-each-users-record-separate]", async () => {
         await store.setPendingTotp(USER, SECRET_A);
         expect(await store.getTotp(OTHER_USER)).toBe(undefined);
       });
     });
 
     describe("activateTotp", () => {
-      it("promotes the matching pending secret and clears it", async () => {
+      it("promotes the matching pending secret and clears it [contract:mfa-store/activatetotp/promotes-matching-pending-secret-clears]", async () => {
         await store.setPendingTotp(USER, SECRET_A);
         expect(await store.activateTotp(USER, SECRET_A, 42)).toBe(true);
         const record = await store.getTotp(USER);
@@ -129,12 +129,12 @@ export function runMfaStoreContractTests(
         expect(record?.pendingSecretBase32).toBe(undefined);
       });
 
-      it("refuses when the user has no pending secret", async () => {
+      it("refuses when the user has no pending secret [contract:mfa-store/activatetotp/refuses-user-has-no-pending]", async () => {
         expect(await store.activateTotp(USER, SECRET_A, 42)).toBe(false);
         expect(await store.getTotp(USER)).toBe(undefined);
       });
 
-      it("refuses a secret a newer enrollment replaced, changing nothing", async () => {
+      it("refuses a secret a newer enrollment replaced, changing nothing [contract:mfa-store/activatetotp/refuses-secret-newer-enrollment-replaced]", async () => {
         await store.setPendingTotp(USER, SECRET_A);
         await store.setPendingTotp(USER, SECRET_B);
         expect(await store.activateTotp(USER, SECRET_A, 42)).toBe(false);
@@ -143,7 +143,7 @@ export function runMfaStoreContractTests(
         expect(record?.pendingSecretBase32).toStrictEqual(SECRET_B);
       });
 
-      it(`activates for exactly one of ${CONCURRENT_CALLERS} concurrent confirmations`, async () => {
+      it(`activates for exactly one of ${CONCURRENT_CALLERS} concurrent confirmations [contract:mfa-store/activatetotp/activates-exactly-n-concurrent-confirmations]`, async () => {
         await store.setPendingTotp(USER, SECRET_A);
         const results = await race((caller) =>
           store.activateTotp(USER, SECRET_A, 10 + caller),
@@ -158,7 +158,7 @@ export function runMfaStoreContractTests(
         expect(record?.pendingSecretBase32).toBe(undefined);
       });
 
-      it("activates for exactly one of two concurrent enrollments", async () => {
+      it("activates for exactly one of two concurrent enrollments [contract:mfa-store/activatetotp/activates-exactly-two-concurrent-enrollments]", async () => {
         await store.setPendingTotp(USER, SECRET_B);
         const results = await Promise.all([
           store.activateTotp(USER, SECRET_A, 10),
@@ -174,7 +174,7 @@ export function runMfaStoreContractTests(
     });
 
     describe("clearTotp", () => {
-      it("removes the active credential and any pending secret", async () => {
+      it("removes the active credential and any pending secret [contract:mfa-store/cleartotp/removes-active-credential-any-pending]", async () => {
         await store.setPendingTotp(USER, SECRET_A);
         await store.activateTotp(USER, SECRET_A, 5);
         await store.setPendingTotp(USER, SECRET_B);
@@ -182,7 +182,7 @@ export function runMfaStoreContractTests(
         expect(await store.getTotp(USER)).toBe(undefined);
       });
 
-      it("is a no-op for a user with no record", async () => {
+      it("is a no-op for a user with no record [contract:mfa-store/cleartotp/no-op-user-no-record]", async () => {
         await store.clearTotp(USER);
         expect(await store.getTotp(USER)).toBe(undefined);
       });
@@ -194,26 +194,26 @@ export function runMfaStoreContractTests(
         await store.activateTotp(USER, SECRET_A, 100);
       });
 
-      it("advances to a higher step", async () => {
+      it("advances to a higher step [contract:mfa-store/advancelaststep/advances-higher-step]", async () => {
         expect(await store.advanceLastStep(USER, 101)).toBe(true);
         expect((await store.getTotp(USER))?.lastStep).toStrictEqual(101);
       });
 
-      it("refuses the step already spent", async () => {
+      it("refuses the step already spent [contract:mfa-store/advancelaststep/refuses-step-already-spent]", async () => {
         expect(await store.advanceLastStep(USER, 100)).toBe(false);
         expect((await store.getTotp(USER))?.lastStep).toStrictEqual(100);
       });
 
-      it("refuses an earlier step, leaving the guard where it was", async () => {
+      it("refuses an earlier step, leaving the guard where it was [contract:mfa-store/advancelaststep/refuses-earlier-step-leaving-guard]", async () => {
         expect(await store.advanceLastStep(USER, 99)).toBe(false);
         expect((await store.getTotp(USER))?.lastStep).toStrictEqual(100);
       });
 
-      it("refuses for a user with no record", async () => {
+      it("refuses for a user with no record [contract:mfa-store/advancelaststep/refuses-user-no-record]", async () => {
         expect(await store.advanceLastStep(OTHER_USER, 1)).toBe(false);
       });
 
-      it(`admits exactly one of ${CONCURRENT_CALLERS} concurrent claims on the same step`, async () => {
+      it(`admits exactly one of ${CONCURRENT_CALLERS} concurrent claims on the same step [contract:mfa-store/advancelaststep/admits-exactly-n-concurrent-claims]`, async () => {
         const results = await race(() => store.advanceLastStep(USER, 101));
         expect(
           countTrue(results),
@@ -222,7 +222,7 @@ export function runMfaStoreContractTests(
         expect((await store.getTotp(USER))?.lastStep).toStrictEqual(101);
       });
 
-      it("never regresses under concurrent claims on different steps", async () => {
+      it("never regresses under concurrent claims on different steps [contract:mfa-store/advancelaststep/never-regresses-under-concurrent-claims]", async () => {
         await Promise.all([
           store.advanceLastStep(USER, 105),
           store.advanceLastStep(USER, 101),
@@ -235,7 +235,7 @@ export function runMfaStoreContractTests(
     });
 
     describe("recovery hashes for a user without a credential", () => {
-      it("reads none and redeems none", async () => {
+      it("reads none and redeems none [contract:mfa-store/recovery-hashes-user/reads-none-redeems-none]", async () => {
         expect(await store.getRecoveryHashes(OTHER_USER)).toStrictEqual([]);
         expect(await store.consumeRecoveryHash(OTHER_USER, "h1")).toBe(false);
       });
@@ -249,11 +249,11 @@ export function runMfaStoreContractTests(
         }
       });
 
-      it("returns an empty list for a user with none", async () => {
+      it("returns an empty list for a user with none [contract:mfa-store/recovery-hashes/returns-empty-list-user-none]", async () => {
         expect(await store.getRecoveryHashes(USER)).toStrictEqual([]);
       });
 
-      it("replaces the stored set exactly", async () => {
+      it("replaces the stored set exactly [contract:mfa-store/recovery-hashes/replaces-stored-set-exactly]", async () => {
         await store.setRecoveryHashes(USER, ["h1", "h2", "h3"]);
         expect([...(await store.getRecoveryHashes(USER))].sort()).toStrictEqual(
           ["h1", "h2", "h3"],
@@ -262,33 +262,33 @@ export function runMfaStoreContractTests(
         expect(await store.getRecoveryHashes(USER)).toStrictEqual(["h4"]);
       });
 
-      it("clears the set when given an empty list", async () => {
+      it("clears the set when given an empty list [contract:mfa-store/recovery-hashes/clears-set-given-empty-list]", async () => {
         await store.setRecoveryHashes(USER, ["h1"]);
         await store.setRecoveryHashes(USER, []);
         expect(await store.getRecoveryHashes(USER)).toStrictEqual([]);
       });
 
-      it("keeps each user's codes separate", async () => {
+      it("keeps each user's codes separate [contract:mfa-store/recovery-hashes/keeps-each-users-codes-separate]", async () => {
         await store.setRecoveryHashes(USER, ["h1"]);
         expect(await store.getRecoveryHashes(OTHER_USER)).toStrictEqual([]);
         expect(await store.consumeRecoveryHash(OTHER_USER, "h1")).toBe(false);
         expect(await store.getRecoveryHashes(USER)).toStrictEqual(["h1"]);
       });
 
-      it("burns a consumed hash and refuses it afterwards", async () => {
+      it("burns a consumed hash and refuses it afterwards [contract:mfa-store/recovery-hashes/burns-consumed-hash-refuses-afterwards]", async () => {
         await store.setRecoveryHashes(USER, ["h1", "h2"]);
         expect(await store.consumeRecoveryHash(USER, "h1")).toBe(true);
         expect(await store.consumeRecoveryHash(USER, "h1")).toBe(false);
         expect(await store.getRecoveryHashes(USER)).toStrictEqual(["h2"]);
       });
 
-      it("refuses a hash that was never stored", async () => {
+      it("refuses a hash that was never stored [contract:mfa-store/recovery-hashes/refuses-hash-was-never-stored]", async () => {
         await store.setRecoveryHashes(USER, ["h1"]);
         expect(await store.consumeRecoveryHash(USER, "nope")).toBe(false);
         expect(await store.getRecoveryHashes(USER)).toStrictEqual(["h1"]);
       });
 
-      it(`burns a code for exactly one of ${CONCURRENT_CALLERS} concurrent redemptions`, async () => {
+      it(`burns a code for exactly one of ${CONCURRENT_CALLERS} concurrent redemptions [contract:mfa-store/recovery-hashes/burns-code-exactly-n-concurrent]`, async () => {
         await store.setRecoveryHashes(USER, ["h1", "h2"]);
         const results = await race(() => store.consumeRecoveryHash(USER, "h1"));
         expect(
@@ -299,7 +299,7 @@ export function runMfaStoreContractTests(
         expect(await store.getRecoveryHashes(USER)).toStrictEqual(["h2"]);
       });
 
-      it("burns both codes when two different ones are redeemed concurrently", async () => {
+      it("burns both codes when two different ones are redeemed concurrently [contract:mfa-store/recovery-hashes/burns-both-codes-two-different]", async () => {
         await store.setRecoveryHashes(USER, ["h1", "h2", "h3"]);
         const results = await Promise.all([
           store.consumeRecoveryHash(USER, "h1"),

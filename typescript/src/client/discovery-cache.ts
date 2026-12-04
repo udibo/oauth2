@@ -5,6 +5,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../utils/clock.ts";
 import type { AuthorizationServerMetadata } from "../models/responses.ts";
 
 /**
@@ -105,6 +106,8 @@ export interface MemoryDiscoveryCacheOptions {
    * unbounded list of issuers cannot grow without limit.
    */
   maxEntries?: number;
+  /** Time source for entry expiry. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 /**
@@ -137,6 +140,7 @@ export interface MemoryDiscoveryCacheOptions {
 export class MemoryDiscoveryCache implements DiscoveryCache {
   readonly #ttlMs: number;
   readonly #maxEntries: number;
+  readonly #clock: Clock;
   readonly #entries = new Map<string, CacheEntry>();
   readonly #inFlight = new Map<string, Promise<CacheEntry>>();
 
@@ -145,6 +149,7 @@ export class MemoryDiscoveryCache implements DiscoveryCache {
     this.#ttlMs = options.ttlMs ?? DEFAULT_DISCOVERY_TTL_MS;
     this.#maxEntries =
       options.maxEntries ?? DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES;
+    this.#clock = options.clock ?? systemClock;
   }
 
   /**
@@ -162,7 +167,7 @@ export class MemoryDiscoveryCache implements DiscoveryCache {
     const key = normalizeIssuer(issuer);
     const entry = this.#entries.get(key);
     if (entry) {
-      if (entry.expiresAt > Date.now()) {
+      if (entry.expiresAt > this.#clock.now()) {
         this.#entries.delete(key);
         this.#entries.set(key, entry);
         return Promise.resolve({ ...entry });
@@ -197,7 +202,7 @@ export class MemoryDiscoveryCache implements DiscoveryCache {
   #store(key: string, metadata: AuthorizationServerMetadata): CacheEntry {
     const entry: CacheEntry = {
       metadata: deepFreeze(metadata),
-      expiresAt: Date.now() + this.#ttlMs,
+      expiresAt: this.#clock.now() + this.#ttlMs,
     };
     this.#entries.delete(key);
     this.#entries.set(key, entry);
@@ -206,7 +211,7 @@ export class MemoryDiscoveryCache implements DiscoveryCache {
   }
 
   #prune(): void {
-    const now = Date.now();
+    const now = this.#clock.now();
     for (const [key, entry] of this.#entries) {
       if (entry.expiresAt <= now) this.#entries.delete(key);
     }

@@ -49,6 +49,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../utils/clock.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type {
   AbstractScope,
@@ -128,6 +129,11 @@ export interface CreateMemoryAuthorizationServerOptions<
 > {
   /** Issuer identifier. Defaults to `"http://localhost"`. */
   issuer?: string;
+  /**
+   * Time source passed to every service, grant and the server, so a test can
+   * cross expiries with a `ManualClock`. Defaults to {@linkcode systemClock}.
+   */
+  clock?: Clock;
   /**
    * Endpoint URLs. Each defaults to `${issuer}${defaultPath}`, except that
    * `deviceAuthorization` has no default while the `device_code` grant is
@@ -265,6 +271,7 @@ export async function createMemoryAuthorizationServer<
   options: CreateMemoryAuthorizationServerOptions<C, U, S> = {},
 ): Promise<MemoryAuthorizationServerHarness<C, U, S>> {
   const issuer = options.issuer ?? "http://localhost";
+  const clock = options.clock ?? systemClock;
   const enabledGrants = { ...DEFAULT_GRANTS, ...options.grants };
 
   const userService = new MemoryUserService<U>();
@@ -272,17 +279,19 @@ export async function createMemoryAuthorizationServer<
   const authorizationCodeService = new MemoryAuthorizationCodeService<C, U, S>({
     clientService,
     userService,
+    clock,
   });
   const tokenService = new MemoryTokenService<C, U, S>({
     clientService,
     userService,
     authorizationCodeService,
+    clock,
   });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
     C,
     U,
     S
-  >({ clientService, userService });
+  >({ clientService, userService, clock });
 
   const grants: AuthorizationServerOptions<C, U, S>["grants"] = {};
   if (enabledGrants.authorization_code) {
@@ -293,6 +302,7 @@ export async function createMemoryAuthorizationServer<
         authorizationCodeService,
       }),
       Scope: options.Scope,
+      clock,
       allowRefreshToken: enabledGrants.refresh_token,
     });
   }
@@ -300,18 +310,21 @@ export async function createMemoryAuthorizationServer<
     grants.client_credentials = new ClientCredentialsGrant<C, U, S>({
       resolve: () => ({ clientService, tokenService }),
       Scope: options.Scope,
+      clock,
     });
   }
   if (enabledGrants.refresh_token) {
     grants.refresh_token = new RefreshTokenGrant<C, U, S>({
       resolve: () => ({ clientService, tokenService }),
       Scope: options.Scope,
+      clock,
     });
   }
   if (enabledGrants.password) {
     grants.password = new PasswordGrant<C, U, S>({
       resolve: () => ({ clientService, tokenService, userService }),
       Scope: options.Scope,
+      clock,
     });
   }
   if (enabledGrants.device_code) {
@@ -323,6 +336,7 @@ export async function createMemoryAuthorizationServer<
           deviceAuthorizationService,
         }),
         Scope: options.Scope,
+        clock,
         allowRefreshToken: enabledGrants.refresh_token,
       });
   }
@@ -355,6 +369,7 @@ export async function createMemoryAuthorizationServer<
     scopesSupported: options.scopesSupported,
     Scope: options.Scope,
     realm: options.realm,
+    clock,
   });
 
   let defaultUser: U | undefined;

@@ -1,0 +1,59 @@
+area: revocation
+seed: default
+scenarios:
+  - id: revocation.access-token.revoked-token-stops-working
+    title: A revoked access token is refused at the resource and reported inactive
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { token: json.access_token }
+      - request:
+          path: /revoke
+          basic: { username: service, password: service-secret }
+          form: { token: "${token}", token_type_hint: access_token }
+        expect: { status: 200 }
+      - request: { path: /__resource, bearer: "${token}" }
+        expect: { status: 401, headers: { www-authenticate: { $regex: "^Bearer" } } }
+
+  - id: revocation.unknown-token.answers-200
+    title: Revoking an unknown token still answers 200 (RFC 7009 2.2)
+    steps:
+      - request:
+          path: /revoke
+          basic: { username: service, password: service-secret }
+          form: { token: not-a-real-token }
+        expect: { status: 200 }
+
+  - id: revocation.auth.unauthenticated-client-rejected
+    title: Revocation requires client authentication for a confidential client
+    steps:
+      - request:
+          path: /revoke
+          form: { token: anything, client_id: service }
+        expect: { status: 401, json: { error: invalid_client } }
+
+  - id: revocation.refresh-token.revokes-family
+    title: Revoking a refresh token also stops its access token
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid offline_access, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        capture: { access: json.access_token, refresh: json.refresh_token }
+      - request:
+          path: /revoke
+          basic: { username: web-app, password: web-app-secret }
+          form: { token: "${refresh}", token_type_hint: refresh_token }
+        expect: { status: 200 }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh}" }
+        expect: { status: 400, json: { error: invalid_grant } }

@@ -972,13 +972,17 @@ Three services back the server:
   `@udibo/oauth2/testing/contract` pins all three rules.
 - **`TokenServiceInterface<Client, User, Scope>`** — token generation, storage,
   and revocation. Extend `AbstractTokenService` (from
-  `@udibo/oauth2/server/authorization`) and implement the five storage methods
-  (`getToken`, `getRefreshToken`, `save`, `revoke`, `revokeCode`); generation,
-  expiry math, and scope acceptance come with overridable defaults. Two optional
-  methods, `getRevokedRefreshToken` and `revokeFamily`, enable refresh-token
-  reuse detection (covered below). The optional `revokeByUser(userId)` ends
-  every token issued to a user, refresh-token families included, for a
-  password reset or a compromised account.
+  `@udibo/oauth2/server/authorization`) and implement the storage methods
+  (`getToken`, `getRefreshToken`, `save`, `revoke`, `getRevokedRefreshToken`,
+  `revokeFamily`, `revokeByUser`); generation, expiry math, and scope
+  acceptance come with overridable defaults. `getRevokedRefreshToken` and
+  `revokeFamily` drive refresh-token reuse detection (covered below), and
+  `revokeByUser(userId)` ends every token issued to a user, refresh-token
+  families included, for a password reset or a compromised account. Each grant
+  also needs its capability: `AuthorizationCodeTokenService` (`exchangeCode`,
+  `revokeCode`) for the authorization code grant, `DeviceCodeTokenService`
+  (`exchangeDeviceCode`) for the device grant, and `RefreshTokenService`
+  (`rotate`, `hasLiveRefreshToken`, `isWithinReplayGrace`) for refresh tokens.
 - **`AuthorizationCodeServiceInterface<Client, User, Scope>`** — single-use code
   storage for the authorization-code grant; extend
   `AbstractAuthorizationCodeService`.
@@ -1006,7 +1010,8 @@ import {
   type AuthorizationCodeServiceInterface,
   type ClientServiceInterface,
   RefreshTokenGrant,
-  type TokenServiceInterface,
+  type AuthorizationCodeTokenService,
+  type RefreshTokenService,
 } from "@udibo/oauth2/server/authorization";
 import type { ClientInterface } from "@udibo/oauth2/server";
 
@@ -1019,7 +1024,7 @@ interface AppUser {
 }
 
 declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: TokenServiceInterface<AppClient, AppUser>;
+declare const tokenService: AuthorizationCodeTokenService<AppClient, AppUser> & RefreshTokenService<AppClient, AppUser>;
 declare const authorizationCodeService: AuthorizationCodeServiceInterface<
   AppClient,
   AppUser
@@ -1059,8 +1064,9 @@ For machine-to-machine callers, add
 
 ### Restrict machine tokens to one resource
 
-Implement the optional `tokenService.acceptedResource` method to opt the
-client-credentials grant into single-resource issuance from
+Pass `resourceIndicators: true` to `ClientCredentialsGrant` and implement
+`tokenService.acceptedResource` to opt the client-credentials grant into
+single-resource issuance from
 [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707.html). After authenticating the
 client and accepting its scope, the grant validates the form's `resource` as
 one absolute URI without a fragment, preserves its spelling, and calls the
@@ -1095,9 +1101,9 @@ stored and used as `aud` exactly as sent. A resource URI is an
 identifier, never a URL the library fetches. A multi-tenant API should use a
 resource specific to the destination tenant, for example
 `https://api.example.com/workspaces/one`. Multiple values, even equal repeats,
-and malformed values are refused with `invalid_target`. With no policy method,
-`resource` remains an ignored extension as before; such issuance does not
-claim a resource binding. The token endpoint still accepts only form-encoded
+and malformed values are refused with `invalid_target`. Without
+`resourceIndicators`, `resource` remains an ignored extension; such issuance
+does not claim a resource binding. The token endpoint still accepts only form-encoded
 requests.
 
 The token store must persist `Token.resource` exactly and restore it on every
@@ -1145,13 +1151,14 @@ import {
   RefreshTokenGrant,
   type AuthorizationCodeServiceInterface,
   type ClientServiceInterface,
-  type TokenServiceInterface,
+  type AuthorizationCodeTokenService,
+  type RefreshTokenService,
 } from "@udibo/oauth2/server/authorization";
 
 interface McpClient { id: string; grants?: string[]; redirectUris?: string[] }
 interface Person { id: string }
 declare const clientService: ClientServiceInterface<McpClient, Person>;
-declare const tokenService: TokenServiceInterface<McpClient, Person>;
+declare const tokenService: AuthorizationCodeTokenService<McpClient, Person> & RefreshTokenService<McpClient, Person>;
 declare const authorizationCodeService: AuthorizationCodeServiceInterface<
   McpClient,
   Person
@@ -1763,7 +1770,7 @@ import {
   AuthorizationCodeGrant,
   type AuthorizationCodeServiceInterface,
   type ClientServiceInterface,
-  type TokenServiceInterface,
+  type AuthorizationCodeTokenService,
 } from "@udibo/oauth2/server/authorization";
 import type { ClientInterface } from "@udibo/oauth2/server";
 
@@ -1776,7 +1783,7 @@ interface AppUser {
 }
 
 declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: TokenServiceInterface<AppClient, AppUser>;
+declare const tokenService: AuthorizationCodeTokenService<AppClient, AppUser>;
 declare const authorizationCodeService: AuthorizationCodeServiceInterface<
   AppClient,
   AppUser
@@ -1797,18 +1804,16 @@ const codeGrant = new AuthorizationCodeGrant<AppClient, AppUser>({
 });
 ```
 
-Implement the optional `exchangeCode(authorizationCode, token)` on your token
-service so the grant claims the code and saves its token as one step, as a
-database transaction does. It resolves the saved token, or `undefined` with
-nothing saved when the code was already claimed. Without it, the grant claims
-the code through `authorizationCodeService.revoke` and saves the token in a
-second call, and a replay that lands between the two finds no token to revoke:
-the token saved next stays live. With it, make `revokeCode` see the token, with
+Implement `exchangeCode(authorizationCode, token)` on your token service so
+the grant claims the code and saves its token as one step, as a database
+transaction does. It resolves the saved token, or `undefined` with nothing
+saved when the code was already claimed. Make `revokeCode` see the token, with
 its `codeVerifierHash`, from the moment the code's claim is visible; committing
 both together does that.
 `runCodeExchangeContractTests` checks it (see
 [testing](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md#persistent-storage-contracts)). `MemoryTokenService`
-implements it when you pass it the `authorizationCodeService` the grant uses.
+implements it when you pass it the `authorizationCodeService` the grant uses,
+and throws `ServerError` from `exchangeCode` without one.
 
 See [Known Limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md) for the full list of deliberate
 deviations.
@@ -1979,8 +1984,8 @@ working and the tests you would write against a single refresh still pass.
 A record returned from `getRefreshToken` or `getRevokedRefreshToken` may carry
 an empty `accessToken`. The server never reads the access token from those
 lookups, so a store that keeps only digests returns `""` there, as
-`MemoryTokenService` does; it hands the record back to your own `revoke`,
-`revokeRotated` and `rotate` unchanged. A refresh token presented for
+`MemoryTokenService` does; it hands the record back to your own `revoke` and
+`rotate` unchanged. A refresh token presented for
 introspection reaches your `canIntrospectToken` and `introspectionClaims` hooks
 as that same record, so those hooks may see an empty `accessToken` and must not
 rely on it. `save`, `rotate` and the exchange methods return the
@@ -1990,7 +1995,7 @@ response's `access_token`.
 ## Capping a rotation family's absolute lifetime
 
 Rotation renews the refresh token's lifetime every exchange, so a client that
-refreshes often enough holds a credential forever. Implement the optional
+refreshes often enough holds a credential forever. Implement
 `refreshTokenFamilyExpiresAt(client, user, familyCreatedAt, scope?)` to put an
 absolute ceiling on the family. That gives you the sliding-window-with-maximum
 shape: each exchange renews the refresh token, but the whole chain still dies at
@@ -2017,15 +2022,14 @@ and once it has passed the exchange answers `invalid_grant`, so the client must
 obtain a fresh authorization. `AbstractTokenService` implements the method from
 its own `refreshTokenMaxLifetime` option (service-wide, and rejected at
 construction if it is shorter than `refreshTokenLifetime`); override it, as
-above, to cap per client. **The method is the whole cap** — leave it off, or
-return `undefined`, and families are never capped. A record with no
+above, to cap per client. **The method is the whole cap** — return
+`undefined` and families are never capped. A record with no
 `familyCreatedAt` (one stored before you added the cap) rotates once uncapped
 and is anchored from then on.
 
-Reuse detection activates when your token service implements the two optional
-methods: keep revoked refresh-token records findable via
-`getRevokedRefreshToken`, and implement `revokeFamily(familyId)` to kill every
-token in a chain. When a rotated-out token is replayed — stolen, or a client
+Reuse detection rests on two token service methods: keep revoked refresh-token
+records findable via `getRevokedRefreshToken`, and implement
+`revokeFamily(familyId)` to kill every token in a chain. When a rotated-out token is replayed — stolen, or a client
 raced itself — the grant revokes the whole family so neither party keeps a live
 session, then invokes your `onTokenReuse` hook so the event lands in your audit
 log:
@@ -2034,7 +2038,7 @@ log:
 import {
   type ClientServiceInterface,
   RefreshTokenGrant,
-  type TokenServiceInterface,
+  type RefreshTokenService,
 } from "@udibo/oauth2/server/authorization";
 import type { ClientInterface } from "@udibo/oauth2/server";
 
@@ -2047,7 +2051,7 @@ interface AppUser {
 }
 
 declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: TokenServiceInterface<AppClient, AppUser>;
+declare const tokenService: RefreshTokenService<AppClient, AppUser>;
 declare const auditLog: {
   record(entry: Record<string, unknown>): Promise<void>;
 };
@@ -2066,30 +2070,21 @@ const refreshGrant = new RefreshTokenGrant<AppClient, AppUser>({
 });
 ```
 
-If the token service omits those two methods, reuse detection is silently
-disabled and a replayed token simply fails with `invalid_grant` — rotation still
-happens, but a theft can't be distinguished from a typo. `MemoryTokenService`
-implements both, so the detection path is exercisable in tests.
+A `getRevokedRefreshToken` that forgets revoked records disables reuse
+detection silently: a replayed token simply fails with `invalid_grant`, and a
+theft can't be distinguished from a typo. `MemoryTokenService` keeps them, so
+the detection path is exercisable in tests.
 
 ### Atomic rotation
 
-Implement the optional `rotate(current, next)` so a refresh claims the presented
-token and saves its successor as one step. It resolves the saved successor, or
+Implement `rotate(current, next)` so a refresh claims the presented token and
+saves its successor as one step. It resolves the saved successor, or
 `undefined` with nothing saved when `current` was already claimed or revoked, or
 its family has been revoked; the grant answers `undefined` with `invalid_grant`.
-Stamp the rotated-out record with `rotatedAt` exactly as `revokeRotated` does,
-or `replayGraceSeconds` and the revocation endpoint's family revocation stop
-applying. `MemoryTokenService` implements it.
-
-Without `rotate`, the grant claims the token with `revokeRotated` (or `revoke`)
-and saves the successor in a second call. A refresh that presents the same token
-between those calls, such as a client's own concurrent request, finds it
-revoked with no live successor. Reuse detection takes that for theft: it revokes
-the family and fires `onTokenReuse`. A store that keeps a revoked family
-revoked then stores the successor already revoked, so the client that refreshed
-is signed out; a store that does not leaves that successor live in a family the
-server revoked. With `rotate`, a concurrent refresh either claims the token
-first or loses the claim and gets a plain `invalid_grant`.
+Stamp the rotated-out record with `rotatedAt`, or `replayGraceSeconds` and the
+revocation endpoint's family revocation stop applying. A concurrent refresh
+either claims the token first or loses the claim and gets a plain
+`invalid_grant`. `MemoryTokenService` implements it.
 
 When your `rotate` awaits I/O between its claim and its insert, as a database
 transaction does, `revokeFamily` must still be linearizable with it: once
@@ -2115,7 +2110,7 @@ import {
   type ClientServiceInterface,
   RefreshTokenGrant,
   type TokenReuseEvent,
-  type TokenServiceInterface,
+  type RefreshTokenService,
 } from "@udibo/oauth2/server/authorization";
 import type { ClientInterface } from "@udibo/oauth2/server";
 
@@ -2128,7 +2123,7 @@ interface AppUser {
 }
 
 declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: TokenServiceInterface<AppClient, AppUser>;
+declare const tokenService: RefreshTokenService<AppClient, AppUser>;
 declare function onTokenReuse(
   event: TokenReuseEvent<AppClient, AppUser>,
 ): Promise<void>;
@@ -2155,12 +2150,11 @@ Keep the window to seconds, and
 prefer fixing the race at the client, for example with `HonoBff`'s
 `RefreshLockStore` on a shared session store.
 
-The grace needs two things from your token service. `revokeRotated` stamps the
-revoked record with `rotatedAt`, which `getRevokedRefreshToken` returns, and
+The grace needs two things from your token service. `rotate` stamps the
+rotated-out record with `rotatedAt`, which `getRevokedRefreshToken` returns, and
 `hasLiveRefreshToken(familyId)` reports whether the family still has a live
-token. `MemoryTokenService` implements both. With a service that lacks either,
-the grace never applies. `runTokenServiceContractTests` checks both when a
-service implements them.
+token. `MemoryTokenService` implements both. `runTokenServiceContractTests`
+checks both.
 
 By default the grant measures the window by comparing `rotatedAt` with its own
 clock. If your store stamps `rotatedAt` from its own clock, such as the
@@ -2242,17 +2236,17 @@ tokens this way, and the answer is the same `200` either way.
 
 Three cases revoke nothing more. A token revoked other than by rotation has no
 `rotatedAt`, so presenting it again does not cascade. A rotated-out token issued
-to another client leaves that client's family alone. A token service without
-`getRevokedRefreshToken` and `revokeFamily`, or one whose `revokeRotated` does
-not stamp `rotatedAt`, keeps the earlier behavior: the endpoint answers `200`
-and the successor stays live until it expires. `replayGraceSeconds` excuses a
+to another client leaves that client's family alone. A token service whose
+`rotate` does not stamp `rotatedAt` keeps the earlier behavior: the endpoint
+answers `200` and the successor stays live until it expires.
+`replayGraceSeconds` excuses a
 straggling refresh only, never a revocation, and this path does not call
 `onTokenReuse`, since a sign-out is not a replay. It calls the server's
 `onRotatedOutRevocation` instead, once, with the family, the client, the user
 and whether `revokeFamily` revoked anything, so you can record it next to your
 reuse events. `runTokenServiceContractTests`
-checks that a service implementing `revokeRotated` returns the family and client
-from a rotated-out token.
+checks that `getRevokedRefreshToken` returns the family and client from a
+rotated-out token.
 
 Return the tombstone from `getRevokedRefreshToken` unconditionally. Apply a
 replay grace through `replayGraceSeconds`, judged on the store's clock by
@@ -2260,14 +2254,8 @@ replay grace through `replayGraceSeconds`, judged on the store's clock by
 hiding recently rotated tombstones in the store: a hidden tombstone also hides
 the family from a sign-out that races the refresh.
 
-Without `rotate`, the refresh grant saves the successor after it claims the
-presented token, as two storage calls. A revocation that lands between them
-finds no live successor to revoke. To close that gap, `revokeFamily` must record
-the revoked family and `save` must store any later member of it already revoked.
-`MemoryTokenService` does; a custom store needs the same, and reuse detection
-relies on it too. `runTokenServiceContractTests` checks it for a service without
-`rotate`. A store that implements
-[`rotate`](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#atomic-rotation) has no such gap, provided `revokeFamily` is
+Because [`rotate`](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#atomic-rotation) claims the token and saves its successor
+in one step, a revocation cannot land between them, provided `revokeFamily` is
 linearizable with it.
 
 This puts a real requirement on your token service: `getRefreshToken` must
@@ -2809,7 +2797,7 @@ const authenticateUser: HonoAuthenticateUserFn<AppUser> = async (
   };
   if (
     authentication &&
-    !satisfiesAuthenticationRequest(authentication, result)
+    !satisfiesAuthenticationRequest(authentication, result, Date.now())
   ) {
     return login;
   }
@@ -2907,21 +2895,25 @@ interface IdentityUserStore<User extends IdentityUser> {
   ): Promise<User>;
   findByIdentifier(identifier: string): Promise<User | undefined>;
   findByEmail(email: string): Promise<User | undefined>;
+  emailOf(user: User): string | undefined | Promise<string | undefined>;
   getCredential(userId: string): Promise<PasswordCredential | undefined>;
   setCredential(userId: string, credential: PasswordCredential): Promise<void>;
-  replaceCredential?(
+  resetCredential(userId: string, credential: PasswordCredential): Promise<number>;
+  replaceCredential(
     userId: string,
     expected: PasswordCredential | undefined,
     credential: PasswordCredential,
     binding?: { legacyCredential?: string },
   ): Promise<boolean>;
-  markEmailVerified?(userId: string, email?: string): Promise<void>;
+  markEmailVerified(userId: string, email?: string): Promise<void>;
+  getLegacyCredential(userId: string): Promise<string | null>;
+  clearLegacyCredential(userId: string): Promise<void>;
 }
 ```
 
-The interface also carries the optional migration hooks `getLegacyCredential` /
-`clearLegacyCredential`, used only when importing hashes from another provider —
-see [migrate-from-another-provider.md](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md).
+`getLegacyCredential` and `clearLegacyCredential` hold hashes imported from
+another provider. A store that never imports them returns `null` and does
+nothing — see [migrate-from-another-provider.md](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md).
 
 Each method's contract, including what it must do for enumeration safety:
 
@@ -2946,9 +2938,9 @@ Each method's contract, including what it must do for enumeration safety:
   since given up is refused. Normalize here as you do at write time — a
   lookup that case-folds lets a link requested with a differently cased
   address still redeem.
-- **`emailOf(user)`** (optional, recommended) — the address stored for the user
-  `findByEmail` returned. With it, reset links, sign-in links and sign-in codes
-  go to that address rather than to the string the requester typed, so a lookup
+- **`emailOf(user)`** — the address stored for the user `findByEmail`
+  returned. Reset links, sign-in links and sign-in codes go to that address
+  rather than to the string the requester typed, so a lookup
   that folds case or Unicode never mails a spelling the account does not hold.
   The request throttles still key on the typed address, lower-cased, so pass
   the service an address normalized the way `findByEmail` folds it.
@@ -2956,19 +2948,21 @@ Each method's contract, including what it must do for enumeration safety:
   `undefined` for accounts with no password (e.g. SSO-only). The service burns a
   comparable hashing delay on `undefined` so a password-less account is not
   distinguishable by response timing — you just return what's there.
-- **`setCredential(userId, credential)`** — overwrite the credential; called by
-  password reset. Nothing else: session revocation and lockout clearing are the
-  service's job.
-- **`replaceCredential(userId, expected, credential)`** — optional atomic
+- **`setCredential(userId, credential)`** — overwrite the credential, for your
+  own admin tooling and seeding.
+- **`resetCredential(userId, credential)`** — complete a password reset in one
+  transaction: write the credential, drop any imported hash, and revoke every
+  session of the user your database holds. Return how many sessions it
+  revoked. On a throw, none of those writes may survive.
+- **`replaceCredential(userId, expected, credential)`** — atomic
   compare-and-set for automatic rehash and imported-password upgrades. Compare
   the stored hash, salt and params with `expected`; `undefined` means no native
-  credential may exist. Return `false` without writing if anything changed.
-  Without this hook sign-in still works, but automatic upgrades are skipped. A
+  credential may exist. Return `false` without writing if anything changed. A
   store that keeps imported hashes also compares `binding.legacyCredential`
   ([migrating users](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#wiring-it-up)).
 - **`markEmailVerified(userId, email?)`** — flip your verified flag, for the
-  address the verification link was minted for. Optional; omit it if you don't
-  verify email. Predicate the update on both the id **and** the address (see
+  address the verification link was minted for. Predicate the update on both
+  the id **and** the address (see
   below) — a one-argument implementation still compiles and is still vulnerable.
 
 Over Drizzle/Postgres:
@@ -3119,9 +3113,10 @@ const argon2: PasswordHasherLike = {
 };
 ```
 
-Implement `hash` and `verify` and you are done; implement the optional
-`needsRehash` together with the store's `replaceCredential` to enable
-rehash-on-successful-sign-in. This is the answer to "the package only ships
+Implement `hash`, `verify` and `needsRehash`; return `true` from `needsRehash`
+for a credential minted with outdated settings, and the service re-hashes the
+just-verified password through the store's `replaceCredential`. Return `false`
+to never rehash. This is the answer to "the package only ships
 PBKDF2" — PBKDF2 is the zero-dependency floor, not a ceiling.
 
 Construct it explicitly only when something else needs the same hasher — for
@@ -3154,8 +3149,8 @@ interface TokenFlowStore {
   save(record: TokenFlowRecord): Promise<void>;
   get(tokenHash: string): Promise<TokenFlowRecord | null>;
   markConsumed(tokenHash: string, consumedAt: number): Promise<boolean>;
-  deleteBySubject?(purpose: string, subject: string): Promise<void>;
-  replacePending?(record: TokenFlowRecord): Promise<void>;
+  deleteBySubject(purpose: string, subject: string): Promise<void>;
+  replacePending(record: TokenFlowRecord): Promise<void>;
 }
 ```
 
@@ -3166,13 +3161,12 @@ can't be replayed as a working link. `get` returns a record whatever its state,
 expired and consumed included. `markConsumed` must be a conditional write
 (`UPDATE … WHERE token_hash = $1 AND consumed_at IS NULL`, checking the row
 count) that returns `true` only for the caller that claimed the record — that is
-what keeps a link single-use under concurrent redemption. Implement the optional
-`deleteBySubject`: the service uses it (via `invalidateExisting`) to void a
-user's outstanding reset links whenever a new one is issued, so only the latest
-emailed link works. Implement the optional `replacePending` too: it deletes the
-pair's pending records and saves the new one in one atomic step, serialized on
-`(purpose, subject)`. Without it the service deletes and then saves, so two
-concurrent requests can each leave a live link.
+what keeps a link single-use under concurrent redemption. `deleteBySubject`
+voids a user's outstanding links for one purpose, for example after a password
+reset. `replacePending` deletes the pair's pending records and saves the new
+one in one atomic step, serialized on `(purpose, subject)`, so when a new reset
+link is issued only the latest emailed link works, even under two concurrent
+requests.
 
 ```ts
 import { TokenFlowService } from "@udibo/oauth2/identity";
@@ -3286,19 +3280,18 @@ set. `revokeAllByUser` runs after the write; if it throws, `resetPassword` emits
 `password_reset.failed` (`session_revocation_failed`, with the `userId`) and
 rethrows. The link is spent and the new password is in effect by then, so handle
 that event: call `revokeAllByUser(userId)` again once the session store is back.
-When your users and sessions share a database, implement the optional
-`IdentityUserStore.resetCredential` as well. It writes the password and revokes
-the stored sessions in one transaction, so a database failure cannot split them.
-A configured `sessions` service still runs after the commit, for session state
-outside the database.
+`IdentityUserStore.resetCredential` writes the password and revokes the
+sessions your database holds in one transaction, so a database failure cannot
+split them. A configured `sessions` service still runs after the commit, for
+session state outside the database.
 [Recover from partial failures](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/recover-from-partial-failures.md) lists every
 state a failing store can leave behind and how to finish each one.
 
 `resetPassword` also voids the subject's outstanding **passwordless**
 credentials — a pending sign-in link and a pending sign-in code — so a magic
 link an attacker triggered before the reset stops working. Both calls are
-best-effort: `TokenFlowStore.deleteBySubject` is optional, and a store that does
-not implement it leaves outstanding links redeemable until they expire. See
+best-effort: a failing `TokenFlowStore.deleteBySubject` leaves outstanding
+links redeemable until they expire. See
 [known limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md).
 
 ### Listing sessions
@@ -3367,7 +3360,7 @@ export function requireRecentAuth(
   c: Context,
   session: { authenticatedAt: number },
 ) {
-  if (!isRecentlyAuthenticated(session.authenticatedAt, 5 * 60_000)) {
+  if (!isRecentlyAuthenticated(session.authenticatedAt, 5 * 60_000, Date.now())) {
     return redirectToReauthentication(c);
   }
 }
@@ -3528,7 +3521,7 @@ Implement the small `RateLimitStore` / `LockoutStore` interfaces over Redis or
 your database (lockout columns on the users table also give admins
 visibility). Both `increment` contracts require atomicity — a read-modify-write
 lets concurrent attempts share a count, admitting guesses past the lockout
-threshold or slipping a burst past the limiter. Implement the optional
+threshold or slipping a burst past the limiter. Implement
 `LockoutStore.lock` as one conditional write as well: it locks the account only
 while the stored count still stands, so a lock computed by an over-budget
 attempt cannot land after a concurrent successful sign-in cleared the count. It
@@ -3536,7 +3529,7 @@ leaves a lock that is still active alone and returns the end in force, so
 concurrent attempts past the threshold cannot move the lock past the
 `lockedUntil` the `lockout` event reported; it returns `undefined` when it
 wrote nothing because the count no longer stands.
-Implement the optional `LockoutStore.release` as one atomic write too: it takes
+Implement `LockoutStore.release` as one atomic write too: it takes
 back an attempt whose password was never checked
 ([a verifier that cannot check](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#when-a-verifier-cannot-check-the-password)).
 
@@ -4583,7 +4576,7 @@ protected resources (`protect()` and UserInfo); its OAuth endpoints always
 answer in the RFC 6749 format.
 Errors thrown from your own services (any `OAuth2Error` subclass, which are all
 `HttpError` instances) are converted through the same path, and only an error's
-`exposedMessage` reaches the wire, so internal diagnostic detail stays in your
+`detail` reaches the wire, so internal diagnostic detail stays in your
 logs.
 
 ```ts
@@ -5454,6 +5447,31 @@ It does not let an organization define its own roles. It lists resource grants
 but does not place or revoke them over HTTP. It has no policy: no MFA, no
 lockout, no rate limits and no session limits. Test those against a real tenant.
 
+## Control time
+
+Everything in the package that reads the current time takes a `clock` option:
+the authorization and resource servers, grants, token services, token readers,
+`DirectClient`, the identity services, `HonoBff` and its stores, and the
+in-memory services in `@udibo/oauth2/testing`. It defaults to the real clock.
+In a test, pass one `ManualClock` to all of them and advance it to cross an
+expiry without waiting or faking global timers:
+
+```ts
+import { ManualClock, createMemoryAuthorizationServer } from "@udibo/oauth2/testing";
+
+const clock = new ManualClock(Date.UTC(2030, 0, 1));
+const oauth = await createMemoryAuthorizationServer({ clock });
+// …issue a token…
+clock.advance(60 * 60 * 1000);
+// …the token is now expired for every part that shares the clock…
+```
+
+`createMemoryAuthorizationServer` and `createFakeTenant` pass their `clock` to
+every service, grant and server they build. When you build the parts yourself,
+give each the same clock, because a part left on the real clock disagrees with
+the rest about what has expired. Implement `Clock` from `@udibo/oauth2/clock`
+when you need a clock of your own.
+
 ## Persistent storage contracts
 
 Use the exported suites against an isolated database or equivalent real store.
@@ -5483,18 +5501,16 @@ cases that need two codes active at once. A store that keeps several codes and
 sets the option fails.
 
 The authorization code and token suites race eight callers on one code through
-`revoke`, and on one refresh token through `revoke` and, when present,
-`revokeRotated`, each caller holding its own copy of the record, and require
-exactly one `true` from every store, including one that implements
-`exchangeCode` or `rotate`. The device authorization suite does the same for
+`revoke`, and on one refresh token through `revoke`, each caller holding its
+own copy of the record, and require exactly one `true` from every store. The
+device authorization suite does the same for
 `revoke` on one device authorization and requires exactly one of eight
 concurrent `approve` calls to take effect, racing each once with every caller
 holding a copy of the record `getByDeviceCode` returns, once with copies of the
 one `getByUserCode` returns, and once alternating the two. It also races
 `approve` against `revoke` on one pending authorization and requires that the
-claimed authorization stays gone. Without `exchangeCode`, `rotate` or `exchangeDeviceCode`, the grants
-claim through these calls, so a read-then-delete store would let overlapping
-requests each mint tokens. Every caller runs in the test's process, so a claim serialized in
+claimed authorization stays gone. A read-then-delete store fails these races,
+because overlapping requests could each claim the record. Every caller runs in the test's process, so a claim serialized in
 process memory (a mutex, an in-memory set of claimed codes) or by a pool of one
 connection passes and can still answer `true` twice across app instances: run
 the suites against the store with its production pool size, and keep the claim
@@ -5533,10 +5549,12 @@ column runs every family case, and each case sees only its own families. Pass
 import type { ClientInterface } from "@udibo/oauth2/server";
 import type {
   ClientServiceInterface,
-  TokenServiceInterface,
   UserServiceInterface,
 } from "@udibo/oauth2/server/authorization";
-import { runTokenServiceContractTests } from "@udibo/oauth2/testing/contract";
+import {
+  type ContractTokenService,
+  runTokenServiceContractTests,
+} from "@udibo/oauth2/testing/contract";
 
 interface AppClient extends ClientInterface {
   id: string;
@@ -5548,7 +5566,7 @@ interface AppUser {
 declare function freshTokenServices(): Promise<{
   userService: UserServiceInterface<AppUser>;
   clientService: ClientServiceInterface<AppClient, AppUser>;
-  tokenService: TokenServiceInterface<AppClient, AppUser>;
+  tokenService: ContractTokenService<AppClient, AppUser>;
 }>;
 declare function addUser(
   service: UserServiceInterface<AppUser>,
@@ -5568,14 +5586,16 @@ runTokenServiceContractTests<AppClient, AppUser>({
 });
 ```
 
-A token service without `rotate` must keep a revoked family revoked: the suite
-saves a successor after `revokeFamily` and requires it to be stored already
-revoked.
+The token service implements every capability the grants call:
+`ContractTokenService` is `TokenServiceInterface` with
+`AuthorizationCodeTokenService`, `DeviceCodeTokenService` and
+`RefreshTokenService`.
 
 The identity user suite covers `IdentityUserStore`, separately from the OAuth2
 `UserServiceInterface`. Its fixture supplies your application's valid sign-up
-profiles and deterministic lookup keys. Explicitly enable the optional
-capabilities you use; a disabled capability is not checked:
+profiles and deterministic lookup keys. Enable `legacyCredentials` when your
+store imports password hashes from another system; the rest of the suite always
+runs:
 
 ```ts
 import {
@@ -5598,10 +5618,7 @@ declare function freshSessions(): Promise<
 
 runIdentityUserStoreContractTests({
   makeFixture: freshUsers,
-  replaceCredential: true,
-  emailVerification: true,
   legacyCredentials: true,
-  resetCredential: true,
 });
 runRevocableSessionServiceContractTests({ makeFixture: freshSessions });
 runListableSessionServiceContractTests({ makeFixture: freshSessions });
@@ -5612,11 +5629,11 @@ fixtures supply two distinct existing owners (`userId` and `otherUserId`) and
 deterministic, valid non-secret ids through `sessionId(sequence)`. This lets
 UUID-backed implementations use their real foreign-key owners and id format.
 Each fixture is fresh for each test and may provide `dispose()` to close its
-connections and delete its records. For credential replacement, supply
-`removeCredential` to seed a user without a native credential. For email
-verification, supply `setEmail` and `isEmailVerified`; for imported credentials,
-supply `setLegacyCredential`. For the transactional password reset, supply
-`startSession`, `isSessionLive` and `failNextReset`. The suite injects a failure
+connections and delete its records. Supply `setEmail` and `isEmailVerified`
+for email verification, and `startSession`, `isSessionLive` and
+`failNextReset` for the transactional password reset. Supply
+`removeCredential` to also check replacing a missing native credential, and
+`setLegacyCredential` with `legacyCredentials`. The suite injects a failure
 at the credential step, at the session step and, with `legacyCredentials`, at
 the imported-hash step in turn, and requires that no write survives any of them.
 Make `failNextReset` throw after the transaction's other writes have run, not
@@ -5638,8 +5655,7 @@ These tests cover observed concurrency scenarios; they do not prove every
 possible database interleaving or validate your application's normalization and
 sign-up policy.
 
-A token service that implements `rotate` also runs
-`runTokenRotationContractTests`. It races `rotate` against itself, against
+Every token service also runs `runTokenRotationContractTests`. It races `rotate` against itself, against
 `revokeFamily`, and through the refresh grant against a replay, and fails a
 rotation partway. Your store's test build awaits `barriers.afterClaim()` inside
 `rotate`, between its claim and its insert, so the suite can hold a rotation at
@@ -5652,10 +5668,10 @@ calls, which proves nothing about a gap inside `rotate`:
 import type { ClientInterface } from "@udibo/oauth2/server";
 import type {
   ClientServiceInterface,
-  TokenServiceInterface,
   UserServiceInterface,
 } from "@udibo/oauth2/server/authorization";
 import {
+  type RotationTokenService,
   runTokenRotationContractTests,
   type TokenRotationBarriers,
 } from "@udibo/oauth2/testing/contract";
@@ -5670,7 +5686,7 @@ interface AppUser {
 declare function freshTokenServices(barriers: TokenRotationBarriers): Promise<{
   userService: UserServiceInterface<AppUser>;
   clientService: ClientServiceInterface<AppClient, AppUser>;
-  tokenService: TokenServiceInterface<AppClient, AppUser>;
+  tokenService: RotationTokenService<AppClient, AppUser>;
 }>;
 declare function addUser(
   service: UserServiceInterface<AppUser>,
@@ -5704,8 +5720,7 @@ gap. Pass the same `revokeCodeChecksVerifier: false` to
 `runCodeExchangeContractTests`, which still checks that `exchangeCode`'s token
 revokes for its own verifier.
 
-A token service that implements `exchangeCode` also runs
-`runCodeExchangeContractTests`. It races `exchangeCode` against itself and,
+Every token service also runs `runCodeExchangeContractTests`. It races `exchangeCode` against itself and,
 through the authorization code grant, against a replay of the code, and fails
 an exchange partway. The same barrier rule applies: your store's test build
 awaits `barriers.afterClaim()` inside `exchangeCode`, between claiming the code
@@ -5716,8 +5731,8 @@ and inserting the token, and only a store that never awaits between them sets
 import type { ClientInterface } from "@udibo/oauth2/server";
 import type {
   AuthorizationCodeServiceInterface,
+  AuthorizationCodeTokenService,
   ClientServiceInterface,
-  TokenServiceInterface,
   UserServiceInterface,
 } from "@udibo/oauth2/server/authorization";
 import {
@@ -5739,7 +5754,7 @@ declare function freshCodeStores(barriers: CodeExchangeBarriers): Promise<{
     AppClient,
     AppUser
   >;
-  tokenService: TokenServiceInterface<AppClient, AppUser>;
+  tokenService: AuthorizationCodeTokenService<AppClient, AppUser>;
 }>;
 declare function addUser(
   service: UserServiceInterface<AppUser>,
@@ -6104,7 +6119,7 @@ session's last authentication:
 import { isRecentlyAuthenticated } from "@udibo/oauth2/identity";
 
 export function needsReauthentication(authenticatedAt: number): boolean {
-  return !isRecentlyAuthenticated(authenticatedAt, 5 * 60_000);
+  return !isRecentlyAuthenticated(authenticatedAt, 5 * 60_000, Date.now());
 }
 ```
 
@@ -6235,7 +6250,13 @@ forms (`@udibo/oauth2/react/components`) and the test authenticator
 
 - **No attestation.** Registration asks for `attestation: "none"` and stores
   every passkey as unattested. Any passkey manager, operating system, or FIDO2
-  security key works; there is no list of approved authenticators.
+  security key works; there is no list of approved authenticators. An
+  authenticator that sends an attestation statement anyway is accepted, and
+  the statement is ignored.
+- **A passkey cannot switch between synced and device-bound.** Whether a
+  passkey is `multiDevice` is fixed at registration. A sign-in whose
+  authenticator now reports the other kind fails as `invalid`; the person
+  registers a new passkey instead.
 - **Discoverable credentials.** Every passkey is created with
   `residentKey: "required"`, so a person can sign in without typing an
   identifier.
@@ -7058,9 +7079,8 @@ your instance count.
 
 `IdentityService.resetPassword` drops the subject's pending sign-in links and
 the pending sign-in code once the password changes, so a link an attacker
-requested before the reset cannot be walked in on afterwards. It needs the
-optional `TokenFlowStore.deleteBySubject` to do the link half — a store without
-it leaves outstanding links redeemable until they expire — and it reaches the
+requested before the reset cannot be walked in on afterwards. It drops the
+links through `TokenFlowStore.deleteBySubject`, and it reaches the
 email-keyed code through the `data.email` that `requestPasswordReset` records on
 the reset token, so an app that mints reset tokens through
 `TokenFlowService.create` itself gets the link half only.
@@ -7863,17 +7883,18 @@ How a model written for those libraries maps onto the package's services:
 | `getAccessToken`                                | `getToken` on the token service, which is all a resource server needs                              |
 | `getRefreshToken`                               | `getRefreshToken` on the token service                                                             |
 | `getClient(id, secret)`                         | `ClientServiceInterface.get(id)` and `getAuthenticated(id, secret)`                                |
-| `saveToken`                                     | `save`, or the optional `exchangeCode` for the code grant and `rotate` for a refresh               |
-| `revokeToken`                                   | `revoke` for the revocation endpoint; without `rotate`, `revokeRotated` or `revoke` on a refresh   |
+| `saveToken`                                     | `save`, `exchangeCode` for the code grant, and `rotate` for a refresh                              |
+| `revokeToken`                                   | `revoke` for the revocation endpoint; `rotate` claims the old token on a refresh                   |
 | `saveAuthorizationCode`, `getAuthorizationCode` | `save` and `get` on the authorization code service                                                 |
-| `revokeAuthorizationCode`                       | `revoke` on the authorization code service, or the optional `exchangeCode` on the token service    |
+| `revokeAuthorizationCode`                       | `revoke` on the authorization code service; `exchangeCode` on the token service claims it          |
 | No equivalent                                   | `revokeCode` on the token service, which revokes the tokens issued from a code presented twice     |
 | `validateScope`                                 | `acceptedScope(client, user, scope)`                                                               |
 | `verifyScope`                                   | `protect(scope)` or `requireScope(scope)` in middleware                                            |
 
-`rotate` and `exchangeCode` are optional. Each makes a refresh or a code
-exchange one atomic step; without them, the grants claim the old refresh token
-or the code and save the new token in two calls.
+The token service must implement `rotate` for the refresh grant and
+`exchangeCode` for the code grant. Each makes a refresh or a code exchange one
+atomic step: the claim of the old refresh token or the code and the save of
+the new token succeed or fail together.
 
 [Host authorization for your app](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md) describes each
 service. Run your implementations through the package's contract suites before
@@ -7981,12 +8002,11 @@ That is phase A of a two-phase path, and it changes no users. This guide's
 import belongs to phase B, described in
 [Move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server).
 
-Automatic upgrades require the optional `IdentityUserStore.replaceCredential`
-capability. It atomically compares the currently stored credential with the
-expected credential before replacing it; `undefined` expects no native
-credential during legacy import. If a password reset won the race, return
-`false`. Stores without this capability still authenticate, but skip automatic
-rehashing and legacy migration. Explicit resets use `setCredential`.
+Automatic upgrades go through `IdentityUserStore.replaceCredential`. It
+atomically compares the currently stored credential with the expected
+credential before replacing it; `undefined` expects no native credential during
+legacy import. If a password reset won the race, return `false`. Resets use
+`resetCredential`.
 
 ## The model: upgrade-on-login
 
@@ -8272,13 +8292,11 @@ of the package than the one `IdentityService` runs from, because the service
 recognizes it with `instanceof`.
 
 With `AccountLockout`, the attempt is counted before the password is checked
-and taken back afterwards, which needs the optional `LockoutStore.release`. An
-attempt refused because the account is locked is taken back the same way.
-`MemoryLockoutStore` implements it; for your own store, implement it as one
-atomic write, and run `runLockoutStoreContractTests` with `release: true`.
-Without it the attempt stays counted. A lockout of your own that implements
-`reserveAttempt` takes the attempt back through `releaseAttempt`; one without
-`reserveAttempt` simply does not record a failure.
+and taken back afterwards through `LockoutStore.release`. An attempt refused
+because the account is locked is taken back the same way. `MemoryLockoutStore`
+implements it; for your own store, implement it as one atomic write, and run
+`runLockoutStoreContractTests`. A lockout of your own takes the attempt back
+through `releaseAttempt`.
 
 `verifyLegacyPassword` rethrows `PasswordNotCheckedError` instead of resolving
 `false`, so a dry run does not report an unchecked password as wrong.
@@ -8830,29 +8848,24 @@ need local password or authorization-code tables. An app hosting password login
 needs credential storage and session revocation; email codes additionally need
 an `OtpStore`, while reset links and magic links use `TokenFlowStore`.
 
-Automatic password rehash or import upgrades require
+Automatic password rehash and import upgrades use
 `IdentityUserStore.replaceCredential`. It must atomically compare all old
 credential fields before writing the replacement. A failed comparison writes
-nothing and the password is re-verified against the credential now stored;
-omitting the capability skips automatic upgrades. Explicit password resets still
-use `setCredential`.
+nothing and the password is re-verified against the credential now stored.
+Password resets use `resetCredential`, which writes the credential and ends
+the user's sessions in one step.
 
 For rotating refresh tokens, implement `rotate` so the claim of the old
 credential and the save of its successor are one atomic step, and serialize it
 with `revokeFamily`, for example with a lock per family taken first in both;
 `runTokenRotationContractTests`, with your store's barrier wired, checks both.
-Keep replay tombstones if you enable reuse detection. Without `rotate`, the
-library's calls are separate storage operations: `revokeRotated`, or `revoke`
-when it is absent, must return `true` only to the caller that consumed the old
-credential, your adapter must account for competing writes and failures, and
-`revokeFamily` must record the revoked family so a racing save cannot restore
-it.
+Keep replay tombstones so `getRevokedRefreshToken` can find a replayed token's
+family.
 
 Every store's `revoke`, for tokens and for authorization codes, must be an
 atomic compare-and-delete that returns `true` only to the caller that removed
-the record, whether or not the store implements `rotate`, `revokeRotated` or
-`exchangeCode`. `runTokenServiceContractTests` races eight callers on one
-refresh token through `revoke` and, when present, `revokeRotated`, and
+the record. `runTokenServiceContractTests` races eight callers on one
+refresh token through `revoke`, and
 `runAuthorizationCodeServiceContractTests` races eight callers on one code.
 Those callers share the test's process, so the suites cannot catch a claim held
 in process memory or serialized by a single connection: keep the claim in the
@@ -8862,14 +8875,11 @@ For authorization codes, implement `exchangeCode` so the claim of the code and
 the save of its token are one atomic step, persist `codeVerifierHash` with
 the token, and have `revokeCode` honor the client and the `codeVerifierHash` it
 is given; `runCodeExchangeContractTests` and
-`runTokenServiceContractTests` check them. Without `exchangeCode`, the grant
-claims the code through `AuthorizationCodeServiceInterface.revoke`, and a code
-replayed between that claim and the save still leaves the token saved next
-live.
+`runTokenServiceContractTests` check them.
 
 For the device authorization grant, implement `exchangeDeviceCode` so the claim
-of an approved device code and the save of its token are one atomic step.
-Without it, a save that fails after the claim spends the user's approval.
+of an approved device code and the save of its token are one atomic step, so
+a save that fails leaves the user's approval unspent.
 `runDeviceCodeExchangeContractTests` checks it under concurrent callers, with
 `DeviceCodeExchangeBarriers` wired between the claim and the insert. Make
 `approve` and `deny` conditional writes on a pending, unexpired record that
@@ -9447,10 +9457,6 @@ sections apply only when you host those flows.
       barrier wired; its `revokeCode` revokes nothing for a client other than
       the code's own, or for a `codeVerifierHash` other than the one saved
       with the code's tokens.
-- [ ] Without `rotate`, family revocation, from a replay or from revoking a
-      rotated-out token, cannot be undone by a concurrent token save:
-      `revokeFamily` records the family and `save` stores any later member of
-      it already revoked.
 - [ ] `getRevokedRefreshToken` returns every tombstone; a replay grace comes
       from `replayGraceSeconds`, judged on the store's clock by
       `isWithinReplayGrace` when the store stamps `rotatedAt` itself, not
@@ -9485,8 +9491,8 @@ sections apply only when you host those flows.
       policy is explicit.
 - [ ] OTP consumption and recovery-code consumption permit one successful
       caller.
-- [ ] Password reset invalidates sessions; optional sign-in-link/OTP cleanup is
-      implemented and monitored.
+- [ ] Password reset invalidates sessions; sign-in-link/OTP cleanup failures
+      are monitored.
 - [ ] Email verification is conditional on the current address matching the
       address proved.
 - [ ] Email verification passes the signed-in user's id from your session to
@@ -10437,15 +10443,16 @@ the best-effort failures with `console.error`, prefixed `[@udibo/oauth2]`.
 
 ## Password reset
 
-`resetPassword` spends the reset link, then writes the new password, clears an
-imported hash, voids pending sign-in links and codes, revokes the user's
-sessions and clears the failed-attempt lockout. Only the link spend comes
+`resetPassword` spends the reset link, then calls
+`IdentityUserStore.resetCredential`, which writes the new password, clears an
+imported hash and revokes the sessions your database holds in one transaction.
+It then voids pending sign-in links and codes, revokes sessions through a
+configured `sessions` service and clears the failed-attempt lockout. Only the link spend comes
 first; the rest run in that order.
 
 | Failing step                             | Already changed                                     | Signal                                                                                | Recovery                                                                                                                                       |
 | ---------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hashing or `setCredential`               | Link spent                                          | `password_reset.failed` with `credential_write_failed` and `userId`, error rethrown   | None needed. The old password still works and no session was touched. The user requests a fresh link                                          |
-| `clearLegacyCredential`                  | Password changed                                    | Logged; the reset succeeds                                                            | Clear the imported hash for the user. It is ignored while a native credential exists, but it would work again if that credential were removed |
+| Hashing or `resetCredential`             | Link spent                                          | `password_reset.failed` with `credential_write_failed` and `userId`, error rethrown   | None needed. The old password still works and no session was touched. The user requests a fresh link                                          |
 | `TokenFlowStore.deleteBySubject`         | Password changed                                    | Logged; the reset succeeds                                                            | Pending sign-in links stay redeemable until they expire (15 minutes by default). Delete them from your token store to close that window      |
 | `OtpStore.invalidate`                    | Password changed, links voided                      | Logged; the reset succeeds                                                            | The pending sign-in code stays usable until it expires (10 minutes by default). Invalidate it in your code store                               |
 | `RevocableSessionService.revokeAllByUser` | Password changed, passwordless credentials voided   | `password_reset.failed` with `session_revocation_failed` and `userId`, error rethrown | Call `revokeAllByUser(userId)` again until it succeeds. Until then, every session the user had before the reset stays signed in                |
@@ -10463,12 +10470,11 @@ lapses.
 
 The `session_revocation_failed` row is the dangerous one: the user reset the
 password to lock someone out, and that person's session is still live. When
-your users and sessions share a database, implement the optional
-`IdentityUserStore.resetCredential`. It replaces the credential, drops any
-imported hash and revokes every session of the user in one transaction, and
-returns the number of sessions revoked. `resetPassword` then calls it instead
-of `setCredential` and `clearLegacyCredential`. A failure inside it rolls
-everything back, so it reports `credential_write_failed` with the old password
+your users and sessions share a database, have
+`IdentityUserStore.resetCredential` revoke the stored sessions in the same
+transaction that replaces the credential and drops any imported hash, and
+return the number of sessions revoked. A failure inside it rolls everything
+back, so it reports `credential_write_failed` with the old password
 and sessions intact. `password_reset.completed` carries `sessionsRevoked`, the
 number of sessions the reset revoked.
 
@@ -10509,7 +10515,7 @@ commits, so that state is revoked too. The sessions already revoked in the
 database are not revoked again, and a failure there reports
 `session_revocation_failed` with the password changed and the stored sessions
 already revoked. Leave `sessions` unset only when the transaction covers every
-place a session lives. Verify the implementation with the `resetCredential` option of
+place a session lives. Verify the implementation with
 `runIdentityUserStoreContractTests` ([Integration testing](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md)).
 
 ## Email verification
@@ -11354,33 +11360,12 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   the session from before the refresh, so the BFF revokes the token the
   refresh is rotating out. `AuthorizationServer` answers that by revoking the
   token's rotation family, which ends the successor too, on any session store
-  and any instance. That needs a token service whose `revokeRotated` stamps
-  `rotatedAt` and that implements `getRevokedRefreshToken` and `revokeFamily`,
-  as `MemoryTokenService` does; see
+  and any instance. That needs a token service whose `rotate` stamps
+  `rotatedAt` and whose `getRevokedRefreshToken` and `revokeFamily` find the
+  family, as `MemoryTokenService` does; see
   [revocation](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#revocation-and-introspection).
   Another authorization server may revoke only the token it was given, and
-  then the successor stays live until it expires. With a token service that
-  does not implement `rotate`, a revocation can also reach the authorization
-  server between the refresh grant's claim of the old token and its save of
-  the successor. `MemoryTokenService` keeps a revoked family revoked, so that
-  save stores the successor already revoked. A custom token store misses the
-  successor in that gap unless it does the same.
-- **Without `rotate`, a refresh that races another refresh of the same token
-  can sign the person out.** The refresh grant then claims the presented token
-  and saves its successor in two storage calls. The claim is `revokeRotated`,
-  or `revoke` when it is absent; every token store must make both answer
-  `true` to one caller only;
-  `runTokenServiceContractTests` races eight callers on one refresh token
-  through each. A second request that presents
-  the token between them finds it revoked with no live successor, and reuse
-  detection treats it as theft: the family is revoked and `onTokenReuse`
-  fires. A store that keeps a revoked family revoked, as `MemoryTokenService`
-  does, then saves the first request's successor already revoked, so the
-  person is signed out; a store that does not leaves that successor live in a
-  family the server revoked. A token store
-  that implements `rotate` claims and saves in one step, and the second request
-  gets a plain `invalid_grant` instead. `MemoryTokenService` implements it; see
-  [atomic rotation](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#atomic-rotation).
+  then the successor stays live until it expires.
 - **With `EncryptedCookieSessionStore`, a refresh's own response can put a
   signed-out cookie back.** Sign-out, a replacing sign-in, or a refused
   refresh ends the grace for the whole chain, including a refresh still in

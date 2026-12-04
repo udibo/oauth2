@@ -6,9 +6,6 @@
  * single-use, and only a conditional write survives concurrent requests
  * redeeming one link. This suite races eight of them on one link.
  *
- * The optional `replacePending` cases run when the store implements it and
- * are skipped, with a note naming the gap, when it does not.
- *
  * @example Verify a database-backed store
  * ```ts
  * import { runTokenFlowStoreContractTests } from "@udibo/oauth2/testing/contract";
@@ -40,21 +37,6 @@ export interface TokenFlowStoreContractOptions {
    * meaningless.
    */
   makeStore(): Promise<TokenFlowStore> | TokenFlowStore;
-  /**
-   * Set to `false` when the store deliberately omits the optional
-   * {@link TokenFlowStore.deleteBySubject}. The suite then registers an ignored
-   * case naming what is not covered — outstanding links stay redeemable until
-   * they expire — instead of passing in silence. Defaults to `true`, so a store
-   * that meant to implement it and does not fails loudly.
-   */
-  deleteBySubject?: boolean;
-  /**
-   * Set to `true` to require the optional
-   * {@link TokenFlowStore.replacePending}: the suite then fails a store that
-   * does not implement it. Left unset, the `replacePending` cases run when the
-   * store implements it and are skipped with a note when it does not.
-   */
-  replacePending?: boolean;
   /**
    * The subject the cases issue tokens for, in your application's id format. A
    * store whose rows reference a users table needs it to name a user that
@@ -96,7 +78,6 @@ function countTrue(results: boolean[]): number {
 export function runTokenFlowStoreContractTests(
   options: TokenFlowStoreContractOptions,
 ): void {
-  const expectDeleteBySubject = options.deleteBySubject ?? true;
   const SUBJECT = options.subject ?? "user-1";
   const OTHER_SUBJECT = options.otherSubject ?? "user-2";
 
@@ -127,11 +108,11 @@ export function runTokenFlowStoreContractTests(
     });
 
     describe("save / get", () => {
-      it("returns null for an unknown token hash", async () => {
+      it("returns null for an unknown token hash [contract:token-flow-store/save-get/returns-null-unknown-token-hash]", async () => {
         expect(await store.get(hash("unknown"))).toBe(null);
       });
 
-      it("round-trips every field of a saved record", async () => {
+      it("round-trips every field of a saved record [contract:token-flow-store/save-get/round-trips-every-field-saved]", async () => {
         const saved = record({
           tokenHash: hash("1"),
           data: {
@@ -151,7 +132,7 @@ export function runTokenFlowStoreContractTests(
         expect(fetched.consumedAt).toBe(undefined);
       });
 
-      it("returns an expired record rather than hiding it", async () => {
+      it("returns an expired record rather than hiding it [contract:token-flow-store/save-get/returns-expired-record-rather-than]", async () => {
         await store.save(
           record({ tokenHash: hash("expired"), expiresAt: Date.now() - 1000 }),
         );
@@ -163,7 +144,7 @@ export function runTokenFlowStoreContractTests(
         );
       });
 
-      it("keeps records with different hashes independent", async () => {
+      it("keeps records with different hashes independent [contract:token-flow-store/save-get/keeps-records-different-hashes-independent]", async () => {
         await store.save(record({ tokenHash: hash("1") }));
         await store.save(record({ tokenHash: hash("2") }));
         expect((await store.get(hash("1")))?.tokenHash).toBe(hash("1"));
@@ -172,14 +153,14 @@ export function runTokenFlowStoreContractTests(
     });
 
     describe("markConsumed", () => {
-      it("claims a live record and stamps it", async () => {
+      it("claims a live record and stamps it [contract:token-flow-store/markconsumed/claims-live-record-stamps]", async () => {
         await store.save(record({ tokenHash: hash("1") }));
         const consumedAt = Date.now();
         expect(await store.markConsumed(hash("1"), consumedAt)).toBe(true);
         expect((await store.get(hash("1")))?.consumedAt).toBe(consumedAt);
       });
 
-      it("refuses a record already consumed, keeping the first stamp", async () => {
+      it("refuses a record already consumed, keeping the first stamp [contract:token-flow-store/markconsumed/refuses-record-already-consumed-keeping]", async () => {
         await store.save(record({ tokenHash: hash("1") }));
         const first = Date.now();
         await store.markConsumed(hash("1"), first);
@@ -190,13 +171,13 @@ export function runTokenFlowStoreContractTests(
         ).toBe(first);
       });
 
-      it("refuses an unknown token hash", async () => {
+      it("refuses an unknown token hash [contract:token-flow-store/markconsumed/refuses-unknown-token-hash]", async () => {
         expect(await store.markConsumed(hash("unknown"), Date.now())).toBe(
           false,
         );
       });
 
-      it(`claims a token for exactly one of ${CONCURRENT_CALLERS} concurrent redemptions`, async () => {
+      it(`claims a token for exactly one of ${CONCURRENT_CALLERS} concurrent redemptions [contract:token-flow-store/markconsumed/claims-token-exactly-n-concurrent]`, async () => {
         await store.save(record({ tokenHash: hash("1") }));
         const now = Date.now();
         const results = await race((caller) =>
@@ -209,7 +190,7 @@ export function runTokenFlowStoreContractTests(
         ).toBe(1);
       });
 
-      it("claims both tokens when two different ones are redeemed concurrently", async () => {
+      it("claims both tokens when two different ones are redeemed concurrently [contract:token-flow-store/markconsumed/claims-both-tokens-two-different]", async () => {
         await store.save(record({ tokenHash: hash("1") }));
         await store.save(record({ tokenHash: hash("2") }));
         const now = Date.now();
@@ -226,35 +207,15 @@ export function runTokenFlowStoreContractTests(
       });
     });
 
-    describe("replacePending (optional)", () => {
-      const NOT_IMPLEMENTED =
-        "replacePending is not implemented — TokenFlowService.create with " +
-        "invalidateExisting deletes then saves, so concurrent requests can " +
-        "each leave a live link";
-
-      if (options.replacePending) {
-        it("is implemented", () => {
-          assert(
-            typeof store.replacePending === "function",
-            `${NOT_IMPLEMENTED}. Implement it, or drop \`replacePending: true\`.`,
-          );
-        });
-      }
-
-      it("replaces the pair's pending records with the new one", async ({
-        skip,
-      }) => {
-        if (!store.replacePending) return skip(NOT_IMPLEMENTED);
+    describe("replacePending", () => {
+      it("replaces the pair's pending records with the new one [contract:token-flow-store/replacepending/replaces-pairs-pending-records-new]", async () => {
         await store.save(record({ tokenHash: hash("old") }));
         await store.replacePending(record({ tokenHash: hash("new") }));
         expect(await store.get(hash("old"))).toBe(null);
         expect((await store.get(hash("new")))?.tokenHash).toBe(hash("new"));
       });
 
-      it("keeps consumed records, other subjects and other purposes", async ({
-        skip,
-      }) => {
-        if (!store.replacePending) return skip(NOT_IMPLEMENTED);
+      it("keeps consumed records, other subjects and other purposes [contract:token-flow-store/replacepending/keeps-consumed-records-other-subjects]", async () => {
         await store.save(record({ tokenHash: hash("used") }));
         expect(await store.markConsumed(hash("used"), Date.now())).toBe(true);
         await store.save(
@@ -274,10 +235,7 @@ export function runTokenFlowStoreContractTests(
         assert((await store.get(hash("other-purpose"))) !== null);
       });
 
-      it(`leaves exactly one of ${CONCURRENT_CALLERS} concurrent replacements pending`, async ({
-        skip,
-      }) => {
-        if (!store.replacePending) return skip(NOT_IMPLEMENTED);
+      it(`leaves exactly one of ${CONCURRENT_CALLERS} concurrent replacements pending [contract:token-flow-store/replacepending/leaves-exactly-n-concurrent-replacements]`, async () => {
         const replace = store.replacePending.bind(store);
         await race((caller) =>
           replace(record({ tokenHash: hash(`racer-${caller}`) })),
@@ -295,83 +253,69 @@ export function runTokenFlowStoreContractTests(
       });
     });
 
-    if (expectDeleteBySubject) {
-      describe("deleteBySubject", () => {
-        it("is implemented", () => {
-          assert(
-            typeof store.deleteBySubject === "function",
-            "deleteBySubject is optional, but without it " +
-              "`TokenFlowService.invalidate` returns false and outstanding " +
-              "links stay redeemable until they expire. Implement it, or pass " +
-              "`deleteBySubject: false` to record the gap.",
-          );
-        });
-
-        it("drops the pending tokens for one (purpose, subject)", async () => {
-          await store.save(record({ tokenHash: hash("1") }));
-          await store.save(record({ tokenHash: hash("2") }));
-          await store.deleteBySubject!(PURPOSE, SUBJECT);
-          expect(await store.get(hash("1"))).toBe(null);
-          expect(await store.get(hash("2"))).toBe(null);
-        });
-
-        it("leaves other subjects and other purposes alone", async () => {
-          await store.save(record({ tokenHash: hash("mine") }));
-          await store.save(
-            record({
-              tokenHash: hash("other-subject"),
-              subject: OTHER_SUBJECT,
-            }),
-          );
-          await store.save(
-            record({
-              tokenHash: hash("other-purpose"),
-              purpose: OTHER_PURPOSE,
-            }),
-          );
-          await store.deleteBySubject!(PURPOSE, SUBJECT);
-          expect(await store.get(hash("mine"))).toBe(null);
-          assert(
-            (await store.get(hash("other-subject"))) !== null,
-            "another subject's token must survive",
-          );
-          assert(
-            (await store.get(hash("other-purpose"))) !== null,
-            "the same subject's token for another purpose must survive",
-          );
-        });
-
-        it("is a no-op when the pair has no tokens", async () => {
-          await store.save(record({ tokenHash: hash("1") }));
-          await store.deleteBySubject!(PURPOSE, OTHER_SUBJECT);
-          assert((await store.get(hash("1"))) !== null);
-        });
-
-        it("keeps an already-consumed record so it still reads as consumed", async () => {
-          await store.save(record({ tokenHash: hash("used") }));
-          await store.save(record({ tokenHash: hash("pending") }));
-          expect(await store.markConsumed(hash("used"), Date.now())).toBe(true);
-
-          await store.deleteBySubject!(PURPOSE, SUBJECT);
-
-          expect(
-            await store.get(hash("pending")),
-            "the pending token must be dropped",
-          ).toBe(null);
-          const used = await store.get(hash("used"));
-          assert(
-            used !== null,
-            "a consumed record must survive so inspect() can answer " +
-              "`consumed` rather than the generic `invalid`",
-          );
-          assert(
-            used.consumedAt !== undefined,
-            "the surviving record must still carry its consumedAt stamp",
-          );
-        });
+    describe("deleteBySubject", () => {
+      it("drops the pending tokens for one (purpose, subject) [contract:token-flow-store/deletebysubject/drops-pending-tokens]", async () => {
+        await store.save(record({ tokenHash: hash("1") }));
+        await store.save(record({ tokenHash: hash("2") }));
+        await store.deleteBySubject(PURPOSE, SUBJECT);
+        expect(await store.get(hash("1"))).toBe(null);
+        expect(await store.get(hash("2"))).toBe(null);
       });
-    } else {
-      it.skip("deleteBySubject is not implemented — outstanding links stay redeemable until they expire (deleteBySubject: false)", () => {});
-    }
+
+      it("leaves other subjects and other purposes alone [contract:token-flow-store/deletebysubject/leaves-other-subjects-other-purposes]", async () => {
+        await store.save(record({ tokenHash: hash("mine") }));
+        await store.save(
+          record({
+            tokenHash: hash("other-subject"),
+            subject: OTHER_SUBJECT,
+          }),
+        );
+        await store.save(
+          record({
+            tokenHash: hash("other-purpose"),
+            purpose: OTHER_PURPOSE,
+          }),
+        );
+        await store.deleteBySubject(PURPOSE, SUBJECT);
+        expect(await store.get(hash("mine"))).toBe(null);
+        assert(
+          (await store.get(hash("other-subject"))) !== null,
+          "another subject's token must survive",
+        );
+        assert(
+          (await store.get(hash("other-purpose"))) !== null,
+          "the same subject's token for another purpose must survive",
+        );
+      });
+
+      it("is a no-op when the pair has no tokens [contract:token-flow-store/deletebysubject/no-op-pair-has-no]", async () => {
+        await store.save(record({ tokenHash: hash("1") }));
+        await store.deleteBySubject(PURPOSE, OTHER_SUBJECT);
+        assert((await store.get(hash("1"))) !== null);
+      });
+
+      it("keeps an already-consumed record so it still reads as consumed [contract:token-flow-store/deletebysubject/keeps-already-consumed-record-so]", async () => {
+        await store.save(record({ tokenHash: hash("used") }));
+        await store.save(record({ tokenHash: hash("pending") }));
+        expect(await store.markConsumed(hash("used"), Date.now())).toBe(true);
+
+        await store.deleteBySubject(PURPOSE, SUBJECT);
+
+        expect(
+          await store.get(hash("pending")),
+          "the pending token must be dropped",
+        ).toBe(null);
+        const used = await store.get(hash("used"));
+        assert(
+          used !== null,
+          "a consumed record must survive so inspect() can answer " +
+            "`consumed` rather than the generic `invalid`",
+        );
+        assert(
+          used.consumedAt !== undefined,
+          "the surviving record must still carry its consumedAt stamp",
+        );
+      });
+    });
   });
 }

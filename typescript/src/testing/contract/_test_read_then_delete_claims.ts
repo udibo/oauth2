@@ -355,15 +355,12 @@ if (fault === "code-revoke") {
   });
 } else if (fault === "token-revoke-marks-record") {
   runTokenServiceContractTests<TestClient, TestUser>({
-    describeName:
-      "a token store without rotate or revokeRotated whose revoke marks the record it was handed",
+    describeName: "a token store whose revoke marks the record it was handed",
     makeServices: () => {
       const services = memoryServices();
       const tokens = new MemoryTokenService<TestClient, TestUser>(services);
       const claims = new MarksHandedRecord();
       const tokenService = overridden(tokens, {
-        rotate: undefined,
-        revokeRotated: undefined,
         revoke: ((token: TestToken | string, hint?: string | null) =>
           claims.claim(
             token,
@@ -373,29 +370,6 @@ if (fault === "code-revoke") {
                 ? tokens.revoke(token, hint)
                 : tokens.revoke(token),
           )) as typeof tokens.revoke,
-      });
-      return { ...services, tokenService };
-    },
-    addUser,
-    addClient,
-  });
-} else if (fault === "token-revoke-rotated-marks-record") {
-  runTokenServiceContractTests<TestClient, TestUser>({
-    describeName:
-      "a token store without rotate whose revokeRotated marks the record it was handed",
-    makeServices: () => {
-      const services = memoryServices();
-      const tokens = new MemoryTokenService<TestClient, TestUser>(services);
-      const claims = new MarksHandedRecord();
-      const tokenService = overridden(tokens, {
-        rotate: undefined,
-        revokeRotated: (token) =>
-          claims.claim(
-            token,
-            async () =>
-              (await tokens.getRefreshToken(token.refreshToken)) !== undefined,
-            () => tokens.revokeRotated(token),
-          ),
       });
       return { ...services, tokenService };
     },
@@ -427,58 +401,6 @@ if (fault === "code-revoke") {
         },
       });
       return { ...services, authorizationCodeService };
-    },
-    addUser,
-    addClient,
-  });
-} else if (fault === "token-revoke-with-rotate") {
-  runTokenServiceContractTests<TestClient, TestUser>({
-    describeName:
-      "a token store with an atomic rotate whose revoke reads then deletes",
-    makeServices: () => {
-      const services = memoryServices();
-      const tokens = new MemoryTokenService<TestClient, TestUser>(services);
-      const claims = new ReadThenDelete();
-      const tokenService = overridden(tokens, {
-        revoke: ((token: TestToken | string, hint?: string | null) =>
-          claims.claim(
-            async () => (await stored(tokens, token, hint)) !== undefined,
-            () =>
-              typeof token === "string"
-                ? tokens.revoke(token, hint)
-                : tokens.revoke(token),
-          )) as typeof tokens.revoke,
-      });
-      return { ...services, tokenService };
-    },
-    addUser,
-    addClient,
-  });
-} else if (fault === "token-revoke-rotated-answers-saved") {
-  runTokenServiceContractTests<TestClient, TestUser>({
-    describeName:
-      "a token store without rotate whose revokeRotated answers whether the token was saved",
-    makeServices: () => {
-      const services = memoryServices();
-      const tokens = new MemoryTokenService<TestClient, TestUser>(services);
-      const saved = new Set<string>();
-      const tokenService = overridden(tokens, {
-        rotate: undefined,
-        save: ((token: TestToken) => {
-          if (
-            "refreshToken" in token &&
-            typeof token.refreshToken === "string"
-          ) {
-            saved.add(token.refreshToken);
-          }
-          return tokens.save(token);
-        }) as typeof tokens.save,
-        revokeRotated: async (token) => {
-          await tokens.revokeRotated(token);
-          return saved.has(token.refreshToken);
-        },
-      });
-      return { ...services, tokenService };
     },
     addUser,
     addClient,
@@ -550,40 +472,21 @@ if (fault === "code-revoke") {
   });
 } else {
   runTokenServiceContractTests<TestClient, TestUser>({
-    describeName:
-      fault === "token-revoke-rotated"
-        ? "a token store without rotate whose revokeRotated reads then deletes"
-        : "a token store without rotate or revokeRotated whose revoke reads then deletes",
+    describeName: "a token store whose revoke reads then deletes",
     makeServices: () => {
       const services = memoryServices();
       const tokens = new MemoryTokenService<TestClient, TestUser>(services);
       const claims = new ReadThenDelete();
-      const tokenService = overridden(
-        tokens,
-        fault === "token-revoke-rotated"
-          ? {
-              rotate: undefined,
-              revokeRotated: (token) =>
-                claims.claim(
-                  async () =>
-                    (await tokens.getRefreshToken(token.refreshToken)) !==
-                    undefined,
-                  () => tokens.revokeRotated(token),
-                ),
-            }
-          : {
-              rotate: undefined,
-              revokeRotated: undefined,
-              revoke: ((token: TestToken | string, hint?: string | null) =>
-                claims.claim(
-                  async () => (await stored(tokens, token, hint)) !== undefined,
-                  () =>
-                    typeof token === "string"
-                      ? tokens.revoke(token, hint)
-                      : tokens.revoke(token),
-                )) as typeof tokens.revoke,
-            },
-      );
+      const tokenService = overridden(tokens, {
+        revoke: ((token: TestToken | string, hint?: string | null) =>
+          claims.claim(
+            async () => (await stored(tokens, token, hint)) !== undefined,
+            () =>
+              typeof token === "string"
+                ? tokens.revoke(token, hint)
+                : tokens.revoke(token),
+          )) as typeof tokens.revoke,
+      });
       return { ...services, tokenService };
     },
     addUser,

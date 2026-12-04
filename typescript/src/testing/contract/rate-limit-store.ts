@@ -72,7 +72,7 @@ export function runRateLimitStoreContractTests(
     });
 
     describe("increment", () => {
-      it("opens a window at count 1 that ends one window from now", async () => {
+      it("opens a window at count 1 that ends one window from now [contract:rate-limit-store/increment/opens-window-count-1-ends]", async () => {
         const result = await store.increment(KEY, WINDOW_MS, now);
         expect(result.count).toStrictEqual(1);
         expect(
@@ -80,7 +80,7 @@ export function runRateLimitStoreContractTests(
         ).toBeLessThanOrEqual(tolerance);
       });
 
-      it("counts up within the window without moving its end", async () => {
+      it("counts up within the window without moving its end [contract:rate-limit-store/increment/counts-up-within-window-without]", async () => {
         const first = await store.increment(KEY, WINDOW_MS, now);
         const second = await store.increment(KEY, WINDOW_MS, now + 10);
         const third = await store.increment(KEY, WINDOW_MS, now + 20);
@@ -92,7 +92,7 @@ export function runRateLimitStoreContractTests(
         ).toStrictEqual([first.resetAt, first.resetAt]);
       });
 
-      it("opens a fresh window once the previous one has lapsed", async () => {
+      it("opens a fresh window once the previous one has lapsed [contract:rate-limit-store/increment/opens-fresh-window-once-previous]", async () => {
         const first = await store.increment(KEY, WINDOW_MS, now);
         const after = first.resetAt + 1;
         const result = await store.increment(KEY, WINDOW_MS, after);
@@ -102,14 +102,14 @@ export function runRateLimitStoreContractTests(
         ).toBeLessThanOrEqual(tolerance);
       });
 
-      it("counts each key on its own", async () => {
+      it("counts each key on its own [contract:rate-limit-store/increment/counts-each-key-own]", async () => {
         await store.increment(KEY, WINDOW_MS, now);
         await store.increment(KEY, WINDOW_MS, now);
         const other = await store.increment(OTHER_KEY, WINDOW_MS, now);
         expect(other.count).toStrictEqual(1);
       });
 
-      it("gives every concurrent hit its own count", async () => {
+      it("gives every concurrent hit its own count [contract:rate-limit-store/increment/gives-every-concurrent-hit-own]", async () => {
         const results = await Promise.all(
           Array.from({ length: 5 }, () => store.increment(KEY, WINDOW_MS, now)),
         );
@@ -127,7 +127,7 @@ export function runRateLimitStoreContractTests(
     });
 
     describe("reset", () => {
-      it("sends the key back to a fresh window", async () => {
+      it("sends the key back to a fresh window [contract:rate-limit-store/reset/sends-key-back-fresh-window]", async () => {
         await store.increment(KEY, WINDOW_MS, now);
         await store.increment(KEY, WINDOW_MS, now);
         await store.reset(KEY);
@@ -138,7 +138,7 @@ export function runRateLimitStoreContractTests(
         ).toBeLessThanOrEqual(tolerance);
       });
 
-      it("clears only the key it is given", async () => {
+      it("clears only the key it is given [contract:rate-limit-store/reset/clears-only-key-given]", async () => {
         await store.increment(KEY, WINDOW_MS, now);
         await store.increment(OTHER_KEY, WINDOW_MS, now);
         await store.reset(KEY);
@@ -146,7 +146,7 @@ export function runRateLimitStoreContractTests(
         expect(other.count).toStrictEqual(2);
       });
 
-      it("is a no-op for a key with no counter", async () => {
+      it("is a no-op for a key with no counter [contract:rate-limit-store/reset/no-op-key-no-counter]", async () => {
         await store.reset("never-seen");
         const result = await store.increment("never-seen", WINDOW_MS, now);
         assert(result.count === 1);

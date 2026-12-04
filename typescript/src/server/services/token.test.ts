@@ -40,8 +40,16 @@ class StubTokenService extends AbstractTokenService<
   revoke(): Promise<boolean> {
     return Promise.resolve(true);
   }
-  revokeCode(): Promise<boolean> {
-    return Promise.resolve(true);
+  getRevokedRefreshToken(): Promise<
+    RefreshToken<TestClient, TestUser, BasicScope> | undefined
+  > {
+    return Promise.resolve(undefined);
+  }
+  revokeFamily(): Promise<boolean> {
+    return Promise.resolve(false);
+  }
+  revokeByUser(): Promise<boolean> {
+    return Promise.resolve(false);
   }
 }
 

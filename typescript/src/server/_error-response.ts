@@ -25,7 +25,7 @@ export function oauth2ErrorResponse(oauth2Error: OAuth2Error): Response {
     error: oauth2Error.extensions.error ?? "server_error",
   };
   const description =
-    oauth2Error.extensions.error_description ?? oauth2Error.exposedMessage;
+    oauth2Error.extensions.error_description ?? oauth2Error.detail;
   if (description) {
     body.error_description = description;
   }

@@ -18,6 +18,7 @@
  * @module
  */
 
+import type { Clock } from "../utils/clock.ts";
 import { delay } from "../utils/_delay.ts";
 import {
   buildResetUrl,
@@ -109,7 +110,7 @@ export interface IdentityUserStore<User extends IdentityUser> {
   findByEmail(email: string): Promise<User | undefined>;
   /**
    * The email address stored for `user`, the one {@link findByEmail} matched.
-   * When implemented, {@link IdentityService.requestPasswordReset},
+   * {@link IdentityService.requestPasswordReset},
    * {@link IdentityService.requestSignInLink} and
    * {@link IdentityService.requestSignInCode} mail and bind their credential
    * to this address instead of the string the requester typed, so a lookup
@@ -117,12 +118,12 @@ export interface IdentityUserStore<User extends IdentityUser> {
    * does not hold. Return `undefined` when the user has no address; nothing is
    * mailed then, and {@link IdentityService.verifySignInCode} answers
    * `invalid`. A throw is treated like a failed mint: nothing is sent and the
-   * request resolves as for an unknown address. Without it, those flows use
-   * the typed address, trimmed. The per-address request throttles key on the
+   * request resolves as for an unknown address. The per-address request
+   * throttles key on the
    * typed address, lower-cased, so pass one normalized the way
    * `findByEmail` folds it when that fold goes beyond letter case.
    */
-  emailOf?(user: User): string | undefined | Promise<string | undefined>;
+  emailOf(user: User): string | undefined | Promise<string | undefined>;
   /**
    * The user's stored password credential, or `undefined`.
    *
@@ -142,16 +143,14 @@ export interface IdentityUserStore<User extends IdentityUser> {
    * the number of sessions revoked. On a throw, none of the three may have
    * happened.
    *
-   * Optional. Implement it when the credential and the sessions share a
-   * database, so a session-store outage cannot leave a reset with the new
-   * password set and the old sessions live. When present,
-   * {@link IdentityService.resetPassword} calls it instead of
-   * {@link setCredential} and {@link clearLegacyCredential}. The reset link is
-   * still spent first. A configured `sessions` service is still called after
+   * {@link IdentityService.resetPassword} calls it after spending the reset
+   * link. Keep the credential and the sessions in one database so a
+   * session-store outage cannot leave a reset with the new password set and
+   * the old sessions live. A configured `sessions` service is still called after
    * this commits, for session state outside the transaction, such as a cache.
    * Its `revokeAllByUser` then finds nothing left in the shared database.
    */
-  resetCredential?(
+  resetCredential(
     userId: string,
     credential: PasswordCredential,
   ): Promise<number>;
@@ -167,18 +166,18 @@ export interface IdentityUserStore<User extends IdentityUser> {
    * then write. On `false` the service re-reads the credential and re-verifies
    * the password against it, so a concurrent sign-in that rehashed first still
    * lets this one in while a reset or change to a different password rejects
-   * it. Without this capability, sign-in succeeds but automatic rehash and
-   * imported credential upgrades are skipped; explicit password resets still
-   * work.
+   * it. Sign-in calls it for automatic rehash and imported credential
+   * upgrades.
    */
-  replaceCredential?(
+  replaceCredential(
     userId: string,
     expected: PasswordCredential | undefined,
     credential: PasswordCredential,
     binding?: ReplaceCredentialBinding,
   ): Promise<boolean>;
   /**
-   * Mark the user's email verified. Omit if you don't verify email.
+   * Mark the user's email verified. {@link IdentityService.verifyEmail} calls
+   * it before spending the verification link.
    *
    * `email` is the address the verification token was **issued for**, when the
    * token carried one. Your implementation must only flip the flag when the
@@ -191,28 +190,28 @@ export interface IdentityUserStore<User extends IdentityUser> {
    * Must be idempotent: it runs before the single-use token is consumed, so a
    * retried link calls it again.
    */
-  markEmailVerified?(userId: string, email?: string): Promise<void>;
+  markEmailVerified(userId: string, email?: string): Promise<void>;
   /**
    * The user's imported foreign password hash (bcrypt/argon2/PBKDF2/… PHC
-   * string), or `null` once migrated or never imported. Implement it — alongside
-   * a `legacyCredential` column and {@link IdentityUserStore.clearLegacyCredential}
-   * — to enable upgrade-on-login: {@link IdentityService.signIn} verifies this
+   * string), or `null` once migrated or never imported. A store that never
+   * imported passwords resolves `null`. With a `legacyCredential` column it
+   * enables upgrade-on-login: {@link IdentityService.signIn} verifies this
    * hash with the configured `legacyVerifiers` only while the user has no
    * native credential (the native credential, once set, is authoritative —
    * a wrong password never falls back to the imported hash). Only consulted
    * when `legacyVerifiers` is set.
    */
-  getLegacyCredential?(userId: string): Promise<string | null>;
+  getLegacyCredential(userId: string): Promise<string | null>;
   /**
    * Drop the user's imported foreign hash once it is superseded — after a
    * successful upgrade-on-login and after {@link IdentityService.resetPassword}.
-   * **Implement this whenever you implement {@link getLegacyCredential}:** a
-   * lingering foreign hash keeps the old imported password alive as a
+   * A lingering foreign hash keeps the old imported password alive as a
    * fallback — ignored while a native credential exists, but it would come
    * back to life if the native credential is ever removed. Called at most
-   * once per user per supersession.
+   * once per user per supersession; a store that never imported passwords
+   * does nothing.
    */
-  clearLegacyCredential?(userId: string): Promise<void>;
+  clearLegacyCredential(userId: string): Promise<void>;
 }
 
 /**
@@ -253,10 +252,9 @@ export interface IdentityServiceOptions<User extends IdentityUser> {
   /**
    * Password hasher. Defaults to a new {@link PasswordIdentityService}
    * (PBKDF2-SHA-256). Any {@link PasswordHasherLike} works, so argon2 or scrypt
-   * plug in with your own dependency. When the hasher implements
-   * `needsRehash`, {@link IdentityService.signIn} transparently re-hashes and
-   * stores a credential whose work factor has fallen behind, when the user
-   * store implements `replaceCredential`.
+   * plug in with your own dependency. When the hasher's `needsRehash`
+   * answers `true`, {@link IdentityService.signIn} transparently re-hashes
+   * and stores the credential through the user store's `replaceCredential`.
    */
   passwords?: PasswordHasherLike;
   /**
@@ -415,10 +413,10 @@ export interface IdentityServiceOptions<User extends IdentityUser> {
     password: string;
   }) => Promise<User | null>;
   /**
-   * Session revocation, called on a successful password reset. Optional. When
-   * the user store implements {@link IdentityUserStore.resetCredential}, the
-   * reset still calls `revokeAllByUser` after that transaction commits, so
-   * session state the transaction cannot reach is revoked too. Omit it when
+   * Session revocation, called on a successful password reset. Optional. The
+   * reset calls `revokeAllByUser` after
+   * {@link IdentityUserStore.resetCredential} commits, so session state the
+   * transaction cannot reach is revoked too. Omit it when
    * the store's transaction already covers every place a session lives.
    */
   sessions?: RevocableSessionService;
@@ -537,10 +535,9 @@ export interface IdentityServiceOptions<User extends IdentityUser> {
    * records consecutive wrong-password failures per account and — once the
    * threshold locks the account — rejects further attempts with the same
    * uniform, timing-equalized `null` an unknown identifier gets (no lockout
-   * oracle). With a lockout that implements
-   * {@link AccountLockoutLike.reserveAttempt}, as `AccountLockout` does,
-   * each attempt is counted before its password is checked, so concurrent
-   * guesses cannot exceed the threshold. A successful sign-in resets the count;
+   * oracle). Each attempt is counted through
+   * {@link AccountLockoutLike.reserveAttempt} before its password is checked,
+   * so concurrent guesses cannot exceed the threshold. A successful sign-in resets the count;
    * {@link IdentityService.unlockAccount} clears a lock via an emailed
    * single-use token.
    */
@@ -559,6 +556,12 @@ export interface IdentityServiceOptions<User extends IdentityUser> {
    * absent.
    */
   onEvent?: IdentityEventHook;
+  /**
+   * Time source for the sign-in-code service this builds from `otp`. Defaults
+   * to {@linkcode systemClock}. Pass the same clock to the stores and
+   * services you hand it.
+   */
+  clock?: Clock;
 }
 
 /**
@@ -766,6 +769,7 @@ export class IdentityService<User extends IdentityUser> {
           digits: options.otp.digits,
           ttlMs: options.otp.ttlMs,
           maxAttempts: options.otp.maxAttempts,
+          clock: options.clock,
         })
       : undefined;
     this.#lockout = options.lockout;
@@ -993,9 +997,8 @@ export class IdentityService<User extends IdentityUser> {
 
   /**
    * Resolves with the same `void` whether or not the email maps to a user. If
-   * it does, mints a single-use reset token (voiding outstanding ones when the
-   * token store implements `deleteBySubject`) and calls
-   * `delivery.sendPasswordReset`. Only that branch awaits minting and delivery,
+   * it does, mints a single-use reset token, voiding outstanding ones, and
+   * calls `delivery.sendPasswordReset`. Only that branch awaits minting and delivery,
    * so it is not timing-uniform — send from a background queue and throttle by
    * IP at the route, as for {@link IdentityService.requestSignInLink}. A
    * token store that throws while minting is trapped like a throwing delivery
@@ -1022,7 +1025,7 @@ export class IdentityService<User extends IdentityUser> {
       this.#emit({ type: "password_reset.requested", email: normalized });
     if (!user) return await unmailed();
     await this.#trapMintFailure("password_reset", async () => {
-      const to = await this.#mailAddress(user, normalized);
+      const to = await this.#mailAddress(user);
       if (!to) return await unmailed();
       await this.#issueAndDeliver(tokens, {
         hook: "sendPasswordReset",
@@ -1050,8 +1053,7 @@ export class IdentityService<User extends IdentityUser> {
    *
    * A reset is the user's "lock everyone else out" action, so the outstanding
    * passwordless credentials for the same account are voided too: sign-in links
-   * (needs a token store with `deleteBySubject` — without it they stay
-   * redeemable until they expire) and, when an `otp` service is configured, the
+   * and, when an `otp` service is configured, the
    * pending sign-in code. Neither can fail the reset: a store that throws is
    * logged and the reset still completes, since the password has already
    * changed by then. Each is voided independently, so one store failing does
@@ -1067,13 +1069,10 @@ export class IdentityService<User extends IdentityUser> {
    * error rethrows. Each reason names what already changed and how to finish
    * the reset; see the event's documentation.
    *
-   * Without {@link IdentityUserStore.resetCredential}, sessions are revoked
-   * **after** the password is changed, in a separate call, so a session-store
-   * outage leaves the new password set and the old sessions live. A store
-   * that implements it makes the password write and the revocation one
-   * transaction; a configured `sessions` service then runs after the commit
-   * and can still report `session_revocation_failed` for the state outside
-   * it. `password_reset.completed` carries `sessionsRevoked`, the sum of the
+   * {@link IdentityUserStore.resetCredential} makes the password write and
+   * the revocation one transaction; a configured `sessions` service then runs
+   * after the commit and can still report `session_revocation_failed` for the
+   * state outside it. `password_reset.completed` carries `sessionsRevoked`, the sum of the
    * counts the store and the `sessions` service reported.
    *
    * @throws {IdentityError} `weak_password` when `password` fails the password
@@ -1101,25 +1100,15 @@ export class IdentityService<User extends IdentityUser> {
     });
     if (consumed.status !== "success") return null;
     const userId = consumed.resolved.subject;
-    const resetCredential = this.#users.resetCredential;
-    let sessionsRevoked: number | undefined;
+    let sessionsRevoked = 0;
     await this.#failResetOnThrow(
       userId,
       "credential_write_failed",
       async () => {
         const credential = await this.#passwords.hash(input.password);
-        if (resetCredential) {
-          sessionsRevoked = await resetCredential.call(
-            this.#users,
-            userId,
-            credential,
-          );
-        } else {
-          await this.#users.setCredential(userId, credential);
-        }
+        sessionsRevoked = await this.#users.resetCredential(userId, credential);
       },
     );
-    if (!resetCredential) await this.#clearLegacyAfterReset(userId);
     await this.#voidPasswordlessCredentials(
       tokens,
       userId,
@@ -1131,8 +1120,7 @@ export class IdentityService<User extends IdentityUser> {
         userId,
         "session_revocation_failed",
         async () => {
-          sessionsRevoked =
-            (sessionsRevoked ?? 0) + (await sessions.revokeAllByUser(userId));
+          sessionsRevoked += await sessions.revokeAllByUser(userId);
         },
       );
     }
@@ -1145,7 +1133,7 @@ export class IdentityService<User extends IdentityUser> {
     await this.#emit({
       type: "password_reset.completed",
       userId,
-      ...(sessionsRevoked === undefined ? {} : { sessionsRevoked }),
+      sessionsRevoked,
     });
     return { userId };
   }
@@ -1163,17 +1151,6 @@ export class IdentityService<User extends IdentityUser> {
     } catch (error) {
       await this.#emit({ type: "password_reset.failed", reason, userId });
       throw error;
-    }
-  }
-
-  async #clearLegacyAfterReset(userId: string): Promise<void> {
-    try {
-      await this.#users.clearLegacyCredential?.(userId);
-    } catch (error) {
-      console.error(
-        "[@udibo/oauth2] resetPassword legacy-credential clear failed:",
-        error instanceof Error ? error.message : error,
-      );
     }
   }
 
@@ -1245,7 +1222,7 @@ export class IdentityService<User extends IdentityUser> {
       failed: (reason) => ({ type: "email_verification.failed", reason }),
       refuse: (subject) => sessionRefusal(input.sessionUserId, subject),
       beforeConsume: (subject, data) =>
-        this.#users.markEmailVerified?.(subject, emailFromData(data)),
+        this.#users.markEmailVerified(subject, emailFromData(data)),
     });
     if (result.status !== "success") return result;
     const userId = result.resolved.subject;
@@ -1323,9 +1300,7 @@ export class IdentityService<User extends IdentityUser> {
 
   async #getLegacyCredential(userId: string): Promise<string | null> {
     if (!this.#legacyVerifiers) return null;
-    const get = this.#users.getLegacyCredential;
-    if (!get) return null;
-    return (await get.call(this.#users, userId)) ?? null;
+    return (await this.#users.getLegacyCredential(userId)) ?? null;
   }
 
   async #tryLegacy(
@@ -1348,8 +1323,8 @@ export class IdentityService<User extends IdentityUser> {
 
   /**
    * Passwordless request: always resolves with the same `void` result. If the
-   * email maps to a user, mints a single-use sign-in token (voiding outstanding
-   * ones when the token store implements `deleteBySubject`) and calls
+   * email maps to a user, mints a single-use sign-in token, voiding outstanding
+   * ones, and calls
    * `delivery.sendSignInLink`; an unknown email does neither, so the **return
    * value** never reveals whether an account exists.
    * The synchronous path is not fully timing-uniform, though — only the
@@ -1387,7 +1362,7 @@ export class IdentityService<User extends IdentityUser> {
       this.#emit({ type: "signin_link.requested", email: normalized });
     if (!user) return await unmailed();
     await this.#trapMintFailure("signin_link", async () => {
-      const to = await this.#mailAddress(user, normalized);
+      const to = await this.#mailAddress(user);
       if (!to) return await unmailed();
       await this.#issueAndDeliver(tokens, {
         hook: "sendSignInLink",
@@ -1483,7 +1458,7 @@ export class IdentityService<User extends IdentityUser> {
       this.#emit({ type: "signin_code.requested", email: normalized });
     if (!user) return await unmailed();
     await this.#trapMintFailure("signin_code", async () => {
-      const to = await this.#mailAddress(user, normalized);
+      const to = await this.#mailAddress(user);
       if (!to) return await unmailed();
       await otp.request({
         email: to,
@@ -1524,7 +1499,7 @@ export class IdentityService<User extends IdentityUser> {
       { type: "signin_code.rate_limited", email },
     );
     const user = await this.#users.findByEmail(email);
-    const codeAddress = user ? await this.#codeAddress(user, email) : undefined;
+    const codeAddress = user ? await this.#codeAddress(user) : undefined;
     const result = await otp.verify({
       email: codeAddress ?? email,
       purpose: TokenPurpose.SignIn,
@@ -1611,34 +1586,33 @@ export class IdentityService<User extends IdentityUser> {
     identifier: string,
     lockReported: boolean,
   ): SignInAttempt {
-    const reserve = this.#lockout?.reserveAttempt?.bind(this.#lockout);
-    if (!reserve) {
+    const lockout = this.#lockout;
+    if (!lockout) {
       return {
         admit: () => Promise.resolve(true),
-        fail: () => this.#recordSignInFailure(userId, identifier),
+        fail: () => Promise.resolve(),
         release: () => Promise.resolve(),
         abandon: () => Promise.resolve(),
       };
     }
-    const unreserve = this.#lockout?.releaseAttempt?.bind(this.#lockout);
     let reservation: LockoutFailureResult | undefined;
     const announceLock = async (): Promise<void> => {
       if (reservation) await this.#emitLockout(userId, identifier, reservation);
     };
     return {
       admit: async () => {
-        reservation = await reserve(userId);
+        reservation = await lockout.reserveAttempt(userId);
         if (!reservation.locked || reservation.justLocked) return true;
         if (!lockReported) await this.#emitSignInLocked(userId, identifier);
         if (!this.#enforce) return true;
-        await unreserve?.(userId);
+        await lockout.releaseAttempt(userId);
         return false;
       },
       fail: announceLock,
       release: async () => {
         let released: boolean;
         try {
-          released = (await unreserve?.(userId)) ?? false;
+          released = await lockout.releaseAttempt(userId);
         } catch (error) {
           await announceLock();
           throw error;
@@ -1700,11 +1674,7 @@ export class IdentityService<User extends IdentityUser> {
     password: string,
     credential: PasswordCredential,
   ): Promise<boolean> {
-    if (
-      !this.#users.replaceCredential ||
-      !this.#passwords.needsRehash?.(credential)
-    )
-      return true;
+    if (!this.#passwords.needsRehash(credential)) return true;
     let replaced: boolean;
     try {
       replaced = await this.#users.replaceCredential(
@@ -1725,7 +1695,6 @@ export class IdentityService<User extends IdentityUser> {
     verifierId: string,
     legacyCredential: string,
   ): Promise<boolean> {
-    if (!this.#users.replaceCredential) return true;
     let upgraded: boolean;
     try {
       upgraded = await this.#users.replaceCredential(
@@ -1740,7 +1709,7 @@ export class IdentityService<User extends IdentityUser> {
     }
     if (!upgraded) return await this.#verifyCurrentCredential(userId, password);
     try {
-      await this.#users.clearLegacyCredential?.(userId);
+      await this.#users.clearLegacyCredential(userId);
     } catch (error) {
       this.#logPersistFailure("upgrade-on-login", error);
     }
@@ -1777,18 +1746,6 @@ export class IdentityService<User extends IdentityUser> {
       justLocked: true,
       lockedUntil: status.lockedUntil,
     });
-  }
-
-  async #recordSignInFailure(
-    userId: string,
-    identifier: string,
-  ): Promise<void> {
-    if (!this.#lockout) return;
-    await this.#emitLockout(
-      userId,
-      identifier,
-      await this.#lockout.recordFailure(userId),
-    );
   }
 
   async #emitLockout(
@@ -1910,17 +1867,16 @@ export class IdentityService<User extends IdentityUser> {
     return { status: "success", resolved };
   }
 
-  async #codeAddress(user: User, typed: string): Promise<string | undefined> {
+  async #codeAddress(user: User): Promise<string | undefined> {
     try {
-      return await this.#mailAddress(user, typed);
+      return await this.#mailAddress(user);
     } catch (error) {
       this.#logPersistFailure("stored address lookup", error);
       return undefined;
     }
   }
 
-  async #mailAddress(user: User, typed: string): Promise<string | undefined> {
-    if (!this.#users.emailOf) return typed;
+  async #mailAddress(user: User): Promise<string | undefined> {
     const stored = await this.#users.emailOf(user);
     return typeof stored === "string" && stored.trim() !== ""
       ? stored

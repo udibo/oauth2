@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 import * as errors from "./errors.ts";
@@ -9,6 +9,14 @@ import {
   DEFAULT_PBKDF2_ITERATIONS,
   LEGACY_PBKDF2_ITERATIONS,
 } from "./identity/password.ts";
+import {
+  DEFAULT_PASSKEY_ALGORITHMS,
+  MemoryPasskeyChallengeStore,
+  MemoryPasskeyStore,
+  type PasskeyAlgorithm,
+  type PasskeyRelyingParty,
+  PasskeyService,
+} from "./identity/passkeys/service.ts";
 import type { BasicScope } from "./models/scope.ts";
 import {
   AuthorizationServer,
@@ -29,6 +37,7 @@ import {
   signJwt,
   StaticSigningKeyProvider,
 } from "./server/signing-keys.ts";
+import { TestPasskeyAuthenticator } from "./testing/passkey-authenticator.ts";
 import {
   basicAuthHeader,
   MemoryAuthorizationCodeService,
@@ -101,6 +110,14 @@ const defaultsSpec = new Map(
   ),
 );
 const metadataSpec = readSpec<MetadataFile>("metadata.yaml");
+const passkeysSpec = readSpec<{
+  algorithms: { default: PasskeyAlgorithm[]; opt_in: PasskeyAlgorithm[] };
+  defaults: DefaultSpec[];
+  rules: { id: string }[];
+}>("passkeys.yaml");
+const passkeyDefaults = new Map(
+  passkeysSpec.defaults.map((entry) => [entry.name, entry.value]),
+);
 
 function specDefault(name: string): number | string {
   const value = defaultsSpec.get(name);
@@ -154,6 +171,8 @@ describe("spec files", () => {
       [...defaultsSpec.keys()],
       metadataSpec.fields.map((entry) => entry.name),
       metadataSpec.conditions.map((entry) => entry.name),
+      passkeysSpec.defaults.map((entry) => entry.name),
+      passkeysSpec.rules.map((entry) => entry.id),
     ];
     for (const list of names) expect(new Set(list).size).toBe(list.length);
     expect(
@@ -212,11 +231,12 @@ describe("TypeScript matches spec/errors.yaml", () => {
         ? errorTypes.find(
             (candidate) => candidate.extensions.error === entry.code,
           )
-        : new errors.OAuth2Error(entry.status, undefined, {
+        : new errors.OAuth2Error(undefined, {
+            status: entry.status,
             extensions: { error: entry.code },
           });
       expect(error?.status).toBe(entry.status);
-      expect(error?.exposedMessage).toBe(entry.default_description);
+      expect(error?.detail).toBe(entry.default_description);
       if (entry.error_type) expect(error?.name).toBe(entry.title);
     });
   }
@@ -226,7 +246,8 @@ describe("TypeScript matches spec/errors.yaml", () => {
       resolve: () => ({ services: {} }) as never,
     });
     for (const entry of errorsSpec.errors) {
-      const error = new errors.OAuth2Error(entry.status, "failed", {
+      const error = new errors.OAuth2Error("failed", {
+        status: entry.status,
         extensions: { error: entry.code },
       });
       const challenge = server.buildWwwAuthenticate(error);
@@ -242,7 +263,8 @@ describe("TypeScript matches spec/errors.yaml", () => {
       dpop: { replayStore: new MemoryDpopReplayStore() },
     });
     for (const entry of errorsSpec.errors) {
-      const error = new errors.OAuth2Error(entry.status, "failed", {
+      const error = new errors.OAuth2Error("failed", {
+        status: entry.status,
         extensions: { error: entry.code },
       });
       const dpop = server.buildWwwAuthenticate(error).split(", DPoP ")[1];
@@ -260,7 +282,8 @@ describe("TypeScript matches spec/errors.yaml", () => {
     for (const header of errorsSpec.responses.bearer_protected!.headers) {
       for (const status of header.when?.status ?? []) {
         const response = server.handleAuthError(
-          new errors.OAuth2Error(status, "failed", {
+          new errors.OAuth2Error("failed", {
+            status: status,
             extensions: { error: "insufficient_permissions" },
           }),
         );
@@ -638,3 +661,186 @@ function handle(
       throw new Error(`no handler for ${endpoint}`);
   }
 }
+
+describe("TypeScript matches spec/passkeys.yaml", () => {
+  const origin = "https://login.example.com";
+  const relyingParty: PasskeyRelyingParty = {
+    id: "login.example.com",
+    name: "Example",
+    origins: [origin],
+  };
+  const user = { id: "user-ada", name: "ada@example.com" };
+
+  function passkeyDefault(name: string): number | string {
+    const value = passkeyDefaults.get(name);
+    if (value === undefined) throw new Error(`spec has no passkey ${name}`);
+    return value;
+  }
+
+  function createPasskeys(): PasskeyService {
+    return new PasskeyService({
+      store: new MemoryPasskeyStore(),
+      challenges: new MemoryPasskeyChallengeStore(),
+    });
+  }
+
+  async function register(
+    passkeys: PasskeyService,
+    authenticator: TestPasskeyAuthenticator,
+    overrides: Parameters<TestPasskeyAuthenticator["register"]>[1] = {},
+  ) {
+    const { ceremonyId, options } = await passkeys.startRegistration({
+      relyingParty,
+      user,
+    });
+    return await passkeys.finishRegistration({
+      relyingParty,
+      ceremonyId,
+      userId: user.id,
+      response: await authenticator.register(options, overrides),
+    });
+  }
+
+  it("offers the default algorithms and accepts the opt-in ones", () => {
+    expect([...DEFAULT_PASSKEY_ALGORITHMS]).toEqual(
+      passkeysSpec.algorithms.default,
+    );
+    expect(
+      () =>
+        new PasskeyService({
+          store: new MemoryPasskeyStore(),
+          challenges: new MemoryPasskeyChallengeStore(),
+          algorithms: [
+            ...passkeysSpec.algorithms.opt_in,
+            ...passkeysSpec.algorithms.default,
+          ],
+        }),
+    ).not.toThrow();
+  });
+
+  it("uses the ceremony options and limits", async () => {
+    const passkeys = createPasskeys();
+    const registration = await passkeys.startRegistration({
+      relyingParty,
+      user,
+    });
+    const authentication = await passkeys.startAuthentication({
+      relyingParty,
+    });
+    expect({
+      challenge_ttl: registration.options.timeout! / 1000,
+      max_passkeys_per_user: passkeys.maxPasskeysPerUser,
+      resident_key: registration.options.authenticatorSelection?.residentKey,
+      registration_user_verification:
+        registration.options.authenticatorSelection?.userVerification,
+      authentication_user_verification: authentication.options.userVerification,
+      attestation: registration.options.attestation,
+    }).toEqual({
+      challenge_ttl: passkeyDefault("challenge_ttl"),
+      max_passkeys_per_user: passkeyDefault("max_passkeys_per_user"),
+      resident_key: passkeyDefault("resident_key"),
+      registration_user_verification: passkeyDefault(
+        "registration_user_verification",
+      ),
+      authentication_user_verification: passkeyDefault(
+        "authentication_user_verification",
+      ),
+      attestation: passkeyDefault("attestation"),
+    });
+    expect(authentication.options.timeout! / 1000).toBe(
+      passkeyDefault("challenge_ttl"),
+    );
+  });
+
+  it("caps the user handle and the passkey name", async () => {
+    const passkeys = createPasskeys();
+    const handleBytes = passkeyDefault("max_user_handle_bytes") as number;
+    await expect(
+      passkeys.startRegistration({
+        relyingParty,
+        user: { id: "u".repeat(handleBytes), name: "max" },
+      }),
+    ).resolves.toBeDefined();
+    await expect(
+      passkeys.startRegistration({
+        relyingParty,
+        user: { id: "u".repeat(handleBytes + 1), name: "over" },
+      }),
+    ).rejects.toThrow(TypeError);
+
+    const nameLength = passkeyDefault("max_name_length") as number;
+    const { ceremonyId, options } = await passkeys.startRegistration({
+      relyingParty,
+      user,
+    });
+    const result = await passkeys.finishRegistration({
+      relyingParty,
+      ceremonyId,
+      userId: user.id,
+      response: await new TestPasskeyAuthenticator({ origin }).register(
+        options,
+      ),
+      name: "🔑".repeat(nameLength + 1),
+    });
+    assert(result.registered);
+    expect([...result.passkey.name]).toHaveLength(nameLength);
+  });
+
+  const ruleProbes: Record<string, () => Promise<void>> = {
+    "backup-eligibility-unchanged": async () => {
+      const passkeys = createPasskeys();
+      const authenticator = new TestPasskeyAuthenticator({ origin });
+      expect((await register(passkeys, authenticator)).registered).toBe(true);
+      const { ceremonyId, options } = await passkeys.startAuthentication({
+        relyingParty,
+      });
+      expect(
+        await passkeys.finishAuthentication({
+          relyingParty,
+          ceremonyId,
+          response: await authenticator.authenticate(options, {
+            synced: false,
+          }),
+        }),
+      ).toEqual({ valid: false, reason: "invalid" });
+    },
+    "unrequested-attestation-ignored": async () => {
+      const passkeys = createPasskeys();
+      const volunteered = await register(
+        passkeys,
+        new TestPasskeyAuthenticator({ origin }),
+        {
+          attestation: {
+            format: "packed",
+            statement: new Map<string, unknown>([
+              ["alg", -7],
+              ["sig", new Uint8Array(8)],
+            ]),
+          },
+        },
+      );
+      expect(volunteered.registered).toBe(true);
+      const malformed = await register(
+        passkeys,
+        new TestPasskeyAuthenticator({ origin }),
+        {
+          attestation: {
+            format: "packed",
+            statement: "not a map" as unknown as Map<string, unknown>,
+          },
+        },
+      );
+      expect(malformed).toEqual({ registered: false, reason: "invalid" });
+    },
+  };
+
+  it("has a probe for every rule", () => {
+    expect(Object.keys(ruleProbes).toSorted(byText)).toEqual(
+      passkeysSpec.rules.map((rule) => rule.id).toSorted(byText),
+    );
+  });
+
+  for (const [id, probe] of Object.entries(ruleProbes)) {
+    it(`follows the ${id} rule`, probe);
+  }
+});

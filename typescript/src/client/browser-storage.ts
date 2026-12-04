@@ -10,6 +10,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../utils/clock.ts";
 import type {
   AuthRequestRecord,
   AuthRequestStorage,
@@ -203,6 +204,8 @@ export interface SessionStorageAuthRequestStorageOptions {
    * or the tab closes. Defaults to 10 minutes.
    */
   ttlMs?: number;
+  /** Time source for record expiry. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 /**
@@ -219,11 +222,13 @@ export interface SessionStorageAuthRequestStorageOptions {
 export class SessionStorageAuthRequestStorage implements AuthRequestStorage {
   readonly #keyPrefix: string;
   readonly #ttlMs: number;
+  readonly #clock: Clock;
 
   /** Configures the key prefix and TTL; both default per option. */
   constructor(options: SessionStorageAuthRequestStorageOptions = {}) {
     this.#keyPrefix = options.keyPrefix ?? "oauth2:auth-req:";
     this.#ttlMs = options.ttlMs ?? 10 * 60 * 1000;
+    this.#clock = options.clock ?? systemClock;
   }
 
   /**
@@ -238,7 +243,7 @@ export class SessionStorageAuthRequestStorage implements AuthRequestStorage {
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw) as AuthRequestRecord;
-      if (Date.now() - parsed.createdAt > this.#ttlMs) {
+      if (this.#clock.now() - parsed.createdAt > this.#ttlMs) {
         storage.removeItem(this.#keyPrefix + state);
         return null;
       }

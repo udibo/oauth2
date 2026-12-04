@@ -128,3 +128,27 @@ async function storedResource<
   if (!refresh) return "gone";
   return refresh.resource === resource ? "kept" : "changed";
 }
+
+/**
+ * The token service's resource policy when a grant enables resource
+ * indicators, `undefined` when it does not.
+ *
+ * @throws {ServerError} When resource indicators are enabled and the token
+ * service has no `acceptedResource`.
+ */
+export function resourcePolicyFor<
+  Client extends ClientInterface,
+  User,
+  S extends AbstractScope,
+>(
+  resourceIndicators: boolean,
+  tokenService: TokenServiceInterface<Client, User, S>,
+): TokenServiceInterface<Client, User, S>["acceptedResource"] {
+  if (!resourceIndicators) return undefined;
+  if (!tokenService.acceptedResource) {
+    throw new ServerError(
+      "resourceIndicators requires tokenService.acceptedResource",
+    );
+  }
+  return tokenService.acceptedResource;
+}

@@ -1,0 +1,36 @@
+suite: authorization-code-service
+trait: AuthorizationCodeServiceInterface
+runner: runAuthorizationCodeServiceContractTests
+source: typescript/src/testing/contract/authorization-code.ts
+cases:
+  - id: authorization-code-service/generatecode-returns-unique-strings
+    rule: "GenerateCode returns unique strings"
+    kind: behavior
+  - id: authorization-code-service/expiresat-returns-future-date
+    rule: "ExpiresAt returns a future date"
+    kind: behavior
+  - id: authorization-code-service/save-get-round-trips-authorization
+    rule: "Save + get round-trips an authorization code"
+    kind: behavior
+  - id: authorization-code-service/preserves-exact-resource-through-save
+    rule: "Preserves the exact resource through save and get"
+    kind: behavior
+  - id: authorization-code-service/get-returns-undefined-unknown-code
+    rule: "Get returns undefined for an unknown code"
+    kind: behavior
+  - id: authorization-code-service/revoke-deletes-code-string
+    rule: "Revoke deletes the code by string"
+    kind: behavior
+  - id: authorization-code-service/revoke-deletes-code-object
+    rule: "Revoke deletes the code by object"
+    kind: behavior
+  - id: authorization-code-service/revoke-returns-false-unknown-code
+    rule: "Revoke returns false for an unknown code"
+    kind: behavior
+  - id: authorization-code-service/revoke-answers-false-code-already
+    rule: "Revoke answers false for a code it already revoked"
+    kind: behavior
+  - id: authorization-code-service/revoke-claims-saved-code-exactly
+    rule: "Revoke claims a saved code for exactly one of several concurrent callers"
+    kind: race
+    guards: "Two concurrent exchanges of one authorization code both being told they claimed it."

@@ -123,11 +123,11 @@ export function supportsSessionListing(
  *
  * @param authenticatedAt When the session last actively authenticated (epoch ms).
  * @param maxAgeMs How recent counts as "fresh" (e.g. 5 minutes).
- * @param now Override the clock (for tests). Defaults to `Date.now()`.
+ * @param now The current time (epoch ms), from the caller's clock.
  *
  * @example
  * ```ts
- * if (!isRecentlyAuthenticated(session.authenticatedAt, 5 * 60_000)) {
+ * if (!isRecentlyAuthenticated(session.authenticatedAt, 5 * 60_000, Date.now())) {
  *   throw redirect("/reauthenticate?return_to=/settings/password");
  * }
  * ```
@@ -135,7 +135,7 @@ export function supportsSessionListing(
 export function isRecentlyAuthenticated(
   authenticatedAt: number,
   maxAgeMs: number,
-  now: number = Date.now(),
+  now: number,
 ): boolean {
   return authenticatedAt > 0 && now - authenticatedAt <= maxAgeMs;
 }

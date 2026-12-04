@@ -1,0 +1,27 @@
+area: client.discovery
+scenarios:
+  - id: client.discovery.issuer-mismatch
+    title: Metadata whose issuer differs from the configured one is refused (RFC 8414 3.3)
+    steps:
+      - fake:
+          "GET /.well-known/oauth-authorization-server": { json: { issuer: "https://evil.example", authorization_endpoint: "https://evil.example/authorize", token_endpoint: "https://evil.example/token" } }
+          "GET /.well-known/openid-configuration": { json: { issuer: "https://evil.example", authorization_endpoint: "https://evil.example/authorize", token_endpoint: "https://evil.example/token" } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+        expect: { status: 400, json: { url: { $absent: true } } }
+
+  - id: client.discovery.cached
+    title: The client reads metadata once and reuses it across requests
+    steps:
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+      - client: authorize
+        with: { scope: openid }
+      - received: GET /.well-known/oauth-authorization-server
+        expect: { count: { $one_of: [0, 1] } }
+      - received: GET /.well-known/openid-configuration
+        expect: { count: { $one_of: [0, 1] } }

@@ -8,6 +8,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { IdentityError } from "../errors.ts";
 import {
   dispatchIdentityEvent,
@@ -153,6 +154,8 @@ export interface MfaServiceOptions {
   protectionMode?: "enforce" | "log-only";
   /** Receives `mfa.*` {@link IdentityEvent}s for audit capture. */
   onEvent?: IdentityEventHook;
+  /** Time source for TOTP time steps. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 /** Options for {@link MfaService.startEnrollment}. */
@@ -192,8 +195,6 @@ export interface MfaVerifyOptions {
    * a recovery code.
    */
   method?: "totp" | "recovery";
-  /** Epoch milliseconds to verify against. Defaults to `Date.now()`. */
-  timestamp?: number;
 }
 
 /**
@@ -271,6 +272,7 @@ export type MfaEnrollmentStatus = "none" | "pending" | "active";
  * ```
  */
 export class MfaService {
+  readonly #clock: Clock;
   readonly #store: MfaStore;
   readonly #totp: MfaTotpOptions;
   readonly #recoveryCodeCount?: number;
@@ -298,6 +300,7 @@ export class MfaService {
     this.#recoveryCodeCount = count;
     this.#rateLimiter = options.rateLimiter;
     this.#enforce = (options.protectionMode ?? "enforce") === "enforce";
+    this.#clock = options.clock ?? systemClock;
     this.#onEvent = options.onEvent;
   }
 
@@ -356,7 +359,6 @@ export class MfaService {
   async confirmEnrollment(
     userId: string,
     code: string,
-    options?: Pick<MfaVerifyOptions, "timestamp">,
   ): Promise<MfaEnrollmentConfirmation> {
     await this.#throttle(userId);
     const record = await this.#store.getTotp(userId);
@@ -366,7 +368,7 @@ export class MfaService {
     const result = await verifyTotpCode({
       secret: pending,
       code,
-      timestamp: options?.timestamp,
+      timestamp: this.#clock.now(),
       ...this.#totp,
     });
     if (!result.valid) return { confirmed: false };
@@ -424,12 +426,7 @@ export class MfaService {
     if (!secret) return await this.#verifyFailed(userId, "invalid");
     const method = options?.method;
     if (method !== "recovery") {
-      const outcome = await this.#verifyTotp(
-        userId,
-        secret,
-        code,
-        options?.timestamp,
-      );
+      const outcome = await this.#verifyTotp(userId, secret, code);
       if (outcome) return outcome;
     }
     if (method !== "totp") {
@@ -495,12 +492,11 @@ export class MfaService {
     userId: string,
     secret: string,
     code: string,
-    timestamp: number | undefined,
   ): Promise<MfaVerification | undefined> {
     const result = await verifyTotpCode({
       secret,
       code,
-      timestamp,
+      timestamp: this.#clock.now(),
       ...this.#totp,
     });
     if (!result.valid) return undefined;

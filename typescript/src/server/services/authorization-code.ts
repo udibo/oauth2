@@ -3,6 +3,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
@@ -49,15 +50,12 @@ export interface AuthorizationCodeServiceInterface<
   /**
    * Revokes an authorization code, accepting the record or its raw string.
    *
-   * **Implementations must compare and delete atomically**, whether or not
-   * the token service implements `exchangeCode`. Without it the authorization
-   * code grant claims a code by revoking it and issues a token only to the
-   * caller whose revoke resolved `true`, so this boolean is the single-use
-   * guarantee (RFC 6749 §4.1.2): resolve `true` only for the call that removed
-   * a live code, and `false` for every other call — a code already revoked,
-   * expired, or never stored. An implementation that reads then deletes in two
-   * steps, or that returns `true` unconditionally, lets two concurrent
-   * exchanges of one code both mint tokens. In SQL this is a
+   * **Implementations must compare and delete atomically**: resolve `true`
+   * only for the call that removed a live code, and `false` for every other
+   * call — a code already revoked, expired, or never stored. An
+   * implementation that reads then deletes in two steps, or that returns
+   * `true` unconditionally, lets two concurrent revocations both claim the
+   * code. In SQL this is a
    * `DELETE ... WHERE code = $1` whose affected-row count is the answer.
    * `runAuthorizationCodeServiceContractTests` races concurrent callers on one
    * code to check it.
@@ -78,6 +76,8 @@ export interface AbstractAuthorizationCodeServiceOptions<
   clientService?: ClientServiceInterface<Client, User>;
   /** User service for hydrating authorization codes. */
   userService?: UserServiceInterface<User>;
+  /** Time source for code expiry. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 /**
@@ -100,12 +100,15 @@ export abstract class AbstractAuthorizationCodeService<
   protected clientService?: ClientServiceInterface<Client, User>;
   /** User service used by subclasses to hydrate authorization codes. */
   protected userService?: UserServiceInterface<User>;
+  /** Time source for code expiry. */
+  protected clock: Clock;
 
   /** Lifetime defaults to 600 seconds (10 minutes) when not supplied. */
   constructor(options?: AbstractAuthorizationCodeServiceOptions<Client, User>) {
     this.lifetime = options?.lifetime ?? 600;
     this.clientService = options?.clientService;
     this.userService = options?.userService;
+    this.clock = options?.clock ?? systemClock;
   }
 
   /** Generates an opaque authorization code string via `crypto.randomUUID()`. */
@@ -123,7 +126,7 @@ export abstract class AbstractAuthorizationCodeService<
     _user: User,
     _scope?: Scope | null,
   ): Promise<Date> {
-    return Promise.resolve(new Date(Date.now() + this.lifetime * 1000));
+    return Promise.resolve(new Date(this.clock.now() + this.lifetime * 1000));
   }
 
   /** Retrieves a persisted authorization code by its string value. */

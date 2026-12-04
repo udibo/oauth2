@@ -1,0 +1,392 @@
+area: oidc
+seed: default
+scenarios:
+  - id: oidc.id-token.claims-and-signature
+    title: The ID token is ES256 by default and carries iss, aud, sub, nonce, auth_time, iat and exp
+    steps:
+      - call: pkce
+      - call: random
+        with: { as: nonce }
+      - request:
+          path: /authorize
+          query:
+            response_type: code
+            client_id: web-app
+            redirect_uri: https://rp.example/callback
+            scope: openid
+            state: s
+            nonce: "${nonce}"
+            code_challenge: "${pkce_challenge}"
+            code_challenge_method: S256
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 200
+          json:
+            id_token:
+              $jwt:
+                header: { alg: ES256, kid: conformance-es256 }
+                claims:
+                  iss: "${issuer}"
+                  aud: { $one_of: [web-app, [web-app]] }
+                  sub: user-alice
+                  nonce: "${nonce}"
+                  auth_time: { $type: number }
+                  iat: { $type: number }
+                  exp: { $type: number }
+
+  - id: oidc.id-token.no-nonce-without-request
+    title: An authorization request without nonce gets an ID token without nonce
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 200
+          json:
+            id_token: { $jwt: { claims: { nonce: { $absent: true } } } }
+
+  - id: oidc.id-token.rs256-per-client
+    title: A client registered for RS256 gets an ID token signed with the RS256 key
+    seed:
+      clients:
+        - id: web-app
+          secret: web-app-secret
+          redirect_uris: [https://rp.example/callback]
+          grant_types: [authorization_code]
+          token_endpoint_auth_method: client_secret_basic
+          id_token_signed_response_alg: RS256
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 200
+          json:
+            id_token: { $jwt: { header: { alg: RS256, kid: conformance-rs256 }, claims: { sub: user-alice } } }
+
+  - id: oidc.id-token.acr-and-amr-from-login
+    title: The acr and amr of the login reach the ID token
+    seed:
+      login: { user: user-alice, approve: requested, acr: "urn:conformance:acr:mfa", amr: [pwd, otp] }
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, acr_values: "urn:conformance:acr:mfa", code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 200
+          json:
+            id_token: { $jwt: { claims: { acr: "urn:conformance:acr:mfa", amr: [pwd, otp] } } }
+
+  - id: oidc.id-token.absent-without-openid
+    title: A request without the openid scope is plain OAuth and gets no ID token
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: read, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 200
+          json: { id_token: { $absent: true }, access_token: { $type: string } }
+
+  - id: oidc.prompt.none-with-session
+    title: prompt=none with a signed-in user who has consented issues a code without interaction
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, prompt: none, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { code: { $type: string }, state: s }
+
+  - id: oidc.prompt.none-without-session
+    title: prompt=none with nobody signed in answers login_required at the redirect URI
+    seed:
+      login: { user: null }
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, prompt: none, code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { error: login_required, state: s, iss: "${issuer}", code: { $absent: true } }
+
+  - id: oidc.prompt.none-combined-rejected
+    title: prompt=none combined with another prompt value is an invalid_request
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, prompt: none login, code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { error: invalid_request, state: s }
+
+  - id: oidc.login.no-session
+    title: With nobody signed in, an interactive request ends in login_required, never a code
+    seed:
+      login: { user: null }
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { error: login_required, state: s, code: { $absent: true } }
+
+  - id: oidc.max-age.old-authentication
+    title: max_age older than the user's authentication answers login_required
+    seed:
+      login: { user: user-alice, approve: requested, auth_time: 1000000000 }
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, max_age: "60", code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { error: login_required, state: s, code: { $absent: true } }
+
+  - id: oidc.max-age.recent-authentication
+    title: max_age met by a recent authentication issues a code, and the ID token carries auth_time
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, max_age: "3600", code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 200
+          json:
+            id_token: { $jwt: { claims: { auth_time: { $type: number } } } }
+
+  - id: oidc.max-age.invalid
+    title: A max_age that is not a non-negative integer is an invalid_request
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, max_age: "-1", code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            query: { error: invalid_request, state: s }
+
+  - id: oidc.authorize.post
+    title: An authorization request sent as a form POST behaves like the GET
+    steps:
+      - call: pkce
+      - request:
+          method: POST
+          path: /authorize
+          form: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: posted, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { code: { $type: string }, state: posted, iss: "${issuer}" }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 200, json: { id_token: { $type: string } } }
+
+  - id: oidc.request-object.rejected
+    title: A request object is refused with request_not_supported
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, request: eyJhbGciOiJub25lIn0.e30., code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            query: { error: request_not_supported, state: s }
+
+  - id: oidc.request-uri.rejected
+    title: A request_uri is refused with request_uri_not_supported
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, request_uri: "https://rp.example/request.jwt", code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            query: { error: request_uri_not_supported, state: s }
+
+  - id: oidc.userinfo.scoped-claims
+    title: UserInfo returns sub and the claims the granted scopes allow
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid email, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 200 }
+        capture: { access_token: json.access_token }
+      - request: { path: /userinfo, bearer: "${access_token}" }
+        expect:
+          status: 200
+          json: { sub: user-alice, email: alice@example.com, email_verified: true, name: { $absent: true } }
+
+  - id: oidc.userinfo.post
+    title: UserInfo also answers a POST with the bearer token
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid profile, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 200 }
+        capture: { access_token: json.access_token }
+      - request: { method: POST, path: /userinfo, bearer: "${access_token}" }
+        expect:
+          status: 200
+          json: { sub: user-alice, name: Alice Example, email: { $absent: true } }
+
+  - id: oidc.userinfo.no-token
+    title: UserInfo without a token answers 401 with a Bearer challenge
+    steps:
+      - request: { path: /userinfo }
+        expect:
+          status: 401
+          headers:
+            www-authenticate: { $regex: "^Bearer" }
+
+  - id: oidc.userinfo.without-openid
+    title: An access token granted without openid cannot read UserInfo
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: read, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 200 }
+        capture: { access_token: json.access_token }
+      - request: { path: /userinfo, bearer: "${access_token}" }
+        expect:
+          status: 403
+          headers:
+            www-authenticate: { $includes: insufficient_scope }
+
+  - id: oidc.logout.registered-redirect
+    title: RP-initiated logout with an id_token_hint returns to a registered post-logout URI with state and ends the session
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 200 }
+        capture: { id_token: json.id_token }
+      - request:
+          path: /end_session
+          query: { id_token_hint: "${id_token}", post_logout_redirect_uri: https://rp.example/signed-out, state: bye }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/signed-out
+            query: { state: bye }
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, prompt: none, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            query: { error: login_required, state: s }
+
+  - id: oidc.logout.unregistered-redirect
+    title: Logout never redirects to a post-logout URI the client did not register
+    steps:
+      - request:
+          path: /end_session
+          query: { client_id: web-app, post_logout_redirect_uri: https://evil.example/, state: bye }
+        expect:
+          location:
+            url: { $not: https://evil.example/ }
+
+  - id: oidc.logout.client-id-mismatch
+    title: A client_id that is not an audience of the id_token_hint is an invalid_request
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 200 }
+        capture: { id_token: json.id_token }
+      - request:
+          path: /end_session
+          query: { id_token_hint: "${id_token}", client_id: spa, post_logout_redirect_uri: https://rp.example/signed-out }
+        expect:
+          status: 400
+          json: { error: invalid_request }
