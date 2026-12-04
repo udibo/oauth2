@@ -10,6 +10,16 @@
     "issue": "https://github.com/udibo/oauth2/issues/346"
   },
   {
+    "id": "client.safety.private-network-refused",
+    "reason": "DirectClient cannot refuse private-network endpoints, so the harness refuses allow_private_network: false.",
+    "issue": "https://github.com/udibo/oauth2/issues/353"
+  },
+  {
+    "id": "client.safety.token-timeout",
+    "reason": "DirectClient has no request timeout, so the harness refuses timeout_ms.",
+    "issue": "https://github.com/udibo/oauth2/issues/352"
+  },
+  {
     "id": "device.poll.expired",
     "reason": "The harness cannot move the clock until the package's clock seam reaches it.",
     "issue": "https://github.com/udibo/oauth2/issues/290"
