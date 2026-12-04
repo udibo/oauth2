@@ -8,6 +8,7 @@ TypeScript package and its ports behave the same.
 | [`HARNESS.md`](HARNESS.md) | The contract each language's harness implements so the runner can drive it over HTTP |
 | [`schema/`](schema/) | JSON Schemas for the harness seed and the scenario files |
 | `scenarios/` | Declarative scenarios, one file per protocol area, each case with a stable id |
+| `client-scenarios/` | Client scenarios against a scripted fake authorization server |
 | `vectors/` | Exact-answer fixtures for pure functions that each language loads in its unit tests |
 | `contracts/` | Store contract cases that cannot be tested over HTTP, by id |
 | `expected-failures/` | Each language's ledger of scenario ids it does not pass yet, with an issue for each |
@@ -27,6 +28,13 @@ Start a harness, then point the runner at the URL it prints:
 # Listening on http://127.0.0.1:53817
 cd conformance/runner && pnpm install
 pnpm conformance --target http://127.0.0.1:53817 --lang typescript
+```
+
+A client harness runs the same way with `--client-target`:
+
+```sh
+(cd typescript && node conformance/client-harness.ts)
+pnpm conformance --client-target http://127.0.0.1:53901 --lang typescript
 ```
 
 `.github/workflows/conformance.yml` does the same for every pull request and
@@ -57,3 +65,25 @@ such as `clients` are replaced whole. Each step is one of:
 Expectations match the keys they name; a mapping of `$` keys is a matcher:
 `$type`, `$regex`, `$absent`, `$present`, `$one_of`, `$includes`, `$not`,
 `$space_set` and `$jwt` (`header` and `claims`).
+
+## Write a client scenario
+
+Client scenarios live in `client-scenarios/`, with areas and ids that start
+with `client.`. The runner starts a fake authorization server, whose URL is
+`${issuer}`, and drives the client harness at `${target}`. Each step is one of:
+
+- `fake` — maps routes such as `"POST /token"` to a response (`status`,
+  `headers`, `json`, `text`, `delay_ms`) or a list of responses answered in
+  order, the last one repeating. Discovery answers with the fake's own
+  metadata until a scenario scripts it; any other unscripted route is a 404.
+- `client` — a command from `HARNESS.md` (`configure`, `authorize`,
+  `callback`, `refresh`, `revoke`, `request`, `reset`) with its body in
+  `with`. `expect` checks `status`, `json` and `authorize_url` (`url`,
+  `query`); `capture` reads `json.<path>` or `authorize_url.query.<name>`.
+- `received` — a route the fake recorded. `expect` checks `count` and
+  `request` (`method`, `query`, `headers`, `form`, `body`) of the last request,
+  or the one at `index`.
+- `clock` — the harness clock, as for server scenarios.
+
+The expected-failures ledger holds client entries beside server ones.
+

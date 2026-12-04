@@ -18,6 +18,15 @@ export default defineConfig({
           sequence: { concurrent: false },
         },
       },
+      {
+        test: {
+          name: "client",
+          include: ["src/client.conformance.ts"],
+          testTimeout: 30_000,
+          fileParallelism: false,
+          sequence: { concurrent: false },
+        },
+      },
     ],
   },
 });
