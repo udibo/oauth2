@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udibo/oauth2/spec/schema/defaults.schema.json",
+  "title": "Default values",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["defaults"],
+  "properties": {
+    "defaults": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "value", "unit", "description"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "unit": { "enum": ["seconds", "bytes", "iterations", "string"] },
+          "value": {},
+          "description": { "type": "string", "minLength": 1 }
+        },
+        "if": { "properties": { "unit": { "const": "string" } } },
+        "then": { "properties": { "value": { "type": "string" } } },
+        "else": { "properties": { "value": { "type": "integer", "minimum": 0 } } }
+      }
+    }
+  }
+}

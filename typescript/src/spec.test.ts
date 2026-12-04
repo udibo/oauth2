@@ -1,0 +1,640 @@
+import { readdirSync, readFileSync } from "node:fs";
+
+import { Ajv2020 } from "ajv/dist/2020.js";
+import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
+
+import * as errors from "./errors.ts";
+import {
+  DEFAULT_PBKDF2_ITERATIONS,
+  LEGACY_PBKDF2_ITERATIONS,
+} from "./identity/password.ts";
+import type { BasicScope } from "./models/scope.ts";
+import {
+  AuthorizationServer,
+  ENDPOINT_METHODS,
+  ENDPOINT_PATHS,
+  type EndpointKey,
+} from "./server/authorization-server.ts";
+import { MemoryDpopReplayStore } from "./server/dpop.ts";
+import { AuthorizationCodeGrant } from "./server/grants/authorization-code.ts";
+import { ClientCredentialsGrant } from "./server/grants/client-credentials.ts";
+import { DeviceAuthorizationGrant } from "./server/grants/device-authorization.ts";
+import { JwksTokenReader } from "./server/jwks-token-reader.ts";
+import { ResourceServer } from "./server/resource-server.ts";
+import {
+  DEFAULT_MAX_ACCESS_TOKEN_BYTES,
+  DEFAULT_MAX_ID_TOKEN_BYTES,
+  generateSigningKey,
+  signJwt,
+  StaticSigningKeyProvider,
+} from "./server/signing-keys.ts";
+import {
+  basicAuthHeader,
+  MemoryAuthorizationCodeService,
+  MemoryClientService,
+  MemoryDeviceAuthorizationService,
+  MemoryTokenService,
+  MemoryUserService,
+  type TestClient,
+  type TestUser,
+  tokenRequest,
+} from "./testing/_test_fixtures.ts";
+import {
+  DEFAULT_MAX_BODY_BYTES,
+  DEFAULT_MAX_KEY_SET_BYTES,
+  DEFAULT_MAX_RESPONSE_BYTES,
+  DEFAULT_MAX_TOKEN_BODY_BYTES,
+} from "./utils/_body.ts";
+
+const specUrl = new URL("../../spec/", import.meta.url);
+
+function readSpec<T>(name: string): T {
+  return parse(readFileSync(new URL(name, specUrl), "utf8")) as T;
+}
+
+interface ErrorSpec {
+  code: string;
+  status: number;
+  title: string;
+  default_description: string;
+  bearer_challenge: boolean;
+  dpop_challenge: boolean;
+  error_type: boolean;
+}
+interface HeaderSpec {
+  name: string;
+  value: string;
+  when?: { status?: number[]; request_header?: string };
+}
+interface ErrorsFile {
+  errors: ErrorSpec[];
+  responses: Record<string, { endpoints: string[]; headers: HeaderSpec[] }>;
+}
+interface EndpointSpec {
+  key: EndpointKey;
+  path: string;
+  methods: string[];
+  metadata_field?: string;
+}
+interface DefaultSpec {
+  name: string;
+  value: number | string;
+}
+interface MetadataField {
+  name: string;
+  when: string[];
+  value?: unknown;
+}
+interface MetadataFile {
+  conditions: { name: string }[];
+  fields: MetadataField[];
+}
+
+const errorsSpec = readSpec<ErrorsFile>("errors.yaml");
+const endpointsSpec = readSpec<{ endpoints: EndpointSpec[] }>(
+  "endpoints.yaml",
+).endpoints;
+const defaultsSpec = new Map(
+  readSpec<{ defaults: DefaultSpec[] }>("defaults.yaml").defaults.map(
+    (entry) => [entry.name, entry.value],
+  ),
+);
+const metadataSpec = readSpec<MetadataFile>("metadata.yaml");
+
+function specDefault(name: string): number | string {
+  const value = defaultsSpec.get(name);
+  if (value === undefined) throw new Error(`spec has no default ${name}`);
+  return value;
+}
+
+const byText = (a: string, b: string): number => a.localeCompare(b);
+
+const ISSUER = "https://auth.example.com";
+const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
+
+describe("spec files", () => {
+  const ajv = new Ajv2020({
+    allErrors: true,
+    strict: true,
+    strictRequired: false,
+  });
+  const specFiles = readdirSync(specUrl).filter((name) =>
+    name.endsWith(".yaml"),
+  );
+
+  it("has a schema for every spec file and a spec file for every schema", () => {
+    const schemas = readdirSync(new URL("schema/", specUrl));
+    expect(schemas.toSorted(byText)).toEqual(
+      specFiles
+        .map((name) => name.replace(/\.yaml$/, ".schema.json"))
+        .toSorted(byText),
+    );
+  });
+
+  for (const name of specFiles) {
+    it(`${name} matches its JSON Schema`, () => {
+      const schema = JSON.parse(
+        readFileSync(
+          new URL(`schema/${name.replace(/\.yaml$/, ".schema.json")}`, specUrl),
+          "utf8",
+        ),
+      ) as object;
+      const validate = ajv.compile(schema);
+      const valid = validate(readSpec(name));
+      expect(validate.errors ?? []).toEqual([]);
+      expect(valid).toBe(true);
+    });
+  }
+
+  it("lists each error code, endpoint, default and metadata field once", () => {
+    const names = [
+      errorsSpec.errors.map((entry) => entry.code),
+      endpointsSpec.map((entry) => entry.key),
+      [...defaultsSpec.keys()],
+      metadataSpec.fields.map((entry) => entry.name),
+      metadataSpec.conditions.map((entry) => entry.name),
+    ];
+    for (const list of names) expect(new Set(list).size).toBe(list.length);
+    expect(
+      readSpec<{ defaults: DefaultSpec[] }>("defaults.yaml").defaults.length,
+    ).toBe(defaultsSpec.size);
+  });
+
+  it("names only declared conditions and endpoints", () => {
+    const conditions = new Set(metadataSpec.conditions.map((c) => c.name));
+    for (const field of metadataSpec.fields) {
+      for (const condition of field.when) {
+        expect(conditions, field.name).toContain(condition);
+      }
+    }
+    const keys = new Set(endpointsSpec.map((entry) => entry.key));
+    for (const response of Object.values(errorsSpec.responses)) {
+      for (const endpoint of response.endpoints) {
+        expect(keys).toContain(endpoint);
+      }
+    }
+    const fields = new Set(metadataSpec.fields.map((field) => field.name));
+    for (const endpoint of endpointsSpec) {
+      if (endpoint.metadata_field) {
+        expect(fields).toContain(endpoint.metadata_field);
+      }
+    }
+  });
+});
+
+describe("TypeScript matches spec/errors.yaml", () => {
+  const errorTypes = Object.values(errors).flatMap((value) => {
+    if (typeof value !== "function" || !(value.prototype instanceof Error)) {
+      return [];
+    }
+    if (value === errors.OAuth2Error) return [];
+    const instance = new (value as errors.OAuth2ErrorClass)();
+    return [instance];
+  });
+
+  it("has one error type for each code marked error_type", () => {
+    expect(
+      errorTypes
+        .map((error) => String(error.extensions.error))
+        .toSorted(byText),
+    ).toEqual(
+      errorsSpec.errors
+        .filter((entry) => entry.error_type)
+        .map((entry) => entry.code)
+        .toSorted(byText),
+    );
+  });
+
+  for (const entry of errorsSpec.errors) {
+    it(`${entry.code} has the status, title and default description`, () => {
+      const error = entry.error_type
+        ? errorTypes.find(
+            (candidate) => candidate.extensions.error === entry.code,
+          )
+        : new errors.OAuth2Error(entry.status, undefined, {
+            extensions: { error: entry.code },
+          });
+      expect(error?.status).toBe(entry.status);
+      expect(error?.exposedMessage).toBe(entry.default_description);
+      if (entry.error_type) expect(error?.name).toBe(entry.title);
+    });
+  }
+
+  it("names exactly the bearer_challenge codes in a Bearer challenge", () => {
+    const server = new ResourceServer<TestClient, TestUser>({
+      resolve: () => ({ services: {} }) as never,
+    });
+    for (const entry of errorsSpec.errors) {
+      const error = new errors.OAuth2Error(entry.status, "failed", {
+        extensions: { error: entry.code },
+      });
+      const challenge = server.buildWwwAuthenticate(error);
+      expect(challenge.includes(`error="${entry.code}"`), entry.code).toBe(
+        entry.bearer_challenge,
+      );
+    }
+  });
+
+  it("names exactly the dpop_challenge codes in a DPoP challenge", () => {
+    const server = new ResourceServer<TestClient, TestUser>({
+      resolve: () => ({ services: {} }) as never,
+      dpop: { replayStore: new MemoryDpopReplayStore() },
+    });
+    for (const entry of errorsSpec.errors) {
+      const error = new errors.OAuth2Error(entry.status, "failed", {
+        extensions: { error: entry.code },
+      });
+      const dpop = server.buildWwwAuthenticate(error).split(", DPoP ")[1];
+      expect(dpop?.includes(`error="${entry.code}"`), entry.code).toBe(
+        entry.dpop_challenge,
+      );
+    }
+  });
+
+  it("sends the bearer_protected headers from a resource server", async () => {
+    const server = new ResourceServer<TestClient, TestUser>({
+      resolve: () => ({ services: {} }) as never,
+    });
+    const realm = String(specDefault("realm"));
+    for (const header of errorsSpec.responses.bearer_protected!.headers) {
+      for (const status of header.when?.status ?? []) {
+        const response = server.handleAuthError(
+          new errors.OAuth2Error(status, "failed", {
+            extensions: { error: "insufficient_permissions" },
+          }),
+        );
+        expect(response.headers.get(header.name)).toBe(
+          header.value.replace("{realm}", realm),
+        );
+      }
+    }
+    await Promise.resolve();
+  });
+
+  for (const endpoint of errorsSpec.responses.client_authenticated!.endpoints) {
+    it(`sends the client_authenticated headers from ${endpoint}`, async () => {
+      const { server } = await createServer({ deviceGrant: true });
+      const realm = String(specDefault("realm"));
+      const url = `http://localhost${ENDPOINT_PATHS[endpoint as EndpointKey]}`;
+      const headers = errorsSpec.responses.client_authenticated!.headers;
+      for (const withAuthorization of [true, false]) {
+        const request = tokenRequest(
+          withAuthorization
+            ? { grant_type: "client_credentials", token: "x" }
+            : {
+                grant_type: "client_credentials",
+                token: "x",
+                client_id: "client-1",
+                client_secret: "wrong",
+              },
+          withAuthorization ? basicAuthHeader("client-1", "wrong") : {},
+        );
+        const response = await handle(
+          server,
+          endpoint,
+          new Request(url, request),
+        );
+        expect(response.status).toBe(401);
+        for (const header of headers) {
+          const applies =
+            (header.when?.status?.includes(response.status) ?? true) &&
+            (header.when?.request_header === undefined ||
+              request.headers.has(header.when.request_header));
+          expect(response.headers.get(header.name), header.name).toBe(
+            applies ? header.value.replace("{realm}", realm) : null,
+          );
+        }
+      }
+    });
+  }
+});
+
+describe("TypeScript matches spec/endpoints.yaml", () => {
+  it("serves every endpoint at the spec path and methods", () => {
+    expect(
+      Object.fromEntries(endpointsSpec.map((e) => [e.key, e.path])),
+    ).toEqual(ENDPOINT_PATHS);
+    expect(
+      Object.fromEntries(endpointsSpec.map((e) => [e.key, e.methods])),
+    ).toEqual(ENDPOINT_METHODS);
+  });
+
+  it("advertises each endpoint under its metadata_field", async () => {
+    const { server, context } = await createServer({
+      deviceGrant: true,
+      signingKeys: true,
+      endSession: true,
+    });
+    const metadata = server.getMetadata(context) as unknown as Record<
+      string,
+      unknown
+    >;
+    for (const endpoint of endpointsSpec) {
+      if (!endpoint.metadata_field) continue;
+      expect(metadata[endpoint.metadata_field], endpoint.key).toBe(
+        `${ISSUER}${endpoint.path}`,
+      );
+    }
+  });
+});
+
+describe("TypeScript matches spec/defaults.yaml", () => {
+  it("uses the token and code lifetimes", () => {
+    const userService = new MemoryUserService();
+    const clientService = new MemoryClientService(userService);
+    const tokenService = new MemoryTokenService({ clientService, userService });
+    const codeService = new MemoryAuthorizationCodeService({
+      clientService,
+      userService,
+    });
+    const deviceService = new MemoryDeviceAuthorizationService({
+      clientService,
+      userService,
+    });
+    expect({
+      authorization_code_lifetime: codeService.lifetime,
+      access_token_lifetime: tokenService.accessTokenLifetime,
+      refresh_token_lifetime: tokenService.refreshTokenLifetime,
+      device_code_lifetime: deviceService.lifetime,
+      device_code_interval: deviceService.interval,
+    }).toEqual({
+      authorization_code_lifetime: specDefault("authorization_code_lifetime"),
+      access_token_lifetime: specDefault("access_token_lifetime"),
+      refresh_token_lifetime: specDefault("refresh_token_lifetime"),
+      device_code_lifetime: specDefault("device_code_lifetime"),
+      device_code_interval: specDefault("device_code_interval"),
+    });
+  });
+
+  it("uses the password, size and skew defaults", () => {
+    const resourceServer = new ResourceServer<TestClient, TestUser>({
+      resolve: () => ({ services: {} }) as never,
+    });
+    expect({
+      pbkdf2_iterations: DEFAULT_PBKDF2_ITERATIONS,
+      pbkdf2_legacy_iterations: LEGACY_PBKDF2_ITERATIONS,
+      max_request_body_bytes: DEFAULT_MAX_BODY_BYTES,
+      max_token_body_bytes: DEFAULT_MAX_TOKEN_BODY_BYTES,
+      max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES,
+      max_key_set_bytes: DEFAULT_MAX_KEY_SET_BYTES,
+      max_id_token_bytes: DEFAULT_MAX_ID_TOKEN_BYTES,
+      max_access_token_bytes: DEFAULT_MAX_ACCESS_TOKEN_BYTES,
+      resource_server_clock_skew: resourceServer.clockSkewSeconds,
+      realm: resourceServer.realm,
+    }).toEqual(
+      Object.fromEntries(
+        [
+          "pbkdf2_iterations",
+          "pbkdf2_legacy_iterations",
+          "max_request_body_bytes",
+          "max_token_body_bytes",
+          "max_response_bytes",
+          "max_key_set_bytes",
+          "max_id_token_bytes",
+          "max_access_token_bytes",
+          "resource_server_clock_skew",
+          "realm",
+        ].map((name) => [name, specDefault(name)]),
+      ),
+    );
+  });
+
+  it("accepts a JWT up to jwks_token_reader_clock_skew past its expiry", async () => {
+    const skew = Number(specDefault("jwks_token_reader_clock_skew"));
+    const key = await generateSigningKey();
+    const jwks = await new StaticSigningKeyProvider([key]).getPublicJwks();
+    const reader = new JwksTokenReader<TestClient, TestUser>({
+      issuer: ISSUER,
+      audience: "api",
+      jwksUri: `${ISSUER}/jwks`,
+      getClient: () => ({ id: "client-1" }),
+      fetch: () => Promise.resolve(Response.json(jwks)),
+    });
+    const now = Math.floor(Date.now() / 1000);
+    const tokenExpiredBy = (seconds: number): Promise<string> =>
+      signJwt(
+        key,
+        {
+          iss: ISSUER,
+          aud: "api",
+          sub: "user-1",
+          client_id: "client-1",
+          iat: now - 600,
+          exp: now - seconds,
+          jti: crypto.randomUUID(),
+        },
+        { typ: "at+jwt" },
+      );
+    const inside = await reader.getToken(await tokenExpiredBy(skew - 2));
+    const outside = await reader.getToken(await tokenExpiredBy(skew + 2));
+    expect(inside).toBeDefined();
+    expect(outside).toBeUndefined();
+  });
+
+  it("sends the discovery and JWKS Cache-Control", async () => {
+    const { server } = await createServer({ signingKeys: true });
+    const metadata = await server.handleMetadataRequest(
+      new Request(`${ISSUER}${ENDPOINT_PATHS.metadata}`),
+    );
+    const oidc = await server.handleOidcMetadataRequest(
+      new Request(`${ISSUER}${ENDPOINT_PATHS.oidcMetadata}`),
+    );
+    const jwks = await server.handleJwksRequest(
+      new Request(`${ISSUER}${ENDPOINT_PATHS.jwks}`),
+    );
+    expect(metadata.headers.get("cache-control")).toBe(
+      specDefault("discovery_cache_control"),
+    );
+    expect(oidc.headers.get("cache-control")).toBe(
+      specDefault("discovery_cache_control"),
+    );
+    expect(jwks.headers.get("cache-control")).toBe(
+      specDefault("jwks_cache_control"),
+    );
+  });
+});
+
+describe("TypeScript matches spec/metadata.yaml", () => {
+  const configurations: ServerConfiguration[] = [
+    {},
+    { authorizationCodeGrant: true },
+    { authorizationCodeGrant: true, challengeMethods: false },
+    { deviceGrant: true, scopesSupported: true, claimsSupported: true },
+    { dpop: true },
+    { signingKeys: true },
+    { signingKeys: true, endSession: true, acrValues: true },
+    {
+      authorizationCodeGrant: true,
+      signingKeys: true,
+      endSession: true,
+      acrValues: true,
+      dpop: true,
+      deviceGrant: true,
+      scopesSupported: true,
+      claimsSupported: true,
+    },
+  ];
+
+  for (const configuration of configurations) {
+    const holding = conditionsOf(configuration);
+    it(`advertises the fields whose conditions hold: ${[...holding].join(", ") || "none"}`, async () => {
+      const { server, context } = await createServer(configuration);
+      const metadata = server.getMetadata(context) as unknown as Record<
+        string,
+        unknown
+      >;
+      const expected = metadataSpec.fields.filter((field) =>
+        field.when.every((condition) => holding.has(condition)),
+      );
+      expect(Object.keys(metadata).toSorted(byText)).toEqual(
+        expected.map((field) => field.name).toSorted(byText),
+      );
+      for (const field of expected) {
+        if ("value" in field) {
+          expect(metadata[field.name], field.name).toEqual(field.value);
+        }
+      }
+    });
+  }
+
+  it("covers every declared condition", () => {
+    const covered = new Set(
+      configurations.flatMap((c) => [...conditionsOf(c)]),
+    );
+    expect([...covered].toSorted(byText)).toEqual(
+      metadataSpec.conditions
+        .map((condition) => condition.name)
+        .toSorted(byText),
+    );
+  });
+
+  it("answers 404 not_found for the OpenID configuration without signing keys", async () => {
+    const { server } = await createServer({});
+    const response = await server.handleOidcMetadataRequest(
+      new Request(`${ISSUER}${ENDPOINT_PATHS.oidcMetadata}`),
+    );
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ error: "not_found" });
+  });
+});
+
+interface ServerConfiguration {
+  authorizationCodeGrant?: boolean;
+  challengeMethods?: boolean;
+  deviceGrant?: boolean;
+  scopesSupported?: boolean;
+  claimsSupported?: boolean;
+  dpop?: boolean;
+  signingKeys?: boolean;
+  endSession?: boolean;
+  acrValues?: boolean;
+}
+
+function conditionsOf(configuration: ServerConfiguration): Set<string> {
+  const holding = new Set<string>();
+  if (configuration.authorizationCodeGrant) {
+    holding.add("authorization_code_grant");
+    if (configuration.challengeMethods !== false) {
+      holding.add("challenge_methods");
+    }
+  }
+  if (configuration.deviceGrant) holding.add("device_authorization");
+  if (configuration.scopesSupported) holding.add("scopes_supported");
+  if (configuration.claimsSupported) holding.add("claims_supported");
+  if (configuration.dpop) holding.add("dpop");
+  if (configuration.signingKeys) holding.add("signing_keys");
+  if (configuration.endSession) holding.add("end_session");
+  if (configuration.acrValues) holding.add("acr_values");
+  return holding;
+}
+
+const signingKey = await generateSigningKey();
+
+async function createServer(configuration: ServerConfiguration) {
+  const userService = new MemoryUserService();
+  const clientService = new MemoryClientService(userService);
+  await clientService.add({
+    id: "client-1",
+    secret: "secret",
+    confidential: true,
+    grants: ["client_credentials", DEVICE_GRANT_TYPE],
+    redirectUris: ["https://example.com/callback"],
+  } as never);
+  const tokenService = new MemoryTokenService({ clientService, userService });
+  const grants: Record<string, never> = {
+    client_credentials: new ClientCredentialsGrant({
+      resolve: () => ({ clientService, tokenService }),
+    }) as never,
+  };
+  if (configuration.authorizationCodeGrant) {
+    grants.authorization_code = new AuthorizationCodeGrant({
+      resolve: () => ({
+        clientService,
+        tokenService,
+        authorizationCodeService: new MemoryAuthorizationCodeService({
+          clientService,
+          userService,
+        }),
+      }),
+      ...(configuration.challengeMethods === false
+        ? { challengeMethods: {}, requirePKCE: false }
+        : {}),
+    }) as never;
+  }
+  if (configuration.deviceGrant) {
+    grants[DEVICE_GRANT_TYPE] = new DeviceAuthorizationGrant({
+      resolve: () => ({
+        clientService,
+        tokenService,
+        deviceAuthorizationService: new MemoryDeviceAuthorizationService({
+          clientService,
+          userService,
+        }),
+      }),
+    }) as never;
+  }
+  const context = {
+    services: { clientService, tokenService },
+    issuer: ISSUER,
+    verificationUri: `${ISSUER}/device`,
+  };
+  const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+    resolve: () => context as never,
+    grants,
+    ...(configuration.scopesSupported
+      ? { scopesSupported: ["read", "write"] }
+      : {}),
+    ...(configuration.claimsSupported ? { claimsSupported: ["sub"] } : {}),
+    ...(configuration.dpop
+      ? { dpop: { replayStore: new MemoryDpopReplayStore() } }
+      : {}),
+    ...(configuration.signingKeys
+      ? { signingKeys: new StaticSigningKeyProvider([signingKey]) }
+      : {}),
+    ...(configuration.endSession
+      ? { endSession: () => Promise.resolve() }
+      : {}),
+    ...(configuration.acrValues ? { acrValuesSupported: ["urn:mace"] } : {}),
+  } as never);
+  return { server, context: context as never };
+}
+
+function handle(
+  server: AuthorizationServer<TestClient, TestUser, BasicScope>,
+  endpoint: string,
+  request: Request,
+): Promise<Response> {
+  switch (endpoint) {
+    case "token":
+      return server.handleTokenRequest(request);
+    case "revocation":
+      return server.handleRevocationRequest(request);
+    case "introspection":
+      return server.handleIntrospectionRequest(request);
+    case "deviceAuthorization":
+      return server.handleDeviceAuthorizationRequest(request);
+    default:
+      throw new Error(`no handler for ${endpoint}`);
+  }
+}

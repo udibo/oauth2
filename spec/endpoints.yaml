@@ -1,0 +1,44 @@
+# Every endpoint the authorization server serves. `path` is appended to the
+# issuer when the deployment does not set the endpoint's URL itself.
+# `metadata_field` names the discovery field that advertises the endpoint; the
+# two discovery documents are served but never advertised. Whether an
+# advertised endpoint appears in a given document is in metadata.yaml.
+endpoints:
+  - key: authorization
+    path: /authorize
+    methods: [GET]
+    metadata_field: authorization_endpoint
+  - key: token
+    path: /token
+    methods: [POST]
+    metadata_field: token_endpoint
+  - key: revocation
+    path: /revoke
+    methods: [POST]
+    metadata_field: revocation_endpoint
+  - key: introspection
+    path: /introspect
+    methods: [POST]
+    metadata_field: introspection_endpoint
+  - key: deviceAuthorization
+    path: /device_authorization
+    methods: [POST]
+    metadata_field: device_authorization_endpoint
+  - key: jwks
+    path: /jwks
+    methods: [GET]
+    metadata_field: jwks_uri
+  - key: userinfo
+    path: /userinfo
+    methods: [GET, POST]
+    metadata_field: userinfo_endpoint
+  - key: endSession
+    path: /end_session
+    methods: [GET, POST]
+    metadata_field: end_session_endpoint
+  - key: metadata
+    path: /.well-known/oauth-authorization-server
+    methods: [GET]
+  - key: oidcMetadata
+    path: /.well-known/openid-configuration
+    methods: [GET]

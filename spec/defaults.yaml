@@ -1,0 +1,75 @@
+# Default values an implementation uses when the deployment configures none.
+# Durations are in seconds and sizes in bytes; `unit` says which.
+defaults:
+  - name: authorization_code_lifetime
+    value: 600
+    unit: seconds
+    description: Lifetime of an authorization code.
+  - name: access_token_lifetime
+    value: 3600
+    unit: seconds
+    description: Lifetime of an access token issued by the token service.
+  - name: refresh_token_lifetime
+    value: 1209600
+    unit: seconds
+    description: Lifetime of a refresh token (14 days). Families are uncapped unless a maximum family lifetime is configured.
+  - name: device_code_lifetime
+    value: 1800
+    unit: seconds
+    description: Lifetime of a device code in the testing kit's in-memory store. RFC 8628 sets no default, so the core store interface requires one.
+  - name: device_code_interval
+    value: 5
+    unit: seconds
+    description: Minimum polling interval returned with a device code by the testing kit's in-memory store.
+  - name: pbkdf2_iterations
+    value: 600000
+    unit: iterations
+    description: PBKDF2-SHA-256 iteration count for new password hashes.
+  - name: pbkdf2_legacy_iterations
+    value: 100000
+    unit: iterations
+    description: Iteration count assumed for a stored password hash that records no parameters.
+  - name: max_request_body_bytes
+    value: 65536
+    unit: bytes
+    description: Largest form body an endpoint reads before authenticating the caller.
+  - name: max_token_body_bytes
+    value: 16384
+    unit: bytes
+    description: Largest form body a resource server reads while looking for an RFC 6750 section 2.2 access_token.
+  - name: max_response_bytes
+    value: 65536
+    unit: bytes
+    description: Largest authorization-server response (such as introspection) a client or resource server reads.
+  - name: max_key_set_bytes
+    value: 262144
+    unit: bytes
+    description: Largest discovery document or JWKS a client or resource server reads.
+  - name: max_id_token_bytes
+    value: 3900
+    unit: bytes
+    description: Largest id_token the authorization server issues.
+  - name: max_access_token_bytes
+    value: 7900
+    unit: bytes
+    description: Largest JWT access token the authorization server issues.
+  - name: resource_server_clock_skew
+    value: 0
+    unit: seconds
+    description: Leeway a resource server applies to an access token's expiry.
+  - name: jwks_token_reader_clock_skew
+    value: 30
+    unit: seconds
+    description: Leeway a JWT access token reader applies to the exp and nbf claims.
+  - name: realm
+    value: Service
+    unit: string
+    description: Protection space named in WWW-Authenticate challenges.
+  - name: discovery_cache_control
+    value: no-store
+    unit: string
+    description: Cache-Control sent with both discovery documents.
+  - name: jwks_cache_control
+    value: public, max-age=300
+    unit: string
+    description: Cache-Control sent with the JWKS document.
