@@ -1,0 +1,127 @@
+area: resource-indicators
+seed:
+  extends: default
+  options: { resource_indicators: ["https://api.example/", "https://other.example/"] }
+  clients:
+    - { id: web-app, secret: web-app-secret, redirect_uris: [https://rp.example/callback], grant_types: [authorization_code, refresh_token], token_endpoint_auth_method: client_secret_basic, access_token_format: jwt }
+    - { id: service, secret: service-secret, grant_types: [client_credentials], token_endpoint_auth_method: client_secret_basic, access_token_format: jwt }
+scenarios:
+  - id: resource-indicators.client-credentials.audience
+    title: A client credentials token for an accepted resource names it as aud
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, scope: read, resource: "https://api.example/" }
+        expect:
+          status: 200
+          json:
+            access_token: { $jwt: { claims: { aud: { $one_of: ["https://api.example/", ["https://api.example/"]] } } } }
+        capture: { token: json.access_token }
+      - request:
+          path: /introspect
+          basic: { username: service, password: service-secret }
+          form: { token: "${token}" }
+        expect: { status: 200, json: { active: true, aud: { $one_of: ["https://api.example/", ["https://api.example/"]] } } }
+
+  - id: resource-indicators.client-credentials.unknown-resource
+    title: A resource the server does not accept answers invalid_target
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, resource: "https://unknown.example/" }
+        expect: { status: 400, json: { error: invalid_target, access_token: { $absent: true } } }
+
+  - id: resource-indicators.client-credentials.relative-uri
+    title: A resource that is not an absolute URI answers invalid_target
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, resource: /api }
+        expect: { status: 400, json: { error: invalid_target } }
+
+  - id: resource-indicators.client-credentials.fragment
+    title: A resource with a fragment answers invalid_target
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, resource: "https://api.example/#part" }
+        expect: { status: 400, json: { error: invalid_target } }
+
+  - id: resource-indicators.authorization-code.bound
+    title: A resource named at the authorization endpoint binds the code and the tokens issued from it
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: read offline_access, state: s, resource: "https://api.example/", code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302, location: { query: { code: { $type: string } } } }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}", resource: "https://api.example/" }
+        expect:
+          status: 200
+          json:
+            access_token: { $jwt: { claims: { aud: { $one_of: ["https://api.example/", ["https://api.example/"]] }, sub: user-alice } } }
+        capture: { refresh: json.refresh_token }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh}" }
+        expect:
+          status: 200
+          json:
+            access_token: { $jwt: { claims: { aud: { $one_of: ["https://api.example/", ["https://api.example/"]] } } } }
+
+  - id: resource-indicators.authorization-code.token-mismatch
+    title: A different resource at the token endpoint than the code was bound to answers invalid_target
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: read, state: s, resource: "https://api.example/", code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}", resource: "https://other.example/" }
+        expect: { status: 400, json: { error: invalid_target } }
+
+  - id: resource-indicators.authorization-code.unknown-resource
+    title: An unaccepted resource at the authorization endpoint answers invalid_target at the redirect URI
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: read, state: s, resource: "https://unknown.example/", code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { error: invalid_target, state: s, code: { $absent: true } }
+
+  - id: resource-indicators.refresh.other-resource-refused
+    title: Refreshing a bound token for a different resource answers invalid_target
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: read offline_access, state: s, resource: "https://api.example/", code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 200 }
+        capture: { refresh: json.refresh_token }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh}", resource: "https://other.example/" }
+        expect: { status: 400, json: { error: invalid_target } }

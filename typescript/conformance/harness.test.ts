@@ -196,6 +196,30 @@ describe("the conformance harness", () => {
     expect(token.status).toBe(200);
   });
 
+  it("accepts only the seed's resource indicators", async () => {
+    expect(
+      (
+        await control("reset", {
+          ...seed,
+          options: { resource_indicators: ["https://api.example/"] },
+        })
+      ).status,
+    ).toBe(204);
+    const token = (resource: string): Promise<Response> =>
+      fetch(`${harness.url}/token`, {
+        method: "POST",
+        headers: { authorization: `Basic ${btoa("service:service-secret")}` },
+        body: new URLSearchParams({
+          grant_type: "client_credentials",
+          resource,
+        }),
+      });
+    expect((await token("https://api.example/")).status).toBe(200);
+    const refused = await token("https://other.example/");
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ error: "invalid_target" });
+  });
+
   it("refuses a clock change until the package has an injectable clock", async () => {
     const response = await control("clock", { advance: 60 });
     expect(response.status).toBe(400);
