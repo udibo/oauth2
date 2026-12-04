@@ -1,0 +1,43 @@
+{
+  "description": "Sealed values: AES-256-GCM under a key derived with HKDF-SHA-256 (empty salt, info as UTF-8, 32-byte output) from the UTF-8 secret. A sealed value is base64url without padding of a 12-byte IV followed by the ciphertext and 16-byte tag. `open` cases must unseal to `plaintext` (UTF-8), or fail when `plaintext` is null. Implementations should also check that a value they seal opens under the other implementation.",
+  "secret": "seal-test-secret-0123456789abcdef",
+  "info": "udibo:conformance:v1",
+  "open": [
+    {
+      "plaintext": "",
+      "sealed": "os_IfTn_WWb6SCY5xQ9sf4-WrER01GY0GTGh9w"
+    },
+    {
+      "plaintext": "hello",
+      "sealed": "eW1J79Zb1fRqWk8RlxaRGL0Bovzh4lM6kmjZAHdaHD1P"
+    },
+    {
+      "plaintext": "{\"sub\":\"user-1\",\"exp\":1767225600}",
+      "sealed": "TBLgBpzo6XZBmvJdYuDAo-TWMfEeRWQ5qhqKQ97cqgoxoPqvZogh2w4zVS1QW9_-TBlONFrdMdm2mepQwA"
+    },
+    {
+      "plaintext": "ünïcødé 🔐",
+      "sealed": "uUJbQFTafsPQgQ0z-b08teTyX89sTYdI0N5h5DKZCW-y-5fqN1ixKUjeHTw"
+    },
+    {
+      "name": "tag tampered",
+      "sealed": "eW1J79Zb1fRqWk8RlxaRGL0Bovzh4lM6kmjZAHdaHD1O",
+      "plaintext": null
+    },
+    {
+      "name": "shorter than an IV and one byte",
+      "sealed": "AAAAAAAAAAAAAAAA",
+      "plaintext": null
+    },
+    {
+      "name": "not base64url",
+      "sealed": "***",
+      "plaintext": null
+    },
+    {
+      "name": "sealed under a different info label",
+      "sealed": "he-CsSiup7pRroZn4KQe5MVANht0Dy6ZLtNND8RGtKWD",
+      "plaintext": null
+    }
+  ]
+}

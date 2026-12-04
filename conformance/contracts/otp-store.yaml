@@ -1,0 +1,93 @@
+suite: otp-store
+trait: OtpStore
+runner: runOtpStoreContractTests
+source: typescript/src/testing/contract/otp-store.ts
+cases:
+  - id: otp-store/create-findactive/returns-null-pair-has-no
+    rule: "create / findActive: returns null when the pair has no code"
+    kind: behavior
+  - id: otp-store/create-findactive/round-trips-every-field-created
+    rule: "create / findActive: round-trips every field of a created record"
+    kind: behavior
+  - id: otp-store/create-findactive/returns-most-recently-created-active
+    rule: "create / findActive: returns the most recently created active record"
+    kind: behavior
+  - id: otp-store/create-findactive/replaces-pairs-active-code
+    rule: "create / findActive: replaces the pair's active code (oneActiveCode)"
+    kind: behavior
+  - id: otp-store/create-findactive/store-keeping-code-per-pair
+    rule: "create / findActive: a store keeping one code per pair returns the code created last, whatever its createdAt — there is no other code to order it against (oneActiveCode: true)"
+    kind: behavior
+  - id: otp-store/create-findactive/returns-greatest-createdat-not-last
+    rule: "create / findActive: returns the greatest createdAt, not the last inserted"
+    kind: behavior
+  - id: otp-store/create-findactive/returns-expired-record-rather-than
+    rule: "create / findActive: returns an expired record rather than hiding it"
+    kind: behavior
+  - id: otp-store/create-findactive/scopes-lookups-email-purpose
+    rule: "create / findActive: scopes lookups by email and by purpose"
+    kind: behavior
+  - id: otp-store/consume/claims-active-code-exactly-n
+    rule: "consume: claims an active code for exactly one of several concurrent consumers"
+    kind: race
+    guards: "A one-time passcode consumed concurrently being accepted more than once."
+  - id: otp-store/consume/takes-record-out-active-set
+    rule: "consume: takes the record out of the active set"
+    kind: behavior
+  - id: otp-store/consume/retires-every-older-active-code
+    rule: "consume: retires every older active code for the pair"
+    kind: behavior
+  - id: otp-store/consume/leaves-code-newer-than-claimed
+    rule: "consume: leaves a code newer than the claimed one active"
+    kind: behavior
+  - id: otp-store/consume/retires-nothing-claim-fails
+    rule: "consume: retires nothing when the claim fails"
+    kind: fault
+    guards: "A failed claim that still retires the user's codes."
+  - id: otp-store/consume/store-keeping-code-per-pair
+    rule: "consume: a store keeping one code per pair has no newer or older code beside the claimed one — a re-send replaces the code a sign-in is verifying, so that sign-in reports invalid and the user enters the new code (oneActiveCode: true)"
+    kind: behavior
+  - id: otp-store/consume/leaves-other-emails-other-purposes
+    rule: "consume: leaves other emails and other purposes active"
+    kind: behavior
+  - id: otp-store/consume/no-op-unknown-id
+    rule: "consume: is a no-op for an unknown id"
+    kind: behavior
+  - id: otp-store/invalidatebyid/deactivates-only-named-record
+    rule: "invalidateById: deactivates only the named record"
+    kind: behavior
+  - id: otp-store/invalidatebyid/store-keeping-code-per-pair
+    rule: "invalidateById: a store keeping one code per pair has no older code to keep — when overlapping requests each send a code and the later send fails, discarding it leaves no code the user can enter (oneActiveCode: true)"
+    kind: race
+    guards: "Documents the lost code a one-code-per-pair store leaves when a later send fails."
+  - id: otp-store/invalidatebyid/leaves-newer-code-active
+    rule: "invalidateById: leaves a newer code active"
+    kind: behavior
+  - id: otp-store/invalidatebyid/no-op-unknown-id
+    rule: "invalidateById: is a no-op for an unknown id"
+    kind: behavior
+  - id: otp-store/invalidate/deactivates-every-active-code-pair
+    rule: "invalidate: deactivates every active code for the pair"
+    kind: behavior
+  - id: otp-store/invalidate/leaves-other-emails-other-purposes
+    rule: "invalidate: leaves other emails and other purposes alone"
+    kind: behavior
+  - id: otp-store/invalidate/no-op-pair-has-no
+    rule: "invalidate: is a no-op when the pair has no active code"
+    kind: behavior
+  - id: otp-store/recordattempt/returns-count-after-increment
+    rule: "recordAttempt: returns the count after the increment"
+    kind: behavior
+  - id: otp-store/recordattempt/returns-0-unknown-id
+    rule: "recordAttempt: returns 0 for an unknown id"
+    kind: behavior
+  - id: otp-store/recordattempt/counts-each-record-separately
+    rule: "recordAttempt: counts each record separately"
+    kind: behavior
+  - id: otp-store/recordattempt/gives-every-concurrent-guess-own
+    rule: "recordAttempt: gives every concurrent guess its own count"
+    kind: race
+    guards: "Lost updates on the guess budget when wrong codes are submitted concurrently."
+  - id: otp-store/emailotpservice-over-store/leaves-no-older-code-redeemable
+    rule: "EmailOtpService over the store: leaves no older code redeemable after a successful verify"
+    kind: behavior

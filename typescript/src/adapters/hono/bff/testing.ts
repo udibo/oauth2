@@ -381,17 +381,17 @@ export function runSessionStoreContractTests(
       };
     }
 
-    it("create returns a non-empty cookie value", async () => {
+    it("create returns a non-empty cookie value [contract:session-store/create-returns-non-empty-cookie]", async () => {
       const value = await store.create(sampleSession());
       expect(typeof value).toStrictEqual("string");
       assert(value.length > 0);
     });
 
-    it("read returns null for an unknown cookie value", async () => {
+    it("read returns null for an unknown cookie value [contract:session-store/read-returns-null-unknown-cookie]", async () => {
       expect(await store.read("no-such-session")).toBe(null);
     });
 
-    it("create + read round-trips the session data", async () => {
+    it("create + read round-trips the session data [contract:session-store/create-read-round-trips-session]", async () => {
       const original = sampleSession();
       const value = await store.create(original);
       const fetched = await store.read(value);
@@ -403,7 +403,7 @@ export function runSessionStoreContractTests(
       expect(fetched.user).toStrictEqual(original.user);
     });
 
-    it("preserves createdAt, which carries the session's absolute age", async () => {
+    it("preserves createdAt, which carries the session's absolute age [contract:session-store/preserves-createdat-which-carries-sessions]", async () => {
       const original = sampleSession();
       const value = await store.create(original);
       const fetched = await store.read(value);
@@ -415,7 +415,7 @@ export function runSessionStoreContractTests(
       ).toStrictEqual(original.createdAt);
     });
 
-    it("update reflects changes on subsequent read", async () => {
+    it("update reflects changes on subsequent read [contract:session-store/update-reflects-changes-subsequent-read]", async () => {
       const value = await store.create(sampleSession());
       const updated: SessionData = {
         ...sampleSession(),
@@ -428,14 +428,14 @@ export function runSessionStoreContractTests(
     });
 
     if (destroyClearsRead) {
-      it("destroy removes the session", async () => {
+      it("destroy removes the session [contract:session-store/destroy-removes-session]", async () => {
         const value = await store.create(sampleSession());
         await store.destroy(value);
         expect(await store.read(value)).toBe(null);
       });
     }
 
-    it("never advertises a max age without proving it enforces one", () => {
+    it("never advertises a max age without proving it enforces one [contract:session-store/never-advertises-max-age-without]", () => {
       const advertised = sessionStoreMaxAgeMs(store);
       expect(
         advertised !== undefined && makeBoundedStore === undefined,
@@ -454,7 +454,7 @@ export function runSessionStoreContractTests(
       return store as SessionStore & RefreshLockStore;
     }
 
-    it("withRefreshLock runs one refresh of a session at a time", async ({
+    it("withRefreshLock runs one refresh of a session at a time [contract:session-store/withrefreshlock-runs-refresh-session-time]", async ({
       skip,
     }) => {
       const locking = lockStore(skip);
@@ -499,7 +499,7 @@ export function runSessionStoreContractTests(
       ]);
     });
 
-    it("withRefreshLock does not hold up another session's refresh", async ({
+    it("withRefreshLock does not hold up another session's refresh [contract:session-store/withrefreshlock-does-not-hold-up]", async ({
       skip,
     }) => {
       const locking = lockStore(skip);
@@ -519,7 +519,7 @@ export function runSessionStoreContractTests(
       await holding;
     });
 
-    it("withRefreshLock lets the refresh read and update the session it locks", async ({
+    it("withRefreshLock lets the refresh read and update the session it locks [contract:session-store/withrefreshlock-lets-refresh-read-update]", async ({
       skip,
     }) => {
       const locking = lockStore(skip);
@@ -542,7 +542,7 @@ export function runSessionStoreContractTests(
       expect(fetched?.refreshToken).toBe("refresh-2");
     });
 
-    it("withRefreshLock lets the refresh destroy the session it locks", async ({
+    it("withRefreshLock lets the refresh destroy the session it locks [contract:session-store/withrefreshlock-lets-refresh-destroy-session]", async ({
       skip,
     }) => {
       const locking = lockStore(skip);
@@ -556,7 +556,7 @@ export function runSessionStoreContractTests(
       );
     });
 
-    it("withRefreshLock runs a refresh that was waiting when the holder threw", async ({
+    it("withRefreshLock runs a refresh that was waiting when the holder threw [contract:session-store/withrefreshlock-runs-refresh-was-waiting]", async ({
       skip,
     }) => {
       const locking = lockStore(skip);
@@ -584,7 +584,7 @@ export function runSessionStoreContractTests(
       ).toBe("waiting");
     });
 
-    it("withRefreshLock releases the lock when the refresh throws", async ({
+    it("withRefreshLock releases the lock when the refresh throws [contract:session-store/withrefreshlock-releases-lock-refresh-throws]", async ({
       skip,
     }) => {
       const locking = lockStore(skip);
@@ -634,7 +634,7 @@ export function runSessionStoreContractTests(
       };
     }
 
-    it("withRefreshLock passes a lease that writes the session while the lock is held", async ({
+    it("withRefreshLock passes a lease that writes the session while the lock is held [contract:session-store/withrefreshlock-passes-lease-writes-session]", async ({
       skip,
     }) => {
       const locking = lockStore(skip);
@@ -651,7 +651,7 @@ export function runSessionStoreContractTests(
       expect(fetched?.refreshToken).toBe("refresh-2");
     });
 
-    it("withRefreshLock's lease refuses to write or destroy once its call has settled", async ({
+    it("withRefreshLock's lease refuses to write or destroy once its call has settled [contract:session-store/withrefreshlocks-lease-refuses-write-or]", async ({
       skip,
     }) => {
       const locking = lockStore(skip);
@@ -671,7 +671,7 @@ export function runSessionStoreContractTests(
       expect((await locking.read(value))?.refreshToken).toBe("refresh-1");
     });
 
-    it("withRefreshLock's lease cannot act while a later call holds the lock", async ({
+    it("withRefreshLock's lease cannot act while a later call holds the lock [contract:session-store/withrefreshlocks-lease-cannot-act-later]", async ({
       skip,
     }) => {
       const locking = lockStore(skip);
@@ -703,7 +703,7 @@ export function runSessionStoreContractTests(
       ).toBe("refresh-2");
     });
 
-    it("withRefreshLock's lease destroys the session only while it stores the given refresh token", async ({
+    it("withRefreshLock's lease destroys the session only while it stores the given refresh token [contract:session-store/withrefreshlocks-lease-destroys-session-only]", async ({
       skip,
     }) => {
       const locking = lockStore(skip);
@@ -727,7 +727,7 @@ export function runSessionStoreContractTests(
       expect(await locking.read(value)).toBe(null);
     });
 
-    it("withRefreshLock's lease never restores a destroyed session", async ({
+    it("withRefreshLock's lease never restores a destroyed session [contract:session-store/withrefreshlocks-lease-never-restores-destroyed]", async ({
       skip,
     }) => {
       const locking = lockStore(skip);
@@ -744,7 +744,7 @@ export function runSessionStoreContractTests(
     });
 
     if (makeBoundedStore) {
-      it("reports the max age it was built with, so a BFF can outlive it", async () => {
+      it("reports the max age it was built with, so a BFF can outlive it [contract:session-store/reports-max-age-was-built]", async () => {
         const bounded = await makeBoundedStore(BOUND_MS);
         expect(
           sessionStoreMaxAgeMs(bounded),
@@ -752,7 +752,7 @@ export function runSessionStoreContractTests(
         ).toBe(BOUND_MS);
       });
 
-      it("stops reading a session older than the max age it enforces", async () => {
+      it("stops reading a session older than the max age it enforces [contract:session-store/stops-reading-session-older-than]", async () => {
         const bounded = await makeBoundedStore(BOUND_MS);
         const value = await bounded.create(sampleSession());
         assert(

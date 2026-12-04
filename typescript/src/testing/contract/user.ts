@@ -84,11 +84,11 @@ export function runUserServiceContractTests<U extends MemoryUserShape>(
     });
 
     describe("get", () => {
-      it("returns undefined for an unknown id", async () => {
+      it("returns undefined for an unknown id [contract:user-service/get/returns-undefined-unknown-id]", async () => {
         expect(await service.get("does-not-exist")).toBe(undefined);
       });
 
-      it("returns the user for a known id", async () => {
+      it("returns the user for a known id [contract:user-service/get/returns-user-known-id]", async () => {
         const user = makeUser(1);
         await options.addUser(service, user, "pw");
         const fetched = await service.get(user.id);
@@ -98,11 +98,11 @@ export function runUserServiceContractTests<U extends MemoryUserShape>(
     });
 
     describe("getAuthenticated", () => {
-      it("returns undefined for an unknown username", async () => {
+      it("returns undefined for an unknown username [contract:user-service/getauthenticated/returns-undefined-unknown-username]", async () => {
         expect(await service.getAuthenticated("nobody", "pw")).toBe(undefined);
       });
 
-      it("returns undefined for a wrong password", async () => {
+      it("returns undefined for a wrong password [contract:user-service/getauthenticated/returns-undefined-wrong-password]", async () => {
         const user = makeUser(2);
         await options.addUser(service, user, "correct");
         expect(await service.getAuthenticated(user.username, "wrong")).toBe(
@@ -110,7 +110,7 @@ export function runUserServiceContractTests<U extends MemoryUserShape>(
         );
       });
 
-      it("returns the user when username + password match", async () => {
+      it("returns the user when username + password match [contract:user-service/getauthenticated/returns-user-username-password-match]", async () => {
         const user = makeUser(3);
         await options.addUser(service, user, "secret");
         const auth = await service.getAuthenticated(user.username, "secret");

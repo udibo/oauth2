@@ -1,0 +1,424 @@
+import { readdirSync, readFileSync } from "node:fs";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import * as errors from "./errors.ts";
+import { parsePhc } from "./identity/migration.ts";
+import {
+  hashRecoveryCode,
+  normalizeRecoveryCode,
+} from "./identity/mfa/recovery-codes.ts";
+import { generateTotpCode, verifyTotpCode } from "./identity/mfa/totp.ts";
+import { hashPassword, verifyPassword } from "./identity/password.ts";
+import { BasicScope } from "./models/scope.ts";
+import { JwksTokenReader } from "./server/jwks-token-reader.ts";
+import { isPublicSuffix } from "./server/public-suffix/mod.ts";
+import { matchRedirectUri } from "./server/redirect-uri.ts";
+import { ResourceServer } from "./server/resource-server.ts";
+import {
+  importSigningKeyJwk,
+  signJwt,
+  verifyJwt,
+} from "./server/signing-keys.ts";
+import type { TestClient, TestUser } from "./testing/_test_fixtures.ts";
+import { encodeBasicAuth, tryParseBasicAuth } from "./utils/basic-auth.ts";
+import { deriveSealKey, seal, unseal } from "./utils/crypto.ts";
+import { jwkThumbprint } from "./utils/_jwk-thumbprint.ts";
+import { generateCodeChallenge, validateCodeVerifier } from "./utils/pkce.ts";
+
+const vectorsUrl = new URL("../../conformance/vectors/", import.meta.url);
+
+function readVectors<T>(name: string): T {
+  return JSON.parse(readFileSync(new URL(name, vectorsUrl), "utf8")) as T;
+}
+
+const loaded = new Set<string>();
+
+function vectors<T>(name: string): T {
+  loaded.add(name);
+  return readVectors<T>(name);
+}
+
+const fromHex = (hex: string): Uint8Array =>
+  new Uint8Array(Buffer.from(hex, "hex"));
+const utf8 = new TextEncoder();
+
+describe("pkce.json", () => {
+  const file = vectors<{
+    challenges: { name: string; verifier: string; challenge: string }[];
+    verifiers: { name: string; verifier: string; valid: boolean }[];
+  }>("pkce.json");
+
+  for (const c of file.challenges) {
+    it(`S256 challenge: ${c.name}`, async () => {
+      expect(await generateCodeChallenge(c.verifier)).toBe(c.challenge);
+    });
+  }
+  for (const c of file.verifiers) {
+    it(`verifier: ${c.name}`, () => {
+      expect(validateCodeVerifier(c.verifier)).toBe(c.valid);
+    });
+  }
+});
+
+describe("jwk-thumbprint.json", () => {
+  const file = vectors<{
+    cases: {
+      name: string;
+      jwk: JsonWebKey;
+      thumbprint?: string;
+      error?: true;
+    }[];
+  }>("jwk-thumbprint.json");
+
+  for (const c of file.cases) {
+    it(c.name, async () => {
+      if (c.error) {
+        await expect(jwkThumbprint(c.jwk)).rejects.toThrow(TypeError);
+      } else {
+        expect(await jwkThumbprint(c.jwk)).toBe(c.thumbprint);
+      }
+    });
+  }
+});
+
+describe("jws.json", () => {
+  type Jwk = JsonWebKey & { kid: string };
+  const file = vectors<{
+    now: number;
+    issuer: string;
+    audience: string;
+    keys: Record<string, Jwk>;
+    sign: {
+      name: string;
+      key: string;
+      header: Record<string, unknown>;
+      payload: Record<string, unknown>;
+      token: string;
+    }[];
+    verify: {
+      name: string;
+      key: string;
+      token: string;
+      signature_valid: boolean;
+      accepted: boolean;
+    }[];
+  }>("jws.json");
+  const publicJwk = (jwk: Jwk): Jwk => {
+    const { d: _d, p: _p, q: _q, dp: _dp, dq: _dq, qi: _qi, ...rest } = jwk;
+    return rest;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: file.now * 1000 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  for (const c of file.sign) {
+    it(`sign: ${c.name}`, async () => {
+      const key = await importSigningKeyJwk(file.keys[c.key]!);
+      const { alg: _alg, kid: _kid, ...header } = c.header;
+      const token = await signJwt(key, c.payload, header);
+      expect(token).toBe(c.token);
+      const [headerPart] = token.split(".");
+      expect(
+        JSON.parse(Buffer.from(headerPart!, "base64url").toString()),
+      ).toEqual(c.header);
+    });
+  }
+
+  for (const c of file.verify) {
+    it(`verify: ${c.name}`, async () => {
+      const key = publicJwk(file.keys[c.key]!);
+      const payload = await verifyJwt(c.token, key);
+      expect(payload !== undefined).toBe(c.signature_valid);
+
+      const reader = new JwksTokenReader<TestClient, TestUser>({
+        issuer: file.issuer,
+        audience: file.audience,
+        jwksUri: `${file.issuer}/jwks`,
+        clockSkewSeconds: 0,
+        getClient: (claims) => ({ id: String(claims.client_id) }),
+        fetch: () =>
+          Promise.resolve(
+            Response.json({ keys: Object.values(file.keys).map(publicJwk) }),
+          ),
+      });
+      const token = await reader.getToken(c.token).catch(() => undefined);
+      expect(token !== undefined).toBe(c.accepted);
+    });
+  }
+});
+
+describe("pbkdf2.json", () => {
+  const file = vectors<{
+    cases: {
+      password: string;
+      salt: string;
+      iterations: number;
+      hash: string;
+    }[];
+  }>("pbkdf2.json");
+
+  for (const c of file.cases) {
+    it(`${c.iterations} iterations, salt ${c.salt}`, async () => {
+      expect(await hashPassword(c.password, c.salt, c.iterations)).toBe(c.hash);
+      expect(
+        await verifyPassword(c.password, c.salt, c.hash, c.iterations),
+      ).toBe(true);
+    });
+  }
+});
+
+describe("phc.json", () => {
+  const file = vectors<{
+    cases: {
+      name: string;
+      input: string;
+      result: {
+        id: string;
+        version?: number;
+        params: Record<string, string>;
+        salt_hex?: string;
+        hash_hex?: string;
+      } | null;
+    }[];
+  }>("phc.json");
+
+  for (const c of file.cases) {
+    it(c.name, () => {
+      const parsed = parsePhc(c.input);
+      if (c.result === null) {
+        expect(parsed).toBeNull();
+        return;
+      }
+      const { salt_hex, hash_hex, ...rest } = c.result;
+      expect(parsed).toEqual({
+        ...rest,
+        ...(salt_hex !== undefined ? { salt: fromHex(salt_hex) } : {}),
+        ...(hash_hex !== undefined ? { hash: fromHex(hash_hex) } : {}),
+      });
+    });
+  }
+});
+
+describe("totp.json", () => {
+  const file = vectors<{
+    cases: {
+      name: string;
+      secret_hex?: string;
+      secret_base32?: string;
+      algorithm: "SHA-1" | "SHA-256" | "SHA-512";
+      digits: number;
+      period_seconds: number;
+      time: number;
+      code: string;
+    }[];
+  }>("totp.json");
+
+  for (const c of file.cases) {
+    it(c.name, async () => {
+      const options = {
+        secret:
+          c.secret_hex !== undefined ? fromHex(c.secret_hex) : c.secret_base32!,
+        algorithm: c.algorithm,
+        digits: c.digits,
+        periodSeconds: c.period_seconds,
+        timestamp: c.time * 1000,
+      };
+      expect(await generateTotpCode(options)).toBe(c.code);
+      expect(
+        await verifyTotpCode({ ...options, code: c.code, windows: 0 }),
+      ).toMatchObject({ valid: true });
+    });
+  }
+});
+
+describe("recovery-codes.json", () => {
+  const file = vectors<{
+    format: string;
+    normalized_length: number;
+    cases: { input: string; normalized: string; hash: string }[];
+  }>("recovery-codes.json");
+
+  for (const c of file.cases) {
+    it(`normalizes and hashes ${JSON.stringify(c.input)}`, async () => {
+      expect(normalizeRecoveryCode(c.input)).toBe(c.normalized);
+      expect(c.normalized).toHaveLength(file.normalized_length);
+      expect(await hashRecoveryCode(c.input)).toBe(c.hash);
+    });
+  }
+
+  it("generates codes in the format", async () => {
+    const { generateRecoveryCodes } =
+      await import("./identity/mfa/recovery-codes.ts");
+    const { codes } = await generateRecoveryCodes({ count: 50 });
+    for (const code of codes) expect(code).toMatch(new RegExp(file.format));
+  });
+});
+
+describe("seal.json", () => {
+  const file = vectors<{
+    secret: string;
+    info: string;
+    open: { name?: string; sealed: string; plaintext: string | null }[];
+  }>("seal.json");
+
+  for (const [index, c] of file.open.entries()) {
+    it(`opens: ${c.name ?? `value ${index + 1}`}`, async () => {
+      const key = await deriveSealKey(file.secret, file.info);
+      const opened = await unseal(key, c.sealed);
+      expect(opened === null ? null : new TextDecoder().decode(opened)).toBe(
+        c.plaintext,
+      );
+    });
+  }
+
+  it("seals values that open with the same key and info", async () => {
+    const key = await deriveSealKey(file.secret, file.info);
+    const sealed = await seal(key, utf8.encode("round trip"));
+    expect(Buffer.from(sealed, "base64url")).toHaveLength(12 + 10 + 16);
+    expect(new TextDecoder().decode((await unseal(key, sealed))!)).toBe(
+      "round trip",
+    );
+  });
+});
+
+describe("redirect-uri.json", () => {
+  const file = vectors<{
+    cases: {
+      name: string;
+      registered: string[];
+      redirect_uri: string;
+      public_suffix_list: boolean;
+      match: string | null;
+    }[];
+  }>("redirect-uri.json");
+
+  for (const c of file.cases) {
+    it(c.name, () => {
+      expect(
+        matchRedirectUri(
+          c.registered,
+          c.redirect_uri,
+          c.public_suffix_list ? isPublicSuffix : undefined,
+        ) ?? null,
+      ).toBe(c.match);
+    });
+  }
+});
+
+describe("scope.json", () => {
+  const file = vectors<{
+    cases: { name: string; input: string; tokens: string[] | null }[];
+  }>("scope.json");
+
+  for (const c of file.cases) {
+    it(c.name, () => {
+      if (c.tokens === null) {
+        expect(() => new BasicScope(c.input)).toThrow(errors.InvalidScopeError);
+        return;
+      }
+      const scope = new BasicScope(c.input);
+      expect([...scope]).toEqual(c.tokens);
+      expect(scope.toString()).toBe(c.tokens.join(" "));
+    });
+  }
+});
+
+describe("basic-auth.json", () => {
+  const file = vectors<{
+    parse: {
+      name: string;
+      header: string;
+      credentials: { name: string; pass: string } | null;
+    }[];
+    encode: { client_id: string; client_secret: string; header: string }[];
+  }>("basic-auth.json");
+
+  for (const c of file.parse) {
+    it(`parses: ${c.name}`, () => {
+      expect(tryParseBasicAuth(c.header) ?? null).toEqual(c.credentials);
+    });
+  }
+  for (const c of file.encode) {
+    it(`encodes ${JSON.stringify(c.client_id)}`, () => {
+      expect(encodeBasicAuth(c.client_id, c.client_secret)).toBe(c.header);
+      expect(tryParseBasicAuth(c.header)).toEqual({
+        name: c.client_id,
+        pass: c.client_secret,
+      });
+    });
+  }
+});
+
+describe("error-responses.json", () => {
+  type Body = { content_type: string; body: Record<string, unknown> };
+  const file = vectors<{
+    cases: {
+      name: string;
+      code: string;
+      message?: string;
+      error_uri?: string;
+      extensions?: Record<string, string>;
+      status: number;
+      oauth2: Body;
+      problem_details: Body;
+    }[];
+  }>("error-responses.json");
+  const errorTypes = Object.values(errors).filter(
+    (value): value is errors.OAuth2ErrorClass =>
+      typeof value === "function" &&
+      value.prototype instanceof Error &&
+      value !== errors.OAuth2Error,
+  );
+
+  for (const c of file.cases) {
+    for (const format of ["oauth2", "problem-details"] as const) {
+      it(`${format}: ${c.name}`, async () => {
+        const ErrorType = errorTypes.find(
+          (type) => new type().extensions.error === c.code,
+        )!;
+        const error = new ErrorType(c.message, {
+          extensions: {
+            ...(c.error_uri ? { error_uri: c.error_uri } : {}),
+            ...c.extensions,
+          },
+        });
+        const server = new ResourceServer<TestClient, TestUser>({
+          resolve: () => ({}) as never,
+          errorFormat: format,
+        });
+        const response = server.createErrorResponse(error);
+        const expected = format === "oauth2" ? c.oauth2 : c.problem_details;
+        expect(response.status).toBe(c.status);
+        expect(response.headers.get("content-type")).toBe(
+          expected.content_type,
+        );
+        expect(await response.json()).toEqual(expected.body);
+      });
+    }
+  }
+});
+
+describe("conformance/vectors", () => {
+  it("has a loader for every vector file", () => {
+    const files = readdirSync(vectorsUrl).filter((name) =>
+      name.endsWith(".json"),
+    );
+    expect(files.toSorted((a, b) => a.localeCompare(b))).toEqual(
+      [...loaded].toSorted((a, b) => a.localeCompare(b)),
+    );
+  });
+
+  it("describes every vector file", () => {
+    for (const name of loaded) {
+      expect(
+        readVectors<{ description?: unknown }>(name).description,
+        name,
+      ).toEqual(expect.any(String));
+    }
+  });
+});

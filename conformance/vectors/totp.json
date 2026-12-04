@@ -1,0 +1,203 @@
+{
+  "description": "TOTP codes (RFC 6238). The secret is given as hex key bytes or as a base32 string. `time` is Unix seconds. The RFC 6238 appendix B cases use the RFC's seeds and 8 digits.",
+  "cases": [
+    {
+      "name": "RFC 6238 appendix B, SHA-1, T=59",
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "algorithm": "SHA-1",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 59,
+      "code": "94287082"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-1, T=1111111109",
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "algorithm": "SHA-1",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 1111111109,
+      "code": "07081804"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-1, T=1111111111",
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "algorithm": "SHA-1",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 1111111111,
+      "code": "14050471"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-1, T=1234567890",
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "algorithm": "SHA-1",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 1234567890,
+      "code": "89005924"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-1, T=2000000000",
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "algorithm": "SHA-1",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 2000000000,
+      "code": "69279037"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-1, T=20000000000",
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "algorithm": "SHA-1",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 20000000000,
+      "code": "65353130"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-256, T=59",
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "algorithm": "SHA-256",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 59,
+      "code": "46119246"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-256, T=1111111109",
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "algorithm": "SHA-256",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 1111111109,
+      "code": "68084774"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-256, T=1111111111",
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "algorithm": "SHA-256",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 1111111111,
+      "code": "67062674"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-256, T=1234567890",
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "algorithm": "SHA-256",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 1234567890,
+      "code": "91819424"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-256, T=2000000000",
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "algorithm": "SHA-256",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 2000000000,
+      "code": "90698825"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-256, T=20000000000",
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "algorithm": "SHA-256",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 20000000000,
+      "code": "77737706"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-512, T=59",
+      "secret_hex": "31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334",
+      "algorithm": "SHA-512",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 59,
+      "code": "90693936"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-512, T=1111111109",
+      "secret_hex": "31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334",
+      "algorithm": "SHA-512",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 1111111109,
+      "code": "25091201"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-512, T=1111111111",
+      "secret_hex": "31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334",
+      "algorithm": "SHA-512",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 1111111111,
+      "code": "99943326"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-512, T=1234567890",
+      "secret_hex": "31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334",
+      "algorithm": "SHA-512",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 1234567890,
+      "code": "93441116"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-512, T=2000000000",
+      "secret_hex": "31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334",
+      "algorithm": "SHA-512",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 2000000000,
+      "code": "38618901"
+    },
+    {
+      "name": "RFC 6238 appendix B, SHA-512, T=20000000000",
+      "secret_hex": "31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334",
+      "algorithm": "SHA-512",
+      "digits": 8,
+      "period_seconds": 30,
+      "time": 20000000000,
+      "code": "47863826"
+    },
+    {
+      "name": "defaults (6 digits, SHA-1, 30 s) from a base32 secret, T=0",
+      "secret_base32": "JBSWY3DPEHPK3PXP",
+      "algorithm": "SHA-1",
+      "digits": 6,
+      "period_seconds": 30,
+      "time": 0,
+      "code": "282760"
+    },
+    {
+      "name": "defaults (6 digits, SHA-1, 30 s) from a base32 secret, T=29",
+      "secret_base32": "JBSWY3DPEHPK3PXP",
+      "algorithm": "SHA-1",
+      "digits": 6,
+      "period_seconds": 30,
+      "time": 29,
+      "code": "282760"
+    },
+    {
+      "name": "defaults (6 digits, SHA-1, 30 s) from a base32 secret, T=30",
+      "secret_base32": "JBSWY3DPEHPK3PXP",
+      "algorithm": "SHA-1",
+      "digits": 6,
+      "period_seconds": 30,
+      "time": 30,
+      "code": "996554"
+    },
+    {
+      "name": "defaults (6 digits, SHA-1, 30 s) from a base32 secret, T=1767225600",
+      "secret_base32": "JBSWY3DPEHPK3PXP",
+      "algorithm": "SHA-1",
+      "digits": 6,
+      "period_seconds": 30,
+      "time": 1767225600,
+      "code": "260025"
+    }
+  ]
+}

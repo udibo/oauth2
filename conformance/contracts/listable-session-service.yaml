@@ -1,0 +1,14 @@
+suite: listable-session-service
+trait: ListableSessionService
+runner: runListableSessionServiceContractTests
+source: typescript/src/testing/contract/identity-session.ts
+cases:
+  - id: listable-session-service/returns-empty-list-user-without
+    rule: "Returns an empty list for a user without live sessions"
+    kind: behavior
+  - id: listable-session-service/lists-only-owners-live-sessions
+    rule: "Lists only the owner's live sessions in most-recently-active order"
+    kind: behavior
+  - id: listable-session-service/removes-revoked-sessions-from-authoritative
+    rule: "Removes revoked sessions from the authoritative list immediately"
+    kind: behavior

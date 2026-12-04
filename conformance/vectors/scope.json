@@ -1,0 +1,83 @@
+{
+  "description": "Parsing an OAuth2 scope string (RFC 6749 section 3.3): space-delimited tokens of NQCHAR (%x21 / %x23-5B / %x5D-7E) with single spaces between them. `tokens` is the parsed set in first-seen order; null means the string is refused with invalid_scope. The string form joins the tokens with one space.",
+  "cases": [
+    {
+      "name": "single token",
+      "input": "read",
+      "tokens": [
+        "read"
+      ]
+    },
+    {
+      "name": "two tokens",
+      "input": "read write",
+      "tokens": [
+        "read",
+        "write"
+      ]
+    },
+    {
+      "name": "duplicates collapse, first position kept",
+      "input": "read write read",
+      "tokens": [
+        "read",
+        "write"
+      ]
+    },
+    {
+      "name": "URI-style token",
+      "input": "https://api.example.com/read openid",
+      "tokens": [
+        "https://api.example.com/read",
+        "openid"
+      ]
+    },
+    {
+      "name": "every NQCHAR class",
+      "input": "!#[]~",
+      "tokens": [
+        "!#[]~"
+      ]
+    },
+    {
+      "name": "empty string is the empty scope",
+      "input": "",
+      "tokens": []
+    },
+    {
+      "name": "double space",
+      "input": "read  write",
+      "tokens": null
+    },
+    {
+      "name": "leading space",
+      "input": " read",
+      "tokens": null
+    },
+    {
+      "name": "trailing space",
+      "input": "read ",
+      "tokens": null
+    },
+    {
+      "name": "double quote is not NQCHAR",
+      "input": "re\"ad",
+      "tokens": null
+    },
+    {
+      "name": "backslash is not NQCHAR",
+      "input": "re\\ad",
+      "tokens": null
+    },
+    {
+      "name": "tab",
+      "input": "read\twrite",
+      "tokens": null
+    },
+    {
+      "name": "non-ASCII",
+      "input": "réad",
+      "tokens": null
+    }
+  ]
+}

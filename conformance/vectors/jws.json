@@ -1,0 +1,194 @@
+{
+  "description": "Compact JWS for ES256 and RS256 with fixed test keys (never use them outside tests). `sign` cases are RS256, which is deterministic: signing `header` and `payload` (each serialized as the compact JSON shown, in key order) must produce `token` exactly. ES256 signatures are randomized, so ES256 is covered by `verify` cases only. In `verify`, the current time is `now` (seconds). `signature_valid` is the JWS layer: the signature verifies under the key, the header alg is the key's alg, and a numeric exp is after now. `accepted` is the access token reader with issuer, audience and zero clock skew: it also requires typ at+jwt, the issuer, the audience (a string or an array containing it) and nbf not after now.",
+  "now": 1767225600,
+  "issuer": "https://auth.example.com",
+  "audience": "https://api.example.com",
+  "keys": {
+    "es256-a": {
+      "kty": "EC",
+      "x": "Uqak1t9cA0m8LgyPOQYuUrVr15iUCi9zSDtMdh0bYZw",
+      "y": "4vsz0fV_k5gJ1CKawxwJDAmtlkLlCuE3bHQ5PPjKspg",
+      "crv": "P-256",
+      "d": "f51vN3HO8JSaInrdGMh6Co4JOYG9QPgxrOkA0CjiNf4",
+      "kid": "es256-a",
+      "alg": "ES256"
+    },
+    "es256-b": {
+      "kty": "EC",
+      "x": "wGAbrJ_XsCAYlKvXzI1VBkDiED7vmBwUSxXhLkFDGzY",
+      "y": "ZZn0tEtdB76Y5etURStPcuL2c7JiRQXEBcuifQo7Y9s",
+      "crv": "P-256",
+      "d": "WkDb22lw3IBXrVVi3kRpiNhtHL0QOKkNz7BJK8Ou2M0",
+      "kid": "es256-b",
+      "alg": "ES256"
+    },
+    "rs256-a": {
+      "alg": "RS256",
+      "kty": "RSA",
+      "n": "wKv5mFR7dZ3LQD-uW_EXvfJtI2YGERLu1UjFbqaeTT86VjgDRlXLnWNgN5k_CzZaL1iluKOcp1AQAkVytOHNTeul1FIl2htgNKb5l87Cgcfpbw9lONIJFBfZSIs0627ksuPQdiFyme6dp9t-ggDQSNc5zjeTlZegLrEI3sQoM1__auq0in2jMo7m9Tqf7CIlDIpJH7tTWpQZE6zPrwbY0cJgPwttxyK8ncP4DIaoA8HSoDTBlFUjXaKtI0a4iNTyLsl4OXDaPpLLVxLMDcbzaOYkFQ3cvhIM6J9nolMUFi9edZzRv8SSQ56bMn09Fa8n8lvSKOlxGzClXcs1r5VtZQ",
+      "e": "AQAB",
+      "d": "Ded7RDB4lmTUSacu1IjCD12i3aabsni8zpyJTvJsQyPYeGdjaRyA7LNCutBu2cbK3FbX4sq_390pwpgzbnVLJR_n4DorbCGEoFgadAeiRs5f_LlOMzsJF6-e6RrOr1zZ2UUSgqvoQs6TBw2ShBw967vIeqbNGkMOdsAk5TqfshFPoqleQ40j_r52Y8sepJBHy_SL3ZE4Bsy069oE1Dia9PfdgUI-k4CHUwf7NQCd3qHv8hJLAdMEX8jSYrXk4a5oT1QbieF_QZvTq3q0cR8K58W9k2f7jgATCh1NGN1KR9tef54MA0dw_mT8oITON8YAi2tucViO4de-NJ7jcMeeMQ",
+      "p": "_GSkiI13gC_FnscV6wjKyuebLvjMTHdZ5XCx06elAtDqchJTvazkRS2Ap-tPCpimlkF2sHx_LC1QjdGrWFV9fsUnw-lZumgEl-_3v7D4Ee0ZMPjUHS1jClHxsoXpJzykgl1ar4zRjbS9rbkPhr6DyU1wTwPaN0yQSnRyW6BesZk",
+      "q": "w2zY3RnFc2y-qmHczPAsfXNEJcGnrkBenj0_2mAFWRkhMc0j9Bn3uu7vDKHxqTRyfInsiB1v0I1GjoYRuPCc3vPvHXUxgSe3Z4nxq-NfPVlywMNRDXvdQrhvqjjkMXn_btZhtd7dBuT_dHFr1P_72tiPSPgGTzF1PUGt8DBWUa0",
+      "dp": "58kdePJCHozAthIrRM-sPS75yudd55NsEVOvW6sH1VA7HktKcFSIxicFkjB9REPwKOkxsN6Eg_ORmMxGyTapq3QwErEIYDIKleYg5gAFsaDGk7zQP4NhAydCCisEda4xfi9xiuqNv8-Oqi3b3miz6nidfVMSYdqEYHwUUaUzkXE",
+      "dq": "nT6u_LEo5GhCvpwB61Dxq3udAPhisN4QhCjqgQ80Hm4O_KCA5oAiimKJLNP9vFV8LWNZVGjDOL8EX9fW2MWao_cJlt1emPrZI1GmiNVqI9YedKZ0SHI7Jd171C70xi7Q7mFHu-x4UnzeY9aDmp7jC0Onf2I6yWwVVtXLXHG4cv0",
+      "qi": "mBLtljdtc9kLxePnsPIIH425J5U0pfsDlGdUm7gvk7nWOsQYPS2Y4albcdKfdCO0l2a2HYZ0OdXEYxygxWtMI33ZfA_hdJCbXOgFDq6hvG0jtz1Jhv_H2ukMthhVkhA_sTMT1Jxgi-my4alo_n9zk6p3xUIzFKYpn4881R1hLT4",
+      "kid": "rs256-a"
+    },
+    "rs256-b": {
+      "alg": "RS256",
+      "kty": "RSA",
+      "n": "rL9UJ4Edku1mpq2n3fPJsCisIB2G_tjxtM1-DbkBr45v6hBrr1bghGgvbdWLIz8sc0bfw36bkXJopbAqWzOnEymEEdT36Uq82gmrw2M33I4ahfz0H_agEiga6ByxRH4ebxG7NFm4ukEXyiyd04B8FUkdJMhoN8dg5wU-szjTBAzxswlvlroN8PhQNb5dSqSSBtFeME9UWIupuLvRZd7Ngl0QbPL8wimZ-wT_ICYRroZaT9dGFk-s53bYW2M3LDHgeisB3bpoYowo2fZSwKA0j80GXGCp9EdaXBY3Yc2f06QcED2yJJi4IGrSmK_Zh93LbtLFnzPyiLINPhESWhleXQ",
+      "e": "AQAB",
+      "d": "D-BWXyUWLzqOAclEUXlGMuBMuszhQHXMImZKbKocALhSCncvi8IBHhonKxcs_knK5N4BfbRFSZpJX4TvzPRT1BvaLVC0kiZ8xyXhY90wCp9YH7KuSxZoWBLYhOGc3Hh3hT9iGanEo6riLAIVZT_8khuR8p9P42R5wEcH9VfGc6uH8nUB2cUmvtY80M06ykWDEDlW0oHDq6kAmzR9Ms9iiocQLpAtQpV6lG9SLAzKO0jGfnlVVirOZLdWZ70HUVxndTayY5X6TYzRjLmDLpjuy_ntjppabKwNKnJbeBHi8mDFCzqFRynLuEGHFcWCBmz5hq4LX133DT6EAPYddjZ9Lw",
+      "p": "7RFvVcjwUjRoLcx7M2sMxEM28EHc9fGjdKOFCDdFlLJy7ZVpYU0q-hwRLpTz8oFimrV5dX-V6Vl1v7SmVG9TJnFCGTMcXpp1Olf10-94hHj4xSu5NRbRSlc6VtbtezPTaSSLfEPzTXJTfaluYGqSsie6MeGfVZHy52pzxlxAOl8",
+      "q": "uorvlOTGVR1ZYnfL2uARpPVrnjMbH-0qUNtHamGrPDOxJwtY2aQu_hatbtQo_jZiNyNPWcl5hpkWbzueuk0g4e6__usxBEwur7VdF1cBP7ActLfAmHlckWPHwXgYdx_qc6JrQl2O3CNv8TQrcbUnrpb4MBx5cXtff9dHXfTMGMM",
+      "dp": "lb_rqi6xz9uW60c9k69NczRaIc4Y-6rV67nXMOdpJpLKklVNKc-LFE5idCBXMJqWZM-5l4UudyaxgJVmc_OWfLQSYsSsaP38iwxBFs0wPc4EptgFuAlfzyvmiDBf9vE33DTff3GU4RkUsE40kOcBH1SFAzlYYr88xv2xgF2JnNU",
+      "dq": "uRl_3dicTHzQ4vpIF6lbGLpFzTac5bMp2A2d8Zt0lEoesMV7popZ7tqFwYFYI9fG4TtyU3-tzLc_IaShPe-mf0muzb6GZuNJOCTYeH5myNFxyojC3Qkfp0zBO-J1NE9BDvjNQY8gYKPxQgAoU64T8BPxtZurjcWD35C4SizMEI0",
+      "qi": "b2USIvkJ_rySbtHT2pLb10d-t2mGww5T4nyKcjSW9-MuaVPOWqAF_QmUPEYZJsV_bZYRCDZ9Botm0B7Z1Q_0c2Y8P6L2AU819tt5MBVHpJCUKUsn0wX0jUhGlUN4gOD6LljqH8T6_7EXJSDANZQvCq6Qjo4TqisA_a0lPh0Hm80",
+      "kid": "rs256-b"
+    }
+  },
+  "sign": [
+    {
+      "name": "RS256 is deterministic",
+      "key": "rs256-a",
+      "header": {
+        "alg": "RS256",
+        "typ": "JWT",
+        "kid": "rs256-a"
+      },
+      "payload": {
+        "iss": "https://auth.example.com",
+        "aud": "https://api.example.com",
+        "sub": "user-1",
+        "client_id": "client-1",
+        "iat": 1767225540,
+        "exp": 1767229200,
+        "jti": "8f9c1b7e-2c64-4c51-9a1f-4c0e2f9d6a10",
+        "scope": "read write"
+      },
+      "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6InJzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.Ti6D2KqamBYYRxtfImghgpU_4tstmwgQrGRTocpetgzgLowsblGvlK5z385MbdiKE42P0X4ql8q8vYRD7uju8F2FQ6cJ7pEx8A8ogEbNc9raOhsmfixLfuqnKy5gI3CAC8651ddbiyeJhd1-VHHpmAHD7ZJkbCU2SgyQvC02oxYJno6NzUq2CaeYF6YF0CfF5SM3XSmN_87v-9YPQhGxLwWf0zw8Ydix1inDWnsBNFms9gwQoSQ-xQe-sr36QSCio9f8yAGbXMcj050ZqClbMEWJ-F9YhEyIodUd1YSxSS8jB_biivjn8pOwL0lVtvGARvVUY0RnTZVuq1hPqZq8rQ"
+    },
+    {
+      "name": "RS256 with at+jwt",
+      "key": "rs256-a",
+      "header": {
+        "alg": "RS256",
+        "typ": "at+jwt",
+        "kid": "rs256-a"
+      },
+      "payload": {
+        "iss": "https://auth.example.com",
+        "aud": "https://api.example.com",
+        "sub": "user-1",
+        "client_id": "client-1",
+        "iat": 1767225540,
+        "exp": 1767229200,
+        "jti": "8f9c1b7e-2c64-4c51-9a1f-4c0e2f9d6a10",
+        "scope": "openid"
+      },
+      "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6InJzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoib3BlbmlkIn0.nfuZqYpDSpXz7amziltuIhZoTp2-GrVQ2Edvm_k_Z6i5-yc64dh-h75thUF_evV7772rDkquGZr4qtoxK1eT6vr2CoxrvvaKAdpdCWoGMti_Qr63KEGflU9Utb0tLmxYa4p_niSesxeayO6N3uKy8PM-Do-TnfopAs_4tNLMhX4zDlslgfvABE3Bkn-cfVIrRUcRj2iR0ro7gJgitd8UrykJLNexsmsu_l6lXppq9lovVWeAmzCNx3sRwvA4K6KU_kCnY0W1uADOAJFaPCJzHMlgnRbdg-aZxROmJrb7IbaEMVA97El7i7M8VUHgWcqZEXc5fzkbLemI6FM9tZmDaA"
+    }
+  ],
+  "verify": [
+    {
+      "name": "valid ES256 access token",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.92NbkM9EmSXVnJfqGvUjLTsx38q18-Mie3x2htO-W5q-iQrKbaeM3DZRcdDqovoqEY60M-HoHpLVy7XO4ISMjw",
+      "signature_valid": true,
+      "accepted": true
+    },
+    {
+      "name": "valid RS256 access token",
+      "key": "rs256-a",
+      "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6InJzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.pBqSPiL3HbSlDEUTtyPGREMzAUjdHPpq9aM7Fi-3qM4CB5tbbCcpoKmPqlE7rKLfJrrxQ2boyl5fY3QNNx3Di8_Ngk5GnLj0WkZ70TTs2eE-vuS40I1HhGPk5y38KoMKdrgMkg5onH6iD9Xb6gy_hIy5HbD5CQwLLba4ObrPBOwGjAY_laBSQb91XK6-8DFXtIvkgGty5cna9Wrq3sezty0MdYtyK2bT5E149VNkePnuE0DdOy2GvmBfe1GNZKt5JfiZjVim4E_HJ3cFQuO4jhdAMbYU9aS-Ywbmir5AvsL4PzMPGhPJ29oiHrwTA2aZ4R-plXoObkJ4FuaI6QSaqA",
+      "signature_valid": true,
+      "accepted": true
+    },
+    {
+      "name": "alg none with an empty signature",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJub25lIiwidHlwIjoiYXQrand0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.",
+      "signature_valid": false,
+      "accepted": false
+    },
+    {
+      "name": "header alg differs from the key's alg",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.92NbkM9EmSXVnJfqGvUjLTsx38q18-Mie3x2htO-W5q-iQrKbaeM3DZRcdDqovoqEY60M-HoHpLVy7XO4ISMjw",
+      "signature_valid": false,
+      "accepted": false
+    },
+    {
+      "name": "signed by a different key with the same kid",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.NlouIfU658A6OmtRQq6KdoEyaZlq_kYL-c_1C_5FfB4CEkvdMLwDswrAn8RYyvJ1AEoT4A5Ll95KjwR-mfsJdA",
+      "signature_valid": false,
+      "accepted": false
+    },
+    {
+      "name": "payload changed after signing",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMiIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.92NbkM9EmSXVnJfqGvUjLTsx38q18-Mie3x2htO-W5q-iQrKbaeM3DZRcdDqovoqEY60M-HoHpLVy7XO4ISMjw",
+      "signature_valid": false,
+      "accepted": false
+    },
+    {
+      "name": "expired one second ago",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjU1OTksImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.T6lpeohmWo6_NKgBiW9Kp9GjCQJHyNAB_TWPTniSAfZfl79yk50lKR_J_0LivqsnwGZQ2KBZVZAAOlqNnSBtPA",
+      "signature_valid": false,
+      "accepted": false
+    },
+    {
+      "name": "expires exactly now",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjU2MDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.XTpNTREzcxmOLWQ6wSvJcCA7OAvX6aGGQjv8Xu2CwAAs-b-z1cEgjh28x8ILRKgBEaZd5Xah8Hd7HKMbxxkkvQ",
+      "signature_valid": false,
+      "accepted": false
+    },
+    {
+      "name": "wrong audience",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL290aGVyLmV4YW1wbGUuY29tIiwic3ViIjoidXNlci0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJpYXQiOjE3NjcyMjU1NDAsImV4cCI6MTc2NzIyOTIwMCwianRpIjoiOGY5YzFiN2UtMmM2NC00YzUxLTlhMWYtNGMwZTJmOWQ2YTEwIiwic2NvcGUiOiJyZWFkIHdyaXRlIn0.d44v47OYNTaHLBSy1n3Yc6h6Mjg0S6IZ_csKx1XXdZgJymXiCUjGJfnHU1TJNA-_FDAZ8lX7l-4qKHBO-ZdxBg",
+      "signature_valid": true,
+      "accepted": false
+    },
+    {
+      "name": "audience array containing the resource",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOlsiaHR0cHM6Ly9vdGhlci5leGFtcGxlLmNvbSIsImh0dHBzOi8vYXBpLmV4YW1wbGUuY29tIl0sInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.JeWbkZJKk6PzTNjtO0O4f_f1HWwPft51TU1awIXEZKYyxrSNn96LYIY8XKVy2MEg0Fl4T916FKvJbsyltlxQpw",
+      "signature_valid": true,
+      "accepted": true
+    },
+    {
+      "name": "wrong issuer",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2V2aWwuZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.YSDdfoAGxGI02n6wwcpMblwgMgtCXb8OjneYK3GD22b8Z3n_frMkrOJEFJb7dlZrRhSPrnKQJwARJRwRpsgEww",
+      "signature_valid": true,
+      "accepted": false
+    },
+    {
+      "name": "not yet valid (nbf in the future)",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSIsIm5iZiI6MTc2NzIyNTY2MH0.jjB21h5jFWv0YiYGpgOEBePYKOjvzsqU2zGsnEJlHL_EccKbOmlsM20YCEZq0J6Yr3QZLRyY6ke4K_tnbTRQ0w",
+      "signature_valid": true,
+      "accepted": false
+    },
+    {
+      "name": "typ JWT is not an access token",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9.RAjmw-Cnxrm3qhzWqGGI99ixo3LHx3qI40h3aRXDdJU6rrB58TQp2QuQ8f-hYGeC9ocTAJYX9WtBjRZtJFuCvQ",
+      "signature_valid": true,
+      "accepted": false
+    },
+    {
+      "name": "two segments",
+      "key": "es256-a",
+      "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImVzMjU2LWEifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbSIsInN1YiI6InVzZXItMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiaWF0IjoxNzY3MjI1NTQwLCJleHAiOjE3NjcyMjkyMDAsImp0aSI6IjhmOWMxYjdlLTJjNjQtNGM1MS05YTFmLTRjMGUyZjlkNmExMCIsInNjb3BlIjoicmVhZCB3cml0ZSJ9",
+      "signature_valid": false,
+      "accepted": false
+    }
+  ]
+}

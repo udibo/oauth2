@@ -1,0 +1,29 @@
+{
+  "description": "PBKDF2-HMAC-SHA-256 password hashes. The password and salt are UTF-8 strings (the salt is used as its UTF-8 bytes, not hex-decoded). `hash` is the 32-byte derived key in lowercase hex.",
+  "cases": [
+    {
+      "password": "password",
+      "salt": "salt",
+      "iterations": 100000,
+      "hash": "0394a2ede332c9a13eb82e9b24631604c31df978b4e2f0fbd2c549944f9d79a5"
+    },
+    {
+      "password": "correct horse battery staple",
+      "salt": "0123456789abcdef0123456789abcdef",
+      "iterations": 100000,
+      "hash": "69a26fc4b1624cd29ecc2b2444aa876251575c65deb4af9effbd9eadbd4195c6"
+    },
+    {
+      "password": "pässwörd 🔑",
+      "salt": "6a1f0c",
+      "iterations": 600000,
+      "hash": "a35b5e105bfd5b488e34fa67c0d0045a8358af8f55254f6c1dd6addb3d6fcac6"
+    },
+    {
+      "password": "",
+      "salt": "empty-password-salt",
+      "iterations": 600000,
+      "hash": "74234402470b88620d5b1e7333fce9cc150a5abf06cf96997f533f41dc5ed62a"
+    }
+  ]
+}

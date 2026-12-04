@@ -1,0 +1,40 @@
+[package]
+name = "udibo-oauth2"
+description = "OAuth 2.0 and OpenID Connect authorization server, resource server and client, with the same behavior as the @udibo/oauth2 TypeScript package."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+categories.workspace = true
+keywords.workspace = true
+
+[features]
+default = ["aws-lc-rs"]
+# Cryptography from aws-lc-rs. The default, and the backend servers should use.
+aws-lc-rs = []
+# aws-lc-rs's FIPS 140-3 validated module.
+fips = ["aws-lc-rs"]
+# Pure-Rust cryptography from RustCrypto, for wasm32 and other targets aws-lc-rs cannot build for.
+rust-crypto = []
+# The resource server: verify access tokens.
+resource = []
+# The authorization server.
+authorization = []
+# The client for confidential and public applications.
+client = []
+# Backend-for-frontend sessions built on the client.
+bff = ["client"]
+# The public suffix list, for redirect URI and origin checks.
+public-suffix = []
+# HTTP transport for the client and JWKS fetches, through reqwest.
+reqwest = []
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

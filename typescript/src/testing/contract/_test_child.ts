@@ -12,7 +12,9 @@ const CONFIG = fileURLToPath(
   new URL("./_test_child.config.ts", import.meta.url),
 );
 
-/** One test of a suite run in a child process. */
+const CONTRACT_TAG = / \[contract:[^\]]+\]/g;
+
+/** One test of a suite run in a child process, its title without contract tags. */
 export interface ChildTestResult {
   fullName: string;
   status: string;
@@ -77,7 +79,12 @@ export async function runSuiteInChild(
     };
     return {
       exitCode,
-      tests: report.testResults.flatMap((result) => result.assertionResults),
+      tests: report.testResults
+        .flatMap((result) => result.assertionResults)
+        .map((test) => ({
+          ...test,
+          fullName: test.fullName.replace(CONTRACT_TAG, ""),
+        })),
       output,
     };
   } finally {

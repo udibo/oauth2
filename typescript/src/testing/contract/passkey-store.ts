@@ -104,13 +104,13 @@ export function runPasskeyStoreContractTests(
       store = await options.makeStore();
     });
 
-    it("stores and returns a passkey with its fields intact", async () => {
+    it("stores and returns a passkey with its fields intact [contract:passkey-store/stores-returns-passkey-fields-intact]", async () => {
       expect(await store.addPasskey(passkey(USER, "cred-a"), 25)).toBe("added");
       const found = await store.findPasskey("cred-a");
       expect(found).toStrictEqual(passkey(USER, "cred-a"));
     });
 
-    it("stores a post-quantum (ML-DSA-87) sized public key intact", async () => {
+    it("stores a post-quantum (ML-DSA-87) sized public key intact [contract:passkey-store/stores-post-quantum-sized-public]", async () => {
       const publicKey = new Uint8Array(ML_DSA_87_COSE_KEY_BYTES);
       for (let index = 0; index < publicKey.length; index += 1) {
         publicKey[index] = index % 251;
@@ -120,7 +120,7 @@ export function runPasskeyStoreContractTests(
       expect(await store.findPasskey("cred-pq")).toStrictEqual(large);
     });
 
-    it("lists a user's passkeys oldest first, filtered by RP ID", async () => {
+    it("lists a user's passkeys oldest first, filtered by RP ID [contract:passkey-store/lists-users-passkeys-oldest-first]", async () => {
       await store.addPasskey(
         {
           ...passkey(USER, "cred-a"),
@@ -147,7 +147,7 @@ export function runPasskeyStoreContractTests(
       ]);
     });
 
-    it("refuses a credential id that is already registered", async () => {
+    it("refuses a credential id that is already registered [contract:passkey-store/refuses-credential-id-already-registered]", async () => {
       await store.addPasskey(passkey(USER, "cred-a"), 25);
       expect(await store.addPasskey(passkey(OTHER_USER, "cred-a"), 25)).toBe(
         "duplicate",
@@ -155,7 +155,7 @@ export function runPasskeyStoreContractTests(
       expect((await store.findPasskey("cred-a"))?.userId).toBe(USER);
     });
 
-    it("treats a credential id as unique across relying parties", async () => {
+    it("treats a credential id as unique across relying parties [contract:passkey-store/treats-credential-id-unique-across]", async () => {
       await store.addPasskey(passkey(USER, "cred-a", "login.example.com"), 25);
       expect(
         await store.addPasskey(
@@ -168,7 +168,7 @@ export function runPasskeyStoreContractTests(
       );
     });
 
-    it("refuses to record a use of a removed passkey", async () => {
+    it("refuses to record a use of a removed passkey [contract:passkey-store/refuses-record-use-removed-passkey]", async () => {
       await store.addPasskey(passkey(USER, "cred-a"), 25);
       await store.removePasskey(USER, "cred-a");
       expect(
@@ -181,7 +181,7 @@ export function runPasskeyStoreContractTests(
       ).toBe(false);
     });
 
-    it("refuses a passkey over the per-user limit", async () => {
+    it("refuses a passkey over the per-user limit [contract:passkey-store/refuses-passkey-over-per-user]", async () => {
       await store.addPasskey(passkey(USER, "cred-a"), 2);
       await store.addPasskey(passkey(USER, "cred-b"), 2);
       expect(await store.addPasskey(passkey(USER, "cred-c"), 2)).toBe(
@@ -192,7 +192,7 @@ export function runPasskeyStoreContractTests(
       );
     });
 
-    it("holds the per-user limit under concurrent registration", async () => {
+    it("holds the per-user limit under concurrent registration [contract:passkey-store/holds-per-user-limit-under]", async () => {
       const results = await race((caller) =>
         store.addPasskey(passkey(USER, `cred-${caller}`), 3),
       );
@@ -200,7 +200,7 @@ export function runPasskeyStoreContractTests(
       expect(await store.listPasskeys(USER)).toHaveLength(3);
     });
 
-    it("adds one passkey when the same credential races itself", async () => {
+    it("adds one passkey when the same credential races itself [contract:passkey-store/adds-passkey-same-credential-races]", async () => {
       const results = await race(() =>
         store.addPasskey(passkey(USER, "cred-a"), 25),
       );
@@ -210,7 +210,7 @@ export function runPasskeyStoreContractTests(
       );
     });
 
-    it("records a use only while the sign count still matches", async () => {
+    it("records a use only while the sign count still matches [contract:passkey-store/records-use-only-sign-count]", async () => {
       await store.addPasskey(passkey(USER, "cred-a"), 25);
       const usedAt = new Date("2026-02-01T00:00:00.000Z");
       expect(
@@ -236,7 +236,7 @@ export function runPasskeyStoreContractTests(
       expect((await store.findPasskey("cred-a"))?.signCount).toBe(5);
     });
 
-    it("lets one of several concurrent uses with the same counter win", async () => {
+    it("lets one of several concurrent uses with the same counter win [contract:passkey-store/lets-several-concurrent-uses-same]", async () => {
       await store.addPasskey(passkey(USER, "cred-a"), 25);
       const results = await race((caller) =>
         store.recordUse("cred-a", {
@@ -249,7 +249,7 @@ export function runPasskeyStoreContractTests(
       expect(results.filter(Boolean)).toHaveLength(1);
     });
 
-    it("renames and removes only the owner's passkey", async () => {
+    it("renames and removes only the owner's passkey [contract:passkey-store/renames-removes-only-owners-passkey]", async () => {
       await store.addPasskey(passkey(USER, "cred-a"), 25);
       expect(await store.renamePasskey(OTHER_USER, "cred-a", "Mine")).toBe(
         false,
@@ -285,17 +285,17 @@ export function runPasskeyChallengeStoreContractTests(
       store = await options.makeStore();
     });
 
-    it("returns a stored challenge once", async () => {
+    it("returns a stored challenge once [contract:passkey-challenge-store/returns-stored-challenge-once]", async () => {
       await store.put("ceremony-1", challenge);
       expect(await store.take("ceremony-1")).toStrictEqual(challenge);
       expect(await store.take("ceremony-1")).toBe(undefined);
     });
 
-    it("returns undefined for an unknown ceremony", async () => {
+    it("returns undefined for an unknown ceremony [contract:passkey-challenge-store/returns-undefined-unknown-ceremony]", async () => {
       expect(await store.take("missing")).toBe(undefined);
     });
 
-    it("hands a challenge to exactly one of several concurrent takers", async () => {
+    it("hands a challenge to exactly one of several concurrent takers [contract:passkey-challenge-store/hands-challenge-exactly-several-concurrent]", async () => {
       await store.put("ceremony-1", challenge);
       const results = await race(() => store.take("ceremony-1"));
       expect(results.filter((result) => result !== undefined)).toHaveLength(1);

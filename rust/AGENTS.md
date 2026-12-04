@@ -1,0 +1,66 @@
+# Rust agent instructions
+
+This directory is the Rust port of `@udibo/oauth2` (the repository root's
+`AGENTS.md` covers the layout): a Cargo workspace whose crates keep the
+TypeScript package's protocol behavior and concept names, with an idiomatic
+Rust API. Run every command from `rust/`.
+
+| Crate | Holds |
+| --- | --- |
+| `udibo-oauth2` | Models, resource server, authorization server, client and BFF, one feature per role (`resource`, `authorization`, `client`, `bff`, `public-suffix`, `reqwest`) |
+| `udibo-oauth2-identity` | Sign-in, MFA, passkeys, external identity providers and migration; always on aws-lc-rs |
+| `udibo-oauth2-axum` | axum adapters, one feature per role |
+| `udibo-oauth2-testing` | Test helpers for applications: in-memory stores, fixed clocks, token builders |
+| `udibo-oauth2-cli` | The `udibo-oauth2` binary |
+
+## Gates
+
+CI (`.github/workflows/rust.yml`) runs each of these, and the `Rust CI` job
+fails when any of them does. Run the ones your change reaches before pushing:
+
+- `cargo fmt --all --check`
+- `cargo clippy --workspace --all-targets --all-features -- -D warnings`
+- `cargo test --workspace --all-features` (unit, integration and doc tests)
+- `cargo test --workspace --exclude udibo-oauth2-identity --exclude udibo-oauth2-cli --no-default-features --features rust-crypto`
+- `cargo hack check --workspace --all-targets --feature-powerset --depth 2 --at-least-one-of aws-lc-rs,rust-crypto`
+- `cargo +1.88 check --workspace --all-features` (the MSRV, `rust-version` in `Cargo.toml`)
+- `cargo build -p udibo-oauth2 --target wasm32-unknown-unknown --no-default-features --features rust-crypto,resource,client`
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps`
+- `cargo deny check`
+- `node scripts/release-age.ts` and `node --test scripts/*.test.ts`
+
+CI sets `CARGO_BUILD_WARNINGS=deny`, so a compiler or Cargo warning fails the
+build; set it locally to match.
+
+## Rules
+
+- Edition 2024 on Rust 1.100 or later for development; the published MSRV is
+  1.88. Raise the MSRV only when a dependency or language feature needs it, in
+  `Cargo.toml` and the `MSRV` variable in `rust.yml` together.
+- Lints live in `[workspace.lints]`: `unsafe_code` is forbidden, every public
+  item needs docs, and `unwrap`, `expect`, `panic!` and slice indexing are
+  denied outside tests (`clippy.toml` allows them in tests). Untrusted input
+  must never panic; return an error.
+- Crypto goes through the crate's crypto provider, never a backend crate
+  directly. `aws-lc-rs` is the default backend, `fips` selects its FIPS module,
+  and `rust-crypto` is for wasm32. Backends are additive: with both enabled,
+  aws-lc-rs is used; with neither, the crate fails to compile with a message
+  naming the features.
+- `resource` and `client` must keep building for `wasm32-unknown-unknown` with
+  `rust-crypto`; the `wasm` job checks it.
+- New dependencies go in `[workspace.dependencies]` and must pass
+  `cargo deny check`. Cargo 1.100+ skips versions under 3 days old when it
+  resolves (`.cargo/config.toml`), and `scripts/release-age.ts` refuses any in
+  `Cargo.lock`, matching the TypeScript package's `minimumReleaseAge`. Never
+  lower the age; an exact-version exemption for an urgent advisory fix goes in
+  `release-age-exemptions.json` with the founder's approval and a reason.
+- `Cargo.lock` is committed, so CI and contributors build the same graph.
+- Breaking changes are expected before 1.0. release-plz runs
+  cargo-semver-checks against crates.io when it opens a release pull request
+  and picks the version bump from it; pull request CI does not run it.
+- Releases go through release-plz (`release-plz.toml`,
+  `.github/workflows/rust-release.yml`) and stay off until the repository
+  variable `RUST_RELEASE_ENABLED` is `true`. Never publish by hand or set that
+  variable without an explicit request. Rust commits never cut a TypeScript
+  release: semantic-release counts only `typescript/`, `spec/` and
+  `conformance/`.

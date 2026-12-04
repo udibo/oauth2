@@ -1,0 +1,83 @@
+{
+  "description": "PHC string format parsing. Salt and hash segments are unpadded standard base64 and appear here decoded as lowercase hex. A `null` result means the string is refused.",
+  "cases": [
+    {
+      "name": "argon2id with version and params",
+      "input": "$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$RdescudvJCsgt3ub+b+dWRWJTmaaJObG",
+      "result": {
+        "id": "argon2id",
+        "version": 19,
+        "params": {
+          "m": "65536",
+          "t": "3",
+          "p": "4"
+        },
+        "salt_hex": "736f6d6573616c74",
+        "hash_hex": "45d7ac72e76f242b20b77b9bf9bf9d5915894e669a24e6c6"
+      }
+    },
+    {
+      "name": "pbkdf2-sha256 with params",
+      "input": "$pbkdf2-sha256$i=600000$c2FsdHNhbHQ$aGFzaGhhc2hoYXNo",
+      "result": {
+        "id": "pbkdf2-sha256",
+        "params": {
+          "i": "600000"
+        },
+        "salt_hex": "73616c7473616c74",
+        "hash_hex": "686173686861736868617368"
+      }
+    },
+    {
+      "name": "scrypt with params",
+      "input": "$scrypt$ln=15,r=8,p=1$c2FsdA$aGFzaA",
+      "result": {
+        "id": "scrypt",
+        "params": {
+          "ln": "15",
+          "r": "8",
+          "p": "1"
+        },
+        "salt_hex": "73616c74",
+        "hash_hex": "68617368"
+      }
+    },
+    {
+      "name": "id only",
+      "input": "$bcrypt",
+      "result": {
+        "id": "bcrypt",
+        "params": {}
+      }
+    },
+    {
+      "name": "params without a hash",
+      "input": "$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ",
+      "result": {
+        "id": "argon2id",
+        "version": 19,
+        "params": {
+          "m": "65536",
+          "t": "3",
+          "p": "4"
+        },
+        "salt_hex": "736f6d6573616c74"
+      }
+    },
+    {
+      "name": "no leading dollar",
+      "input": "argon2id$v=19$m=1$c2FsdA$aGFzaA",
+      "result": null
+    },
+    {
+      "name": "empty id",
+      "input": "$$v=19",
+      "result": null
+    },
+    {
+      "name": "salt that is not base64",
+      "input": "$pbkdf2-sha256$i=1$!!!$aGFzaA",
+      "result": null
+    }
+  ]
+}

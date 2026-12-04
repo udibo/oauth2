@@ -1,0 +1,32 @@
+# Shared test vectors
+
+JSON fixtures with exact answers for the pure functions every implementation
+shares. Each language loads every file in its own unit tests; the TypeScript
+loader is `typescript/src/vectors.test.ts`, and it fails when a file here has
+no loader.
+
+| File | Covers |
+| --- | --- |
+| `pkce.json` | PKCE `S256` challenges, including RFC 7636 appendix B, and code verifier validation. |
+| `jwk-thumbprint.json` | RFC 7638 thumbprints for RSA, EC and OKP keys, including the RFC's own examples. |
+| `jws.json` | Compact JWS: deterministic RS256 signing, and ES256 and RS256 verification, including alg `none`, a mismatched alg, a wrong key, tampering, expiry, wrong issuer or audience, `nbf` and `typ`. |
+| `pbkdf2.json` | PBKDF2-HMAC-SHA-256 password hashes at 100000 and 600000 iterations. |
+| `phc.json` | PHC string parsing. |
+| `totp.json` | TOTP codes, including every RFC 6238 appendix B vector. |
+| `recovery-codes.json` | Recovery code format, normalization and stored hash. |
+| `seal.json` | Values sealed with AES-256-GCM under an HKDF-derived key, plus values that must fail to open. |
+| `redirect-uri.json` | Redirect URI matching: exact, loopback IP literals with any port, and wildcard host patterns with Public Suffix List rules. |
+| `scope.json` | Scope string parsing. |
+| `basic-auth.json` | HTTP Basic client credential parsing and encoding. |
+| `error-responses.json` | Error bodies in the RFC 6749 and RFC 9457 problem details formats. |
+
+Each file has a `description` that states the rules a loader needs. The keys
+in `jws.json` are test keys; never use them anywhere else.
+
+Duplicate form and query parameters are refused per endpoint, which is HTTP
+behavior, so those cases belong to the protocol scenarios rather than here.
+
+Values whose output is randomized, such as an ES256 signature or a sealed
+value, were produced once by the TypeScript package and are fixed here. A new
+implementation must open or verify them, and should also check that what it
+produces opens or verifies in TypeScript.

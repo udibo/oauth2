@@ -1,3 +1,9 @@
+## [0.86.1](https://github.com/udibo/oauth2/compare/0.86.0...0.86.1) (2026-12-04)
+
+### Bug Fixes
+
+* **skill:** keep versioned guide links valid across the typescript/ move ([#330](https://github.com/udibo/oauth2/issues/330)) ([64e0fef](https://github.com/udibo/oauth2/commit/64e0fef7acaaacde30357a72e25ee2be289ddd9f)), closes [#325](https://github.com/udibo/oauth2/issues/325) [#277](https://github.com/udibo/oauth2/issues/277)
+
 ## [0.86.0](https://github.com/udibo/oauth2/compare/0.85.0...0.86.0) (2026-12-04)
 
 ### Features

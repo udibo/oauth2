@@ -1,0 +1,196 @@
+{
+  "description": "Matching a requested redirect_uri against a client's registered redirect URIs. `match` is the registered entry that authorizes the request, or null. Exact string matches win, then loopback IP literals with any port (RFC 8252 section 7.3), then single-wildcard host patterns. `public_suffix_list: true` means the matcher has the Public Suffix List; without it no pattern matches.",
+  "cases": [
+    {
+      "name": "exact match",
+      "registered": [
+        "https://app.example.com/callback"
+      ],
+      "redirect_uri": "https://app.example.com/callback",
+      "public_suffix_list": false,
+      "match": "https://app.example.com/callback"
+    },
+    {
+      "name": "exact match picks the matching entry",
+      "registered": [
+        "https://other.example.com/cb",
+        "https://app.example.com/callback"
+      ],
+      "redirect_uri": "https://app.example.com/callback",
+      "public_suffix_list": false,
+      "match": "https://app.example.com/callback"
+    },
+    {
+      "name": "path differs",
+      "registered": [
+        "https://app.example.com/callback"
+      ],
+      "redirect_uri": "https://app.example.com/callback/",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "query added",
+      "registered": [
+        "https://app.example.com/callback"
+      ],
+      "redirect_uri": "https://app.example.com/callback?x=1",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "case differs in the path",
+      "registered": [
+        "https://app.example.com/callback"
+      ],
+      "redirect_uri": "https://app.example.com/Callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "scheme differs",
+      "registered": [
+        "https://app.example.com/callback"
+      ],
+      "redirect_uri": "http://app.example.com/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "loopback IPv4 with any port",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://127.0.0.1:53211/callback",
+      "public_suffix_list": false,
+      "match": "http://127.0.0.1/callback"
+    },
+    {
+      "name": "loopback IPv4 registered with a port matches another port",
+      "registered": [
+        "http://127.0.0.1:8080/callback"
+      ],
+      "redirect_uri": "http://127.0.0.1:53211/callback",
+      "public_suffix_list": false,
+      "match": "http://127.0.0.1:8080/callback"
+    },
+    {
+      "name": "loopback IPv6 with any port",
+      "registered": [
+        "http://[::1]/callback"
+      ],
+      "redirect_uri": "http://[::1]:53211/callback",
+      "public_suffix_list": false,
+      "match": "http://[::1]/callback"
+    },
+    {
+      "name": "loopback path must still match",
+      "registered": [
+        "http://127.0.0.1/callback"
+      ],
+      "redirect_uri": "http://127.0.0.1:53211/other",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "localhost is not a loopback literal",
+      "registered": [
+        "http://localhost/callback"
+      ],
+      "redirect_uri": "http://localhost:53211/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "wildcard label match",
+      "registered": [
+        "https://myapp-*.myorg.example.com/auth/callback"
+      ],
+      "redirect_uri": "https://myapp-a1b2.myorg.example.com/auth/callback",
+      "public_suffix_list": true,
+      "match": "https://myapp-*.myorg.example.com/auth/callback"
+    },
+    {
+      "name": "wildcard does not cross a dot",
+      "registered": [
+        "https://myapp-*.myorg.example.com/auth/callback"
+      ],
+      "redirect_uri": "https://myapp-a1b2.evil.myorg.example.com/auth/callback",
+      "public_suffix_list": true,
+      "match": null
+    },
+    {
+      "name": "wildcard must match at least one character",
+      "registered": [
+        "https://myapp-*.myorg.example.com/auth/callback"
+      ],
+      "redirect_uri": "https://myapp-.myorg.example.com/auth/callback",
+      "public_suffix_list": true,
+      "match": null
+    },
+    {
+      "name": "wildcard pattern path must match",
+      "registered": [
+        "https://myapp-*.myorg.example.com/auth/callback"
+      ],
+      "redirect_uri": "https://myapp-a1b2.myorg.example.com/other",
+      "public_suffix_list": true,
+      "match": null
+    },
+    {
+      "name": "wildcard never matches http",
+      "registered": [
+        "https://*.myorg.example.com/cb"
+      ],
+      "redirect_uri": "http://a.myorg.example.com/cb",
+      "public_suffix_list": true,
+      "match": null
+    },
+    {
+      "name": "wildcard under a public suffix never matches",
+      "registered": [
+        "https://*.github.io/cb"
+      ],
+      "redirect_uri": "https://victim.github.io/cb",
+      "public_suffix_list": true,
+      "match": null
+    },
+    {
+      "name": "wildcard without a public suffix list never matches",
+      "registered": [
+        "https://myapp-*.myorg.example.com/auth/callback"
+      ],
+      "redirect_uri": "https://myapp-a1b2.myorg.example.com/auth/callback",
+      "public_suffix_list": false,
+      "match": null
+    },
+    {
+      "name": "a requested URI containing * never matches",
+      "registered": [
+        "https://myapp-*.myorg.example.com/auth/callback"
+      ],
+      "redirect_uri": "https://myapp-*.myorg.example.com/auth/callback",
+      "public_suffix_list": true,
+      "match": null
+    },
+    {
+      "name": "two wildcards are refused",
+      "registered": [
+        "https://*-*.myorg.example.com/cb"
+      ],
+      "redirect_uri": "https://a-b.myorg.example.com/cb",
+      "public_suffix_list": true,
+      "match": null
+    },
+    {
+      "name": "exact match wins over a pattern",
+      "registered": [
+        "https://myapp-*.myorg.example.com/auth/callback",
+        "https://myapp-x.myorg.example.com/auth/callback"
+      ],
+      "redirect_uri": "https://myapp-x.myorg.example.com/auth/callback",
+      "public_suffix_list": true,
+      "match": "https://myapp-x.myorg.example.com/auth/callback"
+    }
+  ]
+}

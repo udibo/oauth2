@@ -1,0 +1,76 @@
+{
+  "description": "PKCE S256 code challenges (RFC 7636 section 4.2) and code verifier validation (section 4.1). The first challenge case is RFC 7636 appendix B.",
+  "challenges": [
+    {
+      "name": "RFC 7636 appendix B",
+      "verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+      "method": "S256",
+      "challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+    },
+    {
+      "name": "verifier 2",
+      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "method": "S256",
+      "challenge": "ZtNPunH49FD35FWYhT5Tv8I7vRKQJ8uxMaL0_9eHjNA"
+    },
+    {
+      "name": "verifier 3",
+      "verifier": "~._-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+      "method": "S256",
+      "challenge": "5hvAqRpwUOhPZZ0wvqmp1o5LsXOf5RcaEoPSqX1-3vw"
+    },
+    {
+      "name": "verifier 4",
+      "verifier": "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ",
+      "method": "S256",
+      "challenge": "NJ1l6bod57ChP5o-rcxbAgLxXWAI_pR38qe4D2GUsg8"
+    }
+  ],
+  "verifiers": [
+    {
+      "name": "43 unreserved characters",
+      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "valid": true
+    },
+    {
+      "name": "128 unreserved characters",
+      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "valid": true
+    },
+    {
+      "name": "every unreserved character class",
+      "verifier": "AZaz09-._~xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "valid": true
+    },
+    {
+      "name": "42 characters is too short",
+      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "valid": false
+    },
+    {
+      "name": "129 characters is too long",
+      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "valid": false
+    },
+    {
+      "name": "a space is not unreserved",
+      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ",
+      "valid": false
+    },
+    {
+      "name": "a plus sign is not unreserved",
+      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa+",
+      "valid": false
+    },
+    {
+      "name": "a slash is not unreserved",
+      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+      "valid": false
+    },
+    {
+      "name": "the empty string",
+      "verifier": "",
+      "valid": false
+    }
+  ]
+}

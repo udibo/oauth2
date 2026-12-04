@@ -1,0 +1,21 @@
+suite: revocable-session-service
+trait: RevocableSessionService
+runner: runRevocableSessionServiceContractTests
+source: typescript/src/testing/contract/identity-session.ts
+cases:
+  - id: revocable-session-service/reports-zero-users-without-sessions
+    rule: "Reports zero for users without sessions"
+    kind: behavior
+  - id: revocable-session-service/revokes-all-selected-users-sessions
+    rule: "Revokes all of the selected user's sessions immediately and only once"
+    kind: behavior
+  - id: revocable-session-service/keeps-only-selected-current-session
+    rule: "Keeps only the selected current session and preserves another user's sessions"
+    kind: behavior
+  - id: revocable-session-service/foreign-keepsessionid-cannot-exempt-selected
+    rule: "A foreign keepSessionId cannot exempt the selected user's sessions"
+    kind: behavior
+  - id: revocable-session-service/does-not-double-count-concurrent
+    rule: "Does not double-count concurrent revocations"
+    kind: race
+    guards: "Concurrent revocations reporting more sessions revoked than existed."

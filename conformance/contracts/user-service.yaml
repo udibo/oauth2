@@ -1,0 +1,20 @@
+suite: user-service
+trait: UserServiceInterface
+runner: runUserServiceContractTests
+source: typescript/src/testing/contract/user.ts
+cases:
+  - id: user-service/get/returns-undefined-unknown-id
+    rule: "get: returns undefined for an unknown id"
+    kind: behavior
+  - id: user-service/get/returns-user-known-id
+    rule: "get: returns the user for a known id"
+    kind: behavior
+  - id: user-service/getauthenticated/returns-undefined-unknown-username
+    rule: "getAuthenticated: returns undefined for an unknown username"
+    kind: behavior
+  - id: user-service/getauthenticated/returns-undefined-wrong-password
+    rule: "getAuthenticated: returns undefined for a wrong password"
+    kind: behavior
+  - id: user-service/getauthenticated/returns-user-username-password-match
+    rule: "getAuthenticated: returns the user when username + password match"
+    kind: behavior
