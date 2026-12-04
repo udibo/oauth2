@@ -26,7 +26,7 @@ name = "udibo-oauth2"
 path = "src/main.rs"
 
 [package.metadata.docs.rs]
-all-features = true
+# Every feature but `fips`, whose build needs Go and Perl.
 rustdoc-args = ["--cfg", "docsrs"]
 
 [lints]

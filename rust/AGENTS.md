@@ -49,7 +49,8 @@ build; set it locally to match.
   denied outside tests (`clippy.toml` allows them in tests). Untrusted input
   must never panic; return an error.
 - Crypto goes through the crate's crypto provider, never a backend crate
-  directly. `aws-lc-rs` is the default backend, `fips` selects its FIPS module,
+  directly. `aws-lc-rs` is the default backend, `fips` selects its FIPS module
+  (its build needs Go and Perl, so CI builds it on Linux only),
   and `rust-crypto` is for wasm32. Backends are additive: with both enabled,
   aws-lc-rs is used; with neither, the crate fails to compile with a message
   naming the features.
