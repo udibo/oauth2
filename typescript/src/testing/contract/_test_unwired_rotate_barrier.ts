@@ -17,7 +17,7 @@ class UnwiredGapTokenService extends LockingTokenService<TestClient, TestUser> {
   ): Promise<TestRefreshToken | undefined> {
     const successor = { ...next };
     await digest(successor.refreshToken);
-    if (!(await this.revokeRotated(current))) return undefined;
+    if (!(await this.claimRotated(current))) return undefined;
     await digest(successor.accessToken);
     return await this.save(successor);
   }

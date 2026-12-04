@@ -27,6 +27,7 @@ import {
   MemorySessionStore,
   type SessionData,
 } from "./adapters/hono/bff/session-store.ts";
+import { generateToken } from "./server/grants/grant.ts";
 import { RefreshTokenGrant } from "./server/grants/refresh-token.ts";
 import {
   exchangeToken,
@@ -50,7 +51,7 @@ async function refreshFixture() {
     resolve: () => ({ clientService, tokenService }),
   });
   const token = await tokenService.save(
-    await grant.generateToken(client, user, undefined, tokenService),
+    await generateToken(grant, client, user, undefined, tokenService),
   );
   if (!("refreshToken" in token)) {
     throw new Error("fixture needs a refresh token");
@@ -255,9 +256,16 @@ for (const legacy of [false, true]) {
       getCredential: () => Promise.resolve(credential),
       getLegacyCredential: () =>
         Promise.resolve(legacy ? "legacy-password" : null),
+      emailOf: () => undefined,
+      clearLegacyCredential: () => Promise.resolve(),
+      markEmailVerified: () => Promise.resolve(),
       setCredential: (_id: string, value: PasswordCredential) => {
         credential = value;
         return Promise.resolve();
+      },
+      resetCredential: (_id: string, value: PasswordCredential) => {
+        credential = value;
+        return Promise.resolve(0);
       },
       replaceCredential: (
         _id: string,
@@ -377,26 +385,6 @@ it("release: backchannel logout wins against an in-flight BFF refresh", async ()
   const response = await pending;
   expect(await response.text()).toStrictEqual("none");
   expect(await store.read(cookie)).toStrictEqual(null);
-});
-
-it("release: a rotation-specific claim also permits only one successor", async () => {
-  const { grant, tokenService, client, token } = await refreshFixture();
-  Object.assign(tokenService, {
-    rotate: undefined,
-    revokeRotated: tokenService.revoke.bind(tokenService),
-  });
-  const results = await Promise.allSettled(
-    [1, 2].map(() =>
-      exchangeToken(
-        grant,
-        tokenRequest({ refresh_token: token.refreshToken }),
-        client,
-      ),
-    ),
-  );
-  expect(results.filter((r) => r.status === "fulfilled").length).toStrictEqual(
-    1,
-  );
 });
 
 for (const fails of [false, true]) {

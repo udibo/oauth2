@@ -3,9 +3,6 @@ trait: TokenServiceInterface
 runner: runTokenRotationContractTests
 source: typescript/src/testing/contract/token-rotation.ts
 cases:
-  - id: token-rotation/implements-rotate-revokefamily-getrevokedrefreshtoken
-    rule: "Implements rotate, revokeFamily and getRevokedRefreshToken"
-    kind: behavior
   - id: token-rotation/refuses-rotate-member-family-revoked
     rule: "Refuses to rotate a member of a family revoked before it began"
     kind: behavior

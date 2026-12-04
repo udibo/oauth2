@@ -947,8 +947,13 @@ export async function createFakeTenant(
     FakeTenantClient,
     FakeTenantUser
   >(userService);
+  const authorizationCodeService = new MemoryAuthorizationCodeService<
+    FakeTenantClient,
+    FakeTenantUser,
+    BasicScope
+  >({ clientService, userService, clock });
   const tokenService = new TenantTokenService(
-    { clientService, userService, clock },
+    { clientService, userService, clock, authorizationCodeService },
     (userId) => pendingIssuance.get(userId),
     (accessToken, issuance, client) =>
       credentials.set(accessToken, {
@@ -970,11 +975,6 @@ export async function createFakeTenant(
           : undefined,
       })(client, user, scope),
   );
-  const authorizationCodeService = new MemoryAuthorizationCodeService<
-    FakeTenantClient,
-    FakeTenantUser,
-    BasicScope
-  >({ clientService, userService, clock });
 
   const server = new AuthorizationServer<
     FakeTenantClient,

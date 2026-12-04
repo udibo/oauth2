@@ -28,7 +28,7 @@ import {
   type AuthorizationServerOptions,
   type RotatedOutRevocationEvent,
 } from "./authorization-server.ts";
-import type { DispatchableGrant } from "./grants/grant.ts";
+import type { Grant } from "./grants/grant.ts";
 import {
   generateSigningKey,
   StaticSigningKeyProvider,
@@ -39,11 +39,7 @@ import type { IsPublicSuffix } from "./redirect-uri.ts";
 const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 
 /** A grant that dispatches token requests but serves no endpoint of its own. */
-class TokenOnlyGrant implements DispatchableGrant<
-  TestClient,
-  TestUser,
-  BasicScope
-> {
+class TokenOnlyGrant implements Grant<TestClient, TestUser, BasicScope> {
   readonly grantType: string;
 
   constructor(grantType: string) {
@@ -108,10 +104,14 @@ const testClient: TestClient = {
 function createTestServices() {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
+  });
+  const tokenService = new MemoryTokenService({
+    clientService,
+    userService,
+    authorizationCodeService,
   });
   return { userService, clientService, tokenService, authorizationCodeService };
 }
@@ -1951,18 +1951,11 @@ describe("AuthorizationServer", () => {
       async function rotatingServer(
         options: {
           replayGraceSeconds?: number;
-          tombstones?: boolean;
           onRotatedOutRevocation?: () => void;
         } = {},
       ) {
         const services = createTestServices();
         const { tokenService } = services;
-        if (options.tombstones === false) {
-          Object.assign(tokenService, {
-            getRevokedRefreshToken: undefined,
-            revokeFamily: undefined,
-          });
-        }
         await setupTestData(services);
         await services.clientService.add(otherClient, "other-secret");
         await services.clientService.add(publicClient);
@@ -2327,50 +2320,6 @@ describe("AuthorizationServer", () => {
           await tokenService.getRefreshToken(sibling.refreshToken),
           "only a token rotation replaced has a successor to end",
         ).not.toBe(undefined);
-      });
-
-      it("answers 200 and revokes nothing with a token service that keeps no tombstones", async () => {
-        const { server: rotating, tokenService } = await rotatingServer({
-          tombstones: false,
-        });
-        const original = await issueFamily(tokenService);
-        const successor = await rotate(rotating, original.refreshToken);
-
-        const response = await revoke(rotating, {
-          token: original.refreshToken,
-        });
-
-        expect(response.status).toBe(200);
-        expect(
-          await tokenService.getRefreshToken(successor.refresh_token),
-        ).not.toBe(undefined);
-      });
-
-      it("keeps the family revoked when /revoke lands between a two-step rotation's claim and its save", async () => {
-        const { server: rotating, tokenService } = await rotatingServer();
-        const original = await issueFamily(tokenService);
-        Object.assign(tokenService, { rotate: undefined });
-        const save = tokenService.save.bind(tokenService);
-        let revokedInGap = false;
-        tokenService.save = (async (token: Parameters<typeof save>[0]) => {
-          if (!revokedInGap && "refreshToken" in token) {
-            revokedInGap = true;
-            await revoke(rotating, { token: original.refreshToken });
-          }
-          return await save(token);
-        }) as typeof tokenService.save;
-
-        const successor = await rotate(rotating, original.refreshToken);
-
-        expect(revokedInGap).toBe(true);
-        expect(
-          await tokenService.getRefreshToken(successor.refresh_token),
-          "a sign-out that lands after the claim must still end the " +
-            "successor the rotation saves next",
-        ).toBe(undefined);
-        expect(await tokenService.getToken(successor.access_token)).toBe(
-          undefined,
-        );
       });
 
       it("leaves the family of a token rotated for another public client alone", async () => {

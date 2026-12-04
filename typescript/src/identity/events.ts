@@ -125,9 +125,9 @@ export type IdentityEvent =
       /**
        * Sessions the reset revoked: the sum of what
        * `IdentityUserStore.resetCredential` and the `sessions` service
-       * reported. Absent when neither ran.
+       * reported.
        */
-      sessionsRevoked?: number;
+      sessionsRevoked: number;
     }
   | {
       type: "password_reset.failed";
@@ -148,8 +148,8 @@ export type IdentityEvent =
        *   revoked, but clearing the failed-attempt lockout threw. Call
        *   `reset(userId)` on the lockout, or let the lock lapse.
        *
-       * A store that implements `IdentityUserStore.resetCredential` writes the
-       * password and revokes the sessions it holds together. A
+       * `IdentityUserStore.resetCredential` writes the password and revokes
+       * the sessions the store holds together. A
        * `"session_revocation_failed"` after that means the stored sessions
        * were revoked and only the `sessions` service's own state was not.
        */

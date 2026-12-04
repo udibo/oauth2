@@ -1,27 +1,24 @@
 /**
  * Base grant type implementation for OAuth2.
  *
- * Provides the abstract base class and the framework-facing grant contract for
- * implementing OAuth2 grant types per RFC 6749.
+ * Provides the {@link Grant} contract the authorization server dispatches
+ * through, and the functions every grant shares, for implementing OAuth2 grant
+ * types per RFC 6749.
  *
  * **Service resolution.** A grant holds no storage. It is constructed with a
  * `resolve(request) => services` function that returns the full set of services
- * that grant needs, and the base resolves them per request through
- * `resolveServices`. The grant infers its `Client`/`User`/`Scope` types from
- * that `resolve` return, so a grant can be built standalone (e.g. for tests) and
- * the {@link AuthorizationServer} infers its own generics from the grants. The
- * base provides stateless helpers (`acceptedScope`, `generateToken`) that take
- * the resolved services as arguments.
+ * that grant needs, and resolves them per request. The grant infers its
+ * `Client`/`User`/`Scope` types from that `resolve` return, so a grant can be
+ * built standalone (e.g. for tests) and the {@link AuthorizationServer} infers
+ * its own generics from the grants. The shared functions ({@link acceptScope},
+ * {@link generateToken}) take the resolved services as arguments.
  *
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-4
  * @module
  */
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
-import type {
-  ClientCredentials,
-  ClientInterface,
-} from "../../models/client.ts";
+import type { ClientInterface } from "../../models/client.ts";
 import type {
   RefreshToken,
   Token,
@@ -59,13 +56,14 @@ export interface GrantServices<
 }
 
 /**
- * The framework-facing grant contract that {@link AuthorizationServer}
- * dispatches through. It carries no grant-specific service types, so any grant —
- * including a third-party grant with its own services — is assignable to it and
- * lives in the server's grant map without `any`. Grants resolve their own
- * services from the request, so these methods take no services argument.
+ * The grant contract that {@link AuthorizationServer} dispatches through.
+ * Implement it to add a grant type. It carries no grant-specific service
+ * types, so any grant — including a third-party grant with its own services —
+ * is assignable to it and lives in the server's grant map without `any`.
+ * Grants resolve their own services from the request, so these methods take
+ * no services argument; build the token with {@link generateToken}.
  */
-export interface DispatchableGrant<
+export interface Grant<
   Client extends ClientInterface,
   User,
   Scope extends AbstractScope = BasicScope,
@@ -117,7 +115,7 @@ export interface TokenRequestBinding {
   /**
    * The key of the request's valid DPoP proof (RFC 9449). A grant that
    * receives it binds the tokens it issues to that key by passing it to
-   * {@linkcode AbstractGrant.generateToken} in `extensions`. The token
+   * {@linkcode generateToken} in `extensions`. The token
    * endpoint refuses a token that a client with `dpopBoundAccessTokens`
    * receives unbound.
    */
@@ -154,290 +152,285 @@ export interface GrantOptions<
 }
 
 /**
- * Abstract base class for grant type implementations.
- *
- * Extend this to create custom grant types, parameterized by the services
- * interface the grant resolves. A subclass implements {@link token}, reaches
- * its services through {@link resolveServices}, and overrides
- * {@link getAuthenticatedClient} only when it authenticates clients by
- * something other than their registered credentials.
+ * The settings a grant resolves from its {@link GrantOptions}: how it parses
+ * scope, whether it issues refresh tokens, and its clock.
  */
-export abstract class AbstractGrant<
+export interface GrantSettings<Scope extends AbstractScope = BasicScope> {
+  /** Constructor used to parse scope strings into scope objects. */
+  readonly Scope: ScopeConstructor<Scope>;
+  /** Whether tokens with a user are issued a refresh token. */
+  readonly allowRefreshToken: boolean;
+  /** Time source for expiry checks and family anchors. */
+  readonly clock: Clock;
+}
+
+/**
+ * Resolves a grant's {@link GrantSettings} from its options, applying the
+ * defaults: {@linkcode BasicScope}, `allowRefreshToken` from
+ * `defaultAllowRefreshToken`, and {@linkcode systemClock}.
+ *
+ * @example
+ * ```ts
+ * import { grantSettings } from "@udibo/oauth2/server/authorization";
+ *
+ * const settings = grantSettings({}, true);
+ * settings.allowRefreshToken; // true
+ * ```
+ */
+export function grantSettings<Scope extends AbstractScope = BasicScope>(
+  options: {
+    Scope?: ScopeConstructor<Scope>;
+    allowRefreshToken?: boolean;
+    clock?: Clock;
+  },
+  defaultAllowRefreshToken = false,
+): GrantSettings<Scope> {
+  return {
+    Scope: options.Scope ?? (BasicScope as unknown as ScopeConstructor<Scope>),
+    allowRefreshToken: options.allowRefreshToken ?? defaultAllowRefreshToken,
+    clock: options.clock ?? systemClock,
+  };
+}
+
+/**
+ * Parses a request's scope string with `Scope`, or `undefined` when the
+ * request sent none.
+ *
+ * @example
+ * ```ts
+ * import { BasicScope } from "@udibo/oauth2/server";
+ * import { parseScope } from "@udibo/oauth2/server/authorization";
+ *
+ * parseScope(BasicScope, "read write")?.toJSON(); // "read write"
+ * ```
+ */
+export function parseScope<Scope extends AbstractScope>(
+  Scope: ScopeConstructor<Scope>,
+  scopeText?: string | null,
+): Scope | undefined {
+  return scopeText ? new Scope(scopeText) : undefined;
+}
+
+/**
+ * Validates and returns the accepted scope for the client and user, per the
+ * `TokenServiceInterface.acceptedScope` contract: a returned scope replaces
+ * the requested one (narrowing), `null`/`undefined` accepts the requested
+ * scope as-is, and `false` rejects.
+ *
+ * `user` is `undefined` when the client is acting as its own resource owner
+ * (client credentials, RFC 6749 §4.4), so the token service decides scope
+ * from the client alone.
+ *
+ * @throws {InvalidScopeError} If the token service rejects the scope.
+ */
+export async function acceptScope<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
-  Services extends GrantServices<Client, User, Scope> = GrantServices<
-    Client,
-    User,
-    Scope
-  >,
-> implements DispatchableGrant<Client, User, Scope> {
-  /** The OAuth2 `grant_type` value this grant handles (e.g. `authorization_code`). */
-  abstract readonly grantType: string;
-  /** Constructor used to parse scope strings into {@linkcode Scope} objects. */
-  Scope: ScopeConstructor<Scope>;
-  /** Whether tokens with a user are issued a refresh token. */
-  allowRefreshToken: boolean;
-  /** Time source for expiry checks. */
-  protected readonly clock: Clock;
-  #resolve: (request: Request) => Services | Promise<Services>;
-
-  /** Creates a grant from the shared {@linkcode GrantOptions}. */
-  constructor(options: GrantOptions<Client, User, Scope, Services>) {
-    this.allowRefreshToken = options.allowRefreshToken ?? false;
-    this.Scope =
-      options.Scope ?? (BasicScope as unknown as ScopeConstructor<Scope>);
-    this.#resolve = options.resolve;
-    this.clock = options.clock ?? systemClock;
+  Scope extends AbstractScope,
+>(
+  client: Client,
+  user: User | undefined,
+  scope: Scope | null | undefined,
+  tokenService: TokenServiceInterface<Client, User, Scope>,
+): Promise<Scope | null | undefined> {
+  const acceptedScope = await tokenService.acceptedScope(client, user, scope);
+  if (acceptedScope === false) {
+    throw new InvalidScopeError(scope ? "invalid scope" : "scope required");
   }
+  return acceptedScope ?? scope;
+}
 
-  /** The services this grant needs for `request`, from its `resolve` option. */
-  protected resolveServices(request: Request): Promise<Services> {
-    return Promise.resolve(this.#resolve(request));
+/**
+ * Clamps a token's expiries to the absolute expiry of its rotation family,
+ * so nothing derived from a family outlives it — an access token issued a
+ * moment before the ceiling included. Mutates `token`; a token with no
+ * expiry of its own takes the family's.
+ */
+export function capAtFamilyExpiry<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope,
+>(
+  token: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
+  familyExpiresAt: Date,
+): void {
+  if (
+    !token.accessTokenExpiresAt ||
+    familyExpiresAt < token.accessTokenExpiresAt
+  ) {
+    token.accessTokenExpiresAt = familyExpiresAt;
   }
-
-  /** Parses a scope string into a Scope object. */
-  parseScope(scopeText?: string | null): Scope | undefined {
-    return scopeText ? new this.Scope(scopeText) : undefined;
-  }
-
-  /**
-   * Validates and returns the accepted scope for the client and user, per the
-   * `TokenServiceInterface.acceptedScope` contract: a returned scope replaces
-   * the requested one (narrowing), `null`/`undefined` accepts the requested
-   * scope as-is, and `false` rejects.
-   *
-   * `user` is `undefined` when the client is acting as its own resource owner
-   * (client credentials, RFC 6749 §4.4), so the token service decides scope
-   * from the client alone.
-   *
-   * Throws InvalidScopeError if the scope is rejected.
-   */
-  async acceptedScope(
-    client: Client,
-    user: User | undefined,
-    scope: Scope | null | undefined,
-    tokenService: TokenServiceInterface<Client, User, Scope>,
-  ): Promise<Scope | null | undefined> {
-    const acceptedScope = await tokenService.acceptedScope(client, user, scope);
-    if (acceptedScope === false) {
-      throw new InvalidScopeError(scope ? "invalid scope" : "scope required");
-    }
-    return acceptedScope ?? scope;
-  }
-
-  /**
-   * Extracts client credentials from a request by the one method it uses: HTTP
-   * Basic, or the `client_id`/`client_secret` of the already-parsed `body`.
-   * Override to add grant-specific credential rules (as the authorization-code
-   * grant does for PKCE).
-   *
-   * @throws {InvalidRequestError} If the request uses more than one client
-   *   authentication method.
-   * @throws {InvalidClientError} If the request presents no usable credentials.
-   */
-  protected getClientCredentials(
-    request: Request,
-    body: FormData,
-  ): ClientCredentials {
-    return extractClientCredentials(request, body);
-  }
-
-  /**
-   * Clamps a token's expiries to the absolute expiry of its rotation family,
-   * so nothing derived from a family outlives it — an access token issued a
-   * moment before the ceiling included. Mutates `token`; a token with no
-   * expiry of its own takes the family's.
-   */
-  protected capAtFamilyExpiry(
-    token: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
-    familyExpiresAt: Date,
-  ): void {
+  if ("refreshToken" in token) {
+    const refreshToken = token as RefreshToken<Client, User, Scope>;
     if (
-      !token.accessTokenExpiresAt ||
-      familyExpiresAt < token.accessTokenExpiresAt
+      !refreshToken.refreshTokenExpiresAt ||
+      familyExpiresAt < refreshToken.refreshTokenExpiresAt
     ) {
-      token.accessTokenExpiresAt = familyExpiresAt;
-    }
-    if ("refreshToken" in token) {
-      const refreshToken = token as RefreshToken<Client, User, Scope>;
-      if (
-        !refreshToken.refreshTokenExpiresAt ||
-        familyExpiresAt < refreshToken.refreshTokenExpiresAt
-      ) {
-        refreshToken.refreshTokenExpiresAt = familyExpiresAt;
-      }
+      refreshToken.refreshTokenExpiresAt = familyExpiresAt;
     }
   }
+}
 
-  /**
-   * Generates a token for a client and user from a resolved `tokenService`.
-   * Includes a refresh token if allowed, which starts a new rotation family:
-   * `familyId` plus the `familyCreatedAt` anchor the refresh grant caps
-   * rotations against. When the token service caps families
-   * ({@linkcode TokenServiceInterface.refreshTokenFamilyExpiresAt}), both
-   * expiries are clamped to the new family's ceiling.
-   *
-   * Pass `user: undefined` for a token the client holds as its own resource
-   * owner (client credentials, RFC 6749 §4.4). Such a token is never issued a
-   * refresh token whatever `allowRefreshToken` says — there is no resource
-   * owner whose authorization a rotation could carry forward.
-   * `authenticationContext` is verified event evidence, snapshotted before
-   * generation and carried to storage. Omit it when unknown; it is discarded
-   * for tokens with no user. `familyExpiresAt` is the ceiling of an existing
-   * rotation family the token joins (the refresh grant passes it); the
-   * expiries are clamped to it before the access token string is generated,
-   * so a signed token's `exp` matches the stored expiry. `resource` is the
-   * exact URI accepted by the client-credentials resource policy; it is
-   * retained in the token and passed to audience-aware generation.
-   * `extensions` are claims the token states, such as token exchange's
-   * `actor` or a DPoP key's `confirmation`; they are retained in the token
-   * and passed to generation.
-   */
-  async generateToken(
-    client: Client,
-    user: User | undefined,
-    scope: Scope | null | undefined,
-    tokenService: TokenServiceInterface<Client, User, Scope>,
-    authenticationContext?: AuthenticationContext,
-    familyExpiresAt?: Date,
-    resource?: string,
-    extensions?: AccessTokenExtensions,
-  ): Promise<Token<Client, User, Scope>> {
-    const event =
-      user === undefined
-        ? undefined
-        : snapshotAuthenticationContext(authenticationContext);
-    const token: Token<Client, User, Scope> = { accessToken: "", client };
-    if (resource !== undefined) token.resource = resource;
-    if (extensions?.actor) token.actor = extensions.actor;
-    if (extensions?.confirmation) {
-      token.confirmation = { jkt: extensions.confirmation.jkt };
-    }
+/**
+ * Generates a token for a client and user from a resolved `tokenService`.
+ * Includes a refresh token if `settings.allowRefreshToken`, which starts a new
+ * rotation family: `familyId` plus the `familyCreatedAt` anchor the refresh
+ * grant caps rotations against. When the token service caps families
+ * ({@linkcode TokenServiceInterface.refreshTokenFamilyExpiresAt}), both
+ * expiries are clamped to the new family's ceiling.
+ *
+ * Pass `user: undefined` for a token the client holds as its own resource
+ * owner (client credentials, RFC 6749 §4.4). Such a token is never issued a
+ * refresh token whatever `allowRefreshToken` says — there is no resource
+ * owner whose authorization a rotation could carry forward.
+ * `authenticationContext` is verified event evidence, snapshotted before
+ * generation and carried to storage. Omit it when unknown; it is discarded
+ * for tokens with no user. `familyExpiresAt` is the ceiling of an existing
+ * rotation family the token joins (the refresh grant passes it); the
+ * expiries are clamped to it before the access token string is generated,
+ * so a signed token's `exp` matches the stored expiry. `resource` is the
+ * exact URI accepted by the resource policy; it is retained in the token and
+ * passed to audience-aware generation. `extensions` are claims the token
+ * states, such as token exchange's `actor` or a DPoP key's `confirmation`;
+ * they are retained in the token and passed to generation.
+ */
+export async function generateToken<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope,
+>(
+  settings: Pick<GrantSettings<Scope>, "allowRefreshToken" | "clock">,
+  client: Client,
+  user: User | undefined,
+  scope: Scope | null | undefined,
+  tokenService: TokenServiceInterface<Client, User, Scope>,
+  authenticationContext?: AuthenticationContext,
+  familyExpiresAt?: Date,
+  resource?: string,
+  extensions?: AccessTokenExtensions,
+): Promise<Token<Client, User, Scope>> {
+  const event =
+    user === undefined
+      ? undefined
+      : snapshotAuthenticationContext(authenticationContext);
+  const token: Token<Client, User, Scope> = { accessToken: "", client };
+  if (resource !== undefined) token.resource = resource;
+  if (extensions?.actor) token.actor = extensions.actor;
+  if (extensions?.confirmation) {
+    token.confirmation = { jkt: extensions.confirmation.jkt };
+  }
 
-    if (event) token.authenticationContext = event;
+  if (event) token.authenticationContext = event;
 
-    if (user !== undefined) token.user = user;
-    if (scope) token.scope = scope;
+  if (user !== undefined) token.user = user;
+  if (scope) token.scope = scope;
 
-    const accessTokenExpiresAt = await tokenService.accessTokenExpiresAt(
+  const accessTokenExpiresAt = await tokenService.accessTokenExpiresAt(
+    client,
+    user,
+    scope,
+  );
+  if (accessTokenExpiresAt) token.accessTokenExpiresAt = accessTokenExpiresAt;
+
+  let result: Token<Client, User, Scope> | RefreshToken<Client, User, Scope> =
+    token;
+  let ceiling = familyExpiresAt;
+
+  if (settings.allowRefreshToken && user !== undefined) {
+    const refreshToken = await tokenService.generateRefreshToken(
       client,
       user,
       scope,
     );
-    if (accessTokenExpiresAt) token.accessTokenExpiresAt = accessTokenExpiresAt;
-
-    let result: Token<Client, User, Scope> | RefreshToken<Client, User, Scope> =
-      token;
-    let ceiling = familyExpiresAt;
-
-    if (this.allowRefreshToken && user !== undefined) {
-      const refreshToken = await tokenService.generateRefreshToken(
+    if (refreshToken) {
+      const familyCreatedAt = new Date(settings.clock.now());
+      const withRefresh: RefreshToken<Client, User, Scope> = {
+        ...token,
+        refreshToken,
+        familyId: crypto.randomUUID(),
+        familyCreatedAt,
+      };
+      const refreshTokenExpiresAt = await tokenService.refreshTokenExpiresAt(
         client,
         user,
         scope,
       );
-      if (refreshToken) {
-        const familyCreatedAt = new Date(this.clock.now());
-        const withRefresh: RefreshToken<Client, User, Scope> = {
-          ...token,
-          refreshToken,
-          familyId: crypto.randomUUID(),
-          familyCreatedAt,
-        };
-        const refreshTokenExpiresAt = await tokenService.refreshTokenExpiresAt(
-          client,
-          user,
-          scope,
-        );
-        if (refreshTokenExpiresAt) {
-          withRefresh.refreshTokenExpiresAt = refreshTokenExpiresAt;
-        }
-        const newFamilyExpiresAt =
-          await tokenService.refreshTokenFamilyExpiresAt?.(
-            client,
-            user,
-            familyCreatedAt,
-            scope,
-          );
-        if (newFamilyExpiresAt) {
-          ceiling =
-            ceiling && ceiling < newFamilyExpiresAt
-              ? ceiling
-              : newFamilyExpiresAt;
-        }
-        result = withRefresh;
+      if (refreshTokenExpiresAt) {
+        withRefresh.refreshTokenExpiresAt = refreshTokenExpiresAt;
       }
-    }
-
-    if (ceiling) this.capAtFamilyExpiry(result, ceiling);
-
-    const generation = [
-      client,
-      user,
-      scope,
-      event,
-      result.accessTokenExpiresAt,
-    ] as const;
-    if (extensions) {
-      result.accessToken = await tokenService.generateAccessToken(
-        ...generation,
-        resource,
-        extensions,
+      const newFamilyExpiresAt = await tokenService.refreshTokenFamilyExpiresAt(
+        client,
+        user,
+        familyCreatedAt,
+        scope,
       );
-    } else {
-      result.accessToken =
-        resource === undefined
-          ? await tokenService.generateAccessToken(...generation)
-          : await tokenService.generateAccessToken(...generation, resource);
+      if (newFamilyExpiresAt) {
+        ceiling =
+          ceiling && ceiling < newFamilyExpiresAt
+            ? ceiling
+            : newFamilyExpiresAt;
+      }
+      result = withRefresh;
     }
-
-    return result;
   }
 
-  /**
-   * Authenticates the client presenting this grant's token request against the
-   * grant's own `clientService`, from the credentials the request presents.
-   *
-   * Override to apply grant-specific authentication rules — the
-   * authorization-code grant, when configured with
-   * `requireClientAuthentication: false`, looks up a client that presents a
-   * PKCE `code_verifier` by id instead of authenticating it.
-   *
-   * @throws {InvalidClientError} If authentication fails.
-   */
-  async getAuthenticatedClient(
-    request: Request,
-    body: FormData,
-  ): Promise<Client> {
-    const { clientService } = await this.resolveServices(request);
-    return await authenticateClientCredentials(
-      this.getClientCredentials(request, body),
-      clientService,
+  if (ceiling) capAtFamilyExpiry(result, ceiling);
+
+  const generation = [
+    client,
+    user,
+    scope,
+    event,
+    result.accessTokenExpiresAt,
+  ] as const;
+  if (extensions) {
+    result.accessToken = await tokenService.generateAccessToken(
+      ...generation,
+      resource,
+      extensions,
     );
+  } else {
+    result.accessToken =
+      resource === undefined
+        ? await tokenService.generateAccessToken(...generation)
+        : await tokenService.generateAccessToken(...generation, resource);
   }
 
-  /**
-   * Handles a token request. `body` is the request's form body, parsed once by
-   * the token endpoint; the grant resolves the services it needs from the
-   * request internally. `binding` carries the request's verified DPoP key.
-   */
-  abstract token(
-    request: Request,
-    client: Client,
-    body: FormData,
-    binding?: TokenRequestBinding,
-  ): Promise<Token<Client, User, Scope>>;
+  return result;
+}
 
-  /**
-   * The `extensions` that bind a token to the request's DPoP key, or
-   * `undefined` when the request carried no proof.
-   */
-  protected bindingExtensions(
-    binding: TokenRequestBinding | undefined,
-  ): AccessTokenExtensions | undefined {
-    return binding?.confirmation
-      ? { confirmation: binding.confirmation }
-      : undefined;
-  }
+/**
+ * Authenticates the client presenting a token request against
+ * `clientService`, from the credentials the request presents by one method:
+ * HTTP Basic, or the `client_id`/`client_secret` of the parsed `body`.
+ *
+ * @throws {InvalidRequestError} If the request uses more than one client
+ *   authentication method.
+ * @throws {InvalidClientError} If the request presents no usable credentials
+ *   or authentication fails.
+ */
+export async function authenticateGrantClient<
+  Client extends ClientInterface,
+  User,
+>(
+  request: Request,
+  body: FormData,
+  clientService: ClientServiceInterface<Client, User>,
+): Promise<Client> {
+  return await authenticateClientCredentials(
+    extractClientCredentials(request, body),
+    clientService,
+  );
+}
+
+/**
+ * The `extensions` that bind a token to the request's DPoP key, or
+ * `undefined` when the request carried no proof.
+ */
+export function bindingExtensions(
+  binding: TokenRequestBinding | undefined,
+): AccessTokenExtensions | undefined {
+  return binding?.confirmation
+    ? { confirmation: binding.confirmation }
+    : undefined;
 }

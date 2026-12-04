@@ -8,9 +8,6 @@
  * guess for every attempt sharing it: the brute-force floor the lockout is
  * meant to be moves up by however many attempts an attacker can land at once.
  *
- * The optional `lock` and `release` cases run when the store implements the
- * method and are skipped, with a note naming the gap, when it does not.
- *
  * @example Verify a database-backed store
  * ```ts
  * import { runLockoutStoreContractTests } from "@udibo/oauth2/testing/contract";
@@ -27,7 +24,7 @@
  * @module
  */
 
-import { assert, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { LockoutStore } from "../../identity/lockout.ts";
 
 /** Options for {@link runLockoutStoreContractTests}. */
@@ -49,20 +46,6 @@ export interface LockoutStoreContractOptions {
    * whose count must stay apart from the first. Defaults to `"user-2"`.
    */
   otherUserId?: string;
-  /**
-   * Set to `true` to require the optional {@link LockoutStore.lock}: the suite
-   * then fails a store that does not implement it. Left unset, the `lock`
-   * cases run when the store implements it and are skipped with a note when
-   * it does not.
-   */
-  lock?: boolean;
-  /**
-   * Set to `true` to require the optional {@link LockoutStore.release}: the
-   * suite then fails a store that does not implement it. Left unset, the
-   * `release` cases run when the store implements it and are skipped with a
-   * note when it does not.
-   */
-  release?: boolean;
   /**
    * Overrides the name passed to the outer `describe` block. Defaults to
    * `"LockoutStore contract"`.
@@ -189,25 +172,8 @@ export function runLockoutStoreContractTests(
       });
     });
 
-    describe("lock (optional)", () => {
-      const NOT_IMPLEMENTED =
-        "lock is not implemented — AccountLockout falls back to set, so an " +
-        "over-budget attempt can re-lock an account a concurrent sign-in " +
-        "reset, or move a lock's end past the one the lockout event reported";
-
-      if (options.lock) {
-        it("is implemented [contract:lockout-store/lock/implemented]", () => {
-          assert(
-            typeof store.lock === "function",
-            `${NOT_IMPLEMENTED}. Implement it, or drop \`lock: true\`.`,
-          );
-        });
-      }
-
-      it("locks the account while its count stands, keeping the count [contract:lockout-store/lock/locks-account-count-stands-keeping]", async ({
-        skip,
-      }) => {
-        if (!store.lock) return skip(NOT_IMPLEMENTED);
+    describe("lock", () => {
+      it("locks the account while its count stands, keeping the count [contract:lockout-store/lock/locks-account-count-stands-keeping]", async () => {
         for (let i = 0; i < 3; i++) await store.increment(USER, now);
         const lockedUntil = now + 60_000;
         expect(await store.lock(USER, { failures: 3, lockedUntil }, now)).toBe(
@@ -218,10 +184,7 @@ export function runLockoutStoreContractTests(
         expect(record?.lockedUntil).toBe(lockedUntil);
       });
 
-      it("locks when later attempts counted past the lock's own count [contract:lockout-store/lock/locks-later-attempts-counted-past]", async ({
-        skip,
-      }) => {
-        if (!store.lock) return skip(NOT_IMPLEMENTED);
+      it("locks when later attempts counted past the lock's own count [contract:lockout-store/lock/locks-later-attempts-counted-past]", async () => {
         for (let i = 0; i < 5; i++) await store.increment(USER, now);
         expect(
           await store.lock(
@@ -233,10 +196,7 @@ export function runLockoutStoreContractTests(
         expect((await store.get(USER, now))?.failures).toStrictEqual(5);
       });
 
-      it("leaves an active lock's end alone and reports it [contract:lockout-store/lock/leaves-active-locks-end-alone]", async ({
-        skip,
-      }) => {
-        if (!store.lock) return skip(NOT_IMPLEMENTED);
+      it("leaves an active lock's end alone and reports it [contract:lockout-store/lock/leaves-active-locks-end-alone]", async () => {
         for (let i = 0; i < 4; i++) await store.increment(USER, now);
         const lockedUntil = now + 60_000;
         await store.lock(USER, { failures: 3, lockedUntil }, now);
@@ -252,10 +212,7 @@ export function runLockoutStoreContractTests(
         expect((await store.get(USER, now + 1))?.lockedUntil).toBe(lockedUntil);
       });
 
-      it("gives concurrent locks one end [contract:lockout-store/lock/gives-concurrent-locks-end]", async ({
-        skip,
-      }) => {
-        if (!store.lock) return skip(NOT_IMPLEMENTED);
+      it("gives concurrent locks one end [contract:lockout-store/lock/gives-concurrent-locks-end]", async () => {
         for (let i = 0; i < 6; i++) await store.increment(USER, now);
         const lock = store.lock.bind(store);
         const ends = await Promise.all(
@@ -275,10 +232,7 @@ export function runLockoutStoreContractTests(
         ).toStrictEqual([stored, stored, stored, stored]);
       });
 
-      it("replaces a lock that has expired [contract:lockout-store/lock/replaces-lock-has-expired]", async ({
-        skip,
-      }) => {
-        if (!store.lock) return skip(NOT_IMPLEMENTED);
+      it("replaces a lock that has expired [contract:lockout-store/lock/replaces-lock-has-expired]", async () => {
         await store.set(USER, { failures: 3, lockedUntil: now - 1 });
         const lockedUntil = now + 60_000;
         expect(await store.lock(USER, { failures: 3, lockedUntil }, now)).toBe(
@@ -287,10 +241,7 @@ export function runLockoutStoreContractTests(
         expect((await store.get(USER, now))?.lockedUntil).toBe(lockedUntil);
       });
 
-      it("refuses once the account was cleared [contract:lockout-store/lock/refuses-once-account-was-cleared]", async ({
-        skip,
-      }) => {
-        if (!store.lock) return skip(NOT_IMPLEMENTED);
+      it("refuses once the account was cleared [contract:lockout-store/lock/refuses-once-account-was-cleared]", async () => {
         for (let i = 0; i < 3; i++) await store.increment(USER, now);
         await store.clear(USER);
         expect(
@@ -304,10 +255,7 @@ export function runLockoutStoreContractTests(
         expect(await store.get(USER, now)).toBe(undefined);
       });
 
-      it("refuses once a fresh count started below the lock's count [contract:lockout-store/lock/refuses-once-fresh-count-started]", async ({
-        skip,
-      }) => {
-        if (!store.lock) return skip(NOT_IMPLEMENTED);
+      it("refuses once a fresh count started below the lock's count [contract:lockout-store/lock/refuses-once-fresh-count-started]", async () => {
         for (let i = 0; i < 3; i++) await store.increment(USER, now);
         await store.clear(USER);
         await store.increment(USER, now);
@@ -323,10 +271,7 @@ export function runLockoutStoreContractTests(
         expect(record?.lockedUntil).toBe(undefined);
       });
 
-      it("locks only the account it is given [contract:lockout-store/lock/locks-only-account-given]", async ({
-        skip,
-      }) => {
-        if (!store.lock) return skip(NOT_IMPLEMENTED);
+      it("locks only the account it is given [contract:lockout-store/lock/locks-only-account-given]", async () => {
         for (let i = 0; i < 3; i++) await store.increment(USER, now);
         await store.increment(OTHER_USER, now);
         await store.lock(USER, { failures: 3, lockedUntil: now + 60_000 }, now);
@@ -334,25 +279,10 @@ export function runLockoutStoreContractTests(
       });
     });
 
-    describe("release (optional)", () => {
-      const NOT_IMPLEMENTED =
-        "release is not implemented — an attempt whose password was never " +
-        "checked stays counted toward the lockout";
+    describe("release", () => {
       const MAX_ATTEMPTS = 3;
 
-      if (options.release) {
-        it("is implemented [contract:lockout-store/release/implemented]", () => {
-          assert(
-            typeof store.release === "function",
-            `${NOT_IMPLEMENTED}. Implement it, or drop \`release: true\`.`,
-          );
-        });
-      }
-
-      it("takes back one counted attempt [contract:lockout-store/release/takes-back-counted-attempt]", async ({
-        skip,
-      }) => {
-        if (!store.release) return skip(NOT_IMPLEMENTED);
+      it("takes back one counted attempt [contract:lockout-store/release/takes-back-counted-attempt]", async () => {
         await store.increment(USER, now);
         await store.increment(USER, now);
         await store.release(USER, MAX_ATTEMPTS, now);
@@ -360,30 +290,21 @@ export function runLockoutStoreContractTests(
         expect((await store.increment(USER, now)).failures).toStrictEqual(2);
       });
 
-      it("leaves no count behind for the last attempt [contract:lockout-store/release/leaves-no-count-behind-last]", async ({
-        skip,
-      }) => {
-        if (!store.release) return skip(NOT_IMPLEMENTED);
+      it("leaves no count behind for the last attempt [contract:lockout-store/release/leaves-no-count-behind-last]", async () => {
         await store.increment(USER, now);
         await store.release(USER, MAX_ATTEMPTS, now);
         expect((await store.get(USER, now))?.failures ?? 0).toStrictEqual(0);
         expect((await store.increment(USER, now)).failures).toStrictEqual(1);
       });
 
-      it("never takes the count below zero [contract:lockout-store/release/never-takes-count-below-zero]", async ({
-        skip,
-      }) => {
-        if (!store.release) return skip(NOT_IMPLEMENTED);
+      it("never takes the count below zero [contract:lockout-store/release/never-takes-count-below-zero]", async () => {
         await store.release(USER, MAX_ATTEMPTS, now);
         await store.release(USER, MAX_ATTEMPTS, now);
         expect((await store.get(USER, now))?.failures ?? 0).toStrictEqual(0);
         expect((await store.increment(USER, now)).failures).toStrictEqual(1);
       });
 
-      it("drops the lock once the count falls below maxAttempts [contract:lockout-store/release/drops-lock-once-count-falls]", async ({
-        skip,
-      }) => {
-        if (!store.release) return skip(NOT_IMPLEMENTED);
+      it("drops the lock once the count falls below maxAttempts [contract:lockout-store/release/drops-lock-once-count-falls]", async () => {
         await store.set(USER, {
           failures: MAX_ATTEMPTS,
           lockedUntil: now + 60_000,
@@ -397,10 +318,7 @@ export function runLockoutStoreContractTests(
         ).toBe(undefined);
       });
 
-      it("keeps the lock while the count still reaches maxAttempts [contract:lockout-store/release/keeps-lock-count-still-reaches]", async ({
-        skip,
-      }) => {
-        if (!store.release) return skip(NOT_IMPLEMENTED);
+      it("keeps the lock while the count still reaches maxAttempts [contract:lockout-store/release/keeps-lock-count-still-reaches]", async () => {
         const lockedUntil = now + 60_000;
         await store.set(USER, { failures: MAX_ATTEMPTS + 1, lockedUntil });
         await store.release(USER, MAX_ATTEMPTS, now);
@@ -409,10 +327,7 @@ export function runLockoutStoreContractTests(
         expect(record?.lockedUntil).toBe(lockedUntil);
       });
 
-      it("takes back exactly one attempt per release among concurrent attempts [contract:lockout-store/release/takes-back-exactly-attempt-per]", async ({
-        skip,
-      }) => {
-        if (!store.release) return skip(NOT_IMPLEMENTED);
+      it("takes back exactly one attempt per release among concurrent attempts [contract:lockout-store/release/takes-back-exactly-attempt-per]", async () => {
         for (let i = 0; i < 5; i++) await store.increment(USER, now);
         const release = store.release.bind(store);
         await Promise.all([
@@ -426,10 +341,7 @@ export function runLockoutStoreContractTests(
         ).toStrictEqual(5);
       });
 
-      it("takes back one attempt per concurrent release [contract:lockout-store/release/takes-back-attempt-per-concurrent]", async ({
-        skip,
-      }) => {
-        if (!store.release) return skip(NOT_IMPLEMENTED);
+      it("takes back one attempt per concurrent release [contract:lockout-store/release/takes-back-attempt-per-concurrent]", async () => {
         for (let i = 0; i < 5; i++) await store.increment(USER, now);
         const release = store.release.bind(store);
         await Promise.all(
@@ -441,10 +353,7 @@ export function runLockoutStoreContractTests(
         ).toStrictEqual(2);
       });
 
-      it("leaves a record whose lock has expired as it is [contract:lockout-store/release/leaves-record-whose-lock-has]", async ({
-        skip,
-      }) => {
-        if (!store.release) return skip(NOT_IMPLEMENTED);
+      it("leaves a record whose lock has expired as it is [contract:lockout-store/release/leaves-record-whose-lock-has]", async () => {
         await store.set(USER, { failures: MAX_ATTEMPTS, lockedUntil: now - 1 });
         await store.release(USER, MAX_ATTEMPTS, now);
         expect(
@@ -454,10 +363,7 @@ export function runLockoutStoreContractTests(
         ).toStrictEqual(1);
       });
 
-      it("releases only the account it is given [contract:lockout-store/release/releases-only-account-given]", async ({
-        skip,
-      }) => {
-        if (!store.release) return skip(NOT_IMPLEMENTED);
+      it("releases only the account it is given [contract:lockout-store/release/releases-only-account-given]", async () => {
         await store.increment(USER, now);
         await store.increment(OTHER_USER, now);
         await store.release(USER, MAX_ATTEMPTS, now);

@@ -66,10 +66,14 @@ async function setup(
   const clientService = new MemoryClientService<TestClient, TestUser>(
     userService,
   );
-  const tokenService = new MemoryTokenService({ clientService, userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
+  });
+  const tokenService = new MemoryTokenService({
+    clientService,
+    userService,
+    authorizationCodeService,
   });
   await userService.add(user, "password");
   await clientService.add(machine, "secret");

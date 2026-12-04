@@ -22,6 +22,7 @@ import {
 } from "./authorization-server.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
+import { generateToken } from "./grants/grant.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import {
   createJwtAccessTokenGenerator,
@@ -57,10 +58,14 @@ async function createOidcServer(
 ) {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
+  });
+  const tokenService = new MemoryTokenService({
+    clientService,
+    userService,
+    authorizationCodeService,
   });
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
@@ -460,10 +465,14 @@ describe("RS256 ID tokens", () => {
   ) {
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService(userService);
-    const tokenService = new MemoryTokenService({ clientService, userService });
     const authorizationCodeService = new MemoryAuthorizationCodeService({
       clientService,
       userService,
+    });
+    const tokenService = new MemoryTokenService({
+      clientService,
+      userService,
+      authorizationCodeService,
     });
     await userService.add(testUser, "password");
     await clientService.add(client, "secret", testUser.id);
@@ -1278,7 +1287,8 @@ describe("JWT access token expiry", () => {
       resolve: () => ({ clientService, tokenService }),
     });
 
-    const token = await grant.generateToken(
+    const token = await generateToken(
+      grant,
       testClient,
       testUser,
       new BasicScope("read"),
@@ -1306,7 +1316,8 @@ describe("JWT access token expiry", () => {
       resolve: () => ({ clientService, tokenService }),
     });
 
-    const token = await grant.generateToken(
+    const token = await generateToken(
+      grant,
       testClient,
       testUser,
       new BasicScope("read"),

@@ -97,6 +97,7 @@ export class UnsupportedSeedError extends Error {}
 const DEVICE_CODE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 
 const SUPPORTED_OPTIONS = new Set([
+  "resource_indicators",
   "device_code_lifetime",
   "dpop",
   "dpop_nonce",
@@ -266,6 +267,19 @@ export async function buildFromSeed(
       : {}),
   });
 
+  const resources = Array.isArray(options.resource_indicators)
+    ? (options.resource_indicators as string[])
+    : undefined;
+  if (resources) {
+    Object.assign(tokenService, {
+      acceptedResource: (
+        _client: ClientInterface,
+        _user: HarnessUser | undefined,
+        resource: string | undefined,
+      ): Promise<boolean> =>
+        Promise.resolve(resource === undefined || resources.includes(resource)),
+    });
+  }
   const grantTypes = new Set(
     seed.clients.flatMap((client) => client.grant_types),
   );
@@ -283,16 +297,19 @@ export async function buildFromSeed(
       }),
       allowRefreshToken: grantTypes.has("refresh_token"),
       requirePKCE: options.require_pkce !== false,
+      resourceIndicators: resources !== undefined,
     });
   }
   if (grantTypes.has("refresh_token")) {
     grants.refresh_token = new RefreshTokenGrant({
       resolve: () => ({ clientService, tokenService }),
+      resourceIndicators: resources !== undefined,
     });
   }
   if (grantTypes.has("client_credentials")) {
     grants.client_credentials = new ClientCredentialsGrant({
       resolve: () => ({ clientService, tokenService }),
+      resourceIndicators: resources !== undefined,
     });
   }
   if (grantTypes.has(DEVICE_CODE_GRANT_TYPE)) {
@@ -352,6 +369,7 @@ export async function buildFromSeed(
     grants[TOKEN_EXCHANGE_GRANT_TYPE] = new TokenExchangeGrant({
       resolve: () => ({ clientService, tokenService }),
       issuer,
+      resourceIndicators: resources !== undefined,
       ...(signingKeys ? { signingKeys } : {}),
     });
   }

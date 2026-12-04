@@ -4,6 +4,7 @@
  * @module
  */
 
+import type { AuthorizationCodeTokenService } from "../services/token.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { AuthenticationContext } from "../../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../../utils/authentication-context.ts";
@@ -12,7 +13,11 @@ import type {
   ClientInterface,
 } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type {
+  AbstractScope,
+  BasicScope,
+  ScopeConstructor,
+} from "../../models/scope.ts";
 import {
   InvalidClientError,
   InvalidGrantError,
@@ -32,14 +37,21 @@ import {
   assertStoredResource,
   resourceIndicatorOf,
 } from "../_resource-indicator.ts";
-import { authenticateClientCredentials } from "../client-authentication.ts";
+import {
+  authenticateClientCredentials,
+  extractClientCredentials,
+} from "../client-authentication.ts";
 import { sha256Hash } from "../utils/hash.ts";
 import type { ClientServiceInterface } from "../services/client.ts";
 import type { AuthorizationCodeServiceInterface } from "../services/authorization-code.ts";
+import type { Clock } from "../../utils/clock.ts";
 import {
-  AbstractGrant,
+  bindingExtensions,
+  generateToken,
+  type Grant,
   type GrantOptions,
   type GrantServices,
+  grantSettings,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -49,6 +61,8 @@ export interface AuthorizationCodeGrantServices<
   User,
   S extends AbstractScope,
 > extends GrantServices<Client, User, S> {
+  /** Issues tokens and exchanges a code for its token in one atomic step. */
+  tokenService: AuthorizationCodeTokenService<Client, User, S>;
   /** Generates, stores, and looks up authorization codes for the exchange. */
   authorizationCodeService: AuthorizationCodeServiceInterface<Client, User, S>;
 }
@@ -236,12 +250,18 @@ export class AuthorizationCodeGrant<
   Client extends ClientInterface,
   User,
   S extends AbstractScope = BasicScope,
-> extends AbstractGrant<
-  Client,
-  User,
-  S,
-  AuthorizationCodeGrantServices<Client, User, S>
-> {
+> implements Grant<Client, User, S> {
+  /** Constructor used to parse scope strings into scope objects. */
+  readonly Scope: ScopeConstructor<S>;
+  /** Whether tokens with a user are issued a refresh token. */
+  readonly allowRefreshToken: boolean;
+  /** Time source for expiry checks. */
+  readonly clock: Clock;
+  readonly #resolve: (
+    request: Request,
+  ) =>
+    | AuthorizationCodeGrantServices<Client, User, S>
+    | Promise<AuthorizationCodeGrantServices<Client, User, S>>;
   /** The OAuth2 grant type: `authorization_code`. */
   readonly grantType = "authorization_code";
   /** The PKCE challenge methods this grant accepts. Defaults to `S256` only. */
@@ -268,16 +288,24 @@ export class AuthorizationCodeGrant<
 
   /** Creates the grant from its {@linkcode AuthorizationCodeGrantOptions}. */
   constructor(options: AuthorizationCodeGrantOptions<Client, User, S>) {
-    super({
-      ...options,
-      allowRefreshToken: options.allowRefreshToken ?? true,
-    });
+    const settings = grantSettings(options, true);
+    this.Scope = settings.Scope;
+    this.allowRefreshToken = settings.allowRefreshToken;
+    this.clock = settings.clock;
+    this.#resolve = options.resolve;
     this.challengeMethods = options.challengeMethods ?? defaultChallengeMethods;
     this.requirePKCE = options.requirePKCE ?? true;
     this.requireClientAuthentication =
       options.requireClientAuthentication ?? true;
     this.#onCodeReuse = options.onCodeReuse;
     this.resourceIndicators = options.resourceIndicators ?? false;
+  }
+
+  /** The services this grant needs for `request`, from its `resolve` option. */
+  protected resolveServices(
+    request: Request,
+  ): Promise<AuthorizationCodeGrantServices<Client, User, S>> {
+    return Promise.resolve(this.#resolve(request));
   }
 
   /**
@@ -288,11 +316,11 @@ export class AuthorizationCodeGrant<
    * `code_verifier` drops the `client_secret` from the returned credentials,
    * so the client is looked up rather than authenticated.
    */
-  protected override getClientCredentials(
+  protected getClientCredentials(
     request: Request,
     body: FormData,
   ): PKCEClientCredentials {
-    const credentials = super.getClientCredentials(request, body);
+    const credentials = extractClientCredentials(request, body);
 
     const codeVerifier = body.get("code_verifier");
     if (typeof codeVerifier === "string") {
@@ -326,7 +354,7 @@ export class AuthorizationCodeGrant<
    *
    * @throws {InvalidClientError} When the client is unknown or its credentials do not authenticate it.
    */
-  override async getAuthenticatedClient(
+  async getAuthenticatedClient(
     request: Request,
     body: FormData,
   ): Promise<Client> {
@@ -473,13 +501,9 @@ export class AuthorizationCodeGrant<
    * claim wins receives a token, given an atomic
    * `authorizationCodeService.revoke`.
    *
-   * When the token service implements
-   * {@linkcode TokenServiceInterface.exchangeCode}, the grant claims the code
-   * and saves the token in that one call. Otherwise it claims the code with
-   * `authorizationCodeService.revoke` before its checks and saves the token
-   * with `tokenService.save` after them; a replay that lands between those
-   * two calls finds no token to revoke, so the token saved afterwards stays
-   * live.
+   * The grant claims the code and saves the token in one call to
+   * {@linkcode AuthorizationCodeTokenService.exchangeCode}, so a replay always
+   * finds the token to revoke.
    *
    * A code presented after it was claimed, whether it was gone when the
    * request read it or a concurrent exchange won the claim, even one that
@@ -532,19 +556,12 @@ export class AuthorizationCodeGrant<
       throw new InvalidGrantError("invalid code");
     }
 
-    const exchangeCode = tokenService.exchangeCode?.bind(tokenService);
-    if (
-      !exchangeCode &&
-      !(await authorizationCodeService.revoke(authorizationCode))
-    ) {
-      throw await this.#refuseClaimedCode(tokenService, replay);
-    }
-
     const resource = authorizationCode.resource ?? undefined;
     let token: Token<Client, User, S>;
     try {
       await this.#checkExchange(authorizationCode, client, body);
-      token = await this.generateToken(
+      token = await generateToken(
+        this,
         client,
         authorizationCode.user,
         authorizationCode.scope,
@@ -552,17 +569,15 @@ export class AuthorizationCodeGrant<
         authorizationCode.authenticationContext,
         undefined,
         resource,
-        this.bindingExtensions(binding),
+        bindingExtensions(binding),
       );
     } catch (error) {
-      if (exchangeCode) {
-        await this.#consumeFailedExchange(
-          authorizationCodeService,
-          tokenService,
-          authorizationCode,
-          replay,
-        );
-      }
+      await this.#consumeFailedExchange(
+        authorizationCodeService,
+        tokenService,
+        authorizationCode,
+        replay,
+      );
       throw error;
     }
     token.code = code;
@@ -572,22 +587,18 @@ export class AuthorizationCodeGrant<
     }
 
     let saved: Token<Client, User, S> | undefined;
-    if (exchangeCode) {
-      try {
-        saved = await exchangeCode(authorizationCode, token);
-      } catch (error) {
-        if (isOAuth2Error(error)) {
-          await this.#consumeFailedExchange(
-            authorizationCodeService,
-            tokenService,
-            authorizationCode,
-            replay,
-          );
-        }
-        throw error;
+    try {
+      saved = await tokenService.exchangeCode(authorizationCode, token);
+    } catch (error) {
+      if (isOAuth2Error(error)) {
+        await this.#consumeFailedExchange(
+          authorizationCodeService,
+          tokenService,
+          authorizationCode,
+          replay,
+        );
       }
-    } else {
-      saved = await tokenService.save(token);
+      throw error;
     }
     if (!saved) {
       throw await this.#refuseClaimedCode(tokenService, replay);

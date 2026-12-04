@@ -3,7 +3,6 @@ import { ManualClock } from "../testing/clock.ts";
 import {
   AccountLockout,
   type AccountLockoutOptions,
-  type LockoutRecord,
   type LockoutStore,
   MemoryLockoutStore,
 } from "./lockout.ts";
@@ -37,18 +36,11 @@ function holdLockWrites(inner: MemoryLockoutStore): HeldLockWrite {
       set: (userId, record) => held(() => inner.set(userId, record)),
       lock: (userId, record, now) =>
         held(() => inner.lock(userId, record, now)),
+      release: (userId, maxAttempts, now) =>
+        inner.release(userId, maxAttempts, now),
     },
     reached: reached.promise,
     release: () => release.resolve(),
-  };
-}
-
-function withoutLock(inner: MemoryLockoutStore): LockoutStore {
-  return {
-    get: (userId, now) => inner.get(userId, now),
-    increment: (userId, now) => inner.increment(userId, now),
-    set: (userId, record: LockoutRecord) => inner.set(userId, record),
-    clear: (userId) => inner.clear(userId),
   };
 }
 
@@ -262,6 +254,8 @@ describe("AccountLockout", () => {
       increment: (userId, now) => inner.increment(userId, now),
       set: (userId, record) => inner.set(userId, record),
       clear: (userId) => inner.clear(userId),
+      release: (userId, maxAttempts, now) =>
+        inner.release(userId, maxAttempts, now),
       lock: async (userId, record, now) => {
         if (record.failures === 3) {
           thresholdLockReached.resolve();
@@ -395,6 +389,8 @@ describe("AccountLockout", () => {
       },
       set: (userId, record) => inner.set(userId, record),
       clear: (userId) => inner.clear(userId),
+      release: (userId, maxAttempts, now) =>
+        inner.release(userId, maxAttempts, now),
       lock: () => Promise.resolve(undefined),
     };
     const lockout = new AccountLockout({
@@ -417,31 +413,6 @@ describe("AccountLockout", () => {
       "with no lock written, the attempt reports the state the store holds",
     ).toStrictEqual({ failures: 3, locked: false, justLocked: false });
     expect((await at(now, () => lockout.status("u1"))).locked).toBe(false);
-  });
-
-  it("locks through set when the store has no conditional lock", async () => {
-    const inner = new MemoryLockoutStore();
-    const lockout = new AccountLockout({
-      clock,
-      maxAttempts: 2,
-      lockDurationMs: 60_000,
-      store: withoutLock(inner),
-    });
-    const now = 1_000_000;
-
-    await at(now, () => lockout.reserveAttempt("u1"));
-    const second = await at(now, () => lockout.reserveAttempt("u1"));
-
-    expect(second).toStrictEqual({
-      failures: 2,
-      locked: true,
-      justLocked: true,
-      lockedUntil: now + 60_000,
-    });
-    expect(await inner.get("u1", now)).toStrictEqual({
-      failures: 2,
-      lockedUntil: now + 60_000,
-    });
   });
 
   it("two instances sharing a store agree on failures and the lock", async () => {
@@ -580,19 +551,6 @@ describe("AccountLockout.releaseAttempt", () => {
     );
 
     expect(await store.get("u1", now)).toBe(undefined);
-  });
-
-  it("resolves false and keeps the attempt counted when the store cannot release", async () => {
-    const lockout = lockoutOver(withoutLock(new MemoryLockoutStore()));
-    await at(now, () => lockout.reserveAttempt("u1"));
-
-    expect(await at(now, () => lockout.releaseAttempt("u1"))).toStrictEqual(
-      false,
-    );
-
-    expect((await at(now, () => lockout.status("u1"))).failures).toStrictEqual(
-      1,
-    );
   });
 });
 

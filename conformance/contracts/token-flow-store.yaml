@@ -32,22 +32,16 @@ cases:
     rule: "markConsumed: claims both tokens when two different ones are redeemed concurrently"
     kind: race
     guards: "A read-modify-write that loses one of two concurrent claims."
-  - id: token-flow-store/replacepending/implemented
-    rule: "replacePending (optional): is implemented"
-    kind: behavior
   - id: token-flow-store/replacepending/replaces-pairs-pending-records-new
-    rule: "replacePending (optional): replaces the pair's pending records with the new one"
+    rule: "replacePending: replaces the pair's pending records with the new one"
     kind: behavior
   - id: token-flow-store/replacepending/keeps-consumed-records-other-subjects
-    rule: "replacePending (optional): keeps consumed records, other subjects and other purposes"
+    rule: "replacePending: keeps consumed records, other subjects and other purposes"
     kind: behavior
   - id: token-flow-store/replacepending/leaves-exactly-n-concurrent-replacements
-    rule: "replacePending (optional): leaves exactly one of several concurrent replacements pending"
+    rule: "replacePending: leaves exactly one of several concurrent replacements pending"
     kind: race
     guards: "Concurrent replacements leaving more than one live link."
-  - id: token-flow-store/deletebysubject/implemented
-    rule: "deleteBySubject: is implemented"
-    kind: behavior
   - id: token-flow-store/deletebysubject/drops-pending-tokens
     rule: "deleteBySubject: drops the pending tokens for one (purpose, subject)"
     kind: behavior
@@ -59,7 +53,4 @@ cases:
     kind: behavior
   - id: token-flow-store/deletebysubject/keeps-already-consumed-record-so
     rule: "deleteBySubject: keeps an already-consumed record so it still reads as consumed"
-    kind: behavior
-  - id: token-flow-store/deletebysubject-not-implemented-outstanding-links
-    rule: "DeleteBySubject is not implemented — outstanding links stay redeemable until they expire (deleteBySubject: false)"
     kind: behavior

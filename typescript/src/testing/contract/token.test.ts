@@ -10,8 +10,6 @@ import {
 import { runSuiteInChild } from "./_test_child.ts";
 import { runTokenServiceContractTests } from "./token.ts";
 
-const FORGETS_REVOKED_FAMILY =
-  "a store without rotate whose revokeFamily keeps no record of the revoked family";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SERIAL_FAMILY = /^fam_[0-9]+$/;
 
@@ -105,34 +103,6 @@ runTokenServiceContractTests<TestClient, TestUser>({
   makeFamilyId: () => `fam_${++serial}`,
 });
 
-describe("runTokenServiceContractTests", () => {
-  it("fails a store without rotate whose revokeFamily does not keep the family revoked", async () => {
-    const run = await runSuiteInChild(
-      "src/testing/contract/_test_forgets_revoked_family.ts",
-    );
-    const failed = run.tests.filter((test) => test.status === "failed");
-
-    expect(
-      run.exitCode,
-      `the suite must fail this store:\n${run.output}`,
-    ).not.toBe(0);
-    expect(failed.map((test) => test.fullName)).toStrictEqual([
-      `${FORGETS_REVOKED_FAMILY} revokeByUser keeps the user's families revoked after revokeByUser`,
-      `${FORGETS_REVOKED_FAMILY} refresh-token rotation family keeps a revoked family revoked: a successor saved after revokeFamily is not live`,
-      `${FORGETS_REVOKED_FAMILY} refresh-token rotation family keeps a replayed code's family revoked: a successor saved after revokeCode is not live`,
-    ]);
-    expect(failed[0].failureMessages.join("\n")).toContain(
-      "a successor a rotation saves after revokeByUser must be stored already revoked",
-    );
-    expect(failed[1].failureMessages.join("\n")).toContain(
-      "a successor saved after its family was revoked must be stored already revoked",
-    );
-    expect(failed[2].failureMessages.join("\n")).toContain(
-      "a successor saved after its code was replayed must be stored already revoked",
-    );
-  });
-});
-
 describe("runTokenServiceContractTests revokeCode verifier check", () => {
   it("fails a store whose revokeCode ignores the verifier by default, and registers an ignored case when it opts out", async () => {
     const run = await runSuiteInChild(
@@ -208,38 +178,13 @@ describe("runTokenServiceContractTests single-use claims", () => {
     [
       "token-revoke",
       [
-        "a token store without rotate or revokeRotated whose revoke reads then deletes revoke claims a saved refresh token for exactly one of 8 concurrent callers",
+        "a token store whose revoke reads then deletes revoke claims a saved refresh token for exactly one of 8 concurrent callers",
       ],
     ],
     [
       "token-revoke-marks-record",
       [
-        "a token store without rotate or revokeRotated whose revoke marks the record it was handed revoke claims a saved refresh token for exactly one of 8 concurrent callers",
-      ],
-    ],
-    [
-      "token-revoke-rotated-marks-record",
-      [
-        "a token store without rotate whose revokeRotated marks the record it was handed revokeRotated claims a saved refresh token for exactly one of 8 concurrent callers",
-      ],
-    ],
-    [
-      "token-revoke-with-rotate",
-      [
-        "a token store with an atomic rotate whose revoke reads then deletes revoke claims a saved refresh token for exactly one of 8 concurrent callers",
-      ],
-    ],
-    [
-      "token-revoke-rotated",
-      [
-        "a token store without rotate whose revokeRotated reads then deletes revokeRotated claims a saved refresh token for exactly one of 8 concurrent callers",
-      ],
-    ],
-    [
-      "token-revoke-rotated-answers-saved",
-      [
-        "a token store without rotate whose revokeRotated answers whether the token was saved revokeRotated answers true only for the call that claimed a live refresh token",
-        "a token store without rotate whose revokeRotated answers whether the token was saved revokeRotated claims a saved refresh token for exactly one of 8 concurrent callers",
+        "a token store whose revoke marks the record it was handed revoke claims a saved refresh token for exactly one of 8 concurrent callers",
       ],
     ],
   ];

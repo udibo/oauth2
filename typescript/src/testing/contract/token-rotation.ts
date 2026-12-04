@@ -1,6 +1,6 @@
 /**
- * Contract test suite for {@link TokenServiceInterface.rotate} and its
- * linearizability with {@link TokenServiceInterface.revokeFamily}.
+ * Contract test suite for {@link RefreshTokenService.rotate} and its
+ * linearizability with {@link RefreshTokenService.revokeFamily}.
  *
  * `runTokenServiceContractTests` checks what one caller sees. This suite
  * checks what concurrent callers see: two rotations of one refresh token, a
@@ -28,13 +28,16 @@ import type { RefreshToken } from "../../models/token.ts";
 import { RefreshTokenGrant } from "../../server/grants/refresh-token.ts";
 import type { TokenReuseEvent } from "../../server/grants/refresh-token.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
-import type { TokenServiceInterface } from "../../server/services/token.ts";
+import type {
+  AuthorizationCodeTokenService,
+  RefreshTokenService,
+} from "../../server/services/token.ts";
 import type { UserServiceInterface } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
 import { race } from "./_race.ts";
 
 /**
- * The point inside a store's {@linkcode TokenServiceInterface.rotate} at which
+ * The point inside a store's {@linkcode RefreshTokenService.rotate} at which
  * {@link runTokenRotationContractTests} holds a rotation. Wire it into a test
  * build of the store.
  */
@@ -49,6 +52,16 @@ export interface TokenRotationBarriers {
   afterClaim(): Promise<void>;
 }
 
+/**
+ * A token service that rotates refresh tokens and revokes by authorization
+ * code: the one {@link runTokenRotationContractTests} checks.
+ */
+export type RotationTokenService<
+  C extends ClientInterface,
+  U,
+  S extends AbstractScope = BasicScope,
+> = RefreshTokenService<C, U, S> & AuthorizationCodeTokenService<C, U, S>;
+
 /** Services built for each case of {@link runTokenRotationContractTests}. */
 export interface TokenRotationContractServices<
   C extends ClientInterface,
@@ -60,7 +73,7 @@ export interface TokenRotationContractServices<
   /** The client service the token service hydrates clients from. */
   clientService: ClientServiceInterface<C, U>;
   /** The token service under test. It must implement `rotate`. */
-  tokenService: TokenServiceInterface<C, U, S>;
+  tokenService: RotationTokenService<C, U, S>;
 }
 
 /** Options for {@link runTokenRotationContractTests}. */
@@ -161,8 +174,8 @@ async function settledWithin<T>(
 
 /**
  * Runs the rotation contract suite: concurrent schedules of
- * {@linkcode TokenServiceInterface.rotate} against itself, against
- * {@linkcode TokenServiceInterface.revokeFamily}, and through the refresh
+ * {@linkcode RefreshTokenService.rotate} against itself, against
+ * {@linkcode RefreshTokenService.revokeFamily}, and through the refresh
  * grant. The service must implement `rotate`, `revokeFamily` and
  * `getRevokedRefreshToken`.
  */
@@ -181,7 +194,7 @@ export function runTokenRotationContractTests<
     options.describeName ?? "TokenServiceInterface.rotate contract",
     () => {
       let clientService: ClientServiceInterface<C, U>;
-      let tokenService: TokenServiceInterface<C, U, S>;
+      let tokenService: RotationTokenService<C, U, S>;
       let user: U;
       let client: C;
       let armed: Hold | undefined;
@@ -215,10 +228,6 @@ export function runTokenRotationContractTests<
         current: RefreshToken<C, U, S>,
         next: RefreshToken<C, U, S>,
       ): Promise<RefreshToken<C, U, S> | undefined> {
-        assert(
-          typeof tokenService.rotate === "function",
-          "runTokenRotationContractTests needs a token service that implements rotate",
-        );
         return tokenService.rotate(current, next);
       }
 
@@ -333,7 +342,7 @@ export function runTokenRotationContractTests<
        * store.
        */
       function observe(beforeRotate?: () => Promise<void>): {
-        observed: TokenServiceInterface<C, U, S>;
+        observed: RotationTokenService<C, U, S>;
         issued: string[];
       } {
         const issued: string[] = [];
@@ -363,7 +372,7 @@ export function runTokenRotationContractTests<
       }
 
       function refreshGrant(
-        service: TokenServiceInterface<C, U, S>,
+        service: RotationTokenService<C, U, S>,
         reuseEvents: TokenReuseEvent<C, U>[],
       ): RefreshTokenGrant<C, U, S> {
         return new RefreshTokenGrant<C, U, S>({
@@ -388,16 +397,7 @@ export function runTokenRotationContractTests<
         );
       }
 
-      it("implements rotate, revokeFamily and getRevokedRefreshToken", () => {
-        assert(
-          typeof tokenService.rotate === "function" &&
-            typeof tokenService.revokeFamily === "function" &&
-            typeof tokenService.getRevokedRefreshToken === "function",
-          "the rotation contract covers rotate together with reuse detection",
-        );
-      });
-
-      it("refuses to rotate a member of a family revoked before it began", async () => {
+      it("refuses to rotate a member of a family revoked before it began [contract:token-rotation/refuses-rotate-member-family-revoked]", async () => {
         const parent = await savedMember(family);
         const next = await member(family);
         await tokenService.revokeFamily!(family);
@@ -410,7 +410,7 @@ export function runTokenRotationContractTests<
         ).toStrictEqual([]);
       });
 
-      it("leaves no live member when the family is revoked while a rotation is in flight", async () => {
+      it("leaves no live member when the family is revoked while a rotation is in flight [contract:token-rotation/leaves-no-live-member-family]", async () => {
         const parent = await savedMember(family);
         const next = await member(family);
 
@@ -431,7 +431,7 @@ export function runTokenRotationContractTests<
         ).toStrictEqual([]);
       });
 
-      it("leaves no live member when the code that issued the family is replayed while a rotation is in flight", async () => {
+      it("leaves no live member when the code that issued the family is replayed while a rotation is in flight [contract:token-rotation/leaves-no-live-member-code]", async () => {
         const code = "replayed-while-rotating";
         const parent = { ...(await member(family)), code };
         await tokenService.save(parent);
@@ -454,13 +454,7 @@ export function runTokenRotationContractTests<
         ).toStrictEqual([]);
       });
 
-      it("leaves no live member when the user's tokens are revoked while a rotation is in flight", async ({
-        skip,
-      }) => {
-        skip(
-          typeof tokenService.revokeByUser !== "function",
-          "the service does not implement revokeByUser",
-        );
+      it("leaves no live member when the user's tokens are revoked while a rotation is in flight [contract:token-rotation/leaves-no-live-member-users]", async () => {
         const parent = await savedMember(family);
         const next = await member(family);
 
@@ -482,7 +476,7 @@ export function runTokenRotationContractTests<
         ).toStrictEqual([]);
       });
 
-      it("revokes the successor of a rotation that committed before the family was revoked", async () => {
+      it("revokes the successor of a rotation that committed before the family was revoked [contract:token-rotation/revokes-successor-rotation-committed-before]", async () => {
         const parent = await savedMember(family);
         const next = await member(family);
         expect((await rotate(parent, next))?.refreshToken).toBe(
@@ -493,7 +487,7 @@ export function runTokenRotationContractTests<
         expect(await live([parent, next])).toStrictEqual([]);
       });
 
-      it("gives concurrent rotations of one refresh token exactly one successor", async () => {
+      it("gives concurrent rotations of one refresh token exactly one successor [contract:token-rotation/gives-concurrent-rotations-refresh-token]", async () => {
         const parent = await savedMember(family);
         const successors = await race(() => member(family));
 
@@ -508,7 +502,7 @@ export function runTokenRotationContractTests<
         expect(await live([parent, ...successors])).toHaveLength(1);
       });
 
-      it("refuses a second rotation that starts while the first is held after its claim", async ({
+      it("refuses a second rotation that starts while the first is held after its claim [contract:token-rotation/refuses-second-rotation-starts-first]", async ({
         skip,
       }) => {
         skip(!pausable, "rotate cannot be held (rotateAwaitsBarrier: false)");
@@ -526,7 +520,7 @@ export function runTokenRotationContractTests<
         expect(await live([parent, first, second])).toStrictEqual([first]);
       });
 
-      it("answers a refresh that loses the claim to a concurrent one with invalid_grant, keeping the winner's successor", async () => {
+      it("answers a refresh that loses the claim to a concurrent one with invalid_grant, keeping the winner's successor [contract:token-rotation/answers-refresh-loses-claim-concurrent]", async () => {
         const parent = await savedMember(family);
         const held = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
@@ -563,7 +557,7 @@ export function runTokenRotationContractTests<
         expect(liveRefreshTokens).toStrictEqual([second.refreshToken]);
       });
 
-      it("answers a replay that arrives while a rotation is held after its claim with invalid_grant, without revoking the family", async ({
+      it("answers a replay that arrives while a rotation is held after its claim with invalid_grant, without revoking the family [contract:token-rotation/answers-replay-arrives-rotation-held]", async ({
         skip,
       }) => {
         skip(!pausable, "rotate cannot be held (rotateAwaitsBarrier: false)");
@@ -600,7 +594,7 @@ export function runTokenRotationContractTests<
         ]);
       });
 
-      it("does not hold a rotation in another family behind a held one", async () => {
+      it("does not hold a rotation in another family behind a held one [contract:token-rotation/does-not-hold-rotation-another]", async () => {
         const parent = await savedMember(family);
         const next = await member(family);
         const otherParent = await savedMember(otherFamily);
@@ -630,7 +624,7 @@ export function runTokenRotationContractTests<
         expect((await rotation)?.refreshToken).toBe(next.refreshToken);
       });
 
-      it("leaves the parent live and persists nothing when the successor cannot be persisted", async () => {
+      it("leaves the parent live and persists nothing when the successor cannot be persisted [contract:token-rotation/leaves-parent-live-persists-nothing]", async () => {
         const parent = await savedMember(family);
         const unpersistable = await member(family);
         Object.defineProperty(unpersistable, "refreshToken", {
@@ -660,7 +654,7 @@ export function runTokenRotationContractTests<
         );
       });
 
-      it("rolls the claim back when the insert fails after it", async ({
+      it("rolls the claim back when the insert fails after it [contract:token-rotation/rolls-claim-back-insert-fails]", async ({
         skip,
       }) => {
         skip(!pausable, "rotate cannot be held (rotateAwaitsBarrier: false)");

@@ -249,18 +249,16 @@ cases that need two codes active at once. A store that keeps several codes and
 sets the option fails.
 
 The authorization code and token suites race eight callers on one code through
-`revoke`, and on one refresh token through `revoke` and, when present,
-`revokeRotated`, each caller holding its own copy of the record, and require
-exactly one `true` from every store, including one that implements
-`exchangeCode` or `rotate`. The device authorization suite does the same for
+`revoke`, and on one refresh token through `revoke`, each caller holding its
+own copy of the record, and require exactly one `true` from every store. The
+device authorization suite does the same for
 `revoke` on one device authorization and requires exactly one of eight
 concurrent `approve` calls to take effect, racing each once with every caller
 holding a copy of the record `getByDeviceCode` returns, once with copies of the
 one `getByUserCode` returns, and once alternating the two. It also races
 `approve` against `revoke` on one pending authorization and requires that the
-claimed authorization stays gone. Without `exchangeCode`, `rotate` or `exchangeDeviceCode`, the grants
-claim through these calls, so a read-then-delete store would let overlapping
-requests each mint tokens. Every caller runs in the test's process, so a claim serialized in
+claimed authorization stays gone. A read-then-delete store fails these races,
+because overlapping requests could each claim the record. Every caller runs in the test's process, so a claim serialized in
 process memory (a mutex, an in-memory set of claimed codes) or by a pool of one
 connection passes and can still answer `true` twice across app instances: run
 the suites against the store with its production pool size, and keep the claim
@@ -299,10 +297,12 @@ column runs every family case, and each case sees only its own families. Pass
 import type { ClientInterface } from "@udibo/oauth2/server";
 import type {
   ClientServiceInterface,
-  TokenServiceInterface,
   UserServiceInterface,
 } from "@udibo/oauth2/server/authorization";
-import { runTokenServiceContractTests } from "@udibo/oauth2/testing/contract";
+import {
+  type ContractTokenService,
+  runTokenServiceContractTests,
+} from "@udibo/oauth2/testing/contract";
 
 interface AppClient extends ClientInterface {
   id: string;
@@ -314,7 +314,7 @@ interface AppUser {
 declare function freshTokenServices(): Promise<{
   userService: UserServiceInterface<AppUser>;
   clientService: ClientServiceInterface<AppClient, AppUser>;
-  tokenService: TokenServiceInterface<AppClient, AppUser>;
+  tokenService: ContractTokenService<AppClient, AppUser>;
 }>;
 declare function addUser(
   service: UserServiceInterface<AppUser>,
@@ -334,14 +334,16 @@ runTokenServiceContractTests<AppClient, AppUser>({
 });
 ```
 
-A token service without `rotate` must keep a revoked family revoked: the suite
-saves a successor after `revokeFamily` and requires it to be stored already
-revoked.
+The token service implements every capability the grants call:
+`ContractTokenService` is `TokenServiceInterface` with
+`AuthorizationCodeTokenService`, `DeviceCodeTokenService` and
+`RefreshTokenService`.
 
 The identity user suite covers `IdentityUserStore`, separately from the OAuth2
 `UserServiceInterface`. Its fixture supplies your application's valid sign-up
-profiles and deterministic lookup keys. Explicitly enable the optional
-capabilities you use; a disabled capability is not checked:
+profiles and deterministic lookup keys. Enable `legacyCredentials` when your
+store imports password hashes from another system; the rest of the suite always
+runs:
 
 ```ts
 import {
@@ -364,10 +366,7 @@ declare function freshSessions(): Promise<
 
 runIdentityUserStoreContractTests({
   makeFixture: freshUsers,
-  replaceCredential: true,
-  emailVerification: true,
   legacyCredentials: true,
-  resetCredential: true,
 });
 runRevocableSessionServiceContractTests({ makeFixture: freshSessions });
 runListableSessionServiceContractTests({ makeFixture: freshSessions });
@@ -378,11 +377,11 @@ fixtures supply two distinct existing owners (`userId` and `otherUserId`) and
 deterministic, valid non-secret ids through `sessionId(sequence)`. This lets
 UUID-backed implementations use their real foreign-key owners and id format.
 Each fixture is fresh for each test and may provide `dispose()` to close its
-connections and delete its records. For credential replacement, supply
-`removeCredential` to seed a user without a native credential. For email
-verification, supply `setEmail` and `isEmailVerified`; for imported credentials,
-supply `setLegacyCredential`. For the transactional password reset, supply
-`startSession`, `isSessionLive` and `failNextReset`. The suite injects a failure
+connections and delete its records. Supply `setEmail` and `isEmailVerified`
+for email verification, and `startSession`, `isSessionLive` and
+`failNextReset` for the transactional password reset. Supply
+`removeCredential` to also check replacing a missing native credential, and
+`setLegacyCredential` with `legacyCredentials`. The suite injects a failure
 at the credential step, at the session step and, with `legacyCredentials`, at
 the imported-hash step in turn, and requires that no write survives any of them.
 Make `failNextReset` throw after the transaction's other writes have run, not
@@ -404,8 +403,7 @@ These tests cover observed concurrency scenarios; they do not prove every
 possible database interleaving or validate your application's normalization and
 sign-up policy.
 
-A token service that implements `rotate` also runs
-`runTokenRotationContractTests`. It races `rotate` against itself, against
+Every token service also runs `runTokenRotationContractTests`. It races `rotate` against itself, against
 `revokeFamily`, and through the refresh grant against a replay, and fails a
 rotation partway. Your store's test build awaits `barriers.afterClaim()` inside
 `rotate`, between its claim and its insert, so the suite can hold a rotation at
@@ -418,10 +416,10 @@ calls, which proves nothing about a gap inside `rotate`:
 import type { ClientInterface } from "@udibo/oauth2/server";
 import type {
   ClientServiceInterface,
-  TokenServiceInterface,
   UserServiceInterface,
 } from "@udibo/oauth2/server/authorization";
 import {
+  type RotationTokenService,
   runTokenRotationContractTests,
   type TokenRotationBarriers,
 } from "@udibo/oauth2/testing/contract";
@@ -436,7 +434,7 @@ interface AppUser {
 declare function freshTokenServices(barriers: TokenRotationBarriers): Promise<{
   userService: UserServiceInterface<AppUser>;
   clientService: ClientServiceInterface<AppClient, AppUser>;
-  tokenService: TokenServiceInterface<AppClient, AppUser>;
+  tokenService: RotationTokenService<AppClient, AppUser>;
 }>;
 declare function addUser(
   service: UserServiceInterface<AppUser>,
@@ -470,8 +468,7 @@ gap. Pass the same `revokeCodeChecksVerifier: false` to
 `runCodeExchangeContractTests`, which still checks that `exchangeCode`'s token
 revokes for its own verifier.
 
-A token service that implements `exchangeCode` also runs
-`runCodeExchangeContractTests`. It races `exchangeCode` against itself and,
+Every token service also runs `runCodeExchangeContractTests`. It races `exchangeCode` against itself and,
 through the authorization code grant, against a replay of the code, and fails
 an exchange partway. The same barrier rule applies: your store's test build
 awaits `barriers.afterClaim()` inside `exchangeCode`, between claiming the code
@@ -482,8 +479,8 @@ and inserting the token, and only a store that never awaits between them sets
 import type { ClientInterface } from "@udibo/oauth2/server";
 import type {
   AuthorizationCodeServiceInterface,
+  AuthorizationCodeTokenService,
   ClientServiceInterface,
-  TokenServiceInterface,
   UserServiceInterface,
 } from "@udibo/oauth2/server/authorization";
 import {
@@ -505,7 +502,7 @@ declare function freshCodeStores(barriers: CodeExchangeBarriers): Promise<{
     AppClient,
     AppUser
   >;
-  tokenService: TokenServiceInterface<AppClient, AppUser>;
+  tokenService: AuthorizationCodeTokenService<AppClient, AppUser>;
 }>;
 declare function addUser(
   service: UserServiceInterface<AppUser>,

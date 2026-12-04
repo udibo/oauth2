@@ -112,7 +112,7 @@ class UnlockedRotateTokenService extends LockingTokenService<
     current: TestRefreshToken,
     next: TestRefreshToken,
   ): Promise<TestRefreshToken | undefined> {
-    if (!(await this.revokeRotated(current))) return undefined;
+    if (!(await this.claimRotated(current))) return undefined;
     await this.#barriers.afterClaim();
     return await this.save({ ...next });
   }

@@ -227,34 +227,6 @@ describe("TokenFlowService", () => {
     ).toStrictEqual("u1");
   });
 
-  it("invalidates then saves on a store without replacePending", async () => {
-    const backing = new MemoryTokenFlowStore();
-    const store: TokenFlowStore = {
-      save: (record) => backing.save(record),
-      get: (hash) => backing.get(hash),
-      markConsumed: (hash, at) => backing.markConsumed(hash, at),
-      deleteBySubject: (purpose, subject) =>
-        backing.deleteBySubject(purpose, subject),
-    };
-    const tokens = new TokenFlowService(store);
-    const first = await tokens.create({
-      purpose: TokenPurpose.SignIn,
-      subject: "u1",
-      ttlMs: HOUR,
-    });
-    const second = await tokens.create({
-      purpose: TokenPurpose.SignIn,
-      subject: "u1",
-      ttlMs: HOUR,
-      invalidateExisting: true,
-    });
-
-    expect(await tokens.validate(TokenPurpose.SignIn, first.token)).toBe(null);
-    expect(
-      (await tokens.validate(TokenPurpose.SignIn, second.token))?.subject,
-    ).toStrictEqual("u1");
-  });
-
   it("invalidate drops the subject's pending tokens for that purpose only", async () => {
     const { tokens } = setup();
     const reset = await tokens.create({
@@ -273,9 +245,7 @@ describe("TokenFlowService", () => {
       ttlMs: HOUR,
     });
 
-    expect(await tokens.invalidate(TokenPurpose.SignIn, "u1")).toStrictEqual(
-      true,
-    );
+    await tokens.invalidate(TokenPurpose.SignIn, "u1");
 
     expect(await tokens.consume(TokenPurpose.SignIn, link.token)).toStrictEqual(
       null,
@@ -285,28 +255,6 @@ describe("TokenFlowService", () => {
     ).toStrictEqual("u2");
     expect(
       (await tokens.consume(TokenPurpose.PasswordReset, reset.token))?.subject,
-    ).toStrictEqual("u1");
-  });
-
-  it("invalidate reports false, and leaves tokens live, on a store without deleteBySubject", async () => {
-    const backing = new MemoryTokenFlowStore();
-    const store: TokenFlowStore = {
-      save: (record) => backing.save(record),
-      get: (hash) => backing.get(hash),
-      markConsumed: (hash, at) => backing.markConsumed(hash, at),
-    };
-    const tokens = new TokenFlowService(store);
-    const link = await tokens.create({
-      purpose: TokenPurpose.SignIn,
-      subject: "u1",
-      ttlMs: HOUR,
-    });
-
-    expect(await tokens.invalidate(TokenPurpose.SignIn, "u1")).toStrictEqual(
-      false,
-    );
-    expect(
-      (await tokens.consume(TokenPurpose.SignIn, link.token))?.subject,
     ).toStrictEqual("u1");
   });
 });

@@ -81,6 +81,7 @@ async function setup(
   await clientService.add(other, "other-secret");
   const grant = new TokenExchangeGrant<TestClient, TestUser, BasicScope>({
     resolve: () => ({ clientService, tokenService }),
+    resourceIndicators: tokenServiceOverrides.acceptedResource !== undefined,
     ...options,
   });
 

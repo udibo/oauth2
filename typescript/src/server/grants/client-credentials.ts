@@ -6,18 +6,34 @@
 
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type {
+  AbstractScope,
+  BasicScope,
+  ScopeConstructor,
+} from "../../models/scope.ts";
 import {
   InvalidClientError,
   InvalidTargetError,
   ServerError,
 } from "../../errors.ts";
-import { resourceIndicatorOf } from "../_resource-indicator.ts";
-import { authenticateClientCredentials } from "../client-authentication.ts";
 import {
-  AbstractGrant,
+  resourceIndicatorOf,
+  resourcePolicyFor,
+} from "../_resource-indicator.ts";
+import {
+  authenticateClientCredentials,
+  extractClientCredentials,
+} from "../client-authentication.ts";
+import type { Clock } from "../../utils/clock.ts";
+import {
+  acceptScope,
+  bindingExtensions,
+  generateToken,
+  type Grant,
   type GrantOptions,
   type GrantServices,
+  grantSettings,
+  parseScope,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -32,11 +48,11 @@ export type ClientCredentialsGrantServices<
  * Options for configuring the client credentials grant. This grant never issues
  * a refresh token (RFC 6749 §4.4.3), so `allowRefreshToken` is not offered.
  */
-export type ClientCredentialsGrantOptions<
+export interface ClientCredentialsGrantOptions<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
-> = Omit<
+> extends Omit<
   GrantOptions<
     Client,
     User,
@@ -44,7 +60,16 @@ export type ClientCredentialsGrantOptions<
     ClientCredentialsGrantServices<Client, User, S>
   >,
   "allowRefreshToken"
->;
+> {
+  /**
+   * Opts issuance into single-resource indicators (RFC 8707), decided by the
+   * token service's `acceptedResource`, which must then be implemented.
+   * Defaults to `false`, which ignores `resource` on the request.
+   *
+   * @default false
+   */
+  resourceIndicators?: boolean;
+}
 
 /**
  * The client credentials grant type.
@@ -76,26 +101,46 @@ export class ClientCredentialsGrant<
   Client extends ClientInterface,
   User,
   S extends AbstractScope = BasicScope,
-> extends AbstractGrant<
-  Client,
-  User,
-  S,
-  ClientCredentialsGrantServices<Client, User, S>
-> {
+> implements Grant<Client, User, S> {
+  /** Constructor used to parse scope strings into scope objects. */
+  readonly Scope: ScopeConstructor<S>;
+  /** Whether tokens with a user are issued a refresh token. */
+  readonly allowRefreshToken: boolean;
+  /** Time source for expiry checks. */
+  readonly clock: Clock;
+  readonly #resolve: (
+    request: Request,
+  ) =>
+    | ClientCredentialsGrantServices<Client, User, S>
+    | Promise<ClientCredentialsGrantServices<Client, User, S>>;
   /** The OAuth2 grant type: `client_credentials`. */
   readonly grantType = "client_credentials";
   /** Machine flow — no end-user authentication event, so no id_token. */
   readonly issuesIdToken = false;
 
+  /** Whether issuance binds one RFC 8707 resource per token. */
+  readonly resourceIndicators: boolean;
+
   /** Creates the grant from its {@linkcode ClientCredentialsGrantOptions}. */
   constructor(options: ClientCredentialsGrantOptions<Client, User, S>) {
-    super({ ...options, allowRefreshToken: false });
+    const settings = grantSettings({ ...options, allowRefreshToken: false });
+    this.Scope = settings.Scope;
+    this.allowRefreshToken = settings.allowRefreshToken;
+    this.clock = settings.clock;
+    this.#resolve = options.resolve;
+    this.resourceIndicators = options.resourceIndicators ?? false;
+  }
+
+  /** The services this grant needs for `request`, from its `resolve` option. */
+  protected resolveServices(
+    request: Request,
+  ): Promise<ClientCredentialsGrantServices<Client, User, S>> {
+    return Promise.resolve(this.#resolve(request));
   }
 
   /**
    * Authenticates the client from a request that must carry its client
-   * secret, by HTTP Basic or in the body. Credentials are read through
-   * {@linkcode getClientCredentials} and checked by the grant's
+   * secret, by HTTP Basic or in the body, and checks them against the grant's
    * `clientService.getAuthenticated`.
    *
    * A subclass that authenticates clients by other means, such as a signed
@@ -105,11 +150,11 @@ export class ClientCredentialsGrant<
    * @throws {InvalidClientError} If the request presents no non-empty client
    * secret, or authentication fails.
    */
-  override async getAuthenticatedClient(
+  async getAuthenticatedClient(
     request: Request,
     body: FormData,
   ): Promise<Client> {
-    const credentials = this.getClientCredentials(request, body);
+    const credentials = extractClientCredentials(request, body);
     if (!credentials.clientSecret) {
       throw new InvalidClientError("client authentication failed");
     }
@@ -126,11 +171,10 @@ export class ClientCredentialsGrant<
    * `ClientServiceInterface.getUser` resolves for the client, and is left
    * unset when it resolves nothing — a user-less machine token, not a failure.
    *
-   * Resource indicators are opt-in through `tokenService.acceptedResource`:
-   * its presence validates one absolute resource URI and requires explicit
-   * policy acceptance, and the policy receives
-   * `{ grantType: "client_credentials" }` as its fifth argument. Its absence
-   * preserves legacy extension handling.
+   * With `resourceIndicators` enabled, the grant validates one absolute
+   * resource URI and requires `tokenService.acceptedResource` to accept it;
+   * the policy receives `{ grantType: "client_credentials" }` as its fifth
+   * argument. Without it, `resource` is an ignored extension.
    *
    * @throws {InvalidScopeError} If the requested scope is rejected.
    * @throws {InvalidTargetError} If opted-in resource validation or policy refuses.
@@ -145,22 +189,21 @@ export class ClientCredentialsGrant<
     const { tokenService, clientService } = await this.resolveServices(request);
 
     const scopeText = body.get("scope");
-    let scope = this.parseScope(
+    let scope = parseScope(
+      this.Scope,
       typeof scopeText === "string" ? scopeText : undefined,
     );
 
     const user = await clientService.getUser(client);
 
-    const acceptedScope = await this.acceptedScope(
-      client,
-      user,
-      scope,
-      tokenService,
-    );
+    const acceptedScope = await acceptScope(client, user, scope, tokenService);
     scope = acceptedScope ?? undefined;
 
     let resource: string | undefined;
-    const resourcePolicy = tokenService.acceptedResource;
+    const resourcePolicy = resourcePolicyFor(
+      this.resourceIndicators,
+      tokenService,
+    );
     if (resourcePolicy !== undefined) {
       resource = resourceIndicatorOf(body);
       if (
@@ -177,7 +220,8 @@ export class ClientCredentialsGrant<
       }
     }
 
-    const token = await this.generateToken(
+    const token = await generateToken(
+      this,
       client,
       user,
       scope,
@@ -185,7 +229,7 @@ export class ClientCredentialsGrant<
       undefined,
       undefined,
       resource,
-      this.bindingExtensions(binding),
+      bindingExtensions(binding),
     );
     const saved = await tokenService.save(token);
     if (resourcePolicy !== undefined && saved.resource !== resource) {
