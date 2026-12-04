@@ -1,17 +1,18 @@
-//! The crypto provider: every primitive the crate uses, behind one trait with
-//! a backend per crypto feature. Other modules call the free functions here,
-//! which use the active backend, and never a backend crate directly.
+//! Cryptographic helpers: random tokens, SHA-256, constant-time comparison,
+//! base64url, and sealing values with AES-256-GCM under a key derived from an
+//! application secret.
 //!
-//! The active backend is aws-lc-rs when the `aws-lc-rs` feature is on, and
-//! RustCrypto when only `rust-crypto` is. With both features on, both backends
-//! compile so their tests can check one against the other.
+//! They run on the crate's crypto backend: aws-lc-rs when the `aws-lc-rs`
+//! feature is on, RustCrypto when only `rust-crypto` is.
 #![allow(
     dead_code,
     reason = "the provider is ported ahead of the modules that call it (#298 to #317)"
 )]
 
+mod base64url;
 mod der;
 mod jwk;
+mod seal;
 
 #[cfg(feature = "aws-lc-rs")]
 mod aws_lc;
@@ -23,7 +24,9 @@ mod tests;
 
 use std::fmt;
 
+pub use base64url::{Base64UrlError, base64url_decode, base64url_encode};
 pub(crate) use jwk::Jwk;
+pub use seal::{SealKey, derive_seal_key, seal, seal_json, unseal, unseal_json};
 
 /// The backend the enabled features select.
 #[cfg(feature = "aws-lc-rs")]
@@ -279,4 +282,43 @@ pub(crate) fn random_bytes<const N: usize>() -> [u8; N] {
 /// Whether `a` and `b` are equal, in time that depends only on their lengths.
 pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     Active::constant_time_eq(a, b)
+}
+
+/// The SHA-256 digest of `value`'s UTF-8 bytes, in lowercase hex.
+///
+/// ```
+/// use udibo_oauth2::crypto::sha256_hash;
+///
+/// assert_eq!(
+///     sha256_hash("abc"),
+///     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+/// );
+/// ```
+pub fn sha256_hash(value: &str) -> String {
+    use std::fmt::Write as _;
+    sha256(value.as_bytes())
+        .iter()
+        .fold(String::with_capacity(64), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
+}
+
+/// Whether `a` and `b` are equal, comparing their UTF-8 bytes in time that
+/// depends only on their lengths. Use it for secrets: tokens, codes and
+/// signatures.
+pub fn timing_safe_equal_string(a: &str, b: &str) -> bool {
+    constant_time_eq(a.as_bytes(), b.as_bytes())
+}
+
+/// `bytes` random bytes from the operating system, as base64url without
+/// padding. 32 bytes, the TypeScript default, gives 256 bits.
+///
+/// # Panics
+///
+/// When the operating system cannot supply random bytes.
+pub fn random_token(bytes: usize) -> String {
+    let mut buffer = zeroize::Zeroizing::new(vec![0; bytes]);
+    Active::fill_random(&mut buffer);
+    base64url_encode(&buffer)
 }

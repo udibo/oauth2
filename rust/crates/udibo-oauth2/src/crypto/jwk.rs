@@ -77,3 +77,38 @@ impl Jwk {
         }
     }
 }
+
+/// The RFC 7638 SHA-256 thumbprint of `jwk`, base64url without padding.
+/// Only the key type's required public members are hashed.
+///
+/// # Errors
+///
+/// [`CryptoError::InvalidKey`] for a key type other than `AKP`, `EC`, `OKP`
+/// or `RSA`, or a required member that is missing or not a string.
+pub(crate) fn jwk_thumbprint(
+    jwk: &serde_json::Map<String, serde_json::Value>,
+) -> Result<String, CryptoError> {
+    let members: &[&str] = match jwk.get("kty").and_then(serde_json::Value::as_str) {
+        Some("AKP") => &["alg", "kty", "pub"],
+        Some("EC") => &["crv", "kty", "x", "y"],
+        Some("OKP") => &["crv", "kty", "x"],
+        Some("RSA") => &["e", "kty", "n"],
+        _ => return Err(CryptoError::InvalidKey),
+    };
+    let mut canonical = String::from("{");
+    for (index, member) in members.iter().enumerate() {
+        let value = jwk
+            .get(*member)
+            .and_then(serde_json::Value::as_str)
+            .ok_or(CryptoError::InvalidKey)?;
+        if index > 0 {
+            canonical.push(',');
+        }
+        canonical.push_str(&format!("\"{member}\":"));
+        canonical.push_str(&serde_json::Value::from(value).to_string());
+    }
+    canonical.push('}');
+    Ok(super::base64url_encode(&super::sha256(
+        canonical.as_bytes(),
+    )))
+}

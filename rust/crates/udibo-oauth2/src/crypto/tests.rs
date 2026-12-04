@@ -385,3 +385,47 @@ mod cross_backend {
         );
     }
 }
+
+#[test]
+fn jwk_thumbprints_match_the_shared_vectors() {
+    let file = vectors("jwk-thumbprint.json");
+    for case in file["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let result = super::jwk::jwk_thumbprint(case["jwk"].as_object().unwrap());
+        match case.get("thumbprint").and_then(Value::as_str) {
+            Some(expected) => assert_eq!(result.as_deref(), Ok(expected), "{name}"),
+            None => assert_eq!(result, Err(CryptoError::InvalidKey), "{name}"),
+        }
+    }
+}
+
+#[test]
+fn jwk_thumbprints_refuse_non_string_members() {
+    let jwk = serde_json::json!({ "kty": "OKP", "crv": "Ed25519", "x": 5 });
+    assert_eq!(
+        super::jwk::jwk_thumbprint(jwk.as_object().unwrap()),
+        Err(CryptoError::InvalidKey)
+    );
+    let jwk = serde_json::json!({ "kty": ["EC"] });
+    assert_eq!(
+        super::jwk::jwk_thumbprint(jwk.as_object().unwrap()),
+        Err(CryptoError::InvalidKey)
+    );
+}
+
+#[test]
+fn public_helpers_hash_compare_and_generate_tokens() {
+    assert_eq!(
+        super::sha256_hash(""),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+    assert!(super::timing_safe_equal_string("abc", "abc"));
+    assert!(!super::timing_safe_equal_string("abc", "abd"));
+    assert!(!super::timing_safe_equal_string("abc", "abcd"));
+    assert!(super::timing_safe_equal_string("é", "é"));
+    let token = super::random_token(32);
+    assert_eq!(token.len(), 43);
+    assert_eq!(super::base64url_decode(&token).unwrap().len(), 32);
+    assert_ne!(token, super::random_token(32));
+    assert_eq!(super::random_token(0), "");
+}

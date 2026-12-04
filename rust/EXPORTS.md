@@ -886,11 +886,11 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | --- | --- | --- | --- |
 | `timingSafeEqualString` | `udibo_oauth2::crypto::timing_safe_equal_string` |  |  |
 | `base64urlEncode` | `udibo_oauth2::crypto::base64url_encode` |  |  |
-| `base64urlDecode` | `udibo_oauth2::crypto::base64url_decode` |  |  |
-| `randomToken` | `udibo_oauth2::crypto::random_token` |  |  |
-| `deriveSealKey` | `udibo_oauth2::crypto::derive_seal_key` |  |  |
+| `base64urlDecode` | `udibo_oauth2::crypto::base64url_decode` |  | Returns `Result<Vec<u8>, Base64UrlError>` where the TypeScript throws. |
+| `randomToken` | `udibo_oauth2::crypto::random_token` |  | Takes the byte count; the TypeScript default is 32. |
+| `deriveSealKey` | `udibo_oauth2::crypto::derive_seal_key` |  | Synchronous. Returns a `SealKey` holding the derived AES-256-GCM key, zeroed on drop. |
 | `seal` | `udibo_oauth2::crypto::seal` |  |  |
-| `unseal` | `udibo_oauth2::crypto::unseal` |  |  |
+| `unseal` | `udibo_oauth2::crypto::unseal` |  | Returns `Option<Vec<u8>>`: `None` where the TypeScript returns `null`. |
 | `sealJson` | `udibo_oauth2::crypto::seal_json` |  |  |
 | `unsealJson` | `udibo_oauth2::crypto::unseal_json` |  |  |
 | `sha256Hash` | `udibo_oauth2::crypto::sha256_hash` |  |  |
