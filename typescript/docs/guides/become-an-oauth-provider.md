@@ -60,11 +60,11 @@ Three services back the server:
   `invalid_client`. `runClientServiceContractTests` from
   `@udibo/oauth2/testing/contract` pins all three rules.
 - **`TokenServiceInterface<Client, User, Scope>`** — token generation, storage,
-  and revocation. Extend `AbstractTokenService` (from
-  `@udibo/oauth2/server/authorization`) and implement the storage methods
-  (`getToken`, `getRefreshToken`, `save`, `revoke`, `getRevokedRefreshToken`,
-  `revokeFamily`, `revokeByUser`); generation, expiry math, and scope
-  acceptance come with overridable defaults. `getRevokedRefreshToken` and
+  and revocation. Implement the storage methods (`getToken`, `getRefreshToken`,
+  `save`, `revoke`, `getRevokedRefreshToken`, `revokeFamily`, `revokeByUser`)
+  and spread `tokenServiceDefaults()` (from `@udibo/oauth2/server/authorization`)
+  into your service for generation, expiry math, and scope acceptance; define
+  any of those methods yourself to replace the default. `getRevokedRefreshToken` and
   `revokeFamily` drive refresh-token reuse detection (covered below), and
   `revokeByUser(userId)` ends every token issued to a user, refresh-token
   families included, for a password reset or a compromised account. Each grant
@@ -73,8 +73,8 @@ Three services back the server:
   (`exchangeDeviceCode`) for the device grant, and `RefreshTokenService`
   (`rotate`, `hasLiveRefreshToken`, `isWithinReplayGrace`) for refresh tokens.
 - **`AuthorizationCodeServiceInterface<Client, User, Scope>`** — single-use code
-  storage for the authorization-code grant; extend
-  `AbstractAuthorizationCodeService`.
+  storage for the authorization-code grant; spread
+  `authorizationCodeServiceDefaults()` into it for code generation and expiry.
 
 In-memory implementations of all of these ship in `@udibo/oauth2/testing`
 (`MemoryClientService`, `MemoryTokenService`, `MemoryAuthorizationCodeService`,
@@ -1091,8 +1091,10 @@ shape: each exchange renews the refresh token, but the whole chain still dies at
 a fixed point measured from when the family started.
 
 ```ts ignore
-class AppTokenService extends AbstractTokenService<AppClient, AppUser> {
-  override refreshTokenFamilyExpiresAt(
+const tokenService = {
+  ...tokenServiceDefaults<AppClient, AppUser>(),
+  ...tokenStorage,
+  refreshTokenFamilyExpiresAt(
     client: AppClient,
     _user: AppUser,
     familyCreatedAt: Date,
@@ -1102,15 +1104,15 @@ class AppTokenService extends AbstractTokenService<AppClient, AppUser> {
         familyCreatedAt.getTime() + client.refreshTokenMaxLifetime * 1000,
       ),
     );
-  }
-}
+  },
+};
 ```
 
 Every rotation's access and refresh expiries are clamped to the date you return,
 and once it has passed the exchange answers `invalid_grant`, so the client must
-obtain a fresh authorization. `AbstractTokenService` implements the method from
-its own `refreshTokenMaxLifetime` option (service-wide, and rejected at
-construction if it is shorter than `refreshTokenLifetime`); override it, as
+obtain a fresh authorization. `tokenServiceDefaults()` implements the method
+from its `refreshTokenMaxLifetime` option (service-wide, and rejected with a
+`TypeError` if it is shorter than `refreshTokenLifetime`); define your own, as
 above, to cap per client. **The method is the whole cap** — return
 `undefined` and families are never capped. A record with no
 `familyCreatedAt` (one stored before you added the cap) rotates once uncapped

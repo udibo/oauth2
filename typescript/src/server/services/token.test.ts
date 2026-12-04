@@ -1,73 +1,70 @@
 import { describe, expect, it } from "vitest";
 import { thrown } from "../../_test_assert.ts";
-import type { RefreshToken, Token } from "../../models/token.ts";
-import type { BasicScope } from "../../models/scope.ts";
+import { BasicScope } from "../../models/scope.ts";
+import { ManualClock } from "../../testing/clock.ts";
 import type { TestClient, TestUser } from "../../testing/_test_fixtures.ts";
-import {
-  AbstractTokenService,
-  type AbstractTokenServiceOptions,
-} from "./token.ts";
-
-class StubTokenService extends AbstractTokenService<
-  TestClient,
-  TestUser,
-  BasicScope
-> {
-  getToken(): Promise<Token<TestClient, TestUser, BasicScope> | undefined> {
-    return Promise.resolve(undefined);
-  }
-  getRefreshToken(): Promise<
-    RefreshToken<TestClient, TestUser, BasicScope> | undefined
-  > {
-    return Promise.resolve(undefined);
-  }
-  save(
-    token: RefreshToken<TestClient, TestUser, BasicScope>,
-  ): Promise<RefreshToken<TestClient, TestUser, BasicScope>>;
-  save(
-    token: Token<TestClient, TestUser, BasicScope>,
-  ): Promise<Token<TestClient, TestUser, BasicScope>>;
-  save(
-    token:
-      | Token<TestClient, TestUser, BasicScope>
-      | RefreshToken<TestClient, TestUser, BasicScope>,
-  ): Promise<
-    | Token<TestClient, TestUser, BasicScope>
-    | RefreshToken<TestClient, TestUser, BasicScope>
-  > {
-    return Promise.resolve(token);
-  }
-  revoke(): Promise<boolean> {
-    return Promise.resolve(true);
-  }
-  getRevokedRefreshToken(): Promise<
-    RefreshToken<TestClient, TestUser, BasicScope> | undefined
-  > {
-    return Promise.resolve(undefined);
-  }
-  revokeFamily(): Promise<boolean> {
-    return Promise.resolve(false);
-  }
-  revokeByUser(): Promise<boolean> {
-    return Promise.resolve(false);
-  }
-}
+import { authorizationCodeServiceDefaults } from "./authorization-code.ts";
+import { tokenServiceDefaults } from "./token.ts";
 
 const testClient: TestClient = { id: "client-1" };
 const testUser: TestUser = { id: "user-1", username: "testuser" };
+const START = Date.parse("2026-01-01T00:00:00.000Z");
 
-function createService(
-  options?: AbstractTokenServiceOptions<TestClient, TestUser>,
-): StubTokenService {
-  return new StubTokenService(options);
-}
+describe("tokenServiceDefaults", () => {
+  it("accepts the requested scope unchanged", async () => {
+    const scope = new BasicScope("read");
+    const defaults = tokenServiceDefaults<TestClient, TestUser>();
+    expect(await defaults.acceptedScope(testClient, testUser, scope)).toBe(
+      scope,
+    );
+    expect(
+      await defaults.acceptedScope(testClient, testUser, undefined),
+    ).toStrictEqual(undefined);
+  });
 
-describe("AbstractTokenService", () => {
+  it("generates a distinct opaque access and refresh token each call", async () => {
+    const defaults = tokenServiceDefaults<TestClient, TestUser>();
+    const tokens = [
+      await defaults.generateAccessToken(testClient, testUser),
+      await defaults.generateAccessToken(testClient, testUser),
+      await defaults.generateRefreshToken(testClient, testUser),
+    ];
+    expect(new Set(tokens).size).toBe(3);
+  });
+
+  it("expires access tokens after an hour and refresh tokens after 14 days by default", async () => {
+    const defaults = tokenServiceDefaults<TestClient, TestUser>({
+      clock: new ManualClock(START),
+    });
+    expect(
+      (await defaults.accessTokenExpiresAt(testClient, testUser))?.getTime(),
+    ).toBe(START + 3600 * 1000);
+    expect(
+      (await defaults.refreshTokenExpiresAt(testClient, testUser))?.getTime(),
+    ).toBe(START + 1209600 * 1000);
+  });
+
+  it("reads the configured lifetimes from the clock at each call", async () => {
+    const clock = new ManualClock(START);
+    const defaults = tokenServiceDefaults<TestClient, TestUser>({
+      accessTokenLifetime: 60,
+      refreshTokenLifetime: 120,
+      clock,
+    });
+    clock.advance(5000);
+    expect(
+      (await defaults.accessTokenExpiresAt(testClient, testUser))?.getTime(),
+    ).toBe(START + 5000 + 60 * 1000);
+    expect(
+      (await defaults.refreshTokenExpiresAt(testClient, testUser))?.getTime(),
+    ).toBe(START + 5000 + 120 * 1000);
+  });
+
   describe("refreshTokenMaxLifetime", () => {
     it("rejects a sliding lifetime longer than the absolute cap", () => {
       thrown(
         () =>
-          createService({
+          tokenServiceDefaults({
             refreshTokenLifetime: 1209600,
             refreshTokenMaxLifetime: 86400,
           }),
@@ -78,53 +75,87 @@ describe("AbstractTokenService", () => {
 
     it("rejects the default sliding lifetime against a shorter cap", () => {
       thrown(
-        () => createService({ refreshTokenMaxLifetime: 86400 }),
+        () => tokenServiceDefaults({ refreshTokenMaxLifetime: 86400 }),
         TypeError,
       );
     });
 
-    it("accepts a sliding lifetime equal to the cap", () => {
-      const service = createService({
+    it("accepts a sliding lifetime equal to the cap", async () => {
+      const defaults = tokenServiceDefaults<TestClient, TestUser>({
         refreshTokenLifetime: 86400,
         refreshTokenMaxLifetime: 86400,
       });
-      expect(service.refreshTokenMaxLifetime).toBe(86400);
-    });
-
-    it("is unset by default", () => {
-      expect(createService().refreshTokenMaxLifetime).toBe(undefined);
+      const familyCreatedAt = new Date(START);
+      expect(
+        (
+          await defaults.refreshTokenFamilyExpiresAt(
+            testClient,
+            testUser,
+            familyCreatedAt,
+          )
+        )?.getTime(),
+      ).toBe(START + 86400 * 1000);
     });
   });
 
   describe("refreshTokenFamilyExpiresAt", () => {
     it("caps the family at its anchor plus the maximum lifetime", async () => {
-      const service = createService({
+      const defaults = tokenServiceDefaults<TestClient, TestUser>({
         refreshTokenLifetime: 86400,
         refreshTokenMaxLifetime: 2592000,
       });
-      const familyCreatedAt = new Date("2026-01-01T00:00:00.000Z");
+      const familyCreatedAt = new Date(START);
 
-      const expiresAt = await service.refreshTokenFamilyExpiresAt(
+      const expiresAt = await defaults.refreshTokenFamilyExpiresAt(
         testClient,
         testUser,
         familyCreatedAt,
       );
 
-      expect(expiresAt?.getTime()).toBe(
-        familyCreatedAt.getTime() + 2592000 * 1000,
-      );
+      expect(expiresAt?.getTime()).toBe(START + 2592000 * 1000);
     });
 
     it("leaves the family uncapped when no maximum is configured", async () => {
-      const service = createService();
-
+      const defaults = tokenServiceDefaults<TestClient, TestUser>();
       expect(
-        await service.refreshTokenFamilyExpiresAt(
+        await defaults.refreshTokenFamilyExpiresAt(
           testClient,
           testUser,
           new Date(),
         ),
       ).toBe(undefined);
     });
+  });
+});
+
+describe("authorizationCodeServiceDefaults", () => {
+  it("expires a code ten minutes from now by default", async () => {
+    const defaults = authorizationCodeServiceDefaults<TestClient, TestUser>({
+      clock: new ManualClock(START),
+    });
+    expect((await defaults.expiresAt(testClient, testUser)).getTime()).toBe(
+      START + 600 * 1000,
+    );
+  });
+
+  it("expires a code after the configured lifetime on the clock's time", async () => {
+    const clock = new ManualClock(START);
+    const defaults = authorizationCodeServiceDefaults<TestClient, TestUser>({
+      lifetime: 30,
+      clock,
+    });
+    clock.advance(1000);
+    expect((await defaults.expiresAt(testClient, testUser)).getTime()).toBe(
+      START + 1000 + 30 * 1000,
+    );
+  });
+
+  it("generates a distinct opaque code each call", async () => {
+    const defaults = authorizationCodeServiceDefaults<TestClient, TestUser>();
+    const codes = new Set([
+      await defaults.generateCode(testClient, testUser),
+      await defaults.generateCode(testClient, testUser),
+    ]);
+    expect(codes.size).toBe(2);
   });
 });
