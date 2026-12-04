@@ -271,7 +271,11 @@ describe("DPoP at a resource server", () => {
 });
 
 describe("DPoP at the authorization server", () => {
-  async function issueBoundToken() {
+  async function issueBoundToken(
+    context: { issuer?: string; origin?: string } = {
+      issuer: "https://auth.example.com",
+    },
+  ) {
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService<TestClient, TestUser>(
       userService,
@@ -286,7 +290,7 @@ describe("DPoP at the authorization server", () => {
     const server = new AuthorizationServer({
       resolve: () => ({
         services: { clientService, tokenService },
-        issuer: "https://auth.example.com",
+        ...context,
       }),
       grants: {
         password: new PasswordGrant({
@@ -380,5 +384,43 @@ describe("DPoP at the authorization server", () => {
         ),
       ),
     ).rejects.toThrow("DPoP proof htu does not match");
+  });
+
+  it("binds a route proof to the context's origin ahead of the issuer's", async () => {
+    const context: { issuer?: string; origin?: string } = {
+      issuer: "https://auth.example.com",
+    };
+    const { server, key, accessToken } = await issueBoundToken(context);
+    context.origin = "https://api.example.com";
+
+    const authenticated = await server.resourceServer.authenticate(
+      await boundRequest(
+        key,
+        accessToken,
+        "http://internal:8080/api/orders",
+        "https://api.example.com/api/orders",
+      ),
+    );
+
+    expect(authenticated.user?.id).toBe("user-1");
+  });
+
+  it("refuses a route proof when neither an origin nor an issuer names the route", async () => {
+    const context: { issuer?: string; origin?: string } = {
+      issuer: "https://auth.example.com",
+    };
+    const { server, key, accessToken } = await issueBoundToken(context);
+    delete context.issuer;
+
+    await expect(
+      server.resourceServer.authenticate(
+        await boundRequest(
+          key,
+          accessToken,
+          "https://auth.example.com/api/orders",
+          "https://auth.example.com/api/orders",
+        ),
+      ),
+    ).rejects.toThrow("DPoP needs the resource's origin");
   });
 });
