@@ -79,6 +79,15 @@ export interface ClientInterface {
    * refused with `invalid_dpop_proof`.
    */
   dpopBoundAccessTokens?: boolean;
+  /**
+   * The JWS algorithm this client's ID tokens are signed with, as the OpenID
+   * Connect Dynamic Client Registration 1.0 `id_token_signed_response_alg`
+   * metadata. The authorization server's signing key provider must hold a
+   * current key for it, or the token request fails with `server_error`. When
+   * omitted, ID tokens are signed with the provider's default key (ES256 for
+   * a provider built from a single generated key).
+   */
+  idTokenSignedResponseAlg?: "ES256" | "RS256";
 }
 
 /** Client credentials from a request. */

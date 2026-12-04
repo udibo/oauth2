@@ -3,6 +3,7 @@
   "hostname": "0.0.0.0",
   "port": 9000,
   "consent": "auto",
+  "signingAlgorithms": ["ES256", "RS256"],
   "scopesSupported": [
     "openid",
     "profile",
@@ -44,6 +45,7 @@
     {
       "id": "conformance-client",
       "secret": "conformance-client-secret",
+      "idTokenSignedResponseAlg": "RS256",
       "redirectUris": [
         "https://localhost.emobix.co.uk:8443/test/a/udibo-oauth2/callback"
       ],

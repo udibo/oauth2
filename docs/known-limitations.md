@@ -483,9 +483,8 @@ the Config OP plan and the Basic OP plan (discovery, two clients registered by
 hand, `code` response type). The Dynamic plan is not run, because dynamic
 client registration is not implemented.
 
-- **Config:** fails because `id_token_signing_alg_values_supported` lacks
-  RS256. OpenID Connect Core §15.1 makes RS256 mandatory to implement for an
-  OP; see _OIDC issuance scope_ below.
+- **Config:** the run configures an RS256 key next to the default ES256 key
+  (see _OIDC issuance scope_ below), so discovery lists both algorithms.
 - **Basic, with the defaults:** most modules stop at the first authorization
   request with `invalid_request`, because the suite's code flow sends no PKCE
   challenge and PKCE is required (see _Deliberate deviations_ above). The
@@ -512,10 +511,13 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 
 ## OIDC issuance scope
 
-- **Signing is ES256 only** (Web Crypto, zero dependencies). OpenID Connect
-  Core §15.1 makes RS256 mandatory to implement for an OP, so the suite's
-  Config plan fails on it. There is no RS256
-  option; verify your relying parties accept ES256.
+- **Signing is ES256 or RS256** (Web Crypto, zero dependencies). ES256 is the
+  default. RS256, which OpenID Connect Core §15.1 makes mandatory to implement
+  for an OP, is opt-in: add an RS256 key to the signing key provider and set a
+  client's `idTokenSignedResponseAlg` to `"RS256"`. There is no dynamic client
+  registration, so the client store sets it. Discovery lists RS256 only while a
+  current RS256 key is configured, so a deployment with ES256 alone does not
+  satisfy that requirement. JWT access tokens always use the default key.
 - `id_token` claims are released per scope through the app-provided `userClaims`
   hook; there is no `claims` request-parameter support. `claims_supported`
   (RECOMMENDED by OIDC Discovery §3) is advertised only when the

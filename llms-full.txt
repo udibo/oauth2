@@ -155,7 +155,7 @@ The package implements these specifications, with the limits noted:
 - [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068) JWT access tokens, opt-in;
   access tokens are opaque by default.
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html):
-  the authorization code flow, ES256 ID tokens, `nonce`, UserInfo, and the
+  the authorization code flow, ES256 ID tokens (RS256 per client), `nonce`, UserInfo, and the
   `prompt`, `max_age` and `acr_values` controls, with `auth_time` and `acr` in
   the ID token. Your login callback performs any re-authentication they need,
   and there is no `claims` request parameter.
@@ -2357,8 +2357,8 @@ surface switches on with one option: `signingKeys`.
 
 ### Generate and persist a signing key
 
-Keys are ES256 (see [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — there is no
-RS256 option; confirm your relying parties accept ES256). Generate a key
+Keys are ES256 by default; a relying party that needs RS256 can have it (see
+[RS256 ID tokens](https://github.com/udibo/oauth2/blob/main/docs/guides/become-an-oauth-provider.md#rs256-id-tokens)). Generate a key
 **once**, export the private JWK, and store it as a secret; every instance of a
 multi-instance deploy must load the same key, because an ephemeral per-instance
 key would fail verification across instances — see
@@ -2393,13 +2393,50 @@ const signingKey = await importSigningKeyJwk(
 const signingKeys = new StaticSigningKeyProvider(signingKey);
 ```
 
-`StaticSigningKeyProvider` covers the single-key case. For rotation, use
+`StaticSigningKeyProvider` covers the fixed-key case. For rotation, use
 `RotatingSigningKeyProvider`, which signs with the current key and publishes
-previous public keys, or implement the two-method `SigningKeyProvider` interface
-yourself: `getSigningKey()` returns the key new tokens sign with, and
-`getPublicJwks()` returns every public key a verifier may still need (current
-plus not-yet-expired old keys). See
+previous public keys, or implement the `SigningKeyProvider` interface yourself:
+`getSigningKey()` returns the key new tokens sign with, and `getPublicJwks()`
+returns every public key a verifier may still need (current plus
+not-yet-expired old keys). See
 [Signing keys and rotation](https://github.com/udibo/oauth2/blob/main/docs/guides/production-deployment.md#signing-keys-and-rotation).
+
+### RS256 ID tokens
+
+OpenID Connect Core §15.1 makes RS256 mandatory to implement for an OpenID
+Provider, and some relying parties verify nothing else. To serve them, generate
+an RS256 key next to the ES256 one and persist it the same way:
+
+```sh
+npx udibo-oauth2 oidc keygen --alg RS256
+```
+
+Pass both keys to the provider. The first is the default, so keep ES256 first:
+
+```ts
+import {
+  importSigningKeyJwk,
+  StaticSigningKeyProvider,
+} from "@udibo/oauth2/server/authorization";
+
+const signingKeys = new StaticSigningKeyProvider([
+  await importSigningKeyJwk(JSON.parse(process.env.OIDC_SIGNING_KEY!)),
+  await importSigningKeyJwk(JSON.parse(process.env.OIDC_RS256_SIGNING_KEY!)),
+]);
+```
+
+Then set `idTokenSignedResponseAlg: "RS256"` on each client that needs it
+(the `id_token_signed_response_alg` client metadata from OpenID Connect Dynamic
+Client Registration). Other clients keep ES256 ID tokens. Discovery lists both
+algorithms in `id_token_signing_alg_values_supported`, and `/jwks` publishes
+both public keys. A client that asks for an algorithm the provider has no
+current key for gets a `server_error` from the token endpoint, so add the key
+before you change the client.
+
+`RotatingSigningKeyProvider` takes the same list as `current`, with one key per
+algorithm. A custom `SigningKeyProvider` that holds RS256 keys sets
+`signingAlgorithms` and returns the key for the algorithm `getSigningKey(alg)`
+names.
 
 ### Configure claims
 
@@ -2475,7 +2512,8 @@ With `signingKeys` configured:
   user) with `sub` plus your `userClaims`.
 - **`GET /.well-known/openid-configuration`** serves the discovery document with
   the OIDC members (`jwks_uri`, `userinfo_endpoint`,
-  `id_token_signing_alg_values_supported: ["ES256"]`). Without `signingKeys`,
+  `id_token_signing_alg_values_supported`, which lists the provider's
+  algorithms, `["ES256"]` by default). Without `signingKeys`,
   this endpoint — and JWKS and UserInfo — return 404, so relying parties fail
   fast instead of reading a document missing its required members.
 
@@ -2687,7 +2725,7 @@ but cannot check that you honored it. Any value not listed is refused with
 - [Deploy your application](https://github.com/udibo/oauth2/blob/main/docs/guides/production-deployment.md) — configuration inventory,
   the stores you provision and their retention, TLS and proxy assumptions,
   security headers, and the [hardening checklist](https://github.com/udibo/oauth2/blob/main/docs/guides/hardening-checklist.md).
-- [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — ES256-only signing, the
+- [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — the signing algorithms, the
   introspection field subset, no dynamic client registration, no provider-side
   logout-token emission, and the other honest walls.
 - [Protect an API](https://github.com/udibo/oauth2/blob/main/docs/guides/protect-an-api.md#what-failures-look-like-on-the-wire)
@@ -4573,7 +4611,7 @@ runs both topologies side by side: in-process `/api/*` and proxied
 - [Become an OAuth Provider](https://github.com/udibo/oauth2/blob/main/docs/guides/become-an-oauth-provider.md) — stand up the
   authorization server these tokens come from.
 - [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — the honest list, including the
-  introspection field subset and ES256-only signing.
+  introspection field subset and the signing algorithms.
 - The [testing guide](https://github.com/udibo/oauth2/blob/main/docs/guides/testing.md) covers testing protected routes without a live
   identity provider.
 
@@ -8469,8 +8507,12 @@ at startup breaks existing sessions or token verification on every restart.
 
 This section applies only when your app issues OIDC or JWT tokens. Generate a
 signing key with `npx udibo-oauth2 oidc keygen`, then store its
-output as a secret. The package's issuer signs with ES256; verify that your
-consumers accept that algorithm.
+output as a secret. The package's issuer signs with ES256 by default; verify
+that your consumers accept that algorithm. For a relying party that needs RS256,
+also generate `oidc keygen --alg RS256` and pass both keys to the provider (see
+[RS256 ID tokens](https://github.com/udibo/oauth2/blob/main/docs/guides/become-an-oauth-provider.md#rs256-id-tokens)). Rotate each
+algorithm's key on its own: the current list holds one key per algorithm and
+`previous` holds the retired ones.
 
 Use `RotatingSigningKeyProvider` to publish the previous public key while
 signing new tokens with a new key:
@@ -9155,7 +9197,8 @@ npx udibo-oauth2 idp dev --config idp.json
 | `scopesSupported`        | `openid profile email offline_access` | Advertised in discovery.                                                                                                                                         |
 | `accessTokenLifetime`    | `3600`                                | Seconds. Drop it to a few seconds to test expiry handling.                                                                                                       |
 | `grants`                 | all but `password`                    | Server-wide switches; each client also lists its own grants.                                                                                                     |
-| `signingKey`             | generated per process                 | An ES256 private JWK. See below.                                                                                                                                 |
+| `signingKey`             | generated per process                 | A private JWK, or one per algorithm with the default first. See below.                                                                                           |
+| `signingAlgorithms`      | `["ES256"]`                           | Algorithms to generate per-process keys for when no key is pinned. Add `"RS256"` for relying parties that need it. See [RS256 ID tokens](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md#rs256-id-tokens).        |
 | `users[].id`             | the username                          | Becomes the `sub` claim.                                                                                                                                         |
 | `users[].claims`         | `{}`                                  | Released in the id_token and UserInfo response. Standard claims need their scope (`name` needs `profile`, `email` needs `email`); other claims are always released. |
 | `clients[].secret`       | none                                  | Omit for a public (PKCE-only) client, which cannot use `client_credentials`.                                                                                     |
@@ -9165,6 +9208,7 @@ npx udibo-oauth2 idp dev --config idp.json
 | `clients[].ownerUserId`  | none                                  | Puts a user on the client's `client_credentials` token. Omit it for a machine token with no user, whose subject is the client itself.                            |
 | `clients[].accessTokenFormat` | `"opaque"`                       | `"jwt"` issues signed RFC 9068 access tokens an API can verify offline. See [JWT access tokens](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md#jwt-access-tokens).                                             |
 | `clients[].audience`     | the client id                         | The `aud` claim of the client's JWT access tokens. Refused unless `accessTokenFormat` is `"jwt"`.                                                                |
+| `clients[].idTokenSignedResponseAlg` | the default key's algorithm | `"ES256"` or `"RS256"`: the algorithm the client's ID tokens are signed with. The server must hold a key for it, or it refuses to start.                       |
 | `corsOrigins`            | `[]`                                  | Browser origins allowed to call the provider cross-origin, beyond the clients' redirect URI origins. Each is a bare `http(s)` origin; a path, a wildcard or `null` is refused. See [Browser apps and CORS](https://github.com/udibo/oauth2/blob/main/docs/guides/run-a-local-identity-provider.md#browser-apps-and-cors). |
 
 Unknown fields are rejected rather than ignored, so a typo fails at startup
@@ -9279,6 +9323,31 @@ OIDC_SIGNING_KEY='{"kty":"EC",...}' npx udibo-oauth2 idp dev --config idp.json
 
 The server never writes key material to disk. When no key is supplied it says so
 on stderr — if you see that warning in CI, the key is not reaching the process.
+
+### RS256 ID tokens
+
+ID tokens are signed with ES256 unless a client asks for RS256. To serve a
+relying party that only verifies RS256, give the server an RS256 key as well and
+set `idTokenSignedResponseAlg` on that client:
+
+```json
+{
+  "signingAlgorithms": ["ES256", "RS256"],
+  "clients": [
+    {
+      "id": "legacy-rp",
+      "secret": "dev-secret",
+      "redirectUris": ["http://localhost:3000/callback"],
+      "idTokenSignedResponseAlg": "RS256"
+    }
+  ]
+}
+```
+
+To pin both keys, generate the second with `oidc keygen --alg RS256` and pass a
+JSON array of the two JWKs, ES256 first, as `OIDC_SIGNING_KEY` or `signingKey`.
+`signingAlgorithms` only applies when no key is pinned. Discovery lists every
+algorithm the server holds a key for, and `/jwks` publishes every key.
 
 ## Signing in
 
@@ -10422,9 +10491,8 @@ the Config OP plan and the Basic OP plan (discovery, two clients registered by
 hand, `code` response type). The Dynamic plan is not run, because dynamic
 client registration is not implemented.
 
-- **Config:** fails because `id_token_signing_alg_values_supported` lacks
-  RS256. OpenID Connect Core §15.1 makes RS256 mandatory to implement for an
-  OP; see _OIDC issuance scope_ below.
+- **Config:** the run configures an RS256 key next to the default ES256 key
+  (see _OIDC issuance scope_ below), so discovery lists both algorithms.
 - **Basic, with the defaults:** most modules stop at the first authorization
   request with `invalid_request`, because the suite's code flow sends no PKCE
   challenge and PKCE is required (see _Deliberate deviations_ above). The
@@ -10451,10 +10519,13 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 
 ## OIDC issuance scope
 
-- **Signing is ES256 only** (Web Crypto, zero dependencies). OpenID Connect
-  Core §15.1 makes RS256 mandatory to implement for an OP, so the suite's
-  Config plan fails on it. There is no RS256
-  option; verify your relying parties accept ES256.
+- **Signing is ES256 or RS256** (Web Crypto, zero dependencies). ES256 is the
+  default. RS256, which OpenID Connect Core §15.1 makes mandatory to implement
+  for an OP, is opt-in: add an RS256 key to the signing key provider and set a
+  client's `idTokenSignedResponseAlg` to `"RS256"`. There is no dynamic client
+  registration, so the client store sets it. Discovery lists RS256 only while a
+  current RS256 key is configured, so a deployment with ES256 alone does not
+  satisfy that requirement. JWT access tokens always use the default key.
 - `id_token` claims are released per scope through the app-provided `userClaims`
   hook; there is no `claims` request-parameter support. `claims_supported`
   (RECOMMENDED by OIDC Discovery §3) is advertised only when the

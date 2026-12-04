@@ -1449,8 +1449,8 @@ surface switches on with one option: `signingKeys`.
 
 ### Generate and persist a signing key
 
-Keys are ES256 (see [Known Limitations](../known-limitations.md) — there is no
-RS256 option; confirm your relying parties accept ES256). Generate a key
+Keys are ES256 by default; a relying party that needs RS256 can have it (see
+[RS256 ID tokens](#rs256-id-tokens)). Generate a key
 **once**, export the private JWK, and store it as a secret; every instance of a
 multi-instance deploy must load the same key, because an ephemeral per-instance
 key would fail verification across instances — see
@@ -1485,13 +1485,50 @@ const signingKey = await importSigningKeyJwk(
 const signingKeys = new StaticSigningKeyProvider(signingKey);
 ```
 
-`StaticSigningKeyProvider` covers the single-key case. For rotation, use
+`StaticSigningKeyProvider` covers the fixed-key case. For rotation, use
 `RotatingSigningKeyProvider`, which signs with the current key and publishes
-previous public keys, or implement the two-method `SigningKeyProvider` interface
-yourself: `getSigningKey()` returns the key new tokens sign with, and
-`getPublicJwks()` returns every public key a verifier may still need (current
-plus not-yet-expired old keys). See
+previous public keys, or implement the `SigningKeyProvider` interface yourself:
+`getSigningKey()` returns the key new tokens sign with, and `getPublicJwks()`
+returns every public key a verifier may still need (current plus
+not-yet-expired old keys). See
 [Signing keys and rotation](production-deployment.md#signing-keys-and-rotation).
+
+### RS256 ID tokens
+
+OpenID Connect Core §15.1 makes RS256 mandatory to implement for an OpenID
+Provider, and some relying parties verify nothing else. To serve them, generate
+an RS256 key next to the ES256 one and persist it the same way:
+
+```sh
+npx udibo-oauth2 oidc keygen --alg RS256
+```
+
+Pass both keys to the provider. The first is the default, so keep ES256 first:
+
+```ts
+import {
+  importSigningKeyJwk,
+  StaticSigningKeyProvider,
+} from "@udibo/oauth2/server/authorization";
+
+const signingKeys = new StaticSigningKeyProvider([
+  await importSigningKeyJwk(JSON.parse(process.env.OIDC_SIGNING_KEY!)),
+  await importSigningKeyJwk(JSON.parse(process.env.OIDC_RS256_SIGNING_KEY!)),
+]);
+```
+
+Then set `idTokenSignedResponseAlg: "RS256"` on each client that needs it
+(the `id_token_signed_response_alg` client metadata from OpenID Connect Dynamic
+Client Registration). Other clients keep ES256 ID tokens. Discovery lists both
+algorithms in `id_token_signing_alg_values_supported`, and `/jwks` publishes
+both public keys. A client that asks for an algorithm the provider has no
+current key for gets a `server_error` from the token endpoint, so add the key
+before you change the client.
+
+`RotatingSigningKeyProvider` takes the same list as `current`, with one key per
+algorithm. A custom `SigningKeyProvider` that holds RS256 keys sets
+`signingAlgorithms` and returns the key for the algorithm `getSigningKey(alg)`
+names.
 
 ### Configure claims
 
@@ -1567,7 +1604,8 @@ With `signingKeys` configured:
   user) with `sub` plus your `userClaims`.
 - **`GET /.well-known/openid-configuration`** serves the discovery document with
   the OIDC members (`jwks_uri`, `userinfo_endpoint`,
-  `id_token_signing_alg_values_supported: ["ES256"]`). Without `signingKeys`,
+  `id_token_signing_alg_values_supported`, which lists the provider's
+  algorithms, `["ES256"]` by default). Without `signingKeys`,
   this endpoint — and JWKS and UserInfo — return 404, so relying parties fail
   fast instead of reading a document missing its required members.
 
@@ -1779,7 +1817,7 @@ but cannot check that you honored it. Any value not listed is refused with
 - [Deploy your application](production-deployment.md) — configuration inventory,
   the stores you provision and their retention, TLS and proxy assumptions,
   security headers, and the [hardening checklist](hardening-checklist.md).
-- [Known Limitations](../known-limitations.md) — ES256-only signing, the
+- [Known Limitations](../known-limitations.md) — the signing algorithms, the
   introspection field subset, no dynamic client registration, no provider-side
   logout-token emission, and the other honest walls.
 - [Protect an API](./protect-an-api.md#what-failures-look-like-on-the-wire)
