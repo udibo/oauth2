@@ -23,15 +23,16 @@ the best-effort failures with `console.error`, prefixed `[@udibo/oauth2]`.
 
 ## Password reset
 
-`resetPassword` spends the reset link, then writes the new password, clears an
-imported hash, voids pending sign-in links and codes, revokes the user's
-sessions and clears the failed-attempt lockout. Only the link spend comes
+`resetPassword` spends the reset link, then calls
+`IdentityUserStore.resetCredential`, which writes the new password, clears an
+imported hash and revokes the sessions your database holds in one transaction.
+It then voids pending sign-in links and codes, revokes sessions through a
+configured `sessions` service and clears the failed-attempt lockout. Only the link spend comes
 first; the rest run in that order.
 
 | Failing step                             | Already changed                                     | Signal                                                                                | Recovery                                                                                                                                       |
 | ---------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hashing or `setCredential`               | Link spent                                          | `password_reset.failed` with `credential_write_failed` and `userId`, error rethrown   | None needed. The old password still works and no session was touched. The user requests a fresh link                                          |
-| `clearLegacyCredential`                  | Password changed                                    | Logged; the reset succeeds                                                            | Clear the imported hash for the user. It is ignored while a native credential exists, but it would work again if that credential were removed |
+| Hashing or `resetCredential`             | Link spent                                          | `password_reset.failed` with `credential_write_failed` and `userId`, error rethrown   | None needed. The old password still works and no session was touched. The user requests a fresh link                                          |
 | `TokenFlowStore.deleteBySubject`         | Password changed                                    | Logged; the reset succeeds                                                            | Pending sign-in links stay redeemable until they expire (15 minutes by default). Delete them from your token store to close that window      |
 | `OtpStore.invalidate`                    | Password changed, links voided                      | Logged; the reset succeeds                                                            | The pending sign-in code stays usable until it expires (10 minutes by default). Invalidate it in your code store                               |
 | `RevocableSessionService.revokeAllByUser` | Password changed, passwordless credentials voided   | `password_reset.failed` with `session_revocation_failed` and `userId`, error rethrown | Call `revokeAllByUser(userId)` again until it succeeds. Until then, every session the user had before the reset stays signed in                |
@@ -49,12 +50,11 @@ lapses.
 
 The `session_revocation_failed` row is the dangerous one: the user reset the
 password to lock someone out, and that person's session is still live. When
-your users and sessions share a database, implement the optional
-`IdentityUserStore.resetCredential`. It replaces the credential, drops any
-imported hash and revokes every session of the user in one transaction, and
-returns the number of sessions revoked. `resetPassword` then calls it instead
-of `setCredential` and `clearLegacyCredential`. A failure inside it rolls
-everything back, so it reports `credential_write_failed` with the old password
+your users and sessions share a database, have
+`IdentityUserStore.resetCredential` revoke the stored sessions in the same
+transaction that replaces the credential and drops any imported hash, and
+return the number of sessions revoked. A failure inside it rolls everything
+back, so it reports `credential_write_failed` with the old password
 and sessions intact. `password_reset.completed` carries `sessionsRevoked`, the
 number of sessions the reset revoked.
 
@@ -95,7 +95,7 @@ commits, so that state is revoked too. The sessions already revoked in the
 database are not revoked again, and a failure there reports
 `session_revocation_failed` with the password changed and the stored sessions
 already revoked. Leave `sessions` unset only when the transaction covers every
-place a session lives. Verify the implementation with the `resetCredential` option of
+place a session lives. Verify the implementation with
 `runIdentityUserStoreContractTests` ([Integration testing](testing.md)).
 
 ## Email verification

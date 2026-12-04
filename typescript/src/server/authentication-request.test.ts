@@ -57,10 +57,14 @@ async function createServer(
 ) {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
+  });
+  const tokenService = new MemoryTokenService({
+    clientService,
+    userService,
+    authorizationCodeService,
   });
   await userService.add(user, "password");
   await clientService.add(client, "secret", user.id);
@@ -360,7 +364,7 @@ describe("max_age", () => {
       (_request, authentication) =>
         Promise.resolve(
           authentication &&
-            !satisfiesAuthenticationRequest(authentication, session)
+            !satisfiesAuthenticationRequest(authentication, session, Date.now())
             ? page
             : session,
         ),
@@ -863,14 +867,6 @@ describe("satisfiesAuthenticationRequest", () => {
         now,
       ),
     ).toBe(false);
-  });
-
-  it("defaults the clock to now", () => {
-    expect(
-      satisfiesAuthenticationRequest(request({ maxAge: 5 }), {
-        authenticationContext: { auth_time: nowSeconds() },
-      }),
-    ).toBe(true);
   });
 
   it("refuses max_age without any authentication context", () => {

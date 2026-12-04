@@ -32,7 +32,7 @@ function makeServices() {
     userService,
     authorizationCodeService,
   });
-  const exchangeCode = memory.exchangeCode!;
+  const exchangeCode = memory.exchangeCode.bind(memory);
   const tokenService = new Proxy(memory, {
     get(target, prop) {
       if (prop === "exchangeCode") {

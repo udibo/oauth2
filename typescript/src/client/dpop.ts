@@ -5,6 +5,7 @@
  * @module
  */
 
+import { type Clock, epochSeconds, systemClock } from "../utils/clock.ts";
 import { base64urlEncode } from "../utils/crypto.ts";
 
 const encoder = new TextEncoder();
@@ -87,13 +88,14 @@ export interface DpopProofClaims {
 export async function createDpopProof(
   key: DpopKey,
   claims: DpopProofClaims,
+  options: { clock?: Clock } = {},
 ): Promise<string> {
   const url = new URL(claims.url);
   const payload: Record<string, unknown> = {
     jti: crypto.randomUUID(),
     htm: claims.method.toUpperCase(),
     htu: `${url.origin}${url.pathname}`,
-    iat: Math.floor(Date.now() / 1000),
+    iat: epochSeconds(options.clock ?? systemClock),
   };
   if (claims.accessToken !== undefined) {
     payload.ath = base64urlEncode(

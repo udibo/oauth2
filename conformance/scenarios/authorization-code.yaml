@@ -1,0 +1,210 @@
+area: authorization-code
+seed: default
+scenarios:
+  - id: authorization-code.pkce.happy-path
+    title: A confidential client exchanges a PKCE-bound code for tokens, with state and iss echoed
+    steps:
+      - call: pkce
+      - call: random
+        with: { as: state }
+      - request:
+          path: /authorize
+          query:
+            response_type: code
+            client_id: web-app
+            redirect_uri: https://rp.example/callback
+            scope: openid offline_access
+            state: "${state}"
+            code_challenge: "${pkce_challenge}"
+            code_challenge_method: S256
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query:
+              state: "${state}"
+              iss: "${issuer}"
+              code: { $type: string }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form:
+            grant_type: authorization_code
+            code: "${code}"
+            redirect_uri: https://rp.example/callback
+            code_verifier: "${pkce_verifier}"
+        expect:
+          status: 200
+          headers:
+            cache-control: { $includes: no-store }
+          json:
+            token_type: { $regex: "^(?i:bearer)$" }
+            access_token: { $type: string }
+            refresh_token: { $type: string }
+            expires_in: { $type: number }
+            scope: { $space_set: openid offline_access }
+            id_token:
+              $jwt:
+                header: { alg: ES256, kid: conformance-es256 }
+                claims: { iss: "${issuer}", aud: web-app, sub: user-alice }
+
+  - id: authorization-code.single-use.reused-code-rejected
+    title: A code works once; the second exchange answers invalid_grant
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query:
+            response_type: code
+            client_id: web-app
+            redirect_uri: https://rp.example/callback
+            scope: openid
+            state: s
+            code_challenge: "${pkce_challenge}"
+            code_challenge_method: S256
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 200 }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 400
+          headers:
+            cache-control: { $includes: no-store }
+          json: { error: invalid_grant }
+
+  - id: authorization-code.pkce.wrong-verifier-rejected
+    title: A code exchanged with the wrong code_verifier answers invalid_grant
+    steps:
+      - call: pkce
+      - call: pkce
+        with: { as: other }
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${other_verifier}" }
+        expect:
+          status: 400
+          json: { error: invalid_grant }
+
+  - id: authorization-code.redirect-uri.unregistered-not-redirected
+    title: An unregistered redirect_uri gets an error page, never a redirect to it
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://evil.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 400
+          headers: { location: { $absent: true } }
+
+  - id: authorization-code.client.unknown-client-not-redirected
+    title: An unknown client_id gets an error page, never a redirect
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: nobody, redirect_uri: https://rp.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: { $one_of: [400, 401] }
+          headers: { location: { $absent: true } }
+
+  - id: authorization-code.pkce.missing-challenge-rejected
+    title: Without code_challenge the server redirects back with invalid_request, state and iss
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s1 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { error: invalid_request, state: s1, iss: "${issuer}", code: { $absent: true } }
+
+  - id: authorization-code.pkce.plain-method-rejected
+    title: The plain code_challenge_method is refused; only S256 is accepted
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s1, code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopq, code_challenge_method: plain }
+        expect:
+          status: 302
+          location:
+            query: { error: invalid_request, state: s1, code: { $absent: true } }
+
+  - id: authorization-code.parameters.duplicate-rejected
+    title: A repeated authorization parameter is refused instead of picking one
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: [openid, email], state: s1, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: { $one_of: [302, 400] }
+          headers: { location: { $not: { $regex: "[?&]code=" } } }
+
+  - id: authorization-code.token.redirect-uri-mismatch-rejected
+    title: Exchanging a code with a different redirect_uri answers invalid_grant
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/other, code_verifier: "${pkce_verifier}" }
+        expect: { status: 400, json: { error: invalid_grant } }
+
+  - id: authorization-code.token.other-client-rejected
+    title: A code issued to one client cannot be exchanged by another
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          form: { grant_type: authorization_code, client_id: spa, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 400, json: { error: invalid_grant } }
+
+  - id: authorization-code.consent.denied-redirects-access-denied
+    title: Declined consent redirects with access_denied, state and iss
+    steps:
+      - login: { user: user-alice, approve: deny }
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s1, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { error: access_denied, state: s1, iss: "${issuer}", code: { $absent: true } }
+
+  - id: authorization-code.public-client.no-secret-needed
+    title: A public client exchanges its code with PKCE and no secret
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: spa, redirect_uri: https://spa.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          form: { grant_type: authorization_code, client_id: spa, code: "${code}", redirect_uri: https://spa.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 200, json: { access_token: { $type: string } } }

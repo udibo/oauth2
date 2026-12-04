@@ -1,0 +1,17 @@
+suite: token-exchange
+trait: TokenServiceInterface
+runner: runTokenExchangeContractTests
+source: typescript/src/testing/contract/token-exchange.ts
+cases:
+  - id: token-exchange/round-trips-nested-actor-chain
+    rule: "Round-trips a nested actor chain and the exchange link"
+    kind: behavior
+  - id: token-exchange/leaves-token-saved-without-actor
+    rule: "Leaves a token saved without an actor without one"
+    kind: behavior
+  - id: token-exchange/ends-exchanged-tokens-recursively-subject
+    rule: "Ends exchanged tokens, recursively, when the subject is revoked"
+    kind: behavior
+  - id: token-exchange/keeps-subject-exchanged-token-revoked
+    rule: "Keeps the subject when an exchanged token is revoked"
+    kind: behavior

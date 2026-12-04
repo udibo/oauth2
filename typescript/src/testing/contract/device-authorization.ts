@@ -110,7 +110,7 @@ export function runDeviceAuthorizationServiceContractTests<
         };
       }
 
-      it("generateDeviceCode and generateUserCode produce unique strings", async () => {
+      it("generateDeviceCode and generateUserCode produce unique strings [contract:device-authorization-service/generatedevicecode-generateusercode-produce-unique-strings]", async () => {
         const d1 = await deviceService.generateDeviceCode(client);
         const d2 = await deviceService.generateDeviceCode(client);
         const u1 = await deviceService.generateUserCode(client);
@@ -119,7 +119,7 @@ export function runDeviceAuthorizationServiceContractTests<
         assert(u1 !== u2, "user codes should not collide");
       });
 
-      it("save + lookup by device code", async () => {
+      it("save + lookup by device code [contract:device-authorization-service/save-lookup-device-code]", async () => {
         const auth = await makeDeviceAuth();
         await deviceService.save(auth);
         const fetched = await deviceService.getByDeviceCode(auth.deviceCode);
@@ -127,19 +127,19 @@ export function runDeviceAuthorizationServiceContractTests<
         expect(fetched?.client.id).toStrictEqual(client.id);
       });
 
-      it("save + lookup by user code", async () => {
+      it("save + lookup by user code [contract:device-authorization-service/save-lookup-user-code]", async () => {
         const auth = await makeDeviceAuth();
         await deviceService.save(auth);
         const fetched = await deviceService.getByUserCode(auth.userCode);
         expect(fetched?.userCode).toStrictEqual(auth.userCode);
       });
 
-      it("getByDeviceCode / getByUserCode return undefined for unknown codes", async () => {
+      it("getByDeviceCode / getByUserCode return undefined for unknown codes [contract:device-authorization-service/getbydevicecode-getbyusercode-return-undefined-unknown]", async () => {
         expect(await deviceService.getByDeviceCode("missing")).toBe(undefined);
         expect(await deviceService.getByUserCode("missing")).toBe(undefined);
       });
 
-      it("approve marks the authorization with the approving user", async () => {
+      it("approve marks the authorization with the approving user [contract:device-authorization-service/approve-marks-authorization-approving-user]", async () => {
         const auth = await makeDeviceAuth();
         await deviceService.save(auth);
         const approved = await deviceService.approve(auth, user);
@@ -149,7 +149,7 @@ export function runDeviceAuthorizationServiceContractTests<
         expect(refetched?.authorized).toBe(true);
       });
 
-      it("deny marks the authorization as denied", async () => {
+      it("deny marks the authorization as denied [contract:device-authorization-service/deny-marks-authorization-denied]", async () => {
         const auth = await makeDeviceAuth();
         await deviceService.save(auth);
         const denied = await deviceService.deny(auth);
@@ -158,7 +158,7 @@ export function runDeviceAuthorizationServiceContractTests<
         expect(refetched?.denied).toBe(true);
       });
 
-      it("updateLastPolled records a poll time", async () => {
+      it("updateLastPolled records a poll time [contract:device-authorization-service/updatelastpolled-records-poll-time]", async () => {
         const auth = await makeDeviceAuth();
         await deviceService.save(auth);
         const updated = await deviceService.updateLastPolled(auth);
@@ -167,7 +167,7 @@ export function runDeviceAuthorizationServiceContractTests<
         assert(refetched?.lastPolled instanceof Date);
       });
 
-      it("revoke deletes by object and by string", async () => {
+      it("revoke deletes by object and by string [contract:device-authorization-service/revoke-deletes-object-string]", async () => {
         const auth1 = await makeDeviceAuth();
         await deviceService.save(auth1);
         expect(await deviceService.revoke(auth1)).toBe(true);
@@ -183,7 +183,7 @@ export function runDeviceAuthorizationServiceContractTests<
         );
       });
 
-      it("revoke answers true only for the call that removed a live authorization", async () => {
+      it("revoke answers true only for the call that removed a live authorization [contract:device-authorization-service/revoke-answers-true-only-call]", async () => {
         const auth = await makeDeviceAuth();
         await deviceService.save(auth);
 
@@ -245,37 +245,37 @@ export function runDeviceAuthorizationServiceContractTests<
         ).toBe(undefined);
       }
 
-      it("revoke by full record clears both the device-code and user-code lookups", async () => {
+      it("revoke by full record clears both the device-code and user-code lookups [contract:device-authorization-service/revoke-full-record-clears-both]", async () => {
         const { auth } = await saveDeviceAuth();
         expect(await deviceService.revoke(auth)).toBe(true);
         await assertUnreachableByEitherCode(auth);
       });
 
-      it("revoke by raw device code clears both the device-code and user-code lookups", async () => {
+      it("revoke by raw device code clears both the device-code and user-code lookups [contract:device-authorization-service/revoke-raw-device-code-clears]", async () => {
         const { auth } = await saveDeviceAuth();
         expect(await deviceService.revoke(auth.deviceCode)).toBe(true);
         await assertUnreachableByEitherCode(auth);
       });
 
-      it("revoke accepts the record getByDeviceCode returns and clears both lookups", async () => {
+      it("revoke accepts the record getByDeviceCode returns and clears both lookups [contract:device-authorization-service/revoke-accepts-record-getbydevicecode-returns]", async () => {
         const { auth, byDeviceCode } = await saveDeviceAuth();
         expect(await deviceService.revoke(byDeviceCode)).toBe(true);
         await assertUnreachableByEitherCode(auth);
       });
 
-      it("revoke accepts the record getByUserCode returns and clears both lookups", async () => {
+      it("revoke accepts the record getByUserCode returns and clears both lookups [contract:device-authorization-service/revoke-accepts-record-getbyusercode-returns]", async () => {
         const { auth, byUserCode } = await saveDeviceAuth();
         expect(await deviceService.revoke(byUserCode)).toBe(true);
         await assertUnreachableByEitherCode(auth);
       });
 
-      it("revoke answers true once across the hydrated shapes of one authorization", async () => {
+      it("revoke answers true once across the hydrated shapes of one authorization [contract:device-authorization-service/revoke-answers-true-once-across]", async () => {
         const { byDeviceCode, byUserCode } = await saveDeviceAuth();
         expect(await deviceService.revoke(byDeviceCode)).toBe(true);
         expect(await deviceService.revoke(byUserCode)).toBe(false);
       });
 
-      it(`revoke answers true to exactly one of ${CONCURRENT_CALLERS} concurrent claims`, async () => {
+      it(`revoke answers true to exactly one of ${CONCURRENT_CALLERS} concurrent claims [contract:device-authorization-service/revoke-answers-true-exactly-n]`, async () => {
         for (const [shape, recordFor] of racedShapes) {
           const saved = await saveDeviceAuth();
           const claims = await race((caller) =>
@@ -291,7 +291,7 @@ export function runDeviceAuthorizationServiceContractTests<
         }
       });
 
-      it("revoke of a user-code-hydrated record consumes the device code", async () => {
+      it("revoke of a user-code-hydrated record consumes the device code [contract:device-authorization-service/revoke-user-code-hydrated-record]", async () => {
         const { auth, byUserCode } = await saveDeviceAuth();
         await deviceService.approve(byUserCode, user);
         await deviceService.revoke(byUserCode);
@@ -301,7 +301,7 @@ export function runDeviceAuthorizationServiceContractTests<
         ).toBe(undefined);
       });
 
-      it("approve accepts the record getByUserCode returns", async () => {
+      it("approve accepts the record getByUserCode returns [contract:device-authorization-service/approve-accepts-record-getbyusercode-returns]", async () => {
         const { auth, byUserCode } = await saveDeviceAuth();
         const approved = await deviceService.approve(byUserCode, user);
         expect(approved.authorized).toBe(true);
@@ -312,14 +312,14 @@ export function runDeviceAuthorizationServiceContractTests<
         ).toStrictEqual(user.id);
       });
 
-      it("approve accepts the record getByDeviceCode returns", async () => {
+      it("approve accepts the record getByDeviceCode returns [contract:device-authorization-service/approve-accepts-record-getbydevicecode-returns]", async () => {
         const { auth, byDeviceCode } = await saveDeviceAuth();
         await deviceService.approve(byDeviceCode, user);
         const refetched = await deviceService.getByUserCode(auth.userCode);
         expect(refetched?.authorized).toBe(true);
       });
 
-      it("deny accepts the record getByUserCode returns", async () => {
+      it("deny accepts the record getByUserCode returns [contract:device-authorization-service/deny-accepts-record-getbyusercode-returns]", async () => {
         const { auth, byUserCode } = await saveDeviceAuth();
         const denied = await deviceService.deny(byUserCode);
         expect(denied.denied).toBe(true);
@@ -340,7 +340,7 @@ export function runDeviceAuthorizationServiceContractTests<
         expect(refused, why).toBe(true);
       }
 
-      it("approve refuses an authorization that was already claimed, without restoring it", async () => {
+      it("approve refuses an authorization that was already claimed, without restoring it [contract:device-authorization-service/approve-refuses-authorization-was-already]", async () => {
         const { auth, byUserCode } = await saveDeviceAuth();
         expect(await deviceService.revoke(auth)).toBe(true);
         await expectRefused(
@@ -350,7 +350,7 @@ export function runDeviceAuthorizationServiceContractTests<
         await assertUnreachableByEitherCode(auth);
       });
 
-      it("deny refuses an authorization that was already claimed, without restoring it", async () => {
+      it("deny refuses an authorization that was already claimed, without restoring it [contract:device-authorization-service/deny-refuses-authorization-was-already]", async () => {
         const { auth, byUserCode } = await saveDeviceAuth();
         expect(await deviceService.revoke(auth)).toBe(true);
         await expectRefused(
@@ -360,7 +360,7 @@ export function runDeviceAuthorizationServiceContractTests<
         await assertUnreachableByEitherCode(auth);
       });
 
-      it("approve refuses an authorization the user already approved, keeping the first approval", async () => {
+      it("approve refuses an authorization the user already approved, keeping the first approval [contract:device-authorization-service/approve-refuses-authorization-user-already]", async () => {
         const { auth, byUserCode } = await saveDeviceAuth();
         const other = makeUser(2);
         await options.addUser(userService, other, "pw");
@@ -375,7 +375,7 @@ export function runDeviceAuthorizationServiceContractTests<
         ).toStrictEqual(user.id);
       });
 
-      it("approve refuses a denied authorization, which stays denied", async () => {
+      it("approve refuses a denied authorization, which stays denied [contract:device-authorization-service/approve-refuses-denied-authorization-which]", async () => {
         const { auth, byUserCode } = await saveDeviceAuth();
         await deviceService.deny(byUserCode);
         await expectRefused(
@@ -387,7 +387,7 @@ export function runDeviceAuthorizationServiceContractTests<
         expect(refetched?.authorized).not.toBe(true);
       });
 
-      it("deny refuses an approved authorization, which stays approved", async () => {
+      it("deny refuses an approved authorization, which stays approved [contract:device-authorization-service/deny-refuses-approved-authorization-which]", async () => {
         const { auth, byUserCode } = await saveDeviceAuth();
         await deviceService.approve(byUserCode, user);
         await expectRefused(
@@ -399,7 +399,7 @@ export function runDeviceAuthorizationServiceContractTests<
         expect(refetched?.denied).not.toBe(true);
       });
 
-      it("approve refuses an expired authorization", async () => {
+      it("approve refuses an expired authorization [contract:device-authorization-service/approve-refuses-expired-authorization]", async () => {
         const auth = {
           ...(await makeDeviceAuth()),
           expiresAt: new Date(Date.now() - 1000),
@@ -416,7 +416,7 @@ export function runDeviceAuthorizationServiceContractTests<
         ).not.toBe(true);
       });
 
-      it("deny refuses an expired authorization", async () => {
+      it("deny refuses an expired authorization [contract:device-authorization-service/deny-refuses-expired-authorization]", async () => {
         const auth = {
           ...(await makeDeviceAuth()),
           expiresAt: new Date(Date.now() - 1000),
@@ -433,7 +433,7 @@ export function runDeviceAuthorizationServiceContractTests<
         ).not.toBe(true);
       });
 
-      it(`approve takes effect for exactly one of ${CONCURRENT_CALLERS} concurrent approvals`, async () => {
+      it(`approve takes effect for exactly one of ${CONCURRENT_CALLERS} concurrent approvals [contract:device-authorization-service/approve-takes-effect-exactly-n]`, async () => {
         const other = makeUser(2);
         await options.addUser(userService, other, "pw");
         for (const [shape, recordFor] of racedShapes) {
@@ -464,7 +464,7 @@ export function runDeviceAuthorizationServiceContractTests<
         }
       });
 
-      it("approve racing a claim never restores the claimed authorization", async () => {
+      it("approve racing a claim never restores the claimed authorization [contract:device-authorization-service/approve-racing-claim-never-restores]", async () => {
         const approvals = CONCURRENT_CALLERS / 2;
         const rounds: [round: string, lag?: () => Promise<unknown>][] = [
           ["claims sent at once"],
@@ -502,7 +502,7 @@ export function runDeviceAuthorizationServiceContractTests<
         }
       });
 
-      it("updateLastPolled accepts the record getByDeviceCode returns", async () => {
+      it("updateLastPolled accepts the record getByDeviceCode returns [contract:device-authorization-service/updatelastpolled-accepts-record-getbydevicecode-returns]", async () => {
         const { auth, byDeviceCode } = await saveDeviceAuth();
         const updated = await deviceService.updateLastPolled(byDeviceCode);
         assert(updated.lastPolled instanceof Date);

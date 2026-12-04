@@ -18,6 +18,7 @@ import {
   type TestUser,
   tokenRequest,
 } from "../../testing/_test_fixtures.ts";
+import { generateToken } from "./grant.ts";
 import { RefreshTokenGrant } from "./refresh-token.ts";
 
 /** A client-authenticated refresh-token exchange for the given token. */
@@ -58,78 +59,6 @@ class NoRotateTokenService extends MemoryTokenService<
   override generateRefreshToken(): Promise<string | undefined> {
     return Promise.resolve(undefined);
   }
-}
-
-/**
- * MemoryTokenService subclass that counts which revocation path the grant
- * takes, to pin rotation onto `revokeRotated` when a service implements it.
- */
-class RotationAwareTokenService extends MemoryTokenService<
-  TestClient,
-  TestUser,
-  BasicScope
-> {
-  rotatedCalls = 0;
-  revokeCalls = 0;
-  override revokeRotated(
-    token: RefreshToken<TestClient, TestUser, BasicScope>,
-  ): Promise<boolean> {
-    this.rotatedCalls++;
-    return super.revoke(token);
-  }
-  override revoke(
-    token:
-      | Token<TestClient, TestUser, BasicScope>
-      | RefreshToken<TestClient, TestUser, BasicScope>
-      | string,
-    hint?: string | null,
-  ): Promise<boolean> {
-    this.revokeCalls++;
-    return typeof token === "string"
-      ? super.revoke(token, hint)
-      : super.revoke(token);
-  }
-}
-
-type TestTokenService = MemoryTokenService<TestClient, TestUser, BasicScope>;
-
-/**
- * The token service without `rotate`, so the grant claims and saves in two
- * calls. `beforeSave` runs before each `save` reaches the store.
- */
-function twoStep(
-  tokenService: TestTokenService,
-  beforeSave?: () => Promise<void>,
-): TestTokenService {
-  return new Proxy(tokenService, {
-    get(target, prop) {
-      if (prop === "rotate") return undefined;
-      if (prop === "save" && beforeSave) {
-        return async (
-          token: RefreshToken<TestClient, TestUser, BasicScope>,
-        ) => {
-          await beforeSave();
-          return await target.save(token);
-        };
-      }
-      const value = Reflect.get(target, prop, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
-}
-
-/**
- * The token service without `isWithinReplayGrace`, so the refresh grant
- * judges the replay grace on its own clock.
- */
-function withoutGraceHook(tokenService: TestTokenService): TestTokenService {
-  return new Proxy(tokenService, {
-    get(target, prop) {
-      if (prop === "isWithinReplayGrace") return undefined;
-      const value = Reflect.get(target, prop, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
 }
 
 /**
@@ -175,12 +104,6 @@ class CountingTokenService extends MemoryTokenService<
     return this.refuseRotation
       ? Promise.resolve(undefined)
       : super.rotate(current, next);
-  }
-  override revokeRotated(
-    token: RefreshToken<TestClient, TestUser, BasicScope>,
-  ): Promise<boolean> {
-    this.calls.push("revokeRotated");
-    return super.revokeRotated(token);
   }
   override save(
     token: RefreshToken<TestClient, TestUser, BasicScope>,
@@ -479,39 +402,6 @@ describe("RefreshTokenGrant", () => {
       expect(oldRefresh).toBe(undefined);
     });
 
-    it("without rotate, claims through revokeRotated when implemented, never revoke", async () => {
-      const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
-      const tokenService = new RotationAwareTokenService({
-        clientService,
-        userService,
-      });
-      await userService.add(testUser, "password");
-      await clientService.add(testClient, "secret", testUser.id);
-      const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-        resolve: () => ({
-          clientService,
-          tokenService: twoStep(tokenService),
-        }),
-      });
-      await tokenService.save({
-        accessToken: "old-access",
-        accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "refresh-rotated",
-        refreshTokenExpiresAt: new Date(Date.now() + 86400000),
-        client: testClient,
-        user: testUser,
-      });
-
-      await exchangeToken(grant, refreshRequest("refresh-rotated"), testClient);
-
-      expect(tokenService.rotatedCalls).toBe(1);
-      expect(tokenService.revokeCalls).toBe(0);
-      expect(await tokenService.getRefreshToken("refresh-rotated")).toBe(
-        undefined,
-      );
-    });
-
     it("should save new token", async () => {
       const { grant, tokenService } = await createTestGrant();
 
@@ -702,61 +592,6 @@ describe("RefreshTokenGrant", () => {
       );
       expect(tokenService.calls).toStrictEqual(["rotate"]);
     });
-
-    it("without rotate, a replay between the claim and the save is taken for theft and signs the person out", async () => {
-      const userService = new MemoryUserService<TestUser>();
-      const clientService = new MemoryClientService<TestClient, TestUser>(
-        userService,
-      );
-      const tokenService = new MemoryTokenService<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({ clientService, userService });
-      const { client, parent } = await seed(userService, clientService);
-      await tokenService.save(parent);
-      const claimed = Promise.withResolvers<void>();
-      const resume = Promise.withResolvers<void>();
-      const reuseEvents: string[] = [];
-      const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-        resolve: () => ({
-          clientService,
-          tokenService: twoStep(tokenService, async () => {
-            claimed.resolve();
-            await resume.promise;
-          }),
-        }),
-        onTokenReuse: (event) => {
-          reuseEvents.push(event.familyId);
-        },
-      });
-
-      const refreshing = exchangeToken(
-        grant,
-        refreshRequest(parent.refreshToken),
-        client,
-      );
-      await claimed.promise;
-      await rejection(
-        () => exchangeToken(grant, refreshRequest(parent.refreshToken), client),
-        InvalidGrantError,
-      );
-      resume.resolve();
-      const successor = await refreshing;
-
-      expect(
-        reuseEvents,
-        "the documented two-step gap: a replay there finds no live successor",
-      ).toStrictEqual([parent.familyId]);
-      expect(
-        await tokenService.getRefreshToken(successor.refreshToken),
-        "the store keeps the revoked family revoked, so the refresh that " +
-          "claimed the parent receives a dead successor",
-      ).toBe(undefined);
-      expect(await tokenService.getToken(successor.accessToken)).toBe(
-        undefined,
-      );
-    });
   });
 
   describe("reuse detection", () => {
@@ -868,298 +703,190 @@ describe("RefreshTokenGrant", () => {
       );
       expect(error.status).toBe(400);
     });
-
-    it("degrades to a plain invalid_grant when the store lacks reuse support", async () => {
-      const { grant, clientService, tokenService } = await createTestGrant();
-      const original = await seedRefreshToken(tokenService, clientService);
-      const client = (await clientService.get("client-1"))!;
-      await exchangeToken(grant, refreshRequest(original.refreshToken), client);
-
-      const bare: typeof tokenService = {
-        accessTokenLifetime: tokenService.accessTokenLifetime,
-        refreshTokenLifetime: tokenService.refreshTokenLifetime,
-        acceptedScope: tokenService.acceptedScope.bind(tokenService),
-        generateAccessToken:
-          tokenService.generateAccessToken.bind(tokenService),
-        generateRefreshToken:
-          tokenService.generateRefreshToken.bind(tokenService),
-        accessTokenExpiresAt:
-          tokenService.accessTokenExpiresAt.bind(tokenService),
-        refreshTokenExpiresAt:
-          tokenService.refreshTokenExpiresAt.bind(tokenService),
-        getToken: tokenService.getToken.bind(tokenService),
-        getRefreshToken: tokenService.getRefreshToken.bind(tokenService),
-        save: tokenService.save.bind(tokenService),
-        revoke: tokenService.revoke.bind(tokenService),
-        revokeCode: tokenService.revokeCode.bind(tokenService),
-      } as typeof tokenService;
-      const bareGrant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>(
-        {
-          resolve: () => ({ clientService, tokenService: bare }),
-        },
-      );
-
-      await rejection(
-        () =>
-          exchangeToken(
-            bareGrant,
-            refreshRequest(original.refreshToken),
-            client,
-          ),
-        InvalidGrantError,
-      );
-    });
   });
 
   describe("replay grace", () => {
-    for (const judge of [
-      {
-        name: "the token service's isWithinReplayGrace",
-        wrap: (tokenService: TestTokenService) => tokenService,
-      },
-      { name: "the application clock", wrap: withoutGraceHook },
-    ]) {
-      describe(`judged by ${judge.name}`, () => {
-        async function graceGrant(replayGraceSeconds?: number) {
-          const userService = new MemoryUserService();
-          const clientService = new MemoryClientService(userService);
-          const tokenService = judge.wrap(
-            new MemoryTokenService<TestClient, TestUser, BasicScope>({
-              clientService,
-              userService,
-            }),
-          );
-          await userService.add(testUser, "password");
-          await clientService.add(testClient, "secret", testUser.id);
-          const reuseEvents: string[] = [];
-          const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>(
-            {
-              resolve: () => ({ clientService, tokenService }),
-              onTokenReuse: (event) => {
-                reuseEvents.push(event.familyId);
-              },
-              ...(replayGraceSeconds === undefined
-                ? {}
-                : { replayGraceSeconds }),
-            },
-          );
-          const client = (await clientService.get("client-1"))!;
-          const original: RefreshToken<TestClient, TestUser, BasicScope> = {
-            accessToken: crypto.randomUUID(),
-            accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
-            refreshToken: crypto.randomUUID(),
-            refreshTokenExpiresAt: new Date(Date.now() + 86_400_000),
-            client,
-            user: testUser,
-            familyId: crypto.randomUUID(),
-          };
-          await tokenService.save(original);
-          const rotated = await exchangeToken(
-            grant,
-            refreshRequest(original.refreshToken),
-            client,
-          );
-          return {
-            grant,
-            tokenService,
-            client,
-            original,
-            rotated,
-            reuseEvents,
-          };
-        }
-
-        it("answers invalid_grant without revoking the family for a replay inside the window", async () => {
-          const {
-            grant,
-            tokenService,
-            client,
-            original,
-            rotated,
-            reuseEvents,
-          } = await graceGrant(30);
-
-          await rejection(
-            () =>
-              exchangeToken(
-                grant,
-                refreshRequest(original.refreshToken),
-                client,
-              ),
-            InvalidGrantError,
-          );
-
-          expect(reuseEvents).toStrictEqual([]);
-          expect(
-            await tokenService.getRefreshToken(rotated.refreshToken),
-            "the successor must survive a replay inside the grace",
-          ).not.toBe(undefined);
-          const next = await exchangeToken(
-            grant,
-            refreshRequest(rotated.refreshToken),
-            client,
-          );
-          expect(next.familyId).toBe(original.familyId);
+    describe("judged by the token service's isWithinReplayGrace", () => {
+      async function graceGrant(replayGraceSeconds?: number) {
+        const userService = new MemoryUserService();
+        const clientService = new MemoryClientService(userService);
+        const tokenService = new MemoryTokenService<
+          TestClient,
+          TestUser,
+          BasicScope
+        >({ clientService, userService });
+        await userService.add(testUser, "password");
+        await clientService.add(testClient, "secret", testUser.id);
+        const reuseEvents: string[] = [];
+        const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
+          resolve: () => ({ clientService, tokenService }),
+          onTokenReuse: (event) => {
+            reuseEvents.push(event.familyId);
+          },
+          ...(replayGraceSeconds === undefined ? {} : { replayGraceSeconds }),
         });
+        const client = (await clientService.get("client-1"))!;
+        const original: RefreshToken<TestClient, TestUser, BasicScope> = {
+          accessToken: crypto.randomUUID(),
+          accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
+          refreshToken: crypto.randomUUID(),
+          refreshTokenExpiresAt: new Date(Date.now() + 86_400_000),
+          client,
+          user: testUser,
+          familyId: crypto.randomUUID(),
+        };
+        await tokenService.save(original);
+        const rotated = await exchangeToken(
+          grant,
+          refreshRequest(original.refreshToken),
+          client,
+        );
+        return {
+          grant,
+          tokenService,
+          client,
+          original,
+          rotated,
+          reuseEvents,
+        };
+      }
 
-        it("revokes the family as before once the window has passed", async () => {
-          using time = new FakeTime();
-          const {
-            grant,
-            tokenService,
-            client,
-            original,
-            rotated,
-            reuseEvents,
-          } = await graceGrant(30);
-          time.tick(30_001);
+      it("answers invalid_grant without revoking the family for a replay inside the window", async () => {
+        const { grant, tokenService, client, original, rotated, reuseEvents } =
+          await graceGrant(30);
 
-          await rejection(
-            () =>
-              exchangeToken(
-                grant,
-                refreshRequest(original.refreshToken),
-                client,
-              ),
-            InvalidGrantError,
-          );
+        await rejection(
+          () =>
+            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+          InvalidGrantError,
+        );
 
-          expect(reuseEvents).toStrictEqual([original.familyId]);
-          expect(await tokenService.getRefreshToken(rotated.refreshToken)).toBe(
-            undefined,
-          );
-        });
-
-        it("revokes the family two minutes after rotation, a whole number of minutes past", async () => {
-          using time = new FakeTime();
-          const {
-            grant,
-            tokenService,
-            client,
-            original,
-            rotated,
-            reuseEvents,
-          } = await graceGrant(30);
-          time.tick(120_000);
-
-          await rejection(
-            () =>
-              exchangeToken(
-                grant,
-                refreshRequest(original.refreshToken),
-                client,
-              ),
-            InvalidGrantError,
-          );
-
-          expect(reuseEvents).toStrictEqual([original.familyId]);
-          expect(await tokenService.getRefreshToken(rotated.refreshToken)).toBe(
-            undefined,
-          );
-        });
-
-        it("treats a replay inside the window as reuse when no successor is live", async () => {
-          const {
-            grant,
-            tokenService,
-            client,
-            original,
-            rotated,
-            reuseEvents,
-          } = await graceGrant(30);
-          await tokenService.revoke(rotated);
-
-          await rejection(
-            () =>
-              exchangeToken(
-                grant,
-                refreshRequest(original.refreshToken),
-                client,
-              ),
-            InvalidGrantError,
-          );
-
-          expect(reuseEvents).toStrictEqual([original.familyId]);
-        });
-
-        it("treats a token revoked other than by rotation as reuse inside the window", async () => {
-          const { grant, tokenService, client, rotated, reuseEvents } =
-            await graceGrant(30);
-          const sibling: RefreshToken<TestClient, TestUser, BasicScope> = {
-            ...rotated,
-            accessToken: crypto.randomUUID(),
-            refreshToken: crypto.randomUUID(),
-          };
-          await tokenService.save(sibling);
-          await tokenService.revoke(sibling);
-
-          await rejection(
-            () =>
-              exchangeToken(
-                grant,
-                refreshRequest(sibling.refreshToken),
-                client,
-              ),
-            InvalidGrantError,
-          );
-
-          expect(reuseEvents).toStrictEqual([rotated.familyId]);
-        });
-
-        it("is off by default, so a replay right after rotation revokes the family", async () => {
-          const {
-            grant,
-            tokenService,
-            client,
-            original,
-            rotated,
-            reuseEvents,
-          } = await graceGrant();
-
-          await rejection(
-            () =>
-              exchangeToken(
-                grant,
-                refreshRequest(original.refreshToken),
-                client,
-              ),
-            InvalidGrantError,
-          );
-
-          expect(reuseEvents).toStrictEqual([original.familyId]);
-          expect(await tokenService.getRefreshToken(rotated.refreshToken)).toBe(
-            undefined,
-          );
-        });
-
-        it("keeps the family of a thief who rotated first when the client replays inside the window", async () => {
-          const { grant, tokenService, client, rotated, reuseEvents } =
-            await graceGrant(30);
-          const stolen = rotated.refreshToken;
-          const thiefToken = await exchangeToken(
-            grant,
-            refreshRequest(stolen),
-            client,
-          );
-
-          await rejection(
-            () => exchangeToken(grant, refreshRequest(stolen), client),
-            InvalidGrantError,
-          );
-
-          expect(reuseEvents).toStrictEqual([]);
-          const thiefNext = await exchangeToken(
-            grant,
-            refreshRequest(thiefToken.refreshToken),
-            client,
-          );
-          expect(thiefNext.familyId).toBe(rotated.familyId);
-          expect(
-            await tokenService.getRefreshToken(thiefNext.refreshToken),
-          ).not.toBe(undefined);
-        });
+        expect(reuseEvents).toStrictEqual([]);
+        expect(
+          await tokenService.getRefreshToken(rotated.refreshToken),
+          "the successor must survive a replay inside the grace",
+        ).not.toBe(undefined);
+        const next = await exchangeToken(
+          grant,
+          refreshRequest(rotated.refreshToken),
+          client,
+        );
+        expect(next.familyId).toBe(original.familyId);
       });
-    }
+
+      it("revokes the family as before once the window has passed", async () => {
+        using time = new FakeTime();
+        const { grant, tokenService, client, original, rotated, reuseEvents } =
+          await graceGrant(30);
+        time.tick(30_001);
+
+        await rejection(
+          () =>
+            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+          InvalidGrantError,
+        );
+
+        expect(reuseEvents).toStrictEqual([original.familyId]);
+        expect(await tokenService.getRefreshToken(rotated.refreshToken)).toBe(
+          undefined,
+        );
+      });
+
+      it("revokes the family two minutes after rotation, a whole number of minutes past", async () => {
+        using time = new FakeTime();
+        const { grant, tokenService, client, original, rotated, reuseEvents } =
+          await graceGrant(30);
+        time.tick(120_000);
+
+        await rejection(
+          () =>
+            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+          InvalidGrantError,
+        );
+
+        expect(reuseEvents).toStrictEqual([original.familyId]);
+        expect(await tokenService.getRefreshToken(rotated.refreshToken)).toBe(
+          undefined,
+        );
+      });
+
+      it("treats a replay inside the window as reuse when no successor is live", async () => {
+        const { grant, tokenService, client, original, rotated, reuseEvents } =
+          await graceGrant(30);
+        await tokenService.revoke(rotated);
+
+        await rejection(
+          () =>
+            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+          InvalidGrantError,
+        );
+
+        expect(reuseEvents).toStrictEqual([original.familyId]);
+      });
+
+      it("treats a token revoked other than by rotation as reuse inside the window", async () => {
+        const { grant, tokenService, client, rotated, reuseEvents } =
+          await graceGrant(30);
+        const sibling: RefreshToken<TestClient, TestUser, BasicScope> = {
+          ...rotated,
+          accessToken: crypto.randomUUID(),
+          refreshToken: crypto.randomUUID(),
+        };
+        await tokenService.save(sibling);
+        await tokenService.revoke(sibling);
+
+        await rejection(
+          () =>
+            exchangeToken(grant, refreshRequest(sibling.refreshToken), client),
+          InvalidGrantError,
+        );
+
+        expect(reuseEvents).toStrictEqual([rotated.familyId]);
+      });
+
+      it("is off by default, so a replay right after rotation revokes the family", async () => {
+        const { grant, tokenService, client, original, rotated, reuseEvents } =
+          await graceGrant();
+
+        await rejection(
+          () =>
+            exchangeToken(grant, refreshRequest(original.refreshToken), client),
+          InvalidGrantError,
+        );
+
+        expect(reuseEvents).toStrictEqual([original.familyId]);
+        expect(await tokenService.getRefreshToken(rotated.refreshToken)).toBe(
+          undefined,
+        );
+      });
+
+      it("keeps the family of a thief who rotated first when the client replays inside the window", async () => {
+        const { grant, tokenService, client, rotated, reuseEvents } =
+          await graceGrant(30);
+        const stolen = rotated.refreshToken;
+        const thiefToken = await exchangeToken(
+          grant,
+          refreshRequest(stolen),
+          client,
+        );
+
+        await rejection(
+          () => exchangeToken(grant, refreshRequest(stolen), client),
+          InvalidGrantError,
+        );
+
+        expect(reuseEvents).toStrictEqual([]);
+        const thiefNext = await exchangeToken(
+          grant,
+          refreshRequest(thiefToken.refreshToken),
+          client,
+        );
+        expect(thiefNext.familyId).toBe(rotated.familyId);
+        expect(
+          await tokenService.getRefreshToken(thiefNext.refreshToken),
+        ).not.toBe(undefined);
+      });
+    });
 
     describe("with a token service that judges the window", () => {
       async function storeJudgedGrant(replayGraceSeconds?: number) {
@@ -1546,7 +1273,8 @@ describe("RefreshTokenGrant", () => {
         refreshTokenMaxLifetime: 600,
       });
 
-      const issued = (await grant.generateToken(
+      const issued = (await generateToken(
+        grant,
         client,
         testUser,
         undefined,

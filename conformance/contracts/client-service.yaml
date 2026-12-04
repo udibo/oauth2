@@ -1,0 +1,38 @@
+suite: client-service
+trait: ClientServiceInterface
+runner: runClientServiceContractTests
+source: typescript/src/testing/contract/client.ts
+cases:
+  - id: client-service/get/returns-undefined-unknown-id
+    rule: "get: returns undefined for an unknown id"
+    kind: behavior
+  - id: client-service/get/returns-registered-client
+    rule: "get: returns the registered client"
+    kind: behavior
+  - id: client-service/getauthenticated/returns-public-client-without-secret
+    rule: "getAuthenticated: returns the public client without a secret"
+    kind: behavior
+  - id: client-service/getauthenticated/returns-undefined-public-client-presents
+    rule: "getAuthenticated: returns undefined for a public client that presents a secret"
+    kind: behavior
+  - id: client-service/getauthenticated/returns-public-client-presented-secret
+    rule: "getAuthenticated: returns the public client when the presented secret is empty"
+    kind: behavior
+  - id: client-service/getauthenticated/returns-undefined-confidential-client-no
+    rule: "getAuthenticated: returns undefined for a confidential client when no secret is supplied"
+    kind: behavior
+  - id: client-service/getauthenticated/returns-undefined-confidential-client-wrong
+    rule: "getAuthenticated: returns undefined for a confidential client with a wrong secret"
+    kind: behavior
+  - id: client-service/getauthenticated/returns-confidential-client-matching-secret
+    rule: "getAuthenticated: returns the confidential client with a matching secret"
+    kind: behavior
+  - id: client-service/getuser/resolves-nothing-client-registered-without
+    rule: "getUser: resolves nothing for a client registered without a user, rather than failing"
+    kind: behavior
+  - id: client-service/getuser/returns-associated-user-was-registered
+    rule: "getUser: returns the associated user when one was registered"
+    kind: behavior
+  - id: client-service/getuser/accepts-client-id
+    rule: "getUser: accepts a client id (not just a client object)"
+    kind: behavior

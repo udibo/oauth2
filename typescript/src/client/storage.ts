@@ -22,6 +22,8 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../utils/clock.ts";
+
 /** The set of fields the client persists as one logical unit. */
 export interface TokenBundle {
   /** The current access token. */
@@ -200,6 +202,8 @@ export interface MemoryAuthRequestStorageOptions {
    * evicts by count.
    */
   maxEntries?: number;
+  /** Time source for record expiry. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 const DEFAULT_MAX_AUTH_REQUESTS = 1000;
@@ -217,6 +221,7 @@ const DEFAULT_MAX_AUTH_REQUESTS = 1000;
  * instance shares instead.
  */
 export class MemoryAuthRequestStorage implements AuthRequestStorage {
+  readonly #clock: Clock;
   #records = new Map<string, AuthRequestRecord>();
   readonly #ttlMs: number;
   readonly #maxEntries: number;
@@ -230,6 +235,7 @@ export class MemoryAuthRequestStorage implements AuthRequestStorage {
    */
   constructor(options: MemoryAuthRequestStorageOptions = {}) {
     this.#ttlMs = options.ttlMs ?? 10 * 60 * 1000;
+    this.#clock = options.clock ?? systemClock;
     this.#maxEntries = options.maxEntries ?? DEFAULT_MAX_AUTH_REQUESTS;
     if (
       this.#maxEntries !== Infinity &&
@@ -283,7 +289,7 @@ export class MemoryAuthRequestStorage implements AuthRequestStorage {
 
   #pruneExpired(): void {
     if (this.#ttlMs === Infinity) return;
-    const cutoff = Date.now() - this.#ttlMs;
+    const cutoff = this.#clock.now() - this.#ttlMs;
     for (const [state, record] of this.#records) {
       if (record.createdAt >= cutoff) return;
       this.#records.delete(state);

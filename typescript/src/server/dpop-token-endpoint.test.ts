@@ -18,7 +18,12 @@ import {
 } from "./authorization-server.ts";
 import { type DpopOptions, MemoryDpopReplayStore } from "./dpop.ts";
 import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
-import { AbstractGrant } from "./grants/grant.ts";
+import {
+  authenticateGrantClient,
+  generateToken,
+  type Grant,
+  grantSettings,
+} from "./grants/grant.ts";
 import { PasswordGrant } from "./grants/password.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import {
@@ -26,7 +31,7 @@ import {
   TOKEN_EXCHANGE_GRANT_TYPE,
   TokenExchangeGrant,
 } from "./grants/token-exchange.ts";
-import type { TokenServiceInterface } from "./services/token.ts";
+import type { RefreshTokenService } from "./services/token.ts";
 import {
   createJwtAccessTokenGenerator,
   generateSigningKey,
@@ -55,18 +60,41 @@ const strict: TestClient = {
 
 type Services = {
   clientService: MemoryClientService<TestClient, TestUser>;
-  tokenService: TokenServiceInterface<TestClient, TestUser, BasicScope>;
+  tokenService: RefreshTokenService<TestClient, TestUser, BasicScope>;
 };
 
-class UnbindingGrant extends AbstractGrant<TestClient, TestUser> {
+class UnbindingGrant implements Grant<TestClient, TestUser> {
   readonly grantType = "custom";
-  override async token(
+  readonly #resolve: () => Services;
+
+  constructor(options: { resolve: () => Services }) {
+    this.#resolve = options.resolve;
+  }
+
+  getAuthenticatedClient(
     request: Request,
+    body: FormData,
+  ): Promise<TestClient> {
+    return authenticateGrantClient(
+      request,
+      body,
+      this.#resolve().clientService,
+    );
+  }
+
+  async token(
+    _request: Request,
     client: TestClient,
   ): Promise<Token<TestClient, TestUser>> {
-    const { tokenService } = await this.resolveServices(request);
+    const { tokenService } = this.#resolve();
     return await tokenService.save(
-      await this.generateToken(client, undefined, undefined, tokenService),
+      await generateToken(
+        grantSettings({}),
+        client,
+        undefined,
+        undefined,
+        tokenService,
+      ),
     );
   }
 }
@@ -77,7 +105,7 @@ async function setup(
     issuer?: null;
     tokenService?: (
       service: MemoryTokenService<TestClient, TestUser, BasicScope>,
-    ) => TokenServiceInterface<TestClient, TestUser, BasicScope>;
+    ) => RefreshTokenService<TestClient, TestUser, BasicScope>;
     server?: Partial<
       AuthorizationServerOptions<TestClient, TestUser, BasicScope>
     >;

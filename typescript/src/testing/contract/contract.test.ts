@@ -70,20 +70,6 @@ import {
   generateCodeVerifier,
 } from "../../utils/pkce.ts";
 
-/** The token service with `hidden` methods removed, so the suite drives its fallbacks. */
-function without(
-  tokenService: MemoryTokenService<TestClient, TestUser>,
-  ...hidden: (keyof MemoryTokenService<TestClient, TestUser>)[]
-): MemoryTokenService<TestClient, TestUser> {
-  return new Proxy(tokenService, {
-    get(target, prop) {
-      if ((hidden as (string | symbol)[]).includes(prop)) return undefined;
-      const value = Reflect.get(target, prop, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
-}
-
 runUserServiceContractTests<TestUser>({
   describeName: "MemoryUserService satisfies UserServiceInterface contract",
   makeService: () => new MemoryUserService<TestUser>(),
@@ -166,63 +152,6 @@ runTokenServiceContractTests<TestClient, TestUser>({
       clientService,
       userService,
     });
-    return { userService, clientService, tokenService };
-  },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client, secret, ownerUserId) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(
-      client,
-      secret,
-      ownerUserId,
-    ),
-});
-
-runTokenServiceContractTests<TestClient, TestUser>({
-  describeName:
-    "MemoryTokenService without rotate satisfies TokenServiceInterface contract",
-  supportedRefreshResource: "https://api.example.com/inventory",
-  makeServices: () => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
-      userService,
-    );
-    const tokenService = without(
-      new MemoryTokenService<TestClient, TestUser>({
-        clientService,
-        userService,
-      }),
-      "rotate",
-    );
-    return { userService, clientService, tokenService };
-  },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client, secret, ownerUserId) =>
-    (svc as MemoryClientService<TestClient, TestUser>).add(
-      client,
-      secret,
-      ownerUserId,
-    ),
-});
-
-runTokenServiceContractTests<TestClient, TestUser>({
-  describeName:
-    "MemoryTokenService without rotate or revokeRotated satisfies TokenServiceInterface contract",
-  supportedRefreshResource: "https://api.example.com/inventory",
-  makeServices: () => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
-      userService,
-    );
-    const tokenService = without(
-      new MemoryTokenService<TestClient, TestUser>({
-        clientService,
-        userService,
-      }),
-      "rotate",
-      "revokeRotated",
-    );
     return { userService, clientService, tokenService };
   },
   addUser: (svc, user, pw) =>
@@ -490,7 +419,6 @@ runMfaStoreContractTests({
 runTokenFlowStoreContractTests({
   describeName: "MemoryTokenFlowStore satisfies TokenFlowStore contract",
   makeStore: () => new MemoryTokenFlowStore(),
-  replacePending: true,
 });
 
 runOtpStoreContractTests({
@@ -513,22 +441,6 @@ runRateLimitStoreContractTests({
 runLockoutStoreContractTests({
   describeName: "MemoryLockoutStore satisfies LockoutStore contract",
   makeStore: () => new MemoryLockoutStore(),
-  lock: true,
-  release: true,
-});
-
-runLockoutStoreContractTests({
-  describeName:
-    "a LockoutStore without the optional lock and release satisfies the required contract",
-  makeStore: () => {
-    const inner = new MemoryLockoutStore();
-    return {
-      get: (userId, now) => inner.get(userId, now),
-      increment: (userId, now) => inner.increment(userId, now),
-      set: (userId, record) => inner.set(userId, record),
-      clear: (userId) => inner.clear(userId),
-    };
-  },
 });
 
 runTenantContractTests({

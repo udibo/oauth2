@@ -25,7 +25,7 @@ async function enroll(
   });
   const confirmation = await mfa.confirmEnrollment(
     userId,
-    await generateTotpCode({ secret: base32 }),
+    await generateTotpCode({ secret: base32, timestamp: Date.now() }),
   );
   assert(confirmation.confirmed);
   return { base32, recoveryCodes: confirmation.recoveryCodes };
@@ -45,14 +45,17 @@ describe("MfaService", () => {
 
     const confirmation = await mfa.confirmEnrollment(
       "u1",
-      await generateTotpCode({ secret: start.base32 }),
+      await generateTotpCode({ secret: start.base32, timestamp: Date.now() }),
     );
     assert(confirmation.confirmed);
     expect(confirmation.recoveryCodes.length).toStrictEqual(10);
     expect(await mfa.isEnrolled("u1")).toStrictEqual(true);
 
     time.tick(PERIOD_MS);
-    const code = await generateTotpCode({ secret: start.base32 });
+    const code = await generateTotpCode({
+      secret: start.base32,
+      timestamp: Date.now(),
+    });
     expect(await mfa.verify("u1", code)).toStrictEqual({
       valid: true,
       method: "totp",
@@ -64,8 +67,15 @@ describe("MfaService", () => {
 
     time.tick(PERIOD_MS);
     expect(
-      (await mfa.verify("u1", await generateTotpCode({ secret: start.base32 })))
-        .valid,
+      (
+        await mfa.verify(
+          "u1",
+          await generateTotpCode({
+            secret: start.base32,
+            timestamp: Date.now(),
+          }),
+        )
+      ).valid,
     ).toStrictEqual(true);
 
     const recoveryCode = confirmation.recoveryCodes[0];
@@ -94,7 +104,10 @@ describe("MfaService", () => {
     expect(await mfa.isEnrolled("u1")).toStrictEqual(false);
     time.tick(PERIOD_MS);
     expect(
-      await mfa.verify("u1", await generateTotpCode({ secret: start.base32 })),
+      await mfa.verify(
+        "u1",
+        await generateTotpCode({ secret: start.base32, timestamp: Date.now() }),
+      ),
     ).toStrictEqual({ valid: false, reason: "invalid" });
     expect(await mfa.verify("u1", regenerated[1])).toStrictEqual({
       valid: false,
@@ -122,7 +135,10 @@ describe("MfaService", () => {
       accountName: "u1@example.com",
     });
     expect(
-      await mfa.verify("u1", await generateTotpCode({ secret: base32 })),
+      await mfa.verify(
+        "u1",
+        await generateTotpCode({ secret: base32, timestamp: Date.now() }),
+      ),
     ).toStrictEqual({ valid: false, reason: "invalid" });
   });
 
@@ -179,10 +195,16 @@ describe("MfaService", () => {
     expect(newSecret).not.toStrictEqual(oldSecret);
     time.tick(PERIOD_MS);
     expect(
-      await mfa.verify("u1", await generateTotpCode({ secret: newSecret })),
+      await mfa.verify(
+        "u1",
+        await generateTotpCode({ secret: newSecret, timestamp: Date.now() }),
+      ),
     ).toStrictEqual({ valid: true, method: "totp" });
     expect(
-      await mfa.verify("u1", await generateTotpCode({ secret: oldSecret })),
+      await mfa.verify(
+        "u1",
+        await generateTotpCode({ secret: oldSecret, timestamp: Date.now() }),
+      ),
     ).toStrictEqual({ valid: false, reason: "invalid" });
   });
 
@@ -193,7 +215,10 @@ describe("MfaService", () => {
       issuer: "Udibo",
       accountName: "u1@example.com",
     });
-    const firstCode = await generateTotpCode({ secret: first });
+    const firstCode = await generateTotpCode({
+      secret: first,
+      timestamp: Date.now(),
+    });
     await mfa.startEnrollment("u1", {
       issuer: "Udibo",
       accountName: "u1@example.com",
@@ -211,7 +236,10 @@ describe("MfaService", () => {
       issuer: "Udibo",
       accountName: "u1@example.com",
     });
-    const code = await generateTotpCode({ secret: base32 });
+    const code = await generateTotpCode({
+      secret: base32,
+      timestamp: Date.now(),
+    });
     expect((await mfa.confirmEnrollment("u1", code)).confirmed).toStrictEqual(
       true,
     );
@@ -237,9 +265,13 @@ describe("MfaService", () => {
 
     time.tick(PERIOD_MS);
     expect(
-      await mfa.verify("u1", await generateTotpCode({ secret: base32 }), {
-        method: "recovery",
-      }),
+      await mfa.verify(
+        "u1",
+        await generateTotpCode({ secret: base32, timestamp: Date.now() }),
+        {
+          method: "recovery",
+        },
+      ),
     ).toStrictEqual({ valid: false, reason: "invalid" });
   });
 
@@ -249,7 +281,10 @@ describe("MfaService", () => {
     const { base32 } = await enroll(mfa, "u1");
 
     time.tick(PERIOD_MS);
-    const code = await generateTotpCode({ secret: base32 });
+    const code = await generateTotpCode({
+      secret: base32,
+      timestamp: Date.now(),
+    });
     expect(await mfa.verify("u1", code, { method: "recovery" })).toStrictEqual({
       valid: false,
       reason: "invalid",
@@ -304,7 +339,10 @@ describe("MfaService", () => {
     });
     time.tick(PERIOD_MS);
     expect(
-      await mfa.verify("u1", await generateTotpCode({ secret: base32 })),
+      await mfa.verify(
+        "u1",
+        await generateTotpCode({ secret: base32, timestamp: Date.now() }),
+      ),
     ).toStrictEqual({ valid: true, method: "totp" });
   });
 
@@ -322,7 +360,10 @@ describe("MfaService", () => {
     const { base32 } = await enroll(mfa, "u1");
 
     expect((await mfa.verify("u1", "000000")).valid).toStrictEqual(false);
-    const validCode = await generateTotpCode({ secret: base32 });
+    const validCode = await generateTotpCode({
+      secret: base32,
+      timestamp: Date.now(),
+    });
     const error = await rejection(
       () => mfa.verify("u1", validCode),
       IdentityError,
@@ -352,7 +393,10 @@ describe("MfaService", () => {
     expect((await mfa.verify("u1", "000000")).valid).toStrictEqual(false);
     time.tick(PERIOD_MS);
     expect(
-      await mfa.verify("u1", await generateTotpCode({ secret: base32 })),
+      await mfa.verify(
+        "u1",
+        await generateTotpCode({ secret: base32, timestamp: Date.now() }),
+      ),
     ).toStrictEqual({ valid: true, method: "totp" });
     const limited = events.find((e) => e.type === "mfa.verify.rate_limited");
     assert(limited?.type === "mfa.verify.rate_limited");
@@ -372,7 +416,10 @@ describe("MfaService", () => {
     const { base32, recoveryCodes } = await enroll(mfa, "u1");
 
     time.tick(PERIOD_MS);
-    await mfa.verify("u1", await generateTotpCode({ secret: base32 }));
+    await mfa.verify(
+      "u1",
+      await generateTotpCode({ secret: base32, timestamp: Date.now() }),
+    );
     await mfa.verify("u1", "000000");
     await mfa.verify("u1", recoveryCodes[0]);
     await mfa.regenerateRecoveryCodes("u1");
@@ -414,6 +461,7 @@ describe("MfaService", () => {
         digits: 8,
         periodSeconds: 60,
         algorithm: "SHA-256",
+        timestamp: Date.now(),
       }),
     );
     assert(confirmation.confirmed);
@@ -428,11 +476,15 @@ describe("MfaService", () => {
           digits: 8,
           periodSeconds: 60,
           algorithm: "SHA-256",
+          timestamp: Date.now(),
         }),
       ),
     ).toStrictEqual({ valid: true, method: "totp" });
     expect(
-      await mfa.verify("u1", await generateTotpCode({ secret: start.base32 })),
+      await mfa.verify(
+        "u1",
+        await generateTotpCode({ secret: start.base32, timestamp: Date.now() }),
+      ),
     ).toStrictEqual({ valid: false, reason: "invalid" });
   });
 
@@ -445,10 +497,16 @@ describe("MfaService", () => {
 
     time.tick(PERIOD_MS);
     expect(
-      await mfa.verify("u2", await generateTotpCode({ secret: u2.base32 })),
+      await mfa.verify(
+        "u2",
+        await generateTotpCode({ secret: u2.base32, timestamp: Date.now() }),
+      ),
     ).toStrictEqual({ valid: true, method: "totp" });
     expect(
-      await mfa.verify("u1", await generateTotpCode({ secret: u2.base32 })),
+      await mfa.verify(
+        "u1",
+        await generateTotpCode({ secret: u2.base32, timestamp: Date.now() }),
+      ),
     ).toStrictEqual({ valid: false, reason: "invalid" });
     expect(await mfa.verify("u1", u2.recoveryCodes[0])).toStrictEqual({
       valid: false,
@@ -484,8 +542,12 @@ describe("MfaService", () => {
       time.tick(PERIOD_MS);
       expect((await mfa.verify("u1", "000000")).valid).toStrictEqual(false);
       expect(
-        (await mfa.verify("u1", await generateTotpCode({ secret: base32 })))
-          .valid,
+        (
+          await mfa.verify(
+            "u1",
+            await generateTotpCode({ secret: base32, timestamp: Date.now() }),
+          )
+        ).valid,
       ).toStrictEqual(true);
     }
   });
@@ -571,7 +633,10 @@ describe("MfaService", () => {
     expect(await mfa.confirmEnrollment("u1", "000000")).toStrictEqual({
       confirmed: false,
     });
-    const validCode = await generateTotpCode({ secret: base32 });
+    const validCode = await generateTotpCode({
+      secret: base32,
+      timestamp: Date.now(),
+    });
     const error = await rejection(
       () => mfa.confirmEnrollment("u1", validCode),
       IdentityError,
@@ -598,7 +663,10 @@ describe("MfaService", () => {
     expect(await mfa.confirmEnrollment("u1", "000000")).toStrictEqual({
       confirmed: false,
     });
-    const code = await generateTotpCode({ secret: base32 });
+    const code = await generateTotpCode({
+      secret: base32,
+      timestamp: Date.now(),
+    });
     assert((await mfa.confirmEnrollment("u1", code)).confirmed);
 
     expect((await mfa.verify("u1", "000000")).valid).toStrictEqual(false);
@@ -637,7 +705,7 @@ describe("MfaService", () => {
       resetBroken = true;
       const code =
         method === "totp"
-          ? await generateTotpCode({ secret: base32 })
+          ? await generateTotpCode({ secret: base32, timestamp: Date.now() })
           : recoveryCodes[0];
 
       const outcome = await mfa
@@ -761,7 +829,10 @@ describe("MfaService", () => {
       issuer: "Udibo",
       accountName: "u1@example.com",
     });
-    const code = await generateTotpCode({ secret: start.base32 });
+    const code = await generateTotpCode({
+      secret: start.base32,
+      timestamp: Date.now(),
+    });
     await rejection(() => mfa.confirmEnrollment("u1", code), Error, "db down");
     expect(await mfa.isEnrolled("u1")).toStrictEqual(false);
 
@@ -773,7 +844,7 @@ describe("MfaService", () => {
     time.tick(PERIOD_MS);
     const confirmation = await mfa.confirmEnrollment(
       "u1",
-      await generateTotpCode({ secret: retry.base32 }),
+      await generateTotpCode({ secret: retry.base32, timestamp: Date.now() }),
     );
     assert(confirmation.confirmed);
     expect(await mfa.isEnrolled("u1")).toStrictEqual(true);
@@ -792,7 +863,10 @@ describe("MfaService", () => {
     const { base32 } = await enroll(mfa, "u1");
 
     time.tick(PERIOD_MS);
-    const code = await generateTotpCode({ secret: base32 });
+    const code = await generateTotpCode({
+      secret: base32,
+      timestamp: Date.now(),
+    });
     expect(await mfa.verify("u1", code)).toStrictEqual({
       valid: true,
       method: "totp",
@@ -845,7 +919,7 @@ describe("MfaService", () => {
 
     const confirmation = await mfa.confirmEnrollment(
       "u1",
-      await generateTotpCode({ secret: start.base32 }),
+      await generateTotpCode({ secret: start.base32, timestamp: Date.now() }),
     );
     assert(confirmation.confirmed);
     expect(await mfa.enrollmentStatus("u1")).toStrictEqual("active");

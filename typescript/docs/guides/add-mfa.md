@@ -312,7 +312,7 @@ session's last authentication:
 import { isRecentlyAuthenticated } from "@udibo/oauth2/identity";
 
 export function needsReauthentication(authenticatedAt: number): boolean {
-  return !isRecentlyAuthenticated(authenticatedAt, 5 * 60_000);
+  return !isRecentlyAuthenticated(authenticatedAt, 5 * 60_000, Date.now());
 }
 ```
 

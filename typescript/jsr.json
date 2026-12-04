@@ -1,6 +1,6 @@
 {
   "name": "@udibo/oauth2",
-  "version": "0.86.0",
+  "version": "0.88.0",
   "exports": {
     "./server": "./src/server/mod.ts",
     "./server/authorization": "./src/server/authorization-server.ts",
@@ -26,11 +26,12 @@
     "./testing": "./src/testing/mod.ts",
     "./testing/contract": "./src/testing/contract/mod.ts",
     "./crypto": "./src/utils/crypto.ts",
+    "./clock": "./src/utils/clock.ts",
     "./url": "./src/utils/url.ts"
   },
   "imports": {
     "@simplewebauthn/server": "npm:@simplewebauthn/server@^14.0.3",
-    "@udibo/http-error": "jsr:@udibo/http-error@^0.12.0"
+    "@udibo/http-error": "jsr:@udibo/http-error@^0.13.0"
   },
   "publish": {
     "include": [

@@ -1,5 +1,5 @@
 /**
- * Contract test suite for {@link TokenServiceInterface.exchangeDeviceCode},
+ * Contract test suite for {@link DeviceCodeTokenService.exchangeDeviceCode},
  * the atomic redemption of an approved device authorization (RFC 8628).
  *
  * The suite checks the exchange under concurrent callers: eight exchanges of
@@ -49,14 +49,14 @@ import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
 import type { DeviceAuthorizationServiceInterface } from "../../server/services/device-authorization.ts";
-import type { TokenServiceInterface } from "../../server/services/token.ts";
+import type { DeviceCodeTokenService } from "../../server/services/token.ts";
 import type { UserServiceInterface } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
 import { CONCURRENT_CALLERS, race } from "./_race.ts";
 
 /**
  * The point inside a store's
- * {@linkcode TokenServiceInterface.exchangeDeviceCode} at which
+ * {@linkcode DeviceCodeTokenService.exchangeDeviceCode} at which
  * {@link runDeviceCodeExchangeContractTests} holds an exchange. Wire it into a
  * test build of the store.
  */
@@ -84,7 +84,7 @@ export interface DeviceCodeExchangeContractServices<
   /** The device store `exchangeDeviceCode` claims authorizations from. */
   deviceAuthorizationService: DeviceAuthorizationServiceInterface<C, U, S>;
   /** The token service under test. It must implement `exchangeDeviceCode`. */
-  tokenService: TokenServiceInterface<C, U, S>;
+  tokenService: DeviceCodeTokenService<C, U, S>;
 }
 
 /** Options for {@link runDeviceCodeExchangeContractTests}. */
@@ -172,7 +172,7 @@ async function settledWithin<T>(
 
 /**
  * Runs the device code exchange contract suite against a token service that
- * implements {@linkcode TokenServiceInterface.exchangeDeviceCode}.
+ * implements {@linkcode DeviceCodeTokenService.exchangeDeviceCode}.
  */
 export function runDeviceCodeExchangeContractTests<
   C extends ClientInterface,
@@ -188,7 +188,7 @@ export function runDeviceCodeExchangeContractTests<
     options.describeName ?? "TokenServiceInterface.exchangeDeviceCode contract",
     () => {
       let deviceService: DeviceAuthorizationServiceInterface<C, U, S>;
-      let tokenService: TokenServiceInterface<C, U, S>;
+      let tokenService: DeviceCodeTokenService<C, U, S>;
       let user: U;
       let client: C;
       let armed: Hold | undefined;
@@ -218,10 +218,6 @@ export function runDeviceCodeExchangeContractTests<
         authorization: DeviceAuthorization<C, U, S>,
         token: Token<C, U, S>,
       ): Promise<Token<C, U, S> | undefined> {
-        assert(
-          typeof tokenService.exchangeDeviceCode === "function",
-          "runDeviceCodeExchangeContractTests needs a token service that implements exchangeDeviceCode",
-        );
         return tokenService.exchangeDeviceCode(authorization, token);
       }
 
@@ -299,14 +295,7 @@ export function runDeviceCodeExchangeContractTests<
         );
       }
 
-      it("implements exchangeDeviceCode", () => {
-        assert(
-          typeof tokenService.exchangeDeviceCode === "function",
-          "the device code exchange contract covers exchangeDeviceCode",
-        );
-      });
-
-      it("claims the authorization by both codes and saves its token in one call", async () => {
+      it("claims the authorization by both codes and saves its token in one call [contract:device-code-exchange/claims-authorization-both-codes-saves]", async () => {
         const authorization = await approved();
         const token = await tokenFor();
 
@@ -327,7 +316,7 @@ export function runDeviceCodeExchangeContractTests<
         );
       });
 
-      it("refuses an authorization that was already claimed, persisting nothing", async () => {
+      it("refuses an authorization that was already claimed, persisting nothing [contract:device-code-exchange/refuses-authorization-was-already-claimed]", async () => {
         const authorization = await approved();
         expect(await deviceService.revoke(authorization)).toBe(true);
         const token = await tokenFor();
@@ -336,7 +325,7 @@ export function runDeviceCodeExchangeContractTests<
         expect(await live([token])).toStrictEqual([]);
       });
 
-      it(`persists exactly one token for ${CONCURRENT_CALLERS} concurrent exchanges of one device code`, async () => {
+      it(`persists exactly one token for ${CONCURRENT_CALLERS} concurrent exchanges of one device code [contract:device-code-exchange/persists-exactly-token-n-concurrent]`, async () => {
         const authorization = await approved();
         const tokens = await race(() => tokenFor());
 
@@ -355,7 +344,7 @@ export function runDeviceCodeExchangeContractTests<
         ).toHaveLength(1);
       });
 
-      it("refuses a second exchange that starts while the first is held after its claim", async ({
+      it("refuses a second exchange that starts while the first is held after its claim [contract:device-code-exchange/refuses-second-exchange-starts-first]", async ({
         skip,
       }) => {
         skip(
@@ -378,7 +367,7 @@ export function runDeviceCodeExchangeContractTests<
         expect(await live([first, second])).toStrictEqual([first.accessToken]);
       });
 
-      it("leaves the authorization claimable and persists nothing when the token cannot be persisted", async () => {
+      it("leaves the authorization claimable and persists nothing when the token cannot be persisted [contract:device-code-exchange/leaves-authorization-claimable-persists-nothing]", async () => {
         const authorization = await approved();
         const unpersistable = await tokenFor();
         const accessToken = unpersistable.accessToken;
@@ -407,7 +396,7 @@ export function runDeviceCodeExchangeContractTests<
         );
       });
 
-      it("rolls the claim back when the insert fails after it", async ({
+      it("rolls the claim back when the insert fails after it [contract:device-code-exchange/rolls-claim-back-insert-fails]", async ({
         skip,
       }) => {
         skip(

@@ -94,6 +94,9 @@ function makeStore() {
       const id = emailToId.get(email);
       return Promise.resolve(id ? byId.get(id) : undefined);
     },
+    emailOf(user) {
+      return byId.get(user.id)?.email;
+    },
     getCredential(userId) {
       return Promise.resolve(creds.get(userId));
     },
@@ -101,11 +104,17 @@ function makeStore() {
       creds.set(userId, credential);
       return Promise.resolve();
     },
+    resetCredential(userId, credential) {
+      creds.set(userId, credential);
+      return Promise.resolve(0);
+    },
     replaceCredential(userId, expected, credential) {
       if (creds.get(userId) !== expected) return Promise.resolve(false);
       creds.set(userId, credential);
       return Promise.resolve(true);
     },
+    getLegacyCredential: () => Promise.resolve(null),
+    clearLegacyCredential: () => Promise.resolve(),
     markEmailVerified(userId, email) {
       const user = byId.get(userId);
       if (!user) return Promise.resolve();
@@ -368,12 +377,18 @@ describe("IdentityService", () => {
       findByEmail() {
         return Promise.resolve(undefined);
       },
+      emailOf: (user) => user.email,
       getCredential() {
         return Promise.resolve(undefined);
       },
       setCredential() {
         return Promise.resolve();
       },
+      resetCredential: () => Promise.resolve(0),
+      replaceCredential: () => Promise.resolve(false),
+      markEmailVerified: () => Promise.resolve(),
+      getLegacyCredential: () => Promise.resolve(null),
+      clearLegacyCredential: () => Promise.resolve(),
     };
     const service = serviceWithoutSignInFloor({ users: store, passwords });
 
@@ -764,9 +779,9 @@ describe("IdentityService", () => {
     const service = serviceWithoutSignInFloor({
       users: {
         ...store,
-        async setCredential(userId, credential) {
+        async resetCredential(userId, credential) {
           if (credentialWrites++ === 0) await delay(200);
-          await store.setCredential(userId, credential);
+          return await store.resetCredential(userId, credential);
         },
       },
       tokens: new TokenFlowService(new MemoryTokenFlowStore()),
@@ -1859,6 +1874,7 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
         await gate.promise;
         return credential.hash === `gated:${password}`;
       },
+      needsRehash: () => false,
     };
     return hasher;
   }
@@ -2037,6 +2053,7 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
           }
           return Promise.resolve(credential.hash === `plain:${password}`);
         },
+        needsRehash: () => false,
       },
       lockout,
       onEvent: (event) => {
@@ -2124,10 +2141,10 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
       await service.signIn({ identifier: "a@b.co", password: "anything" });
     }
 
-    expect(await lockoutStore.get(user.id)).toBe(undefined);
+    expect(await lockoutStore.get(user.id, Date.now())).toBe(undefined);
   });
 
-  it("drives a plain-object lockout's reserveAttempt instead of recordFailure", async () => {
+  it("refuses through a plain-object lockout's reserveAttempt before checking the password", async () => {
     const { store } = makeStore();
     const hasher = gatedHasher();
     hasher.release();
@@ -2143,13 +2160,9 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
           lockedUntil: Date.now() + 60_000,
         });
       },
-      recordFailure: () => {
-        calls.push("recordFailure");
-        return Promise.resolve({
-          failures: 1,
-          locked: false,
-          justLocked: false,
-        });
+      releaseAttempt: () => {
+        calls.push("releaseAttempt");
+        return Promise.resolve(true);
       },
       reset: () => Promise.resolve(),
     };
@@ -2168,7 +2181,7 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
       "a refused reservation must refuse even the correct password",
     ).toStrictEqual(null);
     expect(hasher.verifyCalls).toStrictEqual(0);
-    expect(calls).toStrictEqual(["reserveAttempt"]);
+    expect(calls).toStrictEqual(["reserveAttempt", "releaseAttempt"]);
   });
 });
 
@@ -2199,10 +2212,19 @@ function makeLegacyStore() {
     getCredential(userId) {
       return Promise.resolve(creds.get(userId));
     },
+    emailOf(user) {
+      return byId.get(user.id)?.email;
+    },
     setCredential(userId, credential) {
       creds.set(userId, credential);
       return Promise.resolve();
     },
+    resetCredential(userId, credential) {
+      creds.set(userId, credential);
+      legacy.delete(userId);
+      return Promise.resolve(0);
+    },
+    markEmailVerified: () => Promise.resolve(),
     replaceCredential(userId, expected, credential, binding) {
       if (creds.get(userId) !== expected) return Promise.resolve(false);
       if (
@@ -2260,13 +2282,23 @@ function trackReplaceCredential(store: IdentityUserStore<TestUser>) {
 }
 
 function countingLockout(failures: string[]): AccountLockoutLike {
+  const uncount = (userId: string): boolean => {
+    const index = failures.lastIndexOf(userId);
+    if (index === -1) return false;
+    failures.splice(index, 1);
+    return true;
+  };
   return {
     status: () => Promise.resolve({ locked: false, failures: 0 }),
-    recordFailure: (userId) => {
+    reserveAttempt: (userId) => {
       failures.push(userId);
       return Promise.resolve({ failures: 1, locked: false, justLocked: false });
     },
-    reset: () => Promise.resolve(),
+    releaseAttempt: (userId) => Promise.resolve(uncount(userId)),
+    reset: (userId) => {
+      uncount(userId);
+      return Promise.resolve();
+    },
   };
 }
 
@@ -2385,7 +2417,10 @@ describe("IdentityService password rehash on sign-in", () => {
       "credential read unavailable",
     );
     expect(events).toStrictEqual([]);
-    expect(failures).toStrictEqual([]);
+    expect(
+      failures,
+      "an attempt that throws stays counted toward the lockout",
+    ).toHaveLength(1);
   });
 
   it("signs the user in even when persisting the rehash fails", async () => {
@@ -2667,7 +2702,10 @@ describe("IdentityService upgrade-on-login", () => {
       "credential read unavailable",
     );
     expect(events).toStrictEqual([]);
-    expect(failures).toStrictEqual([]);
+    expect(
+      failures,
+      "an attempt that throws stays counted toward the lockout",
+    ).toHaveLength(1);
   });
 
   it("signs in but does not emit password.upgraded when the upgrade persist fails", async () => {
@@ -2964,6 +3002,7 @@ function costedHasher(costMs: number): PasswordHasherLike {
       await delay(costMs);
       return credential.hash === `costed:${password}`;
     },
+    needsRehash: () => false,
   };
 }
 
@@ -2989,8 +3028,7 @@ function lockoutHolding(locked: {
             }
           : { failures: 1, locked: false, justLocked: false },
       ),
-    recordFailure: () =>
-      Promise.resolve({ failures: 1, locked: false, justLocked: false }),
+    releaseAttempt: () => Promise.resolve(true),
     reset: () => Promise.resolve(),
   };
 }
@@ -4433,6 +4471,12 @@ describe("IdentityService passwordless", () => {
             : tokenBacking.save(record),
         get: (hash) => tokenBacking.get(hash),
         markConsumed: (hash, at) => tokenBacking.markConsumed(hash, at),
+        deleteBySubject: (purpose, subject) =>
+          tokenBacking.deleteBySubject(purpose, subject),
+        replacePending: (record) =>
+          down
+            ? Promise.reject(new Error("token store down"))
+            : tokenBacking.replacePending(record),
       }),
       otp: {
         store: {
@@ -4574,7 +4618,11 @@ describe("IdentityService bring-your-own protections", () => {
           lockedUntil: locked ? lockedUntil : undefined,
         });
       },
-      recordFailure(_userId, now = Date.now()) {
+      releaseAttempt() {
+        failures--;
+        return Promise.resolve(true);
+      },
+      reserveAttempt(_userId, now = Date.now()) {
         failures++;
         const justLocked = failures === 2;
         if (justLocked) lockedUntil = now + 60_000;
@@ -5023,27 +5071,6 @@ describe("IdentityService resetPassword voids other credentials", () => {
     ).toStrictEqual({ status: "invalid" });
   });
 
-  it("still resets on a token store that cannot delete by subject", async () => {
-    const backing = new MemoryTokenFlowStore();
-    const { service, links, signUp, reset } = makeResetService({
-      save: (record) => backing.save(record),
-      get: (hash) => backing.get(hash),
-      markConsumed: (hash, at) => backing.markConsumed(hash, at),
-    });
-    const user = await signUp();
-    await service.requestSignInLink("a@b.co");
-
-    expect(await reset("newpassword1")).toStrictEqual({ userId: user.id });
-    assert.exists(
-      await service.signIn({ identifier: "a@b.co", password: "newpassword1" }),
-    );
-    expect(await service.consumeSignInLink(links[0].token)).toStrictEqual({
-      status: "success",
-      userId: user.id,
-      email: "a@b.co",
-    });
-  });
-
   it("still resets when the token store throws while deleting by subject", async () => {
     using consoleError = vi
       .spyOn(console, "error")
@@ -5057,6 +5084,7 @@ describe("IdentityService resetPassword voids other credentials", () => {
         purpose === TokenPurpose.SignIn
           ? Promise.reject(new Error("store offline"))
           : backing.deleteBySubject(purpose, subject),
+      replacePending: (record) => backing.replacePending(record),
     });
     const user = await signUp();
 
@@ -5256,7 +5284,7 @@ describe("IdentityService mailed links bind to the address they were sent to", (
     await service.requestAccountUnlock({ userId: user.id, email: "A@b.co" });
 
     expect(await service.consumeSignInLink(sent.signIn[0].token)).toStrictEqual(
-      { status: "success", userId: user.id, email: "A@B.CO" },
+      { status: "success", userId: user.id, email: "a@b.co" },
     );
     expect(
       await service.resetPassword({
@@ -5600,9 +5628,8 @@ describe("IdentityService legacy verifier that did not check the password", () =
       store: new MemoryLockoutStore(),
     });
     const failingRelease: AccountLockoutLike = {
-      status: (userId, now) => lockout.status(userId, now),
-      recordFailure: (userId, now) => lockout.recordFailure(userId, now),
-      reserveAttempt: (userId, now) => lockout.reserveAttempt(userId, now),
+      status: (userId) => lockout.status(userId),
+      reserveAttempt: (userId) => lockout.reserveAttempt(userId),
       releaseAttempt: () => Promise.reject(new Error("store down")),
       reset: (userId) => lockout.reset(userId),
     };
@@ -5682,9 +5709,9 @@ describe("IdentityService legacy verifier that did not check the password", () =
       store: new MemoryLockoutStore(),
     });
     const withoutRelease: AccountLockoutLike = {
-      status: (userId, now) => lockout.status(userId, now),
-      recordFailure: (userId, now) => lockout.recordFailure(userId, now),
-      reserveAttempt: (userId, now) => lockout.reserveAttempt(userId, now),
+      status: (userId) => lockout.status(userId),
+      reserveAttempt: (userId) => lockout.reserveAttempt(userId),
+      releaseAttempt: () => Promise.resolve(false),
       reset: (userId) => lockout.reset(userId),
     };
     const { service, userId, events } = makeNotCheckedService({
@@ -5773,13 +5800,13 @@ describe("IdentityService resolveUnknownIdentifier that did not check the passwo
 });
 
 describe("IdentityService mail to the stored address", () => {
-  function foldingService(options: { emailOf: boolean }) {
+  function foldingService() {
     const { store } = makeStore();
     const findByEmail = store.findByEmail.bind(store);
     const users: IdentityUserStore<TestUser> = {
       ...store,
       findByEmail: (email) => findByEmail(email.toLowerCase()),
-      ...(options.emailOf ? { emailOf: (user: TestUser) => user.email } : {}),
+      emailOf: (user: TestUser) => user.email,
     };
     const tokenStore = new MemoryTokenFlowStore();
     const sent: Array<{ hook: string; to: string; token: string }> = [];
@@ -5804,7 +5831,7 @@ describe("IdentityService mail to the stored address", () => {
   }
 
   it("mails and stamps the address the store holds, not the one typed", async () => {
-    const { service, sent } = foldingService({ emailOf: true });
+    const { service, sent } = foldingService();
     await service.signUp({
       password: "hunter2hunter2",
       profile: { email: "mike@example.com" },
@@ -5976,17 +6003,5 @@ describe("IdentityService mail to the stored address", () => {
         code: minted[0],
       }),
     ).toStrictEqual({ status: "invalid" });
-  });
-
-  it("keeps mailing the typed address for a store without emailOf", async () => {
-    const { service, sent } = foldingService({ emailOf: false });
-    await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "mike@example.com" },
-    });
-
-    await service.requestPasswordReset("MIKE@example.com");
-
-    expect(sent.map(({ to }) => to)).toStrictEqual(["MIKE@example.com"]);
   });
 });

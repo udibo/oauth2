@@ -9,9 +9,14 @@
  * @module
  */
 
+import type { DeviceCodeTokenService } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type {
+  AbstractScope,
+  BasicScope,
+  ScopeConstructor,
+} from "../../models/scope.ts";
 import {
   AccessDeniedError,
   AuthorizationPendingError,
@@ -24,10 +29,16 @@ import {
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import type { DeviceAuthorizationServiceInterface } from "../services/device-authorization.ts";
 import type { TokenServiceInterface } from "../services/token.ts";
+import type { Clock } from "../../utils/clock.ts";
 import {
-  AbstractGrant,
+  acceptScope,
+  authenticateGrantClient,
+  bindingExtensions,
+  generateToken,
+  type Grant,
   type GrantOptions,
   type GrantServices,
+  grantSettings,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -39,6 +50,8 @@ export interface DeviceAuthorizationGrantServices<
   User,
   S extends AbstractScope,
 > extends GrantServices<Client, User, S> {
+  /** Issues tokens and redeems an approved device code in one atomic step. */
+  tokenService: DeviceCodeTokenService<Client, User, S>;
   /** Generates, stores, and polls device/user codes for the device flow. */
   deviceAuthorizationService: DeviceAuthorizationServiceInterface<
     Client,
@@ -84,12 +97,18 @@ export class DeviceAuthorizationGrant<
   Client extends ClientInterface,
   User,
   S extends AbstractScope = BasicScope,
-> extends AbstractGrant<
-  Client,
-  User,
-  S,
-  DeviceAuthorizationGrantServices<Client, User, S>
-> {
+> implements Grant<Client, User, S> {
+  /** Constructor used to parse scope strings into scope objects. */
+  readonly Scope: ScopeConstructor<S>;
+  /** Whether tokens with a user are issued a refresh token. */
+  readonly allowRefreshToken: boolean;
+  /** Time source for expiry checks. */
+  readonly clock: Clock;
+  readonly #resolve: (
+    request: Request,
+  ) =>
+    | DeviceAuthorizationGrantServices<Client, User, S>
+    | Promise<DeviceAuthorizationGrantServices<Client, User, S>>;
   /**
    * The grant type identifier.
    * @see https://datatracker.ietf.org/doc/html/rfc8628#section-3.4
@@ -98,10 +117,11 @@ export class DeviceAuthorizationGrant<
 
   /** Creates the grant from its {@linkcode DeviceAuthorizationGrantOptions}. */
   constructor(options: DeviceAuthorizationGrantOptions<Client, User, S>) {
-    super({
-      ...options,
-      allowRefreshToken: options.allowRefreshToken ?? true,
-    });
+    const settings = grantSettings(options, true);
+    this.Scope = settings.Scope;
+    this.allowRefreshToken = settings.allowRefreshToken;
+    this.clock = settings.clock;
+    this.#resolve = options.resolve;
   }
 
   /**
@@ -138,6 +158,27 @@ export class DeviceAuthorizationGrant<
     return await deviceAuthorizationService.save(deviceAuthorization);
   }
 
+  /** The services this grant needs for `request`, from its `resolve` option. */
+  protected resolveServices(
+    request: Request,
+  ): Promise<DeviceAuthorizationGrantServices<Client, User, S>> {
+    return Promise.resolve(this.#resolve(request));
+  }
+
+  /**
+   * Authenticates the client presenting this grant's token request against
+   * the grant's `clientService`, from the credentials the request presents.
+   *
+   * @throws {InvalidClientError} If authentication fails.
+   */
+  async getAuthenticatedClient(
+    request: Request,
+    body: FormData,
+  ): Promise<Client> {
+    const { clientService } = await this.resolveServices(request);
+    return await authenticateGrantClient(request, body, clientService);
+  }
+
   /**
    * Handles a token request for the device authorization grant.
    *
@@ -155,12 +196,10 @@ export class DeviceAuthorizationGrant<
    *
    * The device code is claimed by revoking it once the user has approved, so
    * concurrent polls of one approved device code cannot both receive a token.
-   * When the token service implements
-   * {@linkcode TokenServiceInterface.exchangeDeviceCode}, the claim and the
-   * token's save are that one call, and a save that fails leaves the approval
-   * for the next poll; otherwise the grant revokes and then saves, and a
-   * failed save spends the approval. A token that cannot be generated spends
-   * it either way.
+   * The claim and the token's save are one call to
+   * {@linkcode DeviceCodeTokenService.exchangeDeviceCode}, so a save that
+   * fails leaves the approval for the next poll. A token that cannot be
+   * generated spends it.
    * Before issuing, the stored scope goes through
    * {@linkcode TokenServiceInterface.acceptedScope} for the approving user, as
    * on every other grant: a refusal spends the approval and answers
@@ -213,13 +252,13 @@ export class DeviceAuthorizationGrant<
       throw new InvalidGrantError("device_code was issued to another client");
     }
 
-    if (authorization.expiresAt < new Date()) {
+    if (authorization.expiresAt.getTime() < this.clock.now()) {
       await deviceAuthorizationService.revoke(authorization);
       throw new ExpiredTokenError("device_code has expired");
     }
 
     if (authorization.lastPolled) {
-      const elapsed = Date.now() - authorization.lastPolled.getTime();
+      const elapsed = this.clock.now() - authorization.lastPolled.getTime();
       const minInterval = authorization.interval * 1000;
       if (elapsed < minInterval) {
         authorization.interval += 5;
@@ -234,7 +273,9 @@ export class DeviceAuthorizationGrant<
 
     if (authorization.denied) {
       await deviceAuthorizationService.revoke(authorization);
-      throw new AccessDeniedError(400, "authorization request was denied");
+      throw new AccessDeniedError("authorization request was denied", {
+        status: 400,
+      });
     }
 
     if (!authorization.authorized || !authorization.user) {
@@ -256,23 +297,6 @@ export class DeviceAuthorizationGrant<
       tokenService,
       deviceCode,
     );
-    const exchangeDeviceCode =
-      tokenService.exchangeDeviceCode?.bind(tokenService);
-
-    if (!exchangeDeviceCode) {
-      if (!(await deviceAuthorizationService.revoke(authorization))) {
-        throw new InvalidGrantError("device_code already used");
-      }
-      const token = await this.#issue(
-        client,
-        user,
-        scope,
-        tokenService,
-        binding,
-      );
-      return await tokenService.save(token);
-    }
-
     let token: Token<Client, User, S>;
     try {
       token = await this.#issue(client, user, scope, tokenService, binding);
@@ -280,7 +304,7 @@ export class DeviceAuthorizationGrant<
       await deviceAuthorizationService.revoke(authorization);
       throw error;
     }
-    const saved = await exchangeDeviceCode(authorization, token);
+    const saved = await tokenService.exchangeDeviceCode(authorization, token);
     if (!saved) throw new InvalidGrantError("device_code already used");
     return saved;
   }
@@ -299,7 +323,7 @@ export class DeviceAuthorizationGrant<
     let accepted: S | undefined;
     try {
       accepted =
-        (await this.acceptedScope(
+        (await acceptScope(
           client,
           authorization.user,
           authorization.scope,
@@ -331,7 +355,8 @@ export class DeviceAuthorizationGrant<
     tokenService: TokenServiceInterface<Client, User, S>,
     binding: TokenRequestBinding | undefined,
   ): Promise<Token<Client, User, S>> {
-    return await this.generateToken(
+    return await generateToken(
+      this,
       client,
       user,
       scope,
@@ -339,7 +364,7 @@ export class DeviceAuthorizationGrant<
       undefined,
       undefined,
       undefined,
-      this.bindingExtensions(binding),
+      bindingExtensions(binding),
     );
   }
 

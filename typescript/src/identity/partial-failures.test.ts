@@ -39,10 +39,7 @@ const EMAIL = "a@b.co";
 const OLD_PASSWORD = "hunter2hunter2";
 const NEW_PASSWORD = "newpassword1";
 
-function harness(options?: {
-  atomicReset?: boolean;
-  withoutSessions?: boolean;
-}) {
+function harness(options?: { withoutSessions?: boolean }) {
   const faults = new Set<Fault>();
   const fail = (fault: Fault): Promise<never> =>
     Promise.reject(new Error(`${fault} failed`));
@@ -79,9 +76,11 @@ function harness(options?: {
         [...users.values()].find((user) => user.email === email),
       );
     },
+    emailOf: (user) => user.email,
     getCredential(userId) {
       return Promise.resolve(credentials.get(userId));
     },
+    replaceCredential: () => Promise.resolve(false),
     setCredential(userId, credential) {
       calls.push("setCredential");
       if (faults.has("setCredential")) return fail("setCredential");
@@ -104,16 +103,14 @@ function harness(options?: {
       legacy.delete(userId);
       return Promise.resolve();
     },
-  };
-  if (options?.atomicReset) {
-    store.resetCredential = (userId, credential) => {
+    resetCredential(userId, credential) {
       calls.push("resetCredential");
       if (faults.has("resetCredential")) return fail("resetCredential");
       credentials.set(userId, credential);
       legacy.delete(userId);
       return Promise.resolve(revokeAll(userId));
-    };
-  }
+    },
+  };
 
   const tokenStore = new MemoryTokenFlowStore();
   const tokens: TokenFlowStore = {
@@ -133,6 +130,7 @@ function harness(options?: {
       faults.has("voidSignInLinks") && purpose === TokenPurpose.SignIn
         ? fail("voidSignInLinks")
         : tokenStore.deleteBySubject(purpose, subject),
+    replacePending: (record) => tokenStore.replacePending(record),
   };
   const otpBacking = new MemoryOtpStore();
   const otp: OtpStore = {
@@ -167,6 +165,7 @@ function harness(options?: {
       hash: (password) =>
         faults.has("hash") ? fail("hash") : hasher.hash(password),
       verify: (password, credential) => hasher.verify(password, credential),
+      needsRehash: (credential) => hasher.needsRehash(credential),
     },
     sessions: options?.withoutSessions
       ? undefined
@@ -180,7 +179,8 @@ function harness(options?: {
         },
     lockout: {
       status: (userId) => lockout.status(userId),
-      recordFailure: (userId) => lockout.recordFailure(userId),
+      reserveAttempt: (userId) => lockout.reserveAttempt(userId),
+      releaseAttempt: (userId) => lockout.releaseAttempt(userId),
       reset: (userId) =>
         faults.has("lockoutReset")
           ? fail("lockoutReset")
@@ -278,58 +278,6 @@ function harness(options?: {
 }
 
 describe("password reset partial failures", () => {
-  for (const fault of ["hash", "setCredential"] as const) {
-    it(`reports a ${fault} failure after the link is spent as credential_write_failed and changes nothing else`, async () => {
-      const h = harness();
-      const user = await h.signUp();
-      const token = await h.resetLink();
-      h.faults.add(fault);
-
-      await rejection(
-        () => h.service.resetPassword({ token, password: NEW_PASSWORD }),
-        Error,
-        `${fault} failed`,
-      );
-      h.faults.delete(fault);
-
-      expect(h.failed()).toStrictEqual([
-        {
-          type: "password_reset.failed",
-          reason: "credential_write_failed",
-          userId: user.id,
-        },
-      ]);
-      expect(h.completed()).toStrictEqual([]);
-      expect(h.sessionsOf(user.id)).toStrictEqual(["s1", "s2"]);
-      expect(h.legacy.get(user.id)).toStrictEqual("$imported$hash");
-      expect(await h.signsInWith(OLD_PASSWORD)).toBe(true);
-      expect(
-        await h.service.resetPassword({ token, password: NEW_PASSWORD }),
-        "the spent link must not be reusable",
-      ).toBe(null);
-    });
-  }
-
-  it("completes the reset when clearing the imported hash fails, leaving only that hash behind", async () => {
-    using consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    const h = harness();
-    const user = await h.signUp();
-    const token = await h.resetLink();
-    h.faults.add("clearLegacyCredential");
-
-    expect(
-      await h.service.resetPassword({ token, password: NEW_PASSWORD }),
-    ).toStrictEqual({ userId: user.id });
-
-    expect(h.legacy.get(user.id)).toStrictEqual("$imported$hash");
-    expect(h.sessionsOf(user.id)).toStrictEqual([]);
-    expect(h.completed().length).toStrictEqual(1);
-    expect(await h.signsInWith(NEW_PASSWORD)).toBe(true);
-    expect(consoleError.mock.calls.length).toStrictEqual(1);
-  });
-
   it("still voids the pending sign-in code when voiding sign-in links fails", async () => {
     using consoleError = vi
       .spyOn(console, "error")
@@ -380,75 +328,11 @@ describe("password reset partial failures", () => {
     ).toStrictEqual({ status: "success", userId: user.id });
     expect(consoleError.mock.calls.length).toStrictEqual(1);
   });
-
-  it("names the user on session_revocation_failed so the operator can revoke again", async () => {
-    const h = harness();
-    const user = await h.signUp();
-    const token = await h.resetLink();
-    h.faults.add("revokeAllByUser");
-
-    await rejection(
-      () => h.service.resetPassword({ token, password: NEW_PASSWORD }),
-      Error,
-      "revokeAllByUser failed",
-    );
-
-    expect(h.failed()).toStrictEqual([
-      {
-        type: "password_reset.failed",
-        reason: "session_revocation_failed",
-        userId: user.id,
-      },
-    ]);
-    expect(h.completed()).toStrictEqual([]);
-    expect(h.sessionsOf(user.id)).toStrictEqual(["s1", "s2"]);
-    expect(await h.signsInWith(NEW_PASSWORD)).toBe(true);
-  });
-
-  it("reports lockout_reset_failed after the password and sessions changed", async () => {
-    const h = harness();
-    const user = await h.signUp();
-    const token = await h.resetLink();
-    h.faults.add("lockoutReset");
-
-    await rejection(
-      () => h.service.resetPassword({ token, password: NEW_PASSWORD }),
-      Error,
-      "lockoutReset failed",
-    );
-    h.faults.delete("lockoutReset");
-
-    expect(h.failed()).toStrictEqual([
-      {
-        type: "password_reset.failed",
-        reason: "lockout_reset_failed",
-        userId: user.id,
-      },
-    ]);
-    expect(h.completed()).toStrictEqual([]);
-    expect(h.sessionsOf(user.id)).toStrictEqual([]);
-    expect(await h.signsInWith(NEW_PASSWORD)).toBe(true);
-  });
-});
-
-describe("password reset completion event", () => {
-  it("omits sessionsRevoked when neither a store transaction nor a sessions service revoked anything", async () => {
-    const h = harness({ withoutSessions: true });
-    const user = await h.signUp();
-    const token = await h.resetLink();
-
-    expect(
-      await h.service.resetPassword({ token, password: NEW_PASSWORD }),
-    ).toStrictEqual({ userId: user.id });
-    expect(h.completed()).toStrictEqual([
-      { type: "password_reset.completed", userId: user.id },
-    ]);
-  });
 });
 
 describe("password reset with an atomic resetCredential store", () => {
   it("writes the credential, clears the imported hash and revokes sessions in the store call, then asks the sessions service too", async () => {
-    const h = harness({ atomicReset: true });
+    const h = harness();
     const user = await h.signUp();
     await h.service.requestSignInLink(EMAIL);
     const token = await h.resetLink();
@@ -472,7 +356,7 @@ describe("password reset with an atomic resetCredential store", () => {
   });
 
   it("still reports a lockout reset failure after the atomic store call", async () => {
-    const h = harness({ atomicReset: true });
+    const h = harness();
     const user = await h.signUp();
     const token = await h.resetLink();
     h.faults.add("lockoutReset");
@@ -494,7 +378,7 @@ describe("password reset with an atomic resetCredential store", () => {
   });
 
   it("leaves the password, imported hash and sessions untouched when the store call fails", async () => {
-    const h = harness({ atomicReset: true });
+    const h = harness();
     const user = await h.signUp();
     const token = await h.resetLink();
     h.faults.add("resetCredential");
@@ -520,7 +404,7 @@ describe("password reset with an atomic resetCredential store", () => {
   });
 
   it("reports a hash failure before the store call as credential_write_failed", async () => {
-    const h = harness({ atomicReset: true });
+    const h = harness();
     const user = await h.signUp();
     const token = await h.resetLink();
     h.faults.add("hash");
@@ -539,7 +423,7 @@ describe("password reset with an atomic resetCredential store", () => {
   });
 
   it("reports session_revocation_failed when the sessions service fails after the store committed", async () => {
-    const h = harness({ atomicReset: true });
+    const h = harness();
     const user = await h.signUp();
     const token = await h.resetLink();
     h.faults.add("revokeAllByUser");
@@ -567,7 +451,7 @@ describe("password reset with an atomic resetCredential store", () => {
   });
 
   it("revokes through the store alone when no sessions service is configured", async () => {
-    const h = harness({ atomicReset: true, withoutSessions: true });
+    const h = harness({ withoutSessions: true });
     const user = await h.signUp();
     const token = await h.resetLink();
 

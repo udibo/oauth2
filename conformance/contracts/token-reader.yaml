@@ -1,0 +1,23 @@
+suite: token-reader
+trait: TokenReaderInterface
+runner: runTokenReaderContractTests
+source: typescript/src/testing/contract/token-reader.ts
+cases:
+  - id: token-reader/echoes-back-access-token-was
+    rule: "Echoes back the access token it was given"
+    kind: behavior
+  - id: token-reader/projects-client-token-was-issued
+    rule: "Projects the client the token was issued to"
+    kind: behavior
+  - id: token-reader/projects-user-token-was-issued
+    rule: "Projects the user the token was issued for"
+    kind: behavior
+  - id: token-reader/exposes-granted-scope
+    rule: "Exposes the granted scope"
+    kind: behavior
+  - id: token-reader/exposes-expiry-date-token-carries
+    rule: "Exposes an expiry as a Date when the token carries one"
+    kind: behavior
+  - id: token-reader/resolves-undefined-tokens-cannot-validate
+    rule: "Resolves undefined for tokens it cannot validate"
+    kind: behavior

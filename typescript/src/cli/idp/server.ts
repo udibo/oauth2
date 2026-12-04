@@ -518,7 +518,7 @@ function authenticateUserFor(
       };
       if (
         !authentication ||
-        satisfiesAuthenticationRequest(authentication, result)
+        satisfiesAuthenticationRequest(authentication, result, Date.now())
       ) {
         return result;
       }

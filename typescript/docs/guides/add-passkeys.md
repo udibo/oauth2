@@ -19,7 +19,13 @@ forms (`@udibo/oauth2/react/components`) and the test authenticator
 
 - **No attestation.** Registration asks for `attestation: "none"` and stores
   every passkey as unattested. Any passkey manager, operating system, or FIDO2
-  security key works; there is no list of approved authenticators.
+  security key works; there is no list of approved authenticators. An
+  authenticator that sends an attestation statement anyway is accepted, and
+  the statement is ignored.
+- **A passkey cannot switch between synced and device-bound.** Whether a
+  passkey is `multiDevice` is fixed at registration. A sign-in whose
+  authenticator now reports the other kind fails as `invalid`; the person
+  registers a new passkey instead.
 - **Discoverable credentials.** Every passkey is created with
   `residentKey: "required"`, so a person can sign in without typing an
   identifier.

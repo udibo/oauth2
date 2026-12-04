@@ -12,6 +12,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../utils/clock.ts";
 import { sha256Hash } from "../server/utils/hash.ts";
 import { randomToken } from "../utils/crypto.ts";
 
@@ -79,17 +80,17 @@ export interface TokenFlowStore {
    */
   markConsumed(tokenHash: string, consumedAt: number): Promise<boolean>;
   /**
-   * Optional: delete every still-pending token for a `(purpose, subject)` — e.g.
+   * Delete every still-pending token for a `(purpose, subject)` — e.g.
    * invalidate outstanding reset links once one succeeds, or when a new one is
-   * issued. Implement it to harden the flow; the service calls it only if present.
+   * issued.
    *
    * Delete the **pending** records only. Leaving the consumed ones keeps
    * {@link TokenFlowService.inspect} able to answer `consumed` for a token that
    * really was used, instead of the generic `invalid`.
    */
-  deleteBySubject?(purpose: string, subject: string): Promise<void>;
+  deleteBySubject(purpose: string, subject: string): Promise<void>;
   /**
-   * Optional: delete every still-pending record for `(record.purpose,
+   * Delete every still-pending record for `(record.purpose,
    * record.subject)` and save `record`, as one atomic step. Concurrent calls
    * for one pair must leave exactly one of their records pending, so serialize
    * them on the pair (a row lock or advisory lock taken before the delete, or
@@ -97,11 +98,9 @@ export interface TokenFlowStore {
    * then insert under read committed both leave their row behind. Keep
    * consumed records, as {@link TokenFlowStore.deleteBySubject} does.
    *
-   * {@link TokenFlowService.create} calls it for `invalidateExisting` when
-   * present. Without it, the service deletes and then saves in two calls, so
-   * concurrent requests for one pair each leave a live link.
+   * {@link TokenFlowService.create} calls it for `invalidateExisting`.
    */
-  replacePending?(record: TokenFlowRecord): Promise<void>;
+  replacePending(record: TokenFlowRecord): Promise<void>;
 }
 
 /** Options for {@link TokenFlowService.create}. */
@@ -116,10 +115,8 @@ export interface CreateTokenOptions {
   ttlMs: number;
   /**
    * Invalidate any existing pending tokens for this `(purpose, subject)`,
-   * atomically with saving the new one when the store implements
-   * {@link TokenFlowStore.replacePending}. Silently skipped when the store
-   * implements neither it nor {@link TokenFlowStore.deleteBySubject}. Defaults
-   * to `false`.
+   * atomically with saving the new one through
+   * {@link TokenFlowStore.replacePending}. Defaults to `false`.
    */
   invalidateExisting?: boolean;
 }
@@ -170,33 +167,31 @@ export type TokenStatus =
  */
 export class TokenFlowService {
   readonly #store: TokenFlowStore;
+  readonly #clock: Clock;
 
-  /** Wraps an app-owned {@linkcode TokenFlowStore} that persists the token records. */
-  constructor(store: TokenFlowStore) {
+  /**
+   * Wraps an app-owned {@linkcode TokenFlowStore} that persists the token
+   * records. `options.clock` defaults to {@linkcode systemClock}.
+   */
+  constructor(store: TokenFlowStore, options: { clock?: Clock } = {}) {
     this.#store = store;
+    this.#clock = options.clock ?? systemClock;
   }
 
   /**
    * Drop every pending token for a `(purpose, subject)` without redeeming one —
    * e.g. voiding outstanding sign-in links when the user resets their password,
    * so a link an attacker already has stops working.
-   *
-   * Best-effort by design: {@link TokenFlowStore.deleteBySubject} is optional.
-   * Returns `true` when the store implements it and the deletion ran, and
-   * `false` when the store does not, in which case those tokens stay redeemable
-   * until they expire — check the result if that gap matters to you. A store
-   * that throws propagates the error.
+   * A store that throws propagates the error.
    */
-  async invalidate(purpose: string, subject: string): Promise<boolean> {
-    if (!this.#store.deleteBySubject) return false;
+  async invalidate(purpose: string, subject: string): Promise<void> {
     await this.#store.deleteBySubject(purpose, subject);
-    return true;
   }
 
   /** Mint a token; stores its hash and returns the raw token (once). */
   async create(opts: CreateTokenOptions): Promise<CreatedToken> {
     const token = randomToken();
-    const now = Date.now();
+    const now = this.#clock.now();
     const expiresAt = now + opts.ttlMs;
     const record: TokenFlowRecord = {
       tokenHash: await sha256Hash(token),
@@ -206,12 +201,9 @@ export class TokenFlowService {
       expiresAt,
       createdAt: now,
     };
-    if (opts.invalidateExisting && this.#store.replacePending) {
+    if (opts.invalidateExisting) {
       await this.#store.replacePending(record);
     } else {
-      if (opts.invalidateExisting) {
-        await this.invalidate(opts.purpose, opts.subject);
-      }
       await this.#store.save(record);
     }
     return { token, expiresAt };
@@ -243,7 +235,8 @@ export class TokenFlowService {
     const tokenHash = await sha256Hash(token);
     const status = this.#statusOf(await this.#store.get(tokenHash), purpose);
     if (status.status !== "valid") return null;
-    if (!(await this.#store.markConsumed(tokenHash, Date.now()))) return null;
+    if (!(await this.#store.markConsumed(tokenHash, this.#clock.now())))
+      return null;
     return { subject: status.subject, data: status.data };
   }
 
@@ -264,7 +257,7 @@ export class TokenFlowService {
   #statusOf(record: TokenFlowRecord | null, purpose: string): TokenStatus {
     if (!record || record.purpose !== purpose) return { status: "invalid" };
     if (record.consumedAt !== undefined) return { status: "consumed" };
-    if (record.expiresAt <= Date.now()) return { status: "expired" };
+    if (record.expiresAt <= this.#clock.now()) return { status: "expired" };
     return { status: "valid", subject: record.subject, data: record.data };
   }
 }

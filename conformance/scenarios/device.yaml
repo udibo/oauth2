@@ -1,0 +1,147 @@
+area: device
+seed:
+  extends: default
+  clients:
+    - { id: tv-app, grant_types: ["urn:ietf:params:oauth:grant-type:device_code", refresh_token], token_endpoint_auth_method: none }
+    - { id: service, secret: service-secret, grant_types: [client_credentials], token_endpoint_auth_method: client_secret_basic }
+scenarios:
+  - id: device.authorization.response
+    title: The device authorization endpoint answers with the codes, a verification URI, the lifetime and the polling interval
+    steps:
+      - request:
+          path: /device_authorization
+          form: { client_id: tv-app, scope: read }
+        expect:
+          status: 200
+          headers: { cache-control: { $includes: no-store } }
+          json:
+            device_code: { $type: string }
+            user_code: { $type: string }
+            verification_uri: { $regex: "^https?://" }
+            expires_in: { $type: number }
+            interval: { $type: number }
+
+  - id: device.discovery.endpoint
+    title: Metadata advertises the device authorization endpoint and grant
+    steps:
+      - request: { path: /.well-known/oauth-authorization-server }
+        expect:
+          status: 200
+          json:
+            device_authorization_endpoint: "${issuer}/device_authorization"
+            grant_types_supported: { $includes: "urn:ietf:params:oauth:grant-type:device_code" }
+
+  - id: device.poll.pending
+    title: Polling before the user decides answers authorization_pending
+    steps:
+      - request:
+          path: /device_authorization
+          form: { client_id: tv-app, scope: read }
+        capture: { device_code: json.device_code }
+      - request:
+          path: /token
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: tv-app, device_code: "${device_code}" }
+        expect: { status: 400, json: { error: authorization_pending } }
+
+  - id: device.poll.slow-down
+    title: Polling again faster than the interval answers slow_down
+    steps:
+      - request:
+          path: /device_authorization
+          form: { client_id: tv-app, scope: read }
+        capture: { device_code: json.device_code }
+      - request:
+          path: /token
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: tv-app, device_code: "${device_code}" }
+        expect: { status: 400, json: { error: authorization_pending } }
+      - request:
+          path: /token
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: tv-app, device_code: "${device_code}" }
+        expect: { status: 400, json: { error: slow_down } }
+
+  - id: device.poll.approved
+    title: After the user approves, the poll issues tokens for the user, once
+    steps:
+      - request:
+          path: /device_authorization
+          form: { client_id: tv-app, scope: read offline_access }
+        capture: { device_code: json.device_code, user_code: json.user_code }
+      - device: { user_code: "${user_code}", approve: requested }
+      - request:
+          path: /token
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: tv-app, device_code: "${device_code}" }
+        expect:
+          status: 200
+          headers: { cache-control: { $includes: no-store } }
+          json: { access_token: { $type: string }, refresh_token: { $type: string }, scope: { $space_set: read offline_access } }
+        capture: { token: json.access_token }
+      - request: { path: /__resource, bearer: "${token}" }
+        expect: { status: 200, json: { sub: user-alice, client_id: tv-app } }
+      - request:
+          path: /token
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: tv-app, device_code: "${device_code}" }
+        expect: { status: 400, json: { error: { $one_of: [invalid_grant, expired_token] } } }
+
+  - id: device.poll.approved-subset
+    title: The user can approve a subset of the requested scope
+    steps:
+      - request:
+          path: /device_authorization
+          form: { client_id: tv-app, scope: read write }
+        capture: { device_code: json.device_code, user_code: json.user_code }
+      - device: { user_code: "${user_code}", approve: [read] }
+      - request:
+          path: /token
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: tv-app, device_code: "${device_code}" }
+        expect: { status: 200, json: { scope: read } }
+
+  - id: device.poll.denied
+    title: After the user denies, the poll answers access_denied
+    steps:
+      - request:
+          path: /device_authorization
+          form: { client_id: tv-app, scope: read }
+        capture: { device_code: json.device_code, user_code: json.user_code }
+      - device: { user_code: "${user_code}", approve: deny }
+      - request:
+          path: /token
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: tv-app, device_code: "${device_code}" }
+        expect: { status: 400, json: { error: access_denied } }
+
+  - id: device.poll.expired
+    title: Once the device code's lifetime passes, the poll answers expired_token
+    seed:
+      options: { device_code_lifetime: 60 }
+    steps:
+      - request:
+          path: /device_authorization
+          form: { client_id: tv-app, scope: read }
+        capture: { device_code: json.device_code }
+      - clock: { advance: 120 }
+      - request:
+          path: /token
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: tv-app, device_code: "${device_code}" }
+        expect: { status: 400, json: { error: expired_token } }
+
+  - id: device.poll.other-client
+    title: Another client cannot redeem a device code
+    steps:
+      - request:
+          path: /device_authorization
+          form: { client_id: tv-app, scope: read }
+        capture: { device_code: json.device_code, user_code: json.user_code }
+      - device: { user_code: "${user_code}", approve: requested }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: "${device_code}" }
+        expect: { status: 400, json: { error: { $one_of: [invalid_grant, unauthorized_client] }, access_token: { $absent: true } } }
+
+  - id: device.authorization.unregistered-client
+    title: A client not registered for the device grant is refused at the device authorization endpoint
+    steps:
+      - request:
+          path: /device_authorization
+          basic: { username: service, password: service-secret }
+          form: { scope: read }
+        expect: { status: 400, json: { error: unauthorized_client } }

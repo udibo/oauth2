@@ -48,9 +48,9 @@ function summary(
   status: number,
   started: number,
 ): string {
-  return `${method} ${redactedRequestTarget(url)} ${status} ${
-    Date.now() - started
-  }ms`;
+  return `${method} ${redactedRequestTarget(url)} ${status} ${Math.round(
+    performance.now() - started,
+  )}ms`;
 }
 
 /**
@@ -90,7 +90,7 @@ export function requestLogger(
   const emit = print ?? ((line: string) => console.log(line));
   const outerRequest = new AsyncLocalStorage<OuterRequest>();
   return async (c, next) => {
-    const started = Date.now();
+    const started = performance.now();
     const outer = outerRequest.getStore();
     let status = 500;
     if (outer) {

@@ -57,6 +57,7 @@ export {
   runClientServiceContractTests,
 } from "./client.ts";
 export {
+  type ContractTokenService,
   runTokenServiceContractTests,
   type TokenServiceContractOptions,
 } from "./token.ts";
@@ -71,6 +72,7 @@ export {
   runDpopTokenStorageContractTests,
 } from "./dpop.ts";
 export {
+  type RotationTokenService,
   runTokenRotationContractTests,
   type TokenRotationBarriers,
   type TokenRotationContractOptions,

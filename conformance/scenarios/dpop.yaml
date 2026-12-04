@@ -1,0 +1,265 @@
+area: dpop
+seed:
+  extends: default
+  options: { dpop: true }
+scenarios:
+  - id: dpop.token.bound-access-token
+    title: A token request with a DPoP proof gets a DPoP token bound to the key's thumbprint
+    steps:
+      - call: dpop_key
+      - call: dpop
+        with: { key: "${dpop_key}", method: POST, url: "${target}/token" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials, scope: read }
+        expect:
+          status: 200
+          json: { token_type: { $regex: "^(?i:dpop)$" }, access_token: { $type: string } }
+        capture: { token: json.access_token }
+      - request:
+          path: /introspect
+          basic: { username: service, password: service-secret }
+          form: { token: "${token}" }
+        expect:
+          status: 200
+          json: { active: true, cnf: { jkt: "${dpop_key_jkt}" } }
+
+  - id: dpop.resource.proof-required
+    title: The resource accepts a DPoP token with a proof bound to it and refuses it as a bearer token
+    steps:
+      - call: dpop_key
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { token: json.access_token }
+      - call: dpop
+        with: { as: resource_proof, key: "${dpop_key}", method: GET, url: "${target}/__resource", access_token: "${token}" }
+      - request:
+          path: /__resource
+          headers: { authorization: "DPoP ${token}", dpop: "${resource_proof}" }
+        expect: { status: 200, json: { client_id: service } }
+      - request: { path: /__resource, bearer: "${token}" }
+        expect: { status: 401 }
+
+  - id: dpop.resource.other-key-refused
+    title: A proof signed by a different key than the token is bound to is refused at the resource
+    steps:
+      - call: dpop_key
+      - call: dpop_key
+        with: { as: other_key }
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        capture: { token: json.access_token }
+      - call: dpop
+        with: { as: resource_proof, key: "${other_key}", method: GET, url: "${target}/__resource", access_token: "${token}" }
+      - request:
+          path: /__resource
+          headers: { authorization: "DPoP ${token}", dpop: "${resource_proof}" }
+        expect:
+          status: 401
+          headers: { www-authenticate: { $regex: "(^|,\\s*)DPoP\\b" } }
+
+  - id: dpop.resource.missing-ath
+    title: A resource proof without the access token hash is refused
+    steps:
+      - call: dpop_key
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        capture: { token: json.access_token }
+      - call: dpop
+        with: { as: resource_proof, key: "${dpop_key}", method: GET, url: "${target}/__resource" }
+      - request:
+          path: /__resource
+          headers: { authorization: "DPoP ${token}", dpop: "${resource_proof}" }
+        expect: { status: 401 }
+
+  - id: dpop.proof.jti-replay
+    title: A proof whose jti was already used is refused with invalid_dpop_proof
+    steps:
+      - call: dpop_key
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        expect: { status: 200 }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        expect: { status: 400, json: { error: invalid_dpop_proof } }
+
+  - id: dpop.proof.wrong-htu
+    title: A proof for another URL is refused with invalid_dpop_proof
+    steps:
+      - call: dpop_key
+      - call: dpop
+        with: { key: "${dpop_key}", url: "https://elsewhere.example/token" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        expect: { status: 400, json: { error: invalid_dpop_proof } }
+
+  - id: dpop.proof.wrong-htm
+    title: A proof for another method is refused with invalid_dpop_proof
+    steps:
+      - call: dpop_key
+      - call: dpop
+        with: { key: "${dpop_key}", method: GET, url: "${target}/token" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        expect: { status: 400, json: { error: invalid_dpop_proof } }
+
+  - id: dpop.proof.stale-iat
+    title: A proof issued an hour ago is refused with invalid_dpop_proof
+    steps:
+      - call: dpop_key
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token", iat_offset: -3600 }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        expect: { status: 400, json: { error: invalid_dpop_proof } }
+
+  - id: dpop.proof.wrong-typ
+    title: A JWT that is not typed dpop+jwt is refused with invalid_dpop_proof
+    steps:
+      - call: dpop_key
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token", typ: JWT }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        expect: { status: 400, json: { error: invalid_dpop_proof } }
+
+  - id: dpop.proof.malformed
+    title: A DPoP header that is not a JWT is refused with invalid_dpop_proof
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: not-a-jwt }
+          form: { grant_type: client_credentials }
+        expect: { status: 400, json: { error: invalid_dpop_proof } }
+
+  - id: dpop.client.bound-requires-proof
+    title: A client registered for DPoP-bound tokens is refused a token without a proof
+    seed:
+      clients:
+        - { id: service, secret: service-secret, grant_types: [client_credentials], token_endpoint_auth_method: client_secret_basic, dpop_bound_access_tokens: true }
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials }
+        expect: { status: 400, json: { error: { $one_of: [invalid_dpop_proof, invalid_request] }, access_token: { $absent: true } } }
+
+  - id: dpop.nonce.challenge-and-retry
+    title: With server nonces, a proof without one gets use_dpop_nonce and a DPoP-Nonce header, and the retry with it succeeds
+    seed:
+      options: { dpop: true, dpop_nonce: true }
+    steps:
+      - call: dpop_key
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        expect:
+          status: 400
+          headers: { dpop-nonce: { $type: string } }
+          json: { error: use_dpop_nonce }
+        capture: { nonce: header.dpop-nonce }
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token", nonce: "${nonce}" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        expect: { status: 200, json: { token_type: { $regex: "^(?i:dpop)$" } } }
+
+  - id: dpop.nonce.wrong-nonce
+    title: A proof with a nonce the server did not issue gets use_dpop_nonce
+    seed:
+      options: { dpop: true, dpop_nonce: true }
+    steps:
+      - call: dpop_key
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token", nonce: made-up }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        expect:
+          status: 400
+          headers: { dpop-nonce: { $type: string } }
+          json: { error: use_dpop_nonce }
+
+  - id: dpop.refresh.bound-to-key
+    title: A public client's DPoP-bound refresh token works only with proofs from the same key
+    steps:
+      - call: pkce
+      - call: dpop_key
+      - call: dpop_key
+        with: { as: other_key }
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: spa, redirect_uri: https://spa.example/callback, scope: openid offline_access, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302 }
+        capture: { code: location.query.code }
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token" }
+      - request:
+          path: /token
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: authorization_code, client_id: spa, code: "${code}", redirect_uri: https://spa.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 200
+          json: { token_type: { $regex: "^(?i:dpop)$" }, refresh_token: { $type: string } }
+        capture: { refresh: json.refresh_token }
+      - call: dpop
+        with: { key: "${other_key}", url: "${target}/token" }
+      - request:
+          path: /token
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: refresh_token, client_id: spa, refresh_token: "${refresh}" }
+        expect: { status: 400, json: { error: { $one_of: [invalid_dpop_proof, invalid_grant] } } }
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token" }
+      - request:
+          path: /token
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: refresh_token, client_id: spa, refresh_token: "${refresh}" }
+        expect: { status: 200, json: { token_type: { $regex: "^(?i:dpop)$" } } }

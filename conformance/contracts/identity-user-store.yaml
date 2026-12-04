@@ -1,0 +1,41 @@
+suite: identity-user-store
+trait: IdentityUserStore
+runner: runIdentityUserStoreContractTests
+source: typescript/src/testing/contract/identity-user-store.ts
+cases:
+  - id: identity-user-store/returns-undefined-unknown-lookup-keys
+    rule: "Returns undefined for unknown lookup keys and credentials"
+    kind: behavior
+  - id: identity-user-store/creates-distinct-users-resolves-each
+    rule: "Creates distinct users and resolves each profile's lookup keys"
+    kind: behavior
+  - id: identity-user-store/replaces-every-credential-field-without
+    rule: "Replaces every credential field without changing another user"
+    kind: behavior
+  - id: identity-user-store/compares-credential-values-including-every
+    rule: "Compares credential values, including every parameter and absent params"
+    kind: behavior
+  - id: identity-user-store/upgrades-absent-credential-only-once
+    rule: "Upgrades an absent credential only once"
+    kind: behavior
+  - id: identity-user-store/allows-exactly-concurrent-replacement-same
+    rule: "Allows exactly one concurrent replacement of the same credential"
+    kind: race
+    guards: "Two concurrent password changes both succeeding against the same old credential."
+  - id: identity-user-store/resets-credential-revokes-every-session
+    rule: "Resets the credential and revokes every session of the user, and only that user"
+    kind: behavior
+  - id: identity-user-store/changes-nothing-reset-fails-step
+    rule: "Changes nothing when the reset fails at any step"
+    kind: fault
+    guards: "A credential reset that half-applies when one of its steps fails."
+  - id: identity-user-store/verifies-only-issued-email-idempotent
+    rule: "Verifies only the issued-for email and is idempotent"
+    kind: behavior
+  - id: identity-user-store/upgrades-imported-credential-only-imported
+    rule: "Upgrades an imported credential only while its imported hash stands"
+    kind: fault
+    guards: "An imported-hash upgrade overwriting a credential that changed since it was read."
+  - id: identity-user-store/clears-selected-imported-credential-idempotent
+    rule: "Clears the selected imported credential and is idempotent"
+    kind: behavior

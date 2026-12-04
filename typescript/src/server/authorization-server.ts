@@ -21,6 +21,7 @@
  * @module
  */
 
+import { epochSeconds } from "../utils/clock.ts";
 import type { AuthorizeParameters } from "../models/authorization-code.ts";
 import type {
   AuthenticationContext,
@@ -61,7 +62,10 @@ import {
   authenticateClientCredentials,
   extractClientCredentials,
 } from "./client-authentication.ts";
-import { resourceIndicatorOf } from "./_resource-indicator.ts";
+import {
+  resourceIndicatorOf,
+  resourcePolicyFor,
+} from "./_resource-indicator.ts";
 import {
   assertSupportedValues,
   authenticationShortfall,
@@ -70,7 +74,12 @@ import {
 } from "./authentication-request.ts";
 import type { IsPublicSuffix } from "./redirect-uri.ts";
 import { isRedirectUriPattern, matchRedirectUri } from "./redirect-uri.ts";
-import type { DispatchableGrant, TokenRequestBinding } from "./grants/grant.ts";
+import {
+  acceptScope,
+  type Grant,
+  parseScope,
+  type TokenRequestBinding,
+} from "./grants/grant.ts";
 import {
   DPOP_SIGNING_ALGORITHMS,
   type DpopOptions,
@@ -200,7 +209,7 @@ export interface AuthorizationServerGrants<
   S extends AbstractScope,
 > {
   /** Maps an OAuth2 `grant_type` value to the grant that handles it. */
-  [grantType: string]: DispatchableGrant<Client, User, S>;
+  [grantType: string]: Grant<Client, User, S>;
 }
 
 /**
@@ -939,7 +948,7 @@ function isAuthorizationCodeGrant<
   User,
   S extends AbstractScope,
 >(
-  grant: DispatchableGrant<Client, User, S>,
+  grant: Grant<Client, User, S>,
 ): grant is AuthorizationCodeGrant<Client, User, S> {
   return grant instanceof AuthorizationCodeGrant;
 }
@@ -949,7 +958,7 @@ function isDeviceAuthorizationGrant<
   User,
   S extends AbstractScope,
 >(
-  grant: DispatchableGrant<Client, User, S>,
+  grant: Grant<Client, User, S>,
 ): grant is DeviceAuthorizationGrant<Client, User, S> {
   return grant instanceof DeviceAuthorizationGrant;
 }
@@ -1062,6 +1071,7 @@ export class AuthorizationServer<
       errorFormat: options.errorFormat,
       throwOnError: options.throwOnError,
       dpop: options.dpop,
+      clock: options.clock,
     });
     this.#resolve = options.resolve;
     this.grants = { ...options.grants };
@@ -1178,7 +1188,7 @@ export class AuthorizationServer<
     const { tokenService } = services;
     if (token.accessTokenExpiresAt) {
       bearerToken.expires_in = Math.round(
-        (token.accessTokenExpiresAt.getTime() - Date.now()) / 1000,
+        (token.accessTokenExpiresAt.getTime() - this.clock.now()) / 1000,
       );
     } else if (tokenService) {
       bearerToken.expires_in = tokenService.accessTokenLifetime;
@@ -1205,7 +1215,7 @@ export class AuthorizationServer<
   async createTokenResponse(
     token: Token<Client, User, S>,
     context: AuthorizationServerContext<Client, User, S>,
-    grant?: DispatchableGrant<Client, User, S>,
+    grant?: Grant<Client, User, S>,
   ): Promise<Response> {
     const body = this.bearerToken(token, context.services);
     if (grant?.issuedTokenType) body.issued_token_type = grant.issuedTokenType;
@@ -1259,7 +1269,7 @@ export class AuthorizationServer<
     }
   }
 
-  #grantFromBody(body: FormData): DispatchableGrant<Client, User, S> {
+  #grantFromBody(body: FormData): Grant<Client, User, S> {
     const grantType = body.get("grant_type");
     if (typeof grantType !== "string") {
       throw new InvalidRequestError("grant_type parameter required");
@@ -1327,15 +1337,15 @@ export class AuthorizationServer<
     });
     if (!bytes) {
       throw new InvalidRequestError(
-        413,
         `request body exceeds ${this.#maxBodyBytes} bytes`,
+        { status: 413 },
       );
     }
     return bytes;
   }
 
   async #beginClientAuthenticatedRequest<
-    G extends DispatchableGrant<Client, User, S> | undefined = undefined,
+    G extends Grant<Client, User, S> | undefined = undefined,
   >(
     request: Request,
     options: {
@@ -1455,7 +1465,7 @@ export class AuthorizationServer<
     const proof = await verifyDpopProof(
       request.headers,
       { method: "POST", url, nonceRequired },
-      dpop,
+      { clock: this.clock, ...dpop },
     );
     if (proof) return { confirmation: { jkt: proof.jkt } };
     if (client.dpopBoundAccessTokens) {
@@ -1557,7 +1567,7 @@ export class AuthorizationServer<
     if (!token.scope?.has("openid")) return undefined;
 
     const key = await this.#idTokenSigningKey(token.client);
-    const now = Math.floor(Date.now() / 1000);
+    const now = epochSeconds(this.clock);
     const claims: Record<string, unknown> = {
       ...(await this.#oidcClaims(
         token.user,
@@ -1612,7 +1622,8 @@ export class AuthorizationServer<
   async handleOidcMetadataRequest(request: Request): Promise<Response> {
     if (!this.signingKeys) {
       return this.#handleEndpointError(
-        new OAuth2Error(404, "OIDC issuance is not enabled", {
+        new OAuth2Error("OIDC issuance is not enabled", {
+          status: 404,
           extensions: { error: "not_found" },
         }),
       );
@@ -1627,7 +1638,8 @@ export class AuthorizationServer<
   async handleJwksRequest(_request: Request): Promise<Response> {
     if (!this.signingKeys) {
       return this.#handleEndpointError(
-        new OAuth2Error(404, "OIDC issuance is not enabled", {
+        new OAuth2Error("OIDC issuance is not enabled", {
+          status: 404,
           extensions: { error: "not_found" },
         }),
       );
@@ -2066,7 +2078,7 @@ export class AuthorizationServer<
     }
 
     this.#validateResponseType(params.responseType);
-    const requestedScope = grant.parseScope(params.scope);
+    const requestedScope = parseScope(grant.Scope, params.scope);
     this.#validateChallenge(grant, params);
     const resourcePolicy = this.#resourcePolicy(grant, services.tokenService);
     const resource = resourcePolicy
@@ -2097,7 +2109,7 @@ export class AuthorizationServer<
     const shortfall = authenticationShortfall(
       authentication,
       authResult,
-      Date.now(),
+      this.clock.now(),
     );
     if (shortfall) throw new LoginRequiredError(shortfall);
     const { user, authorizedScope } = authResult;
@@ -2106,7 +2118,6 @@ export class AuthorizationServer<
     );
 
     const consented = await this.#resolveScopeAndConsent({
-      grant,
       client,
       user,
       requestedScope,
@@ -2159,13 +2170,7 @@ export class AuthorizationServer<
     grant: AuthorizationCodeGrant<Client, User, S>,
     tokenService: TokenServiceInterface<Client, User, S>,
   ): TokenServiceInterface<Client, User, S>["acceptedResource"] {
-    if (!grant.resourceIndicators) return undefined;
-    if (!tokenService.acceptedResource) {
-      throw new ServerError(
-        "resourceIndicators requires tokenService.acceptedResource",
-      );
-    }
-    return tokenService.acceptedResource;
+    return resourcePolicyFor(grant.resourceIndicators, tokenService);
   }
 
   #authorizeErrorResponse(
@@ -2179,9 +2184,8 @@ export class AuthorizationServer<
 
     const { searchParams } = redirectUrl;
     searchParams.set("error", error.extensions.error ?? "server_error");
-    // Use exposedMessage, never raw error.message, so 5xx server_error detail isn't leaked into the redirect.
-    const description =
-      error.extensions.error_description ?? error.exposedMessage;
+    // Use detail, never raw error.message, so 5xx server_error detail isn't leaked into the redirect.
+    const description = error.extensions.error_description ?? error.detail;
     if (description) {
       searchParams.set("error_description", description);
     }
@@ -2300,7 +2304,6 @@ export class AuthorizationServer<
   }
 
   async #resolveScopeAndConsent(options: {
-    grant: AuthorizationCodeGrant<Client, User, S>;
     client: Client;
     user: User;
     requestedScope: S | undefined;
@@ -2310,7 +2313,6 @@ export class AuthorizationServer<
     authentication: AuthenticationRequest;
   }): Promise<{ scope: S | undefined } | Response> {
     const {
-      grant,
       client,
       user,
       requestedScope,
@@ -2320,7 +2322,7 @@ export class AuthorizationServer<
       authentication,
     } = options;
 
-    const acceptedScope = await grant.acceptedScope(
+    const acceptedScope = await acceptScope(
       client,
       user,
       requestedScope,
@@ -2399,8 +2401,8 @@ export class AuthorizationServer<
    * when a refresh token was live at lookup but `revoke` answers `false`
    * because a concurrent rotation claimed it first. A sign-out that races
    * the client's own refresh therefore still ends the session. A token
-   * revoked other than by rotation, a token with no family, and a service
-   * without `getRevokedRefreshToken` and `revokeFamily` revoke nothing more.
+   * revoked other than by rotation and a token with no family revoke nothing
+   * more.
    * The refresh grant's `replayGraceSeconds` does not apply here, and
    * `onTokenReuse` does not fire; the server reports the revocation to
    * {@linkcode AuthorizationServerOptions.onRotatedOutRevocation} instead.
@@ -2460,9 +2462,6 @@ export class AuthorizationServer<
     value: string,
     client: Client,
   ): Promise<void> {
-    if (!tokenService.getRevokedRefreshToken || !tokenService.revokeFamily) {
-      return;
-    }
     const rotatedOut = await tokenService.getRevokedRefreshToken(value);
     if (
       rotatedOut?.rotatedAt &&
@@ -2590,7 +2589,7 @@ export class AuthorizationServer<
 
       if (
         !resolved ||
-        (expiresAt && expiresAt < new Date()) ||
+        (expiresAt && expiresAt.getTime() < this.clock.now()) ||
         (this.#canIntrospectToken &&
           (await this.#canIntrospectToken(
             client,
@@ -2863,7 +2862,9 @@ export class AuthorizationServer<
 
       const scopeText = body.get("scope");
       const scope =
-        typeof scopeText === "string" ? grant.parseScope(scopeText) : undefined;
+        typeof scopeText === "string"
+          ? parseScope(grant.Scope, scopeText)
+          : undefined;
 
       // RFC 8628 §3.2 requires a verification_uri the user can visit.
       if (!context.verificationUri) {
@@ -2884,7 +2885,7 @@ export class AuthorizationServer<
         user_code: authorization.userCode,
         verification_uri: context.verificationUri,
         expires_in: Math.floor(
-          (authorization.expiresAt.getTime() - Date.now()) / 1000,
+          (authorization.expiresAt.getTime() - this.clock.now()) / 1000,
         ),
         interval: authorization.interval,
       };
@@ -3019,12 +3020,19 @@ export function localAuthServerFetch<
   };
 }
 
-export { AbstractGrant } from "./grants/grant.ts";
-export type {
-  DispatchableGrant,
-  GrantOptions,
-  GrantServices,
-  TokenRequestBinding,
+export {
+  acceptScope,
+  authenticateGrantClient,
+  bindingExtensions,
+  capAtFamilyExpiry,
+  generateToken,
+  type Grant,
+  type GrantOptions,
+  type GrantServices,
+  type GrantSettings,
+  grantSettings,
+  parseScope,
+  type TokenRequestBinding,
 } from "./grants/grant.ts";
 export { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 export type { PKCEClientCredentials } from "./grants/authorization-code.ts";
@@ -3092,6 +3100,9 @@ export {
   type AccessTokenExtensions,
   AbstractTokenService,
   type AbstractTokenServiceOptions,
+  type AuthorizationCodeTokenService,
+  type DeviceCodeTokenService,
+  type RefreshTokenService,
   type ResourcePolicyContext,
   type TokenServiceInterface,
 } from "./services/token.ts";

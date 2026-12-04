@@ -154,29 +154,24 @@ need local password or authorization-code tables. An app hosting password login
 needs credential storage and session revocation; email codes additionally need
 an `OtpStore`, while reset links and magic links use `TokenFlowStore`.
 
-Automatic password rehash or import upgrades require
+Automatic password rehash and import upgrades use
 `IdentityUserStore.replaceCredential`. It must atomically compare all old
 credential fields before writing the replacement. A failed comparison writes
-nothing and the password is re-verified against the credential now stored;
-omitting the capability skips automatic upgrades. Explicit password resets still
-use `setCredential`.
+nothing and the password is re-verified against the credential now stored.
+Password resets use `resetCredential`, which writes the credential and ends
+the user's sessions in one step.
 
 For rotating refresh tokens, implement `rotate` so the claim of the old
 credential and the save of its successor are one atomic step, and serialize it
 with `revokeFamily`, for example with a lock per family taken first in both;
 `runTokenRotationContractTests`, with your store's barrier wired, checks both.
-Keep replay tombstones if you enable reuse detection. Without `rotate`, the
-library's calls are separate storage operations: `revokeRotated`, or `revoke`
-when it is absent, must return `true` only to the caller that consumed the old
-credential, your adapter must account for competing writes and failures, and
-`revokeFamily` must record the revoked family so a racing save cannot restore
-it.
+Keep replay tombstones so `getRevokedRefreshToken` can find a replayed token's
+family.
 
 Every store's `revoke`, for tokens and for authorization codes, must be an
 atomic compare-and-delete that returns `true` only to the caller that removed
-the record, whether or not the store implements `rotate`, `revokeRotated` or
-`exchangeCode`. `runTokenServiceContractTests` races eight callers on one
-refresh token through `revoke` and, when present, `revokeRotated`, and
+the record. `runTokenServiceContractTests` races eight callers on one
+refresh token through `revoke`, and
 `runAuthorizationCodeServiceContractTests` races eight callers on one code.
 Those callers share the test's process, so the suites cannot catch a claim held
 in process memory or serialized by a single connection: keep the claim in the
@@ -186,14 +181,11 @@ For authorization codes, implement `exchangeCode` so the claim of the code and
 the save of its token are one atomic step, persist `codeVerifierHash` with
 the token, and have `revokeCode` honor the client and the `codeVerifierHash` it
 is given; `runCodeExchangeContractTests` and
-`runTokenServiceContractTests` check them. Without `exchangeCode`, the grant
-claims the code through `AuthorizationCodeServiceInterface.revoke`, and a code
-replayed between that claim and the save still leaves the token saved next
-live.
+`runTokenServiceContractTests` check them.
 
 For the device authorization grant, implement `exchangeDeviceCode` so the claim
-of an approved device code and the save of its token are one atomic step.
-Without it, a save that fails after the claim spends the user's approval.
+of an approved device code and the save of its token are one atomic step, so
+a save that fails leaves the user's approval unspent.
 `runDeviceCodeExchangeContractTests` checks it under concurrent callers, with
 `DeviceCodeExchangeBarriers` wired between the claim and the insert. Make
 `approve` and `deny` conditional writes on a pending, unexpired record that

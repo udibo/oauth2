@@ -77,6 +77,14 @@ function relationalTokenFlowStore(): TokenFlowStore {
       store.markConsumed(tokenHash, consumedAt),
     deleteBySubject: (purpose, subject) =>
       store.deleteBySubject(purpose, existingUser(subject)),
+    replacePending: async (record) => {
+      existingUser(record.subject);
+      if (savedTokenHashes.has(record.tokenHash)) {
+        throw new Error(`duplicate token hash ${record.tokenHash}`);
+      }
+      savedTokenHashes.add(record.tokenHash);
+      await store.replacePending(record);
+    },
   };
 }
 
@@ -96,7 +104,7 @@ function uuidKeyedOtpStore(): OtpStore {
 describe("relational fixture stores", () => {
   it("refuse the ids a relational backend would refuse", async () => {
     await expect(
-      userKeyed(new MemoryLockoutStore()).get("user-1"),
+      userKeyed(new MemoryLockoutStore()).get("user-1", Date.now()),
     ).rejects.toThrow("no user user-1");
     await expect(uuidKeyedOtpStore().consume("otp-1")).rejects.toThrow(
       "invalid uuid otp-1",

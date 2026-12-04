@@ -7,6 +7,7 @@
  * @module
  */
 
+import { type Clock, epochSeconds, systemClock } from "../../utils/clock.ts";
 import { toArrayBuffer } from "../../utils/_buffer.ts";
 import { decodeBase64 } from "../../utils/_encoding.ts";
 import { base64urlEncode } from "../../utils/crypto.ts";
@@ -53,6 +54,8 @@ export interface AppleClientSecretOptions {
   expiresInSeconds?: number;
   /** Provider id used in error messages. Defaults to `"apple"`. */
   providerId?: string;
+  /** Time source for `iat`, `exp` and the cached secret's renewal. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 const encoder = new TextEncoder();
@@ -174,7 +177,7 @@ export async function generateAppleClientSecret(
   }
 
   const privateKey = await importPrivateKey(providerId, options.privateKey);
-  const now = Math.floor(Date.now() / 1000);
+  const now = epochSeconds(options.clock ?? systemClock);
   const header = { alg: "ES256", kid: keyId };
   const payload = {
     iss: teamId,
@@ -219,8 +222,9 @@ export function createAppleClientSecretFactory(
   const renewBefore = options.renewBeforeSeconds ?? 60 * 60;
   let cached: { secret: string; expiresAt: number } | null = null;
 
+  const clock = options.clock ?? systemClock;
   return async () => {
-    const now = Math.floor(Date.now() / 1000);
+    const now = epochSeconds(clock);
     if (cached && now < cached.expiresAt - renewBefore) {
       return cached.secret;
     }

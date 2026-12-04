@@ -132,22 +132,24 @@ export function authenticationShortfall(
  * user re-authenticated. `acr_values` is a preference and never fails the
  * check.
  *
- * @param now The current time in epoch milliseconds. Defaults to `Date.now()`.
+ * @param now The current time in epoch milliseconds, from the caller's clock.
  *
  * @example
  * ```ts
  * import { satisfiesAuthenticationRequest } from "@udibo/oauth2/server";
  *
+ * const now = Date.now();
  * const fresh = satisfiesAuthenticationRequest(
  *   { prompt: [], maxAge: 300, acrValues: [] },
- *   { authenticationContext: { auth_time: Math.floor(Date.now() / 1000) } },
+ *   { authenticationContext: { auth_time: Math.floor(now / 1000) } },
+ *   now,
  * );
  * ```
  */
 export function satisfiesAuthenticationRequest(
   request: AuthenticationRequest,
   outcome: AuthenticationOutcome,
-  now: number = Date.now(),
+  now: number,
 ): boolean {
   return authenticationShortfall(request, outcome, now) === undefined;
 }

@@ -1,0 +1,27 @@
+suite: device-code-exchange
+trait: TokenServiceInterface
+runner: runDeviceCodeExchangeContractTests
+source: typescript/src/testing/contract/device-code-exchange.ts
+cases:
+  - id: device-code-exchange/claims-authorization-both-codes-saves
+    rule: "Claims the authorization by both codes and saves its token in one call"
+    kind: behavior
+  - id: device-code-exchange/refuses-authorization-was-already-claimed
+    rule: "Refuses an authorization that was already claimed, persisting nothing"
+    kind: behavior
+  - id: device-code-exchange/persists-exactly-token-n-concurrent
+    rule: "Persists exactly one token for several concurrent exchanges of one device code"
+    kind: race
+    guards: "Concurrent device-code exchanges each minting a token."
+  - id: device-code-exchange/refuses-second-exchange-starts-first
+    rule: "Refuses a second exchange that starts while the first is held after its claim"
+    kind: race
+    guards: "A device-code claim that is not visible until the first exchange commits."
+  - id: device-code-exchange/leaves-authorization-claimable-persists-nothing
+    rule: "Leaves the authorization claimable and persists nothing when the token cannot be persisted"
+    kind: fault
+    guards: "A failed insert that burns the device authorization or leaves a partial token."
+  - id: device-code-exchange/rolls-claim-back-insert-fails
+    rule: "Rolls the claim back when the insert fails after it"
+    kind: fault
+    guards: "A claim that commits even though the token insert after it failed."

@@ -1,0 +1,99 @@
+{
+  "$comment": "Test-only keys and credentials. Never use them outside the conformance suite.",
+  "signing_keys": [
+    {
+      "kty": "EC",
+      "x": "xlSfJNvrMsK3KPeZfJLMBSD6twMnF15De-AwqsvbzuM",
+      "y": "B0cto5p0txPh0YorL0cTAzGcFChUAVCbxRzv_05T0Ps",
+      "crv": "P-256",
+      "d": "wafACFlXMdRNb94exqm5bZ6GkcmfBVYKLLr-GkH4RDE",
+      "kid": "conformance-es256",
+      "alg": "ES256",
+      "use": "sig"
+    },
+    {
+      "kty": "RSA",
+      "n": "j55aB4eipLNqrWlchy042BeE_YWPHbGu2CnagybLC_TDrA2c0x46cs01gySt3-FmgkPw8-gymJoAlFJhhyG-6uZ-rgszsGoMUHNWcIj5hlNwiADAnmd89735QU4doulB9iBnxTgYkLTYQGVaF4bA--bEE_Q2Hjj-TnInlTPJ0ibVVUaSc5UfCV_bGDwS37ZexTdXA9YkvPAJzAYzS4Og8T2ryIEa4eznpxWHjcAT8-YP-x4bQDtRT4-gmypXaqlWwk12g8m3_zDRDvvkPJkDQuc-g2iIl5QL1enObSW1z_aM4m6keqNzYly660DF_ppILtjTJlzjMFMblEfizxH_iQ",
+      "e": "AQAB",
+      "d": "Ij3tljUDFMTITv87delUz8TPywhwhnJqTxSviiySJdAeZSO7u-RNqDiAJTv2DtZ1c-KSDP1ULuks8TAxG6BynhwFoSZ_lPS76eSN-_fUkm_LeUnAoyPmekT7rFPdIg3-UZoJU87boIjVtIjVsZ1J3uV245EK5CrPi1GRWXQHDwkiwg5yYJChRhn79wYb5YOJF6EJVXwJ3ub-AJj7xxCG03aLV_P8Zhp8SK_LimnnDHDPsxqZ3u8mKk2GsauI5XDfHOz8fekwyCbPSo43ZPCCBgPZUq7id9D3AijxyQ5ER3ahfyf-FEC3yH_hWa5lNvXokanKIMxnf1tmZYIDi01Chw",
+      "p": "xfJWMFgp-zUwGjQqMdtwMdLskJoN1C1Nb_CiJFFF_-dOyv1ZLqcJxZhMyuhKdCYNk6MBYbBCSD_j1jDWeSGIrnAbyFhyTOmxcGBgHjIJf7qL5FDIofr5JFz6u6CZofUywdDn0gf3hgUFlhF_NuDg2iUiJRxWR0h4DmTV_w3hLTs",
+      "q": "ub0cPBSzgA5LZC06olkPSghZr0NVIg67crckhGnZInXSB6vujN5Y2aPU3XmzPCNFeXhkE0cZSN4RI5AUX4Clk2T-EuFVlqAqclh9FpJZNAPbig_B1jNNKMZfA7GFk3YwKZJkHBy6KfJ344dX2sToUaC475zSPAAv0tp9ZfDWSgs",
+      "dp": "vEHbGMVwv9p48iL0klBJ5wjcNjZdupKPWEv6WSH2ugfKFyJWRBlXINbVChFcZhSeyu-3a6oPj9k7ncT65V8wN_6lXahIpL-JIwB1yaH7CMBpNW5jMjKX6q6HRBTcqHyjllNRdp5fGdYC1xOy8oVzM-UnETZfFBJnJAFgyN7xbms",
+      "dq": "BQWj-cvlfpTkXPUMHM-jpjDLm_2KE72qO9PP3PSvtkrRPvvbG1v3swrG-qYLvpiFjF9A9XR6romylO-UXXCxCWc1p3UIR2ZVP3o9B5s1Zj6kdPswFoaUk4GpmAP4xJ_xdW5L3qa4MeIoc7J5IaUpUuuxlGj9Fjo7EMxvj44PfTk",
+      "qi": "OH4ukACXhbVx9JBQJYS9cDob9u2S0ceZvZru7JrBWxsy_PizYknPa7k8K7IfVSLxyn7gmab88TU5hifjyRLodgrmElFKHnvPAWd58DOhmPq3hZ6ccMB1mI6undMhuFHwsUGowtBc-p5j0d56AreLzR-hK2F3Cf-nowyYlMl8ITM",
+      "kid": "conformance-rs256",
+      "alg": "RS256",
+      "use": "sig"
+    }
+  ],
+  "scopes": [
+    "openid",
+    "profile",
+    "email",
+    "offline_access",
+    "read",
+    "write"
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice@example.com",
+      "password": "alice-password",
+      "claims": {
+        "name": "Alice Example",
+        "email": "alice@example.com",
+        "email_verified": true
+      }
+    },
+    {
+      "id": "user-bob",
+      "username": "bob@example.com",
+      "password": "bob-password",
+      "claims": {
+        "name": "Bob Example",
+        "email": "bob@example.com",
+        "email_verified": false
+      }
+    }
+  ],
+  "clients": [
+    {
+      "id": "web-app",
+      "secret": "web-app-secret",
+      "redirect_uris": [
+        "https://rp.example/callback"
+      ],
+      "post_logout_redirect_uris": [
+        "https://rp.example/signed-out"
+      ],
+      "grant_types": [
+        "authorization_code",
+        "refresh_token"
+      ],
+      "token_endpoint_auth_method": "client_secret_basic"
+    },
+    {
+      "id": "spa",
+      "redirect_uris": [
+        "https://spa.example/callback"
+      ],
+      "grant_types": [
+        "authorization_code",
+        "refresh_token"
+      ],
+      "token_endpoint_auth_method": "none"
+    },
+    {
+      "id": "service",
+      "secret": "service-secret",
+      "grant_types": [
+        "client_credentials"
+      ],
+      "token_endpoint_auth_method": "client_secret_basic"
+    }
+  ],
+  "login": {
+    "user": "user-alice",
+    "approve": "requested"
+  }
+}

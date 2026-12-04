@@ -1,0 +1,18 @@
+suite: dpop-replay-store
+trait: DpopReplayStore
+runner: runDpopReplayStoreContractTests
+source: typescript/src/testing/contract/dpop.ts
+cases:
+  - id: dpop-replay-store/spends-key-once
+    rule: "Spends a key once"
+    kind: behavior
+  - id: dpop-replay-store/spends-distinct-keys-independently
+    rule: "Spends distinct keys independently"
+    kind: behavior
+  - id: dpop-replay-store/lets-exactly-concurrent-spends-key
+    rule: "Lets exactly one of concurrent spends of one key succeed"
+    kind: race
+    guards: "A DPoP proof replayed concurrently being accepted more than once."
+  - id: dpop-replay-store/spends-key-again-once-record
+    rule: "Spends a key again once its record has expired"
+    kind: behavior

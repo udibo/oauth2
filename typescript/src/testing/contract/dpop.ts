@@ -52,25 +52,25 @@ export function runDpopReplayStoreContractTests(
       store = await options.makeStore();
     });
 
-    it("spends a key once", async () => {
+    it("spends a key once [contract:dpop-replay-store/spends-key-once]", async () => {
       expect(await store.spend("jkt:jti-1", later())).toBe(true);
       expect(await store.spend("jkt:jti-1", later())).toBe(false);
     });
 
-    it("spends distinct keys independently", async () => {
+    it("spends distinct keys independently [contract:dpop-replay-store/spends-distinct-keys-independently]", async () => {
       expect(await store.spend("jkt:jti-1", later())).toBe(true);
       expect(await store.spend("jkt:jti-2", later())).toBe(true);
       expect(await store.spend("other:jti-1", later())).toBe(true);
     });
 
-    it("lets exactly one of concurrent spends of one key succeed", async () => {
+    it("lets exactly one of concurrent spends of one key succeed [contract:dpop-replay-store/lets-exactly-concurrent-spends-key]", async () => {
       const results = await Promise.all(
         Array.from({ length: 16 }, () => store.spend("jkt:race", later())),
       );
       expect(results.filter(Boolean)).toHaveLength(1);
     });
 
-    it("spends a key again once its record has expired", async () => {
+    it("spends a key again once its record has expired [contract:dpop-replay-store/spends-key-again-once-record]", async () => {
       expect(
         await store.spend("jkt:expired", new Date(Date.now() - 1_000)),
       ).toBe(true);
@@ -187,7 +187,7 @@ export function runDpopTokenStorageContractTests<
       return token;
     }
 
-    it("keeps a bound token's confirmation through every read", async () => {
+    it("keeps a bound token's confirmation through every read [contract:dpop-token-storage/keeps-bound-tokens-confirmation-through]", async () => {
       const jkt = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I";
       const token = await save(jkt);
 
@@ -199,7 +199,7 @@ export function runDpopTokenStorageContractTests<
       ).toEqual({ jkt });
     });
 
-    it("reads a token saved without a confirmation back without one", async () => {
+    it("reads a token saved without a confirmation back without one [contract:dpop-token-storage/reads-token-saved-without-confirmation]", async () => {
       const token = await save();
 
       expect(

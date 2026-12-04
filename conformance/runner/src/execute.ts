@@ -1,0 +1,209 @@
+import { interpolate, match, type Vars } from "./match.ts";
+import type { ExpectSpec, RequestSpec, Scenario, ScenarioFile, Step } from "./scenario.ts";
+import { mergeSeed } from "./scenario.ts";
+import { STEPS } from "./steps.ts";
+
+/** What the runner keeps of a response. */
+export interface Snapshot {
+  status: number;
+  headers: Record<string, string>;
+  text: string;
+  json: unknown;
+}
+
+function toQuery(values: Record<string, string | string[]>): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    for (const item of Array.isArray(value) ? value : [value]) params.append(key, String(item));
+  }
+  return params;
+}
+
+/** Builds the `fetch` arguments for a request step after interpolation. */
+export function buildRequest(target: string, spec: RequestSpec): Request {
+  const url = new URL(spec.path, target);
+  if (spec.query) {
+    for (const [key, value] of toQuery(spec.query)) url.searchParams.append(key, value);
+  }
+  const headers = new Headers(spec.headers);
+  let body: string | undefined;
+  if (spec.form) {
+    body = toQuery(spec.form).toString();
+    if (!headers.has("content-type")) {
+      headers.set("content-type", "application/x-www-form-urlencoded");
+    }
+  } else if (spec.json !== undefined) {
+    body = JSON.stringify(spec.json);
+    if (!headers.has("content-type")) headers.set("content-type", "application/json");
+  }
+  if (spec.basic) {
+    const encode = (value: string): string =>
+      encodeURIComponent(value).replace(/%20/g, "+");
+    const credentials = `${encode(spec.basic.username)}:${encode(spec.basic.password)}`;
+    headers.set("authorization", `Basic ${Buffer.from(credentials).toString("base64")}`);
+  }
+  if (spec.bearer !== undefined) headers.set("authorization", `Bearer ${spec.bearer}`);
+  const method = spec.method ?? (body === undefined ? "GET" : "POST");
+  return new Request(url, { method, headers, ...(body === undefined ? {} : { body }) });
+}
+
+async function snapshot(response: Response): Promise<Snapshot> {
+  const text = await response.text();
+  let json: unknown;
+  try {
+    json = text ? JSON.parse(text) : undefined;
+  } catch {
+    json = undefined;
+  }
+  const headers: Record<string, string> = {};
+  response.headers.forEach((value, key) => {
+    headers[key] = value;
+  });
+  return { status: response.status, headers, text, json };
+}
+
+function readPath(value: unknown, path: string[]): unknown {
+  let current = value;
+  for (const key of path) {
+    if (typeof current !== "object" || current === null) return undefined;
+    current = (current as Record<string, unknown>)[key];
+  }
+  return current;
+}
+
+function locationParts(snap: Snapshot, target: string): {
+  url: string | undefined;
+  query: Record<string, string>;
+  fragment: Record<string, string>;
+} {
+  const location = snap.headers["location"];
+  if (!location) return { url: undefined, query: {}, fragment: {} };
+  const url = new URL(location, target);
+  const query = Object.fromEntries(url.searchParams);
+  const fragment = Object.fromEntries(new URLSearchParams(url.hash.slice(1)));
+  return { url: `${url.origin}${url.pathname}`, query, fragment };
+}
+
+/**
+ * Reads a capture source from a response: `status`, `json.<path>`,
+ * `header.<name>`, `location`, `location.query.<name>` or
+ * `location.fragment.<name>`.
+ */
+export function capture(snap: Snapshot, source: string, target: string): unknown {
+  const [head, ...rest] = source.split(".");
+  switch (head) {
+    case "status":
+      return snap.status;
+    case "json":
+      return readPath(snap.json, rest);
+    case "header":
+      return snap.headers[rest.join(".").toLowerCase()];
+    case "location": {
+      const parts = locationParts(snap, target);
+      if (rest.length === 0) return snap.headers["location"];
+      if (rest[0] === "query") return parts.query[rest.slice(1).join(".")];
+      if (rest[0] === "fragment") return parts.fragment[rest.slice(1).join(".")];
+      throw new Error(`unknown capture source ${source}`);
+    }
+    default:
+      throw new Error(`unknown capture source ${source}`);
+  }
+}
+
+/** Every way `snap` differs from `expected`. */
+export function check(snap: Snapshot, expected: ExpectSpec, target: string): string[] {
+  const problems: string[] = [];
+  if (expected.status !== undefined) problems.push(...match(snap.status, expected.status, "status"));
+  for (const [name, value] of Object.entries(expected.headers ?? {})) {
+    problems.push(...match(snap.headers[name.toLowerCase()], value, `header ${name}`));
+  }
+  if (expected.json !== undefined) problems.push(...match(snap.json, expected.json, "json"));
+  if (expected.location) {
+    const parts = locationParts(snap, target);
+    if (expected.location.url !== undefined) {
+      problems.push(...match(parts.url, expected.location.url, "location"));
+    }
+    if (expected.location.query) {
+      problems.push(...match(parts.query, expected.location.query, "location.query"));
+    }
+    if (expected.location.fragment) {
+      problems.push(...match(parts.fragment, expected.location.fragment, "location.fragment"));
+    }
+  }
+  return problems;
+}
+
+async function control(target: string, path: string, body: unknown): Promise<void> {
+  const response = await fetch(new URL(`/__conformance/${path}`, target), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`harness refused ${path} (${response.status}): ${await response.text()}`);
+  }
+  await response.body?.cancel();
+}
+
+function describeSnapshot(snap: Snapshot): string {
+  const headers = Object.entries(snap.headers)
+    .map(([key, value]) => `  ${key}: ${value}`)
+    .join("\n");
+  return `${snap.status}\n${headers}\n${snap.text.slice(0, 2000)}`;
+}
+
+async function runStep(target: string, step: Step, vars: Vars, index: number): Promise<void> {
+  const label = `step ${index + 1}`;
+  if (step.clock) {
+    await control(target, "clock", step.clock);
+    return;
+  }
+  if (step.login) {
+    await control(target, "login", interpolate(step.login, vars));
+    return;
+  }
+  if (step.device) {
+    await control(target, "device", interpolate(step.device, vars));
+    return;
+  }
+  if (step.call) {
+    const run = STEPS[step.call];
+    if (!run) throw new Error(`${label}: unknown step ${step.call}`);
+    Object.assign(vars, await run((interpolate(step.with ?? {}, vars) ?? {}) as Record<string, unknown>));
+    return;
+  }
+  const spec = interpolate(step.request, vars) as RequestSpec;
+  const snap = await snapshot(await fetch(buildRequest(target, spec), { redirect: "manual" }));
+  if (step.expect) {
+    const problems = check(snap, interpolate(step.expect, vars) as ExpectSpec, target);
+    if (problems.length > 0) {
+      throw new Error(
+        `${label} ${spec.method ?? ""} ${spec.path}:\n- ${problems.join("\n- ")}\nresponse:\n${describeSnapshot(snap)}`,
+      );
+    }
+  }
+  for (const [name, source] of Object.entries(step.capture ?? {})) {
+    const value = capture(snap, source, target);
+    if (value === undefined) {
+      throw new Error(`${label}: capture ${name} from ${source} found nothing\nresponse:\n${describeSnapshot(snap)}`);
+    }
+    vars[name] = value;
+  }
+}
+
+/** Resets the harness with the scenario's seed and runs its steps in order; throws on the first difference. */
+export async function runScenario(
+  target: string,
+  file: ScenarioFile,
+  scenario: Scenario,
+): Promise<void> {
+  const seed = scenario.seed ? mergeSeed(file.seed, scenario.seed) : file.seed;
+  await control(target, "reset", seed);
+  const vars: Vars = {
+    target: new URL(target).origin,
+    issuer: typeof seed.issuer === "string" ? seed.issuer : new URL(target).origin,
+  };
+  for (const [index, step] of scenario.steps.entries()) {
+    await runStep(target, step, vars, index);
+  }
+}

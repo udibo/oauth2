@@ -17,6 +17,7 @@
  * @module
  */
 
+import { type Clock, epochSeconds, systemClock } from "../utils/clock.ts";
 import { base64urlDecode, base64urlEncode } from "../utils/crypto.ts";
 import type { AuthenticationContext } from "../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../utils/authentication-context.ts";
@@ -500,6 +501,8 @@ export interface VerifyJwtOptions {
    * @default false
    */
   ignoreExpiration?: boolean;
+  /** Time source for the `exp` check. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 /**
@@ -546,7 +549,7 @@ export async function verifyJwt(
     if (
       !options.ignoreExpiration &&
       typeof payload.exp === "number" &&
-      payload.exp * 1000 <= Date.now()
+      payload.exp * 1000 <= (options.clock ?? systemClock).now()
     ) {
       return undefined;
     }
@@ -606,6 +609,8 @@ export function createJwtAccessTokenGenerator(options: {
    * {@link DEFAULT_MAX_ACCESS_TOKEN_BYTES}; `Infinity` turns the check off.
    */
   maxTokenBytes?: number;
+  /** Time source for `iat` and the default `exp`. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
   /**
    * Extra claims for the resource owner's tokens — the same seam
    * `AuthorizationServer`'s `userClaims` option gives the id_token, so one
@@ -637,6 +642,7 @@ export function createJwtAccessTokenGenerator(options: {
   const subjectOf = options.subjectOf ?? defaultSubjectOf;
   const maxTokenBytes = options.maxTokenBytes ?? DEFAULT_MAX_ACCESS_TOKEN_BYTES;
   assertTokenBudget(maxTokenBytes, "maxTokenBytes");
+  const clock = options.clock ?? systemClock;
   return async (
     client,
     user,
@@ -656,7 +662,7 @@ export function createJwtAccessTokenGenerator(options: {
       client.accessTokenSignedResponseAlg,
       "access tokens",
     );
-    const now = Math.floor(Date.now() / 1000);
+    const now = epochSeconds(clock);
     const extraClaims =
       user && options.userClaims
         ? await options.userClaims(user, scope, client, event)
@@ -757,6 +763,8 @@ export interface ClientTokenSizes {
 export interface CheckClientTokenSizesOptions {
   /** The provider the server signs with. */
   signingKeys: SigningKeyProvider;
+  /** Time source for the sample tokens' `iat`. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
   /**
    * `false` skips the ID token, for a client whose grants never issue one,
    * such as a client-credentials-only client. Defaults to `true`.
@@ -833,7 +841,7 @@ export async function checkClientTokenSizes(
     options.maxAccessTokenBytes ?? DEFAULT_MAX_ACCESS_TOKEN_BYTES;
   assertTokenBudget(maxAccessTokenBytes, "maxAccessTokenBytes");
   const subject = options.subject ?? PLACEHOLDER_ID;
-  const now = Math.floor(Date.now() / 1000);
+  const now = epochSeconds(options.clock ?? systemClock);
 
   const sizes: ClientTokenSizes = {};
   if (options.idToken !== false) {
