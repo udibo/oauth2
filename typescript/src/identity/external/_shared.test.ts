@@ -25,6 +25,7 @@ function check(overrides: Partial<IdTokenClaimsInput> = {}): void {
     provider: "test",
     issuer,
     clientId,
+    now: Date.now(),
     ...rest,
     claims: {
       iss: issuer,
@@ -236,6 +237,7 @@ describe("assertIdTokenClaims", () => {
             provider: "test",
             issuer,
             clientId,
+            now: NOW_MS,
             claims: {
               iss: issuer,
               aud: clientId,

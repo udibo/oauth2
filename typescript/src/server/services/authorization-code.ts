@@ -3,6 +3,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
@@ -78,6 +79,8 @@ export interface AbstractAuthorizationCodeServiceOptions<
   clientService?: ClientServiceInterface<Client, User>;
   /** User service for hydrating authorization codes. */
   userService?: UserServiceInterface<User>;
+  /** Time source for code expiry. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 /**
@@ -100,12 +103,15 @@ export abstract class AbstractAuthorizationCodeService<
   protected clientService?: ClientServiceInterface<Client, User>;
   /** User service used by subclasses to hydrate authorization codes. */
   protected userService?: UserServiceInterface<User>;
+  /** Time source for code expiry. */
+  protected clock: Clock;
 
   /** Lifetime defaults to 600 seconds (10 minutes) when not supplied. */
   constructor(options?: AbstractAuthorizationCodeServiceOptions<Client, User>) {
     this.lifetime = options?.lifetime ?? 600;
     this.clientService = options?.clientService;
     this.userService = options?.userService;
+    this.clock = options?.clock ?? systemClock;
   }
 
   /** Generates an opaque authorization code string via `crypto.randomUUID()`. */
@@ -123,7 +129,7 @@ export abstract class AbstractAuthorizationCodeService<
     _user: User,
     _scope?: Scope | null,
   ): Promise<Date> {
-    return Promise.resolve(new Date(Date.now() + this.lifetime * 1000));
+    return Promise.resolve(new Date(this.clock.now() + this.lifetime * 1000));
   }
 
   /** Retrieves a persisted authorization code by its string value. */

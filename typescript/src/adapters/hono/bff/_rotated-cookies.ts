@@ -5,6 +5,7 @@
  * @module
  */
 
+import type { Clock } from "../../../utils/clock.ts";
 import { sha256Hash } from "../../../server/utils/hash.ts";
 
 /** A refresh {@link RotatedCookies.start} began, to hand to `finish`. */
@@ -30,9 +31,12 @@ export class RotatedCookies {
   readonly #successors = new Map<string, Successor>();
   readonly #pending = new Set<PendingReplacement>();
 
-  constructor(ttlMs: number, maxEntries: number) {
+  readonly #clock: Clock;
+
+  constructor(ttlMs: number, maxEntries: number, clock: Clock) {
     this.#ttlMs = ttlMs;
     this.#maxEntries = maxEntries;
+    this.#clock = clock;
   }
 
   /** Records that `successor` replaced `previous`. */
@@ -62,7 +66,7 @@ export class RotatedCookies {
     this.#successors.set(key, {
       cookieValue: successor,
       digest: await sha256Hash(successor),
-      expiresAt: Date.now() + this.#ttlMs,
+      expiresAt: this.#clock.now() + this.#ttlMs,
     });
     this.#evict();
   }
@@ -72,7 +76,7 @@ export class RotatedCookies {
     const key = await sha256Hash(cookieValue);
     const entry = this.#successors.get(key);
     if (!entry) return undefined;
-    if (entry.expiresAt <= Date.now()) {
+    if (entry.expiresAt <= this.#clock.now()) {
       this.#successors.delete(key);
       return undefined;
     }
@@ -103,7 +107,7 @@ export class RotatedCookies {
   }
 
   #evict(): void {
-    const now = Date.now();
+    const now = this.#clock.now();
     for (const [key, entry] of this.#successors) {
       if (this.#successors.size <= this.#maxEntries && entry.expiresAt > now) {
         return;

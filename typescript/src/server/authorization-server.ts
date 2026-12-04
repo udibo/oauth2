@@ -21,6 +21,7 @@
  * @module
  */
 
+import { epochSeconds } from "../utils/clock.ts";
 import type { AuthorizeParameters } from "../models/authorization-code.ts";
 import type {
   AuthenticationContext,
@@ -1062,6 +1063,7 @@ export class AuthorizationServer<
       errorFormat: options.errorFormat,
       throwOnError: options.throwOnError,
       dpop: options.dpop,
+      clock: options.clock,
     });
     this.#resolve = options.resolve;
     this.grants = { ...options.grants };
@@ -1178,7 +1180,7 @@ export class AuthorizationServer<
     const { tokenService } = services;
     if (token.accessTokenExpiresAt) {
       bearerToken.expires_in = Math.round(
-        (token.accessTokenExpiresAt.getTime() - Date.now()) / 1000,
+        (token.accessTokenExpiresAt.getTime() - this.clock.now()) / 1000,
       );
     } else if (tokenService) {
       bearerToken.expires_in = tokenService.accessTokenLifetime;
@@ -1455,7 +1457,7 @@ export class AuthorizationServer<
     const proof = await verifyDpopProof(
       request.headers,
       { method: "POST", url, nonceRequired },
-      dpop,
+      { clock: this.clock, ...dpop },
     );
     if (proof) return { confirmation: { jkt: proof.jkt } };
     if (client.dpopBoundAccessTokens) {
@@ -1557,7 +1559,7 @@ export class AuthorizationServer<
     if (!token.scope?.has("openid")) return undefined;
 
     const key = await this.#idTokenSigningKey(token.client);
-    const now = Math.floor(Date.now() / 1000);
+    const now = epochSeconds(this.clock);
     const claims: Record<string, unknown> = {
       ...(await this.#oidcClaims(
         token.user,
@@ -2097,7 +2099,7 @@ export class AuthorizationServer<
     const shortfall = authenticationShortfall(
       authentication,
       authResult,
-      Date.now(),
+      this.clock.now(),
     );
     if (shortfall) throw new LoginRequiredError(shortfall);
     const { user, authorizedScope } = authResult;
@@ -2590,7 +2592,7 @@ export class AuthorizationServer<
 
       if (
         !resolved ||
-        (expiresAt && expiresAt < new Date()) ||
+        (expiresAt && expiresAt.getTime() < this.clock.now()) ||
         (this.#canIntrospectToken &&
           (await this.#canIntrospectToken(
             client,
@@ -2884,7 +2886,7 @@ export class AuthorizationServer<
         user_code: authorization.userCode,
         verification_uri: context.verificationUri,
         expires_in: Math.floor(
-          (authorization.expiresAt.getTime() - Date.now()) / 1000,
+          (authorization.expiresAt.getTime() - this.clock.now()) / 1000,
         ),
         interval: authorization.interval,
       };

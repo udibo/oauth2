@@ -360,7 +360,7 @@ describe("max_age", () => {
       (_request, authentication) =>
         Promise.resolve(
           authentication &&
-            !satisfiesAuthenticationRequest(authentication, session)
+            !satisfiesAuthenticationRequest(authentication, session, Date.now())
             ? page
             : session,
         ),
@@ -863,14 +863,6 @@ describe("satisfiesAuthenticationRequest", () => {
         now,
       ),
     ).toBe(false);
-  });
-
-  it("defaults the clock to now", () => {
-    expect(
-      satisfiesAuthenticationRequest(request({ maxAge: 5 }), {
-        authenticationContext: { auth_time: nowSeconds() },
-      }),
-    ).toBe(true);
   });
 
   it("refuses max_age without any authentication context", () => {

@@ -16,6 +16,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { toArrayBuffer } from "../../utils/_buffer.ts";
 import { base64urlDecode } from "../../utils/crypto.ts";
 import {
@@ -83,6 +84,8 @@ export interface AppleProviderOptions extends Pick<
    * `redirect` and `signal` carry the connector's redirect refusal and timeout.
    */
   fetch?: typeof fetch;
+  /** Time source for the client secret, the JWKS cache and id_token expiry. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 interface JwkWithKid extends JsonWebKey {
@@ -122,6 +125,7 @@ interface JwkWithKid extends JsonWebKey {
  */
 export function appleProvider(options: AppleProviderOptions): ExternalProvider {
   const id = "apple";
+  const clock = options.clock ?? systemClock;
   const fetchImpl: typeof fetch = (input, init) =>
     (options.fetch ?? defaultFetch)(input, init);
   const clientSecretFactory =
@@ -133,6 +137,7 @@ export function appleProvider(options: AppleProviderOptions): ExternalProvider {
       clientId: options.clientId,
       privateKey: options.privateKey,
       expiresInSeconds: options.expiresInSeconds,
+      clock,
     });
   let jwksCache: { keys: JwkWithKid[]; fetchedAt: number } | null = null;
 
@@ -160,7 +165,7 @@ export function appleProvider(options: AppleProviderOptions): ExternalProvider {
   }
 
   async function loadJwks(): Promise<JwkWithKid[]> {
-    if (jwksCache && Date.now() - jwksCache.fetchedAt < JWKS_CACHE_TTL_MS) {
+    if (jwksCache && clock.now() - jwksCache.fetchedAt < JWKS_CACHE_TTL_MS) {
       return jwksCache.keys;
     }
     let res: Response;
@@ -209,7 +214,7 @@ export function appleProvider(options: AppleProviderOptions): ExternalProvider {
       );
     }
     const keys = doc.keys as JwkWithKid[];
-    jwksCache = { keys, fetchedAt: Date.now() };
+    jwksCache = { keys, fetchedAt: clock.now() };
     return keys;
   }
 
@@ -290,6 +295,7 @@ export function appleProvider(options: AppleProviderOptions): ExternalProvider {
       issuer: APPLE_ISSUER,
       clientId: options.clientId,
       expectedNonce,
+      now: clock.now(),
     });
     return claims;
   }

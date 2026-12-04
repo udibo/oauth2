@@ -11,6 +11,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../utils/clock.ts";
 import {
   AccessDeniedError,
   InvalidGrantError,
@@ -361,6 +362,11 @@ export interface DirectClientOptions extends BaseOptions {
    * IndexedDB) and pass it here.
    */
   dpop?: true | { key: DpopKey };
+  /**
+   * Time source for token expiry, discovery caching, device-flow deadlines,
+   * auth-request ages and DPoP proofs. Defaults to {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 /** What {@link DirectClient.getAuthorizationHeaders} describes. */
@@ -572,6 +578,7 @@ const MAX_DPOP_NONCE_ORIGINS = 32;
  * ```
  */
 export class DirectClient extends OAuth2ClientBase {
+  readonly #clock: Clock;
   readonly #clientId: string;
   readonly #clientSecret?: string;
   readonly #redirectUri?: string;
@@ -616,6 +623,7 @@ export class DirectClient extends OAuth2ClientBase {
    */
   constructor(options: DirectClientOptions) {
     super(options);
+    this.#clock = options.clock ?? systemClock;
     if (options.endpoints && options.issuer) {
       throw new TypeError("pass either `endpoints` or `issuer`, not both");
     }
@@ -640,7 +648,7 @@ export class DirectClient extends OAuth2ClientBase {
     this.#authRequestTtlMs = options.authRequestTtlMs ?? 10 * 60 * 1000;
     this.#authRequestStorage =
       options.authRequestStorage ??
-      browserAuthRequestStorage(this.#authRequestTtlMs);
+      browserAuthRequestStorage(this.#authRequestTtlMs, this.#clock);
     this.#dpop = options.dpop !== undefined;
     if (options.dpop !== undefined && options.dpop !== true) {
       this.#dpopKey = Promise.resolve(options.dpop.key);
@@ -731,7 +739,10 @@ export class DirectClient extends OAuth2ClientBase {
         return this.#adoptMetadata(entry.metadata, entry.expiresAt);
       }
       const meta = await this.#fetchMetadata(issuer);
-      return this.#adoptMetadata(meta, Date.now() + DEFAULT_DISCOVERY_TTL_MS);
+      return this.#adoptMetadata(
+        meta,
+        this.#clock.now() + DEFAULT_DISCOVERY_TTL_MS,
+      );
     })();
     this.#discoveryPromise = promise;
     const clear = () => {
@@ -758,7 +769,10 @@ export class DirectClient extends OAuth2ClientBase {
   }
 
   #hasFreshMetadata(): boolean {
-    return this.#metadata !== undefined && Date.now() < this.#metadataExpiresAt;
+    return (
+      this.#metadata !== undefined &&
+      this.#clock.now() < this.#metadataExpiresAt
+    );
   }
 
   async #fetchMetadata(issuer: string): Promise<AuthorizationServerMetadata> {
@@ -931,7 +945,7 @@ export class DirectClient extends OAuth2ClientBase {
       codeVerifier,
       returnTo: options.returnTo,
       scope,
-      createdAt: Date.now(),
+      createdAt: this.#clock.now(),
     });
 
     const url = new URL(authEndpoint);
@@ -1171,7 +1185,7 @@ export class DirectClient extends OAuth2ClientBase {
     if (!record) throw new InvalidGrantError("unknown state parameter");
     if (
       this.#authRequestTtlMs !== Infinity &&
-      Date.now() - record.createdAt > this.#authRequestTtlMs
+      this.#clock.now() - record.createdAt > this.#authRequestTtlMs
     ) {
       throw new InvalidGrantError("authorization request expired");
     }
@@ -1186,7 +1200,7 @@ export class DirectClient extends OAuth2ClientBase {
 
     const raw = await this.#postToken(body);
     return {
-      tokens: responseToBundle(raw),
+      tokens: responseToBundle(raw, this.#clock.now()),
       refreshToken: raw.refresh_token,
       returnTo: record.returnTo,
       ...(record.maxAge === undefined ? {} : { maxAge: record.maxAge }),
@@ -1229,7 +1243,7 @@ export class DirectClient extends OAuth2ClientBase {
       }),
     );
     return {
-      tokens: responseToBundle(raw),
+      tokens: responseToBundle(raw, this.#clock.now()),
       refreshToken: raw.refresh_token,
       raw,
     };
@@ -1496,7 +1510,7 @@ export class DirectClient extends OAuth2ClientBase {
       if (options.signal?.aborted) {
         throw new AccessDeniedError("polling aborted");
       }
-      if (Date.now() >= deadline) {
+      if (this.#clock.now() >= deadline) {
         throw new InvalidGrantError("device code expired before authorization");
       }
 
@@ -1886,7 +1900,7 @@ export class DirectClient extends OAuth2ClientBase {
         };
       }
       const expiresIn = tokens.accessTokenExpiresAt
-        ? Math.round((tokens.accessTokenExpiresAt - Date.now()) / 1000)
+        ? Math.round((tokens.accessTokenExpiresAt - this.#clock.now()) / 1000)
         : null;
       if (expiresIn !== null && expiresIn <= 0) {
         const revivable = await this.#refreshTokenStorage?.get();
@@ -2000,7 +2014,7 @@ export class DirectClient extends OAuth2ClientBase {
     if (
       tokens &&
       (!tokens.accessTokenExpiresAt ||
-        tokens.accessTokenExpiresAt - REFRESH_SKEW_MS > Date.now())
+        tokens.accessTokenExpiresAt - REFRESH_SKEW_MS > this.#clock.now())
     ) {
       return tokens;
     }
@@ -2045,12 +2059,16 @@ export class DirectClient extends OAuth2ClientBase {
         "the stored access token is DPoP-bound but this client has no `dpop` option",
       );
     }
-    return await createDpopProof(await this.#requireDpopKey(), {
-      method,
-      url,
-      accessToken,
-      nonce: this.#dpopNonces.get(new URL(url).origin),
-    });
+    return await createDpopProof(
+      await this.#requireDpopKey(),
+      {
+        method,
+        url,
+        accessToken,
+        nonce: this.#dpopNonces.get(new URL(url).origin),
+      },
+      { clock: this.#clock },
+    );
   }
 
   #recordDpopNonce(url: string, res: Response): void {
@@ -2144,7 +2162,7 @@ export class DirectClient extends OAuth2ClientBase {
       if (version !== this.#sessionVersion) {
         throw new InvalidGrantError("session changed during token exchange");
       }
-      const bundle = responseToBundle(response);
+      const bundle = responseToBundle(response, this.#clock.now());
       await this.#tokenStorage.set(bundle);
       if (response.refresh_token) {
         await this.#refreshTokenStorage?.set(response.refresh_token);
@@ -2223,12 +2241,12 @@ function asksForDpopNonce(res: Response): boolean {
   );
 }
 
-function responseToBundle(response: TokenResponse): TokenBundle {
+function responseToBundle(response: TokenResponse, now: number): TokenBundle {
   return {
     accessToken: response.access_token,
     tokenType: /^dpop$/i.test(response.token_type) ? "DPoP" : "Bearer",
     accessTokenExpiresAt: response.expires_in
-      ? Date.now() + response.expires_in * 1000
+      ? now + response.expires_in * 1000
       : undefined,
     scope: response.scope,
     idToken: (response as TokenResponse & { id_token?: string }).id_token,
@@ -2308,11 +2326,12 @@ function inBrowserDocument(): boolean {
 
 function browserAuthRequestStorage(
   ttlMs: number,
+  clock: Clock,
 ): AuthRequestStorage | undefined {
   if (!inBrowserDocument()) return undefined;
   return typeof sessionStorage !== "undefined"
-    ? new SessionStorageAuthRequestStorage({ ttlMs })
-    : new MemoryAuthRequestStorage({ ttlMs });
+    ? new SessionStorageAuthRequestStorage({ ttlMs, clock })
+    : new MemoryAuthRequestStorage({ ttlMs, clock });
 }
 
 function browserRefreshTokenStorage(): RefreshTokenStorage | undefined {

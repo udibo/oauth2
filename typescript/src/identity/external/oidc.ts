@@ -5,6 +5,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { DirectClient } from "../../client/direct-client.ts";
 import type { DiscoveryCache } from "../../client/discovery-cache.ts";
 import { MemoryAuthRequestStorage } from "../../client/storage.ts";
@@ -78,6 +79,8 @@ export interface OidcProviderOptions {
    * from `@udibo/oauth2/client` is the ready-made implementation.
    */
   discoveryCache?: DiscoveryCache;
+  /** Time source for id_token expiry and the discovery cache. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 /**
@@ -137,8 +140,10 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
       redirect: "error",
     });
   };
-  const authRequestStorage = new MemoryAuthRequestStorage();
+  const clock = options.clock ?? systemClock;
+  const authRequestStorage = new MemoryAuthRequestStorage({ clock });
   const client = new DirectClient({
+    clock,
     clientId: options.clientId,
     ...(options.clientSecret === undefined
       ? {}
@@ -190,7 +195,7 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
     const exchangeKey = crypto.randomUUID();
     await authRequestStorage.set(exchangeKey, {
       codeVerifier: input.codeVerifier ?? "",
-      createdAt: Date.now(),
+      createdAt: clock.now(),
     });
     try {
       const { raw } = await client.exchangeAuthorizationCode(
@@ -247,6 +252,7 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
       clientId: options.clientId,
       expectedNonce,
       azp: options.azp,
+      now: clock.now(),
     });
     return claims;
   }

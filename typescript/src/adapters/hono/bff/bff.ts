@@ -48,6 +48,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../../utils/clock.ts";
 import { Hono } from "hono";
 import type { Context, Handler, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -919,6 +920,8 @@ export interface HonoBffOptions {
    * (use the client's configured `redirectUri`).
    */
   deriveRedirectUri?: boolean;
+  /** Time source for session age, token expiry and the rotated-cookie window. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 interface SessionEntry {
@@ -943,6 +946,7 @@ const MAX_ROTATED_COOKIE_HOPS = 4;
 
 function rotatedCookies(
   grace: HonoBffOptions["rotatedCookieGrace"],
+  clock: Clock,
 ): RotatedCookies | undefined {
   if (grace === false) return undefined;
   const ttlMs = grace?.ttlMs ?? DEFAULT_ROTATED_COOKIE_GRACE_MS;
@@ -957,7 +961,7 @@ function rotatedCookies(
       `rotatedCookieGrace.maxEntries must be a positive integer, got ${maxEntries}`,
     );
   }
-  return new RotatedCookies(ttlMs, maxEntries);
+  return new RotatedCookies(ttlMs, maxEntries, clock);
 }
 
 function refreshedSince(seen: SessionData, current: SessionData): boolean {
@@ -1425,6 +1429,7 @@ export class HonoBff {
   readonly #maxReturnToLength: number;
   readonly #refreshes = new Map<string, Promise<RefreshOutcome>>();
   readonly #rotatedCookies: RotatedCookies | undefined;
+  readonly #clock: Clock;
 
   /**
    * Defaults are applied for session mode (`"own"`), cookie name, and CSRF.
@@ -1540,7 +1545,11 @@ export class HonoBff {
       }
     }
 
-    this.#rotatedCookies = rotatedCookies(options.rotatedCookieGrace);
+    this.#clock = options.clock ?? systemClock;
+    this.#rotatedCookies = rotatedCookies(
+      options.rotatedCookieGrace,
+      this.#clock,
+    );
 
     if (options.backchannelLogout?.maxBodyBytes !== undefined) {
       assertMaxBodyBytes(
@@ -1598,6 +1607,11 @@ export class HonoBff {
     return this.#store;
   }
 
+  /** The time source this BFF reads, from {@linkcode HonoBffOptions.clock}. */
+  get clock(): Clock {
+    return this.#clock;
+  }
+
   #hasSessionCookie(c: Context): boolean {
     return getCookie(c, this.#cookieName) !== undefined;
   }
@@ -1610,7 +1624,7 @@ export class HonoBff {
     if (this.#sessionMode !== "own") return false;
     const { createdAt } = data;
     if (!Number.isFinite(createdAt) || createdAt <= 0) return false;
-    return Date.now() - createdAt > this.#sessionMaxAgeMs;
+    return this.#clock.now() - createdAt > this.#sessionMaxAgeMs;
   }
 
   async #readLiveSession(
@@ -1982,7 +1996,11 @@ export class HonoBff {
           } catch {
             claims = undefined;
           }
-          const shortfall = authTimeShortfall(claims, maxAge, Date.now());
+          const shortfall = authTimeShortfall(
+            claims,
+            maxAge,
+            this.#clock.now(),
+          );
           if (shortfall) {
             throw new CallbackRefusal({
               error: "login_required",
@@ -2004,7 +2022,7 @@ export class HonoBff {
           user = await this.#options.resolveUser(tokens, user);
         }
 
-        const now = Date.now();
+        const now = this.#clock.now();
         const data: SessionData = {
           tokens,
           refreshToken,
@@ -2245,7 +2263,7 @@ export class HonoBff {
       user: data.user ?? null,
       sessionExpiresIn:
         expiresAt !== undefined
-          ? Math.max(0, Math.round((expiresAt - Date.now()) / 1000))
+          ? Math.max(0, Math.round((expiresAt - this.#clock.now()) / 1000))
           : null,
       logoutUrl: this.#paths.logout,
     };
@@ -2344,7 +2362,7 @@ export class HonoBff {
     const skew = (this.#options.refreshSkewSeconds ?? 30) * 1000;
     const needsRefresh =
       data.tokens.accessTokenExpiresAt !== undefined
-        ? data.tokens.accessTokenExpiresAt - skew < Date.now()
+        ? data.tokens.accessTokenExpiresAt - skew < this.#clock.now()
         : false;
     if (!needsRefresh || !data.refreshToken) {
       return { status: "active", entry: { cookieValue, data } };
@@ -2511,7 +2529,7 @@ export class HonoBff {
         user: data.user,
         sid: data.sid,
         createdAt: data.createdAt,
-        updatedAt: Date.now(),
+        updatedAt: this.#clock.now(),
       };
       const newCookieValue = lease
         ? await lease.update(refreshed)

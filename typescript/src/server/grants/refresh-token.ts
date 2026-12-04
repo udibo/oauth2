@@ -247,7 +247,7 @@ export class RefreshTokenGrant<
     }
     if (
       currentToken.refreshTokenExpiresAt &&
-      currentToken.refreshTokenExpiresAt < new Date()
+      currentToken.refreshTokenExpiresAt.getTime() < this.clock.now()
     ) {
       throw new InvalidGrantError("invalid refresh_token");
     }
@@ -301,7 +301,7 @@ export class RefreshTokenGrant<
             nextScope,
           )
         : undefined;
-    if (familyExpiresAt && familyExpiresAt.getTime() <= Date.now()) {
+    if (familyExpiresAt && familyExpiresAt.getTime() <= this.clock.now()) {
       throw new InvalidGrantError("refresh_token family expired");
     }
 
@@ -365,7 +365,7 @@ export class RefreshTokenGrant<
     if (this.#replayGraceSeconds === 0 || !rotatedAt || !familyId) {
       return false;
     }
-    const elapsedMs = Date.now() - rotatedAt.getTime();
+    const elapsedMs = this.clock.now() - rotatedAt.getTime();
     const withinWindow = tokenService.isWithinReplayGrace
       ? this.#withinClockTolerance(elapsedMs) &&
         (await tokenService.isWithinReplayGrace(

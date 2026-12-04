@@ -26,6 +26,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../utils/clock.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { AuthenticationContext } from "../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../utils/authentication-context.ts";
@@ -282,6 +283,8 @@ export interface MemoryTokenServiceOptions<
    * overrides the store's `revoke` is bypassed.
    */
   deviceAuthorizationService?: MemoryDeviceAuthorizationService<C, U, S>;
+  /** Time source for expiry and rotation. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 interface StoredToken<S extends AbstractScope> {
@@ -319,6 +322,7 @@ export class MemoryTokenService<
   U extends MemoryUserShape,
   S extends AbstractScope = BasicScope,
 > implements TokenServiceInterface<C, U, S> {
+  readonly #clock: Clock;
   /** Service-wide access-token lifetime in seconds when a client sets none. */
   accessTokenLifetime: number;
   /** Service-wide refresh-token lifetime in seconds when a client sets none. */
@@ -376,6 +380,7 @@ export class MemoryTokenService<
    * `exchangeDeviceCode`.
    */
   constructor(options: MemoryTokenServiceOptions<C, U, S>) {
+    this.#clock = options.clock ?? systemClock;
     this.#clientService = options.clientService;
     this.#userService = options.userService;
     this.accessTokenLifetime = options.accessTokenLifetime ?? 60 * 60;
@@ -463,7 +468,7 @@ export class MemoryTokenService<
     const lifetime =
       (client as { accessTokenLifetime?: number }).accessTokenLifetime ??
       this.accessTokenLifetime;
-    return Promise.resolve(new Date(Date.now() + lifetime * 1000));
+    return Promise.resolve(new Date(this.#clock.now() + lifetime * 1000));
   }
 
   /**
@@ -478,7 +483,7 @@ export class MemoryTokenService<
     const lifetime =
       (client as { refreshTokenLifetime?: number }).refreshTokenLifetime ??
       this.refreshTokenLifetime;
-    return Promise.resolve(new Date(Date.now() + lifetime * 1000));
+    return Promise.resolve(new Date(this.#clock.now() + lifetime * 1000));
   }
 
   /**
@@ -712,7 +717,7 @@ export class MemoryTokenService<
       await sha256Hash(token.refreshToken),
     );
     if (!stored) return false;
-    stored.rotatedAt = new Date();
+    stored.rotatedAt = new Date(this.#clock.now());
     return await this.revoke(token);
   }
 
@@ -737,7 +742,7 @@ export class MemoryTokenService<
     ) {
       return undefined;
     }
-    stored.rotatedAt = new Date();
+    stored.rotatedAt = new Date(this.#clock.now());
     this.#tokensByAccessHash.delete(stored.accessTokenHash);
     this.#tokensByRefreshHash.delete(currentHash);
     this.#tombstone(currentHash, stored);
@@ -747,7 +752,7 @@ export class MemoryTokenService<
 
   /** Whether the family has a live refresh token that has not expired. */
   hasLiveRefreshToken(familyId: string): Promise<boolean> {
-    const now = Date.now();
+    const now = this.#clock.now();
     for (const stored of this.#tokensByRefreshHash.values()) {
       if (
         stored.familyId === familyId &&
@@ -774,7 +779,7 @@ export class MemoryTokenService<
       await sha256Hash(tombstone.refreshToken),
     )?.rotatedAt;
     if (!rotatedAt) return false;
-    return Date.now() - rotatedAt.getTime() <= graceSeconds * 1000;
+    return this.#clock.now() - rotatedAt.getTime() <= graceSeconds * 1000;
   }
 
   #tombstone(refreshTokenHash: string, stored: StoredToken<S>): void {
@@ -918,6 +923,8 @@ export interface MemoryAuthorizationCodeServiceOptions<
   userService: UserServiceInterface<U>;
   /** Lifetime in seconds. Defaults to 10 minutes. */
   lifetime?: number;
+  /** Time source for expiry and rotation. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 interface StoredAuthorizationCode<S extends AbstractScope> {
@@ -949,6 +956,7 @@ export class MemoryAuthorizationCodeService<
   U extends MemoryUserShape,
   S extends AbstractScope = BasicScope,
 > implements AuthorizationCodeServiceInterface<C, U, S> {
+  readonly #clock: Clock;
   /** Authorization-code lifetime in seconds applied by {@linkcode expiresAt}. */
   lifetime: number;
   #clientService: ClientServiceInterface<C, U>;
@@ -965,6 +973,7 @@ export class MemoryAuthorizationCodeService<
    * @param options Backing client/user services and optional code lifetime.
    */
   constructor(options: MemoryAuthorizationCodeServiceOptions<C, U>) {
+    this.#clock = options.clock ?? systemClock;
     this.#clientService = options.clientService;
     this.#userService = options.userService;
     this.lifetime = options.lifetime ?? 600;
@@ -977,7 +986,7 @@ export class MemoryAuthorizationCodeService<
 
   /** Returns now plus {@linkcode lifetime}. */
   expiresAt(_client: C, _user: U, _scope?: S | null): Promise<Date> {
-    return Promise.resolve(new Date(Date.now() + this.lifetime * 1000));
+    return Promise.resolve(new Date(this.#clock.now() + this.lifetime * 1000));
   }
 
   /**
@@ -1066,6 +1075,8 @@ export interface MemoryDeviceAuthorizationServiceOptions<
   lifetime?: number;
   /** Polling interval floor in seconds. Defaults to 5. */
   interval?: number;
+  /** Time source for expiry and rotation. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 interface StoredDeviceAuthorization<S extends AbstractScope> {
@@ -1096,6 +1107,7 @@ export class MemoryDeviceAuthorizationService<
   U extends MemoryUserShape,
   S extends AbstractScope = BasicScope,
 > implements DeviceAuthorizationServiceInterface<C, U, S> {
+  readonly #clock: Clock;
   /** Device-authorization lifetime in seconds applied by {@linkcode expiresAt}. */
   lifetime: number;
   /** Minimum seconds clients must wait between token-endpoint polls. */
@@ -1122,6 +1134,7 @@ export class MemoryDeviceAuthorizationService<
    * polling interval.
    */
   constructor(options: MemoryDeviceAuthorizationServiceOptions<C, U>) {
+    this.#clock = options.clock ?? systemClock;
     this.#clientService = options.clientService;
     this.#userService = options.userService;
     this.lifetime = options.lifetime ?? 1800;
@@ -1151,7 +1164,7 @@ export class MemoryDeviceAuthorizationService<
 
   /** Returns now plus {@linkcode lifetime}. */
   expiresAt(_client: C, _scope?: S | null): Promise<Date> {
-    return Promise.resolve(new Date(Date.now() + this.lifetime * 1000));
+    return Promise.resolve(new Date(this.#clock.now() + this.lifetime * 1000));
   }
 
   async #hydrate(
@@ -1258,7 +1271,7 @@ export class MemoryDeviceAuthorizationService<
     if (stored.authorized || stored.denied) {
       throw new Error(`${method}: device authorization already decided`);
     }
-    if (stored.expiresAt.getTime() <= Date.now()) {
+    if (stored.expiresAt.getTime() <= this.#clock.now()) {
       throw new Error(`${method}: device authorization expired`);
     }
     return stored;
@@ -1312,7 +1325,7 @@ export class MemoryDeviceAuthorizationService<
     if (!stored) {
       throw new Error("updateLastPolled: device authorization not found");
     }
-    stored.lastPolled = new Date();
+    stored.lastPolled = new Date(this.#clock.now());
     stored.interval = authorization.interval;
     return { ...authorization, lastPolled: stored.lastPolled };
   }

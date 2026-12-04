@@ -12,6 +12,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../utils/clock.ts";
 import { sha256Hash } from "../server/utils/hash.ts";
 import { randomToken } from "../utils/crypto.ts";
 
@@ -170,10 +171,15 @@ export type TokenStatus =
  */
 export class TokenFlowService {
   readonly #store: TokenFlowStore;
+  readonly #clock: Clock;
 
-  /** Wraps an app-owned {@linkcode TokenFlowStore} that persists the token records. */
-  constructor(store: TokenFlowStore) {
+  /**
+   * Wraps an app-owned {@linkcode TokenFlowStore} that persists the token
+   * records. `options.clock` defaults to {@linkcode systemClock}.
+   */
+  constructor(store: TokenFlowStore, options: { clock?: Clock } = {}) {
     this.#store = store;
+    this.#clock = options.clock ?? systemClock;
   }
 
   /**
@@ -196,7 +202,7 @@ export class TokenFlowService {
   /** Mint a token; stores its hash and returns the raw token (once). */
   async create(opts: CreateTokenOptions): Promise<CreatedToken> {
     const token = randomToken();
-    const now = Date.now();
+    const now = this.#clock.now();
     const expiresAt = now + opts.ttlMs;
     const record: TokenFlowRecord = {
       tokenHash: await sha256Hash(token),
@@ -243,7 +249,8 @@ export class TokenFlowService {
     const tokenHash = await sha256Hash(token);
     const status = this.#statusOf(await this.#store.get(tokenHash), purpose);
     if (status.status !== "valid") return null;
-    if (!(await this.#store.markConsumed(tokenHash, Date.now()))) return null;
+    if (!(await this.#store.markConsumed(tokenHash, this.#clock.now())))
+      return null;
     return { subject: status.subject, data: status.data };
   }
 
@@ -264,7 +271,7 @@ export class TokenFlowService {
   #statusOf(record: TokenFlowRecord | null, purpose: string): TokenStatus {
     if (!record || record.purpose !== purpose) return { status: "invalid" };
     if (record.consumedAt !== undefined) return { status: "consumed" };
-    if (record.expiresAt <= Date.now()) return { status: "expired" };
+    if (record.expiresAt <= this.#clock.now()) return { status: "expired" };
     return { status: "valid", subject: record.subject, data: record.data };
   }
 }

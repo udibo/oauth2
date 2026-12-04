@@ -195,6 +195,31 @@ It does not let an organization define its own roles. It lists resource grants
 but does not place or revoke them over HTTP. It has no policy: no MFA, no
 lockout, no rate limits and no session limits. Test those against a real tenant.
 
+## Control time
+
+Everything in the package that reads the current time takes a `clock` option:
+the authorization and resource servers, grants, token services, token readers,
+`DirectClient`, the identity services, `HonoBff` and its stores, and the
+in-memory services in `@udibo/oauth2/testing`. It defaults to the real clock.
+In a test, pass one `ManualClock` to all of them and advance it to cross an
+expiry without waiting or faking global timers:
+
+```ts
+import { ManualClock, createMemoryAuthorizationServer } from "@udibo/oauth2/testing";
+
+const clock = new ManualClock(Date.UTC(2030, 0, 1));
+const oauth = await createMemoryAuthorizationServer({ clock });
+// …issue a token…
+clock.advance(60 * 60 * 1000);
+// …the token is now expired for every part that shares the clock…
+```
+
+`createMemoryAuthorizationServer` and `createFakeTenant` pass their `clock` to
+every service, grant and server they build. When you build the parts yourself,
+give each the same clock, because a part left on the real clock disagrees with
+the rest about what has expired. Implement `Clock` from `@udibo/oauth2/clock`
+when you need a clock of your own.
+
 ## Persistent storage contracts
 
 Use the exported suites against an isolated database or equivalent real store.

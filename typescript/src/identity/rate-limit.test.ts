@@ -1,5 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 import { rejection } from "../_test_assert.ts";
+import { ManualClock } from "../testing/clock.ts";
 import { IdentityError } from "./errors.ts";
 import type { IdentityEvent } from "./events.ts";
 import {
@@ -10,20 +11,28 @@ import {
   type RateLimiterOptions,
 } from "./rate-limit.ts";
 
+const clock = new ManualClock(0);
+
+function at<T>(now: number, call: () => Promise<T>): Promise<T> {
+  clock.set(now);
+  return call();
+}
+
 describe("RateLimiter", () => {
   it("allows up to the limit, then blocks within the window", async () => {
     const limiter = new RateLimiter({
+      clock,
       limit: 3,
       windowMs: 1000,
       store: new MemoryRateLimitStore(),
     });
     const t0 = 1_000_000;
     for (let i = 1; i <= 3; i++) {
-      const r = await limiter.check("k", t0);
+      const r = await at(t0, () => limiter.check("k"));
       expect(r.allowed).toStrictEqual(true);
       expect(r.remaining).toStrictEqual(3 - i);
     }
-    const blocked = await limiter.check("k", t0);
+    const blocked = await at(t0, () => limiter.check("k"));
     expect(blocked.allowed).toStrictEqual(false);
     expect(blocked.remaining).toStrictEqual(0);
     expect(blocked.retryAfterMs).toStrictEqual(1000);
@@ -31,42 +40,58 @@ describe("RateLimiter", () => {
 
   it("starts a fresh window after it elapses", async () => {
     const limiter = new RateLimiter({
+      clock,
       limit: 1,
       windowMs: 1000,
       store: new MemoryRateLimitStore(),
     });
     const t0 = 1_000_000;
-    expect((await limiter.check("k", t0)).allowed).toStrictEqual(true);
-    expect((await limiter.check("k", t0)).allowed).toStrictEqual(false);
-    expect((await limiter.check("k", t0 + 1001)).allowed).toStrictEqual(true);
+    expect((await at(t0, () => limiter.check("k"))).allowed).toStrictEqual(
+      true,
+    );
+    expect((await at(t0, () => limiter.check("k"))).allowed).toStrictEqual(
+      false,
+    );
+    expect(
+      (await at(t0 + 1001, () => limiter.check("k"))).allowed,
+    ).toStrictEqual(true);
   });
 
   it("tracks keys independently and reset() clears one", async () => {
     const limiter = new RateLimiter({
+      clock,
       limit: 1,
       windowMs: 1000,
       store: new MemoryRateLimitStore(),
     });
     const t0 = 1_000_000;
-    expect((await limiter.check("a", t0)).allowed).toStrictEqual(true);
-    expect((await limiter.check("b", t0)).allowed).toStrictEqual(true);
-    expect((await limiter.check("a", t0)).allowed).toStrictEqual(false);
+    expect((await at(t0, () => limiter.check("a"))).allowed).toStrictEqual(
+      true,
+    );
+    expect((await at(t0, () => limiter.check("b"))).allowed).toStrictEqual(
+      true,
+    );
+    expect((await at(t0, () => limiter.check("a"))).allowed).toStrictEqual(
+      false,
+    );
     await limiter.reset("a");
-    expect((await limiter.check("a", t0)).allowed).toStrictEqual(true);
+    expect((await at(t0, () => limiter.check("a"))).allowed).toStrictEqual(
+      true,
+    );
   });
 });
 
 describe("RateLimiter store", () => {
   it("two instances sharing a store agree on the limit", async () => {
     const store = new MemoryRateLimitStore();
-    const first = new RateLimiter({ limit: 3, windowMs: 1000, store });
-    const second = new RateLimiter({ limit: 3, windowMs: 1000, store });
+    const first = new RateLimiter({ limit: 3, windowMs: 1000, store, clock });
+    const second = new RateLimiter({ limit: 3, windowMs: 1000, store, clock });
     const t0 = 1_000_000;
 
-    expect((await first.check("signin:a", t0)).remaining).toBe(2);
-    expect((await second.check("signin:a", t0)).remaining).toBe(1);
-    expect((await first.check("signin:a", t0)).allowed).toBe(true);
-    expect(await second.check("signin:a", t0 + 400)).toStrictEqual({
+    expect((await at(t0, () => first.check("signin:a"))).remaining).toBe(2);
+    expect((await at(t0, () => second.check("signin:a"))).remaining).toBe(1);
+    expect((await at(t0, () => first.check("signin:a"))).allowed).toBe(true);
+    expect(await at(t0 + 400, () => second.check("signin:a"))).toStrictEqual({
       allowed: false,
       remaining: 0,
       resetAt: t0 + 1000,
@@ -74,7 +99,9 @@ describe("RateLimiter store", () => {
     });
 
     await first.reset("signin:a");
-    expect((await second.check("signin:a", t0 + 400)).allowed).toBe(true);
+    expect((await at(t0 + 400, () => second.check("signin:a"))).allowed).toBe(
+      true,
+    );
   });
 
   it("requires a store, naming the option and the choices", () => {

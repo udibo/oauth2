@@ -1,4 +1,5 @@
 import type { ClientInterface } from "../../models/client.ts";
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { AuthenticationContext } from "../../models/authentication.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
@@ -515,7 +516,7 @@ export interface TokenServiceInterface<
    * store's own, such as a database's, so instances whose clocks drift
    * apart agree on the refresh grant's `replayGraceSeconds` window. Without
    * it, the grant compares {@linkcode RefreshToken.rotatedAt} with its own
-   * `Date.now()`.
+   * clock.
    *
    * The grant calls it only when `replayGraceSeconds` is above zero and the
    * tombstone carries `rotatedAt` and a `familyId`; `graceSeconds` may be
@@ -552,6 +553,8 @@ export interface AbstractTokenServiceOptions<
   clientService?: ClientServiceInterface<Client, User>;
   /** User service for hydrating tokens. */
   userService?: UserServiceInterface<User>;
+  /** Time source for token expiry. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
 }
 
 /**
@@ -585,6 +588,8 @@ export abstract class AbstractTokenService<
   protected clientService?: ClientServiceInterface<Client, User>;
   /** User service used by subclasses to hydrate tokens. */
   protected userService?: UserServiceInterface<User>;
+  /** Time source for token expiry. */
+  protected clock: Clock;
 
   /**
    * Lifetimes default to 3600 seconds (access) and 1209600 seconds / 14 days
@@ -608,6 +613,7 @@ export abstract class AbstractTokenService<
     }
     this.clientService = options?.clientService;
     this.userService = options?.userService;
+    this.clock = options?.clock ?? systemClock;
   }
 
   /**
@@ -650,7 +656,7 @@ export abstract class AbstractTokenService<
     _scope?: Scope | null,
   ): Promise<Date | undefined> {
     return Promise.resolve(
-      new Date(Date.now() + this.accessTokenLifetime * 1000),
+      new Date(this.clock.now() + this.accessTokenLifetime * 1000),
     );
   }
 
@@ -661,7 +667,7 @@ export abstract class AbstractTokenService<
     _scope?: Scope | null,
   ): Promise<Date | undefined> {
     return Promise.resolve(
-      new Date(Date.now() + this.refreshTokenLifetime * 1000),
+      new Date(this.clock.now() + this.refreshTokenLifetime * 1000),
     );
   }
 

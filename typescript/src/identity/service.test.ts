@@ -2124,7 +2124,7 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
       await service.signIn({ identifier: "a@b.co", password: "anything" });
     }
 
-    expect(await lockoutStore.get(user.id)).toBe(undefined);
+    expect(await lockoutStore.get(user.id, Date.now())).toBe(undefined);
   });
 
   it("drives a plain-object lockout's reserveAttempt instead of recordFailure", async () => {
@@ -5600,9 +5600,9 @@ describe("IdentityService legacy verifier that did not check the password", () =
       store: new MemoryLockoutStore(),
     });
     const failingRelease: AccountLockoutLike = {
-      status: (userId, now) => lockout.status(userId, now),
-      recordFailure: (userId, now) => lockout.recordFailure(userId, now),
-      reserveAttempt: (userId, now) => lockout.reserveAttempt(userId, now),
+      status: (userId) => lockout.status(userId),
+      recordFailure: (userId) => lockout.recordFailure(userId),
+      reserveAttempt: (userId) => lockout.reserveAttempt(userId),
       releaseAttempt: () => Promise.reject(new Error("store down")),
       reset: (userId) => lockout.reset(userId),
     };
@@ -5682,9 +5682,9 @@ describe("IdentityService legacy verifier that did not check the password", () =
       store: new MemoryLockoutStore(),
     });
     const withoutRelease: AccountLockoutLike = {
-      status: (userId, now) => lockout.status(userId, now),
-      recordFailure: (userId, now) => lockout.recordFailure(userId, now),
-      reserveAttempt: (userId, now) => lockout.reserveAttempt(userId, now),
+      status: (userId) => lockout.status(userId),
+      recordFailure: (userId) => lockout.recordFailure(userId),
+      reserveAttempt: (userId) => lockout.reserveAttempt(userId),
       reset: (userId) => lockout.reset(userId),
     };
     const { service, userId, events } = makeNotCheckedService({

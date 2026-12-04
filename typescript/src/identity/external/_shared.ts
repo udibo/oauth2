@@ -197,6 +197,8 @@ export interface IdTokenClaimsInput {
    * {@link ID_TOKEN_EXPIRY_LEEWAY_SECONDS}.
    */
   leewaySeconds?: number;
+  /** The current time in epoch milliseconds, for the `exp` check. */
+  now: number;
 }
 
 /**
@@ -260,7 +262,7 @@ export function assertIdTokenClaims(input: IdTokenClaimsInput): void {
   }
   const exp = claims.exp;
   const leewaySeconds = input.leewaySeconds ?? ID_TOKEN_EXPIRY_LEEWAY_SECONDS;
-  if (typeof exp !== "number" || Date.now() / 1000 > exp + leewaySeconds) {
+  if (typeof exp !== "number" || input.now / 1000 > exp + leewaySeconds) {
     throw new ExternalAuthError(
       provider,
       "provider_error",

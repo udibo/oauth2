@@ -18,6 +18,7 @@
  * @module
  */
 
+import type { Clock } from "../utils/clock.ts";
 import { delay } from "../utils/_delay.ts";
 import {
   buildResetUrl,
@@ -559,6 +560,12 @@ export interface IdentityServiceOptions<User extends IdentityUser> {
    * absent.
    */
   onEvent?: IdentityEventHook;
+  /**
+   * Time source for the sign-in-code service this builds from `otp`. Defaults
+   * to {@linkcode systemClock}. Pass the same clock to the stores and
+   * services you hand it.
+   */
+  clock?: Clock;
 }
 
 /**
@@ -766,6 +773,7 @@ export class IdentityService<User extends IdentityUser> {
           digits: options.otp.digits,
           ttlMs: options.otp.ttlMs,
           maxAttempts: options.otp.maxAttempts,
+          clock: options.clock,
         })
       : undefined;
     this.#lockout = options.lockout;

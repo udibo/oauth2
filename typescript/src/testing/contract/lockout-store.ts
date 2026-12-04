@@ -94,7 +94,7 @@ export function runLockoutStoreContractTests(
 
     describe("get", () => {
       it("returns undefined for an account with no record [contract:lockout-store/get/returns-undefined-account-no-record]", async () => {
-        expect(await store.get(USER)).toBe(undefined);
+        expect(await store.get(USER, now)).toBe(undefined);
       });
     });
 
@@ -103,7 +103,7 @@ export function runLockoutStoreContractTests(
         const result = await store.increment(USER, now);
         expect(result.failures).toStrictEqual(1);
         expect(result.lockedUntil).toBe(undefined);
-        expect((await store.get(USER))?.failures).toStrictEqual(1);
+        expect((await store.get(USER, now))?.failures).toStrictEqual(1);
       });
 
       it("adds one failure per call [contract:lockout-store/increment/adds-failure-per-call]", async () => {
@@ -151,7 +151,7 @@ export function runLockoutStoreContractTests(
           "sign-in is admitted on the returned count — concurrent attempts " +
             "sharing a count each get another guess past the threshold",
         ).toStrictEqual([1, 2, 3, 4, 5]);
-        expect((await store.get(USER))?.failures).toStrictEqual(5);
+        expect((await store.get(USER, now))?.failures).toStrictEqual(5);
       });
 
       it("gives every concurrent attempt against an active lock its own count [contract:lockout-store/increment/gives-every-concurrent-attempt-against]", async () => {
@@ -175,7 +175,7 @@ export function runLockoutStoreContractTests(
       it("persists the record as given [contract:lockout-store/set/persists-record-given]", async () => {
         const lockedUntil = now + 60_000;
         await store.set(USER, { failures: 10, lockedUntil });
-        const record = await store.get(USER);
+        const record = await store.get(USER, now);
         expect(record?.failures).toStrictEqual(10);
         expect(record?.lockedUntil).toBe(lockedUntil);
       });
@@ -183,7 +183,7 @@ export function runLockoutStoreContractTests(
       it("replaces a record that was already there [contract:lockout-store/set/replaces-record-was-already-there]", async () => {
         await store.increment(USER, now);
         await store.set(USER, { failures: 4 });
-        const record = await store.get(USER);
+        const record = await store.get(USER, now);
         expect(record?.failures).toStrictEqual(4);
         expect(record?.lockedUntil).toBe(undefined);
       });
@@ -213,7 +213,7 @@ export function runLockoutStoreContractTests(
         expect(await store.lock(USER, { failures: 3, lockedUntil }, now)).toBe(
           lockedUntil,
         );
-        const record = await store.get(USER);
+        const record = await store.get(USER, now);
         expect(record?.failures).toStrictEqual(3);
         expect(record?.lockedUntil).toBe(lockedUntil);
       });
@@ -230,7 +230,7 @@ export function runLockoutStoreContractTests(
             now,
           ),
         ).toBe(now + 60_000);
-        expect((await store.get(USER))?.failures).toStrictEqual(5);
+        expect((await store.get(USER, now))?.failures).toStrictEqual(5);
       });
 
       it("leaves an active lock's end alone and reports it [contract:lockout-store/lock/leaves-active-locks-end-alone]", async ({
@@ -301,7 +301,7 @@ export function runLockoutStoreContractTests(
           ),
           "a lock computed before a successful sign-in must not land after it",
         ).toBe(undefined);
-        expect(await store.get(USER)).toBe(undefined);
+        expect(await store.get(USER, now)).toBe(undefined);
       });
 
       it("refuses once a fresh count started below the lock's count [contract:lockout-store/lock/refuses-once-fresh-count-started]", async ({
@@ -318,7 +318,7 @@ export function runLockoutStoreContractTests(
             now,
           ),
         ).toBe(undefined);
-        const record = await store.get(USER);
+        const record = await store.get(USER, now);
         expect(record?.failures).toStrictEqual(1);
         expect(record?.lockedUntil).toBe(undefined);
       });
@@ -330,7 +330,7 @@ export function runLockoutStoreContractTests(
         for (let i = 0; i < 3; i++) await store.increment(USER, now);
         await store.increment(OTHER_USER, now);
         await store.lock(USER, { failures: 3, lockedUntil: now + 60_000 }, now);
-        expect((await store.get(OTHER_USER))?.lockedUntil).toBe(undefined);
+        expect((await store.get(OTHER_USER, now))?.lockedUntil).toBe(undefined);
       });
     });
 
@@ -469,7 +469,7 @@ export function runLockoutStoreContractTests(
       it("drops the account's failures and lock [contract:lockout-store/clear/drops-accounts-failures-lock]", async () => {
         await store.set(USER, { failures: 10, lockedUntil: now + 60_000 });
         await store.clear(USER);
-        expect(await store.get(USER)).toBe(undefined);
+        expect(await store.get(USER, now)).toBe(undefined);
         expect((await store.increment(USER, now)).failures).toStrictEqual(1);
       });
 
@@ -477,12 +477,12 @@ export function runLockoutStoreContractTests(
         await store.increment(USER, now);
         await store.increment(OTHER_USER, now);
         await store.clear(USER);
-        expect((await store.get(OTHER_USER))?.failures).toStrictEqual(1);
+        expect((await store.get(OTHER_USER, now))?.failures).toStrictEqual(1);
       });
 
       it("is a no-op for an account with no record [contract:lockout-store/clear/no-op-account-no-record]", async () => {
         await store.clear(USER);
-        expect(await store.get(USER)).toBe(undefined);
+        expect(await store.get(USER, now)).toBe(undefined);
       });
     });
   });
