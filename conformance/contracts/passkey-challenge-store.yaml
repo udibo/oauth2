@@ -1,0 +1,15 @@
+suite: passkey-challenge-store
+trait: PasskeyChallengeStore
+runner: runPasskeyChallengeStoreContractTests
+source: typescript/src/testing/contract/passkey-store.ts
+cases:
+  - id: passkey-challenge-store/returns-stored-challenge-once
+    rule: "Returns a stored challenge once"
+    kind: behavior
+  - id: passkey-challenge-store/returns-undefined-unknown-ceremony
+    rule: "Returns undefined for an unknown ceremony"
+    kind: behavior
+  - id: passkey-challenge-store/hands-challenge-exactly-several-concurrent
+    rule: "Hands a challenge to exactly one of several concurrent takers"
+    kind: race
+    guards: "A passkey challenge taken by more than one concurrent ceremony."

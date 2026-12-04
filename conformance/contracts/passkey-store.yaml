@@ -1,0 +1,45 @@
+suite: passkey-store
+trait: PasskeyStore
+runner: runPasskeyStoreContractTests
+source: typescript/src/testing/contract/passkey-store.ts
+cases:
+  - id: passkey-store/stores-returns-passkey-fields-intact
+    rule: "Stores and returns a passkey with its fields intact"
+    kind: behavior
+  - id: passkey-store/stores-post-quantum-sized-public
+    rule: "Stores a post-quantum (ML-DSA-87) sized public key intact"
+    kind: behavior
+  - id: passkey-store/lists-users-passkeys-oldest-first
+    rule: "Lists a user's passkeys oldest first, filtered by RP ID"
+    kind: behavior
+  - id: passkey-store/refuses-credential-id-already-registered
+    rule: "Refuses a credential id that is already registered"
+    kind: behavior
+  - id: passkey-store/treats-credential-id-unique-across
+    rule: "Treats a credential id as unique across relying parties"
+    kind: behavior
+  - id: passkey-store/refuses-record-use-removed-passkey
+    rule: "Refuses to record a use of a removed passkey"
+    kind: behavior
+  - id: passkey-store/refuses-passkey-over-per-user
+    rule: "Refuses a passkey over the per-user limit"
+    kind: behavior
+  - id: passkey-store/holds-per-user-limit-under
+    rule: "Holds the per-user limit under concurrent registration"
+    kind: race
+    guards: "Concurrent registrations pushing a user past the passkey cap."
+  - id: passkey-store/adds-passkey-same-credential-races
+    rule: "Adds one passkey when the same credential races itself"
+    kind: race
+    guards: "One credential registered twice by concurrent requests."
+  - id: passkey-store/records-use-only-sign-count
+    rule: "Records a use only while the sign count still matches"
+    kind: fault
+    guards: "A sign-count update that overwrites a newer count, hiding a cloned authenticator."
+  - id: passkey-store/lets-several-concurrent-uses-same
+    rule: "Lets one of several concurrent uses with the same counter win"
+    kind: race
+    guards: "Concurrent assertions with the same counter all being accepted."
+  - id: passkey-store/renames-removes-only-owners-passkey
+    rule: "Renames and removes only the owner's passkey"
+    kind: behavior

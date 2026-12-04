@@ -146,7 +146,7 @@
   },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
-    "check": "pnpm build && pnpm typecheck:examples && pnpm lint && pnpm fmt:check && tsc --noEmit && pnpm doc:lint && pnpm doc:check && pnpm doc:links && pnpm llms:check",
+    "check": "pnpm build && pnpm typecheck:examples && pnpm lint && pnpm fmt:check && tsc --noEmit && pnpm doc:lint && pnpm doc:check && pnpm doc:links && pnpm llms:check && pnpm contracts:check",
     "typecheck:examples": "pnpm -r --filter \"./examples/**\" --filter \"./templates/**\" typecheck",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
@@ -161,6 +161,7 @@
     "doc:links": "node scripts/doc-links.ts",
     "llms:generate": "node scripts/llms.ts",
     "llms:check": "node scripts/llms.ts --check",
+    "contracts:check": "node scripts/contract-coverage.ts",
     "psl:update": "node scripts/public-suffix-list.ts",
     "psl:check": "node scripts/public-suffix-list.ts --check",
     "release:verify": "node scripts/verify-release.ts"

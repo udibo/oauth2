@@ -1,0 +1,68 @@
+suite: session-store
+trait: SessionStore
+runner: runSessionStoreContractTests
+source: typescript/src/adapters/hono/bff/testing.ts
+cases:
+  - id: session-store/create-returns-non-empty-cookie
+    rule: "Create returns a non-empty cookie value"
+    kind: behavior
+  - id: session-store/read-returns-null-unknown-cookie
+    rule: "Read returns null for an unknown cookie value"
+    kind: behavior
+  - id: session-store/create-read-round-trips-session
+    rule: "Create + read round-trips the session data"
+    kind: behavior
+  - id: session-store/preserves-createdat-which-carries-sessions
+    rule: "Preserves createdAt, which carries the session's absolute age"
+    kind: behavior
+  - id: session-store/update-reflects-changes-subsequent-read
+    rule: "Update reflects changes on subsequent read"
+    kind: behavior
+  - id: session-store/destroy-removes-session
+    rule: "Destroy removes the session"
+    kind: behavior
+  - id: session-store/never-advertises-max-age-without
+    rule: "Never advertises a max age without proving it enforces one"
+    kind: behavior
+  - id: session-store/withrefreshlock-runs-refresh-session-time
+    rule: "WithRefreshLock runs one refresh of a session at a time"
+    kind: behavior
+  - id: session-store/withrefreshlock-does-not-hold-up
+    rule: "WithRefreshLock does not hold up another session's refresh"
+    kind: behavior
+  - id: session-store/withrefreshlock-lets-refresh-read-update
+    rule: "WithRefreshLock lets the refresh read and update the session it locks"
+    kind: behavior
+  - id: session-store/withrefreshlock-lets-refresh-destroy-session
+    rule: "WithRefreshLock lets the refresh destroy the session it locks"
+    kind: behavior
+  - id: session-store/withrefreshlock-runs-refresh-was-waiting
+    rule: "WithRefreshLock runs a refresh that was waiting when the holder threw"
+    kind: behavior
+  - id: session-store/withrefreshlock-releases-lock-refresh-throws
+    rule: "WithRefreshLock releases the lock when the refresh throws"
+    kind: behavior
+  - id: session-store/withrefreshlock-passes-lease-writes-session
+    rule: "WithRefreshLock passes a lease that writes the session while the lock is held"
+    kind: race
+    guards: "A refresh that writes the session without holding the lock."
+  - id: session-store/withrefreshlocks-lease-refuses-write-or
+    rule: "WithRefreshLock's lease refuses to write or destroy once its call has settled"
+    kind: behavior
+  - id: session-store/withrefreshlocks-lease-cannot-act-later
+    rule: "WithRefreshLock's lease cannot act while a later call holds the lock"
+    kind: fault
+    guards: "A stale lease from an expired lock overwriting a newer refresh."
+  - id: session-store/withrefreshlocks-lease-destroys-session-only
+    rule: "WithRefreshLock's lease destroys the session only while it stores the given refresh token"
+    kind: fault
+    guards: "A stale lease destroying a session another refresh already rotated."
+  - id: session-store/withrefreshlocks-lease-never-restores-destroyed
+    rule: "WithRefreshLock's lease never restores a destroyed session"
+    kind: behavior
+  - id: session-store/reports-max-age-was-built
+    rule: "Reports the max age it was built with, so a BFF can outlive it"
+    kind: behavior
+  - id: session-store/stops-reading-session-older-than
+    rule: "Stops reading a session older than the max age it enforces"
+    kind: behavior

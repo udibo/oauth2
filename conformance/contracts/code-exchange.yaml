@@ -1,0 +1,53 @@
+suite: code-exchange
+trait: TokenServiceInterface
+runner: runCodeExchangeContractTests
+source: typescript/src/testing/contract/code-exchange.ts
+cases:
+  - id: code-exchange/implements-exchangecode
+    rule: "Implements exchangeCode"
+    kind: behavior
+  - id: code-exchange/claims-code-saves-token-call
+    rule: "Claims the code and saves its token in one call, findable by the code"
+    kind: behavior
+  - id: code-exchange/keeps-codes-resource-token-saves
+    rule: "Keeps the code's resource on the token it saves"
+    kind: behavior
+  - id: code-exchange/revokes-token-saved-codeverifierhash-was
+    rule: "Revokes the token it saved for the codeVerifierHash it was saved with"
+    kind: behavior
+  - id: code-exchange/keeps-tokens-codeverifierhash-so-revokecode
+    rule: "Keeps the token's codeVerifierHash, so revokeCode refuses another verifier and revokes for its own"
+    kind: behavior
+  - id: code-exchange/revokecode-ignores-presented-verifier-replay
+    rule: "RevokeCode ignores the presented verifier — a replay that names a public client, with any verifier, revokes the token exchangeCode saved (revokeCodeChecksVerifier: false)"
+    kind: behavior
+  - id: code-exchange/refuses-code-was-already-claimed
+    rule: "Refuses a code that was already claimed or never stored, persisting nothing"
+    kind: behavior
+  - id: code-exchange/gives-concurrent-exchanges-code-exactly
+    rule: "Gives concurrent exchanges of one code exactly one token"
+    kind: race
+    guards: "Read-then-delete code exchange that mints a token for each concurrent caller."
+  - id: code-exchange/revokes-exchanged-token-codes-own
+    rule: "Revokes the exchanged token when the code's own client replays it through the grant"
+    kind: behavior
+  - id: code-exchange/leaves-no-live-token-code
+    rule: "Leaves no live token when the code is replayed through the grant while its exchange is in flight"
+    kind: race
+    guards: "A replay that revokes the code's tokens before the in-flight exchange inserts its token, leaving that token live."
+  - id: code-exchange/refuses-second-exchange-starts-first
+    rule: "Refuses a second exchange that starts while the first is held after its claim"
+    kind: race
+    guards: "A device-code claim that is not visible until the first exchange commits."
+  - id: code-exchange/does-not-hold-exchange-another
+    rule: "Does not hold an exchange of another code behind a held one"
+    kind: race
+    guards: "A store-wide lock that blocks unrelated codes."
+  - id: code-exchange/leaves-code-claimable-persists-nothing
+    rule: "Leaves the code claimable and persists nothing when the token cannot be persisted"
+    kind: fault
+    guards: "A failed insert that burns the code or leaves a partial token behind."
+  - id: code-exchange/rolls-claim-back-insert-fails
+    rule: "Rolls the claim back when the insert fails after it"
+    kind: fault
+    guards: "A claim that commits even though the token insert after it failed."
