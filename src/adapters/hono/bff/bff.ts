@@ -402,12 +402,32 @@ export interface BffCallbackError {
  * to store, so the browser would drop it and the user would not stay signed
  * in. `HonoBff` throws it instead of sending that cookie: `/auth/callback`
  * passes it to {@link HonoBffOptions.onCallbackError} as the `cause` of a
- * `server_error`, and a token refresh lets it reach the app's error handler.
+ * `server_error`, and a token refresh in `attachToken`, `protect` or `proxy`
+ * clears the session cookie and lets the error reach the app's error handler,
+ * so the user signs in again.
  *
  * It means the session store put too much in the cookie, most often an
  * {@link EncryptedCookieSessionStore} holding large tokens, such as tokens
  * signed with ML-DSA. Keep those sessions in a stateful {@link SessionStore},
  * whose cookie holds only a session id.
+ *
+ * @example Reporting it from a failed sign-in
+ * ```ts
+ * import { HonoBff, SessionCookieTooLargeError } from "@udibo/oauth2/hono/bff";
+ * import type { HonoBffOptions } from "@udibo/oauth2/hono/bff";
+ *
+ * declare const options: HonoBffOptions;
+ *
+ * const bff = new HonoBff({
+ *   ...options,
+ *   onCallbackError: (c, error) => {
+ *     if (error.cause instanceof SessionCookieTooLargeError) {
+ *       console.error(error.cause.message);
+ *     }
+ *     return c.redirect(`/sign-in?error=${error.error}`);
+ *   },
+ * });
+ * ```
  */
 export class SessionCookieTooLargeError extends Error {
   /** The size of the cookie's `name=value` pair, in bytes. */
@@ -415,7 +435,12 @@ export class SessionCookieTooLargeError extends Error {
   /** The most bytes `HonoBff` allows a cookie's `name=value` pair. */
   readonly limit: number;
 
-  /** Builds the error for a cookie of `size` bytes against `limit`. */
+  /**
+   * Builds the error for a cookie that is too large.
+   *
+   * @param size The size of the cookie's `name=value` pair, in bytes.
+   * @param limit The most bytes allowed for that pair.
+   */
   constructor(size: number, limit: number) {
     super(
       `The session cookie would be ${size} bytes, over the ${limit}-byte ` +
@@ -1655,15 +1680,17 @@ export class HonoBff {
     });
   }
 
-  #assertSessionCookieFits(cookieValue: string): void {
+  #sessionCookieTooLarge(
+    cookieValue: string,
+  ): SessionCookieTooLargeError | undefined {
     const size =
       this.#cookieName.length + 1 + encodeURIComponent(cookieValue).length;
-    if (size > MAX_SESSION_COOKIE_NAME_VALUE_BYTES) {
-      throw new SessionCookieTooLargeError(
-        size,
-        MAX_SESSION_COOKIE_NAME_VALUE_BYTES,
-      );
-    }
+    return size > MAX_SESSION_COOKIE_NAME_VALUE_BYTES
+      ? new SessionCookieTooLargeError(
+          size,
+          MAX_SESSION_COOKIE_NAME_VALUE_BYTES,
+        )
+      : undefined;
   }
 
   #writeLoginState(c: Context, { hashes, session }: LoginState): void {
@@ -2003,11 +2030,10 @@ export class HonoBff {
           ? await this.#store.update(existing, data)
           : await this.#store.create(data);
         if (cookieValue !== existing) {
-          try {
-            this.#assertSessionCookieFits(cookieValue);
-          } catch (error) {
+          const tooLarge = this.#sessionCookieTooLarge(cookieValue);
+          if (tooLarge) {
             if (!existing) await this.#destroySession(cookieValue);
-            throw error;
+            throw tooLarge;
           }
           setCookie(c, this.#cookieName, cookieValue, this.#cookieOptions());
         }
@@ -2350,7 +2376,11 @@ export class HonoBff {
     const outcome = await this.#sharedRefresh(entry);
     if (outcome.status === "refreshed") {
       if (outcome.entry.cookieValue !== entry.cookieValue) {
-        this.#assertSessionCookieFits(outcome.entry.cookieValue);
+        const tooLarge = this.#sessionCookieTooLarge(outcome.entry.cookieValue);
+        if (tooLarge) {
+          deleteCookie(c, this.#cookieName, this.#cookieOptions());
+          throw tooLarge;
+        }
         setCookie(
           c,
           this.#cookieName,
@@ -2683,6 +2713,7 @@ export class HonoBff {
         c.set(OAUTH2_CONTEXT_KEY, ctx);
         await next();
       } catch (error) {
+        if (error instanceof SessionCookieTooLargeError) throw error;
         return respondInContext(c, resourceServer.handleAuthError(error));
       }
     };

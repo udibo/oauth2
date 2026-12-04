@@ -585,7 +585,8 @@ function isSealedSession(value: unknown): value is SealedSession {
  * in one cookie. Browsers are only required to store 4096 bytes per cookie, so
  * `HonoBff` refuses a session cookie whose name and value pass 3900 bytes and
  * throws `SessionCookieTooLargeError` instead of sending a cookie the browser
- * would drop. Sessions with ES256- or RS256-signed tokens fit. Tokens signed
+ * would drop. Sessions with ES256- or RS256-signed tokens typically fit, unless
+ * the cached claims are large. Tokens signed
  * with ML-DSA do not: a single ML-DSA-44 ID token is about 3.7 KB before
  * encryption. Use a stateful {@link SessionStore} for any client whose ID
  * tokens or access tokens are signed with ML-DSA.

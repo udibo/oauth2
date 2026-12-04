@@ -662,43 +662,99 @@ describe("HonoBff", () => {
       expect(cookieValue(res, "oauth2_session")).toBeUndefined();
     });
 
-    it("fails a refresh whose ML-DSA-44 tokens would not fit in the session cookie", async () => {
-      const bff = encryptedCookieBff();
-      const cookie = await createTestSession(bff, {
-        tokens: { ...sizedTokens(ES256), accessTokenExpiresAt: 0 },
-        refreshToken: "refresh-1",
-      });
-      using _refresh = vi
-        .spyOn(fixture.oauthClient, "exchangeRefreshToken")
-        .mockImplementation(() => {
-          const tokens = sizedTokens(ML_DSA_44);
-          return Promise.resolve({
-            tokens: { ...tokens, tokenType: "Bearer" },
-            refreshToken: "refresh-2",
-            raw: {
-              access_token: tokens.accessToken,
-              token_type: "Bearer",
-              id_token: tokens.idToken,
-              refresh_token: "refresh-2",
-            },
-          });
+    for (const guard of ["attachToken", "protect"] as const) {
+      it(`fails a refresh in ${guard} whose ML-DSA-44 tokens would not fit, and clears the cookie`, async () => {
+        const resourceServer = new HonoResourceServer({
+          resolve: () => ({
+            services: { tokenService: fixture.tokenService },
+          }),
         });
-      const errors: unknown[] = [];
-      const app = makeApp(bff);
-      app.use("/api/*", bff.attachToken());
-      app.get("/api/me", (c) => c.text("ok"));
-      app.onError((error, c) => {
-        errors.push(error);
-        return c.text("internal error", 500);
+        const bff = encryptedCookieBff({ resourceServer });
+        const cookie = await createTestSession(bff, {
+          tokens: { ...sizedTokens(ES256), accessTokenExpiresAt: 0 },
+          refreshToken: "refresh-1",
+        });
+        using _refresh = vi
+          .spyOn(fixture.oauthClient, "exchangeRefreshToken")
+          .mockImplementation(() => {
+            const tokens = sizedTokens(ML_DSA_44);
+            return Promise.resolve({
+              tokens: { ...tokens, tokenType: "Bearer" },
+              refreshToken: "refresh-2",
+              raw: {
+                access_token: tokens.accessToken,
+                token_type: "Bearer",
+                id_token: tokens.idToken,
+                refresh_token: "refresh-2",
+              },
+            });
+          });
+        const errors: unknown[] = [];
+        const app = makeApp(bff);
+        app.use(
+          "/api/*",
+          guard === "protect" ? bff.protect() : bff.attachToken(),
+        );
+        app.get("/api/me", (c) => c.text("ok"));
+        app.onError((error, c) => {
+          errors.push(error);
+          return c.text("internal error", 500);
+        });
+
+        const res = await app.request("/api/me", { headers: { cookie } });
+        await res.body?.cancel();
+
+        expect(res.status).toBe(500);
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toBeInstanceOf(SessionCookieTooLargeError);
+        const sessionCookies = res.headers
+          .getSetCookie()
+          .filter((header) => header.startsWith("oauth2_session="));
+        expect(sessionCookies).toHaveLength(1);
+        expect(sessionCookies[0]).toMatch(/^oauth2_session=;.*Max-Age=0/);
+      });
+    }
+
+    describe("at the 3900-byte limit for name and value", () => {
+      const name = "app_session_cookie_with_a_long_name";
+
+      async function signInWithCookieValue(value: string): Promise<Response> {
+        const store = new MemorySessionStore();
+        using _create = vi.spyOn(store, "create").mockResolvedValue(value);
+        const bff = makeBff({
+          sessionStore: store,
+          cookie: { name, secure: false },
+        });
+        const res = await completeLogin(makeApp(bff));
+        await res.body?.cancel();
+        return res;
+      }
+
+      it("sends a cookie of exactly 3900 bytes", async () => {
+        const value = "v".repeat(3900 - name.length - 1);
+        const res = await signInWithCookieValue(value);
+
+        expect(res.status).toBe(302);
+        expect(cookieValue(res, name)).toBe(value);
       });
 
-      const res = await app.request("/api/me", { headers: { cookie } });
-      await res.body?.cancel();
+      it("refuses a cookie of 3901 bytes", async () => {
+        const res = await signInWithCookieValue(
+          "v".repeat(3901 - name.length - 1),
+        );
 
-      expect(res.status).toBe(500);
-      expect(errors).toHaveLength(1);
-      expect(errors[0]).toBeInstanceOf(SessionCookieTooLargeError);
-      expect(cookieValue(res, "oauth2_session")).toBeUndefined();
+        expect(res.status).toBe(400);
+        expect(cookieValue(res, name)).toBeUndefined();
+      });
+
+      it("counts the value as it is percent-encoded in the cookie", async () => {
+        const res = await signInWithCookieValue(
+          `${"v".repeat(3900 - name.length - 2)},`,
+        );
+
+        expect(res.status).toBe(400);
+        expect(cookieValue(res, name)).toBeUndefined();
+      });
     });
   });
 

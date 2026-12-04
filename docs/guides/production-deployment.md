@@ -230,7 +230,7 @@ session listings, or backchannel logout. `EncryptedCookieSessionStore` is an
 alternative with a different contract: a copied cookie remains usable until
 expiry, even after logout clears the original browser's cookie. It also has to
 fit the whole session in one cookie of about 4 KB: sessions with ES256-signed
-tokens fit, but tokens signed with ML-DSA do not, and `HonoBff` throws
+tokens typically fit, but tokens signed with ML-DSA do not, and `HonoBff` throws
 `SessionCookieTooLargeError` rather than send a cookie the browser would drop.
 Use a stateful `SessionStore` for a client whose tokens are signed with ML-DSA.
 See [session limitations](../known-limitations.md#sessions-udibooauth2honobff).

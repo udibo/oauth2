@@ -693,8 +693,10 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   refuses to send a session cookie whose name and value pass 3900 bytes and
   throws `SessionCookieTooLargeError` instead: a sign-in fails with
   `server_error`, carrying the error as the `cause` passed to
-  `onCallbackError`, and a refresh lets it reach your app's error handler. A
-  session with ES256-signed ID and access tokens seals to about 2 KB. Tokens
+  `onCallbackError`, and a refresh in `attachToken`, `protect` or `proxy`
+  clears the session cookie and lets the error reach your app's error handler.
+  A session with ES256-signed ID and access tokens and a few cached claims
+  seals to about 2 KB; large cached claims from `resolveUser` add to that. Tokens
   signed with ML-DSA do not fit: one ML-DSA-44 ID token is about 3.7 KB before
   encryption, and a session with ML-DSA-44 ID and access tokens seals to about
   10 KB. The session is not split across several cookies, since that would add

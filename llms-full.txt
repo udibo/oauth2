@@ -8632,7 +8632,7 @@ session listings, or backchannel logout. `EncryptedCookieSessionStore` is an
 alternative with a different contract: a copied cookie remains usable until
 expiry, even after logout clears the original browser's cookie. It also has to
 fit the whole session in one cookie of about 4 KB: sessions with ES256-signed
-tokens fit, but tokens signed with ML-DSA do not, and `HonoBff` throws
+tokens typically fit, but tokens signed with ML-DSA do not, and `HonoBff` throws
 `SessionCookieTooLargeError` rather than send a cookie the browser would drop.
 Use a stateful `SessionStore` for a client whose tokens are signed with ML-DSA.
 See [session limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#sessions-udibooauth2honobff).
@@ -10635,8 +10635,10 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   refuses to send a session cookie whose name and value pass 3900 bytes and
   throws `SessionCookieTooLargeError` instead: a sign-in fails with
   `server_error`, carrying the error as the `cause` passed to
-  `onCallbackError`, and a refresh lets it reach your app's error handler. A
-  session with ES256-signed ID and access tokens seals to about 2 KB. Tokens
+  `onCallbackError`, and a refresh in `attachToken`, `protect` or `proxy`
+  clears the session cookie and lets the error reach your app's error handler.
+  A session with ES256-signed ID and access tokens and a few cached claims
+  seals to about 2 KB; large cached claims from `resolveUser` add to that. Tokens
   signed with ML-DSA do not fit: one ML-DSA-44 ID token is about 3.7 KB before
   encryption, and a session with ML-DSA-44 ID and access tokens seals to about
   10 KB. The session is not split across several cookies, since that would add
