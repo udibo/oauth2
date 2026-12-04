@@ -338,6 +338,37 @@ describe("parseDevIdpConfig", () => {
     );
   });
 
+  it("keeps a JWT client's access token algorithm and refuses it on an opaque client", () => {
+    const config = parseDevIdpConfig({
+      clients: [
+        {
+          id: "api",
+          grants: ["client_credentials"],
+          accessTokenFormat: "jwt",
+          accessTokenSignedResponseAlg: "RS256",
+        },
+      ],
+    });
+
+    expect(config.clients[0].accessTokenSignedResponseAlg).toStrictEqual(
+      "RS256",
+    );
+    thrown(
+      () =>
+        parseDevIdpConfig({
+          clients: [
+            {
+              id: "api",
+              grants: ["client_credentials"],
+              accessTokenSignedResponseAlg: "RS256",
+            },
+          ],
+        }),
+      Error,
+      'clients[0].accessTokenSignedResponseAlg only applies with "accessTokenFormat": "jwt"',
+    );
+  });
+
   it("refuses a client ID token algorithm it cannot sign with", () => {
     thrown(
       () =>

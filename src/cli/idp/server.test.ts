@@ -24,6 +24,13 @@ import {
   startDevIdentityProvider,
 } from "./server.ts";
 
+const mlDsaSupported = await crypto.subtle
+  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
+  .then(
+    () => true,
+    () => false,
+  );
+
 const REDIRECT_URI = "http://localhost:3000/callback";
 const USERNAME = "alice@example.com";
 const PASSWORD = "password";
@@ -447,6 +454,169 @@ describe("dev identity provider RS256 ID tokens", () => {
       await idp.finished;
     }
   });
+
+  it("signs a JWT client's access tokens with its accessTokenSignedResponseAlg", async () => {
+    const ec = await generateSigningKey();
+    const rsa = await generateSigningKey({ alg: "RS256" });
+    const idp = await startDevIdentityProvider({
+      config: testConfig({
+        clients: [
+          ...defaultDevIdpConfig().clients,
+          {
+            id: "rs256-api-client",
+            secret: "api-secret",
+            redirectUris: [],
+            grants: ["client_credentials"],
+            accessTokenFormat: "jwt",
+            audience: "https://api.example.com",
+            accessTokenSignedResponseAlg: "RS256",
+          },
+        ],
+      }),
+      signingKey: [ec, rsa],
+    });
+    try {
+      const response = await fetch(`${idp.url}/token`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "client_credentials",
+          client_id: "rs256-api-client",
+          client_secret: "api-secret",
+        }),
+      });
+      const { access_token } = await response.json();
+
+      expect(
+        (await verifyJwt(access_token, rsa.publicJwk))?.client_id,
+      ).toStrictEqual("rs256-api-client");
+    } finally {
+      await idp.shutdown();
+      await idp.finished;
+    }
+  });
+
+  it("refuses to start when a client asks for an access token algorithm it has no key for", async () => {
+    await expect(
+      startDevIdentityProvider({
+        config: testConfig({
+          clients: [
+            {
+              id: "rs256-api-client",
+              redirectUris: [],
+              grants: ["client_credentials"],
+              accessTokenFormat: "jwt",
+              audience: "rs256-api-client",
+              accessTokenSignedResponseAlg: "RS256",
+            },
+          ],
+        }),
+        signingKey: await generateSigningKey(),
+      }),
+    ).rejects.toThrow(
+      "client rs256-api-client asks for RS256 access tokens, but the provider has no RS256 signing key",
+    );
+  });
+
+  it.runIf(mlDsaSupported)(
+    "starts a machine-only client on an ML-DSA-65 default key, which never issues it an ID token",
+    async () => {
+      const idp = await startDevIdentityProvider({
+        config: testConfig({
+          clients: [
+            {
+              id: "machine",
+              secret: "machine-secret",
+              redirectUris: [],
+              grants: ["client_credentials"],
+              accessTokenFormat: "jwt",
+              audience: "machine",
+            },
+          ],
+        }),
+        signingKey: await generateSigningKey({ alg: "ML-DSA-65" }),
+      });
+      await idp.shutdown();
+      await idp.finished;
+    },
+  );
+
+  it.runIf(mlDsaSupported)(
+    "refuses to start when a client's access tokens would not fit the size budget, without counting user claims they never carry",
+    async () => {
+      const client = {
+        id: "pq-api",
+        secret: "api-secret",
+        redirectUris: [],
+        grants: ["client_credentials"],
+        accessTokenFormat: "jwt" as const,
+        accessTokenSignedResponseAlg: "ML-DSA-87" as const,
+      };
+      const signingKey = (): Promise<SigningKey[]> =>
+        Promise.all([
+          generateSigningKey(),
+          generateSigningKey({ alg: "ML-DSA-87" }),
+        ]);
+      const users = [
+        {
+          id: "user-alice",
+          username: USERNAME,
+          password: PASSWORD,
+          claims: { profile: "x".repeat(1800) },
+        },
+      ];
+
+      const idp = await startDevIdentityProvider({
+        config: testConfig({
+          users,
+          clients: [{ ...client, audience: "https://api.example.com" }],
+        }),
+        signingKey: await signingKey(),
+      });
+      await idp.shutdown();
+      await idp.finished;
+      await expect(
+        startDevIdentityProvider({
+          config: testConfig({
+            users,
+            clients: [
+              {
+                ...client,
+                audience: `https://api.example.com/${"a".repeat(1500)}`,
+              },
+            ],
+          }),
+          signingKey: await signingKey(),
+        }),
+      ).rejects.toThrow(
+        /^the ML-DSA-87 access token for client pq-api would be about \d+ bytes, over the 7900-byte maxAccessTokenBytes budget for user user-alice$/,
+      );
+    },
+  );
+
+  it.runIf(mlDsaSupported)(
+    "refuses to start when a client's ID tokens would not fit the size budget",
+    async () => {
+      await expect(
+        startDevIdentityProvider({
+          config: testConfig({
+            clients: [
+              {
+                ...defaultDevIdpConfig().clients[0],
+                idTokenSignedResponseAlg: "ML-DSA-65",
+              },
+            ],
+          }),
+          signingKey: [
+            await generateSigningKey(),
+            await generateSigningKey({ alg: "ML-DSA-65" }),
+          ],
+        }),
+      ).rejects.toThrow(
+        /^the ML-DSA-65 ID token for client dev-client would be about \d+ bytes, over the 3900-byte maxIdTokenBytes budget for user user-alice$/,
+      );
+    },
+  );
 
   it("refuses to start when a client asks for an algorithm it has no key for", async () => {
     await expect(

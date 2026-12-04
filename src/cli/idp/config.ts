@@ -82,6 +82,13 @@ export interface DevIdpClientConfig {
    */
   idTokenSignedResponseAlg?: SigningAlgorithm;
   /**
+   * The algorithm this client's JWT access tokens are signed with. Defaults
+   * to the provider's default key. Only meaningful with
+   * `accessTokenFormat: "jwt"`; the provider must hold a key for it, or
+   * startup fails.
+   */
+  accessTokenSignedResponseAlg?: SigningAlgorithm;
+  /**
    * The `aud` claim of this client's JWT access tokens. Defaults to the
    * client id. Only meaningful with `accessTokenFormat: "jwt"`; the config
    * parser refuses it on an opaque client.
@@ -254,6 +261,7 @@ const CLIENT_FIELDS = [
   "accessTokenFormat",
   "audience",
   "idTokenSignedResponseAlg",
+  "accessTokenSignedResponseAlg",
 ];
 
 /**
@@ -421,6 +429,15 @@ function parseClient(value: unknown, path: string): DevIdpClientConfig {
       'only applies with "accessTokenFormat": "jwt" (opaque tokens carry no audience)',
     );
   }
+  if (
+    source.accessTokenSignedResponseAlg !== undefined &&
+    accessTokenFormat !== "jwt"
+  ) {
+    fail(
+      `${path}.accessTokenSignedResponseAlg`,
+      'only applies with "accessTokenFormat": "jwt" (opaque tokens are not signed)',
+    );
+  }
   return {
     id,
     secret: optionalString(source.secret, `${path}.secret`),
@@ -443,6 +460,14 @@ function parseClient(value: unknown, path: string): DevIdpClientConfig {
           idTokenSignedResponseAlg: parseSigningAlgorithm(
             source.idTokenSignedResponseAlg,
             `${path}.idTokenSignedResponseAlg`,
+          ),
+        }),
+    ...(source.accessTokenSignedResponseAlg === undefined
+      ? {}
+      : {
+          accessTokenSignedResponseAlg: parseSigningAlgorithm(
+            source.accessTokenSignedResponseAlg,
+            `${path}.accessTokenSignedResponseAlg`,
           ),
         }),
   };

@@ -1668,6 +1668,73 @@ The generator refuses to issue an access token longer than its
 signing algorithm fits with a typical claim set; a large `userClaims` result
 with ML-DSA-87 is the case that reaches it.
 
+#### Choose each client's access token algorithm and format
+
+Two client settings change how the generator issues a client's access tokens,
+with no code change:
+
+- `accessTokenSignedResponseAlg` signs the client's JWTs with that algorithm,
+  such as `"ML-DSA-44"` for an API that verifies ML-DSA, while other clients
+  keep the provider's default key. The provider must hold a current key for
+  it, or the token request fails with `server_error`.
+- `accessTokenFormat: "opaque"` issues the client a random access token instead
+  of a JWT. Resource servers resolve it through introspection, as with the
+  default token service. `"jwt"`, or leaving it unset, keeps signed JWTs.
+
+Both take effect for tokens issued after the change; tokens already issued stay
+valid until they expire. `idTokenSignedResponseAlg` does the same for the
+client's ID tokens.
+
+To refuse a setting at configuration time rather than on a sign-in, call
+`checkClientTokenSizes` when a client is created or its settings change. It
+signs representative tokens with the client's algorithms and the claims a
+typical user receives, returns their expected sizes, and throws when an
+algorithm has no current key or a token would exceed its budget:
+
+```ts
+import {
+  checkClientTokenSizes,
+  generateSigningKey,
+  StaticSigningKeyProvider,
+} from "@udibo/oauth2/server/authorization";
+
+const signingKeys = new StaticSigningKeyProvider([
+  await generateSigningKey(),
+  await generateSigningKey({ alg: "ML-DSA-44" }),
+]);
+
+const sizes = await checkClientTokenSizes(
+  {
+    id: "orders-api-client",
+    idTokenSignedResponseAlg: "ES256",
+    accessTokenSignedResponseAlg: "ML-DSA-44",
+  },
+  {
+    signingKeys,
+    issuer: "https://auth.example.com",
+    idTokenClaims: { name: "Ada Lovelace", email: "ada@example.com" },
+    audience: "https://orders.example.com",
+    scope: "orders:read orders:write",
+  },
+);
+console.log(sizes.accessToken?.bytes);
+```
+
+Pass the same `maxIdTokenBytes` and `maxAccessTokenBytes` your server and
+generator use when you have raised them, and `idToken: false` for a client
+whose grants never issue an ID token. The estimate assumes a 43-character
+nonce, `auth_time` and a DPoP binding; a longer nonce, an `acr` claim or a
+token-exchange `act` claim makes the issued token larger, and issuance still
+enforces the budget then.
+
+An opaque access token carries no `aud` of its own: the generator's `audience`
+applies only to JWTs. Introspection reports an audience only for a token bound
+to an RFC 8707 resource. If one authorization server serves several APIs and
+you switch a client to opaque tokens, bind its tokens to a resource with
+`tokenService.acceptedResource`,
+or have each API check the introspected `client_id` or `aud`, so a token meant
+for one API is not accepted by another.
+
 The generator's `userClaims` option is the same seam the server's `userClaims`
 option gives the id_token, so one claims computation (roles, permissions, an
 organization) can feed both. It runs only when a resource owner is behind the
