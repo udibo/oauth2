@@ -1,0 +1,101 @@
+area: refresh
+seed: default
+scenarios:
+  - id: refresh.rotation.new-token-each-use
+    title: Refreshing returns a new access token and a rotated refresh token
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid offline_access, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 200 }
+        capture: { access_1: json.access_token, refresh_1: json.refresh_token }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_1}" }
+        expect:
+          status: 200
+          headers: { cache-control: { $includes: no-store } }
+          json:
+            access_token: { $type: string, $not: "${access_1}" }
+            refresh_token: { $type: string, $not: "${refresh_1}" }
+        capture: { refresh_2: json.refresh_token }
+
+  - id: refresh.rotation.replay-revokes-family
+    title: Replaying a rotated refresh token fails and revokes the token that replaced it
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid offline_access, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        capture: { refresh_1: json.refresh_token }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_1}" }
+        expect: { status: 200 }
+        capture: { refresh_2: json.refresh_token }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_1}" }
+        expect: { status: 400, json: { error: invalid_grant } }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_2}" }
+        expect: { status: 400, json: { error: invalid_grant } }
+
+  - id: refresh.scope.narrowing-allowed-widening-rejected
+    title: A refresh may narrow the scope but never widen it
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid email offline_access, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        capture: { refresh_1: json.refresh_token }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_1}", scope: openid offline_access }
+        expect: { status: 200, json: { scope: { $space_set: openid offline_access } } }
+        capture: { refresh_2: json.refresh_token }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_2}", scope: openid offline_access write }
+        expect: { status: 400, json: { error: invalid_scope } }
+
+  - id: refresh.client-binding.other-client-rejected
+    title: A refresh token issued to one client is refused for another
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid offline_access, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        capture: { refresh_1: json.refresh_token }
+      - request:
+          path: /token
+          form: { grant_type: refresh_token, refresh_token: "${refresh_1}", client_id: spa }
+        expect: { status: 400, json: { error: invalid_grant } }

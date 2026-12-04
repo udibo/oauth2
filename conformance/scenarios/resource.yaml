@@ -1,0 +1,36 @@
+area: resource
+seed: default
+scenarios:
+  - id: resource.bearer.missing-token-challenge
+    title: A request without a token answers 401 with a bare Bearer challenge (RFC 6750 3.1)
+    steps:
+      - request: { path: /__resource }
+        expect:
+          status: 401
+          headers:
+            www-authenticate: { $regex: "^Bearer", $not: { $includes: "error=" } }
+
+  - id: resource.bearer.invalid-token-challenge
+    title: An unknown token answers 401 with error="invalid_token"
+    steps:
+      - request: { path: /__resource, bearer: not-a-real-token }
+        expect:
+          status: 401
+          headers:
+            www-authenticate: { $regex: "^Bearer .*error=\"invalid_token\"" }
+
+  - id: resource.bearer.user-token-carries-subject
+    title: A token from the authorization code flow carries the user's subject
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: read, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        capture: { token: json.access_token }
+      - request: { path: /__resource, bearer: "${token}" }
+        expect: { status: 200, json: { sub: user-alice, client_id: web-app, scope: read } }

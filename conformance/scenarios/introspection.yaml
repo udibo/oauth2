@@ -1,0 +1,36 @@
+area: introspection
+seed: default
+scenarios:
+  - id: introspection.active.reports-token-fields
+    title: Introspecting a live token reports it active with its client, scope and expiry
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { token: json.access_token }
+      - request:
+          path: /introspect
+          basic: { username: service, password: service-secret }
+          form: { token: "${token}" }
+        expect:
+          status: 200
+          headers: { cache-control: { $includes: no-store } }
+          json: { active: true, client_id: service, scope: read, exp: { $type: number }, iss: "${issuer}" }
+
+  - id: introspection.inactive.unknown-token
+    title: An unknown token is reported as only active false
+    steps:
+      - request:
+          path: /introspect
+          basic: { username: service, password: service-secret }
+          form: { token: not-a-real-token }
+        expect: { status: 200, json: { active: false, client_id: { $absent: true }, scope: { $absent: true } } }
+
+  - id: introspection.auth.unauthenticated-caller-rejected
+    title: Introspection without client authentication answers 401
+    steps:
+      - request:
+          path: /introspect
+          form: { token: anything }
+        expect: { status: 401, json: { error: invalid_client } }
