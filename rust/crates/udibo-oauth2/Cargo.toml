@@ -13,6 +13,7 @@ keywords.workspace = true
 
 [dependencies]
 aes-gcm = { workspace = true, optional = true }
+async-trait = { workspace = true, optional = true }
 aws-lc-rs = { workspace = true, optional = true }
 base64.workspace = true
 bytes.workspace = true
@@ -67,7 +68,7 @@ rust-crypto = [
 # The resource server: verify access tokens.
 resource = []
 # The authorization server.
-authorization = []
+authorization = ["dep:async-trait"]
 # The client for confidential and public applications.
 client = []
 # Backend-for-frontend sessions built on the client.

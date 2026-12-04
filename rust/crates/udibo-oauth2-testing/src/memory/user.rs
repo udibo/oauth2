@@ -1,0 +1,135 @@
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::Mutex;
+
+use udibo_oauth2::OAuth2Types;
+use udibo_oauth2::crypto::{random_token, sha256_hash, timing_safe_equal_string};
+use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::services::{UserService, async_trait};
+
+use super::{lock, refused};
+
+/// What the in-memory stores need from a user: an id to index it by, and a
+/// username for the password grant.
+pub trait MemoryUserShape {
+    /// The stable identifier users are indexed by.
+    fn id(&self) -> &str;
+    /// The login name [`UserService::get_authenticated`] looks up.
+    fn username(&self) -> &str;
+}
+
+struct Entry<U> {
+    user: U,
+    salt: String,
+    password_hash: String,
+}
+
+struct Users<U> {
+    by_id: HashMap<String, Entry<U>>,
+    id_by_username: HashMap<String, String>,
+}
+
+/// An in-memory [`UserService`].
+///
+/// Passwords are kept as salted SHA-256, which is fast and fine for a test
+/// store that dies with the process; never use it to store real passwords.
+pub struct MemoryUserService<T: OAuth2Types> {
+    users: Mutex<Users<T::User>>,
+}
+
+impl<T: OAuth2Types> fmt::Debug for MemoryUserService<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MemoryUserService").finish_non_exhaustive()
+    }
+}
+
+impl<T: OAuth2Types> Default for MemoryUserService<T> {
+    fn default() -> Self {
+        Self {
+            users: Mutex::new(Users {
+                by_id: HashMap::new(),
+                id_by_username: HashMap::new(),
+            }),
+        }
+    }
+}
+
+fn password_hash(salt: &str, password: &str) -> String {
+    sha256_hash(&format!("{salt}:{password}"))
+}
+
+impl<T: OAuth2Types> MemoryUserService<T>
+where
+    T::User: MemoryUserShape,
+{
+    /// An empty store.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds `user` with `password`.
+    ///
+    /// # Errors
+    ///
+    /// When a user with the same id or username exists.
+    pub fn add(&self, user: T::User, password: &str) -> Result<(), OAuth2Error> {
+        let mut users = lock(&self.users);
+        if users.by_id.contains_key(user.id()) {
+            return Err(refused("a user with this id already exists"));
+        }
+        if users.id_by_username.contains_key(user.username()) {
+            return Err(refused("a user with this username already exists"));
+        }
+        let salt = random_token(16);
+        let password_hash = password_hash(&salt, password);
+        users
+            .id_by_username
+            .insert(user.username().to_owned(), user.id().to_owned());
+        users.by_id.insert(
+            user.id().to_owned(),
+            Entry {
+                user,
+                salt,
+                password_hash,
+            },
+        );
+        Ok(())
+    }
+
+    /// The user with `username`, or `None`.
+    pub fn find_by_username(&self, username: &str) -> Option<T::User> {
+        let users = lock(&self.users);
+        let id = users.id_by_username.get(username)?;
+        users.by_id.get(id).map(|entry| entry.user.clone())
+    }
+}
+
+#[async_trait]
+impl<T: OAuth2Types> UserService<T> for MemoryUserService<T>
+where
+    T::User: MemoryUserShape,
+{
+    async fn get(&self, id: &str) -> Result<Option<T::User>, OAuth2Error> {
+        Ok(lock(&self.users)
+            .by_id
+            .get(id)
+            .map(|entry| entry.user.clone()))
+    }
+
+    async fn get_authenticated(
+        &self,
+        username: &str,
+        password: &str,
+    ) -> Result<Option<T::User>, OAuth2Error> {
+        let users = lock(&self.users);
+        let Some(entry) = users
+            .id_by_username
+            .get(username)
+            .and_then(|id| users.by_id.get(id))
+        else {
+            return Ok(None);
+        };
+        let presented = password_hash(&entry.salt, password);
+        Ok(timing_safe_equal_string(&presented, &entry.password_hash).then(|| entry.user.clone()))
+    }
+}
