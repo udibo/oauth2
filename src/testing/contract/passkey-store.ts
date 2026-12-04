@@ -64,6 +64,8 @@ export interface PasskeyChallengeStoreContractOptions {
   describeName?: string;
 }
 
+const ML_DSA_87_COSE_KEY_BYTES = 2600;
+
 function passkey(
   userId: string,
   credentialId: string,
@@ -106,6 +108,16 @@ export function runPasskeyStoreContractTests(
       expect(await store.addPasskey(passkey(USER, "cred-a"), 25)).toBe("added");
       const found = await store.findPasskey("cred-a");
       expect(found).toStrictEqual(passkey(USER, "cred-a"));
+    });
+
+    it("stores a post-quantum (ML-DSA-87) sized public key intact", async () => {
+      const publicKey = new Uint8Array(ML_DSA_87_COSE_KEY_BYTES);
+      for (let index = 0; index < publicKey.length; index += 1) {
+        publicKey[index] = index % 251;
+      }
+      const large = { ...passkey(USER, "cred-pq"), publicKey };
+      expect(await store.addPasskey(large, 25)).toBe("added");
+      expect(await store.findPasskey("cred-pq")).toStrictEqual(large);
     });
 
     it("lists a user's passkeys oldest first, filtered by RP ID", async () => {

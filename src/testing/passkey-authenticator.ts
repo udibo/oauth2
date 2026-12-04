@@ -1,7 +1,7 @@
 /**
  * A software WebAuthn authenticator for tests: it answers registration and
- * authentication options with real, signed ES256 responses, the way a browser
- * and a platform authenticator would.
+ * authentication options with real, signed responses, the way a browser and a
+ * platform authenticator would.
  *
  * @module
  */
@@ -12,12 +12,31 @@ import type {
   PasskeyRegistrationOptions,
   PasskeyRegistrationResponse,
 } from "../identity/passkeys/service.ts";
-import { base64urlDecode, base64urlEncode } from "../utils/crypto.ts";
+import { base64urlEncode } from "../utils/crypto.ts";
+
+/**
+ * A signature algorithm {@link TestPasskeyAuthenticator} can create passkeys
+ * with. The ML-DSA algorithms need a runtime whose WebCrypto implements
+ * ML-DSA, such as Node 24.7 or later.
+ */
+export type TestPasskeyAlgorithm =
+  | "ES256"
+  | "EdDSA"
+  | "ML-DSA-44"
+  | "ML-DSA-65"
+  | "ML-DSA-87";
 
 /** Options for {@link TestPasskeyAuthenticator}. */
 export interface TestPasskeyAuthenticatorOptions {
   /** The origin the simulated browser reports, such as `https://login.example.com`. */
   origin: string;
+  /**
+   * The algorithms the authenticator can create passkeys with. Like a real
+   * authenticator, it uses the first of the relying party's
+   * `pubKeyCredParams` it supports, and refuses to register when there is
+   * none. Defaults to `["ES256"]`.
+   */
+  algorithms?: readonly TestPasskeyAlgorithm[];
   /** Whether the authenticator verifies the person (the UV flag). Defaults to `true`. */
   userVerified?: boolean;
   /**
@@ -54,17 +73,45 @@ export interface TestPasskeyCredential {
   userHandle: string;
   /** The current signature counter. */
   signCount: number;
+  /** The algorithm the credential signs with. */
+  algorithm: TestPasskeyAlgorithm;
+}
+
+/** Per-call overrides for {@link TestPasskeyAuthenticator.register}. */
+export interface TestPasskeyRegisterOptions {
+  /** Report this origin instead of the authenticator's, as a phishing page would. */
+  origin?: string;
+  /**
+   * Create the passkey with this algorithm even when the relying party did
+   * not ask for it, as a misbehaving client could.
+   */
+  algorithm?: TestPasskeyAlgorithm;
+  /**
+   * Declare this COSE algorithm id in the public key instead of the key's
+   * real one, as a malformed or hostile client could, for testing that a
+   * server refuses a key whose type does not match its declared algorithm.
+   */
+  coseAlgorithm?: number;
 }
 
 interface HeldCredential extends TestPasskeyCredential {
   privateKey: CryptoKey;
 }
 
+const COSE_ALGORITHMS: Record<TestPasskeyAlgorithm, number> = {
+  ES256: -7,
+  EdDSA: -8,
+  "ML-DSA-44": -48,
+  "ML-DSA-65": -49,
+  "ML-DSA-87": -50,
+};
+
 /**
  * A software authenticator for tests. {@link register} answers
  * `PasskeyService.startRegistration` options and {@link authenticate} answers
  * `startAuthentication` options with responses `PasskeyService` verifies like
- * a browser's. Keys are P-256 (ES256) and the attestation format is `none`.
+ * a browser's. Keys are P-256 (ES256) unless `algorithms` says otherwise, and
+ * the attestation format is `none`.
  *
  * @example
  * ```ts
@@ -83,6 +130,7 @@ export class TestPasskeyAuthenticator {
   readonly #userVerified: boolean;
   readonly #synced: boolean;
   readonly #countSignatures: boolean;
+  readonly #algorithms: readonly TestPasskeyAlgorithm[];
   readonly #credentials: HeldCredential[] = [];
 
   /** Creates an authenticator with no credentials. */
@@ -91,16 +139,18 @@ export class TestPasskeyAuthenticator {
     this.#userVerified = options.userVerified ?? true;
     this.#synced = options.synced ?? true;
     this.#countSignatures = options.countSignatures ?? false;
+    this.#algorithms = [...(options.algorithms ?? ["ES256"])];
   }
 
   /** The credentials created so far. */
   get credentials(): TestPasskeyCredential[] {
     return this.#credentials.map(
-      ({ credentialId, rpId, userHandle, signCount }) => ({
+      ({ credentialId, rpId, userHandle, signCount, algorithm }) => ({
         credentialId,
         rpId,
         userHandle,
         signCount,
+        algorithm,
       }),
     );
   }
@@ -108,30 +158,23 @@ export class TestPasskeyAuthenticator {
   /**
    * Create a credential for the options' RP ID and user, and return the
    * response `navigator.credentials.create()` would.
+   *
+   * @throws {Error} when the authenticator supports none of the options'
+   * `pubKeyCredParams`, as `navigator.credentials.create()` would.
    */
   async register(
     options: PasskeyRegistrationOptions,
-    overrides: { origin?: string } = {},
+    overrides: TestPasskeyRegisterOptions = {},
   ): Promise<PasskeyRegistrationResponse> {
     const rpId = options.rp.id;
     if (!rpId) throw new TypeError("registration options carry no rp.id");
-    const keyPair = (await crypto.subtle.generateKey(
-      { name: "ECDSA", namedCurve: "P-256" },
-      true,
-      ["sign", "verify"],
-    )) as CryptoKeyPair;
+    const algorithm = overrides.algorithm ?? this.#chooseAlgorithm(options);
+    const { privateKey, coseKey } = await createKey(
+      algorithm,
+      overrides.coseAlgorithm,
+    );
     const credentialIdBytes = crypto.getRandomValues(new Uint8Array(16));
     const credentialId = base64urlEncode(credentialIdBytes);
-    const jwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
-    const coseKey = encodeCbor(
-      new Map<number, unknown>([
-        [1, 2],
-        [3, -7],
-        [-1, 1],
-        [-2, base64urlDecode(jwk.x ?? "")],
-        [-3, base64urlDecode(jwk.y ?? "")],
-      ]),
-    );
     const signCount = this.#countSignatures ? 1 : 0;
     const attestedCredential = concat(
       new Uint8Array(16),
@@ -168,7 +211,8 @@ export class TestPasskeyAuthenticator {
       rpId,
       userHandle: options.user.id,
       signCount,
-      privateKey: keyPair.privateKey,
+      algorithm,
+      privateKey,
     });
     return {
       id: credentialId,
@@ -223,12 +267,10 @@ export class TestPasskeyAuthenticator {
         await crypto.subtle.digest("SHA-256", toBuffer(clientDataJSON)),
       ),
     );
-    const signature = new Uint8Array(
-      await crypto.subtle.sign(
-        { name: "ECDSA", hash: "SHA-256" },
-        credential.privateKey,
-        toBuffer(signed),
-      ),
+    const signature = await sign(
+      credential.algorithm,
+      credential.privateKey,
+      signed,
     );
     return {
       id: credential.credentialId,
@@ -239,10 +281,22 @@ export class TestPasskeyAuthenticator {
       response: {
         clientDataJSON: base64urlEncode(clientDataJSON),
         authenticatorData: base64urlEncode(authenticatorData),
-        signature: base64urlEncode(derSignature(signature)),
+        signature: base64urlEncode(signature),
         userHandle: credential.userHandle,
       },
     };
+  }
+
+  #chooseAlgorithm(options: PasskeyRegistrationOptions): TestPasskeyAlgorithm {
+    for (const param of options.pubKeyCredParams) {
+      const supported = this.#algorithms.find(
+        (algorithm) => COSE_ALGORITHMS[algorithm] === param.alg,
+      );
+      if (supported) return supported;
+    }
+    throw new Error(
+      "the test authenticator supports none of the requested algorithms",
+    );
   }
 
   async #authenticatorDataHeader(
@@ -266,6 +320,93 @@ export class TestPasskeyAuthenticator {
     new DataView(counter.buffer).setUint32(0, signCount);
     return concat(rpIdHash, new Uint8Array([flags]), counter);
   }
+}
+
+async function createKey(
+  algorithm: TestPasskeyAlgorithm,
+  declaredAlgorithm: number | undefined,
+): Promise<{ privateKey: CryptoKey; coseKey: Uint8Array }> {
+  const alg = declaredAlgorithm ?? COSE_ALGORITHMS[algorithm];
+  if (algorithm === "ES256") {
+    const keyPair = (await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" },
+      true,
+      ["sign", "verify"],
+    )) as CryptoKeyPair;
+    const point = new Uint8Array(
+      await crypto.subtle.exportKey("raw", keyPair.publicKey),
+    );
+    return {
+      privateKey: keyPair.privateKey,
+      coseKey: encodeCbor(
+        new Map<number, unknown>([
+          [1, 2],
+          [3, alg],
+          [-1, 1],
+          [-2, point.slice(1, 33)],
+          [-3, point.slice(33, 65)],
+        ]),
+      ),
+    };
+  }
+  if (algorithm === "EdDSA") {
+    const keyPair = (await crypto.subtle.generateKey("Ed25519", true, [
+      "sign",
+      "verify",
+    ])) as CryptoKeyPair;
+    const publicKey = new Uint8Array(
+      await crypto.subtle.exportKey("raw", keyPair.publicKey),
+    );
+    return {
+      privateKey: keyPair.privateKey,
+      coseKey: encodeCbor(
+        new Map<number, unknown>([
+          [1, 1],
+          [3, alg],
+          [-1, 6],
+          [-2, publicKey],
+        ]),
+      ),
+    };
+  }
+  const keyPair = (await crypto.subtle.generateKey({ name: algorithm }, true, [
+    "sign",
+    "verify",
+  ])) as CryptoKeyPair;
+  const publicKey = new Uint8Array(
+    await crypto.subtle.exportKey("raw-public" as "raw", keyPair.publicKey),
+  );
+  return {
+    privateKey: keyPair.privateKey,
+    coseKey: encodeCbor(
+      new Map<number, unknown>([
+        [1, 7],
+        [3, alg],
+        [-1, publicKey],
+      ]),
+    ),
+  };
+}
+
+async function sign(
+  algorithm: TestPasskeyAlgorithm,
+  privateKey: CryptoKey,
+  data: Uint8Array,
+): Promise<Uint8Array> {
+  if (algorithm === "ES256") {
+    const raw = new Uint8Array(
+      await crypto.subtle.sign(
+        { name: "ECDSA", hash: "SHA-256" },
+        privateKey,
+        toBuffer(data),
+      ),
+    );
+    return derSignature(raw);
+  }
+  const name = algorithm === "EdDSA" ? "Ed25519" : algorithm;
+  return new Uint8Array(
+    await crypto.subtle.sign({ name }, privateKey, toBuffer(data)),
+  );
 }
 
 function clientData(

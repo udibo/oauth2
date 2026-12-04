@@ -85,8 +85,10 @@ export {
 } from "./tenant.ts";
 
 export {
+  type TestPasskeyAlgorithm,
   type TestPasskeyAuthenticateOptions,
   TestPasskeyAuthenticator,
   type TestPasskeyAuthenticatorOptions,
   type TestPasskeyCredential,
+  type TestPasskeyRegisterOptions,
 } from "./passkey-authenticator.ts";

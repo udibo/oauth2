@@ -13,6 +13,9 @@
  *   passkey alone satisfies its MFA policy.
  * - **Single-use challenges**, a per-user cap (25 by default), sign-count clone
  *   detection, rate limiting, and `passkey.*` events.
+ * - **Configurable algorithms.** `algorithms` sets which signature algorithms
+ *   new passkeys may use, including post-quantum ML-DSA, without changing the
+ *   passkeys people already hold.
  *
  * - {@link PasskeyService} — `startRegistration` / `finishRegistration`,
  *   `startAuthentication` / `finishAuthentication`, and list, rename, remove.
@@ -54,6 +57,7 @@
  */
 
 export {
+  DEFAULT_PASSKEY_ALGORITHMS,
   type FinishPasskeyAuthenticationOptions,
   type FinishPasskeyRegistrationOptions,
   MemoryPasskeyChallengeStore,
@@ -61,6 +65,7 @@ export {
   type Passkey,
   PASSKEY_AMR,
   type PasskeyAddResult,
+  type PasskeyAlgorithm,
   type PasskeyAuthenticationOptions,
   type PasskeyAuthenticationResponse,
   type PasskeyCeremony,
