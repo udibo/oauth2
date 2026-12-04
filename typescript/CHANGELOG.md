@@ -1,3 +1,9 @@
+## [0.90.0](https://github.com/udibo/oauth2/compare/0.89.0...0.90.0) (2026-12-04)
+
+### Features
+
+* **conformance:** drive the TypeScript harnesses from the injected clock ([#350](https://github.com/udibo/oauth2/issues/350)) ([0762247](https://github.com/udibo/oauth2/commit/0762247719588a11c66a762cba0b70371d7b7102)), closes [#290](https://github.com/udibo/oauth2/issues/290)
+
 ## [0.89.0](https://github.com/udibo/oauth2/compare/0.88.0...0.89.0) (2026-12-04)
 
 ### ⚠ BREAKING CHANGES
