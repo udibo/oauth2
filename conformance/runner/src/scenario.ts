@@ -30,13 +30,14 @@ export interface ExpectSpec {
   };
 }
 
-/** One step of a scenario. Exactly one of `request`, `clock`, `login` or `call` is set. */
+/** One step of a scenario. Exactly one of `request`, `clock`, `login`, `device` or `call` is set. */
 export interface Step {
   request?: RequestSpec;
   expect?: ExpectSpec;
   capture?: Record<string, string>;
   clock?: { set: number } | { advance: number };
   login?: Record<string, unknown>;
+  device?: Record<string, unknown>;
   call?: string;
   with?: Record<string, unknown>;
 }
@@ -58,7 +59,7 @@ export interface ScenarioFile {
 }
 
 const ID = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
-const STEP_KINDS = ["request", "clock", "login", "call"] as const;
+const STEP_KINDS = ["request", "clock", "login", "device", "call"] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

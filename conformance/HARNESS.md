@@ -87,6 +87,15 @@ Replaces the seed's `login` block for later authorization requests, so one
 scenario can sign in a second user or decline consent without a reset. The
 body has the same shape as `login`. Answers `204`.
 
+### `POST /__conformance/device`
+
+Records the user's decision on a pending device authorization (RFC 8628), as
+the verification page would: `{ "user_code": "...", "approve": "requested" }`
+approves every requested scope as the signed-in user, a list of scopes
+approves that subset, and `"deny"` declines. An optional `user` approves as
+that user id instead of the `login` block's. Answers `204`, or `400` for an
+unknown user code or when nobody is there to approve.
+
 ### `GET /__conformance/info`
 
 Answers `200` with `{ "language": "<name>", "version": "<package version>",

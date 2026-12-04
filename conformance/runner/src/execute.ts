@@ -162,6 +162,10 @@ async function runStep(target: string, step: Step, vars: Vars, index: number): P
     await control(target, "login", interpolate(step.login, vars));
     return;
   }
+  if (step.device) {
+    await control(target, "device", interpolate(step.device, vars));
+    return;
+  }
   if (step.call) {
     const run = STEPS[step.call];
     if (!run) throw new Error(`${label}: unknown step ${step.call}`);

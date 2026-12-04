@@ -56,6 +56,7 @@ describe("runScenario", () => {
         expect: { status: 302, location: { url: "https://rp.example/cb", query: { state: "s1" } } },
         capture: { code: "location.query.code" },
       },
+      { device: { user_code: "${code}", approve: "deny" } },
       {
         request: { path: "/token", form: { code: "${code}" }, basic: { username: "c id", password: "s" } },
         expect: { status: 200, headers: { "Cache-Control": "no-store" }, json: { access_token: "at-for-c1" } },
@@ -66,10 +67,12 @@ describe("runScenario", () => {
       "POST /__conformance/reset",
       "POST /__conformance/login",
       "GET /authorize?state=s1",
+      "POST /__conformance/device",
       "POST /token",
     ]);
     expect(calls[0]!.body).toBe('{"clients":[]}');
-    expect(calls[3]!.auth).toBe(`Basic ${Buffer.from("c+id:s").toString("base64")}`);
+    expect(JSON.parse(calls[3]!.body)).toEqual({ user_code: "c1", approve: "deny" });
+    expect(calls[4]!.auth).toBe(`Basic ${Buffer.from("c+id:s").toString("base64")}`);
   });
 
   it("fails with every difference and the response", async () => {
