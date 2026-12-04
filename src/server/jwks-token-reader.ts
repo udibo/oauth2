@@ -352,7 +352,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const MEDIA_TYPE_PREFIX = "application/";
 
-function normalizeType(value: string): string {
+export function normalizeType(value: string): string {
   const lowered = value.toLowerCase();
   return lowered.startsWith(MEDIA_TYPE_PREFIX)
     ? lowered.slice(MEDIA_TYPE_PREFIX.length)
