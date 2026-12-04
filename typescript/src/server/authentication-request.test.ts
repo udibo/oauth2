@@ -57,10 +57,14 @@ async function createServer(
 ) {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
+  });
+  const tokenService = new MemoryTokenService({
+    clientService,
+    userService,
+    authorizationCodeService,
   });
   await userService.add(user, "password");
   await clientService.add(client, "secret", user.id);

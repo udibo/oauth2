@@ -41,10 +41,14 @@ describe("authentication event propagation", () => {
           userClaims: (_user, _scope, _client, event) => ({ ...event }),
         });
       }
-      const tokenService = new JwtTokens({ clientService, userService });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
         clientService,
         userService,
+      });
+      const tokenService = new JwtTokens({
+        clientService,
+        userService,
+        authorizationCodeService,
       });
       await userService.add(user, "password");
       await clientService.add(client, "secret", user.id);

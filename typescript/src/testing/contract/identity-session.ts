@@ -110,7 +110,7 @@ export function runRevocableSessionServiceContractTests(
         "live",
       );
     }
-    it("reports zero for users without sessions", async () => {
+    it("reports zero for users without sessions [contract:revocable-session-service/reports-zero-users-without-sessions]", async () => {
       expect(
         await fixture.service.revokeAllByUser(fixture.userId),
       ).toStrictEqual(0);
@@ -121,7 +121,7 @@ export function runRevocableSessionServiceContractTests(
         ),
       ).toStrictEqual(0);
     });
-    it("revokes all of the selected user's sessions immediately and only once", async () => {
+    it("revokes all of the selected user's sessions immediately and only once [contract:revocable-session-service/revokes-all-selected-users-sessions]", async () => {
       await seed();
       expect(
         await fixture.service.revokeAllByUser(fixture.userId),
@@ -138,7 +138,7 @@ export function runRevocableSessionServiceContractTests(
         await fixture.service.revokeAllByUser(fixture.userId),
       ).toStrictEqual(0);
     });
-    it("keeps only the selected current session and preserves another user's sessions", async () => {
+    it("keeps only the selected current session and preserves another user's sessions [contract:revocable-session-service/keeps-only-selected-current-session]", async () => {
       await seed();
       expect(
         await fixture.service.revokeOthers(
@@ -157,7 +157,7 @@ export function runRevocableSessionServiceContractTests(
         ),
       ).toStrictEqual(0);
     });
-    it("a foreign keepSessionId cannot exempt the selected user's sessions", async () => {
+    it("a foreign keepSessionId cannot exempt the selected user's sessions [contract:revocable-session-service/foreign-keepsessionid-cannot-exempt-selected]", async () => {
       await seed();
       expect(
         await fixture.service.revokeOthers(
@@ -174,7 +174,7 @@ export function runRevocableSessionServiceContractTests(
       }
       expect(await fixture.isLive(fixture.sessionId(4))).toBe(true);
     });
-    it("does not double-count concurrent revocations", async () => {
+    it("does not double-count concurrent revocations [contract:revocable-session-service/does-not-double-count-concurrent]", async () => {
       await seed();
       const results = await Promise.allSettled(
         Array.from({ length: 8 }, () =>
@@ -222,12 +222,12 @@ export function runListableSessionServiceContractTests(
     afterEach(async () => {
       await fixture?.dispose?.();
     });
-    it("returns an empty list for a user without live sessions", async () => {
+    it("returns an empty list for a user without live sessions [contract:listable-session-service/returns-empty-list-user-without]", async () => {
       expect(await fixture.service.listByUser(fixture.userId)).toStrictEqual(
         [],
       );
     });
-    it("lists only the owner's live sessions in most-recently-active order", async () => {
+    it("lists only the owner's live sessions in most-recently-active order [contract:listable-session-service/lists-only-owners-live-sessions]", async () => {
       const oldest = summary(fixture.sessionId(1));
       const newest = {
         ...summary(fixture.sessionId(2), Date.now() - 1_000),
@@ -293,7 +293,7 @@ export function runListableSessionServiceContractTests(
         ),
       ).toStrictEqual([fixture.sessionId(4)]);
     });
-    it("removes revoked sessions from the authoritative list immediately", async () => {
+    it("removes revoked sessions from the authoritative list immediately [contract:listable-session-service/removes-revoked-sessions-from-authoritative]", async () => {
       await fixture.addSession(
         fixture.userId,
         summary(fixture.sessionId(1)),

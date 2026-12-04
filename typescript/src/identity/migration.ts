@@ -8,8 +8,8 @@
  * ({@link PasswordIdentityService}, PBKDF2-SHA-256) and store that. The foreign
  * hash is then cleared. Users never see a reset; the migration completes one
  * login at a time. Wire it via {@link IdentityService}'s `legacyVerifiers`
- * option plus the optional `getLegacyCredential`/`clearLegacyCredential` store
- * hooks, plus atomic `replaceCredential` for upgrade writes.
+ * option plus the store's `getLegacyCredential`/`clearLegacyCredential` and
+ * atomic `replaceCredential` for upgrade writes.
  *
  * **Which algorithms ship built-in vs. bring-your-own (BYO).** The package's
  * hard constraint is zero new runtime dependencies — Web Crypto only. So the

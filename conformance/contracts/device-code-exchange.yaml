@@ -3,9 +3,6 @@ trait: TokenServiceInterface
 runner: runDeviceCodeExchangeContractTests
 source: typescript/src/testing/contract/device-code-exchange.ts
 cases:
-  - id: device-code-exchange/implements-exchangedevicecode
-    rule: "Implements exchangeDeviceCode"
-    kind: behavior
   - id: device-code-exchange/claims-authorization-both-codes-saves
     rule: "Claims the authorization by both codes and saves its token in one call"
     kind: behavior

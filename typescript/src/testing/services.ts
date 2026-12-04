@@ -42,7 +42,12 @@ import type { AbstractScope, BasicScope } from "../models/scope.ts";
 import type { AuthorizationCodeServiceInterface } from "../server/services/authorization-code.ts";
 import type { ClientServiceInterface } from "../server/services/client.ts";
 import type { DeviceAuthorizationServiceInterface } from "../server/services/device-authorization.ts";
-import type { TokenServiceInterface } from "../server/services/token.ts";
+import type {
+  AuthorizationCodeTokenService,
+  DeviceCodeTokenService,
+  RefreshTokenService,
+} from "../server/services/token.ts";
+import { ServerError } from "../errors.ts";
 import type { UserServiceInterface } from "../server/services/user.ts";
 import {
   type PasswordCredential,
@@ -267,20 +272,18 @@ export interface MemoryTokenServiceOptions<
    */
   refreshTokenMaxLifetime?: number;
   /**
-   * The code store the authorization code grant claims codes from. Pass it to
-   * give the token service {@linkcode MemoryTokenService.exchangeCode}, so the
-   * grant claims a code and saves its token in one step; without it the grant
-   * claims and saves in two. `exchangeCode` claims from the code store's own
-   * map, so a subclass that overrides the code store's `revoke` is bypassed.
+   * The code store {@linkcode MemoryTokenService.exchangeCode} claims codes
+   * from; required for the authorization code grant. `exchangeCode` claims
+   * from the code store's own map, so a subclass that overrides the code
+   * store's `revoke` is bypassed.
    */
   authorizationCodeService?: MemoryAuthorizationCodeService<C, U, S>;
   /**
-   * The device-authorization store the device grant claims from. Pass it to
-   * give the token service {@linkcode MemoryTokenService.exchangeDeviceCode},
-   * so the grant claims an approved device code and saves its token in one
-   * step; without it the grant claims and saves in two.
-   * `exchangeDeviceCode` claims from the store's own maps, so a subclass that
-   * overrides the store's `revoke` is bypassed.
+   * The device-authorization store
+   * {@linkcode MemoryTokenService.exchangeDeviceCode} claims from; required
+   * for the device authorization grant. `exchangeDeviceCode` claims from the
+   * store's own maps, so a subclass that overrides the store's `revoke` is
+   * bypassed.
    */
   deviceAuthorizationService?: MemoryDeviceAuthorizationService<C, U, S>;
   /** Time source for expiry and rotation. Defaults to {@linkcode systemClock}. */
@@ -321,7 +324,12 @@ export class MemoryTokenService<
   C extends ClientInterface,
   U extends MemoryUserShape,
   S extends AbstractScope = BasicScope,
-> implements TokenServiceInterface<C, U, S> {
+>
+  implements
+    AuthorizationCodeTokenService<C, U, S>,
+    DeviceCodeTokenService<C, U, S>,
+    RefreshTokenService<C, U, S>
+{
   readonly #clock: Clock;
   /** Service-wide access-token lifetime in seconds when a client sets none. */
   accessTokenLifetime: number;
@@ -347,37 +355,15 @@ export class MemoryTokenService<
   >();
   #revokedByRefreshHash = new Map<string, StoredToken<S>>();
   #revokedFamilies = new Set<string>();
-
-  /**
-   * Claims a code from the paired `authorizationCodeService` and saves the
-   * token issued from it in one step, or does neither, resolving `undefined`
-   * when the code was already claimed. Present only when the service was
-   * constructed with `authorizationCodeService`, so the grant falls back to
-   * two calls for a token service that has no code store to claim from.
-   */
-  readonly exchangeCode?: (
-    authorizationCode: AuthorizationCode<C, U, S>,
-    token: Token<C, U, S>,
-  ) => Promise<Token<C, U, S> | undefined>;
-
-  /**
-   * Claims an approved authorization from the paired
-   * `deviceAuthorizationService` and saves the token issued from it in one
-   * step, or does neither, resolving `undefined` when the authorization was
-   * already claimed. Present only when the service was constructed with
-   * `deviceAuthorizationService`.
-   */
-  readonly exchangeDeviceCode?: (
-    authorization: DeviceAuthorization<C, U, S>,
-    token: Token<C, U, S>,
-  ) => Promise<Token<C, U, S> | undefined>;
+  #codes?: MemoryAuthorizationCodeService<C, U, S>;
+  #devices?: MemoryDeviceAuthorizationService<C, U, S>;
 
   /**
    * Creates an empty token store.
    *
    * @param options Backing client/user services, optional default token
-   * lifetimes, and the code and device stores that enable `exchangeCode` and
-   * `exchangeDeviceCode`.
+   * lifetimes, and the code and device stores that `exchangeCode` and
+   * `exchangeDeviceCode` claim from.
    */
   constructor(options: MemoryTokenServiceOptions<C, U, S>) {
     this.#clock = options.clock ?? systemClock;
@@ -387,23 +373,29 @@ export class MemoryTokenService<
     this.refreshTokenLifetime =
       options.refreshTokenLifetime ?? 14 * 24 * 60 * 60;
     this.refreshTokenMaxLifetime = options.refreshTokenMaxLifetime;
-    const codes = options.authorizationCodeService;
-    if (codes) {
-      this.exchangeCode = (authorizationCode, token) =>
-        this.#exchangeCode(codes, authorizationCode, token);
-    }
-    const devices = options.deviceAuthorizationService;
-    if (devices) {
-      this.exchangeDeviceCode = (authorization, token) =>
-        this.#exchangeDeviceCode(devices, authorization, token);
-    }
+    this.#codes = options.authorizationCodeService;
+    this.#devices = options.deviceAuthorizationService;
   }
 
-  async #exchangeDeviceCode(
-    devices: MemoryDeviceAuthorizationService<C, U, S>,
+  /**
+   * Claims an approved authorization from the paired
+   * `deviceAuthorizationService` and saves the token issued from it in one
+   * step, or does neither, resolving `undefined` when the authorization was
+   * already claimed.
+   *
+   * @throws {ServerError} When the service was constructed without
+   * `deviceAuthorizationService`.
+   */
+  async exchangeDeviceCode(
     authorization: DeviceAuthorization<C, U, S>,
     token: Token<C, U, S>,
   ): Promise<Token<C, U, S> | undefined> {
+    const devices = this.#devices;
+    if (!devices) {
+      throw new ServerError(
+        "MemoryTokenService needs deviceAuthorizationService to exchange device codes",
+      );
+    }
     const deviceCodeHash = await sha256Hash(authorization.deviceCode);
     const stored = await this.#prepare(token);
     if (!claimStoredDeviceCode(devices, deviceCodeHash)) return undefined;
@@ -411,11 +403,24 @@ export class MemoryTokenService<
     return token;
   }
 
-  async #exchangeCode(
-    codes: MemoryAuthorizationCodeService<C, U, S>,
+  /**
+   * Claims a code from the paired `authorizationCodeService` and saves the
+   * token issued from it in one step, or does neither, resolving `undefined`
+   * when the code was already claimed.
+   *
+   * @throws {ServerError} When the service was constructed without
+   * `authorizationCodeService`.
+   */
+  async exchangeCode(
     authorizationCode: AuthorizationCode<C, U, S>,
     token: Token<C, U, S>,
   ): Promise<Token<C, U, S> | undefined> {
+    const codes = this.#codes;
+    if (!codes) {
+      throw new ServerError(
+        "MemoryTokenService needs authorizationCodeService to exchange codes",
+      );
+    }
     const codeHash = await sha256Hash(authorizationCode.code);
     const stored = await this.#prepare({
       ...token,
@@ -707,23 +712,8 @@ export class MemoryTokenService<
   }
 
   /**
-   * Revokes a refresh token the refresh grant just rotated out, as
-   * {@linkcode revoke} does, and stamps its tombstone with the rotation time
-   * so the grant's `replayGraceSeconds` can apply. Resolves `false` when the
-   * token was already claimed.
-   */
-  async revokeRotated(token: RefreshToken<C, U, S>): Promise<boolean> {
-    const stored = this.#tokensByRefreshHash.get(
-      await sha256Hash(token.refreshToken),
-    );
-    if (!stored) return false;
-    stored.rotatedAt = new Date(this.#clock.now());
-    return await this.revoke(token);
-  }
-
-  /**
    * Claims `current` and saves `next` in one step, stamping the rotated-out
-   * tombstone with `rotatedAt` as {@linkcode revokeRotated} does. Resolves
+   * tombstone with `rotatedAt`. Resolves
    * `undefined`, saving nothing, when `current` is no longer live or either
    * token's family has been revoked.
    */

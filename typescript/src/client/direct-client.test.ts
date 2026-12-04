@@ -87,10 +87,14 @@ const testPublicClient: TestClient = {
 async function buildFixture() {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
+  });
+  const tokenService = new MemoryTokenService({
+    clientService,
+    userService,
+    authorizationCodeService,
   });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService({
     clientService,

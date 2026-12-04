@@ -9,6 +9,7 @@
  * @module
  */
 
+import type { DeviceCodeTokenService } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
@@ -39,6 +40,8 @@ export interface DeviceAuthorizationGrantServices<
   User,
   S extends AbstractScope,
 > extends GrantServices<Client, User, S> {
+  /** Issues tokens and redeems an approved device code in one atomic step. */
+  tokenService: DeviceCodeTokenService<Client, User, S>;
   /** Generates, stores, and polls device/user codes for the device flow. */
   deviceAuthorizationService: DeviceAuthorizationServiceInterface<
     Client,
@@ -155,12 +158,10 @@ export class DeviceAuthorizationGrant<
    *
    * The device code is claimed by revoking it once the user has approved, so
    * concurrent polls of one approved device code cannot both receive a token.
-   * When the token service implements
-   * {@linkcode TokenServiceInterface.exchangeDeviceCode}, the claim and the
-   * token's save are that one call, and a save that fails leaves the approval
-   * for the next poll; otherwise the grant revokes and then saves, and a
-   * failed save spends the approval. A token that cannot be generated spends
-   * it either way.
+   * The claim and the token's save are one call to
+   * {@linkcode DeviceCodeTokenService.exchangeDeviceCode}, so a save that
+   * fails leaves the approval for the next poll. A token that cannot be
+   * generated spends it.
    * Before issuing, the stored scope goes through
    * {@linkcode TokenServiceInterface.acceptedScope} for the approving user, as
    * on every other grant: a refusal spends the approval and answers
@@ -258,23 +259,6 @@ export class DeviceAuthorizationGrant<
       tokenService,
       deviceCode,
     );
-    const exchangeDeviceCode =
-      tokenService.exchangeDeviceCode?.bind(tokenService);
-
-    if (!exchangeDeviceCode) {
-      if (!(await deviceAuthorizationService.revoke(authorization))) {
-        throw new InvalidGrantError("device_code already used");
-      }
-      const token = await this.#issue(
-        client,
-        user,
-        scope,
-        tokenService,
-        binding,
-      );
-      return await tokenService.save(token);
-    }
-
     let token: Token<Client, User, S>;
     try {
       token = await this.#issue(client, user, scope, tokenService, binding);
@@ -282,7 +266,7 @@ export class DeviceAuthorizationGrant<
       await deviceAuthorizationService.revoke(authorization);
       throw error;
     }
-    const saved = await exchangeDeviceCode(authorization, token);
+    const saved = await tokenService.exchangeDeviceCode(authorization, token);
     if (!saved) throw new InvalidGrantError("device_code already used");
     return saved;
   }

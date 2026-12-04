@@ -3,9 +3,6 @@ trait: TokenServiceInterface
 runner: runCodeExchangeContractTests
 source: typescript/src/testing/contract/code-exchange.ts
 cases:
-  - id: code-exchange/implements-exchangecode
-    rule: "Implements exchangeCode"
-    kind: behavior
   - id: code-exchange/claims-code-saves-token-call
     rule: "Claims the code and saves its token in one call, findable by the code"
     kind: behavior

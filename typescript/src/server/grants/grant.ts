@@ -354,7 +354,7 @@ export abstract class AbstractGrant<
           withRefresh.refreshTokenExpiresAt = refreshTokenExpiresAt;
         }
         const newFamilyExpiresAt =
-          await tokenService.refreshTokenFamilyExpiresAt?.(
+          await tokenService.refreshTokenFamilyExpiresAt(
             client,
             user,
             familyCreatedAt,

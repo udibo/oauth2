@@ -77,6 +77,14 @@ function relationalTokenFlowStore(): TokenFlowStore {
       store.markConsumed(tokenHash, consumedAt),
     deleteBySubject: (purpose, subject) =>
       store.deleteBySubject(purpose, existingUser(subject)),
+    replacePending: async (record) => {
+      existingUser(record.subject);
+      if (savedTokenHashes.has(record.tokenHash)) {
+        throw new Error(`duplicate token hash ${record.tokenHash}`);
+      }
+      savedTokenHashes.add(record.tokenHash);
+      await store.replacePending(record);
+    },
   };
 }
 

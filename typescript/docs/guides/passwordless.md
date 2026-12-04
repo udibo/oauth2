@@ -378,9 +378,8 @@ your instance count.
 
 `IdentityService.resetPassword` drops the subject's pending sign-in links and
 the pending sign-in code once the password changes, so a link an attacker
-requested before the reset cannot be walked in on afterwards. It needs the
-optional `TokenFlowStore.deleteBySubject` to do the link half — a store without
-it leaves outstanding links redeemable until they expire — and it reaches the
+requested before the reset cannot be walked in on afterwards. It drops the
+links through `TokenFlowStore.deleteBySubject`, and it reaches the
 email-keyed code through the `data.email` that `requestPasswordReset` records on
 the reset token, so an app that mints reset tokens through
 `TokenFlowService.create` itself gets the link half only.

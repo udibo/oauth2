@@ -19,9 +19,6 @@ if (fault?.startsWith("revoke-")) {
 } else {
   runIdentityUserStoreContractTests({
     makeFixture: () => userFixture(fault),
-    replaceCredential: true,
-    emailVerification: true,
     legacyCredentials: true,
-    resetCredential: true,
   });
 }

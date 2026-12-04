@@ -12,7 +12,10 @@ import {
   InvalidTargetError,
   ServerError,
 } from "../../errors.ts";
-import { resourceIndicatorOf } from "../_resource-indicator.ts";
+import {
+  resourceIndicatorOf,
+  resourcePolicyFor,
+} from "../_resource-indicator.ts";
 import { authenticateClientCredentials } from "../client-authentication.ts";
 import {
   AbstractGrant,
@@ -32,11 +35,11 @@ export type ClientCredentialsGrantServices<
  * Options for configuring the client credentials grant. This grant never issues
  * a refresh token (RFC 6749 §4.4.3), so `allowRefreshToken` is not offered.
  */
-export type ClientCredentialsGrantOptions<
+export interface ClientCredentialsGrantOptions<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
-> = Omit<
+> extends Omit<
   GrantOptions<
     Client,
     User,
@@ -44,7 +47,16 @@ export type ClientCredentialsGrantOptions<
     ClientCredentialsGrantServices<Client, User, S>
   >,
   "allowRefreshToken"
->;
+> {
+  /**
+   * Opts issuance into single-resource indicators (RFC 8707), decided by the
+   * token service's `acceptedResource`, which must then be implemented.
+   * Defaults to `false`, which ignores `resource` on the request.
+   *
+   * @default false
+   */
+  resourceIndicators?: boolean;
+}
 
 /**
  * The client credentials grant type.
@@ -87,9 +99,13 @@ export class ClientCredentialsGrant<
   /** Machine flow — no end-user authentication event, so no id_token. */
   readonly issuesIdToken = false;
 
+  /** Whether issuance binds one RFC 8707 resource per token. */
+  readonly resourceIndicators: boolean;
+
   /** Creates the grant from its {@linkcode ClientCredentialsGrantOptions}. */
   constructor(options: ClientCredentialsGrantOptions<Client, User, S>) {
     super({ ...options, allowRefreshToken: false });
+    this.resourceIndicators = options.resourceIndicators ?? false;
   }
 
   /**
@@ -160,7 +176,10 @@ export class ClientCredentialsGrant<
     scope = acceptedScope ?? undefined;
 
     let resource: string | undefined;
-    const resourcePolicy = tokenService.acceptedResource;
+    const resourcePolicy = resourcePolicyFor(
+      this.resourceIndicators,
+      tokenService,
+    );
     if (resourcePolicy !== undefined) {
       resource = resourceIndicatorOf(body);
       if (

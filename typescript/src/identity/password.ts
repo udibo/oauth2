@@ -85,10 +85,9 @@ export interface PasswordCredential {
  * a hardware-backed hasher, and pass it as `IdentityService`'s `passwords`
  * option.
  *
- * Implement the optional `needsRehash` to get rehash-on-successful-sign-in: the
- * identity flows call it after a password verifies and, when it returns `true`,
- * re-hash the just-verified password and persist the result — provided the
- * user store implements `replaceCredential`.
+ * The identity flows call `needsRehash` after a password verifies and, when it
+ * returns `true`, re-hash the just-verified password and persist it through
+ * the user store's `replaceCredential`.
  */
 export interface PasswordHasherLike {
   /** Hashes a new password into a credential to store. */
@@ -100,10 +99,10 @@ export interface PasswordHasherLike {
   verify(password: string, credential: PasswordCredential): Promise<boolean>;
   /**
    * Whether a stored credential is weaker than what this hasher mints today.
-   * Only consulted for a credential that has just verified. Omit to opt out of
-   * rehash-on-sign-in.
+   * Only consulted for a credential that has just verified. Return `false`
+   * to opt out of rehash-on-sign-in.
    */
-  needsRehash?(credential: PasswordCredential): boolean;
+  needsRehash(credential: PasswordCredential): boolean;
 }
 
 /**
