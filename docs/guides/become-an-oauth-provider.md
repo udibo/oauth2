@@ -1568,6 +1568,9 @@ falls back to the UserInfo endpoint when one is configured. To sign with
 ML-DSA-65 or ML-DSA-87, raise `maxIdTokenBytes` on the `AuthorizationServer`,
 and only for deployments whose clients keep ID tokens server-side.
 
+[Change signing algorithms and token formats](change-signing-algorithms.md)
+walks through moving a running deployment to ML-DSA one client at a time.
+
 ### Configure claims
 
 Add `signingKeys` — plus the two claim hooks — to the server options:
