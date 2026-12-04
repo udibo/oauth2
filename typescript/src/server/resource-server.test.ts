@@ -572,7 +572,7 @@ describe("ResourceServer", () => {
       const { server } = createTestServer();
 
       const response = server.handleAuthError(
-        new InvalidTokenError(secret, { exposedMessage: "token rejected" }),
+        new InvalidTokenError(secret, { detail: "token rejected" }),
       );
 
       expect(response.status).toBe(401);

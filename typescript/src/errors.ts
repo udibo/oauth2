@@ -13,11 +13,7 @@
  * @module
  */
 
-import {
-  createHttpErrorClass,
-  HttpError,
-  type HttpErrorOptions,
-} from "@udibo/http-error";
+import { HttpError, type HttpErrorOptions } from "@udibo/http-error";
 
 /**
  * Problem Details extension members carried by every {@linkcode OAuth2Error}.
@@ -36,32 +32,55 @@ export interface OAuth2ProblemDetailsExtensions {
 }
 
 /**
+ * Options for an OAuth2 error class: every {@linkcode HttpErrorOptions} member
+ * but `message`, which is the constructor's first argument. A `status`,
+ * `title` or extension given here replaces the class's default.
+ */
+export type OAuth2ErrorOptions<
+  Extensions extends OAuth2ProblemDetailsExtensions =
+    OAuth2ProblemDetailsExtensions,
+> = Omit<HttpErrorOptions<Extensions>, "message">;
+
+/**
  * Constructor type shared by every OAuth2 error class in this module: each
- * takes an optional status, message, and `HttpErrorOptions` (whose
- * `extensions` carry the OAuth2 fields) and builds an {@linkcode OAuth2Error}.
+ * takes an optional internal message and {@linkcode OAuth2ErrorOptions} and
+ * builds an {@linkcode OAuth2Error} with the class's status, title and
+ * `error` code unless the options replace them.
  */
 export type OAuth2ErrorClass<
   Extensions extends OAuth2ProblemDetailsExtensions =
     OAuth2ProblemDetailsExtensions,
 > = {
   new <E extends Extensions = Extensions>(
-    status?: number,
     message?: string,
-    options?: HttpErrorOptions<E>,
-  ): HttpError<E>;
-  new <E extends Extensions = Extensions>(
-    status?: number,
-    options?: HttpErrorOptions<E>,
-  ): HttpError<E>;
-  new <E extends Extensions = Extensions>(
-    message?: string,
-    options?: HttpErrorOptions<E>,
-  ): HttpError<E>;
-  new <E extends Extensions = Extensions>(
-    options?: HttpErrorOptions<E>,
+    options?: OAuth2ErrorOptions<E>,
   ): HttpError<E>;
   prototype: HttpError<Extensions>;
 };
+
+interface OAuth2ErrorDefaults<Extensions> {
+  title: string;
+  status?: number;
+  extensions: Extensions;
+}
+
+function oauth2ErrorClass<Extensions extends OAuth2ProblemDetailsExtensions>(
+  defaults: OAuth2ErrorDefaults<Extensions>,
+): OAuth2ErrorClass<Extensions> {
+  return class OAuth2ErrorWithDefaults<
+    E extends Extensions = Extensions,
+  > extends HttpError<E> {
+    constructor(message?: string, options: OAuth2ErrorOptions<E> = {}) {
+      super({
+        ...options,
+        message,
+        status: options.status ?? defaults.status,
+        title: options.title ?? defaults.title,
+        extensions: { ...defaults.extensions, ...options.extensions } as E,
+      });
+    }
+  };
+}
 
 /**
  * An OAuth2 error: an {@linkcode HttpError} whose `extensions` carry the
@@ -76,8 +95,8 @@ export type OAuth2Error = HttpError<OAuth2ProblemDetailsExtensions>;
  * (e.g. {@linkcode InvalidRequestError}) when the condition is known.
  */
 export const OAuth2Error: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "OAuth2 Error",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "OAuth2 Error",
     extensions: {
       error: "server_error",
     },
@@ -124,8 +143,8 @@ export function toOAuth2Error(error: unknown): OAuth2Error {
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-5.2
  */
 export const InvalidRequestError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Invalid Request",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Invalid Request",
     status: 400,
     extensions: {
       error: "invalid_request",
@@ -141,8 +160,8 @@ export const InvalidRequestError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-5.2
  */
 export const InvalidClientError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Invalid Client",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Invalid Client",
     status: 401,
     extensions: {
       error: "invalid_client",
@@ -156,8 +175,8 @@ export const InvalidClientError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-5.2
  */
 export const InvalidGrantError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Invalid Grant",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Invalid Grant",
     status: 400,
     extensions: {
       error: "invalid_grant",
@@ -173,8 +192,8 @@ export const InvalidGrantError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-5.2
  */
 export const UnauthorizedClientError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Unauthorized Client",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Unauthorized Client",
     status: 400,
     extensions: {
       error: "unauthorized_client",
@@ -190,8 +209,8 @@ export const UnauthorizedClientError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc7009#section-2.2.1
  */
 export const UnsupportedTokenTypeError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Unsupported Token Type",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Unsupported Token Type",
     status: 400,
     extensions: {
       error: "unsupported_token_type",
@@ -204,8 +223,8 @@ export const UnsupportedTokenTypeError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-5.2
  */
 export const UnsupportedGrantTypeError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Unsupported Grant Type",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Unsupported Grant Type",
     status: 400,
     extensions: {
       error: "unsupported_grant_type",
@@ -218,8 +237,8 @@ export const UnsupportedGrantTypeError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.2.1
  */
 export const AccessDeniedError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Access Denied",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Access Denied",
     status: 401,
     extensions: {
       error: "access_denied",
@@ -235,8 +254,8 @@ export const AccessDeniedError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc6750#section-3.1
  */
 export const InvalidTokenError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Invalid Token",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Invalid Token",
     status: 401,
     extensions: {
       error: "invalid_token",
@@ -254,10 +273,10 @@ export const InvalidTokenError: OAuth2ErrorClass =
  */
 export const InsufficientScopeError: OAuth2ErrorClass<
   OAuth2ProblemDetailsExtensions & { requiredScope?: string }
-> = createHttpErrorClass<
+> = oauth2ErrorClass<
   OAuth2ProblemDetailsExtensions & { requiredScope?: string }
 >({
-  name: "Insufficient Scope",
+  title: "Insufficient Scope",
   status: 403,
   extensions: {
     error: "insufficient_scope",
@@ -273,8 +292,8 @@ export const InsufficientScopeError: OAuth2ErrorClass<
  * `insufficient_permissions`.
  */
 export const InsufficientPermissionsError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Insufficient Permissions",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Insufficient Permissions",
     status: 403,
     extensions: {
       error: "insufficient_permissions",
@@ -287,8 +306,8 @@ export const InsufficientPermissionsError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.2.1
  */
 export const UnsupportedResponseTypeError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Unsupported Response Type",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Unsupported Response Type",
     status: 400,
     extensions: {
       error: "unsupported_response_type",
@@ -300,8 +319,8 @@ export const UnsupportedResponseTypeError: OAuth2ErrorClass =
  * resource policy (RFC 8707 section 2). Descriptions should not echo targets.
  */
 export const InvalidTargetError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Invalid Target",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Invalid Target",
     status: 400,
     extensions: { error: "invalid_target" },
   });
@@ -313,8 +332,8 @@ export const InvalidTargetError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc9449#section-5
  */
 export const InvalidDpopProofError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Invalid DPoP Proof",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Invalid DPoP Proof",
     status: 400,
     extensions: { error: "invalid_dpop_proof" },
   });
@@ -326,8 +345,8 @@ export const InvalidDpopProofError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc9449#section-8
  */
 export const UseDpopNonceError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Use DPoP Nonce",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Use DPoP Nonce",
     status: 400,
     extensions: { error: "use_dpop_nonce" },
   });
@@ -338,8 +357,8 @@ export const UseDpopNonceError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-5.2
  */
 export const InvalidScopeError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Invalid Scope",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Invalid Scope",
     status: 400,
     extensions: {
       error: "invalid_scope",
@@ -352,8 +371,8 @@ export const InvalidScopeError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.2.1
  */
 export const ServerError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Server Error",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Server Error",
     status: 500,
     extensions: {
       error: "server_error",
@@ -366,8 +385,8 @@ export const ServerError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.2.1
  */
 export const TemporarilyUnavailableError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Temporarily Unavailable",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Temporarily Unavailable",
     status: 503,
     extensions: {
       error: "temporarily_unavailable",
@@ -383,8 +402,8 @@ export const TemporarilyUnavailableError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc8628#section-3.5
  */
 export const AuthorizationPendingError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Authorization Pending",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Authorization Pending",
     status: 400,
     extensions: {
       error: "authorization_pending",
@@ -401,8 +420,8 @@ export const AuthorizationPendingError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc8628#section-3.5
  */
 export const SlowDownError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Slow Down",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Slow Down",
     status: 400,
     extensions: {
       error: "slow_down",
@@ -418,8 +437,8 @@ export const SlowDownError: OAuth2ErrorClass =
  * @see https://datatracker.ietf.org/doc/html/rfc8628#section-3.5
  */
 export const ExpiredTokenError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Expired Token",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Expired Token",
     status: 400,
     extensions: {
       error: "expired_token",
@@ -434,8 +453,8 @@ export const ExpiredTokenError: OAuth2ErrorClass =
  * @see https://openid.net/specs/openid-connect-core-1_0.html#AuthError
  */
 export const LoginRequiredError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Login Required",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Login Required",
     status: 400,
     extensions: {
       error: "login_required",
@@ -450,8 +469,8 @@ export const LoginRequiredError: OAuth2ErrorClass =
  * @see https://openid.net/specs/openid-connect-core-1_0.html#AuthError
  */
 export const ConsentRequiredError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Consent Required",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Consent Required",
     status: 400,
     extensions: {
       error: "consent_required",
@@ -467,8 +486,8 @@ export const ConsentRequiredError: OAuth2ErrorClass =
  * @see https://openid.net/specs/openid-connect-core-1_0.html#AuthError
  */
 export const InteractionRequiredError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Interaction Required",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Interaction Required",
     status: 400,
     extensions: {
       error: "interaction_required",
@@ -483,8 +502,8 @@ export const InteractionRequiredError: OAuth2ErrorClass =
  * @see https://openid.net/specs/openid-connect-core-1_0.html#AuthError
  */
 export const AccountSelectionRequiredError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Account Selection Required",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Account Selection Required",
     status: 400,
     extensions: {
       error: "account_selection_required",
@@ -500,8 +519,8 @@ export const AccountSelectionRequiredError: OAuth2ErrorClass =
  * @see https://www.rfc-editor.org/rfc/rfc9101#section-6.3
  */
 export const RequestNotSupportedError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Request Not Supported",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Request Not Supported",
     status: 400,
     extensions: {
       error: "request_not_supported",
@@ -517,8 +536,8 @@ export const RequestNotSupportedError: OAuth2ErrorClass =
  * @see https://www.rfc-editor.org/rfc/rfc9101#section-6.3
  */
 export const RequestUriNotSupportedError: OAuth2ErrorClass =
-  createHttpErrorClass<OAuth2ProblemDetailsExtensions>({
-    name: "Request URI Not Supported",
+  oauth2ErrorClass<OAuth2ProblemDetailsExtensions>({
+    title: "Request URI Not Supported",
     status: 400,
     extensions: {
       error: "request_uri_not_supported",

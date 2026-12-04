@@ -234,7 +234,9 @@ export class DeviceAuthorizationGrant<
 
     if (authorization.denied) {
       await deviceAuthorizationService.revoke(authorization);
-      throw new AccessDeniedError(400, "authorization request was denied");
+      throw new AccessDeniedError("authorization request was denied", {
+        status: 400,
+      });
     }
 
     if (!authorization.authorized || !authorization.user) {

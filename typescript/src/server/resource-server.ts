@@ -411,7 +411,7 @@ export class ResourceServer<
     if (error && code && CHALLENGE_ERROR_CODES.has(code)) {
       parts.push(`error="${code}"`);
       const description = toChallengeDescription(
-        error.extensions.error_description ?? error.exposedMessage,
+        error.extensions.error_description ?? error.detail,
       );
       if (description) {
         parts.push(`error_description="${description}"`);
@@ -442,7 +442,7 @@ export class ResourceServer<
     if (error && code && DPOP_CHALLENGE_ERROR_CODES.has(code)) {
       parts.push(`error="${code}"`);
       const description = toChallengeDescription(
-        error.extensions.error_description ?? error.exposedMessage,
+        error.extensions.error_description ?? error.detail,
       );
       if (description) parts.push(`error_description="${description}"`);
     }
@@ -693,11 +693,12 @@ export class ResourceServer<
     ).catch((error: unknown) => {
       throw asUnauthorized(error);
     });
-    if (!proof) throw new InvalidDpopProofError(401, "DPoP proof required");
+    if (!proof)
+      throw new InvalidDpopProofError("DPoP proof required", { status: 401 });
     if (proof.jkt !== token.confirmation.jkt) {
       throw new InvalidDpopProofError(
-        401,
         "DPoP proof key does not match the token",
+        { status: 401 },
       );
     }
   }
@@ -785,5 +786,5 @@ function asUnauthorized(error: unknown): unknown {
     error.extensions.error === "use_dpop_nonce"
       ? UseDpopNonceError
       : InvalidDpopProofError;
-  return new Refusal(401, error.message, { headers: error.headers });
+  return new Refusal(error.message, { status: 401, headers: error.headers });
 }

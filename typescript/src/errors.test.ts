@@ -29,20 +29,21 @@ import {
 describe("OAuth2Error", () => {
   describe("constructor", () => {
     it("should create error with default values", () => {
-      const error = new OAuth2Error(500);
+      const error = new OAuth2Error(undefined, { status: 500 });
       expect(error.status).toBe(500);
       expect(error.extensions.error).toBe("server_error");
       expect(error.extensions.error_uri).toBe(undefined);
     });
 
     it("should create error with message", () => {
-      const error = new OAuth2Error(400, "test message");
+      const error = new OAuth2Error("test message", { status: 400 });
       expect(error.status).toBe(400);
       expect(error.message).toBe("test message");
     });
 
     it("should create error with options", () => {
-      const error = new OAuth2Error(400, "test", {
+      const error = new OAuth2Error("test", {
+        status: 400,
         extensions: {
           error: "custom_error",
           error_uri: "https://example.com/error",
@@ -55,7 +56,8 @@ describe("OAuth2Error", () => {
 
   describe("toJSON", () => {
     it("should include extensions in JSON output", () => {
-      const error = new OAuth2Error(400, undefined, {
+      const error = new OAuth2Error(undefined, {
+        status: 400,
         extensions: { error: "test_error" },
       });
       const json = error.toJSON();
@@ -63,7 +65,8 @@ describe("OAuth2Error", () => {
     });
 
     it("should include error_description extension when set", () => {
-      const error = new OAuth2Error(400, "Something went wrong", {
+      const error = new OAuth2Error("Something went wrong", {
+        status: 400,
         extensions: {
           error: "test_error",
           error_description: "Something went wrong",
@@ -75,7 +78,8 @@ describe("OAuth2Error", () => {
     });
 
     it("should include error_uri extension when set", () => {
-      const error = new OAuth2Error(400, "Error", {
+      const error = new OAuth2Error("Error", {
+        status: 400,
         extensions: {
           error: "test_error",
           error_description: "Error",
@@ -92,7 +96,9 @@ describe("OAuth2Error", () => {
 
 describe("isOAuth2Error", () => {
   it("should return true for OAuth2Error instances", () => {
-    expect(isOAuth2Error(new OAuth2Error(400))).toBe(true);
+    expect(isOAuth2Error(new OAuth2Error(undefined, { status: 400 }))).toBe(
+      true,
+    );
     expect(isOAuth2Error(new InvalidRequestError())).toBe(true);
     expect(isOAuth2Error(new ServerError())).toBe(true);
   });

@@ -212,11 +212,12 @@ describe("TypeScript matches spec/errors.yaml", () => {
         ? errorTypes.find(
             (candidate) => candidate.extensions.error === entry.code,
           )
-        : new errors.OAuth2Error(entry.status, undefined, {
+        : new errors.OAuth2Error(undefined, {
+            status: entry.status,
             extensions: { error: entry.code },
           });
       expect(error?.status).toBe(entry.status);
-      expect(error?.exposedMessage).toBe(entry.default_description);
+      expect(error?.detail).toBe(entry.default_description);
       if (entry.error_type) expect(error?.name).toBe(entry.title);
     });
   }
@@ -226,7 +227,8 @@ describe("TypeScript matches spec/errors.yaml", () => {
       resolve: () => ({ services: {} }) as never,
     });
     for (const entry of errorsSpec.errors) {
-      const error = new errors.OAuth2Error(entry.status, "failed", {
+      const error = new errors.OAuth2Error("failed", {
+        status: entry.status,
         extensions: { error: entry.code },
       });
       const challenge = server.buildWwwAuthenticate(error);
@@ -242,7 +244,8 @@ describe("TypeScript matches spec/errors.yaml", () => {
       dpop: { replayStore: new MemoryDpopReplayStore() },
     });
     for (const entry of errorsSpec.errors) {
-      const error = new errors.OAuth2Error(entry.status, "failed", {
+      const error = new errors.OAuth2Error("failed", {
+        status: entry.status,
         extensions: { error: entry.code },
       });
       const dpop = server.buildWwwAuthenticate(error).split(", DPoP ")[1];
@@ -260,7 +263,8 @@ describe("TypeScript matches spec/errors.yaml", () => {
     for (const header of errorsSpec.responses.bearer_protected!.headers) {
       for (const status of header.when?.status ?? []) {
         const response = server.handleAuthError(
-          new errors.OAuth2Error(status, "failed", {
+          new errors.OAuth2Error("failed", {
+            status: status,
             extensions: { error: "insufficient_permissions" },
           }),
         );

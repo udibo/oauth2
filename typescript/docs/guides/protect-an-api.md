@@ -741,7 +741,7 @@ protected resources (`protect()` and UserInfo); its OAuth endpoints always
 answer in the RFC 6749 format.
 Errors thrown from your own services (any `OAuth2Error` subclass, which are all
 `HttpError` instances) are converted through the same path, and only an error's
-`exposedMessage` reaches the wire, so internal diagnostic detail stays in your
+`detail` reaches the wire, so internal diagnostic detail stays in your
 logs.
 
 ```ts
