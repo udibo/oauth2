@@ -153,6 +153,7 @@ Each of these has broken a port. Check every one the module can reach.
 | `base64url_decode` is hand-written, not the `base64` crate. | It must accept and refuse exactly what the TypeScript decoder does: up to two trailing `=`, leftover bits ignored, a length of 1 mod 4 refused. |
 | Sealing is synchronous and `derive_seal_key` returns a `SealKey` that zeroes on drop and redacts `Debug`. | The TypeScript is async only because Web Crypto is; `seal.json` checks the output is byte-compatible. |
 | `safe_return_to` takes `max_length` as `usize` (`usize::MAX` for no limit) and counts UTF-16 code units; `url::Url` resolves the value. | JavaScript's `Infinity` and `String.length`. The WHATWG parser the `url` crate implements is the one `new URL` uses. |
+| `login_continuation` starts a fresh login when `authorize_endpoint` does not parse; `unseal_json` parses with `serde_json`'s limits (under 128 levels deep, no lone surrogates, BOM or invalid UTF-8). | The TypeScript throws on a malformed endpoint; untrusted input must not panic, and a fresh login is the safe side. Sealed sessions and state stay far below the depth limit, and a `String` cannot hold a lone surrogate. |
 | PHC password hash parsing and legacy PBKDF2 hashes move to `udibo-oauth2-identity`. | Only sign-in and migration read them; the provider's PBKDF2 already passes `pbkdf2.json`. |
 
 ## Review

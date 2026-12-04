@@ -84,8 +84,9 @@ pub fn safe_return_to<'a>(
 #[non_exhaustive]
 pub struct LoginContinuationOptions {
     /// The authorization endpoint, an absolute URL or a path. When `return_to`
-    /// points at it, the in-flight authorization request is resumed. `None`
-    /// starts a fresh login for every `return_to`.
+    /// points at it, the in-flight authorization request is resumed. `None`,
+    /// or a value the WHATWG URL parser refuses, starts a fresh login for every
+    /// `return_to`.
     pub authorize_endpoint: Option<String>,
     /// The login path for a fresh login. Defaults to `/auth/login`.
     pub login_path: String,

@@ -230,3 +230,22 @@ fn encodes_like_encode_uri_component() {
         "%2Fa%20b%3F%C3%A9%3D~!*'()-_.%26%23"
     );
 }
+
+#[test]
+fn starts_a_fresh_login_when_the_authorize_endpoint_does_not_parse() {
+    for endpoint in [
+        "http://[",
+        "https://256.0.0.1/authorize",
+        "https://xn--a/authorize",
+    ] {
+        let options = LoginContinuationOptions {
+            authorize_endpoint: Some(endpoint.to_owned()),
+            ..LoginContinuationOptions::default()
+        };
+        assert_eq!(
+            login_continuation(Some("/authorize"), &options),
+            "/auth/login?return_to=%2Fauthorize",
+            "{endpoint}"
+        );
+    }
+}

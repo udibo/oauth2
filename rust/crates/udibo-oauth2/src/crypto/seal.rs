@@ -77,7 +77,9 @@ pub fn seal_json<T: Serialize + ?Sized>(
 }
 
 /// Unseals a value from [`seal_json`], or `None` when it does not unseal or
-/// is not JSON for `T`.
+/// is not JSON for `T`. Parsing is `serde_json`'s: stricter than `JSON.parse`,
+/// it refuses nesting 128 levels deep or more, lone-surrogate escapes, a byte
+/// order mark and invalid UTF-8.
 pub fn unseal_json<T: DeserializeOwned>(key: &SealKey, sealed: &str) -> Option<T> {
     let json = Zeroizing::new(unseal(key, sealed)?);
     serde_json::from_slice(&json).ok()
@@ -143,5 +145,24 @@ mod tests {
         assert_eq!(unseal_json::<u32>(&key, &sealed), None, "wrong type");
         assert_eq!(unseal_json::<Value>(&key, &seal(&key, b"not json")), None);
         assert_eq!(format!("{key:?}"), "SealKey([REDACTED])");
+    }
+
+    #[test]
+    fn unseals_json_more_strictly_than_json_parse() {
+        let key = derive_seal_key("secret", "info");
+        let nested = |depth: usize| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+        assert!(unseal_json::<Value>(&key, &seal(&key, nested(127).as_bytes())).is_some());
+        for plaintext in [
+            nested(129).into_bytes(),
+            br#""\ud800""#.to_vec(),
+            b"\xef\xbb\xbf{}".to_vec(),
+            b"\"\xff\"".to_vec(),
+        ] {
+            assert_eq!(
+                unseal_json::<Value>(&key, &seal(&key, &plaintext)),
+                None,
+                "{plaintext:?}"
+            );
+        }
     }
 }
