@@ -150,7 +150,14 @@ fn is_absolute_uri(value: &str) -> bool {
 ///
 /// `invalid_target` for an empty, repeated or malformed value.
 pub(crate) fn resource_indicator_of(form: &Form) -> Result<Option<String>, OAuth2Error> {
-    let mut values = form.get_all("resource");
+    single_resource(form.get_all("resource"))
+}
+
+/// Reads zero or one resource URI from `values` by the rules of
+/// [`resource_indicator_of`].
+pub(crate) fn single_resource<'a>(
+    mut values: impl Iterator<Item = &'a str>,
+) -> Result<Option<String>, OAuth2Error> {
     let Some(resource) = values.next() else {
         return Ok(None);
     };

@@ -9,6 +9,7 @@ mod issue;
 mod password;
 mod refresh_token;
 pub(crate) mod resource_indicator;
+mod token_exchange;
 
 /// The grant types the authorization server's built-in slots serve, in the
 /// order `grant_types_supported` lists them. A grant registered with
@@ -35,3 +36,7 @@ pub use issue::{
 };
 pub use password::PasswordGrant;
 pub use refresh_token::{OnTokenReuse, RefreshTokenGrant, TokenReuseEvent};
+pub use token_exchange::{
+    ACCESS_TOKEN_TYPE, OnTokenExchange, TOKEN_EXCHANGE_GRANT_TYPE, TokenExchangeContext,
+    TokenExchangeEvent, TokenExchangeGrant, TokenExchangeOutcome, TokenExchangePolicy,
+};
