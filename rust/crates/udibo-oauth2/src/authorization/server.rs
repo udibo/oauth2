@@ -14,7 +14,8 @@ use http::{HeaderValue, Method, StatusCode};
 use super::client_authentication::header_text;
 use super::context::{Endpoint, ServerContext, endpoint_url};
 use super::grants::{
-    BUILT_IN_GRANT_TYPES, ClientCredentialsGrant, Grant, IssuedToken, TokenBinding, TokenRequest,
+    BUILT_IN_GRANT_TYPES, ClientCredentialsGrant, Grant, IssuedToken, RefreshTokenGrant,
+    TokenBinding, TokenRequest,
 };
 use super::{Form, authenticate_client_credentials, extract_client_credentials};
 use crate::clock::{Clock, SystemClock, is_stored_expired};
@@ -25,7 +26,7 @@ use crate::models::{
     TokenConfirmation, TokenResponse, TokenType, User,
 };
 use crate::resource::{DEFAULT_REALM, checked_realm, head_of, quote_realm};
-use crate::services::{Resolver, TokenReader, TokenStore, TokenTypeHint};
+use crate::services::{RefreshTokenStore, Resolver, TokenReader, TokenStore, TokenTypeHint};
 use crate::{OAuth2Types, Request, Response};
 use url::Url;
 
@@ -163,6 +164,7 @@ where
     R::Context: ServerContext<T>,
 {
     resolver: R,
+    refresh_token: Option<Box<dyn Grant<T, R::Context>>>,
     client_credentials: Option<Box<dyn Grant<T, R::Context>>>,
     grants: Vec<Box<dyn Grant<T, R::Context>>>,
     realm: String,
@@ -194,6 +196,18 @@ impl<T: OAuth2Types, R: Resolver<T>> AuthorizationServerBuilder<T, R>
 where
     R::Context: ServerContext<T>,
 {
+    /// Serves `refresh_token` with `grant`. The context's token store must
+    /// rotate refresh tokens.
+    #[must_use]
+    pub fn refresh_token(mut self, grant: RefreshTokenGrant<T, R::Context>) -> Self
+    where
+        R::Context: 'static,
+        <R::Context as ServerContext<T>>::TokenStore: RefreshTokenStore<T>,
+    {
+        self.refresh_token = Some(Box::new(grant));
+        self
+    }
+
     /// Serves `client_credentials` with `grant`.
     #[must_use]
     pub fn client_credentials(mut self, grant: ClientCredentialsGrant<T>) -> Self {
@@ -310,8 +324,11 @@ where
     /// anything but printable ASCII, `max_body_bytes` is 0, or the discovery
     /// `Cache-Control` is not a valid header value.
     pub fn build(self) -> Result<AuthorizationServer<T, R>, OAuth2Error> {
-        let mut grants: Vec<Box<dyn Grant<T, R::Context>>> =
-            self.client_credentials.into_iter().collect();
+        let mut grants: Vec<Box<dyn Grant<T, R::Context>>> = self
+            .refresh_token
+            .into_iter()
+            .chain(self.client_credentials)
+            .collect();
         for grant in self.grants {
             let grant_type = grant.grant_type();
             if BUILT_IN_GRANT_TYPES.contains(&grant_type) {
@@ -377,6 +394,7 @@ where
     pub fn builder(resolver: R) -> AuthorizationServerBuilder<T, R> {
         AuthorizationServerBuilder {
             resolver,
+            refresh_token: None,
             client_credentials: None,
             grants: Vec::new(),
             realm: DEFAULT_REALM.to_owned(),

@@ -71,17 +71,26 @@ pub fn cap_at_family_expiry<T: OAuth2Types>(
     issued: &mut IssuedToken<T>,
     family_expires_at: SystemTime,
 ) {
-    let cap = |expires_at: &mut Option<SystemTime>| {
-        if expires_at.is_none_or(|at| family_expires_at < at) {
-            *expires_at = Some(family_expires_at);
-        }
-    };
     match issued {
-        IssuedToken::Access(token) => cap(&mut token.access_token_expires_at),
-        IssuedToken::WithRefresh(refresh) => {
-            cap(&mut refresh.token.access_token_expires_at);
-            cap(&mut refresh.refresh_token_expires_at);
-        }
+        IssuedToken::Access(token) => cap(&mut token.access_token_expires_at, family_expires_at),
+        IssuedToken::WithRefresh(refresh) => cap_refresh_token(refresh, family_expires_at),
+    }
+}
+
+pub(crate) fn cap_refresh_token<T: OAuth2Types>(
+    refresh: &mut RefreshToken<T>,
+    family_expires_at: SystemTime,
+) {
+    cap(
+        &mut refresh.token.access_token_expires_at,
+        family_expires_at,
+    );
+    cap(&mut refresh.refresh_token_expires_at, family_expires_at);
+}
+
+fn cap(expires_at: &mut Option<SystemTime>, family_expires_at: SystemTime) {
+    if expires_at.is_none_or(|at| family_expires_at < at) {
+        *expires_at = Some(family_expires_at);
     }
 }
 
