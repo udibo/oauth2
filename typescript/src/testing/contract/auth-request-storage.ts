@@ -3,7 +3,7 @@
  * short-lived map from an authorization request's `state` to the PKCE verifier
  * it was built with.
  *
- * The load-bearing method is the optional `take`: `DirectClient` claims the
+ * The load-bearing method is `take`: `DirectClient` claims the
  * record with it before calling the token endpoint, so of two callbacks racing
  * on one `state` only one reaches it. Only an atomic read-and-remove survives
  * concurrent callers taking one record. This suite races eight of them on one
@@ -61,13 +61,14 @@ export interface AuthRequestStorageContractOptions {
   makeStore(): Promise<AuthRequestStorage> | AuthRequestStorage;
   /**
    * Set to `false` when the store's {@link AuthRequestStorage.take} cannot be
-   * atomic, as with a cookie each request reads and rewrites. The suite then
-   * registers an ignored case naming what is not covered — two callbacks
-   * racing on one `state` can both redeem it — instead of passing in silence.
-   * Defaults to `true`, so a store that meant to be atomic and is not fails
-   * loudly.
+   * atomic, as with a cookie each request reads and rewrites. The suite still
+   * checks that `take` returns and removes a record, skips the concurrency
+   * cases, and registers an ignored case naming what is not covered — two
+   * callbacks racing on one `state` can both redeem it — instead of passing in
+   * silence. Defaults to `true`, so a store that meant to be atomic and is not
+   * fails loudly.
    */
-  take?: boolean;
+  atomicTake?: boolean;
   /**
    * What the store's {@link AuthRequestStorage.clear} removes. Defaults to
    * `"all"`: every record, as a store private to one browser or session
@@ -112,7 +113,7 @@ function record(overrides: Partial<AuthRequestRecord> = {}): AuthRequestRecord {
 export function runAuthRequestStorageContractTests(
   options: AuthRequestStorageContractOptions,
 ): void {
-  const expectTake = options.take ?? true;
+  const atomicTake = options.atomicTake ?? true;
   const clearScope = options.clear ?? "all";
 
   describe(options.describeName ?? "AuthRequestStorage contract", () => {
@@ -180,12 +181,7 @@ export function runAuthRequestStorageContractTests(
             "clear() on a shared store must not cancel another user's sign-in " +
             "that is still in progress";
           expect(await store.get("state-2"), message).toStrictEqual(second);
-          expect(
-            expectTake
-              ? await store.take!("state-1")
-              : await store.get("state-1"),
-            message,
-          ).toStrictEqual(first);
+          expect(await store.take("state-1"), message).toStrictEqual(first);
         });
 
         it('removes a record past any lifetime (clear: "scoped") [contract:auth-request-storage/set-get-delete/removes-record-past-any-lifetime]', async () => {
@@ -199,36 +195,36 @@ export function runAuthRequestStorageContractTests(
       }
     });
 
-    if (expectTake) {
-      describe("take", () => {
-        it("is implemented [contract:auth-request-storage/take/implemented]", () => {
-          assert(
-            typeof store.take === "function",
-            "take is required: DirectClient claims each record with it. " +
-              "Implement it atomically, or pass `take: false` to record that " +
-              "it cannot be atomic.",
-          );
-        });
+    describe("take", () => {
+      it("is implemented [contract:auth-request-storage/take/implemented]", () => {
+        assert(
+          typeof store.take === "function",
+          "take is required: DirectClient claims each record with it. " +
+            "Implement it atomically, or pass `atomicTake: false` to " +
+            "record that it cannot be.",
+        );
+      });
 
-        it("returns the record and removes it [contract:auth-request-storage/take/returns-record-removes]", async () => {
-          const stored = record();
-          await store.set("state-1", stored);
-          expect(await store.take!("state-1")).toStrictEqual(stored);
-          expect(
-            await store.get("state-1"),
-            "a taken record must not be readable again",
-          ).toBe(null);
-          expect(await store.take!("state-1")).toBe(null);
-        });
+      it("returns the record and removes it [contract:auth-request-storage/take/returns-record-removes]", async () => {
+        const stored = record();
+        await store.set("state-1", stored);
+        expect(await store.take("state-1")).toStrictEqual(stored);
+        expect(
+          await store.get("state-1"),
+          "a taken record must not be readable again",
+        ).toBe(null);
+        expect(await store.take("state-1")).toBe(null);
+      });
 
-        it("returns null for an unknown state [contract:auth-request-storage/take/returns-null-unknown-state]", async () => {
-          expect(await store.take!("no-such-state")).toBe(null);
-        });
+      it("returns null for an unknown state [contract:auth-request-storage/take/returns-null-unknown-state]", async () => {
+        expect(await store.take("no-such-state")).toBe(null);
+      });
 
+      if (atomicTake) {
         it(`hands one record to exactly one of ${CONCURRENT_CALLERS} concurrent takes [contract:auth-request-storage/take/hands-record-exactly-n-concurrent]`, async () => {
           const stored = record();
           await store.set("state-1", stored);
-          const results = await race(() => store.take!("state-1"));
+          const results = await race(() => store.take("state-1"));
           const winners = results.filter((result) => result !== null);
           expect(
             winners.length,
@@ -243,15 +239,15 @@ export function runAuthRequestStorageContractTests(
           await store.set("state-1", record({ codeVerifier: "verifier-1" }));
           await store.set("state-2", record({ codeVerifier: "verifier-2" }));
           const [first, second] = await Promise.all([
-            store.take!("state-1"),
-            store.take!("state-2"),
+            store.take("state-1"),
+            store.take("state-2"),
           ]);
           expect(first?.codeVerifier).toBe("verifier-1");
           expect(second?.codeVerifier).toBe("verifier-2");
         });
-      });
-    } else {
-      it.skip("take is not implemented — two callbacks racing on one state can both redeem it (take: false) [contract:auth-request-storage/take-not-implemented-two-callbacks]", () => {});
-    }
+      } else {
+        it.skip("take is not atomic — two callbacks racing on one state can both redeem it (atomicTake: false) [contract:auth-request-storage/take-not-implemented-two-callbacks]", () => {});
+      }
+    });
   });
 }

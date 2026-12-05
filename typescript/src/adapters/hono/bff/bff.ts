@@ -76,6 +76,7 @@ import {
 } from "../../../errors.ts";
 import type { ClientInterface } from "../../../models/client.ts";
 import type { UserInterface } from "../../../models/user.ts";
+import { withTake } from "../../../client/_auth-request-storage.ts";
 import type { ScopeInterface, BasicScope } from "../../../models/scope.ts";
 import { defaultFetch } from "../../../utils/_default-fetch.ts";
 import { inboundRequestWithHeaders } from "../../../utils/_inbound-request.ts";
@@ -1105,6 +1106,7 @@ function recordingAuthenticationControls(
     "maxAge" | "scopeForwarded" | "replacesSession"
   >,
 ): AuthRequestStorage {
+  withTake(storage);
   return {
     get: storage.get.bind(storage),
     set: (state, value) => storage.set(state, { ...value, ...controls }),

@@ -326,15 +326,13 @@ export class ResourceServer<
   errorFormat: "oauth2" | "problem-details";
   /** When true, handler boundaries rethrow {@linkcode OAuth2Error} instead of returning a response. */
   throwOnError: boolean;
-  /** Resolves the per-request {@link ResourceServerContext}. */
-  protected resolveContext: (
+  #resolveContext: (
     request: Request,
   ) =>
     | ResourceServerContext<Client, User, S>
     | Promise<ResourceServerContext<Client, User, S>>;
 
-  /** Time source for expiry and DPoP proof-age checks. */
-  protected readonly clock: Clock;
+  readonly #clock: Clock;
   #clockSkewSeconds = 0;
   #maxTokenBodyBytes: number;
   #dpop?: DpopOptions;
@@ -400,10 +398,10 @@ export class ResourceServer<
     assertMaxBodyBytes(this.#maxTokenBodyBytes, "maxTokenBodyBytes");
     this.errorFormat = options.errorFormat ?? "oauth2";
     this.throwOnError = options.throwOnError ?? false;
-    this.resolveContext = options.resolve;
+    this.#resolveContext = options.resolve;
     this.#dpop = options.dpop;
     this.#dpopUrl = options.dpopUrl ?? requestDpopUrl;
-    this.clock = options.clock ?? systemClock;
+    this.#clock = options.clock ?? systemClock;
   }
 
   /**
@@ -630,7 +628,7 @@ export class ResourceServer<
       if (
         isPast(
           token.accessTokenExpiresAt,
-          this.clock.now(),
+          this.#clock.now(),
           this.clockSkewSeconds,
         )
       ) {
@@ -662,7 +660,7 @@ export class ResourceServer<
       throw new AccessDeniedError("authentication required");
     }
 
-    const context = await this.resolveContext(request);
+    const context = await this.#resolveContext(request);
     const token = await this.getToken(presented.accessToken, context.services);
     await this.#assertSender(request, presented, token, context);
 
@@ -710,7 +708,7 @@ export class ResourceServer<
         accessToken: presented.accessToken,
         nonceRequired,
       },
-      { clock: this.clock, ...dpop },
+      { clock: this.#clock, ...dpop },
     ).catch((error: unknown) => {
       throw asUnauthorized(error);
     });

@@ -1101,6 +1101,24 @@ describe("DirectClient", () => {
       );
       expect(await storage.get("state-1")).toStrictEqual(null);
     });
+
+    it("refuses a storage without take at construction, naming it", () => {
+      const storage = new MemoryAuthRequestStorage();
+      const legacy = {
+        get: storage.get.bind(storage),
+        set: storage.set.bind(storage),
+        delete: storage.delete.bind(storage),
+        clear: storage.clear.bind(storage),
+      };
+      expect(
+        () =>
+          new DirectClient({
+            clientId: "client",
+            endpoints: { token: TOKEN_URL },
+            authRequestStorage: legacy as never,
+          }),
+      ).toThrow("authRequestStorage must implement take(state)");
+    });
   });
 
   describe("exchangeAuthorizationCode (configured auth-request TTL)", () => {

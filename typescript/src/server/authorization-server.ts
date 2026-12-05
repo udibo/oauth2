@@ -121,6 +121,7 @@ import {
   type SigningKeyProvider,
   signingAlgorithmsOf,
   signJwt,
+  assertNoSubjectOf,
   subjectOf,
   verifyJwt,
 } from "./signing-keys.ts";
@@ -1141,8 +1142,7 @@ export class AuthorizationServer<
     this.#userInfoResourceServer.throwOnError = value;
   }
   readonly #userInfoResourceServer: ResourceServer<Client, User, S>;
-  /** Time source for issued-token expiry, codes and DPoP proofs. */
-  protected readonly clock: Clock;
+  readonly #clock: Clock;
   /** The grants the server serves, frozen at construction. */
   readonly grants: AuthorizationServerGrants<Client, User, S, never>;
   readonly #grantsByType: ReadonlyMap<string, Grant<Client, User, S, unknown>>;
@@ -1205,6 +1205,7 @@ export class AuthorizationServer<
    *   empty or contains a space or non-ASCII character.
    */
   constructor(options: AuthorizationServerOptions<Client, User, S, Services>) {
+    assertNoSubjectOf(options, "AuthorizationServer");
     const resourceServerOptions = {
       resolve: options.resolve,
       Scope: options.Scope,
@@ -1237,7 +1238,7 @@ export class AuthorizationServer<
         ).userinfo,
     });
     this.Scope = this.resourceServer.Scope;
-    this.clock = options.clock ?? systemClock;
+    this.#clock = options.clock ?? systemClock;
     this.#resolve = options.resolve;
     const grants = Object.freeze({
       ...options.grants,
@@ -1380,7 +1381,7 @@ export class AuthorizationServer<
 
     if (token.accessTokenExpiresAt) {
       bearerToken.expires_in = Math.round(
-        (token.accessTokenExpiresAt.getTime() - this.clock.now()) / 1000,
+        (token.accessTokenExpiresAt.getTime() - this.#clock.now()) / 1000,
       );
     }
 
@@ -1645,7 +1646,7 @@ export class AuthorizationServer<
     const proof = await verifyDpopProof(
       request.headers,
       { method: "POST", url, nonceRequired },
-      { clock: this.clock, ...dpop },
+      { clock: this.#clock, ...dpop },
     );
     if (proof) return { confirmation: { jkt: proof.jkt } };
     if (client.dpopBoundAccessTokens) {
@@ -1750,7 +1751,7 @@ export class AuthorizationServer<
     if (!token.scope?.has(new this.Scope("openid"))) return undefined;
 
     const key = await this.#idTokenSigningKey(token.client);
-    const now = epochSeconds(this.clock);
+    const now = epochSeconds(this.#clock);
     const claims: Record<string, unknown> = {
       ...(await this.#oidcClaims(
         token.user,
@@ -2293,7 +2294,7 @@ export class AuthorizationServer<
     const shortfall = authenticationShortfall(
       authentication,
       authResult,
-      this.clock.now(),
+      this.#clock.now(),
     );
     if (shortfall) throw new LoginRequiredError(shortfall);
     const { user, authorizedScope } = authResult;
@@ -2760,7 +2761,7 @@ export class AuthorizationServer<
 
       if (
         !resolved ||
-        (expiresAt && isPast(expiresAt, this.clock.now())) ||
+        (expiresAt && isPast(expiresAt, this.#clock.now())) ||
         (this.#canIntrospectToken &&
           (await this.#canIntrospectToken(
             client,
@@ -2800,7 +2801,7 @@ export class AuthorizationServer<
 
         if (token.user) {
           response.sub = subjectOf(token.user);
-          const username = (token.user as { username?: unknown }).username;
+          const username: unknown = token.user.username;
           if (typeof username === "string" && username) {
             response.username = username;
           }
@@ -3063,7 +3064,7 @@ export class AuthorizationServer<
         user_code: authorization.userCode,
         verification_uri: context.verificationUri,
         expires_in: Math.floor(
-          (authorization.expiresAt.getTime() - this.clock.now()) / 1000,
+          (authorization.expiresAt.getTime() - this.#clock.now()) / 1000,
         ),
         interval: authorization.interval,
       };

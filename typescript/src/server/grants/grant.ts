@@ -16,6 +16,8 @@
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { ClientInterface } from "../../models/client.ts";
+import type { UserInterface } from "../../models/user.ts";
+import { subjectOf } from "../signing-keys.ts";
 import type {
   RefreshToken,
   Token,
@@ -448,7 +450,10 @@ export async function generateToken<
 
   if (event) token.authenticationContext = event;
 
-  if (user !== undefined) token.user = user;
+  if (user !== undefined) {
+    subjectOf(user as UserInterface);
+    token.user = user;
+  }
   if (scope) token.scope = scope;
 
   const accessTokenExpiresAt = await tokenPolicy.accessTokenExpiresAt(

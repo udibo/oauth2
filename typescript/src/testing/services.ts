@@ -28,6 +28,7 @@
 import { isPast } from "../utils/_expiry.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import type { ClientInterface } from "../models/client.ts";
+import type { UserInterface } from "../models/user.ts";
 import type { AuthenticationContext } from "../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../utils/authentication-context.ts";
 import type { AuthorizationCode } from "../models/authorization-code.ts";
@@ -80,9 +81,7 @@ export interface MemoryUserServiceOptions {
 }
 
 /** Minimal user shape the default `MemoryUserService` knows how to index. */
-export interface MemoryUserShape {
-  /** Stable identifier the service indexes users by. */
-  id: string;
+export interface MemoryUserShape extends UserInterface {
   /** Login name used by the resource-owner password and credential lookups. */
   username: string;
 }

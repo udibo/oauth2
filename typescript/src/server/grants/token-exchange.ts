@@ -22,6 +22,7 @@ import {
   authenticateRequestClient,
 } from "../client-authentication.ts";
 import {
+  assertNoSubjectOf,
   type SigningKeyProvider,
   subjectOf,
   verifyJwt,
@@ -333,6 +334,7 @@ export class TokenExchangeGrant<
    * @throws {RangeError} If `maxActorDepth` is not an integer from 1 to 8.
    */
   constructor(options: TokenExchangeGrantOptions<Client, User, S> = {}) {
+    assertNoSubjectOf(options, "TokenExchangeGrant");
     const settings = grantSettings({ ...options, allowRefreshToken: false });
     this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;

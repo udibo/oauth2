@@ -76,6 +76,7 @@ import {
   DEFAULT_DISCOVERY_TTL_MS,
   type DiscoveryCache,
 } from "./discovery-cache.ts";
+import { withTake } from "./_auth-request-storage.ts";
 import {
   type AuthRequestStorage,
   MemoryAuthRequestStorage,
@@ -655,7 +656,7 @@ export class DirectClient implements OAuth2ClientInterface {
       options.refreshTokenStorage ?? browserRefreshTokenStorage();
     this.#authRequestTtlMs = options.authRequestTtlMs ?? 10 * 60 * 1000;
     this.#authRequestStorage =
-      options.authRequestStorage ??
+      withTake(options.authRequestStorage) ??
       browserAuthRequestStorage(this.#authRequestTtlMs, this.#clock);
     this.#dpop = options.dpop !== undefined;
     const dpopKey = options.dpop?.key;
@@ -949,7 +950,7 @@ export class DirectClient implements OAuth2ClientInterface {
     assertNoClientOwnedAuthorizeParams(options.extraParams, "extraParams");
     assertSafeLoginOrigin(options.origin, this.#allowInsecureEndpoints);
     const authRequestStorage =
-      options.authRequestStorage ?? this.#requireAuthRequestStorage();
+      withTake(options.authRequestStorage) ?? this.#requireAuthRequestStorage();
     const baseAuthEndpoint = await this.#requireEndpoint("authorization");
     const authEndpoint = options.origin
       ? withOrigin(baseAuthEndpoint, options.origin)
@@ -1205,7 +1206,7 @@ export class DirectClient implements OAuth2ClientInterface {
     options: ExchangeOptions = {},
   ): Promise<ExchangeResult> {
     const authRequestStorage =
-      options.authRequestStorage ?? this.#requireAuthRequestStorage();
+      withTake(options.authRequestStorage) ?? this.#requireAuthRequestStorage();
     const record = await authRequestStorage.take(state);
     if (!record) throw new InvalidGrantError("unknown state parameter");
     if (

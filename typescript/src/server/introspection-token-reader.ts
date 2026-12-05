@@ -65,9 +65,9 @@ export interface IntrospectionTokenReaderOptions<
    * `undefined` when the token doesn't represent a user. Omit entirely if
    * your app never reads user info off the token.
    *
-   * This package's authorization server sets `sub` from the user's `id`
-   * (the same value its id_token and UserInfo carry) and omits it for a token with no user, whatever its
-   * `introspectionClaims` hook returns, so `data.sub` is present only when
+   * This package's authorization server sets `sub` from the user's `id` (the
+   * same value its id_token and UserInfo carry) and omits it for a token with
+   * no user, whatever its `introspectionClaims` hook returns, so `data.sub` is present only when
    * there is a resource owner and `data.sub ? {…} : undefined` is the whole
    * discriminator. Another authorization server may set `sub` to the client
    * id for a machine token; check how yours answers.

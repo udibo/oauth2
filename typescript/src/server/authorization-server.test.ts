@@ -248,6 +248,20 @@ describe("AuthorizationServer", () => {
       };
     }
 
+    it("refuses the removed subjectOf option instead of ignoring it", () => {
+      const services = grantServerServices();
+      thrown(
+        () =>
+          new AuthorizationServer({
+            resolve: () => ({ services, issuer: "https://auth.example.com" }),
+            grants: {},
+            subjectOf: (user: { id: string }) => `acct:${user.id}`,
+          } as never),
+        TypeError,
+        "AuthorizationServer no longer takes subjectOf",
+      );
+    });
+
     it("throws when a slot holds a grant of another grant type", () => {
       const services = grantServerServices();
       thrown(

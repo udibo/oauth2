@@ -214,9 +214,12 @@ export interface AuthRequestStorageFactory {
  * client id or origin so a pending sign-in sealed by another app does not open
  * here.
  *
- * It has no `take`: the record travels with the browser and cannot be claimed
- * atomically, so a replayed callback is bounded by the authorization server's
- * single-use code and PKCE. Two concurrent callbacks for one sign-in both reach
+ * Its `take` removes the record from the cookie it writes back, keeping the
+ * browser's other pending sign-ins, but it is not atomic: the record travels
+ * with the browser, and an older copy of the cookie still opens until its TTL
+ * passes. A replayed callback is bounded by the authorization server's
+ * single-use code and PKCE. Register it with the contract suite's
+ * `atomicTake: false`. Two concurrent callbacks for one sign-in both reach
  * the token endpoint, and an authorization server that revokes on code replay,
  * as `@udibo/oauth2`'s does, revokes the tokens the winner received, so the
  * user is signed out and has to sign in again.

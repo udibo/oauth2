@@ -355,6 +355,20 @@ function encodeSegment(value: unknown): string {
 }
 
 /**
+ * Refuses options that still carry the removed `subjectOf` mapper, which an
+ * untyped caller could pass and see silently ignored.
+ * @throws {TypeError} When `options` has a `subjectOf` property.
+ */
+export function assertNoSubjectOf(options: object, owner: string): void {
+  if ("subjectOf" in options) {
+    throw new TypeError(
+      `${owner} no longer takes subjectOf: sub is always the user's id, so ` +
+        "make the subject you issued before each user's id",
+    );
+  }
+}
+
+/**
  * The `sub` claim for a user: its `id`.
  * @throws {ServerError} When the user's `id` is not a non-empty string.
  */
@@ -649,6 +663,7 @@ export function jwtTokenGenerator<
   User extends UserInterface,
   Scope extends ScopeInterface = BasicScope,
 >(options: JwtTokenGeneratorOptions): TokenGenerator<Client, User, Scope> {
+  assertNoSubjectOf(options, "jwtTokenGenerator");
   const lifetime = options.lifetimeSeconds ?? 3600;
   const maxTokenBytes = options.maxTokenBytes ?? DEFAULT_MAX_ACCESS_TOKEN_BYTES;
   assertTokenBudget(maxTokenBytes, "maxTokenBytes");

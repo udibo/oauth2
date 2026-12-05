@@ -5574,7 +5574,8 @@ Follow the suite's options for the other interfaces: tokens, authorization
 codes, device codes, MFA, rate limits, lockout, token flows, token readers, and
 pending login requests
 (`AuthRequestStorage`, whose required `take` is raced by eight concurrent
-callers). Register an `AuthRequestStorage` shared between users with
+callers; register a store whose `take` cannot be atomic, such as a cookie, with
+`atomicTake: false`). Register an `AuthRequestStorage` shared between users with
 `clear: "scoped"` when its `clear()` removes only expired records: the suite
 then requires `clear()` to leave every in-progress sign-in intact and to remove
 an expired record, instead of removing everything. The BFF session suite lives

@@ -448,6 +448,12 @@ describe("jwtTokenGenerator userClaims", () => {
     return claims!;
   }
 
+  it("refuses the removed subjectOf option instead of ignoring it", async () => {
+    await expect(
+      generateAndVerify({ subjectOf: () => "mapped" } as never, { id: "u" }),
+    ).rejects.toThrow("jwtTokenGenerator no longer takes subjectOf");
+  });
+
   it("states the user's id as sub, and the client's id without a user", async () => {
     expect((await generateAndVerify({}, { id: "user-7" })).sub).toBe("user-7");
     expect((await generateAndVerify({}, undefined)).sub).toBe("client-1");
