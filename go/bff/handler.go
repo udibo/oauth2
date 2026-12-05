@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -16,8 +17,8 @@ import (
 	"github.com/udibo/oauth2/go"
 )
 
-const sessionCookie = "__Host-udibo-session"
-const pendingCookie = "__Host-udibo-pending"
+const sessionCookie = "__Host-oauth2_session"
+const pendingCookie = "__Host-oauth2_login_state"
 
 type Options struct {
 	Client   *oauth2.DirectClient
@@ -28,6 +29,14 @@ type Options struct {
 	Clock        func() time.Time
 	// Origin is the public HTTPS origin. ProxyBase optionally mounts /api/.
 	Origin, Scope, ProxyBase string
+	// DefaultReturnTo is a path on Origin after sign-in or logout. It defaults to /.
+	DefaultReturnTo string
+	// RPInitiatedLogout redirects a signed-out browser to the issuer's advertised end-session endpoint.
+	RPInitiatedLogout bool
+	// AllowLoopbackHTTP permits plaintext only on literal loopback addresses.
+	AllowLoopbackHTTP bool
+	// RefreshSkew defaults to 30 seconds. An explicit zero refreshes at expiry.
+	RefreshSkew *time.Duration
 	// ResolveUser supplies verified claims. An implementation may use the
 	// issuer's UserInfo endpoint. Credentials never appear in /auth/session.
 	ResolveUser func(context.Context, *oauth2.ClientToken) (map[string]json.RawMessage, error)
@@ -35,15 +44,29 @@ type Options struct {
 type Handler struct {
 	opts           Options
 	upstreamOrigin string
+	refreshSkew    time.Duration
 }
 
+func allowedTransport(u *url.URL, loopback bool) bool {
+	if u.Scheme == "https" {
+		return true
+	}
+	ip, err := netip.ParseAddr(u.Hostname())
+	return loopback && u.Scheme == "http" && err == nil && ip.IsLoopback()
+}
 func New(o Options) (*Handler, error) {
 	if o.Client == nil || o.Sessions == nil || o.Clock == nil {
 		return nil, errors.New("missing BFF client, session store or clock")
 	}
 	u, err := url.Parse(o.Origin)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || o.Origin != "https://"+u.Host {
+	if err != nil || !allowedTransport(u, o.AllowLoopbackHTTP) || u.Hostname() == "" || u.User != nil || o.Origin != u.Scheme+"://"+u.Host {
 		return nil, errors.New("BFF requires a public HTTPS origin")
+	}
+	if o.DefaultReturnTo == "" {
+		o.DefaultReturnTo = "/"
+	}
+	if returnPath(o.DefaultReturnTo, "") == "" {
+		return nil, errors.New("BFF return path must stay on its origin")
 	}
 	if o.AuthRequests == nil {
 		o.AuthRequests, err = oauth2.NewMemoryAuthRequestStorage(o.Clock, 10000)
@@ -51,10 +74,16 @@ func New(o Options) (*Handler, error) {
 			return nil, err
 		}
 	}
-	h := &Handler{opts: o}
+	h := &Handler{opts: o, refreshSkew: 30 * time.Second}
+	if o.RefreshSkew != nil {
+		if *o.RefreshSkew < 0 {
+			return nil, errors.New("negative BFF refresh skew")
+		}
+		h.refreshSkew = *o.RefreshSkew
+	}
 	if o.ProxyBase != "" {
 		up, err := url.Parse(o.ProxyBase)
-		if err != nil || up.Scheme != "https" || up.Host == "" || up.User != nil || up.Fragment != "" {
+		if err != nil || !allowedTransport(up, o.AllowLoopbackHTTP) || up.Hostname() == "" || up.User != nil || up.Fragment != "" {
 			return nil, errors.New("BFF proxy requires a fixed HTTPS base")
 		}
 		h.upstreamOrigin = up.Scheme + "://" + up.Host
@@ -62,8 +91,15 @@ func New(o Options) (*Handler, error) {
 	return h, nil
 }
 func readBrowserCookie(r *http.Request, name string) string {
-	value, _ := CookieValue(strings.Join(r.Header.Values("Cookie"), "; "), name)
-	return value
+	header := strings.Join(r.Header.Values("Cookie"), "; ")
+	if value, ok := CookieValue(header, name); ok {
+		return value
+	}
+	if name == sessionCookie {
+		value, _ := CookieValue(header, "__Host-udibo-session")
+		return value
+	}
+	return ""
 }
 func putCookie(w http.ResponseWriter, name, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: maxAge})
@@ -84,6 +120,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	unsafe := r.Method != "GET" && r.Method != "HEAD"
+	proxy := h.opts.ProxyBase != "" && (r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/"))
+	protected := r.URL.Path == "/auth/session" || unsafe && (proxy || r.URL.Path == "/auth/logout")
+	if protected && readBrowserCookie(r, sessionCookie) != "" && (len(r.Header.Values("x-csrf")) != 1 || strings.TrimSpace(r.Header.Get("x-csrf")) == "") {
+		writeJSON(w, 403, map[string]string{"error": "csrf_validation_failed"})
+		return
+	}
 	var err error
 	switch {
 	case r.URL.Path == "/auth/login" && (r.Method == "GET" || r.Method == "POST"):
@@ -95,8 +138,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/auth/logout" && r.Method == "POST":
 		err = h.logout(w, r)
 	case r.URL.Path == "/auth/logout" && r.Method == "GET":
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, `<form method="post"><button>Sign out</button></form>`)
+		if !logoutProvenance(r, h.opts.Origin) {
+			writeJSON(w, 403, map[string]string{"error": "csrf_validation_failed"})
+			return
+		}
+		err = h.logout(w, r)
 	case h.opts.ProxyBase != "" && (r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/")):
 		switch r.Method {
 		case "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE":
@@ -108,14 +154,35 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	}
 	if err != nil {
+		if r.Context().Err() != nil {
+			return
+		}
 		status := http.StatusBadGateway
 		if errors.Is(err, ErrSession) {
 			status = 401
 		} else if errors.Is(err, errRequest) {
 			status = 400
 		}
-		writeJSON(w, status, map[string]string{"error": http.StatusText(status)})
+		code := http.StatusText(status)
+		if errors.Is(err, errRequest) {
+			code = "invalid_request"
+		}
+		writeJSON(w, status, map[string]string{"error": code})
 	}
+}
+
+func logoutProvenance(r *http.Request, origin string) bool {
+	if v := r.Header.Values("Sec-Fetch-Site"); len(v) > 0 {
+		return len(v) == 1 && (v[0] == "same-origin" || v[0] == "none")
+	}
+	if v := r.Header.Values("Origin"); len(v) > 0 {
+		return len(v) == 1 && v[0] == origin
+	}
+	if v := r.Header.Values("Referer"); len(v) == 1 {
+		u, err := url.Parse(v[0])
+		return err == nil && u.User == nil && u.Scheme+"://"+u.Host == origin
+	}
+	return false
 }
 
 var errRequest = errors.New("invalid browser request")
@@ -132,9 +199,14 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 		pending = cookieID()
 	}
 	binding := browserBinding(pending, readBrowserCookie(r, sessionCookie))
-	target, err := h.opts.Client.AuthorizeStored(r.Context(), h.opts.AuthRequests, binding, h.opts.Origin+"/auth/callback", h.opts.Scope)
+	store := &loginRequests{h.opts.AuthRequests, returnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo)}
+	target, err := h.opts.Client.AuthorizeStored(r.Context(), store, binding, h.opts.Origin+"/auth/callback", h.opts.Scope)
 	if err != nil {
-		return err
+		if r.Context().Err() != nil {
+			return err
+		}
+		failure, _ := oauth2.NewError(oauth2.ErrorOptions{Code: "server_error", Cause: err})
+		return failure.Write(w, oauth2.ProblemDetailsFormat)
 	}
 	putCookie(w, pendingCookie, pending, 600)
 	http.Redirect(w, r, target, http.StatusFound)
@@ -148,16 +220,24 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 	}
 	old := readBrowserCookie(r, sessionCookie)
 	redirect := h.opts.Origin + "/auth/callback"
-	token, err := h.opts.Client.CallbackStored(r.Context(), h.opts.AuthRequests, browserBinding(pending, old), redirect, redirect+"?"+r.URL.RawQuery)
+	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests}
+	token, err := h.opts.Client.CallbackStored(r.Context(), store, browserBinding(pending, old), redirect, redirect+"?"+r.URL.RawQuery)
 	if err != nil {
+		if e, ok := err.(*oauth2.Error); ok && e.StatusCode() < 500 {
+			// Only the registered protocol code crosses the browser boundary.
+			writeJSON(w, 400, map[string]string{"error": e.Code()})
+			return nil
+		}
 		return errRequest
 	}
 	var user map[string]json.RawMessage
 	if h.opts.ResolveUser != nil {
 		user, err = h.opts.ResolveUser(r.Context(), token)
-		if err != nil {
-			return err
-		}
+	} else if token.IDToken != "" {
+		user, err = h.opts.Client.VerifyIDToken(r.Context(), token, "")
+	}
+	if err != nil {
+		return err
 	}
 	now := h.opts.Clock().UnixMilli()
 	s := Session{Tokens: bundle(token), RefreshToken: token.RefreshToken, User: user, CreatedAt: now, UpdatedAt: now}
@@ -173,7 +253,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 	}
 	putCookie(w, sessionCookie, cookie, 0)
 	putCookie(w, pendingCookie, "", -1)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, h.opts.Origin+returnPath(store.returnTo, h.opts.DefaultReturnTo), http.StatusFound)
 	return nil
 }
 func bundle(t *oauth2.ClientToken) TokenBundle {
@@ -221,6 +301,9 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	putCookie(w, sessionCookie, "", -1)
+	if _, present := CookieValue(strings.Join(r.Header.Values("Cookie"), "; "), "__Host-udibo-session"); present {
+		putCookie(w, "__Host-udibo-session", "", -1)
+	}
 	putCookie(w, pendingCookie, "", -1)
 	if s != nil {
 		if s.RefreshToken != "" {
@@ -232,9 +315,30 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	w.WriteHeader(204)
+	status := http.StatusSeeOther
+	if r.Method == http.MethodGet {
+		status = http.StatusFound
+	}
+	target := h.opts.Origin + returnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo)
+	if h.opts.RPInitiatedLogout && s != nil {
+		target, err = h.opts.Client.EndSessionURL(r.Context(), target, s.Tokens.IDToken)
+		if err != nil {
+			return err
+		}
+	}
+	http.Redirect(w, r, target, status)
 	return nil
 }
+func refreshFailure(ctx context.Context, lease SessionLease, err error) error {
+	if e, ok := err.(*oauth2.Error); ok && e.Code() == "invalid_grant" {
+		if err := lease.Destroy(ctx); err != nil {
+			return err
+		}
+		return ErrSession
+	}
+	return err
+}
+
 func (h *Handler) proxy(w http.ResponseWriter, r *http.Request) error {
 	url, err := ResolveProxyURL(h.opts.ProxyBase, h.opts.Origin+r.URL.RequestURI(), "/api")
 	if err != nil {
@@ -260,18 +364,22 @@ func (h *Handler) proxy(w http.ResponseWriter, r *http.Request) error {
 		}
 		token := s.token()
 		save := func(next *oauth2.ClientToken) error {
-			s.Tokens = bundle(next)
+			// Keep the ID token from the authenticated sign-in for RP logout.
+			updated := bundle(next)
+			updated.IDToken = s.Tokens.IDToken
+			s.Tokens = updated
 			s.RefreshToken = next.RefreshToken
 			s.UpdatedAt = h.opts.Clock().UnixMilli()
 			return lease.Update(r.Context(), *s)
 		}
-		if oauth2.StoredExpired(h.opts.Clock(), token.ExpiresAt, 0) {
+		now := h.opts.Clock()
+		if oauth2.StoredExpired(now, token.ExpiresAt, 0) || token.RefreshToken != "" && oauth2.StoredExpired(now.Add(h.refreshSkew), token.ExpiresAt, 0) {
 			if token.RefreshToken == "" {
 				return ErrSession
 			}
 			token, err = h.opts.Client.Refresh(r.Context(), token.RefreshToken)
 			if err != nil {
-				return err
+				return refreshFailure(r.Context(), lease, err)
 			}
 			if err = save(token); err != nil {
 				return err
@@ -286,7 +394,7 @@ func (h *Handler) proxy(w http.ResponseWriter, r *http.Request) error {
 				return saveErr
 			}
 		}
-		return err
+		return refreshFailure(r.Context(), lease, err)
 	})
 	if res != nil {
 		defer res.Body.Close()

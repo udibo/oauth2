@@ -37,6 +37,7 @@ type DirectClient struct {
 	options DirectClientOptions
 	http    *http.Client
 	cache   DiscoveryCache
+	idKeys  *MemoryDiscoveryCache
 }
 
 // NewDirectClient validates the configured destinations before credentials
@@ -91,7 +92,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 		}
 		client.Transport = publicTransport()
 	}
-	return &DirectClient{options: o, http: client, cache: cache}, nil
+	return &DirectClient{options: o, http: client, cache: cache, idKeys: NewMemoryDiscoveryCache(o.Clock, 30*time.Second, 1)}, nil
 }
 
 func protocolHTTPClient(source *http.Client) *http.Client {

@@ -1,0 +1,50 @@
+package oauth2
+
+import (
+	"context"
+	"errors"
+	"net/url"
+)
+
+// EndSessionURL builds the issuer's RP-initiated logout URL for an
+// application-selected, registered post-logout redirect. If the issuer has
+// no end-session endpoint it returns the local redirect.
+func (c *DirectClient) EndSessionURL(ctx context.Context, redirectURI, idTokenHint string) (string, error) {
+	if err := safeEndpoint(redirectURI, c.options.AllowLoopbackHTTP); err != nil {
+		return "", err
+	}
+	doc, err := c.Discover(ctx)
+	if err != nil {
+		return "", err
+	}
+	target := memberString(doc, "end_session_endpoint")
+	if target == "" {
+		return redirectURI, nil
+	}
+	if err = safeEndpoint(target, c.options.AllowLoopbackHTTP); err != nil {
+		return "", err
+	}
+	issuer, err := url.Parse(c.options.Issuer)
+	if err != nil {
+		return "", err
+	}
+	endpoint, err := url.Parse(target)
+	if err != nil {
+		return "", err
+	}
+	if endpoint.Scheme != issuer.Scheme || endpoint.Host != issuer.Host {
+		return "", errors.New("end-session endpoint must use the issuer origin")
+	}
+	query, err := url.ParseQuery(endpoint.RawQuery)
+	if err != nil {
+		return "", err
+	}
+	query.Set("client_id", c.options.ClientID)
+	query.Set("post_logout_redirect_uri", redirectURI)
+	query.Del("id_token_hint")
+	if idTokenHint != "" {
+		query.Set("id_token_hint", idTokenHint)
+	}
+	endpoint.RawQuery = query.Encode()
+	return endpoint.String(), nil
+}
