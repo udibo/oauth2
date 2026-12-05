@@ -565,91 +565,6 @@
     "issue": "https://github.com/udibo/oauth2/issues/429"
   },
   {
-    "id": "client.code-flow.authorize-url",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.state-differs-each-time",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.exchange-basic",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.exchange-basic-encoding",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.exchange-post",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.exchange-public",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.state-mismatch",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.iss-mismatch",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.iss-missing",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.error-response",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.token-error",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.malformed-token-response",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.token-response-without-access-token",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.issuer-query-preserved",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.code-flow.zero-text-scope",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.discovery.issuer-mismatch",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.discovery.cached",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
     "id": "client.dpop.token-request-proof",
     "reason": "The Go client harness is pending.",
     "issue": "https://github.com/udibo/oauth2/issues/426"
@@ -660,53 +575,13 @@
     "issue": "https://github.com/udibo/oauth2/issues/426"
   },
   {
-    "id": "client.safety.token-timeout",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
     "id": "client.safety.private-network-refused",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.tokens.refresh-rotation",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.tokens.refresh-keeps-token-without-rotation",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.tokens.revoke-access-token",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.tokens.bearer-on-resource-requests",
     "reason": "The Go client harness is pending.",
     "issue": "https://github.com/udibo/oauth2/issues/426"
   },
   {
     "id": "client.tokens.refresh-on-invalid-token",
     "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "cross.code-flow.sign-in-and-call",
-    "reason": "The Go cross-language harness integration is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "cross.code-flow.refresh-and-revoke",
-    "reason": "The Go cross-language harness integration is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "cross.code-flow.tampered-state",
-    "reason": "The Go cross-language harness integration is pending.",
     "issue": "https://github.com/udibo/oauth2/issues/426"
   },
   {

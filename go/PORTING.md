@@ -43,7 +43,7 @@ through application callbacks. Its optional issuer and audience constrain the
 introspection result. `BearerHandler` authenticates an Authorization header
 and places the verified token in the downstream request context. It rejects
 sender-bound tokens and checks each required scope before invoking the handler.
-Form and query credential transport, browser flows, JWKS and DPoP are tracked
+Form and query credential transport, JWKS and DPoP are tracked
 in the Go plan.
 
 The interoperability tests run the shared resource bearer scenarios with Go
@@ -51,3 +51,14 @@ serving the protected resource and TypeScript issuing and introspecting its
 tokens. They also use a fresh machine token at both implementations. Install
 the locked dependencies in `typescript/` and `conformance/runner/`, then run
 `go test -count=1 -race -tags=interop ./interop` from this directory.
+
+For the authorization-code grant, keep the `AuthorizationRequest` returned by
+`DirectClient.Authorize` with the initiating user's session. Its callback
+checks redirect URI, state, issuer and the ten-minute lifetime, then atomically
+consumes the PKCE verifier. Copies share that single-use state. This request
+handle lives in one Go process. The caller owns token persistence and refresh
+serialization. `Refresh` returns the rotated token or retains the old one when
+the issuer omits its replacement. `DoBearer` requires a trusted resource origin
+chosen by the application. It checks the request against that origin before
+attaching the credential. A successful callback supplies OAuth credentials.
+Applications that establish OIDC identity also need ID token verification.

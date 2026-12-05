@@ -1,0 +1,215 @@
+package oauth2
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+type ClientAuthMethod string
+
+const (
+	AuthNone              ClientAuthMethod = "none"
+	AuthClientSecretBasic ClientAuthMethod = "client_secret_basic"
+	AuthClientSecretPost  ClientAuthMethod = "client_secret_post"
+)
+
+// AuthorizationRequest binds a PKCE verifier to one client, redirect and
+// state. Keep it in the initiating user's server-side session until callback.
+type AuthorizationRequest struct {
+	URL     string
+	pending *pendingAuthorization
+}
+type pendingAuthorization struct {
+	client                            *DirectClient
+	state, verifier, redirect, issuer string
+	requireIssuer                     bool
+	expires                           time.Time
+	used                              atomic.Bool
+}
+
+// Authorize creates a single-use authorization request for the supplied
+// registered redirect URI. Each call creates new state and verifier values.
+func (c *DirectClient) Authorize(ctx context.Context, redirectURI, scope string) (*AuthorizationRequest, error) {
+	if err := safeEndpoint(redirectURI, c.options.AllowLoopbackHTTP); err != nil {
+		return nil, err
+	}
+	redirect, _ := url.Parse(redirectURI)
+	fixed, err := url.ParseQuery(redirect.RawQuery)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range []string{"code", "state", "iss", "error", "error_description", "error_uri"} {
+		if fixed.Has(key) {
+			return nil, errors.New("redirect URI includes a response parameter")
+		}
+	}
+	if _, err := ParseScope(scope); err != nil {
+		return nil, err
+	}
+	fields, err := c.Discover(ctx)
+	if err != nil {
+		return nil, err
+	}
+	target := memberString(fields, "authorization_endpoint")
+	if err := safeEndpoint(target, c.options.AllowLoopbackHTTP); err != nil {
+		return nil, err
+	}
+	u, _ := url.Parse(target)
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return nil, err
+	}
+	p := &pendingAuthorization{client: c, state: NewVerifier(), verifier: NewVerifier(), redirect: redirectURI, issuer: memberString(fields, "issuer"), expires: c.options.Clock().Add(10 * time.Minute)}
+	if v := fields["authorization_response_iss_parameter_supported"]; v != nil {
+		var required *bool
+		if json.Unmarshal(v, &required) != nil || required == nil {
+			return nil, errors.New("invalid issuer response metadata")
+		}
+		p.requireIssuer = *required
+	}
+	query.Set("response_type", "code")
+	query.Set("client_id", c.options.ClientID)
+	query.Set("redirect_uri", redirectURI)
+	query.Set("state", p.state)
+	query.Set("code_challenge_method", "S256")
+	query.Set("code_challenge", S256Challenge(p.verifier))
+	if scope != "" {
+		query.Set("scope", scope)
+	} else {
+		query.Del("scope")
+	}
+	u.RawQuery = query.Encode()
+	return &AuthorizationRequest{URL: u.String(), pending: p}, nil
+}
+
+// Callback validates the reply and consumes the pending request before the
+// network exchange. Its token result is for OAuth access, not user identity.
+func (a *AuthorizationRequest) Callback(ctx context.Context, raw string) (*ClientToken, error) {
+	if a == nil || a.pending == nil {
+		return nil, errors.New("missing pending authorization")
+	}
+	p := a.pending
+	expected, _ := url.Parse(p.redirect)
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || strings.Contains(raw, "#") || u.Scheme != expected.Scheme || u.Host != expected.Host || u.EscapedPath() != expected.EscapedPath() {
+		return nil, errors.New("callback redirect mismatch")
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range expected.Query() {
+		if !slices.Equal(query[k], v) {
+			return nil, errors.New("callback redirect query mismatch")
+		}
+	}
+	for _, key := range []string{"state", "code", "error", "iss", "error_uri", "error_description"} {
+		if len(query[key]) > 1 {
+			return nil, errors.New("repeated callback parameter")
+		}
+	}
+	if subtle.ConstantTimeCompare([]byte(p.state), []byte(query.Get("state"))) != 1 {
+		return nil, errors.New("callback state mismatch")
+	}
+	if query.Has("iss") || p.requireIssuer {
+		if query.Get("iss") != p.issuer {
+			return nil, errors.New("callback issuer mismatch")
+		}
+	}
+	if p.used.Swap(true) || !p.client.options.Clock().Before(p.expires) {
+		return nil, errors.New("spent or expired authorization request")
+	}
+	if query.Has("error") {
+		if query.Has("code") {
+			return nil, errors.New("ambiguous callback")
+		}
+		if _, known := errorCodes[query.Get("error")]; !known {
+			return nil, errors.New("authorization endpoint refused request")
+		}
+		e, _ := NewError(ErrorOptions{Code: query.Get("error"), Message: query.Get("error_description")})
+		return nil, e
+	}
+	code := query.Get("code")
+	if code == "" {
+		return nil, errors.New("missing code")
+	}
+	target, err := p.client.endpoint(ctx, "token_endpoint", p.client.options.TokenEndpoint)
+	if err != nil {
+		return nil, err
+	}
+	return p.client.exchange(ctx, target, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {p.redirect}, "code_verifier": {p.verifier}})
+}
+
+// Refresh exchanges a refresh token, retaining it if the endpoint does not
+// rotate it. The caller commits the returned credential to its session.
+func (c *DirectClient) Refresh(ctx context.Context, refresh string) (*ClientToken, error) {
+	if refresh == "" {
+		return nil, errors.New("missing refresh token")
+	}
+	target, err := c.endpoint(ctx, "token_endpoint", c.options.TokenEndpoint)
+	if err != nil {
+		return nil, err
+	}
+	t, err := c.exchange(ctx, target, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}})
+	if err != nil {
+		return nil, err
+	}
+	if t.RefreshToken == "" {
+		t.RefreshToken = refresh
+	}
+	return t, nil
+}
+
+// Revoke sends a credential to the issuer's RFC 7009 endpoint.
+func (c *DirectClient) Revoke(ctx context.Context, token, hint string) error {
+	if token == "" {
+		return errors.New("missing token")
+	}
+	target, err := c.endpoint(ctx, "revocation_endpoint", "")
+	if err != nil {
+		return err
+	}
+	form := url.Values{"token": {token}}
+	if hint != "" {
+		form.Set("token_type_hint", hint)
+	}
+	_, status, err := c.postOrGet(ctx, target, form, 65536)
+	if err != nil {
+		return err
+	}
+	if status != 200 {
+		return fmt.Errorf("revocation endpoint returned HTTP %d", status)
+	}
+	return nil
+}
+
+// DoBearer sends req to the caller's trusted resource origin, attaches a
+// bearer access token and refuses redirects. The caller closes the response.
+func (c *DirectClient) DoBearer(ctx context.Context, req *http.Request, resourceOrigin string, token *ClientToken) (*http.Response, error) {
+	if req == nil || req.URL == nil || token == nil || token.AccessToken == "" || !strings.EqualFold(token.TokenType, "Bearer") || StoredExpired(c.options.Clock(), token.ExpiresAt, 0) {
+		return nil, errors.New("missing or expired bearer credential")
+	}
+	if err := safeEndpoint(resourceOrigin, c.options.AllowLoopbackHTTP); err != nil {
+		return nil, err
+	}
+	origin, _ := url.Parse(resourceOrigin)
+	target := req.URL
+	if (origin.Path != "" && origin.Path != "/") || origin.RawQuery != "" || origin.ForceQuery || target.Scheme != origin.Scheme || target.Host != origin.Host || target.User != nil || target.Fragment != "" || (req.Host != "" && req.Host != origin.Host) {
+		return nil, errors.New("resource origin mismatch")
+	}
+	out := req.Clone(ctx)
+	if out.Header == nil {
+		out.Header = make(http.Header)
+	}
+	out.Header.Set("Authorization", "Bearer "+token.AccessToken)
+	return c.http.Do(out)
+}
