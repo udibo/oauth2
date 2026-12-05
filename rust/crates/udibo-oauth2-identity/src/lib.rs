@@ -19,6 +19,7 @@ pub mod otp;
 pub mod password;
 pub mod password_policy;
 pub mod rate_limit;
+pub mod service;
 pub mod session;
 pub mod sign_in_link_binding;
 pub mod token_flow;

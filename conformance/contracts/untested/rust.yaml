@@ -30,17 +30,6 @@ ids:
   - session-store/reports-max-age-was-built
   - session-store/stops-reading-session-older-than
   # udibo-oauth2-identity (#311 to #317).
-  - identity-user-store/returns-undefined-unknown-lookup-keys
-  - identity-user-store/creates-distinct-users-resolves-each
-  - identity-user-store/replaces-every-credential-field-without
-  - identity-user-store/compares-credential-values-including-every
-  - identity-user-store/upgrades-absent-credential-only-once
-  - identity-user-store/allows-exactly-concurrent-replacement-same
-  - identity-user-store/resets-credential-revokes-every-session
-  - identity-user-store/changes-nothing-reset-fails-step
-  - identity-user-store/verifies-only-issued-email-idempotent
-  - identity-user-store/upgrades-imported-credential-only-imported
-  - identity-user-store/clears-selected-imported-credential-idempotent
   - mfa-store/gettotp-setpendingtotp/returns-undefined-user-no-record
   - mfa-store/gettotp-setpendingtotp/stores-pending-secret-without-activating
   - mfa-store/gettotp-setpendingtotp/replaces-previous-pending-secret
