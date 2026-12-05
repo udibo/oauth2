@@ -440,7 +440,7 @@ async function runStep(state: ScenarioState, raw: BffStep, label: string): Promi
   const step: BffStep = {
     ...raw,
     ...(raw.headers ? { headers: interpolate(raw.headers, state.vars) as Record<string, string | null> } : {}),
-    ...(raw.form ? { form: interpolate(raw.form, state.vars) as Record<string, string> } : {}),
+    ...(raw.form ? { form: (await signAll(interpolate(raw.form, state.vars))) as Record<string, string> } : {}),
     ...(raw.body !== undefined ? { body: String(interpolate(raw.body, state.vars)) } : {}),
   };
   if (step.parallel) {

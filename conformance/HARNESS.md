@@ -222,6 +222,16 @@ JSON body:
 - `csrf`: `enabled`.
 - `session_store`: `memory` or `cookie` (encrypted-cookie session and sign-in
   storage under a fixed harness secret).
+- `backchannel_logout`: an object that turns on the OIDC Back-Channel Logout
+  receiver at the default path; `max_body_bytes` sets its body cap. The
+  harness supplies the verifier, which every language writes the same way:
+  fetch the keys at the issuer's discovered `jwks_uri`, verify the signature,
+  then require `iss` equal to the configured issuer, `aud` naming the
+  `client_id`, numeric `iat` and `exp` with `exp` not passed on the harness
+  clock, an `events` object holding
+  `http://schemas.openid.net/event/backchannel-logout`, and no `nonce`. It
+  returns the token's `sub` and `sid` strings, and refuses anything else.
+  Replay (`jti`) is left to applications; the scenarios do not test it.
 
 A field the body leaves out MUST stay at the library's default, so scenarios
 run on what an app gets without configuring it; the harness MUST NOT pick its

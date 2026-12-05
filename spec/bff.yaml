@@ -39,6 +39,12 @@ defaults:
   - name: rp_initiated_logout
     value: false
     checked_by: [bff.logout.end-session-off-by-default]
+  - name: backchannel_logout
+    value: false
+    checked_by: [bff.backchannel.off-by-default]
+  - name: backchannel_path
+    value: /auth/backchannel
+    checked_by: [bff.backchannel.sid-ends-session]
 rules:
   - id: session-json
     rule: >-
@@ -223,3 +229,33 @@ rules:
   - id: empty-or-unknown-cookie
     rule: An empty session cookie, or one the BFF never issued, is signed out.
     checked_by: [bff.session.empty-cookie, bff.session.unknown-cookie]
+  - id: backchannel-logout
+    rule: >-
+      With OIDC Back-Channel Logout configured, POST to the backchannel path
+      reads logout_token from an application/x-www-form-urlencoded body and
+      passes it to the application's verifier. A verified token with a sid
+      ends only the sessions whose ID token carried that sid; one with only
+      a sub ends every session of that subject. Success is 200 with
+      Cache-Control no-store.
+    checked_by:
+      - bff.backchannel.sid-ends-session
+      - bff.backchannel.sid-before-sub
+      - bff.backchannel.sub-ends-every-session
+      - bff.backchannel.other-subject-untouched
+      - bff.backchannel.body-under-cap
+  - id: backchannel-refusals
+    rule: >-
+      The backchannel receiver answers 400 invalid_request with
+      Cache-Control no-store, and ends no session, when the body is over its
+      configured cap (checked before the verifier runs), when the body is not
+      a form or has no logout_token, when the verifier refuses the token, or
+      when the verified token names neither sub nor sid (OIDC Back-Channel
+      Logout 1.0 §2.8).
+    checked_by:
+      - bff.backchannel.body-cap
+      - bff.backchannel.form-only
+      - bff.backchannel.missing-token
+      - bff.backchannel.subject-required
+      - bff.backchannel.unverified-token-ends-nothing
+      - bff.backchannel.nonce-refused
+      - bff.backchannel.wrong-audience-refused

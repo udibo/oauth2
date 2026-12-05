@@ -1,0 +1,213 @@
+area: bff.backchannel
+tokens: &tokens
+  fake:
+    "POST /token":
+      json:
+        access_token: at-1
+        token_type: Bearer
+        expires_in: 3600
+        refresh_token: rt-1
+        id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, sid: op-session-1, iat: "${now}", exp: "${now_plus_hour}" } } }
+sign-in: &sign-in
+  - *tokens
+  - browser: GET /auth/login
+    capture: { state: location.query.state }
+  - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+    initiator: cross-site
+  - follow: true
+second-sign-in: &second-sign-in
+  - browser: GET /auth/login
+    jar: second
+    capture: { second_state: location.query.state }
+  - browser: GET /auth/callback?code=c-2&state=${second_state}&iss=${issuer}
+    jar: second
+    initiator: cross-site
+    expect:
+      jar: { __Host-oauth2_session: { $present: true } }
+signed-in: &signed-in
+  browser: GET /auth/session
+  kind: fetch
+  headers: { x-csrf: "1" }
+  expect: { json: { isAuthenticated: true, user: { sub: user-1 } } }
+signed-out: &signed-out
+  browser: GET /auth/session
+  kind: fetch
+  headers: { x-csrf: "1" }
+  expect: { json: { isAuthenticated: false } }
+second-signed-in: &second-signed-in
+  browser: GET /auth/session
+  jar: second
+  kind: fetch
+  headers: { x-csrf: "1" }
+  expect: { json: { isAuthenticated: true } }
+second-signed-out: &second-signed-out
+  browser: GET /auth/session
+  jar: second
+  kind: fetch
+  headers: { x-csrf: "1" }
+  expect: { json: { isAuthenticated: false } }
+refused: &refused
+  status: 400
+  headers: { cache-control: no-store }
+  json: { error: invalid_request }
+scenarios:
+  - id: bff.backchannel.off-by-default
+    title: Without back-channel logout configured, a valid logout_token ends no session
+    steps:
+      - *sign-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sid: op-session-1, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: { status: { $not: 200 } }
+      - *signed-in
+
+  - id: bff.backchannel.sid-ends-session
+    title: A verified logout_token naming the OP session id ends that session with 200 and Cache-Control no-store
+    configure: { backchannel_logout: {} }
+    steps:
+      - *sign-in
+      - *signed-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sid: op-session-1, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect:
+          status: 200
+          headers: { cache-control: no-store }
+      - *signed-out
+
+  - id: bff.backchannel.sid-before-sub
+    title: A logout_token with a sid ends only the session with that sid, even when its sub names a signed-in subject
+    configure: { backchannel_logout: {} }
+    steps:
+      - *sign-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, sid: op-session-other, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: { status: 200 }
+      - *signed-in
+
+  - id: bff.backchannel.sub-ends-every-session
+    title: A logout_token with only a sub ends every session of that subject
+    configure: { backchannel_logout: {} }
+    steps:
+      - *sign-in
+      - *second-sign-in
+      - *second-signed-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: { status: 200 }
+      - *signed-out
+      - *second-signed-out
+
+  - id: bff.backchannel.other-subject-untouched
+    title: A logout_token for another subject ends no session
+    configure: { backchannel_logout: {} }
+    steps:
+      - *sign-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-2, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: { status: 200 }
+      - *signed-in
+
+  - id: bff.backchannel.subject-required
+    title: A verified logout_token with neither sub nor sid is refused with 400 invalid_request
+    configure: { backchannel_logout: {} }
+    steps:
+      - *sign-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: *refused
+      - *signed-in
+
+  - id: bff.backchannel.unverified-token-ends-nothing
+    title: A logout_token signed by a key the issuer does not publish is refused with 400 and ends no session
+    configure: { backchannel_logout: {} }
+    steps:
+      - *sign-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { key: other, claims: { iss: "${issuer}", aud: bff, sub: user-1, sid: op-session-1, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: *refused
+      - *signed-in
+
+  - id: bff.backchannel.nonce-refused
+    title: A logout_token that carries a nonce is refused and ends no session
+    configure: { backchannel_logout: {} }
+    steps:
+      - *sign-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, sid: op-session-1, nonce: n-1, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: *refused
+      - *signed-in
+
+  - id: bff.backchannel.wrong-audience-refused
+    title: A logout_token for another client is refused and ends no session
+    configure: { backchannel_logout: {} }
+    steps:
+      - *sign-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: other-client, sub: user-1, sid: op-session-1, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: *refused
+      - *signed-in
+
+  - id: bff.backchannel.missing-token
+    title: A form without a logout_token is refused with 400 invalid_request and Cache-Control no-store
+    configure: { backchannel_logout: {} }
+    steps:
+      - *sign-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form: { token: anything }
+        expect: *refused
+      - *signed-in
+
+  - id: bff.backchannel.form-only
+    title: A logout_token sent as JSON rather than a form is refused and ends no session
+    configure: { backchannel_logout: {} }
+    steps:
+      - *sign-in
+      - browser: POST /auth/backchannel
+        jar: op
+        headers: { content-type: application/json }
+        body: '{"logout_token":"a.b.c"}'
+        expect: *refused
+      - *signed-in
+
+  - id: bff.backchannel.body-cap
+    title: A body over the configured cap is refused with 400 before its logout_token is verified, so no session ends
+    configure: { backchannel_logout: { max_body_bytes: 1024 } }
+    steps:
+      - *sign-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, sid: op-session-1, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+          padding: "012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+        expect: *refused
+      - *signed-in
+
+  - id: bff.backchannel.body-under-cap
+    title: The same logout_token without padding fits the configured cap and ends the session
+    configure: { backchannel_logout: { max_body_bytes: 1024 } }
+    steps:
+      - *sign-in
+      - browser: POST /auth/backchannel
+        jar: op
+        form:
+          logout_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, sid: op-session-1, iat: "${now}", exp: "${now_plus_hour}", jti: j-1, events: { "http://schemas.openid.net/event/backchannel-logout": {} } } } }
+        expect: { status: 200 }
+      - *signed-out
