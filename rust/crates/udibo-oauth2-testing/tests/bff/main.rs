@@ -14,6 +14,7 @@
     reason = "test helpers fail by panicking; each module uses part of the harness"
 )]
 
+mod auth_time;
 mod backchannel;
 mod cookie_defaults;
 mod csrf;
@@ -48,7 +49,7 @@ use udibo_oauth2::bff::{
 use udibo_oauth2::client::{AuthorizationServerEndpoints, DirectClient, DirectClientOptions};
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::OAuth2Error;
-use udibo_oauth2::models::{Client, User};
+use udibo_oauth2::models::{AuthenticationContext, Client, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{DefaultTokenPolicy, StaticResolver, async_trait};
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
@@ -172,6 +173,17 @@ pub(crate) struct Embedded {
 }
 
 impl Embedded {
+    /// A transport of its own to `server`.
+    pub(crate) fn over(server: &Arc<Server>) -> Arc<Self> {
+        Arc::new(Self {
+            server: Arc::clone(server),
+            tamper: Mutex::new(None),
+            canned: Mutex::new(None),
+            calls: Mutex::new(HashMap::new()),
+            bodies: Mutex::new(Vec::new()),
+        })
+    }
+
     /// How many requests reached `path`.
     pub(crate) fn calls(&self, path: &str) -> usize {
         self.calls
@@ -273,7 +285,12 @@ impl HttpClient for Embedded {
     }
 }
 
-struct SignedIn;
+/// Signs `test_user()` in, with `auth_time` when set.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct SignedIn {
+    pub(crate) auth_time: Option<u64>,
+    pub(crate) reauthenticated: bool,
+}
 
 #[async_trait]
 impl AuthenticateUser<TestApp, Context> for SignedIn {
@@ -283,10 +300,23 @@ impl AuthenticateUser<TestApp, Context> for SignedIn {
         _context: &Context,
         _authentication: &AuthorizeAuthentication<'_, TestApp>,
     ) -> Result<Authentication<TestApp>, OAuth2Error> {
-        Ok(Authentication::Authenticated(Authenticated::new(
-            test_user(),
-        )))
+        let mut authenticated = Authenticated::new(test_user());
+        authenticated.reauthenticated = self.reauthenticated;
+        if let Some(auth_time) = self.auth_time {
+            authenticated.authentication_context = Some(AuthenticationContext {
+                auth_time: Some(auth_time),
+                ..AuthenticationContext::default()
+            });
+        }
+        Ok(Authentication::Authenticated(authenticated))
     }
+}
+
+pub(crate) fn now_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
 }
 
 /// A settable clock, for the fixture's server and for BFFs that take one.
@@ -351,13 +381,7 @@ pub(crate) fn fixture_with(access_token_lifetime: Duration) -> Fixture {
             .build()
             .unwrap(),
     );
-    let http = Arc::new(Embedded {
-        server: Arc::clone(&server),
-        tamper: Mutex::new(None),
-        canned: Mutex::new(None),
-        calls: Mutex::new(HashMap::new()),
-        bodies: Mutex::new(Vec::new()),
-    });
+    let http = Embedded::over(&server);
     let client = Arc::new(
         DirectClient::new(
             DirectClientOptions::new(CLIENT_ID, http.clone())
@@ -425,6 +449,31 @@ impl Fixture {
         }
     }
 
+    /// A client of its own whose token responses carry `id_token` in place
+    /// of the server's, when it is set.
+    pub(crate) fn id_token_client(&self, id_token: Option<String>) -> Arc<DirectClient> {
+        let http = Embedded::over(&self.server);
+        if let Some(id_token) = id_token {
+            http.tamper_tokens(Some(Arc::new(move |_, body| {
+                body["id_token"] = Value::from(id_token.clone());
+            })));
+        }
+        Arc::new(
+            DirectClient::new(
+                DirectClientOptions::new(CLIENT_ID, http)
+                    .with_client_secret(CLIENT_SECRET)
+                    .with_redirect_uri(REDIRECT_URI)
+                    .with_allow_insecure_endpoints(true)
+                    .with_endpoints(
+                        AuthorizationServerEndpoints::new()
+                            .with_authorization(AUTHORIZE_URL)
+                            .with_token(TOKEN_URL),
+                    ),
+            )
+            .unwrap(),
+        )
+    }
+
     /// A client registered on `https://app.example`, for a BFF behind a
     /// TLS-terminating proxy that hands it plain `http://app.example`
     /// requests.
@@ -448,13 +497,18 @@ impl Fixture {
     /// Signs the user in at the embedded server and answers its redirect to
     /// the callback.
     pub(crate) fn authorize(&self, authorize_url: &str) -> String {
+        self.authorize_as(authorize_url, SignedIn::default())
+    }
+
+    /// Like [`Fixture::authorize`], signing in as `signed_in` says.
+    pub(crate) fn authorize_as(&self, authorize_url: &str, signed_in: SignedIn) -> String {
         let request = http::Request::builder()
             .uri(authorize_url)
             .body(Bytes::new())
             .unwrap();
         let response = futures_executor::block_on(
             self.server
-                .handle_authorize_request(&request, &SignedIn, None),
+                .handle_authorize_request(&request, &signed_in, None),
         );
         assert_eq!(response.status(), StatusCode::FOUND, "{response:?}");
         header(&response, LOCATION).unwrap()
