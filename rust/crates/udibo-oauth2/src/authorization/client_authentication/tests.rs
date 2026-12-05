@@ -1,4 +1,4 @@
-use crate::error::StoreError;
+use crate::error::ServiceError;
 use std::sync::Mutex;
 
 use futures_executor::block_on;
@@ -37,7 +37,7 @@ struct Clients {
 
 #[async_trait]
 impl ClientService<App> for Clients {
-    async fn get(&self, id: &str) -> Result<Option<TestClient>, StoreError> {
+    async fn get(&self, id: &str) -> Result<Option<TestClient>, ServiceError> {
         Ok((id == "endpoint-client" || id == "public-client")
             .then(|| TestClient { id: id.to_owned() }))
     }
@@ -46,7 +46,7 @@ impl ClientService<App> for Clients {
         &self,
         id: &str,
         secret: Option<&str>,
-    ) -> Result<Option<TestClient>, StoreError> {
+    ) -> Result<Option<TestClient>, ServiceError> {
         if let Ok(mut seen) = self.seen.lock() {
             seen.push((id.to_owned(), secret.map(str::to_owned)));
         }
@@ -58,7 +58,7 @@ impl ClientService<App> for Clients {
         Ok(ok.then(|| TestClient { id: id.to_owned() }))
     }
 
-    async fn get_user(&self, _client: &TestClient) -> Result<Option<String>, StoreError> {
+    async fn get_user(&self, _client: &TestClient) -> Result<Option<String>, ServiceError> {
         Ok(None)
     }
 }

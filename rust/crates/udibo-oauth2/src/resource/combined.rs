@@ -4,7 +4,7 @@ use serde_json::Value;
 use super::jwks::normalize_type;
 use crate::OAuth2Types;
 use crate::crypto::base64url_decode;
-use crate::error::{ErrorCode, OAuth2Error, StoreError};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::Token;
 use crate::services::TokenReader;
 
@@ -95,7 +95,7 @@ where
     ///
     /// Whatever that reader returns, such as `temporarily_unavailable` when
     /// the issuer cannot be reached.
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, StoreError> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, ServiceError> {
         if self.is_jwt_access_token(access_token) {
             self.jwt.get_token(access_token).await
         } else {
@@ -143,7 +143,7 @@ mod tests {
 
     #[async_trait]
     impl TokenReader<App> for Recording {
-        async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, StoreError> {
+        async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, ServiceError> {
             self.seen.lock().unwrap().push(access_token.to_owned());
             Ok(self.accepts.then(|| Token::new(access_token, TestClient)))
         }

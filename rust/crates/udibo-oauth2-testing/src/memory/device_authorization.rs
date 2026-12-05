@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::crypto::{base64url_decode, random_token, sha256_hash};
-use udibo_oauth2::error::{OAuth2Error, StoreError};
+use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::User as _;
 use udibo_oauth2::models::{Client as _, DeviceAuthorization};
 use udibo_oauth2::services::{
@@ -262,7 +262,7 @@ where
         &self,
         _client: &T::Client,
         _scope: Option<&T::Scope>,
-    ) -> Result<String, StoreError> {
+    ) -> Result<String, ServiceError> {
         Ok(random_token(32))
     }
 
@@ -270,7 +270,7 @@ where
         &self,
         _client: &T::Client,
         _scope: Option<&T::Scope>,
-    ) -> Result<String, StoreError> {
+    ) -> Result<String, ServiceError> {
         let bytes = base64url_decode(&random_token(8)).unwrap_or_default();
         let mut code = String::with_capacity(9);
         for (index, byte) in bytes.iter().enumerate() {
@@ -287,7 +287,7 @@ where
         &self,
         _client: &T::Client,
         _scope: Option<&T::Scope>,
-    ) -> Result<SystemTime, StoreError> {
+    ) -> Result<SystemTime, ServiceError> {
         self.clock.now().checked_add(self.lifetime).ok_or_else(|| {
             OAuth2Error::new(ErrorCode::Server, "the device lifetime overflows the clock").into()
         })
@@ -296,7 +296,7 @@ where
     async fn save(
         &self,
         authorization: DeviceAuthorization<T>,
-    ) -> Result<DeviceAuthorization<T>, StoreError> {
+    ) -> Result<DeviceAuthorization<T>, ServiceError> {
         let device_code_hash = sha256_hash(authorization.device_code.expose_secret());
         let user_code_hash = sha256_hash(authorization.user_code.expose_secret());
         let stored = Stored {
@@ -324,7 +324,7 @@ where
     async fn get_by_device_code(
         &self,
         device_code: &str,
-    ) -> Result<Option<DeviceAuthorization<T>>, StoreError> {
+    ) -> Result<Option<DeviceAuthorization<T>>, ServiceError> {
         Ok(self
             .hydrate(&sha256_hash(device_code), device_code, "")
             .await?)
@@ -333,7 +333,7 @@ where
     async fn get_by_user_code(
         &self,
         user_code: &str,
-    ) -> Result<Option<DeviceAuthorization<T>>, StoreError> {
+    ) -> Result<Option<DeviceAuthorization<T>>, ServiceError> {
         let Some(hash) = lock(&self.records)
             .device_code_by_user_code
             .get(&sha256_hash(user_code))
@@ -349,7 +349,7 @@ where
         key: DeviceAuthorizationKey<'_>,
         user: T::User,
         scope: Option<T::Scope>,
-    ) -> Result<DeviceAuthorization<T>, StoreError> {
+    ) -> Result<DeviceAuthorization<T>, ServiceError> {
         let hash = self.decide(key, Decision::Approve, |stored| {
             stored.authorized = true;
             stored.user_id = Some(user.id().into_owned());
@@ -363,7 +363,7 @@ where
     async fn deny(
         &self,
         key: DeviceAuthorizationKey<'_>,
-    ) -> Result<DeviceAuthorization<T>, StoreError> {
+    ) -> Result<DeviceAuthorization<T>, ServiceError> {
         let hash = self.decide(key, Decision::Deny, |stored| stored.denied = true)?;
         Ok(self.reread(&hash, key).await?)
     }
@@ -372,7 +372,7 @@ where
         &self,
         key: DeviceAuthorizationKey<'_>,
         interval: Duration,
-    ) -> Result<DeviceAuthorization<T>, StoreError> {
+    ) -> Result<DeviceAuthorization<T>, ServiceError> {
         let now = self.clock.now();
         let hash = {
             let mut records = lock(&self.records);
@@ -388,7 +388,7 @@ where
         Ok(self.reread(&hash, key).await?)
     }
 
-    async fn revoke(&self, key: DeviceAuthorizationKey<'_>) -> Result<bool, StoreError> {
+    async fn revoke(&self, key: DeviceAuthorizationKey<'_>) -> Result<bool, ServiceError> {
         let mut records = lock(&self.records);
         Ok(records
             .find_key(key)

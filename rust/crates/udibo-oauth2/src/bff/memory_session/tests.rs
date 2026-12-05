@@ -1,4 +1,4 @@
-use crate::error::StoreError;
+use crate::error::ServiceError;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -73,7 +73,7 @@ fn stored_token(store: &MemorySessionStore, value: &str) -> Option<String> {
         .map(|token| token.expose_secret().to_owned())
 }
 
-type Held = Pin<Box<dyn Future<Output = Result<(), StoreError>> + Send>>;
+type Held = Pin<Box<dyn Future<Output = Result<(), ServiceError>> + Send>>;
 
 fn held(
     store: &MemorySessionStore,
@@ -409,7 +409,7 @@ struct Skips;
 
 #[async_trait]
 impl RefreshLockStore for Skips {
-    async fn with_refresh_lock(&self, _: &str, _: LockedRefresh) -> Result<(), StoreError> {
+    async fn with_refresh_lock(&self, _: &str, _: LockedRefresh) -> Result<(), ServiceError> {
         Ok(())
     }
 }
@@ -418,7 +418,7 @@ struct FailsAfter;
 
 #[async_trait]
 impl RefreshLockStore for FailsAfter {
-    async fn with_refresh_lock(&self, _: &str, refresh: LockedRefresh) -> Result<(), StoreError> {
+    async fn with_refresh_lock(&self, _: &str, refresh: LockedRefresh) -> Result<(), ServiceError> {
         refresh(Arc::new(MemoryLease {
             inner: MemorySessionStore::new().inner,
             cookie_value: String::new(),

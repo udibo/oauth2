@@ -60,7 +60,7 @@ use udibo_oauth2::bff::{
 };
 use udibo_oauth2::client::{AuthorizationServerEndpoints, DirectClient, DirectClientOptions};
 use udibo_oauth2::clock::Clock;
-use udibo_oauth2::error::{OAuth2Error, StoreError};
+use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{AuthenticationContext, Client, User};
 use udibo_oauth2::scope::BasicScope;
@@ -939,7 +939,7 @@ impl SpyStore {
 
 #[async_trait]
 impl SessionStore for SpyStore {
-    async fn create(&self, data: SessionData) -> Result<String, StoreError> {
+    async fn create(&self, data: SessionData) -> Result<String, ServiceError> {
         self.creates.fetch_add(1, Ordering::SeqCst);
         let answer = self
             .create_answer
@@ -952,17 +952,17 @@ impl SessionStore for SpyStore {
         }
     }
 
-    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, StoreError> {
+    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, ServiceError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         self.inner.read(cookie_value).await
     }
 
-    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, StoreError> {
+    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, ServiceError> {
         self.updates.fetch_add(1, Ordering::SeqCst);
         self.inner.update(cookie_value, data).await
     }
 
-    async fn destroy(&self, cookie_value: &str) -> Result<(), StoreError> {
+    async fn destroy(&self, cookie_value: &str) -> Result<(), ServiceError> {
         self.destroyed
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -1190,14 +1190,17 @@ impl LiveStore {
         flag.store(on, Ordering::SeqCst);
     }
 
-    fn unavailable() -> OAuth2Error {
-        OAuth2Error::unexpected(std::io::Error::other("store unavailable"))
+    fn unavailable() -> std::io::Error {
+        std::io::Error::other(STORE_MARKER)
     }
 }
 
+/// Error text a failing [`LiveStore`] returns, which must never reach a response.
+pub(crate) const STORE_MARKER: &str = "db-host-7 password=hunter2";
+
 #[async_trait]
 impl SessionStore for LiveStore {
-    async fn create(&self, data: SessionData) -> Result<String, StoreError> {
+    async fn create(&self, data: SessionData) -> Result<String, ServiceError> {
         if self.fail_create.load(Ordering::SeqCst) {
             return Err(Self::unavailable().into());
         }
@@ -1209,7 +1212,7 @@ impl SessionStore for LiveStore {
         Ok(value)
     }
 
-    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, StoreError> {
+    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, ServiceError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         if self.fail_read.load(Ordering::SeqCst) {
             return Err(Self::unavailable().into());
@@ -1217,7 +1220,7 @@ impl SessionStore for LiveStore {
         self.inner.read(cookie_value).await
     }
 
-    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, StoreError> {
+    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, ServiceError> {
         let kept = self.inner.update(cookie_value, data.clone()).await?;
         match self.rotation {
             Rotation::Keep => Ok(kept),
@@ -1230,7 +1233,7 @@ impl SessionStore for LiveStore {
         }
     }
 
-    async fn destroy(&self, cookie_value: &str) -> Result<(), StoreError> {
+    async fn destroy(&self, cookie_value: &str) -> Result<(), ServiceError> {
         self.destroys.fetch_add(1, Ordering::SeqCst);
         if self.fail_destroy.load(Ordering::SeqCst) {
             return Err(Self::unavailable().into());
@@ -1299,7 +1302,7 @@ impl udibo_oauth2::client::AuthRequestStorage for RecordingStorage {
     async fn get(
         &self,
         state: &str,
-    ) -> Result<Option<udibo_oauth2::client::AuthRequestRecord>, StoreError> {
+    ) -> Result<Option<udibo_oauth2::client::AuthRequestRecord>, ServiceError> {
         self.inner.get(state).await
     }
 
@@ -1307,7 +1310,7 @@ impl udibo_oauth2::client::AuthRequestStorage for RecordingStorage {
         &self,
         state: &str,
         value: udibo_oauth2::client::AuthRequestRecord,
-    ) -> Result<(), StoreError> {
+    ) -> Result<(), ServiceError> {
         self.records
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -1318,15 +1321,15 @@ impl udibo_oauth2::client::AuthRequestStorage for RecordingStorage {
     async fn take(
         &self,
         state: &str,
-    ) -> Result<Option<udibo_oauth2::client::AuthRequestRecord>, StoreError> {
+    ) -> Result<Option<udibo_oauth2::client::AuthRequestRecord>, ServiceError> {
         self.inner.take(state).await
     }
 
-    async fn delete(&self, state: &str) -> Result<(), StoreError> {
+    async fn delete(&self, state: &str) -> Result<(), ServiceError> {
         self.inner.delete(state).await
     }
 
-    async fn clear(&self) -> Result<(), StoreError> {
+    async fn clear(&self) -> Result<(), ServiceError> {
         self.inner.clear().await
     }
 }

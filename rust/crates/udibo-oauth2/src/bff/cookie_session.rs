@@ -10,7 +10,7 @@ use super::session_store::{DEFAULT_SESSION_MAX_AGE, SessionData, SessionStore};
 use crate::client::TokenBundle;
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::{SealKey, derive_seal_key, seal, unseal};
-use crate::error::{OAuth2Error, StoreError};
+use crate::error::{OAuth2Error, ServiceError};
 use crate::models::TokenType;
 use crate::secret::SecretString;
 
@@ -386,19 +386,19 @@ impl EncryptedCookieSessionStore {
 
 #[async_trait]
 impl SessionStore for EncryptedCookieSessionStore {
-    async fn create(&self, data: SessionData) -> Result<String, StoreError> {
+    async fn create(&self, data: SessionData) -> Result<String, ServiceError> {
         Ok(self.seal(&data)?)
     }
 
-    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, StoreError> {
+    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, ServiceError> {
         Ok(self.open(cookie_value))
     }
 
-    async fn update(&self, _cookie_value: &str, data: SessionData) -> Result<String, StoreError> {
+    async fn update(&self, _cookie_value: &str, data: SessionData) -> Result<String, ServiceError> {
         Ok(self.seal(&data)?)
     }
 
-    async fn destroy(&self, _cookie_value: &str) -> Result<(), StoreError> {
+    async fn destroy(&self, _cookie_value: &str) -> Result<(), ServiceError> {
         Ok(())
     }
 

@@ -10,7 +10,7 @@ use http::HeaderMap;
 use http::header::{COOKIE, HeaderValue};
 use udibo_oauth2::bff::{AuthRequestStorageFactory, CookieJar, EncryptedCookieAuthRequestStorage};
 use udibo_oauth2::client::{AuthRequestRecord, AuthRequestStorage};
-use udibo_oauth2::error::StoreError;
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2_testing::contract::{
     AuthRequestStorageFixture, Fixture, run_auth_request_storage_contract_tests,
@@ -49,35 +49,35 @@ impl Browser {
 
 #[async_trait]
 impl AuthRequestStorage for Browser {
-    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, StoreError> {
+    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         let jar = self.request();
         let found = self.storage.for_request(&jar).get(state).await;
         self.respond(&jar);
         found
     }
 
-    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), StoreError> {
+    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), ServiceError> {
         let jar = self.request();
         let done = self.storage.for_request(&jar).set(state, value).await;
         self.respond(&jar);
         done
     }
 
-    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, StoreError> {
+    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         let jar = self.request();
         let taken = self.storage.for_request(&jar).take(state).await;
         self.respond(&jar);
         taken
     }
 
-    async fn delete(&self, state: &str) -> Result<(), StoreError> {
+    async fn delete(&self, state: &str) -> Result<(), ServiceError> {
         let jar = self.request();
         let done = self.storage.for_request(&jar).delete(state).await;
         self.respond(&jar);
         done
     }
 
-    async fn clear(&self) -> Result<(), StoreError> {
+    async fn clear(&self) -> Result<(), ServiceError> {
         let jar = self.request();
         let done = self.storage.for_request(&jar).clear().await;
         self.respond(&jar);

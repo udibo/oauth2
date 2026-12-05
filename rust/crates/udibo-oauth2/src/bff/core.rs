@@ -40,7 +40,7 @@ use crate::client::{
 };
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::{base64url_decode, base64url_encode, sha256_hash, timing_safe_equal_string};
-use crate::error::{ErrorCode, OAuth2Error, StoreError};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::url::{
     LoginContinuationOptions, SafeReturnToOptions, login_continuation, safe_return_to,
 };
@@ -2037,11 +2037,11 @@ struct Recording {
 
 #[async_trait]
 impl AuthRequestStorage for Recording {
-    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, StoreError> {
+    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         self.storage.get(state).await
     }
 
-    async fn set(&self, state: &str, mut value: AuthRequestRecord) -> Result<(), StoreError> {
+    async fn set(&self, state: &str, mut value: AuthRequestRecord) -> Result<(), ServiceError> {
         value.max_age = self.max_age;
         value.scope_forwarded = Some(self.scope_forwarded);
         if let Some(replaces) = &self.replaces_session {
@@ -2050,15 +2050,15 @@ impl AuthRequestStorage for Recording {
         self.storage.set(state, value).await
     }
 
-    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, StoreError> {
+    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         self.storage.take(state).await
     }
 
-    async fn delete(&self, state: &str) -> Result<(), StoreError> {
+    async fn delete(&self, state: &str) -> Result<(), ServiceError> {
         self.storage.delete(state).await
     }
 
-    async fn clear(&self) -> Result<(), StoreError> {
+    async fn clear(&self) -> Result<(), ServiceError> {
         self.storage.clear().await
     }
 }

@@ -11,7 +11,7 @@
 //! with, and check an implementation with the contract kit in
 //! `udibo-oauth2-testing`.
 //!
-//! Every store method returns `Result<_, StoreError>`, which any
+//! Every store method returns `Result<_, ServiceError>`, which any
 //! `std::error::Error` converts into, so an implementation uses `?` on its
 //! database calls. An [`OAuth2Error`] a store returns reaches the response as
 //! that error; any other error answers `server_error` without exposing it.

@@ -5,7 +5,7 @@
     reason = "tests fail by panicking"
 )]
 
-use crate::error::StoreError;
+use crate::error::ServiceError;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -56,7 +56,7 @@ struct Tokens(HashMap<String, Token<App>>);
 
 #[async_trait]
 impl TokenReader<App> for Tokens {
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, StoreError> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, ServiceError> {
         Ok(self.0.get(access_token).cloned())
     }
 }
@@ -483,5 +483,61 @@ fn names_each_unmet_condition() {
     ];
     for (failure, message) in cases {
         assert_eq!(failure_message(&failure), message);
+    }
+}
+
+const STORE_MARKER: &str = "db-host-7 password=hunter2";
+
+struct FailingReader;
+
+#[async_trait]
+impl TokenReader<App> for FailingReader {
+    async fn get_token(&self, _access_token: &str) -> Result<Option<Token<App>>, ServiceError> {
+        Err(std::io::Error::other(STORE_MARKER).into())
+    }
+}
+
+struct FailingContext(FailingReader);
+
+impl ResourceContext<App> for FailingContext {
+    type TokenReader = FailingReader;
+
+    fn token_reader(&self) -> &FailingReader {
+        &self.0
+    }
+}
+
+fn response_text(response: &Response) -> String {
+    let mut text = format!("{}\n", response.status());
+    for (name, value) in response.headers() {
+        text.push_str(&format!(
+            "{name}: {}\n",
+            String::from_utf8_lossy(value.as_bytes())
+        ));
+    }
+    text.push_str(&String::from_utf8_lossy(response.body()));
+    text
+}
+
+#[test]
+fn keeps_a_failing_readers_error_text_out_of_both_error_formats() {
+    for format in [ErrorFormat::OAuth2, ErrorFormat::ProblemDetails] {
+        let server =
+            ResourceServer::<App, _>::new(StaticResolver::new(FailingContext(FailingReader)))
+                .with_clock(Arc::new(At(now())))
+                .with_error_format(format);
+        let error = block_on(server.authenticate(&get(Some("Bearer abc")), None)).unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Server);
+        assert_eq!(
+            std::error::Error::source(&error).map(ToString::to_string),
+            Some(STORE_MARKER.to_owned())
+        );
+        let response = server.error_response(&error);
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let text = response_text(&response);
+        assert!(!text.contains("hunter2"), "{format:?}: {text}");
+        assert!(!text.contains("db-host-7"), "{format:?}: {text}");
+        let challenge = server.www_authenticate(Some(&error), Some("read"));
+        assert!(!challenge.contains("hunter2"), "{challenge}");
     }
 }

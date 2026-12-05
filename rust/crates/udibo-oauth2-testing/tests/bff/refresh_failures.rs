@@ -14,7 +14,7 @@ use udibo_oauth2::bff::{
 use udibo_oauth2::client::{
     AuthorizationServerEndpoints, DirectClient, DirectClientOptions, TokenBundle,
 };
-use udibo_oauth2::error::StoreError;
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 use udibo_oauth2_testing::bff::{TestSession, create_test_session};
@@ -162,11 +162,11 @@ struct RacedLease {
 
 #[async_trait]
 impl RefreshLease for RacedLease {
-    async fn update(&self, data: SessionData) -> Result<String, StoreError> {
+    async fn update(&self, data: SessionData) -> Result<String, ServiceError> {
         self.lease.update(data).await
     }
 
-    async fn destroy(&self, _refresh_token: &str) -> Result<bool, StoreError> {
+    async fn destroy(&self, _refresh_token: &str) -> Result<bool, ServiceError> {
         match self.race {
             Race::Nothing => {}
             Race::SignOut => self.store.destroy(&self.cookie_value).await?,
@@ -190,7 +190,7 @@ impl RefreshLockStore for RacedLeaseStore {
         &self,
         cookie_value: &str,
         refresh: LockedRefresh,
-    ) -> Result<(), StoreError> {
+    ) -> Result<(), ServiceError> {
         let store = self.inner.clone();
         let race = *self.race.lock().unwrap_or_else(PoisonError::into_inner);
         let owned = cookie_value.to_owned();
@@ -212,19 +212,19 @@ impl RefreshLockStore for RacedLeaseStore {
 
 #[async_trait]
 impl SessionStore for RacedLeaseStore {
-    async fn create(&self, data: SessionData) -> Result<String, StoreError> {
+    async fn create(&self, data: SessionData) -> Result<String, ServiceError> {
         self.inner.create(data).await
     }
 
-    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, StoreError> {
+    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, ServiceError> {
         self.inner.read(cookie_value).await
     }
 
-    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, StoreError> {
+    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, ServiceError> {
         self.inner.update(cookie_value, data).await
     }
 
-    async fn destroy(&self, cookie_value: &str) -> Result<(), StoreError> {
+    async fn destroy(&self, cookie_value: &str) -> Result<(), ServiceError> {
         self.inner.destroy(cookie_value).await
     }
 
@@ -312,15 +312,15 @@ struct PanicsOnce {
 
 #[async_trait]
 impl SessionStore for PanicsOnce {
-    async fn create(&self, data: SessionData) -> Result<String, StoreError> {
+    async fn create(&self, data: SessionData) -> Result<String, ServiceError> {
         self.inner.create(data).await
     }
 
-    async fn read(&self, value: &str) -> Result<Option<SessionData>, StoreError> {
+    async fn read(&self, value: &str) -> Result<Option<SessionData>, ServiceError> {
         self.inner.read(value).await
     }
 
-    async fn update(&self, value: &str, data: SessionData) -> Result<String, StoreError> {
+    async fn update(&self, value: &str, data: SessionData) -> Result<String, ServiceError> {
         if self
             .updates
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
@@ -331,7 +331,7 @@ impl SessionStore for PanicsOnce {
         self.inner.update(value, data).await
     }
 
-    async fn destroy(&self, value: &str) -> Result<(), StoreError> {
+    async fn destroy(&self, value: &str) -> Result<(), ServiceError> {
         self.inner.destroy(value).await
     }
 }

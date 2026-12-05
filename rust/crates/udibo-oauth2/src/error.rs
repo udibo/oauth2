@@ -16,9 +16,9 @@ use udibo_http_error::{HttpError, PROBLEM_JSON, ProblemDetails};
 use crate::Response;
 use crate::models::ErrorResponse;
 
-mod store;
+mod service;
 
-pub use store::StoreError;
+pub use service::ServiceError;
 
 /// The kind of an [`OAuth2Error`]: one variant per error code in
 /// `spec/errors.yaml`, with the HTTP status, title and default description the

@@ -1,13 +1,13 @@
 use async_trait::async_trait;
 
 use crate::OAuth2Types;
-use crate::error::StoreError;
+use crate::error::ServiceError;
 
 /// Looks up and authenticates users.
 #[async_trait]
 pub trait UserService<T: OAuth2Types>: Send + Sync {
     /// The user with `id`, or `None`.
-    async fn get(&self, id: &str) -> Result<Option<T::User>, StoreError>;
+    async fn get(&self, id: &str) -> Result<Option<T::User>, ServiceError>;
 
     /// The user whose `username` and `password` match, or `None`.
     ///
@@ -20,5 +20,5 @@ pub trait UserService<T: OAuth2Types>: Send + Sync {
         &self,
         username: &str,
         password: &str,
-    ) -> Result<Option<T::User>, StoreError>;
+    ) -> Result<Option<T::User>, ServiceError>;
 }

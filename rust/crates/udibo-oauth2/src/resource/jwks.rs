@@ -16,7 +16,7 @@ use super::claims::{actor_from_claims, confirmation_from_claims, time_from_epoch
 use crate::OAuth2Types;
 use crate::clock::{Clock, SystemClock, is_jwt_expired};
 use crate::crypto::{Active, Jwk, Provider, SignatureAlgorithm, base64url_decode};
-use crate::error::{ErrorCode, OAuth2Error, StoreError};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{Audience, Token};
 use crate::services::TokenReader;
 use crate::transport::{HttpClient, HttpLimits, send_for_json};
@@ -758,7 +758,7 @@ where
     /// set, a document is too large, or discovery finds no metadata naming
     /// the issuer with an acceptable `jwks_uri`. Once keys are cached a
     /// failed refresh keeps them. Whatever the mapper returns.
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, StoreError> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, ServiceError> {
         let Some(parsed) = parse_jws(access_token) else {
             return Ok(None);
         };

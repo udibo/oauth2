@@ -21,7 +21,7 @@ use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use udibo_oauth2::OAuth2Types;
-use udibo_oauth2::error::{OAuth2Error, StoreError};
+use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::{Client, RequireConditions, Token};
 use udibo_oauth2::resource::ResourceServer;
 use udibo_oauth2::scope::BasicScope;
@@ -47,11 +47,16 @@ impl OAuth2Types for App {
     type Scope = BasicScope;
 }
 
+const STORE_MARKER: &str = "db-host-7 password=hunter2";
+
 struct Tokens(HashMap<String, Token<App>>);
 
 #[async_trait]
 impl TokenReader<App> for Tokens {
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, StoreError> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, ServiceError> {
+        if access_token == "store-down-token" {
+            return Err(std::io::Error::other(STORE_MARKER).into());
+        }
         Ok(self.0.get(access_token).cloned())
     }
 }
@@ -509,4 +514,25 @@ fn answers_refusals_as_problem_details_when_the_server_says_so() {
     assert_eq!(body["error"], "insufficient_scope");
     assert_eq!(body["status"], 403);
     assert!(short.challenge.unwrap().contains("scope=\"write\""));
+}
+
+#[test]
+fn answers_a_failing_token_reader_with_500_and_none_of_its_error_text() {
+    let (server, _) = server();
+    let answer = send(
+        app(&server),
+        request(Method::GET, "/me", Some("store-down-token"))
+            .body(Body::empty())
+            .unwrap(),
+    );
+    assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error_code(&answer), "server_error");
+    assert!(!answer.body.contains("hunter2"), "{}", answer.body);
+    assert!(
+        !answer
+            .challenge
+            .as_deref()
+            .unwrap_or_default()
+            .contains("hunter2")
+    );
 }

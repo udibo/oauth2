@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, reason = "tests fail by panicking")]
 
-use crate::error::StoreError;
+use crate::error::ServiceError;
 use futures_executor::block_on;
 
 use super::*;
@@ -166,16 +166,16 @@ struct GetThenDelete(MemoryAuthRequestStorage);
 
 #[async_trait]
 impl AuthRequestStorage for GetThenDelete {
-    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, StoreError> {
+    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         self.0.get(state).await
     }
-    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), StoreError> {
+    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), ServiceError> {
         self.0.set(state, value).await
     }
-    async fn delete(&self, state: &str) -> Result<(), StoreError> {
+    async fn delete(&self, state: &str) -> Result<(), ServiceError> {
         self.0.delete(state).await
     }
-    async fn clear(&self) -> Result<(), StoreError> {
+    async fn clear(&self) -> Result<(), ServiceError> {
         self.0.clear().await
     }
 }

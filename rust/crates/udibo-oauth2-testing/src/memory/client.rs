@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::crypto::{sha256_hash, timing_safe_equal_string};
-use udibo_oauth2::error::{OAuth2Error, StoreError};
+use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::Client as _;
 use udibo_oauth2::services::{ClientService, UserService, async_trait};
 
@@ -74,7 +74,7 @@ impl<T: OAuth2Types> MemoryClientService<T> {
 
 #[async_trait]
 impl<T: OAuth2Types> ClientService<T> for MemoryClientService<T> {
-    async fn get(&self, id: &str) -> Result<Option<T::Client>, StoreError> {
+    async fn get(&self, id: &str) -> Result<Option<T::Client>, ServiceError> {
         Ok(lock(&self.clients)
             .get(id)
             .map(|entry| entry.client.clone()))
@@ -84,7 +84,7 @@ impl<T: OAuth2Types> ClientService<T> for MemoryClientService<T> {
         &self,
         id: &str,
         secret: Option<&str>,
-    ) -> Result<Option<T::Client>, StoreError> {
+    ) -> Result<Option<T::Client>, ServiceError> {
         let clients = lock(&self.clients);
         let Some(entry) = clients.get(id) else {
             return Ok(None);
@@ -98,7 +98,7 @@ impl<T: OAuth2Types> ClientService<T> for MemoryClientService<T> {
         Ok(authenticated.then(|| entry.client.clone()))
     }
 
-    async fn get_user(&self, client: &T::Client) -> Result<Option<T::User>, StoreError> {
+    async fn get_user(&self, client: &T::Client) -> Result<Option<T::User>, ServiceError> {
         let owner = lock(&self.clients)
             .get(client.id())
             .and_then(|entry| entry.owner_user_id.clone());

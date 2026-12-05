@@ -8,7 +8,7 @@ use crate::OAuth2Types;
 use crate::authorization::IssuedToken;
 #[cfg(feature = "authorization")]
 use crate::error::OAuth2Error;
-use crate::error::StoreError;
+use crate::error::ServiceError;
 use crate::models::Token;
 #[cfg(feature = "authorization")]
 use crate::models::{AuthorizationCode, DeviceAuthorization, RefreshToken};
@@ -19,7 +19,7 @@ use crate::models::{AuthorizationCode, DeviceAuthorization, RefreshToken};
 pub trait TokenReader<T: OAuth2Types>: Send + Sync {
     /// The live token `access_token` stands for, or `None` when it is
     /// unknown, revoked or was exchanged from a token since revoked.
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, StoreError>;
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, ServiceError>;
 }
 
 /// Which kind of token a value is: the `token_type_hint` of RFC 7009.
@@ -63,19 +63,19 @@ pub trait TokenStore<T: OAuth2Types>: TokenReader<T> {
     async fn get_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<T>>, StoreError>;
+    ) -> Result<Option<RefreshToken<T>>, ServiceError>;
 
     /// Persists an access token, returning it. A token carrying a
     /// [`code`](Token::code) is indexed by that code for
     /// [`AuthorizationCodeTokenStore::revoke_code`].
-    async fn save(&self, token: Token<T>) -> Result<Token<T>, StoreError>;
+    async fn save(&self, token: Token<T>) -> Result<Token<T>, ServiceError>;
 
     /// Persists an access token with its refresh token, returning it. A
     /// refresh token whose family was revoked is stored already revoked.
     async fn save_refresh_token(
         &self,
         token: RefreshToken<T>,
-    ) -> Result<RefreshToken<T>, StoreError>;
+    ) -> Result<RefreshToken<T>, ServiceError>;
 
     /// Revokes the token `value` names, as `token_type` says which kind it
     /// is, answering `true` only for the call that removed a live token. A
@@ -84,25 +84,25 @@ pub trait TokenStore<T: OAuth2Types>: TokenReader<T> {
     ///
     /// **Compare and delete atomically**, as for
     /// [`AuthorizationCodeService::revoke`](super::AuthorizationCodeService::revoke).
-    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, StoreError>;
+    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, ServiceError>;
 
     /// A revoked or rotated-out refresh token, kept so the refresh grant can
     /// detect replay (RFC 9700 section 4.14.2), or `None`.
     async fn get_revoked_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<T>>, StoreError>;
+    ) -> Result<Option<RefreshToken<T>>, ServiceError>;
 
     /// Revokes every live token of a rotation family and keeps the family
     /// revoked, so a successor that a concurrent rotation saves afterwards
     /// is stored already revoked. Answers `true` when a live token was
     /// removed.
-    async fn revoke_family(&self, family_id: &str) -> Result<bool, StoreError>;
+    async fn revoke_family(&self, family_id: &str) -> Result<bool, ServiceError>;
 
     /// Revokes every token issued for `user_id` and keeps each of the user's
     /// rotation families revoked, as [`revoke_family`](Self::revoke_family)
     /// does. Answers `true` when a live token was removed.
-    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, StoreError>;
+    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, ServiceError>;
 }
 
 /// What [`AuthorizationCodeTokenStore::exchange_code`] and
@@ -159,7 +159,7 @@ pub trait AuthorizationCodeTokenStore<T: OAuth2Types>: TokenStore<T> {
         code: &str,
         authorization_code: &AuthorizationCode<T>,
         token: IssuedToken<T>,
-    ) -> Result<CodeExchange<T>, StoreError>;
+    ) -> Result<CodeExchange<T>, ServiceError>;
 
     /// Revokes every token issued from `code`, and their rotation families as
     /// [`TokenStore::revoke_family`] does, when a spent code is presented
@@ -175,7 +175,7 @@ pub trait AuthorizationCodeTokenStore<T: OAuth2Types>: TokenStore<T> {
         code: &str,
         client: Option<&T::Client>,
         code_verifier_hash: Option<&str>,
-    ) -> Result<bool, StoreError>;
+    ) -> Result<bool, ServiceError>;
 }
 
 /// A [`TokenStore`] the device authorization grant can redeem device codes
@@ -197,7 +197,7 @@ pub trait DeviceCodeTokenStore<T: OAuth2Types>: TokenStore<T> {
         device_code: &str,
         authorization: &DeviceAuthorization<T>,
         token: IssuedToken<T>,
-    ) -> Result<CodeExchange<T>, StoreError>;
+    ) -> Result<CodeExchange<T>, ServiceError>;
 }
 
 /// A [`TokenStore`] the refresh token grant can rotate through.
@@ -214,10 +214,10 @@ pub trait RefreshTokenStore<T: OAuth2Types>: TokenStore<T> {
         &self,
         current: &RefreshToken<T>,
         next: RefreshToken<T>,
-    ) -> Result<Option<RefreshToken<T>>, StoreError>;
+    ) -> Result<Option<RefreshToken<T>>, ServiceError>;
 
     /// Whether the family has a live refresh token that has not expired.
-    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, StoreError>;
+    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, ServiceError>;
 
     /// Whether `tombstone` was rotated out no more than `grace` ago, judged
     /// from the rotation time the store recorded, not the one on the record
@@ -226,5 +226,5 @@ pub trait RefreshTokenStore<T: OAuth2Types>: TokenStore<T> {
         &self,
         tombstone: &RefreshToken<T>,
         grace: Duration,
-    ) -> Result<bool, StoreError>;
+    ) -> Result<bool, ServiceError>;
 }

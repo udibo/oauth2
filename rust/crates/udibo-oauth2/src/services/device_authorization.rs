@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 use async_trait::async_trait;
 
 use crate::OAuth2Types;
-use crate::error::StoreError;
+use crate::error::ServiceError;
 use crate::models::DeviceAuthorization;
 
 /// Which stored device authorization an operation acts on: by its device
@@ -58,39 +58,39 @@ pub trait DeviceAuthorizationService<T: OAuth2Types>: Send + Sync {
         &self,
         client: &T::Client,
         scope: Option<&T::Scope>,
-    ) -> Result<String, StoreError>;
+    ) -> Result<String, ServiceError>;
 
     /// A new user code: short and easy to type, such as `BCDF-GHJK`.
     async fn generate_user_code(
         &self,
         client: &T::Client,
         scope: Option<&T::Scope>,
-    ) -> Result<String, StoreError>;
+    ) -> Result<String, ServiceError>;
 
     /// When a new authorization would expire.
     async fn expires_at(
         &self,
         client: &T::Client,
         scope: Option<&T::Scope>,
-    ) -> Result<SystemTime, StoreError>;
+    ) -> Result<SystemTime, ServiceError>;
 
     /// Stores a new authorization under both of its codes.
     async fn save(
         &self,
         authorization: DeviceAuthorization<T>,
-    ) -> Result<DeviceAuthorization<T>, StoreError>;
+    ) -> Result<DeviceAuthorization<T>, ServiceError>;
 
     /// The authorization with `device_code`, or `None`.
     async fn get_by_device_code(
         &self,
         device_code: &str,
-    ) -> Result<Option<DeviceAuthorization<T>>, StoreError>;
+    ) -> Result<Option<DeviceAuthorization<T>>, ServiceError>;
 
     /// The authorization with `user_code`, or `None`.
     async fn get_by_user_code(
         &self,
         user_code: &str,
-    ) -> Result<Option<DeviceAuthorization<T>>, StoreError>;
+    ) -> Result<Option<DeviceAuthorization<T>>, ServiceError>;
 
     /// Approves a pending authorization for `user`, replacing its scope when
     /// `scope` is `Some`, and returns the stored record.
@@ -115,7 +115,7 @@ pub trait DeviceAuthorizationService<T: OAuth2Types>: Send + Sync {
         key: DeviceAuthorizationKey<'_>,
         user: T::User,
         scope: Option<T::Scope>,
-    ) -> Result<DeviceAuthorization<T>, StoreError>;
+    ) -> Result<DeviceAuthorization<T>, ServiceError>;
 
     /// Denies a pending authorization and returns the stored record, under
     /// the same one-conditional-write rule as [`approve`](Self::approve).
@@ -126,7 +126,7 @@ pub trait DeviceAuthorizationService<T: OAuth2Types>: Send + Sync {
     async fn deny(
         &self,
         key: DeviceAuthorizationKey<'_>,
-    ) -> Result<DeviceAuthorization<T>, StoreError>;
+    ) -> Result<DeviceAuthorization<T>, ServiceError>;
 
     /// Records a poll now and the polling `interval` now in force (raised by
     /// `slow_down`), and returns the stored record.
@@ -148,7 +148,7 @@ pub trait DeviceAuthorizationService<T: OAuth2Types>: Send + Sync {
         &self,
         key: DeviceAuthorizationKey<'_>,
         interval: Duration,
-    ) -> Result<DeviceAuthorization<T>, StoreError>;
+    ) -> Result<DeviceAuthorization<T>, ServiceError>;
 
     /// Deletes an authorization under both of its codes, answering `true`
     /// only for the call that removed it and `false` for every other: one
@@ -156,5 +156,5 @@ pub trait DeviceAuthorizationService<T: OAuth2Types>: Send + Sync {
     /// caller whose revoke answered `true`, so this is the single-use
     /// guarantee (RFC 8628 section 3.5). Compare and delete atomically, as for
     /// [`AuthorizationCodeService::revoke`](super::AuthorizationCodeService::revoke).
-    async fn revoke(&self, key: DeviceAuthorizationKey<'_>) -> Result<bool, StoreError>;
+    async fn revoke(&self, key: DeviceAuthorizationKey<'_>) -> Result<bool, ServiceError>;
 }

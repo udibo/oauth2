@@ -6,26 +6,39 @@ use super::OAuth2Error;
 
 type BoxedError = Box<dyn StdError + Send + Sync + 'static>;
 
-/// The error a store returns: whatever its database or service gave it, or an
-/// [`OAuth2Error`] the store chose to answer with.
+/// The error code the application writes returns: a store, and in time every
+/// hook and policy in [`services`](crate::services). It holds whatever the
+/// database or service gave it, or an [`OAuth2Error`] the code chose to answer
+/// with.
 ///
-/// Any `std::error::Error` converts into it, so a store implementation uses
-/// `?` on its database calls. Like `anyhow::Error`, it does not implement
+/// Any `std::error::Error` converts into it, so an implementation uses `?` on
+/// its database calls. Like `anyhow::Error`, it does not implement
 /// `std::error::Error` itself, which is what lets that conversion cover every
-/// error type, `OAuth2Error` included.
+/// error type, `OAuth2Error` included. For an `anyhow::Error` or a boxed
+/// error, which do not implement `Error`, use [`from_boxed`](Self::from_boxed):
+/// `.map_err(|error| ServiceError::from_boxed(error.into()))`.
 ///
-/// The library converts it back at the endpoint (root `PORTING.md` rule 8).
-/// It looks only at the outermost error: an [`OAuth2Error`] is answered as
-/// itself, and anything else is answered as `server_error` with the original
-/// kept as its unexposed [`source`](StdError::source). An error wrapped
-/// inside another is never searched for an `OAuth2Error`.
+/// The library converts it back at the endpoint (root `PORTING.md` rule 8):
+///
+/// - Only the outermost error is inspected. An [`OAuth2Error`] is answered as
+///   itself, headers included.
+/// - Anything else is answered as `server_error` (500), with the original
+///   kept as its unexposed [`source`](StdError::source). Nothing of it reaches
+///   the response.
+/// - An `OAuth2Error` wrapped inside your own error type (a `thiserror` enum
+///   with `#[from] OAuth2Error`) is not looked for, so it becomes a 500, and in
+///   a code exchange a failure that leaves the code claimable. Return the
+///   `OAuth2Error` itself to refuse.
+/// - Return `temporarily_unavailable` yourself to answer 503 for an outage.
+/// - The library may log the `Display` text of the error, so a driver that
+///   prints parameter values puts them in logs.
 ///
 /// # Example
 ///
 /// ```
-/// use udibo_oauth2::error::{ErrorCode, OAuth2Error, StoreError};
+/// use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 ///
-/// fn read(row: Option<&str>) -> Result<u32, StoreError> {
+/// fn read(row: Option<&str>) -> Result<u32, ServiceError> {
 ///     let Some(row) = row else {
 ///         return Err(OAuth2Error::new(ErrorCode::InvalidGrant, "unknown code").into());
 ///     };
@@ -39,10 +52,16 @@ type BoxedError = Box<dyn StdError + Send + Sync + 'static>;
 /// assert_eq!(failed.code(), ErrorCode::Server);
 /// assert!(std::error::Error::source(&failed).is_some());
 /// ```
-pub struct StoreError(BoxedError);
+pub struct ServiceError(BoxedError);
 
-impl StoreError {
-    /// Wraps `error`. The same as `StoreError::from(error)`.
+impl ServiceError {
+    /// Wraps a boxed error, such as an `anyhow::Error` converted with
+    /// `.into()`. A boxed [`OAuth2Error`] still passes through.
+    pub fn from_boxed(error: Box<dyn StdError + Send + Sync + 'static>) -> Self {
+        Self(error)
+    }
+
+    /// Wraps `error`. The same as `ServiceError::from(error)`.
     pub fn new(error: impl StdError + Send + Sync + 'static) -> Self {
         Self(Box::new(error))
     }
@@ -75,26 +94,38 @@ impl StoreError {
     }
 }
 
-impl<E: StdError + Send + Sync + 'static> From<E> for StoreError {
+impl<E: StdError + Send + Sync + 'static> From<E> for ServiceError {
     fn from(error: E) -> Self {
         Self(Box::new(error))
     }
 }
 
-impl fmt::Debug for StoreError {
+impl fmt::Debug for ServiceError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(&self.0, formatter)
     }
 }
 
-impl fmt::Display for StoreError {
+impl fmt::Display for ServiceError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(&self.0, formatter)
     }
 }
 
-impl From<StoreError> for OAuth2Error {
-    fn from(error: StoreError) -> Self {
+impl From<ServiceError> for Box<dyn StdError + Send + Sync + 'static> {
+    fn from(error: ServiceError) -> Self {
+        error.0
+    }
+}
+
+impl From<ServiceError> for Box<dyn StdError + 'static> {
+    fn from(error: ServiceError) -> Self {
+        error.0
+    }
+}
+
+impl From<ServiceError> for OAuth2Error {
+    fn from(error: ServiceError) -> Self {
         match error.0.downcast::<OAuth2Error>() {
             Ok(error) => *error,
             Err(other) => OAuth2Error::unexpected_boxed(Arc::from(other)),
@@ -156,14 +187,14 @@ mod tests {
             http::header::CACHE_CONTROL,
             http::HeaderValue::from_static("no-store"),
         );
-        let converted = OAuth2Error::from(StoreError::from(original.clone()));
+        let converted = OAuth2Error::from(ServiceError::from(original.clone()));
         assert_eq!(converted, original);
         assert_eq!(converted.headers(), original.headers());
     }
 
     #[test]
     fn any_other_error_is_a_server_error_that_keeps_it_as_the_source() {
-        let converted = OAuth2Error::from(StoreError::new(Database));
+        let converted = OAuth2Error::from(ServiceError::new(Database));
         assert_eq!(converted.code(), ErrorCode::Server);
         assert_eq!(converted.description(), Some("unexpected error"));
         assert_eq!(converted.source().unwrap().to_string(), "connection lost");
@@ -172,34 +203,53 @@ mod tests {
     #[test]
     fn an_oauth2_error_inside_another_error_is_not_searched_for() {
         let inner = OAuth2Error::new(ErrorCode::InvalidGrant, "spent");
-        let converted = OAuth2Error::from(StoreError::new(Wrapper(inner)));
+        let converted = OAuth2Error::from(ServiceError::new(Wrapper(inner)));
         assert_eq!(converted.code(), ErrorCode::Server);
     }
 
     #[test]
     fn a_message_is_a_server_error_whose_source_keeps_the_message() {
-        let converted = OAuth2Error::from(StoreError::msg("row missing"));
+        let converted = OAuth2Error::from(ServiceError::msg("row missing"));
         assert_eq!(converted.code(), ErrorCode::Server);
         assert_eq!(converted.source().unwrap().to_string(), "row missing");
     }
 
     #[test]
     fn downcast_returns_the_wrapped_error_or_the_store_error() {
-        assert!(StoreError::new(Database).is::<Database>());
+        assert!(ServiceError::new(Database).is::<Database>());
         assert!(
-            StoreError::new(Database)
+            ServiceError::new(Database)
                 .downcast_ref::<Database>()
                 .is_some()
         );
-        let error = StoreError::new(Database)
+        let error = ServiceError::new(Database)
             .downcast::<OAuth2Error>()
             .unwrap_err();
         assert!(error.downcast::<Database>().is_ok());
     }
 
     #[test]
+    fn a_boxed_oauth2_error_still_passes_through() {
+        let boxed: Box<dyn StdError + Send + Sync> =
+            Box::new(OAuth2Error::new(ErrorCode::InvalidGrant, "spent"));
+        let converted = OAuth2Error::from(ServiceError::from_boxed(boxed));
+        assert_eq!(converted.code(), ErrorCode::InvalidGrant);
+        let converted = OAuth2Error::from(ServiceError::from_boxed(Box::new(Database)));
+        assert_eq!(converted.code(), ErrorCode::Server);
+    }
+
+    #[test]
+    fn converts_into_a_boxed_error_for_callers_using_question_mark() {
+        fn caller() -> Result<(), Box<dyn StdError + Send + Sync>> {
+            Err(ServiceError::new(Database))?;
+            Ok(())
+        }
+        assert_eq!(caller().unwrap_err().to_string(), "connection lost");
+    }
+
+    #[test]
     fn question_mark_converts_any_error() {
-        fn parse(text: &str) -> Result<u32, StoreError> {
+        fn parse(text: &str) -> Result<u32, ServiceError> {
             Ok(text.parse::<u32>()?)
         }
         assert_eq!(parse("7").unwrap(), 7);

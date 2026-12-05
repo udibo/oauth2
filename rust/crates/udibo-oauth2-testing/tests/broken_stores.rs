@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use common::{App, Memory};
 use udibo_oauth2::authorization::IssuedToken;
-use udibo_oauth2::error::StoreError;
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, RefreshToken, Token};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
@@ -26,18 +26,18 @@ struct ReadThenDelete<S: ?Sized>(Arc<S>);
 impl<S: AuthorizationCodeService<App> + ?Sized> AuthorizationCodeService<App>
     for ReadThenDelete<S>
 {
-    async fn get(&self, code: &str) -> Result<Option<AuthorizationCode<App>>, StoreError> {
+    async fn get(&self, code: &str) -> Result<Option<AuthorizationCode<App>>, ServiceError> {
         self.0.get(code).await
     }
 
     async fn save(
         &self,
         code: AuthorizationCode<App>,
-    ) -> Result<AuthorizationCode<App>, StoreError> {
+    ) -> Result<AuthorizationCode<App>, ServiceError> {
         self.0.save(code).await
     }
 
-    async fn revoke(&self, code: &str) -> Result<bool, StoreError> {
+    async fn revoke(&self, code: &str) -> Result<bool, ServiceError> {
         let live = self.0.get(code).await?.is_some();
         yield_once().await;
         self.0.revoke(code).await?;
@@ -61,7 +61,7 @@ impl<S: DeviceAuthorizationService<App> + ?Sized> DeviceAuthorizationService<App
         &self,
         client: &common::TestClient,
         scope: Option<&BasicScope>,
-    ) -> Result<String, StoreError> {
+    ) -> Result<String, ServiceError> {
         self.0.generate_device_code(client, scope).await
     }
 
@@ -69,7 +69,7 @@ impl<S: DeviceAuthorizationService<App> + ?Sized> DeviceAuthorizationService<App
         &self,
         client: &common::TestClient,
         scope: Option<&BasicScope>,
-    ) -> Result<String, StoreError> {
+    ) -> Result<String, ServiceError> {
         self.0.generate_user_code(client, scope).await
     }
 
@@ -77,28 +77,28 @@ impl<S: DeviceAuthorizationService<App> + ?Sized> DeviceAuthorizationService<App
         &self,
         client: &common::TestClient,
         scope: Option<&BasicScope>,
-    ) -> Result<SystemTime, StoreError> {
+    ) -> Result<SystemTime, ServiceError> {
         self.0.expires_at(client, scope).await
     }
 
     async fn save(
         &self,
         authorization: DeviceAuthorization<App>,
-    ) -> Result<DeviceAuthorization<App>, StoreError> {
+    ) -> Result<DeviceAuthorization<App>, ServiceError> {
         self.0.save(authorization).await
     }
 
     async fn get_by_device_code(
         &self,
         code: &str,
-    ) -> Result<Option<DeviceAuthorization<App>>, StoreError> {
+    ) -> Result<Option<DeviceAuthorization<App>>, ServiceError> {
         self.0.get_by_device_code(code).await
     }
 
     async fn get_by_user_code(
         &self,
         code: &str,
-    ) -> Result<Option<DeviceAuthorization<App>>, StoreError> {
+    ) -> Result<Option<DeviceAuthorization<App>>, ServiceError> {
         self.0.get_by_user_code(code).await
     }
 
@@ -107,14 +107,14 @@ impl<S: DeviceAuthorizationService<App> + ?Sized> DeviceAuthorizationService<App
         key: DeviceAuthorizationKey<'_>,
         user: common::TestUser,
         scope: Option<BasicScope>,
-    ) -> Result<DeviceAuthorization<App>, StoreError> {
+    ) -> Result<DeviceAuthorization<App>, ServiceError> {
         self.0.approve(key, user, scope).await
     }
 
     async fn deny(
         &self,
         key: DeviceAuthorizationKey<'_>,
-    ) -> Result<DeviceAuthorization<App>, StoreError> {
+    ) -> Result<DeviceAuthorization<App>, ServiceError> {
         self.0.deny(key).await
     }
 
@@ -122,11 +122,11 @@ impl<S: DeviceAuthorizationService<App> + ?Sized> DeviceAuthorizationService<App
         &self,
         key: DeviceAuthorizationKey<'_>,
         interval: Duration,
-    ) -> Result<DeviceAuthorization<App>, StoreError> {
+    ) -> Result<DeviceAuthorization<App>, ServiceError> {
         self.0.update_last_polled(key, interval).await
     }
 
-    async fn revoke(&self, key: DeviceAuthorizationKey<'_>) -> Result<bool, StoreError> {
+    async fn revoke(&self, key: DeviceAuthorizationKey<'_>) -> Result<bool, ServiceError> {
         let live = match key {
             DeviceAuthorizationKey::DeviceCode(code) => self.0.get_by_device_code(code).await?,
             DeviceAuthorizationKey::UserCode(code) => self.0.get_by_user_code(code).await?,
@@ -140,7 +140,7 @@ impl<S: DeviceAuthorizationService<App> + ?Sized> DeviceAuthorizationService<App
 
 #[async_trait]
 impl<S: ContractTokenStore<App> + ?Sized> TokenReader<App> for ReadThenDelete<S> {
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, StoreError> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, ServiceError> {
         self.0.get_token(access_token).await
     }
 }
@@ -150,22 +150,22 @@ impl<S: ContractTokenStore<App> + ?Sized> TokenStore<App> for ReadThenDelete<S> 
     async fn get_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<App>>, StoreError> {
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
         self.0.get_refresh_token(refresh_token).await
     }
 
-    async fn save(&self, token: Token<App>) -> Result<Token<App>, StoreError> {
+    async fn save(&self, token: Token<App>) -> Result<Token<App>, ServiceError> {
         self.0.save(token).await
     }
 
     async fn save_refresh_token(
         &self,
         token: RefreshToken<App>,
-    ) -> Result<RefreshToken<App>, StoreError> {
+    ) -> Result<RefreshToken<App>, ServiceError> {
         self.0.save_refresh_token(token).await
     }
 
-    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, StoreError> {
+    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, ServiceError> {
         let live = match token_type {
             TokenTypeHint::AccessToken => self.0.get_token(value).await?.is_some(),
             TokenTypeHint::RefreshToken => self.0.get_refresh_token(value).await?.is_some(),
@@ -178,15 +178,15 @@ impl<S: ContractTokenStore<App> + ?Sized> TokenStore<App> for ReadThenDelete<S> 
     async fn get_revoked_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<App>>, StoreError> {
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
         self.0.get_revoked_refresh_token(refresh_token).await
     }
 
-    async fn revoke_family(&self, family_id: &str) -> Result<bool, StoreError> {
+    async fn revoke_family(&self, family_id: &str) -> Result<bool, ServiceError> {
         self.0.revoke_family(family_id).await
     }
 
-    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, StoreError> {
+    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, ServiceError> {
         self.0.revoke_by_user(user_id).await
     }
 }
@@ -198,7 +198,7 @@ impl<S: ContractTokenStore<App> + ?Sized> AuthorizationCodeTokenStore<App> for R
         code: &str,
         authorization_code: &AuthorizationCode<App>,
         token: IssuedToken<App>,
-    ) -> Result<CodeExchange<App>, StoreError> {
+    ) -> Result<CodeExchange<App>, ServiceError> {
         self.0.exchange_code(code, authorization_code, token).await
     }
 
@@ -207,7 +207,7 @@ impl<S: ContractTokenStore<App> + ?Sized> AuthorizationCodeTokenStore<App> for R
         code: &str,
         client: Option<&common::TestClient>,
         code_verifier_hash: Option<&str>,
-    ) -> Result<bool, StoreError> {
+    ) -> Result<bool, ServiceError> {
         self.0.revoke_code(code, client, code_verifier_hash).await
     }
 }
@@ -219,7 +219,7 @@ impl<S: ContractTokenStore<App> + ?Sized> DeviceCodeTokenStore<App> for ReadThen
         device_code: &str,
         authorization: &DeviceAuthorization<App>,
         token: IssuedToken<App>,
-    ) -> Result<CodeExchange<App>, StoreError> {
+    ) -> Result<CodeExchange<App>, ServiceError> {
         self.0
             .exchange_device_code(device_code, authorization, token)
             .await
@@ -232,11 +232,11 @@ impl<S: ContractTokenStore<App> + ?Sized> RefreshTokenStore<App> for ReadThenDel
         &self,
         current: &RefreshToken<App>,
         next: RefreshToken<App>,
-    ) -> Result<Option<RefreshToken<App>>, StoreError> {
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
         self.0.rotate(current, next).await
     }
 
-    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, StoreError> {
+    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, ServiceError> {
         self.0.has_live_refresh_token(family_id).await
     }
 
@@ -244,7 +244,7 @@ impl<S: ContractTokenStore<App> + ?Sized> RefreshTokenStore<App> for ReadThenDel
         &self,
         tombstone: &RefreshToken<App>,
         grace: Duration,
-    ) -> Result<bool, StoreError> {
+    ) -> Result<bool, ServiceError> {
         self.0.is_within_replay_grace(tombstone, grace).await
     }
 }
