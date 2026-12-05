@@ -5,6 +5,11 @@
     "issue": "https://github.com/udibo/oauth2/issues/432"
   },
   {
+    "id": "bff.cookie-store.refresh-rewrites-cookie",
+    "reason": "The Go handler commits refreshes in its server-side session store. Rewriting a sealed session cookie is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/432"
+  },
+  {
     "id": "bff.cookie-store.round-trip",
     "reason": "The Go handler uses a server-side session store. The sealed-cookie codec is available separately.",
     "issue": "https://github.com/udibo/oauth2/issues/432"
@@ -15,8 +20,8 @@
     "issue": "https://github.com/udibo/oauth2/issues/432"
   },
   {
-    "id": "bff.cookie-store.refresh-rewrites-cookie",
-    "reason": "The Go handler commits refreshes in its server-side session store. Rewriting a sealed session cookie is pending.",
+    "id": "bff.hardening.proxy-response-headers",
+    "reason": "The Go proxy currently returns only selected resource headers. Mount-relative rewriting of Location and safe forwarding of upstream extension headers are pending.",
     "issue": "https://github.com/udibo/oauth2/issues/432"
   },
   {

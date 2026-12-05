@@ -212,7 +212,8 @@ POST requires the configured browser Origin and redirects with 303. The BFF
 requires an `x-csrf` header for session reads and unsafe proxy or logout
 requests carrying a session cookie. New cookies use the shared names
 `__Host-oauth2_session` and `__Host-oauth2_login_state`. The handler accepts
-the earlier Go session cookie until logout or expiry. Sign-in records bind
+the earlier Go session cookie until logout or expiry. The new session cookie
+lasts 14 days by default, subject to the session store's own lifetime. Sign-in records bind
 the same-origin return path to their PKCE verifier. The proxy refreshes
 within 30 seconds of expiry by default. RP-initiated logout is opt-in and
 sends its hint only to an end-session endpoint on the configured issuer origin.

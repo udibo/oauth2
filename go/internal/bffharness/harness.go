@@ -151,7 +151,7 @@ func (h *Handler) configure(r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	sessions, err := bff.NewMemorySessionStore(now, 24*time.Hour)
+	sessions, err := bff.NewMemorySessionStore(now, bff.DefaultSessionMaxAge)
 	if err != nil {
 		return err
 	}

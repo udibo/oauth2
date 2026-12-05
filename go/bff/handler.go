@@ -17,6 +17,9 @@ import (
 	"github.com/udibo/oauth2/go"
 )
 
+// DefaultSessionMaxAge is the lifetime of the browser session cookie.
+const DefaultSessionMaxAge = 14 * 24 * time.Hour
+
 const sessionCookie = "__Host-oauth2_session"
 const pendingCookie = "__Host-oauth2_login_state"
 
@@ -37,6 +40,9 @@ type Options struct {
 	AllowLoopbackHTTP bool
 	// RefreshSkew defaults to 30 seconds. An explicit zero refreshes at expiry.
 	RefreshSkew *time.Duration
+	// SessionCookieMaxAge defaults to 14 days. Set the session store lifetime
+	// independently to the maximum age it should accept on the server.
+	SessionCookieMaxAge time.Duration
 	// ResolveUser supplies verified claims. An implementation may use the
 	// issuer's UserInfo endpoint. Credentials never appear in /auth/session.
 	ResolveUser func(context.Context, *oauth2.ClientToken) (map[string]json.RawMessage, error)
@@ -61,6 +67,12 @@ func New(o Options) (*Handler, error) {
 	u, err := url.Parse(o.Origin)
 	if err != nil || !allowedTransport(u, o.AllowLoopbackHTTP) || u.Hostname() == "" || u.User != nil || o.Origin != u.Scheme+"://"+u.Host {
 		return nil, errors.New("BFF requires a public HTTPS origin")
+	}
+	if o.SessionCookieMaxAge == 0 {
+		o.SessionCookieMaxAge = DefaultSessionMaxAge
+	}
+	if o.SessionCookieMaxAge < time.Second || o.SessionCookieMaxAge/time.Second > 1<<31-1 {
+		return nil, errors.New("invalid session cookie lifetime")
 	}
 	if o.DefaultReturnTo == "" {
 		o.DefaultReturnTo = "/"
@@ -235,6 +247,9 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 		user, err = h.opts.ResolveUser(r.Context(), token)
 	} else if token.IDToken != "" {
 		user, err = h.opts.Client.VerifyIDToken(r.Context(), token, "")
+		if errors.Is(err, oauth2.ErrInvalidIDToken) {
+			return errRequest
+		}
 	}
 	if err != nil {
 		return err
@@ -251,7 +266,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	putCookie(w, sessionCookie, cookie, 0)
+	putCookie(w, sessionCookie, cookie, int(h.opts.SessionCookieMaxAge/time.Second))
 	putCookie(w, pendingCookie, "", -1)
 	http.Redirect(w, r, h.opts.Origin+returnPath(store.returnTo, h.opts.DefaultReturnTo), http.StatusFound)
 	return nil

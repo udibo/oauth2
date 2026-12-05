@@ -10,13 +10,15 @@ import (
 	"time"
 )
 
+// ErrInvalidIDToken identifies a malformed or unverifiable ID token.
+var ErrInvalidIDToken = errors.New("invalid ID token")
+
 // VerifyIDToken verifies a code-flow ID token before its claims are used for
 // a session. It accepts issuer-signed ES256 and RS256 tokens addressed solely
 // to this client. Pass the nonce sent at authorization, or "" if none was sent.
 func (c *DirectClient) VerifyIDToken(ctx context.Context, token *ClientToken, nonce string) (map[string]json.RawMessage, error) {
-	invalid := errors.New("invalid ID token")
 	if token == nil || token.IDToken == "" || c.options.Issuer == "" {
-		return nil, invalid
+		return nil, ErrInvalidIDToken
 	}
 	doc, err := c.Discover(ctx)
 	if err != nil {
@@ -34,33 +36,33 @@ func (c *DirectClient) VerifyIDToken(ctx context.Context, token *ClientToken, no
 	}
 	claims, err := readMembers(payload)
 	if err != nil || memberString(claims, "iss") != issuer || memberString(claims, "sub") == "" || !singleAudience(claims["aud"], c.options.ClientID) {
-		return nil, invalid
+		return nil, ErrInvalidIDToken
 	}
 	if claims["azp"] != nil && memberString(claims, "azp") != c.options.ClientID {
-		return nil, invalid
+		return nil, ErrInvalidIDToken
 	}
 	if nonce != "" || claims["nonce"] != nil {
 		if nonce == "" || subtle.ConstantTimeCompare([]byte(nonce), []byte(memberString(claims, "nonce"))) != 1 {
-			return nil, invalid
+			return nil, ErrInvalidIDToken
 		}
 	}
 	now := time.Unix(c.options.Clock().Unix(), 0)
 	issued, ok := numericDate(claims["iat"])
 	exp, okExp := numericDate(claims["exp"])
 	if !ok || !okExp || issued.After(now) || !exp.After(issued) || !now.Before(exp) {
-		return nil, invalid
+		return nil, ErrInvalidIDToken
 	}
 	if raw := claims["nbf"]; raw != nil {
 		nbf, ok := numericDate(raw)
 		if !ok || nbf.After(now) {
-			return nil, invalid
+			return nil, ErrInvalidIDToken
 		}
 	}
 	if claims["at_hash"] != nil {
 		digest := sha256.Sum256([]byte(token.AccessToken))
 		expected := base64.RawURLEncoding.EncodeToString(digest[:len(digest)/2])
 		if token.AccessToken == "" || subtle.ConstantTimeCompare([]byte(expected), []byte(memberString(claims, "at_hash"))) != 1 {
-			return nil, invalid
+			return nil, ErrInvalidIDToken
 		}
 	}
 	return claims, nil
