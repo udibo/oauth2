@@ -1,10 +1,10 @@
 name: Go CI
 on:
   pull_request:
-    paths: ['go/**', 'spec/**', 'conformance/**', '.github/workflows/go.yml']
+    paths: ['go/**', 'typescript/src/utils/**', 'typescript/src/server/utils/hash.ts', 'spec/**', 'conformance/**', '.github/workflows/go.yml']
   push:
     branches: [main]
-    paths: ['go/**', 'spec/**', 'conformance/**', '.github/workflows/go.yml']
+    paths: ['go/**', 'typescript/src/utils/**', 'typescript/src/server/utils/hash.ts', 'spec/**', 'conformance/**', '.github/workflows/go.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,6 +33,11 @@ jobs:
           go test -mod=readonly -race -json ./... | tee "$RUNNER_TEMP/go-results.json" | go run ./internal/contractcoverage
       - if: failure()
         run: test ! -f "$RUNNER_TEMP/go-results.json" || jq -r 'select(.Action == "output") | .Output' "$RUNNER_TEMP/go-results.json"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - run: go test -race -tags=interop ./interop
       - run: go mod verify
       - if: matrix.go == 'stable'
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...

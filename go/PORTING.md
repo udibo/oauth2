@@ -13,6 +13,8 @@ The current revision contains the first foundations for the client and resource 
 | Reusable contract suites accept a fresh-store factory and a test clock. | Adapter authors can run the same named subtests. CI checks executed, passing contract IDs from `go test -json` against the shared catalog and `conformance/untested/go.yaml`. |
 | The HTTP error dependency uses an untagged Go pseudo-version. | A clean consumer can resolve the exact implementation via Go modules. A local workspace override is optional. |
 
+The `oauthcrypto` package uses Go’s standard library for HKDF, AES-GCM, PBKDF2 and SHA-256. `cipher.NewGCMWithRandomNonce` generates the 12-byte nonce and places it at the start of each sealed value, matching the shared wire format. JWK thumbprints use only the public members required for the key type.
+
 ## Verification
 
 Run these commands from `go/` with shell pipeline failure propagation enabled.
