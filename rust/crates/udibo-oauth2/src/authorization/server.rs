@@ -310,29 +310,21 @@ where
     /// anything but printable ASCII, `max_body_bytes` is 0, or the discovery
     /// `Cache-Control` is not a valid header value.
     pub fn build(self) -> Result<AuthorizationServer<T, R>, OAuth2Error> {
-        if let Some(grant) = self
-            .grants
-            .iter()
-            .find(|grant| BUILT_IN_GRANT_TYPES.contains(&grant.grant_type()))
-        {
-            return Err(config_error(format!(
-                "the extra grant \"{}\" uses a built-in grant type; register it in its own slot",
-                grant.grant_type()
-            )));
-        }
-        let mut grants: Vec<_> = self.client_credentials.into_iter().collect();
-        grants.extend(self.grants);
-        for (index, grant) in grants.iter().enumerate() {
+        let mut grants: Vec<Box<dyn Grant<T, R::Context>>> =
+            self.client_credentials.into_iter().collect();
+        for grant in self.grants {
             let grant_type = grant.grant_type();
-            if grants
-                .iter()
-                .skip(index + 1)
-                .any(|other| other.grant_type() == grant_type)
-            {
+            if BUILT_IN_GRANT_TYPES.contains(&grant_type) {
+                return Err(config_error(format!(
+                    "the extra grant \"{grant_type}\" uses a built-in grant type; register it in its own slot"
+                )));
+            }
+            if grants.iter().any(|other| other.grant_type() == grant_type) {
                 return Err(config_error(format!(
                     "two grants use the grant type \"{grant_type}\"; register one"
                 )));
             }
+            grants.push(grant);
         }
         grants.sort_by_key(|grant| grant_type_order(grant.grant_type()));
         if self.max_body_bytes == 0 {
