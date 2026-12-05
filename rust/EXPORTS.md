@@ -105,7 +105,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `ENDPOINT_PATHS` | `udibo_oauth2::authorization::ENDPOINT_PATHS` | authorization |  |
 | `ENDPOINT_METHODS` | `udibo_oauth2::authorization::ENDPOINT_METHODS` | authorization |  |
 | `AuthorizationServer` | `udibo_oauth2::authorization::AuthorizationServer` | authorization |  |
-| `localAuthServerFetch` | `udibo_oauth2::authorization::local_auth_server_fetch` | authorization |  |
+| `localAuthServerFetch` |  |  | Not ported: Rust clients take a transport::HttpClient, not a fetch function; to reach an in-process server, implement HttpClient over its handle_* methods, as rust/examples/app-with-own-auth's server::LocalHttpClient does. |
 | `AuthenticatedClient` | `udibo_oauth2::authorization::AuthenticatedClient` | authorization |  |
 | `authenticateRequestClient` | `udibo_oauth2::authorization::authenticate_request_client` | authorization |  |
 | `ClientAuthenticationMethod` | `udibo_oauth2::authorization::ClientAuthMethod` | authorization |  |

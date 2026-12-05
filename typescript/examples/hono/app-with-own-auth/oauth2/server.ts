@@ -33,7 +33,7 @@ import {
 } from "@udibo/oauth2/hono/bff";
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { DirectClient } from "@udibo/oauth2/client";
-import type { BasicScope } from "@udibo/oauth2/server";
+import { BasicScope } from "@udibo/oauth2/server";
 import {
   type AuthorizationCode,
   AuthorizationCodeGrant,
@@ -48,6 +48,7 @@ import {
   localAuthServerFetch,
   opaqueTokenGenerator,
   RefreshTokenGrant,
+  type TokenPolicy,
 } from "@udibo/oauth2/server/authorization";
 import {
   MemoryAuthorizationCodeService,
@@ -402,7 +403,24 @@ const tokenService = new MemoryTokenStore({
   authorizationCodeService: codeStore,
   deviceAuthorizationService: deviceStore,
 });
-const tokenPolicy = defaultTokenPolicy<DemoClient, DemoUser>();
+const defaultPolicy = defaultTokenPolicy<DemoClient, DemoUser>();
+const tokenPolicy: TokenPolicy<DemoClient, DemoUser> = {
+  ...defaultPolicy,
+  acceptedScope(client, user, scope) {
+    if (!user || !scope)
+      return defaultPolicy.acceptedScope(client, user, scope);
+    const granted = BasicScope.intersection(
+      scope,
+      new BasicScope(user.maxScope),
+    );
+    if (granted.toString() === "") return Promise.resolve({ kind: "reject" });
+    return Promise.resolve(
+      granted.toString() === scope.toString()
+        ? { kind: "accept" }
+        : { kind: "grant", scope: granted },
+    );
+  },
+};
 /** Mints the server's opaque access and refresh tokens. */
 export const tokenGenerator = opaqueTokenGenerator<DemoClient, DemoUser>();
 
