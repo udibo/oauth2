@@ -469,6 +469,17 @@ describe("DeviceAuthorizationGrant", () => {
       expect(accepted).toHaveBeenCalledTimes(1);
     });
 
+    it("records the poll when the token store's exchange fails, so an immediate retry is told to slow down", async () => {
+      const { tokenService, poll } = await createApprovedGrant({ interval: 5 });
+      using exchange = vi.spyOn(tokenService, "exchangeDeviceCode");
+      exchange.mockRejectedValueOnce(new Error("store connection lost"));
+
+      await rejection(poll(), Error, "store connection lost");
+
+      await rejection(poll(), SlowDownError, "polling too frequently");
+      expect(exchange).toHaveBeenCalledTimes(1);
+    });
+
     it("keeps the approval claimable when the policy itself fails", async () => {
       const { deviceAuthorizationService, poll } = await createApprovedGrant(
         {},
