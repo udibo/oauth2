@@ -399,6 +399,13 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
         format!("{bearer}, DPoP {}", dpop.join(", "))
     }
 
+    /// `error` with this server's `WWW-Authenticate` challenge when it is a
+    /// 401 or 403 that carries none.
+    #[cfg(feature = "authorization")]
+    pub(crate) fn challenge(&self, error: OAuth2Error) -> OAuth2Error {
+        self.challenged(error, None)
+    }
+
     fn challenged(&self, error: OAuth2Error, required_scope: Option<&str>) -> OAuth2Error {
         let refused = matches!(error.status().as_u16(), 401 | 403);
         if !refused || error.headers().contains_key(WWW_AUTHENTICATE) {
@@ -440,36 +447,64 @@ where
         request: &Request,
         required_scope: Option<&T::Scope>,
     ) -> Result<Authenticated<T>, OAuth2Error> {
+        let context = self.resolver.resolve(&head_of(request)).await?;
+        let authenticated = self
+            .authenticated_in(request, &context, || {
+                (self.dpop_url)(&head_of(request), context.origin())
+            })
+            .await?;
+        if let Some(required) = required_scope {
+            self.assert_scope(authenticated.token.scope.as_ref(), required)?;
+        }
+        Ok(authenticated)
+    }
+}
+
+impl<T: OAuth2Types, R> ResourceServer<T, R> {
+    /// [`authenticate`](ResourceServer::authenticate) against a context the
+    /// caller already resolved, checking DPoP proofs against `dpop_url`.
+    #[cfg(feature = "authorization")]
+    pub(crate) async fn authenticate_in<C: ResourceContext<T> + ?Sized>(
+        &self,
+        request: &Request,
+        context: &C,
+        dpop_url: Option<Url>,
+    ) -> Result<Authenticated<T>, OAuth2Error> {
+        self.authenticated_in(request, context, || dpop_url)
+            .await
+            .map_err(|error| self.challenged(error, None))
+    }
+
+    async fn authenticated_in<C: ResourceContext<T> + ?Sized>(
+        &self,
+        request: &Request,
+        context: &C,
+        dpop_url: impl FnOnce() -> Option<Url>,
+    ) -> Result<Authenticated<T>, OAuth2Error> {
         let presented = self
             .presented_token(request)
             .ok_or_else(|| OAuth2Error::new(ErrorCode::AccessDenied, "authentication required"))?;
-        let context = self.resolver.resolve(&head_of(request)).await?;
         let token = self
             .get_token(
                 presented.access_token.expose_secret(),
                 context.token_reader(),
             )
             .await?;
-        self.assert_sender(request, &presented, &token, context.origin())
+        self.assert_sender(request, &presented, &token, dpop_url)
             .await?;
-        if let Some(required) = required_scope {
-            self.assert_scope(token.scope.as_ref(), required)?;
-        }
         let authorization = authorization_from_claims(token.claims.as_ref(), token.scope.clone());
         Ok(Authenticated {
             token,
             authorization,
         })
     }
-}
 
-impl<T: OAuth2Types, R> ResourceServer<T, R> {
     async fn assert_sender(
         &self,
         request: &Request,
         presented: &PresentedToken,
         token: &Token<T>,
-        origin: Option<&str>,
+        dpop_url: impl FnOnce() -> Option<Url>,
     ) -> Result<(), OAuth2Error> {
         let Some(dpop) = &self.dpop else {
             return Ok(());
@@ -485,7 +520,7 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
             (TokenScheme::Dpop, None) => return Err(refused("token is not DPoP-bound")),
             (TokenScheme::Dpop, Some(confirmation)) => confirmation,
         };
-        let url = (self.dpop_url)(&head_of(request), origin).ok_or_else(|| {
+        let url = dpop_url().ok_or_else(|| {
             OAuth2Error::new(ErrorCode::Server, "DPoP needs the resource's origin")
         })?;
         let nonce_required = match dpop.nonce() {

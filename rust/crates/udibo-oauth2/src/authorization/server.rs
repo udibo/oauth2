@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::fmt;
 use std::marker::PhantomData;
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -18,19 +19,22 @@ use super::grants::{
     RefreshTokenGrant, TokenBinding, TokenRequest,
 };
 use super::redirect_uri::IsPublicSuffix;
-use super::signing_keys::SigningKeyProvider;
+use super::signing_keys::{
+    DEFAULT_MAX_ID_TOKEN_BYTES, SigningKeyProvider, TokenBudget, UserClaims,
+    assert_token_within_budget, client_signing_key, subject_of,
+};
 use super::{
     DEFAULT_PROMPT_VALUES_SUPPORTED, Form, authenticate_client_credentials,
     extract_client_credentials,
 };
-use crate::clock::{Clock, SystemClock, is_stored_expired};
+use crate::clock::{Clock, SystemClock, epoch_seconds, is_stored_expired};
 use crate::dpop::{DPOP_SIGNING_ALGORITHMS, DpopOptions, DpopProofTarget, verify_with_clock};
 use crate::error::{ERROR_RESPONSE_CONTENT_TYPE, ErrorCode, OAuth2Error, error_response};
 use crate::models::{
     Audience, AuthorizationServerMetadata, Client, IntrospectionResponse, RefreshToken, Token,
     TokenConfirmation, TokenResponse, TokenType, User,
 };
-use crate::resource::{DEFAULT_REALM, checked_realm, head_of, quote_realm};
+use crate::resource::{DEFAULT_REALM, ResourceServer, checked_realm, head_of, quote_realm};
 use crate::services::{
     AuthorizationCodeTokenStore, RefreshTokenStore, Resolver, TokenReader, TokenStore,
     TokenTypeHint,
@@ -47,6 +51,8 @@ pub const DEFAULT_DISCOVERY_CACHE_CONTROL: &str = "no-store";
 
 const DEVICE_CODE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const AUTHORIZATION_CODE_GRANT_TYPE: &str = "authorization_code";
+const REFRESH_TOKEN_GRANT_TYPE: &str = "refresh_token";
+const ID_TOKEN_LIFETIME_SECONDS: u64 = 3600;
 const FORM_CONTENT_TYPE: &str = "application/x-www-form-urlencoded";
 
 /// A refresh token family revoked because a client revoked a refresh token
@@ -155,6 +161,9 @@ where
     signing_keys: Option<Arc<dyn SigningKeyProvider>>,
     prompt_values_supported: Vec<String>,
     acr_values_supported: Option<Vec<String>>,
+    user_claims: Option<Box<dyn UserClaims<T>>>,
+    max_id_token_bytes: NonZeroUsize,
+    userinfo: ResourceServer<T, ()>,
 }
 
 impl<T: OAuth2Types, R: Resolver<T>> fmt::Debug for AuthorizationServer<T, R>
@@ -197,6 +206,8 @@ where
     require_oidc: bool,
     prompt_values_supported: Vec<String>,
     acr_values_supported: Option<Vec<String>>,
+    user_claims: Option<Box<dyn UserClaims<T>>>,
+    max_id_token_bytes: NonZeroUsize,
     types: PhantomData<fn() -> T>,
 }
 
@@ -403,6 +414,26 @@ where
         self
     }
 
+    /// Adds claims to ID tokens and UserInfo responses, such as `name` or
+    /// `email` when the scope allows. `sub` (the user's id) and the ID
+    /// token's `iss`, `aud`, `iat`, `exp`, `nonce`, `auth_time` and `acr`
+    /// always win over a claim of the same name.
+    #[must_use]
+    pub fn user_claims(mut self, claims: impl UserClaims<T> + 'static) -> Self {
+        self.user_claims = Some(Box::new(claims));
+        self
+    }
+
+    /// Sets the largest ID token, in bytes, the token endpoint issues. A
+    /// larger one fails the token request with `server_error`, except on a
+    /// refresh, where it is left out of the response and logged. Defaults to
+    /// [`DEFAULT_MAX_ID_TOKEN_BYTES`].
+    #[must_use]
+    pub fn max_id_token_bytes(mut self, bytes: NonZeroUsize) -> Self {
+        self.max_id_token_bytes = bytes;
+        self
+    }
+
     /// Builds the server.
     ///
     /// # Errors
@@ -456,12 +487,19 @@ where
             .acr_values_supported
             .map(|values| supported_values("acr_values_supported", values))
             .transpose()?;
+        let realm = checked_realm(self.realm)?;
+        let mut userinfo = ResourceServer::new(())
+            .with_realm(realm.clone())?
+            .with_clock(self.clock.clone());
+        if let Some(dpop) = &self.dpop {
+            userinfo = userinfo.with_dpop(dpop.clone());
+        }
         Ok(AuthorizationServer {
             resolver: self.resolver,
             grants,
             authorization_code: self.authorization_code_grant,
             is_public_suffix: self.is_public_suffix,
-            realm: checked_realm(self.realm)?,
+            realm,
             clock: self.clock,
             max_body_bytes: self.max_body_bytes,
             discovery_cache_control,
@@ -474,6 +512,9 @@ where
             signing_keys: self.signing_keys,
             prompt_values_supported,
             acr_values_supported,
+            user_claims: self.user_claims,
+            max_id_token_bytes: self.max_id_token_bytes,
+            userinfo,
         })
     }
 }
@@ -543,6 +584,9 @@ where
                 .map(|&value| value.to_owned())
                 .collect(),
             acr_values_supported: None,
+            user_claims: None,
+            max_id_token_bytes: NonZeroUsize::new(DEFAULT_MAX_ID_TOKEN_BYTES)
+                .unwrap_or(NonZeroUsize::MIN),
             types: PhantomData,
         }
     }
@@ -677,6 +721,13 @@ where
             .issued_token_type()
             .filter(|issued| !issued.is_empty())
             .map(str::to_owned);
+        if grant.issues_id_token() {
+            body.id_token = if grant.grant_type() == REFRESH_TOKEN_GRANT_TYPE {
+                self.refreshed_id_token(issued.token(), &context).await?
+            } else {
+                self.id_token(issued.token(), &context).await?
+            };
+        }
         Ok(no_store(json_response(StatusCode::OK, &body)?))
     }
 
@@ -1167,6 +1218,186 @@ where
         Ok(response)
     }
 
+    /// The OpenID Connect ID token for `token`, or `None` when OpenID
+    /// Connect is off, the token has no user, its scope lacks `openid`, or
+    /// the context has no issuer. Its `aud` is the client id, it expires an
+    /// hour after issue, `nonce` is the token's own, and `auth_time` and
+    /// `acr` come from the token's recorded authentication context,
+    /// whatever [`user_claims`](AuthorizationServerBuilder::user_claims)
+    /// returns.
+    ///
+    /// # Errors
+    ///
+    /// `server_error` when the token is longer than `max_id_token_bytes` or
+    /// the client's algorithm has no current key, and any error the signing
+    /// keys or claims hook returns.
+    pub async fn id_token(
+        &self,
+        token: &Token<T>,
+        context: &R::Context,
+    ) -> Result<Option<String>, OAuth2Error> {
+        let Some((id_token, alg)) = self.sign_id_token(token, context).await? else {
+            return Ok(None);
+        };
+        assert_token_within_budget(
+            &id_token,
+            alg,
+            Some(self.max_id_token_bytes),
+            &TokenBudget {
+                kind: "ID token",
+                client_id: token.client.id(),
+                option: "max_id_token_bytes",
+                advice: "raise max_id_token_bytes for clients that keep ID tokens out of cookies",
+            },
+        )?;
+        Ok(Some(id_token))
+    }
+
+    async fn refreshed_id_token(
+        &self,
+        token: &Token<T>,
+        context: &R::Context,
+    ) -> Result<Option<String>, OAuth2Error> {
+        let Some((id_token, alg)) = self.sign_id_token(token, context).await? else {
+            return Ok(None);
+        };
+        if id_token.len() <= self.max_id_token_bytes.get() {
+            return Ok(Some(id_token));
+        }
+        tracing::error!(
+            "left the {alg} ID token for client {} out of a refresh response: it is {} bytes, over the {}-byte max_id_token_bytes budget",
+            token.client.id(),
+            id_token.len(),
+            self.max_id_token_bytes
+        );
+        Ok(None)
+    }
+
+    async fn sign_id_token(
+        &self,
+        token: &Token<T>,
+        context: &R::Context,
+    ) -> Result<Option<(String, crate::models::SigningAlgorithm)>, OAuth2Error> {
+        let issuer = context.issuer().filter(|issuer| !issuer.is_empty());
+        let (Some(signing_keys), Some(user), Some(issuer)) =
+            (&self.signing_keys, &token.user, issuer)
+        else {
+            return Ok(None);
+        };
+        if !has_openid::<T>(token.scope.as_ref())? {
+            return Ok(None);
+        }
+        let key = client_signing_key(
+            signing_keys.as_ref(),
+            token.client.id(),
+            token.client.id_token_signed_response_alg(),
+            "ID tokens",
+        )
+        .await?;
+        let now = epoch_seconds(self.clock.as_ref());
+        let event = token.authentication_context.as_ref();
+        let mut claims = self
+            .oidc_claims(user, token.scope.as_ref(), &token.client, event)
+            .await?;
+        claims.insert("iss".into(), issuer.into());
+        claims.insert("aud".into(), token.client.id().into());
+        claims.insert("iat".into(), now.into());
+        claims.insert(
+            "exp".into(),
+            now.saturating_add(ID_TOKEN_LIFETIME_SECONDS).into(),
+        );
+        match token.nonce.as_deref().filter(|nonce| !nonce.is_empty()) {
+            Some(nonce) => claims.insert("nonce".into(), nonce.into()),
+            None => claims.remove("nonce"),
+        };
+        match event.and_then(|event| event.auth_time) {
+            Some(auth_time) => claims.insert("auth_time".into(), auth_time.into()),
+            None => claims.remove("auth_time"),
+        };
+        match event.and_then(|event| event.acr.as_deref()) {
+            Some(acr) => claims.insert("acr".into(), acr.into()),
+            None => claims.remove("acr"),
+        };
+        let id_token = key.sign_jwt(&claims, &serde_json::Map::new())?;
+        Ok(Some((id_token, key.alg())))
+    }
+
+    async fn oidc_claims(
+        &self,
+        user: &T::User,
+        scope: Option<&T::Scope>,
+        client: &T::Client,
+        authentication_context: Option<&crate::models::AuthenticationContext>,
+    ) -> Result<serde_json::Map<String, serde_json::Value>, OAuth2Error> {
+        let mut claims = match &self.user_claims {
+            Some(hook) => {
+                hook.user_claims(user, scope, client, authentication_context)
+                    .await?
+            }
+            None => serde_json::Map::new(),
+        };
+        claims.insert("sub".into(), subject_of(user)?.into());
+        Ok(claims)
+    }
+
+    /// Handles an OpenID Connect UserInfo request (`GET` or `POST
+    /// /userinfo`): checks the access token as a resource server would and
+    /// answers `sub` plus the
+    /// [`user_claims`](AuthorizationServerBuilder::user_claims), uncached.
+    ///
+    /// Failures follow RFC 6750 section 3.1: no token is a 401 with a bare
+    /// challenge, an unknown or expired one a 401 `invalid_token`, and a
+    /// valid token without the `openid` scope a 403 `insufficient_scope`
+    /// challenging for `scope="openid"`. With DPoP, proofs must name the
+    /// context's UserInfo URL.
+    pub async fn handle_userinfo_request(&self, request: &Request) -> Response {
+        self.try_handle_userinfo_request(request)
+            .await
+            .unwrap_or_else(|error| error_response(&error))
+    }
+
+    /// [`handle_userinfo_request`](Self::handle_userinfo_request), returning
+    /// a failure as the error, with its `WWW-Authenticate` challenge.
+    ///
+    /// # Errors
+    ///
+    /// The errors described for
+    /// [`handle_userinfo_request`](Self::handle_userinfo_request), and any
+    /// error the resolver or claims hook returns.
+    pub async fn try_handle_userinfo_request(
+        &self,
+        request: &Request,
+    ) -> Result<Response, OAuth2Error> {
+        let context = self.context(request).await?;
+        let dpop_url =
+            endpoint_url::<T>(&context, Endpoint::Userinfo).and_then(|url| Url::parse(&url).ok());
+        let authenticated = self
+            .userinfo
+            .authenticate_in(request, &context, dpop_url)
+            .await?;
+        let openid: T::Scope = "openid".parse()?;
+        self.userinfo.assert_scope(authenticated.scope(), &openid)?;
+        let Some(user) = authenticated.user() else {
+            return Err(self.userinfo.challenge(OAuth2Error::new(
+                ErrorCode::InvalidToken,
+                "access token has no resource owner",
+            )));
+        };
+        let claims = self
+            .oidc_claims(
+                user,
+                authenticated.scope(),
+                authenticated.client(),
+                authenticated.token.authentication_context.as_ref(),
+            )
+            .await?;
+        let mut response = json_response(StatusCode::OK, &claims)?;
+        response
+            .headers_mut()
+            .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        Ok(response)
+    }
+
     fn assert_oidc_enabled(&self) -> Result<&dyn SigningKeyProvider, OAuth2Error> {
         self.signing_keys
             .as_deref()
@@ -1423,6 +1654,11 @@ fn json_response(
         .header(CONTENT_TYPE, ERROR_RESPONSE_CONTENT_TYPE)
         .body(Bytes::from(body))
         .map_err(OAuth2Error::unexpected)
+}
+
+fn has_openid<T: OAuth2Types>(scope: Option<&T::Scope>) -> Result<bool, OAuth2Error> {
+    let openid: T::Scope = "openid".parse()?;
+    Ok(scope.is_some_and(|scope| crate::scope::Scope::has(scope, &openid)))
 }
 
 fn no_store(mut response: Response) -> Response {
