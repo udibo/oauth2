@@ -18,6 +18,7 @@ mod auth_time;
 mod backchannel;
 mod cookie_defaults;
 mod csrf;
+mod existing_session;
 mod extra_params;
 mod issuer;
 mod login_callback;
@@ -1112,4 +1113,225 @@ impl tracing::Subscriber for Warnings {
     fn enter(&self, _span: &tracing::span::Id) {}
 
     fn exit(&self, _span: &tracing::span::Id) {}
+}
+
+/// How [`LiveStore::update`] answers.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Rotation {
+    /// The same value, as a stateful store does.
+    Keep,
+    /// A new session holding the data, destroying the old.
+    Rotate,
+    /// The old value with 600 bytes appended.
+    Lengthen,
+}
+
+/// A memory store that tracks which sessions are live and can fail.
+pub(crate) struct LiveStore {
+    inner: MemorySessionStore,
+    live: Mutex<Vec<String>>,
+    pub(crate) fail_create: std::sync::atomic::AtomicBool,
+    pub(crate) fail_destroy: std::sync::atomic::AtomicBool,
+    pub(crate) fail_read: std::sync::atomic::AtomicBool,
+    pub(crate) reads: AtomicUsize,
+    pub(crate) destroys: AtomicUsize,
+    rotation: Rotation,
+}
+
+impl LiveStore {
+    pub(crate) fn new() -> Arc<Self> {
+        Self::rotating(Rotation::Keep)
+    }
+
+    pub(crate) fn rotating(rotation: Rotation) -> Arc<Self> {
+        Arc::new(Self {
+            inner: MemorySessionStore::new(),
+            live: Mutex::new(Vec::new()),
+            fail_create: std::sync::atomic::AtomicBool::new(false),
+            fail_destroy: std::sync::atomic::AtomicBool::new(false),
+            fail_read: std::sync::atomic::AtomicBool::new(false),
+            reads: AtomicUsize::new(0),
+            destroys: AtomicUsize::new(0),
+            rotation,
+        })
+    }
+
+    pub(crate) fn live(&self) -> Vec<String> {
+        self.live
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn fail(flag: &std::sync::atomic::AtomicBool, on: bool) {
+        flag.store(on, Ordering::SeqCst);
+    }
+
+    fn unavailable() -> OAuth2Error {
+        OAuth2Error::unexpected(std::io::Error::other("store unavailable"))
+    }
+}
+
+#[async_trait]
+impl SessionStore for LiveStore {
+    async fn create(&self, data: SessionData) -> Result<String, OAuth2Error> {
+        if self.fail_create.load(Ordering::SeqCst) {
+            return Err(Self::unavailable());
+        }
+        let value = self.inner.create(data).await?;
+        self.live
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(value.clone());
+        Ok(value)
+    }
+
+    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, OAuth2Error> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        if self.fail_read.load(Ordering::SeqCst) {
+            return Err(Self::unavailable());
+        }
+        self.inner.read(cookie_value).await
+    }
+
+    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, OAuth2Error> {
+        let kept = self.inner.update(cookie_value, data.clone()).await?;
+        match self.rotation {
+            Rotation::Keep => Ok(kept),
+            Rotation::Rotate => {
+                let rotated = self.create(data).await?;
+                self.destroy(cookie_value).await?;
+                Ok(rotated)
+            }
+            Rotation::Lengthen => Ok(format!("{cookie_value}{}", "x".repeat(600))),
+        }
+    }
+
+    async fn destroy(&self, cookie_value: &str) -> Result<(), OAuth2Error> {
+        self.destroys.fetch_add(1, Ordering::SeqCst);
+        if self.fail_destroy.load(Ordering::SeqCst) {
+            return Err(Self::unavailable());
+        }
+        self.inner.destroy(cookie_value).await?;
+        self.live
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|live| live != cookie_value);
+        Ok(())
+    }
+
+    fn max_age(&self) -> Option<Duration> {
+        self.inner.max_age()
+    }
+
+    fn refresh_lock(&self) -> Option<&dyn RefreshLockStore> {
+        // The inner store's lease writes past `update`, so a rotating store
+        // refreshes unlocked.
+        (self.rotation == Rotation::Keep)
+            .then(|| self.inner.refresh_lock())
+            .flatten()
+    }
+
+    fn backchannel_logout(&self) -> Option<&dyn BackchannelLogoutStore> {
+        self.inner.backchannel_logout()
+    }
+}
+
+/// Auth-request storage that keeps every record it was given.
+pub(crate) struct RecordingStorage {
+    inner: udibo_oauth2::client::MemoryAuthRequestStorage,
+    pub(crate) records: Mutex<Vec<udibo_oauth2::client::AuthRequestRecord>>,
+}
+
+impl RecordingStorage {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            inner: udibo_oauth2::client::MemoryAuthRequestStorage::new(),
+            records: Mutex::new(Vec::new()),
+        })
+    }
+
+    pub(crate) fn factory(self: &Arc<Self>) -> Arc<dyn AuthRequestStorageFactory> {
+        let storage: Arc<dyn udibo_oauth2::client::AuthRequestStorage> = self.clone();
+        Arc::new(storage)
+    }
+
+    pub(crate) fn replaced_sessions(&self) -> Vec<Option<String>> {
+        self.records
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|record| {
+                record
+                    .replaces_session
+                    .as_ref()
+                    .map(|value| value.expose_secret().to_owned())
+            })
+            .collect()
+    }
+}
+
+#[async_trait]
+impl udibo_oauth2::client::AuthRequestStorage for RecordingStorage {
+    async fn get(
+        &self,
+        state: &str,
+    ) -> Result<Option<udibo_oauth2::client::AuthRequestRecord>, OAuth2Error> {
+        self.inner.get(state).await
+    }
+
+    async fn set(
+        &self,
+        state: &str,
+        value: udibo_oauth2::client::AuthRequestRecord,
+    ) -> Result<(), OAuth2Error> {
+        self.records
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(value.clone());
+        self.inner.set(state, value).await
+    }
+
+    async fn take(
+        &self,
+        state: &str,
+    ) -> Result<Option<udibo_oauth2::client::AuthRequestRecord>, OAuth2Error> {
+        self.inner.take(state).await
+    }
+
+    async fn delete(&self, state: &str) -> Result<(), OAuth2Error> {
+        self.inner.delete(state).await
+    }
+
+    async fn clear(&self) -> Result<(), OAuth2Error> {
+        self.inner.clear().await
+    }
+}
+
+/// Fails `resolve_user` while `down` is set, else passes the claims on.
+#[derive(Default)]
+pub(crate) struct Directory {
+    pub(crate) down: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait]
+impl udibo_oauth2::bff::ResolveUser for Directory {
+    async fn resolve_user(
+        &self,
+        _tokens: &udibo_oauth2::client::TokenBundle,
+        claims: Option<udibo_oauth2::client::UserInfoClaims>,
+    ) -> Result<Option<udibo_oauth2::client::UserInfoClaims>, OAuth2Error> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(OAuth2Error::unexpected(std::io::Error::other(
+                "directory unavailable",
+            )));
+        }
+        Ok(claims)
+    }
+}
+
+/// Whether `/auth/session` answers signed in for the session `value`.
+pub(crate) fn probe(app: &App, value: &str) -> bool {
+    let response = app.send(Req::get("/auth/session").cookie(&format!("{SESSION}={value}")));
+    json(&response)["isAuthenticated"] == true
 }
