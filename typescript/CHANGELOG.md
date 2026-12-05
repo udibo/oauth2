@@ -1,3 +1,13 @@
+## [0.102.0](https://github.com/udibo/oauth2/compare/0.101.0...0.102.0) (2026-12-05)
+
+### ⚠ BREAKING CHANGES
+
+* **typescript:** a server built without type arguments is now typed from the services resolve returns instead of any. Services or grants typed for other clients or users than clientService, or a grant whose services resolve does not return, now fail to compile. Write the type arguments out to keep the old unchecked behaviour.
+
+### Code Refactoring
+
+* **typescript:** infer authorization server types from resolve's services ([#439](https://github.com/udibo/oauth2/issues/439)) ([af79617](https://github.com/udibo/oauth2/commit/af79617954bdc33cff9553d3f4183d501cbbe19d))
+
 ## [0.101.0](https://github.com/udibo/oauth2/compare/0.100.1...0.101.0) (2026-12-05)
 
 ### Features
