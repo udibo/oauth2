@@ -10,7 +10,8 @@ languages, proven by one conformance suite.
 
 [`conformance/`](conformance/) holds the language-neutral test suite every
 implementation runs, and [`conformance/oidf/`](conformance/oidf/README.md) the
-OpenID Foundation certification run.
+OpenID Foundation certification run. [`PORTING.md`](PORTING.md) holds the API
+conventions every language follows.
 
 Report security issues as [SECURITY.md](SECURITY.md) describes. Licensed under
 the [MIT license](LICENSE).
