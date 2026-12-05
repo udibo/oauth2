@@ -169,7 +169,10 @@ impl ExternalProvider for GithubProvider {
         input: ExternalAuthorizationUrlInput<'_>,
     ) -> Result<String, ExternalAuthError> {
         let scope = input.scopes.join(" ");
-        let challenge = input.code_verifier.map(generate_code_challenge);
+        let challenge = input
+            .code_verifier
+            .filter(|verifier| !verifier.is_empty())
+            .map(generate_code_challenge);
         let mut params = vec![
             ("client_id", self.client_id.as_str()),
             ("redirect_uri", input.redirect_uri),

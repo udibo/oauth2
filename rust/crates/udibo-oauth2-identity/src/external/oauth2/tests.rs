@@ -161,6 +161,50 @@ mod authorize_url {
     }
 }
 
+#[test]
+fn sends_no_pkce_challenge_for_an_empty_verifier() {
+    let provider = acme(token_only()).with_pkce(true);
+    let url = block_on(
+        provider.build_authorization_url(ExternalAuthorizationUrlInput {
+            redirect_uri: REDIRECT_URI,
+            state: "s",
+            code_verifier: Some(""),
+            nonce: None,
+            scopes: &[],
+            prompt: None,
+        }),
+    )
+    .unwrap();
+    assert_eq!(one(&url, "code_challenge"), None);
+}
+
+#[test]
+fn keeps_the_token_response_out_of_debug_output() {
+    let http = token_only();
+    let flow = ExternalAuthFlow::new(Arc::new(acme(http)));
+    let (_, transient) = start(&flow);
+    let profile = block_on(flow.finish(
+        &format!("code=acme-code&state={}", transient.state),
+        &transient,
+    ))
+    .unwrap();
+    let rendered = format!("{profile:?}");
+    assert!(!rendered.contains("acme-token"), "{rendered}");
+    assert!(rendered.contains("access_token"), "{rendered}");
+    let tokens = OAuth2TokenResult {
+        access_token: SecretString::from("acme-token".to_owned()),
+        raw: json!({ "access_token": "acme-token", "refresh_token": "rt" })
+            .as_object()
+            .unwrap()
+            .clone(),
+    };
+    let rendered = format!("{tokens:?}");
+    assert!(
+        !rendered.contains("acme-token") && !rendered.contains("\"rt\""),
+        "{rendered}"
+    );
+}
+
 mod exchange {
     use super::*;
 

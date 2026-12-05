@@ -204,26 +204,120 @@ mod generate {
         }
     }
 
-    #[test]
-    fn rejects_a_wrong_curve_p384_key_with_a_configuration_error() {
-        let ec_key = [
-            tlv(0x02, &[1]),
-            tlv(0x04, &[7; 48]),
-            tlv(0xa1, &tlv(0x03, &[[0, 4].as_slice(), &[9; 96]].concat())),
-        ]
-        .concat();
-        let algorithm = [tlv(0x06, EC_PUBLIC_KEY_OID), tlv(0x06, P384_OID)].concat();
-        let info = tlv(
+    fn pkcs8(algorithm_oid: &[u8], curve: &[u8], ec_key: &[u8], trailing: &[u8]) -> Vec<u8> {
+        let algorithm = [tlv(0x06, algorithm_oid), tlv(0x06, curve)].concat();
+        let mut info = tlv(
             0x30,
             &[
                 tlv(0x02, &[0]),
                 tlv(0x30, &algorithm),
-                tlv(0x04, &tlv(0x30, &ec_key)),
+                tlv(0x04, &tlv(0x30, ec_key)),
             ]
             .concat(),
         );
-        let error = configuration_error(&options(STANDARD.encode(info)));
-        assert!(error.message().contains("P-256"));
+        info.extend_from_slice(trailing);
+        info
+    }
+
+    fn ec_key(scalar: &[u8], point: &[u8], params: Option<&[u8]>) -> Vec<u8> {
+        let mut key = [tlv(0x02, &[1]), tlv(0x04, scalar)].concat();
+        if let Some(curve) = params {
+            key.extend(tlv(0xa0, &tlv(0x06, curve)));
+        }
+        key.extend(tlv(0xa1, &tlv(0x03, point)));
+        key
+    }
+
+    fn real_parts() -> (Vec<u8>, Vec<u8>) {
+        let jwk = p256().to_jwk().unwrap();
+        let point = [vec![0, 4], jwk_bytes(&jwk, "x"), jwk_bytes(&jwk, "y")].concat();
+        (jwk_bytes(&jwk, "d"), point)
+    }
+
+    #[test]
+    fn rejects_a_wrong_curve_p384_key_with_a_configuration_error() {
+        let ec = ec_key(&[7; 48], &[[0, 4].as_slice(), &[9; 96]].concat(), None);
+        let error = configuration_error(&options(STANDARD.encode(pkcs8(
+            EC_PUBLIC_KEY_OID,
+            P384_OID,
+            &ec,
+            &[],
+        ))));
+        assert!(
+            error.message().contains("not on the P-256 curve"),
+            "{}",
+            error.message()
+        );
+    }
+
+    #[test]
+    fn reads_the_curve_from_the_algorithm_and_the_key_parameters() {
+        let (d, point) = real_parts();
+        assert!(
+            p256_from_pkcs8(&pkcs8(
+                EC_PUBLIC_KEY_OID,
+                P256_OID,
+                &ec_key(&d, &point, Some(P256_OID)),
+                &[]
+            ))
+            .is_ok()
+        );
+        for (curve, params) in [(P384_OID, None), (P256_OID, Some(P384_OID))] {
+            assert_eq!(
+                p256_from_pkcs8(&pkcs8(
+                    EC_PUBLIC_KEY_OID,
+                    curve,
+                    &ec_key(&d, &point, params),
+                    &[]
+                )),
+                Err("the key is not on the P-256 curve")
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_malformed_key_structures() {
+        let (d, point) = real_parts();
+        let rsa_oid: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
+        assert_eq!(
+            p256_from_pkcs8(&pkcs8(rsa_oid, P256_OID, &ec_key(&d, &point, None), &[])),
+            Err("not an EC key")
+        );
+        assert!(
+            p256_from_pkcs8(&pkcs8(
+                EC_PUBLIC_KEY_OID,
+                P256_OID,
+                &ec_key(&d[1..], &point, None),
+                &[]
+            ))
+            .is_err(),
+            "a short scalar"
+        );
+        assert!(
+            p256_from_pkcs8(&pkcs8(
+                EC_PUBLIC_KEY_OID,
+                P256_OID,
+                &ec_key(&d, &point, None),
+                &[0]
+            ))
+            .is_err(),
+            "trailing bytes"
+        );
+        let mut compressed = point.clone();
+        compressed[1] = 0x02;
+        assert_eq!(
+            p256_from_pkcs8(&pkcs8(
+                EC_PUBLIC_KEY_OID,
+                P256_OID,
+                &ec_key(&d, &compressed, None),
+                &[]
+            )),
+            Err("the public key is not an uncompressed P-256 point")
+        );
+        for cut in 0..12 {
+            let full = pkcs8(EC_PUBLIC_KEY_OID, P256_OID, &ec_key(&d, &point, None), &[]);
+            assert!(p256_from_pkcs8(&full[..cut]).is_err());
+        }
     }
 
     #[test]

@@ -21,8 +21,8 @@ use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 
 use super::shared::{
     AzpPolicy, ID_TOKEN_EXPIRY_LEEWAY, IdTokenClaims, assert_authorization_response_issuer,
-    assert_id_token_claims, describe, describe_oauth2_error, get, strip_trailing_slash,
-    with_query_params,
+    assert_id_token_claims, describe, describe_oauth2_error, get, sanitize_provider_text,
+    strip_trailing_slash, with_query_params,
 };
 use super::{
     ExternalAuthError, ExternalAuthErrorCode, ExternalAuthorizationUrlInput, ExternalProfile,
@@ -309,7 +309,8 @@ impl OidcProvider {
                      — OpenID Connect Discovery §4.3 / RFC 8414 §3.3 require them to be \
                      identical. The configured issuer likely points at a proxy or the wrong \
                      tenant.",
-                    metadata.issuer, self.issuer
+                    sanitize_provider_text(&metadata.issuer),
+                    self.issuer
                 ),
             ));
         }

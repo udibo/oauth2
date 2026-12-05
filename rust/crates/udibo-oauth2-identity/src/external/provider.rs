@@ -8,8 +8,10 @@ use serde_json::{Map, Value};
 use super::ExternalAuthError;
 use async_trait::async_trait;
 
-/// A verified, normalized profile from a provider.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// A verified, normalized profile from a provider. Its `Debug` output
+/// lists the names in [`raw`](Self::raw) but not their values, which can
+/// hold the provider's tokens.
+#[derive(Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct ExternalProfile {
     /// The provider id, such as `google`.
@@ -32,6 +34,31 @@ pub struct ExternalProfile {
     pub picture: Option<String>,
     /// The provider's raw claims or profile.
     pub raw: Map<String, Value>,
+}
+
+impl std::fmt::Debug for ExternalProfile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExternalProfile")
+            .field("provider", &self.provider)
+            .field("subject", &self.subject)
+            .field("email", &self.email)
+            .field("email_verified", &self.email_verified)
+            .field("name", &self.name)
+            .field("given_name", &self.given_name)
+            .field("family_name", &self.family_name)
+            .field("picture", &self.picture)
+            .field("raw", &RawNames(&self.raw))
+            .finish()
+    }
+}
+
+/// `Debug` for a provider's raw JSON that shows member names only.
+pub(crate) struct RawNames<'a>(pub(crate) &'a Map<String, Value>);
+
+impl std::fmt::Debug for RawNames<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_set().entries(self.0.keys()).finish()
+    }
 }
 
 impl ExternalProfile {

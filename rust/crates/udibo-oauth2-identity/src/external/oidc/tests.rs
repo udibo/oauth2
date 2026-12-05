@@ -157,6 +157,61 @@ fn rejects_a_non_https_issuer_at_construction() {
 }
 
 #[test]
+fn allows_http_only_on_a_loopback_host() {
+    for issuer in [
+        "http://sso.example",
+        "http://localhost.evil.example",
+        "http://127.0.0.2",
+        "ftp://localhost",
+    ] {
+        let error = OidcProvider::new(
+            issuer,
+            CLIENT_ID,
+            discovery_only(ISSUER),
+            OidcProviderOptions::new(),
+        )
+        .unwrap_err();
+        assert!(
+            error.message().contains("must use https"),
+            "{issuer}: {}",
+            error.message()
+        );
+    }
+}
+
+#[test]
+fn refuses_an_empty_id_token() {
+    let http = FakeHttp::new(|sent| {
+        if sent.url == format!("{ISSUER}/token") {
+            return reply_json(
+                200,
+                &json!({ "access_token": "at", "token_type": "Bearer", "id_token": "" }),
+            );
+        }
+        discovery(sent, ISSUER, &json!({})).unwrap_or_else(|| respond(404, None, ""))
+    });
+    let provider = OidcProvider::new(
+        ISSUER,
+        CLIENT_ID,
+        http,
+        OidcProviderOptions::new().with_client_secret(CLIENT_SECRET),
+    )
+    .unwrap();
+    let flow = ExternalAuthFlow::new(Arc::new(provider));
+    let started = block_on(flow.start(REDIRECT_URI, ExternalAuthStart::default())).unwrap();
+    let error = block_on(flow.finish(
+        &format!("code=c&state={}", started.transient.state),
+        &started.transient,
+    ))
+    .unwrap_err();
+    assert!(
+        error.message().contains("no id_token"),
+        "{}",
+        error.message()
+    );
+}
+
+#[test]
 fn allows_an_http_issuer_on_localhost_for_development() {
     for issuer in [
         "http://localhost:9000",
@@ -287,6 +342,11 @@ fn refuses_discovered_endpoints_that_are_not_https() {
     let provider = OidcProvider::new(ISSUER, CLIENT_ID, http, OidcProviderOptions::new()).unwrap();
     let error = start(provider).unwrap_err();
     assert_eq!(error.code(), ExternalAuthErrorCode::Configuration);
+    assert!(
+        error.message().contains("must use https"),
+        "{}",
+        error.message()
+    );
 }
 
 #[test]

@@ -20,14 +20,24 @@ use super::{
     ExternalProfileInput, ExternalProvider,
 };
 
-/// The token response an [`OAuth2ProfileMapper`] sees.
-#[derive(Clone, Debug)]
+/// The token response an [`OAuth2ProfileMapper`] sees. Its `Debug` output
+/// redacts the token and lists only the names in `raw`.
+#[derive(Clone)]
 #[non_exhaustive]
 pub struct OAuth2TokenResult {
     /// The access token.
     pub access_token: SecretString,
     /// The whole token response.
     pub raw: Map<String, Value>,
+}
+
+impl fmt::Debug for OAuth2TokenResult {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OAuth2TokenResult")
+            .field("access_token", &self.access_token)
+            .field("raw", &super::provider::RawNames(&self.raw))
+            .finish()
+    }
 }
 
 /// The normalized fields an [`OAuth2ProfileMapper`] picks out of a provider
@@ -294,7 +304,10 @@ impl ExternalProvider for OAuth2Provider {
         input: ExternalAuthorizationUrlInput<'_>,
     ) -> Result<String, ExternalAuthError> {
         let scope = input.scopes.join(&self.scope_separator);
-        let challenge = input.code_verifier.map(generate_code_challenge);
+        let challenge = input
+            .code_verifier
+            .filter(|verifier| !verifier.is_empty())
+            .map(generate_code_challenge);
         let mut params: Vec<(&str, &str)> = self
             .authorization_params
             .iter()

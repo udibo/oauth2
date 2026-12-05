@@ -123,6 +123,23 @@ fn sends_no_pkce_parameters_for_an_attempt_that_has_no_verifier() {
 }
 
 #[test]
+fn sends_no_pkce_challenge_for_an_empty_verifier() {
+    let provider = provider(&stub(Stub::default()));
+    let url = block_on(
+        provider.build_authorization_url(ExternalAuthorizationUrlInput {
+            redirect_uri: REDIRECT_URI,
+            state: "s",
+            code_verifier: Some(""),
+            nonce: None,
+            scopes: &[],
+            prompt: None,
+        }),
+    )
+    .unwrap();
+    assert_eq!(param(&url, "code_challenge"), None);
+}
+
+#[test]
 fn binds_the_code_to_the_sign_in_attempt_with_an_s256_pkce_challenge_and_verifier() {
     let http = stub(Stub::default());
     let flow = ExternalAuthFlow::new(Arc::new(provider(&http)));

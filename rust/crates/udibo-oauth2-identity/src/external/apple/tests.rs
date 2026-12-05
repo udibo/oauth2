@@ -486,6 +486,21 @@ fn rejects_an_id_token_whose_header_omits_kid_rather_than_guessing_a_key() {
 }
 
 #[test]
+fn rejects_an_empty_kid_without_fetching_the_jwks() {
+    let signer = Signer::new("");
+    let harness = harness(&signer);
+    let error = refused(&harness, |transient| {
+        signer.sign(&base_claims(json!({ "nonce": nonce_of(transient) })))
+    });
+    assert!(
+        error.message().contains("has no \"kid\""),
+        "{}",
+        error.message()
+    );
+    assert_eq!(harness.http.hits("/auth/keys"), 0);
+}
+
+#[test]
 fn rejects_an_id_token_without_three_segments() {
     let signer = Signer::new("apple-key-1");
     let harness = harness(&signer);
