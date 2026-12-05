@@ -1,3 +1,9 @@
+## [0.96.1](https://github.com/udibo/oauth2/compare/0.96.0...0.96.1) (2026-12-05)
+
+### Bug Fixes
+
+* **typescript:** treat a credential as expired at its expiry instant, by one shared rule ([#375](https://github.com/udibo/oauth2/issues/375)) ([b264f05](https://github.com/udibo/oauth2/commit/b264f0575ef952f538ed42e12a27d502220e8a54)), closes [#307](https://github.com/udibo/oauth2/issues/307) [#366](https://github.com/udibo/oauth2/issues/366) [#366](https://github.com/udibo/oauth2/issues/366)
+
 ## [0.96.0](https://github.com/udibo/oauth2/compare/0.95.0...0.96.0) (2026-12-05)
 
 ### ⚠ BREAKING CHANGES
