@@ -7,7 +7,7 @@ use std::borrow::Cow;
 /// a `String` borrows it and one keyed by a number or UUID formats it.
 ///
 /// A token issued to a client alone carries the client id as its subject, so
-/// user ids must never equal a client id.
+/// user ids must not equal a client id.
 ///
 /// [`revoke_by_user`]: crate::services::TokenStore::revoke_by_user
 ///
