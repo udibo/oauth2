@@ -181,6 +181,15 @@ fn the_failed_overlap_case_fails_a_cache_whose_waiters_load_again() {
 }
 
 #[test]
+#[should_panic(expected = "the follower must join the held load, not start its own")]
+fn the_follower_case_fails_a_cache_that_loads_per_caller() {
+    block_on(async {
+        let fixture = <Wrapped<LoadPerCaller> as Fixture>::new().await;
+        discovery_cache::cancelling_a_follower_keeps_the_shared_load(&fixture).await;
+    });
+}
+
+#[test]
 fn the_overlap_case_passes_a_cache_whose_waiters_load_again_after_a_success() {
     block_on(async {
         let fixture = <Wrapped<RetryingWaiters> as Fixture>::new().await;

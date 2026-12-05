@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::task::Poll;
 
 use udibo_oauth2::client::DiscoveryLoad;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
@@ -30,6 +31,7 @@ macro_rules! run_discovery_cache_contract_tests {
                 does_not_keep_failed_load,
                 gives_overlapping_caller_the_loads_metadata,
                 gives_overlapping_caller_the_failed_loads_error,
+                cancelling_a_follower_keeps_the_shared_load,
                 loads_not_coalesced,
             ]
         );
@@ -90,6 +92,10 @@ impl Held {
         while !self.started.load(Ordering::SeqCst) {
             yield_now().await;
         }
+    }
+
+    fn open(&self) {
+        self.released.store(true, Ordering::SeqCst);
     }
 
     async fn release(&self) {
@@ -214,6 +220,61 @@ pub async fn gives_overlapping_caller_the_failed_loads_error<F: DiscoveryCacheFi
         "a call made after a failed load loads again"
     );
     assert_eq!(*later.metadata, metadata());
+}
+
+/// Keeps the shared load for its first caller when a caller that joined it
+/// stops waiting: the first caller gets the metadata, a later lookup hits
+/// the cache, and the issuer is loaded once. Dropping the follower's future
+/// is how a Rust caller stops waiting.
+/// [contract:discovery-cache/cancelling-follower-preserves-load]
+pub async fn cancelling_a_follower_keeps_the_shared_load<F: DiscoveryCacheFixture>(fixture: &F) {
+    if !fixture.coalesces_loads() {
+        return;
+    }
+    let cache = fixture.discovery_cache();
+    let held = Arc::new(Held::default());
+    let (first, ()) =
+        futures_util::future::join(cache.resolve(ISSUER, held.load(Ok(metadata()))), async {
+            held.started().await;
+            let mut follower = cache.resolve(ISSUER, held.load(Ok(metadata())));
+            for _ in 0..REGISTER_TURNS {
+                let finished = std::future::poll_fn(|context| {
+                    Poll::Ready(follower.as_mut().poll(context).is_ready())
+                })
+                .await;
+                assert!(
+                    !finished,
+                    "a follower must wait while the shared load is held"
+                );
+                yield_now().await;
+            }
+            assert_eq!(
+                held.calls.load(Ordering::SeqCst),
+                1,
+                "the follower must join the held load, not start its own"
+            );
+            drop(follower);
+            held.open();
+        })
+        .await;
+    assert_eq!(
+        *first
+            .expect("the first caller keeps its load when a follower stops waiting")
+            .metadata,
+        metadata()
+    );
+    let calls = AtomicUsize::new(0);
+    let later = cache
+        .resolve(ISSUER, counted(&calls, Ok(metadata())))
+        .await
+        .unwrap();
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        0,
+        "a later lookup must hit the cache"
+    );
+    assert_eq!(*later.metadata, metadata());
+    assert_eq!(held.calls.load(Ordering::SeqCst), 1);
 }
 
 /// Names what goes unchecked when the fixture says the cache does not
