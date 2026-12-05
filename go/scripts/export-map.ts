@@ -5,6 +5,10 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_exports.ts";
 
 const implemented: Record<string, string> = {
+  matchRedirectUri:"MatchRedirectURI", isPublicSuffix:"IsPublicSuffix",
+  LEGACY_PBKDF2_ITERATIONS:"identity.LegacyPasswordIterations",
+  honoIdentityRoutes:"identity.NewHandler", HonoIdentityOptions:"identity.HandlerOptions",
+  runAuthorizationCodeServiceContractTests:"contracttest.AuthorizationCodes and issuer code generation tests",
   ClientInterface: "Client", UserInterface: "User", Token: "Token",
   TokenReaderInterface: "TokenReader", TokenTypeHint: "TokenHint",
   TokenConfirmation: "Confirmation", ActorClaim: "Actor", ScopeDecision: "ScopeDecision",
@@ -56,6 +60,7 @@ const partial: Record<string, [string, number]> = {
   HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
   MemorySessionStore:["bff.MemorySessionStore",432],EncryptedCookieSessionStore:["bff.CookieKeys.OpenSession and SealSession",432],
   EncryptedCookieAuthRequestStorage:["bff.CookieKeys.OpenPending and SealPending",432],
+  verifyLegacyPassword:["identity.VerifyImportedPassword (bcrypt and scrypt)",430],
   PasskeyService:["identity/passkey.Service",431],PasskeyServiceOptions:["identity/passkey.Options",431],
   MfaService:["identity.MFA",430], PasswordIdentityService:["identity.PasswordHasher",430],
   PasswordGrant: ["PasswordGrant",428], PasswordGrantOptions:["PasswordGrant.Authenticate",428], PasswordGrantServices:["ServerServices and PasswordGrant.Authenticate",428],

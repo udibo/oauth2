@@ -84,6 +84,8 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 }
 
 type AuthorizationServerOptions struct {
+	// IsPublicSuffix enables wildcard redirect registrations when configured.
+	IsPublicSuffix func(string) bool
 	SigningKeys    *SigningKeys
 	UserInfoClaims UserInfoClaims
 	EndSession     EndSession
@@ -103,6 +105,8 @@ type AuthorizationServerOptions struct {
 	TokenExchange     *TokenExchangeGrant
 	Extras            []ServerGrant
 	Scopes            []string
+	ClaimsSupported   []string
+	ACRValues         []string
 	ErrorFormat       ErrorFormat
 	AllowLoopbackHTTP bool
 }
@@ -148,6 +152,8 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		return nil, errors.New("invalid error format")
 	}
 	o.Scopes = slices.Clone(o.Scopes)
+	o.ClaimsSupported = slices.Clone(o.ClaimsSupported)
+	o.ACRValues = slices.Clone(o.ACRValues)
 	for _, v := range o.Scopes {
 		parsed, err := ParseScope(v)
 		if err != nil || len(parsed) != 1 {
@@ -253,8 +259,8 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	if path == "/end_session" && s.options.EndSession != nil {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		if r.Method != "GET" {
-			w.Header().Set("Allow", "GET")
+		if r.Method != "GET" && r.Method != "POST" {
+			w.Header().Set("Allow", "GET, POST")
 			w.WriteHeader(405)
 			return
 		}
@@ -303,6 +309,12 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		}
 		if s.options.Replay != nil {
 			doc["dpop_signing_alg_values_supported"] = []string{"ES256"}
+		}
+		if s.options.ClaimsSupported != nil {
+			doc["claims_supported"] = s.options.ClaimsSupported
+		}
+		if s.options.SigningKeys != nil && s.options.AuthorizationCode != nil && len(s.options.ACRValues) != 0 {
+			doc["acr_values_supported"] = s.options.ACRValues
 		}
 		if s.options.Scopes != nil {
 			doc["scopes_supported"] = s.options.Scopes

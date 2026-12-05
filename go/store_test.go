@@ -17,3 +17,10 @@ func TestDiscovery(t *testing.T) {
 		return oauth2.NewMemoryDiscoveryCache(clock, time.Hour, 100)
 	})
 }
+
+func TestAuthorizationCodeStore(t *testing.T) {
+	contracttest.AuthorizationCodes(t, func(t *testing.T) (oauth2.AuthorizationCodeStore, oauth2.GrantSubject, oauth2.Clock) {
+		store, sub, now := memoryFixture(t)
+		return store, sub, now
+	})
+}

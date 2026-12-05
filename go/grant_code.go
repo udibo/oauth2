@@ -73,33 +73,36 @@ func approvedScope(ctx context.Context, p TokenPolicy, sub GrantSubject) ([]stri
 	}
 }
 
-func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+// authorizationParameters reads the query and bounded POST form together so
+// repeated parameters across the two sources remain visible to validation.
+func authorizationParameters(w http.ResponseWriter, r *http.Request) (url.Values, error) {
 	raw := r.URL.RawQuery
-	switch r.Method {
-	case http.MethodGet:
-	case http.MethodPost:
+	if r.Method == http.MethodPost {
 		mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil || mt != "application/x-www-form-urlencoded" {
-			_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
-			return
+			return nil, oauthFailure("invalid_request")
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
 		if err != nil {
-			_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
-			return
+			return nil, oauthFailure("invalid_request")
 		}
 		if raw != "" {
 			raw += "&"
 		}
 		raw += string(body)
-	default:
+	}
+	return url.ParseQuery(raw)
+}
+
+func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		w.Header().Set("Allow", "GET, POST")
-		w.WriteHeader(405)
+		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	q, err := url.ParseQuery(raw)
+	q, err := authorizationParameters(w, r)
 	if err != nil || len(q["client_id"]) != 1 || len(q["redirect_uri"]) != 1 {
 		_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
 		return
@@ -110,7 +113,11 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	redirect := q.Get("redirect_uri")
-	if reg == nil || reg.Client == nil || reg.Client.ClientID() != q.Get("client_id") || !slices.Contains(reg.RedirectURIs, redirect) || safeEndpoint(redirect, s.options.AllowLoopbackHTTP) != nil {
+	if reg == nil || reg.Client == nil || reg.Client.ClientID() != q.Get("client_id") || safeEndpoint(redirect, s.options.AllowLoopbackHTTP) != nil {
+		_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
+		return
+	}
+	if _, ok := MatchRedirectURI(reg.RedirectURIs, redirect, s.options.IsPublicSuffix); !ok {
 		_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
 		return
 	}

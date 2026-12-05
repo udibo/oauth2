@@ -48,7 +48,7 @@ func (s *AuthorizationServer) userInfo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *AuthorizationServer) logout(w http.ResponseWriter, r *http.Request) error {
-	q, err := url.ParseQuery(r.URL.RawQuery)
+	q, err := authorizationParameters(w, r)
 	if err != nil {
 		return oauthFailure("invalid_request")
 	}
