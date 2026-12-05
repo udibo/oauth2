@@ -3,7 +3,6 @@ package identity_test
 import (
 	"encoding/hex"
 	"encoding/json"
-	"os"
 	"reflect"
 	"regexp"
 	"sync"
@@ -13,17 +12,12 @@ import (
 
 	"github.com/udibo/oauth2/go/contracttest"
 	"github.com/udibo/oauth2/go/identity"
+	"github.com/udibo/oauth2/go/internal/testvectors"
 )
 
 func vectors(t *testing.T, name string, dst any) {
 	t.Helper()
-	b, err := os.ReadFile("../../conformance/vectors/" + name + ".json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = json.Unmarshal(b, dst); err != nil {
-		t.Fatal(err)
-	}
+	testvectors.Load(t, "../../conformance/vectors", name, dst)
 }
 func TestCredentialVectors(t *testing.T) {
 	var totp struct {

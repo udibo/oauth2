@@ -139,8 +139,9 @@ browser session. Logout redirects must exactly match the client's registration.
 Run `go run ./cmd/conformance-server --exit-with-stdin` to start the seedable
 Go issuer. Add `--client` for the direct client harness. Both accept
 `--port` and expose a manual clock. CI runs the full shared server catalog
-against Go and exercises the four cross scenarios in both directions with
-TypeScript. The scenario check reconciles the passing IDs with the Go ledger.
+against Go and exercises the four cross scenarios with a Go client and Go
+issuer and in both directions with TypeScript. CI archives the shared runner
+JSON reports for each supported toolchain. The scenario check reconciles the passing IDs with the Go ledger.
 
 ## Identity credentials
 

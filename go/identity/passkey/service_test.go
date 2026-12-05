@@ -11,9 +11,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/udibo/oauth2/go/internal/testvectors"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
@@ -158,10 +158,6 @@ func TestCeremonyValidation(t *testing.T) {
 	}
 }
 func TestAuthenticatorDataVectors(t *testing.T) {
-	b, err := os.ReadFile("../../../conformance/vectors/passkey-authenticator-data.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var vectors struct {
 		Cases []struct {
 			Name     string
@@ -172,9 +168,7 @@ func TestAuthenticatorDataVectors(t *testing.T) {
 			}
 		}
 	}
-	if err = json.Unmarshal(b, &vectors); err != nil {
-		t.Fatal(err)
-	}
+	testvectors.Load(t, "../../../conformance/vectors", "passkey-authenticator-data", &vectors)
 	for _, v := range vectors.Cases {
 		t.Run(v.Name, func(t *testing.T) {
 			expected, ok := v.Expected["rust"]

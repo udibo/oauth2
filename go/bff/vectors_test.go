@@ -2,24 +2,18 @@ package bff_test
 
 import (
 	"encoding/json"
-	"os"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/udibo/oauth2/go/bff"
 	"github.com/udibo/oauth2/go/contracttest"
+	"github.com/udibo/oauth2/go/internal/testvectors"
 )
 
 func fixture(t *testing.T, name string, dst any) {
 	t.Helper()
-	data, err := os.ReadFile("../../conformance/vectors/" + name + ".json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = json.Unmarshal(data, dst); err != nil {
-		t.Fatal(err)
-	}
+	testvectors.Load(t, "../../conformance/vectors", name, dst)
 }
 func TestCookieHeaders(t *testing.T) {
 	var file struct {

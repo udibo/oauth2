@@ -4,6 +4,7 @@ package interop_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,9 +20,21 @@ type scenarioRun func(t *testing.T, project, pattern, target, clientTarget strin
 // executed. A scenario that unexpectedly passes or fails must be reconciled.
 func TestSharedScenarios(t *testing.T) {
 	passed := map[string]bool{}
+	runCount := 0
 	run := func(t *testing.T, project, pattern, target, clientTarget string) {
 		t.Helper()
 		report := filepath.Join(t.TempDir(), "results.json")
+		runCount++
+		if dir := os.Getenv("GO_CONFORMANCE_REPORT_DIR"); dir != "" {
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			path, err := filepath.Abs(filepath.Join(dir, fmt.Sprintf("%02d-%s.json", runCount, project)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			report = path
+		}
 		cmd := exec.CommandContext(t.Context(), "node", "node_modules/vitest/vitest.mjs", "run", "--project", project, "--testNamePattern", pattern, "--reporter=json", "--outputFile="+report)
 		cmd.Dir = "../../conformance/runner"
 		cmd.Env = append(os.Environ(), "CONFORMANCE_TARGET="+target, "CONFORMANCE_CLIENT_TARGET="+clientTarget, "CONFORMANCE_LANG=go")

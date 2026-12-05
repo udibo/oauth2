@@ -12,18 +12,13 @@ import (
 	"time"
 
 	"github.com/udibo/oauth2/go"
+	"github.com/udibo/oauth2/go/internal/testvectors"
 	"go.yaml.in/yaml/v3"
 )
 
-func fixture(t *testing.T, path string, dst any) {
+func fixture(t *testing.T, name string, dst any) {
 	t.Helper()
-	data, err := os.ReadFile("../conformance/vectors/" + path + ".json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = json.Unmarshal(data, dst); err != nil {
-		t.Fatal(err)
-	}
+	testvectors.Load(t, "../conformance/vectors", name, dst)
 }
 
 func TestErrorResponses(t *testing.T) {
