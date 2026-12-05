@@ -14,7 +14,7 @@ import type { AuthenticationContext } from "../../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../../utils/authentication-context.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
+import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
 import {
   InvalidClientError,
   InvalidGrantError,
@@ -61,7 +61,7 @@ import {
 export interface AuthorizationCodeGrantServices<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > extends GrantServices<Client, User, S> {
   /** Issues tokens and exchanges a code for its token in one atomic step. */
   tokenService: AuthorizationCodeTokenStore<Client, User, S>;
@@ -102,7 +102,7 @@ export interface CodeReuseEvent<Client extends ClientInterface> {
 export interface AuthorizationCodeGrantOptions<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > extends GrantOptions<S> {
   /** Whether to issue a refresh token with the access token. Defaults to `true`. */
   allowRefreshToken?: boolean;
@@ -195,7 +195,7 @@ interface CodeReplay<Client extends ClientInterface> {
 export interface GenerateAuthorizationCodeOptions<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > {
   /** Verified event to capture on this code, supplied by authentication policy. */
   authenticationContext?: AuthenticationContext;
@@ -241,7 +241,7 @@ export class AuthorizationCodeGrant<
   // oxlint-disable-next-line typescript/no-explicit-any
   User = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  S extends AbstractScope = any,
+  S extends ScopeInterface = any,
 > implements Grant<
   Client,
   User,

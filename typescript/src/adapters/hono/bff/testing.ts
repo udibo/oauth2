@@ -20,7 +20,7 @@ import { systemClock } from "../../../utils/clock.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import { delay } from "../../../utils/_delay.ts";
 import type { ClientInterface } from "../../../models/client.ts";
-import type { AbstractScope } from "../../../models/scope.ts";
+import type { ScopeInterface } from "../../../models/scope.ts";
 import type { TokenStore } from "../../../server/services/token.ts";
 import type { TokenBundle, UserInfoClaims } from "../../../client/mod.ts";
 import type { HonoBff } from "./bff.ts";
@@ -107,7 +107,7 @@ export async function createTestSession(
 export interface CreateAuthenticatedTestSessionOptions<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope,
+  Scope extends ScopeInterface,
 > {
   /**
    * The resource server's token service. The minted access token is saved
@@ -157,7 +157,7 @@ export interface CreateAuthenticatedTestSessionOptions<
 export async function createAuthenticatedTestSession<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope,
+  Scope extends ScopeInterface,
 >(
   bff: HonoBff,
   options: CreateAuthenticatedTestSessionOptions<Client, User, Scope>,

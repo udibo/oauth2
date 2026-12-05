@@ -23,7 +23,7 @@ import type {
 } from "../../models/token.ts";
 import type { AuthenticationContext } from "../../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../../utils/authentication-context.ts";
-import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
+import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
 import { BasicScope } from "../../models/scope.ts";
 import {
   InvalidScopeError,
@@ -51,7 +51,7 @@ import type {
 export interface GrantServices<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > {
   /** Looks up and authenticates clients presenting a token request. */
   clientService: ClientServiceInterface<Client, User>;
@@ -98,7 +98,7 @@ export interface TokenRequest {
 export interface Grant<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
   Services = GrantServices<Client, User, Scope>,
 > {
   /** The OAuth2 `grant_type` value this grant handles (e.g. `authorization_code`). */
@@ -224,7 +224,7 @@ export function grantServiceRequirements(
  * and the clock. Each grant's own options type extends this with its
  * grant-specific settings.
  */
-export interface GrantOptions<Scope extends AbstractScope = BasicScope> {
+export interface GrantOptions<Scope extends ScopeInterface = BasicScope> {
   /** Scope constructor used to parse scope strings. Defaults to {@linkcode BasicScope}. */
   Scope?: ScopeConstructor<Scope>;
   /**
@@ -240,7 +240,7 @@ export interface GrantOptions<Scope extends AbstractScope = BasicScope> {
  * The settings a grant resolves from its {@link GrantOptions}: how it parses
  * scope, whether it issues refresh tokens, and its clock.
  */
-export interface GrantSettings<Scope extends AbstractScope = BasicScope> {
+export interface GrantSettings<Scope extends ScopeInterface = BasicScope> {
   /** Constructor used to parse scope strings into scope objects. */
   readonly Scope: ScopeConstructor<Scope>;
   /** Whether tokens with a user are issued a refresh token. */
@@ -262,7 +262,7 @@ export interface GrantSettings<Scope extends AbstractScope = BasicScope> {
  * settings.allowRefreshToken; // true
  * ```
  */
-export function grantSettings<Scope extends AbstractScope = BasicScope>(
+export function grantSettings<Scope extends ScopeInterface = BasicScope>(
   options: {
     Scope?: ScopeConstructor<Scope>;
     allowRefreshToken?: boolean;
@@ -289,7 +289,7 @@ export function grantSettings<Scope extends AbstractScope = BasicScope>(
  * parseScope(BasicScope, "read write")?.toJSON(); // "read write"
  * ```
  */
-export function parseScope<Scope extends AbstractScope>(
+export function parseScope<Scope extends ScopeInterface>(
   Scope: ScopeConstructor<Scope>,
   scopeText?: string | null,
 ): Scope | undefined {
@@ -310,7 +310,7 @@ export function parseScope<Scope extends AbstractScope>(
 export async function acceptScope<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope,
+  Scope extends ScopeInterface,
 >(
   client: Client,
   user: User | undefined,
@@ -337,7 +337,7 @@ export async function acceptScope<
 export function capAtFamilyExpiry<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope,
+  Scope extends ScopeInterface,
 >(
   token: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
   familyExpiresAt: Date,
@@ -376,7 +376,7 @@ export function capAtFamilyExpiry<
 export interface GenerateTokenRequest<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > {
   /** The client the token is issued to. */
   readonly client: Client;
@@ -424,7 +424,7 @@ export interface GenerateTokenRequest<
 export async function generateToken<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope,
+  Scope extends ScopeInterface,
 >(
   settings: Pick<GrantSettings<Scope>, "allowRefreshToken" | "clock">,
   services: {
@@ -530,7 +530,7 @@ export async function generateToken<
 export function saveIssuedToken<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope,
+  Scope extends ScopeInterface,
 >(
   tokenService: Pick<
     TokenStore<Client, User, Scope>,
@@ -546,7 +546,7 @@ export function saveIssuedToken<
 function isRefreshToken<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope,
+  Scope extends ScopeInterface,
 >(
   token: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
 ): token is RefreshToken<Client, User, Scope> {

@@ -39,14 +39,14 @@
 
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { TokenReaderInterface } from "../../server/services/token.ts";
 
 /** The reader under test plus the tokens the suite exercises it with. */
 export interface TokenReaderContractFixture<
   C extends ClientInterface,
   U,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** The reader under test. */
   reader: TokenReaderInterface<C, U, S>;
@@ -75,7 +75,7 @@ export interface TokenReaderContractFixture<
 export interface TokenReaderContractOptions<
   C extends ClientInterface,
   U,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /**
    * Builds a fresh fixture for each test. Must be isolated — one test
@@ -92,7 +92,7 @@ export interface TokenReaderContractOptions<
 export function runTokenReaderContractTests<
   C extends ClientInterface,
   U,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 >(options: TokenReaderContractOptions<C, U, S>): void {
   describe(options.describeName ?? "TokenReaderInterface contract", () => {
     let fixture: TokenReaderContractFixture<C, U, S>;

@@ -47,7 +47,8 @@ import type {
   AuthenticationRequest,
 } from "../../models/authentication.ts";
 import type { ClientInterface } from "../../models/client.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { UserInterface } from "../../models/user.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import {
   type AuthorizeAuthenticationRequest,
   AuthorizationServer,
@@ -112,7 +113,7 @@ export type ExpressAuthenticateUserFn<
   Req extends ExpressRequestLike = ExpressRequestLike,
   Res extends ExpressResponseLike = ExpressResponseLike,
   Client extends ClientInterface = ClientInterface,
-  S extends AbstractScope = AbstractScope,
+  S extends ScopeInterface = ScopeInterface,
 > = (
   req: Req,
   res: Res,
@@ -120,7 +121,7 @@ export type ExpressAuthenticateUserFn<
 ) => Promise<
   | {
       user: User;
-      authorizedScope?: AbstractScope;
+      authorizedScope?: ScopeInterface;
       authenticationContext?: AuthenticationContext;
       reauthenticated?: boolean;
     }
@@ -137,7 +138,7 @@ export type ExpressAuthenticateUserFn<
  */
 export type ExpressHandleConsentFn<
   Client extends ClientInterface,
-  S extends AbstractScope,
+  S extends ScopeInterface,
   Req extends ExpressRequestLike = ExpressRequestLike,
   Res extends ExpressResponseLike = ExpressResponseLike,
 > = (
@@ -153,7 +154,7 @@ export type ExpressHandleConsentFn<
 export interface ExpressRoutesOptions<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
   Req extends ExpressRequestLike = ExpressRequestLike,
   Res extends ExpressResponseLike = ExpressResponseLike,
 > {
@@ -167,7 +168,7 @@ export interface ExpressRoutesOptions<
 export type ExpressAuthorizeHandlerOptions<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
   Req extends ExpressRequestLike = ExpressRequestLike,
   Res extends ExpressResponseLike = ExpressResponseLike,
 > = ExpressRoutesOptions<Client, User, S, Req, Res>;
@@ -180,8 +181,8 @@ export type ExpressAuthorizeHandlerOptions<
  */
 export class ExpressAuthorizationServer<
   Client extends ClientInterface,
-  User,
-  S extends AbstractScope = BasicScope,
+  User extends UserInterface,
+  S extends ScopeInterface = BasicScope,
   Services extends AuthorizationServerServices<Client, User, S> =
     AuthorizationServerServices<Client, User, S>,
 > extends AuthorizationServer<Client, User, S, Services> {

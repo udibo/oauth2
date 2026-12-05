@@ -26,7 +26,7 @@ import { assert, beforeEach, describe, expect, it } from "vitest";
 import { InvalidGrantError } from "../../errors.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { ClientInterface } from "../../models/client.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import {
   AuthorizationCodeGrant,
@@ -68,7 +68,7 @@ export interface CodeExchangeBarriers {
 export interface CodeExchangeContractServices<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** The user service both stores hydrate users from. */
   userService: UserServiceInterface<U>;
@@ -84,7 +84,7 @@ export interface CodeExchangeContractServices<
 export interface CodeExchangeContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /**
    * Returns fresh services for each case, with `exchangeCode` awaiting
@@ -193,7 +193,7 @@ async function settledWithin<T>(
 export function runCodeExchangeContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 >(options: CodeExchangeContractOptions<C, U, S>): void {
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;

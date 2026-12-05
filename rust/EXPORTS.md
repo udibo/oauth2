@@ -20,7 +20,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `Token` | `udibo_oauth2::models::Token` |  |  |
 | `TokenConfirmation` | `udibo_oauth2::models::TokenConfirmation` |  |  |
 | `TokenResponse` | `udibo_oauth2::models::TokenResponse` |  |  |
-| `AbstractScope` | `udibo_oauth2::scope::Scope` |  | Trait; `BasicScope` is the default implementation. |
+| `UserInterface` | `udibo_oauth2::models::User` |  |  |
+| `ScopeInterface` | `udibo_oauth2::scope::Scope` |  | Trait; `BasicScope` is the default implementation. |
 | `BasicScope` | `udibo_oauth2::scope::BasicScope` |  |  |
 | `ScopeConstructor` |  |  | Not ported: A scope type parses with `FromStr`, which the `Scope` trait requires. |
 | `Authorization` | `udibo_oauth2::models::Authorization` |  |  |
@@ -263,7 +264,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `LoginRedirect` | `udibo_oauth2::client::LoginRedirect` | client |  |
 | `LogoutOptions` | `udibo_oauth2::client::LogoutOptions` | client |  |
 | `LogoutRedirect` | `udibo_oauth2::client::LogoutRedirect` | client |  |
-| `OAuth2ClientBase` | `udibo_oauth2::client::OAuth2ClientBase` | client |  |
+| `OAuth2ClientInterface` | `udibo_oauth2::client::OAuth2Client` | client |  |
 | `SessionState` | `udibo_oauth2::client::SessionState` | client |  |
 | `SIGNED_OUT` | `udibo_oauth2::client::SIGNED_OUT` | client |  |
 | `UserInfoClaims` | `udibo_oauth2::client::UserInfoClaims` | client |  |

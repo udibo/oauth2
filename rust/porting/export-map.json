@@ -9,6 +9,10 @@
       "crate": "udibo-oauth2",
       "module": "models"
     },
+    "models/user.ts": {
+      "crate": "udibo-oauth2",
+      "module": "models"
+    },
     "models/token.ts": {
       "crate": "udibo-oauth2",
       "module": "models"
@@ -508,7 +512,7 @@
     "server/grants/grant.ts#grantServiceRequirements": {
       "skip": "Runtime list of the service methods a grant calls; Rust grant traits state their service bounds at compile time."
     },
-    "models/scope.ts#AbstractScope": {
+    "models/scope.ts#ScopeInterface": {
       "name": "Scope",
       "note": "Trait; `BasicScope` is the default implementation."
     },

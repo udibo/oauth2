@@ -12,7 +12,7 @@
 
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
 import type { ClientInterface } from "../models/client.ts";
-import type { AbstractScope, ScopeConstructor } from "../models/scope.ts";
+import type { ScopeInterface, ScopeConstructor } from "../models/scope.ts";
 import { BasicScope } from "../models/scope.ts";
 import type { IntrospectionResponse, Token } from "../models/token.ts";
 import type { TokenReaderInterface } from "./services/token.ts";
@@ -40,7 +40,7 @@ import {
 export interface IntrospectionTokenReaderOptions<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** URL of the authorization server's introspection endpoint. */
   introspectionEndpoint: string;
@@ -65,9 +65,8 @@ export interface IntrospectionTokenReaderOptions<
    * `undefined` when the token doesn't represent a user. Omit entirely if
    * your app never reads user info off the token.
    *
-   * This package's authorization server sets `sub` from its `subjectOf`
-   * option (the user's `id` by default — the same value its id_token and
-   * UserInfo carry) and omits it for a token with no user, whatever its
+   * This package's authorization server sets `sub` from the user's `id`
+   * (the same value its id_token and UserInfo carry) and omits it for a token with no user, whatever its
    * `introspectionClaims` hook returns, so `data.sub` is present only when
    * there is a resource owner and `data.sub ? {…} : undefined` is the whole
    * discriminator. Another authorization server may set `sub` to the client
@@ -152,7 +151,7 @@ export interface IntrospectionTokenReaderOptions<
 export class IntrospectionTokenReader<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > implements TokenReaderInterface<Client, User, S> {
   private introspectionEndpoint: string;
   private clientId: string;

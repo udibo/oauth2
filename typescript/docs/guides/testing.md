@@ -267,7 +267,7 @@ in the database.
 Follow the suite's options for the other interfaces: tokens, authorization
 codes, device codes, MFA, rate limits, lockout, token flows, token readers, and
 pending login requests
-(`AuthRequestStorage`, whose optional `take` is raced by eight concurrent
+(`AuthRequestStorage`, whose required `take` is raced by eight concurrent
 callers). Register an `AuthRequestStorage` shared between users with
 `clear: "scoped"` when its `clear()` removes only expired records: the suite
 then requires `clear()` to leave every in-progress sign-in intact and to remove

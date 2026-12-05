@@ -1,4 +1,4 @@
-import type { AbstractScope, BasicScope } from "./scope.ts";
+import type { ScopeInterface, BasicScope } from "./scope.ts";
 import type { ClientInterface } from "./client.ts";
 import type { AuthenticationContext } from "./authentication.ts";
 
@@ -13,7 +13,7 @@ import type { AuthenticationContext } from "./authentication.ts";
 export interface Token<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > {
   /** The access token string. */
   accessToken: string;
@@ -146,7 +146,7 @@ export interface ActorClaim {
 export interface RefreshToken<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > extends Token<Client, User, Scope> {
   /** The refresh token string. */
   refreshToken: string;

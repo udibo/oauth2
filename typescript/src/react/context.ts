@@ -11,7 +11,7 @@
 import { type Context, createContext } from "react";
 
 import type {
-  OAuth2ClientBase,
+  OAuth2ClientInterface,
   OAuth2Error,
   UserInfoClaims,
 } from "../client/mod.ts";
@@ -55,7 +55,7 @@ export interface OAuth2State {
 /** Internal context value shared by the provider and consumers. */
 export interface OAuth2ContextValue extends OAuth2State {
   /** The underlying client — a `BffClient` or a `DirectClient`. */
-  client: OAuth2ClientBase;
+  client: OAuth2ClientInterface;
 }
 
 /**

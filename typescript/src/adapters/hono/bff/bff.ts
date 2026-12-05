@@ -75,7 +75,8 @@ import {
   TemporarilyUnavailableError,
 } from "../../../errors.ts";
 import type { ClientInterface } from "../../../models/client.ts";
-import type { AbstractScope, BasicScope } from "../../../models/scope.ts";
+import type { UserInterface } from "../../../models/user.ts";
+import type { ScopeInterface, BasicScope } from "../../../models/scope.ts";
 import { defaultFetch } from "../../../utils/_default-fetch.ts";
 import { inboundRequestWithHeaders } from "../../../utils/_inbound-request.ts";
 import { timingSafeMatchIndex } from "../../../utils/_timing-safe.ts";
@@ -140,8 +141,8 @@ export type HonoBffResourceServer<
   // oxlint-disable-next-line typescript/no-explicit-any
   Client extends ClientInterface = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  User = any,
-  S extends AbstractScope = BasicScope,
+  User extends UserInterface = any,
+  S extends ScopeInterface = BasicScope,
 > =
   | HonoResourceServer<Client, User, S>
   | HonoAuthorizationServer<Client, User, S>;
@@ -1107,6 +1108,7 @@ function recordingAuthenticationControls(
   return {
     get: storage.get.bind(storage),
     set: (state, value) => storage.set(state, { ...value, ...controls }),
+    take: storage.take.bind(storage),
     delete: storage.delete.bind(storage),
     clear: storage.clear.bind(storage),
   };

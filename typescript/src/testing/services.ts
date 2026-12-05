@@ -38,7 +38,7 @@ import type {
   TokenConfirmation,
 } from "../models/token.ts";
 import type { DeviceAuthorization } from "../models/device-authorization.ts";
-import type { AbstractScope, BasicScope } from "../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../models/scope.ts";
 import type { AuthorizationCodeServiceInterface } from "../server/services/authorization-code.ts";
 import type { ClientServiceInterface } from "../server/services/client.ts";
 import type {
@@ -265,7 +265,7 @@ export class MemoryClientService<
 export interface MemoryTokenStoreOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** Resolves clients when hydrating stored tokens back into full records. */
   clientService: ClientServiceInterface<C, U>;
@@ -290,7 +290,7 @@ export interface MemoryTokenStoreOptions<
   clock?: Clock;
 }
 
-interface StoredToken<S extends AbstractScope> {
+interface StoredToken<S extends ScopeInterface> {
   resource?: string;
   actor?: ActorClaim;
   exchangedFrom?: string;
@@ -319,7 +319,7 @@ interface StoredToken<S extends AbstractScope> {
 export class MemoryTokenStore<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 >
   implements
     AuthorizationCodeTokenStore<C, U, S>,
@@ -804,7 +804,7 @@ export interface MemoryAuthorizationCodeServiceOptions<
   clock?: Clock;
 }
 
-interface StoredAuthorizationCode<S extends AbstractScope> {
+interface StoredAuthorizationCode<S extends ScopeInterface> {
   authenticationContext?: AuthenticationContext;
   codeHash: string;
   expiresAt: Date;
@@ -821,7 +821,7 @@ interface StoredAuthorizationCode<S extends AbstractScope> {
 let claimStoredCode: <
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   service: MemoryAuthorizationCodeService<C, U, S>,
   codeHash: string,
@@ -831,7 +831,7 @@ let claimStoredCode: <
 export class MemoryAuthorizationCodeService<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > implements AuthorizationCodeServiceInterface<C, U, S> {
   readonly #clock: Clock;
   /** Authorization-code lifetime in seconds applied by {@linkcode expiresAt}. */
@@ -950,7 +950,7 @@ export interface MemoryDeviceAuthorizationServiceOptions<
   clock?: Clock;
 }
 
-interface StoredDeviceAuthorization<S extends AbstractScope> {
+interface StoredDeviceAuthorization<S extends ScopeInterface> {
   deviceCodeHash: string;
   userCodeHash: string;
   expiresAt: Date;
@@ -966,7 +966,7 @@ interface StoredDeviceAuthorization<S extends AbstractScope> {
 let claimStoredDeviceCode: <
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   service: MemoryDeviceAuthorizationService<C, U, S>,
   deviceCodeHash: string,
@@ -976,7 +976,7 @@ let claimStoredDeviceCode: <
 export class MemoryDeviceAuthorizationService<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > implements DeviceAuthorizationServiceInterface<C, U, S> {
   readonly #clock: Clock;
   /** Device-authorization lifetime in seconds applied by {@linkcode expiresAt}. */

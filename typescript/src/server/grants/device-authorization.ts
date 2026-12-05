@@ -13,7 +13,7 @@ import { isPast } from "../../utils/_expiry.ts";
 import type { DeviceCodeTokenStore, TokenPolicy } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
+import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
 import {
   AccessDeniedError,
   AuthorizationPendingError,
@@ -51,7 +51,7 @@ import {
 export interface DeviceAuthorizationGrantServices<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > extends GrantServices<Client, User, S> {
   /** Issues tokens and redeems an approved device code in one atomic step. */
   tokenService: DeviceCodeTokenStore<Client, User, S>;
@@ -69,7 +69,7 @@ export interface DeviceAuthorizationGrantServices<
  * @see https://datatracker.ietf.org/doc/html/rfc8628
  */
 export interface DeviceAuthorizationGrantOptions<
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > extends GrantOptions<S> {
   /** Whether to issue a refresh token with the access token. Defaults to `true`. */
   allowRefreshToken?: boolean;
@@ -95,7 +95,7 @@ export class DeviceAuthorizationGrant<
   // oxlint-disable-next-line typescript/no-explicit-any
   User = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  S extends AbstractScope = any,
+  S extends ScopeInterface = any,
 > implements Grant<
   Client,
   User,
@@ -424,8 +424,8 @@ export class DeviceAuthorizationGrant<
 }
 
 function isWithinApprovedScope(
-  accepted: AbstractScope | undefined,
-  approved: AbstractScope | null | undefined,
+  accepted: ScopeInterface | undefined,
+  approved: ScopeInterface | null | undefined,
 ): boolean {
   if (!accepted || accepted.size === 0) return true;
   return approved ? approved.has(accepted) : false;

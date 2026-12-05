@@ -60,11 +60,12 @@ export interface AuthRequestStorageContractOptions {
    */
   makeStore(): Promise<AuthRequestStorage> | AuthRequestStorage;
   /**
-   * Set to `false` when the store deliberately omits the optional
-   * {@link AuthRequestStorage.take}. The suite then registers an ignored case
-   * naming what is not covered — two callbacks racing on one `state` can both
-   * redeem it — instead of passing in silence. Defaults to `true`, so a store
-   * that meant to implement it and does not fails loudly.
+   * Set to `false` when the store's {@link AuthRequestStorage.take} cannot be
+   * atomic, as with a cookie each request reads and rewrites. The suite then
+   * registers an ignored case naming what is not covered — two callbacks
+   * racing on one `state` can both redeem it — instead of passing in silence.
+   * Defaults to `true`, so a store that meant to be atomic and is not fails
+   * loudly.
    */
   take?: boolean;
   /**
@@ -203,10 +204,9 @@ export function runAuthRequestStorageContractTests(
         it("is implemented [contract:auth-request-storage/take/implemented]", () => {
           assert(
             typeof store.take === "function",
-            "take is optional, but without it DirectClient falls back to " +
-              "get then delete, and two callbacks racing on one state can " +
-              "both redeem it. Implement it, or pass `take: false` to record " +
-              "the gap.",
+            "take is required: DirectClient claims each record with it. " +
+              "Implement it atomically, or pass `take: false` to record that " +
+              "it cannot be atomic.",
           );
         });
 

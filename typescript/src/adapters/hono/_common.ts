@@ -15,7 +15,7 @@ import {
   assertRequireConditions,
   type RequireConditions,
 } from "../../models/authorization.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
 import { ResourceServer } from "../../server/resource-server.ts";
 import { assertRequestAuthority } from "../../utils/_request-authority.ts";
@@ -33,7 +33,7 @@ export const OAUTH2_CONTEXT_KEY = "@udibo/oauth2" as const;
 export interface HonoResourceServerVariables<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** The authenticated OAuth2 context set by the protect middleware. */
   [OAUTH2_CONTEXT_KEY]: AuthenticatedContext<Client, User, S>;
@@ -56,7 +56,7 @@ export function respondInContext(c: Context, response: Response): Response {
 export function createProtectMiddleware<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   server: ResourceServer<Client, User, S>,
   requiredScope?: S,
@@ -84,7 +84,7 @@ export function createProtectMiddleware<
 export function createRequireScopeMiddleware<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   server: ResourceServer<Client, User, S>,
   adapterName: string,
@@ -110,7 +110,7 @@ export function createRequireScopeMiddleware<
 export function createRequireMiddleware<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   server: ResourceServer<Client, User, S>,
   adapterName: string,
@@ -139,7 +139,7 @@ export function createRequireMiddleware<
 export async function authenticateHonoRequest<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   server: ResourceServer<Client, User, S>,
   c: Context | Request,
@@ -176,7 +176,7 @@ function nodeServerTarget(env: unknown): string | undefined {
 function baseAuthenticate<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   server: ResourceServer<Client, User, S>,
   request: Request,
@@ -196,7 +196,7 @@ function baseAuthenticate<
 export function readContext<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(c: Context, adapterName: string): AuthenticatedContext<Client, User, S> {
   const ctx = c.get(OAUTH2_CONTEXT_KEY) as
     | AuthenticatedContext<Client, User, S>

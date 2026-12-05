@@ -23,7 +23,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
 import { BasicScope } from "../../models/scope.ts";
-import type { AbstractScope } from "../../models/scope.ts";
+import type { ScopeInterface } from "../../models/scope.ts";
 import type { RefreshToken, Token } from "../../models/token.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
 import type {
@@ -42,7 +42,7 @@ import { CONCURRENT_CALLERS, race } from "./_race.ts";
 export type ContractTokenStore<
   C extends ClientInterface,
   U,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > = AuthorizationCodeTokenStore<C, U, S> &
   DeviceCodeTokenStore<C, U, S> &
   RefreshTokenStore<C, U, S>;
@@ -51,7 +51,7 @@ export type ContractTokenStore<
 export interface TokenStoreContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** Returns fresh services for each test. */
   makeServices():
@@ -148,7 +148,7 @@ const defaultMakeClient = <C extends ClientInterface>(seq: number): C =>
     id: `client-${seq}`,
     grants: ["authorization_code", "refresh_token"],
   }) as C;
-const defaultMakeScope = <S extends AbstractScope>(value: string): S =>
+const defaultMakeScope = <S extends ScopeInterface>(value: string): S =>
   new BasicScope(value) as unknown as S;
 const defaultMakeFamilyId = (): string => crypto.randomUUID();
 const randomVerifierHash = (): string =>
@@ -160,7 +160,7 @@ const randomVerifierHash = (): string =>
 export function runTokenStoreContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 >(options: TokenStoreContractOptions<C, U, S>): void {
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;

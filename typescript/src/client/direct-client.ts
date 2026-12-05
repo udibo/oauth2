@@ -52,7 +52,7 @@ import {
   type LogoutRedirect,
   mergedHeaders,
   clientFetch,
-  type OAuth2ClientBase,
+  type OAuth2ClientInterface,
   type SessionState,
   SIGNED_OUT,
   type UserInfoClaims,
@@ -77,7 +77,6 @@ import {
   type DiscoveryCache,
 } from "./discovery-cache.ts";
 import {
-  type AuthRequestRecord,
   type AuthRequestStorage,
   MemoryAuthRequestStorage,
   MemoryRefreshTokenStorage,
@@ -583,7 +582,7 @@ const MAX_DPOP_NONCE_ORIGINS = 32;
  * const tokens = await client.getClientCredentialsToken({ scope: "jobs:run" });
  * ```
  */
-export class DirectClient implements OAuth2ClientBase {
+export class DirectClient implements OAuth2ClientInterface {
   readonly #events = new EventBus();
   /** The configured `fetch`, or the global one resolved at call time. */
   protected readonly fetchImpl: typeof fetch;
@@ -1207,7 +1206,7 @@ export class DirectClient implements OAuth2ClientBase {
   ): Promise<ExchangeResult> {
     const authRequestStorage =
       options.authRequestStorage ?? this.#requireAuthRequestStorage();
-    const record = await claimAuthRequest(authRequestStorage, state);
+    const record = await authRequestStorage.take(state);
     if (!record) throw new InvalidGrantError("unknown state parameter");
     if (
       this.#authRequestTtlMs !== Infinity &&
@@ -1905,7 +1904,7 @@ export class DirectClient implements OAuth2ClientBase {
    * revokes and clears locally rather than sending the browser somewhere.
    *
    * Never rejects — a failure to resolve claims reports a signed-out session
-   * and emits `error`, per {@link OAuth2ClientBase.getSession}.
+   * and emits `error`, per {@link OAuth2ClientInterface.getSession}.
    *
    * @returns The current {@link SessionState}.
    */
@@ -2356,16 +2355,6 @@ function browserAuthRequestStorage(
 
 function browserRefreshTokenStorage(): RefreshTokenStorage | undefined {
   return inBrowserDocument() ? new MemoryRefreshTokenStorage() : undefined;
-}
-
-async function claimAuthRequest(
-  storage: AuthRequestStorage,
-  state: string,
-): Promise<AuthRequestRecord | null> {
-  if (storage.take) return await storage.take(state);
-  const record = await storage.get(state);
-  if (record) await storage.delete(state);
-  return record;
 }
 
 function assertUsableSecret(secret: string | undefined): void {

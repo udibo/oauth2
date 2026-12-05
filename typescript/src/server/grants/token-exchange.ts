@@ -13,14 +13,19 @@ import {
   ServerError,
 } from "../../errors.ts";
 import type { ClientInterface } from "../../models/client.ts";
-import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
+import type { UserInterface } from "../../models/user.ts";
+import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
 import type { ActorClaim, Token } from "../../models/token.ts";
 import { resourceIndicatorOf } from "../_resource-indicator.ts";
 import {
   type AuthenticatedClient,
   authenticateRequestClient,
 } from "../client-authentication.ts";
-import { type SigningKeyProvider, verifyJwt } from "../signing-keys.ts";
+import {
+  type SigningKeyProvider,
+  subjectOf,
+  verifyJwt,
+} from "../signing-keys.ts";
 import { sha256Hash } from "../utils/hash.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { ResourcePolicy } from "../services/token.ts";
@@ -69,7 +74,7 @@ const MAX_ACTOR_DEPTH_LIMIT = 8;
 export type TokenExchangeGrantServices<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > = GrantServices<Client, User, S>;
 
 /**
@@ -79,7 +84,7 @@ export type TokenExchangeGrantServices<
 export interface TokenExchangeContext<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > {
   /** The authenticated client asking for the exchange. */
   readonly client: Client;
@@ -104,7 +109,7 @@ export interface TokenExchangeContext<
 export interface TokenExchangeEvent<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > {
   /** Whether a token was issued. */
   readonly outcome: "issued" | "refused";
@@ -139,7 +144,7 @@ export interface TokenExchangeEvent<
 export interface TokenExchangeGrantOptions<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > extends Omit<GrantOptions<S>, "allowRefreshToken"> {
   /**
    * Opts issuance into single-resource indicators (RFC 8707), each decided by
@@ -152,8 +157,6 @@ export interface TokenExchangeGrantOptions<
    * to 4. An exchange that would exceed it is refused with `invalid_grant`.
    */
   maxActorDepth?: number;
-  /** Maps a user to the `sub` an `act` claim names. Defaults to its `id`. */
-  subjectOf?: (user: User) => string;
   /**
    * The authorization server's issuer, compared with a `may_act.iss`. A
    * subject token whose `may_act` names an issuer is refused without it.
@@ -222,7 +225,7 @@ function singleString(body: FormData, name: string): string | undefined {
 function isActive<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   token: Token<Client, User, S> | undefined,
   now: number,
@@ -290,9 +293,9 @@ export class TokenExchangeGrant<
   // oxlint-disable-next-line typescript/no-explicit-any
   Client extends ClientInterface = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  User = any,
+  User extends UserInterface = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  S extends AbstractScope = any,
+  S extends ScopeInterface = any,
 > implements Grant<
   Client,
   User,
@@ -584,12 +587,7 @@ export class TokenExchangeGrant<
 
   #subjectOf(token: Token<Client, User, S>): string {
     if (token.user === undefined) return token.client.id;
-    if (this.#options.subjectOf) return this.#options.subjectOf(token.user);
-    const id = (token.user as { id?: unknown }).id;
-    if (typeof id !== "string" || id === "") {
-      throw new ServerError("cannot name the actor token's subject");
-    }
-    return id;
+    return subjectOf(token.user);
   }
 
   #requestedTarget(body: FormData): string | undefined {
@@ -729,7 +727,7 @@ export class TokenExchangeGrant<
 }
 
 function assertProofHolder(
-  token: Token<ClientInterface, unknown, AbstractScope>,
+  token: Token<ClientInterface, unknown, ScopeInterface>,
   binding: TokenRequestBinding | undefined,
   parameter: string,
 ): void {

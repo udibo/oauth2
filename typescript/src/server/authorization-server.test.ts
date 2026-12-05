@@ -140,7 +140,6 @@ function createTestServer(
     introspectionClaims?: (
       token: Token<TestClient, TestUser, BasicScope>,
     ) => Record<string, unknown>;
-    subjectOf?: (user: TestUser) => string;
     claimsSupported?: string[];
     maxBodyBytes?: number;
     discoveryCacheControl?: string;
@@ -201,7 +200,6 @@ function createTestServer(
     isPublicSuffix: options.isPublicSuffix,
     introspectionClaims: options.introspectionClaims,
     canIntrospectToken: options.canIntrospectToken,
-    subjectOf: options.subjectOf,
     maxBodyBytes: options.maxBodyBytes,
   });
 
@@ -3870,36 +3868,6 @@ describe("AuthorizationServer", () => {
       expect(body.scope).toBe("read");
       expect(body.client_id).toBe("client-1");
       expect(body.sub).toBe("user-1");
-    });
-
-    it("derives sub from subjectOf, so introspection agrees with the id_token and UserInfo", async () => {
-      const result = createTestServer({
-        isPublicSuffix,
-        subjectOf: (user) => `acct:${user.id}`,
-      });
-      await setupTestData(result);
-      await result.tokenService.save({
-        accessToken: "subject-token",
-        accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        client: testClient,
-        user: testUser,
-        scope: new BasicScope("read"),
-      });
-
-      const response = await result.server.handleIntrospectionRequest(
-        formRequest(
-          "http://localhost/introspect",
-          {
-            token: "subject-token",
-          },
-          basicAuthHeader("client-1", "secret"),
-        ),
-      );
-
-      expect(response.status).toBe(200);
-      const body = await response.json();
-      expect(body.sub).toBe("acct:user-1");
-      expect(body.username).toBe("testuser");
     });
 
     it("keeps sub and username off a token with no user even when introspectionClaims supplies them", async () => {

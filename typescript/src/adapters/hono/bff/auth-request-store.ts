@@ -359,6 +359,14 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
         pending[state] = value;
         await this.#write(c, pending, state);
       },
+      take: async (state: string): Promise<AuthRequestRecord | null> => {
+        const pending = await this.#read(c);
+        if (!Object.hasOwn(pending, state)) return null;
+        const record = pending[state];
+        delete pending[state];
+        await this.#write(c, pending);
+        return record;
+      },
       delete: async (state: string): Promise<void> => {
         const pending = await this.#read(c);
         delete pending[state];
