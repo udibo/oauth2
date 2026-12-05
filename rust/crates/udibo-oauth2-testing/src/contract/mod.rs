@@ -34,6 +34,8 @@
     reason = "contract cases are tests: they fail by panicking and name uncovered cases on stderr"
 )]
 
+#[cfg(feature = "client")]
+pub mod auth_request_storage;
 pub mod authorization_code;
 pub mod client;
 pub mod code_exchange;
@@ -457,6 +459,37 @@ pub trait TokenReaderFixture: Fixture {
     fn user_id(&self, user: &<Self::Types as OAuth2Types>::User) -> String;
 }
 
+/// What an [`AuthRequestStorage`](udibo_oauth2::client::AuthRequestStorage)'s
+/// `clear` removes.
+#[cfg(feature = "client")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClearScope {
+    /// Every record, as a store private to one user or session does.
+    All,
+    /// Only expired records, as a store shared between users does, so one
+    /// user's sign-out does not cancel another's sign-in in progress.
+    Scoped,
+}
+
+/// Builds the store under test for the `auth-request-storage` suite.
+#[cfg(feature = "client")]
+pub trait AuthRequestStorageFixture: Fixture {
+    /// The store under test.
+    fn auth_request_storage(&self) -> &dyn udibo_oauth2::client::AuthRequestStorage;
+
+    /// What the store's `clear` removes. Defaults to [`ClearScope::All`].
+    fn clear_scope(&self) -> ClearScope {
+        ClearScope::All
+    }
+
+    /// Whether the store overrides `take` with an atomic claim. Defaults to
+    /// `true`; a store that keeps the read-then-delete default says `false`,
+    /// and the suite names the race it leaves open instead of checking it.
+    fn atomic_take(&self) -> bool {
+        true
+    }
+}
+
 /// Builds the replay store under test for the `dpop-replay-store` suite.
 pub trait DpopReplayStoreFixture: Fixture {
     /// The store under test.
@@ -615,6 +648,8 @@ macro_rules! __contract_suite {
     };
 }
 
+#[cfg(feature = "client")]
+pub use crate::run_auth_request_storage_contract_tests;
 pub use crate::{
     run_authorization_code_service_contract_tests, run_client_service_contract_tests,
     run_code_exchange_contract_tests, run_device_authorization_service_contract_tests,

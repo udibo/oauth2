@@ -30,6 +30,8 @@ default = ["aws-lc-rs"]
 aws-lc-rs = ["udibo-oauth2/aws-lc-rs"]
 # Pure-Rust cryptography from RustCrypto.
 rust-crypto = ["udibo-oauth2/rust-crypto"]
+# The contract suites for the client's storage.
+client = ["udibo-oauth2/client"]
 
 [package.metadata.docs.rs]
 all-features = true
