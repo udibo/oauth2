@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 
 use futures_util::future::maybe_done;
 use udibo_oauth2::OAuth2Types;
+use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::models::{DeviceAuthorization, Token};
 use udibo_oauth2::services::{CodeExchange, DeviceAuthorizationKey};
@@ -240,7 +241,7 @@ pub async fn keys_claim_presented_device_code<F: ClaimFixture + DeviceAuthorizat
         .exchange_device_code(
             presented.device_code.expose_secret(),
             &record,
-            token_for(&setup),
+            IssuedToken::Access(token_for(&setup)),
         )
         .await
         .unwrap();

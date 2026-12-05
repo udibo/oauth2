@@ -74,6 +74,22 @@ impl<T: OAuth2Types> IssuedToken<T> {
         }
     }
 
+    /// The access token, to change before it is saved.
+    pub fn token_mut(&mut self) -> &mut Token<T> {
+        match self {
+            Self::Access(token) => token,
+            Self::WithRefresh(refresh) => &mut refresh.token,
+        }
+    }
+
+    /// The access token, dropping any refresh token.
+    pub fn into_token(self) -> Token<T> {
+        match self {
+            Self::Access(token) => token,
+            Self::WithRefresh(refresh) => refresh.token,
+        }
+    }
+
     /// The refresh token record, when one was issued.
     pub fn refresh_token(&self) -> Option<&RefreshToken<T>> {
         match self {

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use common::{App, Memory};
+use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, RefreshToken, Token};
 use udibo_oauth2::scope::BasicScope;
@@ -196,7 +197,7 @@ impl<S: ContractTokenStore<App> + ?Sized> AuthorizationCodeTokenStore<App> for R
         &self,
         code: &str,
         authorization_code: &AuthorizationCode<App>,
-        token: Token<App>,
+        token: IssuedToken<App>,
     ) -> Result<CodeExchange<App>, OAuth2Error> {
         self.0.exchange_code(code, authorization_code, token).await
     }
@@ -217,7 +218,7 @@ impl<S: ContractTokenStore<App> + ?Sized> DeviceCodeTokenStore<App> for ReadThen
         &self,
         device_code: &str,
         authorization: &DeviceAuthorization<App>,
-        token: Token<App>,
+        token: IssuedToken<App>,
     ) -> Result<CodeExchange<App>, OAuth2Error> {
         self.0
             .exchange_device_code(device_code, authorization, token)

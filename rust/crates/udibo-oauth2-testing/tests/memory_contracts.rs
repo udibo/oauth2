@@ -48,3 +48,70 @@ mod attribute_form {
     run_token_reader_contract_tests!(Memory, allow(dead_code));
     run_dpop_replay_store_contract_tests!(Memory, allow(dead_code));
 }
+
+/// The memory store saves the refresh token an exchange carries, so the
+/// refresh grant can rotate it.
+mod exchange_with_refresh {
+    use std::time::{Duration, SystemTime};
+
+    use udibo_oauth2::authorization::IssuedToken;
+    use udibo_oauth2::crypto::random_token;
+    use udibo_oauth2::models::{AuthorizationCode, RefreshToken, Token};
+    use udibo_oauth2::services::CodeExchange;
+    use udibo_oauth2_testing::contract::{
+        AuthorizationCodeFixture, Fixture as _, ServicesFixture, TokenStoreFixture,
+    };
+
+    use super::*;
+
+    #[test]
+    fn saves_the_refresh_token_an_exchange_carries() {
+        futures_executor::block_on(async {
+            let fixture = <Memory>::new().await;
+            let user = fixture.make_user(1);
+            let client = fixture.make_client(1, "authorization_code");
+            fixture.add_user(&user, "pw").await;
+            fixture.add_client(&client, None, None).await;
+            let expires_at = SystemTime::now() + Duration::from_secs(60);
+            let code =
+                AuthorizationCode::new(random_token(16), expires_at, client.clone(), user.clone());
+            fixture
+                .authorization_code_service()
+                .save(code.clone())
+                .await
+                .unwrap();
+            let mut token = Token::new(random_token(16), client);
+            token.user = Some(user);
+            token.access_token_expires_at = Some(expires_at);
+            let refresh_value = random_token(16);
+            let refresh = RefreshToken::new(token, refresh_value.clone());
+
+            let exchange = fixture
+                .token_store()
+                .exchange_code(
+                    code.code.expose_secret(),
+                    &code,
+                    IssuedToken::WithRefresh(refresh),
+                )
+                .await
+                .unwrap();
+
+            assert!(
+                matches!(
+                    &exchange,
+                    CodeExchange::Exchanged(IssuedToken::WithRefresh(_))
+                ),
+                "{exchange:?}"
+            );
+            assert!(
+                fixture
+                    .token_store()
+                    .get_refresh_token(&refresh_value)
+                    .await
+                    .unwrap()
+                    .is_some(),
+                "the refresh token the exchange carried must be saved"
+            );
+        });
+    }
+}

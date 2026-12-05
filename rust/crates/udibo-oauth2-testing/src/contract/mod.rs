@@ -61,6 +61,7 @@ use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use udibo_oauth2::OAuth2Types;
+use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::dpop::DpopReplayStore;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
@@ -170,7 +171,7 @@ pub(crate) async fn exchanged_code<T: OAuth2Types>(
             .exchange_code(
                 authorization_code.code.expose_secret(),
                 authorization_code,
-                token,
+                IssuedToken::Access(token),
             )
             .await,
     )
@@ -188,7 +189,7 @@ pub(crate) async fn exchanged_device_code<T: OAuth2Types>(
             .exchange_device_code(
                 authorization.device_code.expose_secret(),
                 authorization,
-                token,
+                IssuedToken::Access(token),
             )
             .await,
     )
@@ -198,7 +199,7 @@ fn exchanged<T: OAuth2Types>(
     outcome: Result<CodeExchange<T>, OAuth2Error>,
 ) -> Result<Option<Token<T>>, OAuth2Error> {
     match outcome? {
-        CodeExchange::Exchanged(token) => Ok(Some(token)),
+        CodeExchange::Exchanged(token) => Ok(Some(token.into_token())),
         CodeExchange::Claimed => Ok(None),
         CodeExchange::Refused(error) => Err(error),
     }
