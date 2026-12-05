@@ -162,7 +162,7 @@ scenarios:
         expect: { count: 0 }
 
   - id: bff.callback.error-text-fixed
-    title: An error callback answers a fixed description, never the authorization server's text or URI
+    title: An error callback answers the error code without the authorization server's description or URI
     steps:
       - *login
       - browser: GET /auth/callback?error=access_denied&error_description=%3Cb%3Ecall%20555%3C%2Fb%3E&error_uri=https%3A%2F%2Fevil.example&state=${state}&iss=${issuer}
@@ -171,7 +171,6 @@ scenarios:
           status: 400
           json:
             error: access_denied
-            error_description: the authorization server refused the sign-in
             error_uri: { $absent: true }
           body: { $not: { $regex: "555|evil\\.example" } }
           cookie_absent: [__Host-oauth2_session]
@@ -184,9 +183,8 @@ scenarios:
         initiator: cross-site
         expect:
           status: 400
-          json:
-            error: invalid_request
-            error_description: the authorization server refused the sign-in
+          json: { error: invalid_request }
+          body: { $not: { $regex: "555" } }
           cookie_absent: [__Host-oauth2_session]
       - received: POST /token
         expect: { count: 0 }

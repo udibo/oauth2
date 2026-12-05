@@ -85,10 +85,9 @@ rules:
       An error callback answers the issuer's error only when an authorization
       response may carry it (RFC 6749 section 4.1.2.1, OpenID Connect Core
       1.0 section 3.1.2.6, RFC 8707 section 2), and invalid_request for any
-      other code. Its error_description is always the library's fixed "the
-      authorization server refused the sign-in": anyone can craft the
-      callback URL, so the issuer's error_description and error_uri are never
-      echoed (oauth2#511).
+      other code. Anyone can craft the callback URL, so the issuer's
+      error_description and error_uri are never echoed; a description, if
+      any, is the library's own (oauth2#511).
     checked_by: [bff.callback.error-text-fixed, bff.callback.error-code-unregistered]
   - id: fresh-login
     rule: >-
