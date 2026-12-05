@@ -23,6 +23,9 @@ udibo-oauth2-axum = { path = "../udibo-oauth2-axum", default-features = false, f
 udibo-oauth2-testing = { path = "../udibo-oauth2-testing", default-features = false }
 url.workspace = true
 
+[dev-dependencies]
+base64.workspace = true
+
 [features]
 default = ["aws-lc-rs"]
 # Cryptography from aws-lc-rs.
