@@ -79,7 +79,7 @@ where
                 "device authorization grant not configured",
             )
         })?;
-        let scope = parse_scope::<T::Scope>(form.get("scope"))?;
+        let scope = parse_scope(form.get("scope"))?;
         let verification_uri = context
             .verification_uri()
             .filter(|uri| !uri.is_empty())

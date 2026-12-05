@@ -58,7 +58,7 @@ pub struct TokenExchangeContext<'a, T: OAuth2Types> {
     /// The `act` claim a delegated token would carry.
     pub actor: &'a ActorClaim,
     /// The scope the issued token would carry.
-    pub scope: Option<&'a T::Scope>,
+    pub scope: Option<&'a Scope>,
     /// The resource the issued token would be bound to.
     pub resource: Option<&'a str>,
 }
@@ -128,7 +128,7 @@ pub struct TokenExchangeEvent<T: OAuth2Types> {
     /// The `act` claim of the issued token, or the one that was refused.
     pub actor: Option<ActorClaim>,
     /// The scope issued or being checked.
-    pub scope: Option<T::Scope>,
+    pub scope: Option<Scope>,
     /// The resource issued or being checked.
     pub resource: Option<String>,
     /// The lowercase hex SHA-256 digest of the subject token, the value the
@@ -163,7 +163,7 @@ struct Record<T: OAuth2Types> {
     user: Option<T::User>,
     subject_client_id: Option<String>,
     actor: Option<ActorClaim>,
-    scope: Option<T::Scope>,
+    scope: Option<Scope>,
     resource: Option<String>,
     exchanged_from: Option<String>,
 }
@@ -777,17 +777,23 @@ async fn attenuated_scope<T: OAuth2Types>(
     client: &T::Client,
     subject: &Token<T>,
     actor_token: Option<&Token<T>>,
-) -> Result<Option<T::Scope>, OAuth2Error> {
-    let requested = match parse_scope::<T::Scope>(form.get("scope"))? {
+) -> Result<Option<Scope>, OAuth2Error> {
+    let requested = match parse_scope(form.get("scope"))? {
         Some(scope) => Some(scope),
         None => subject.scope.clone(),
     };
-    let within = |scope: Option<&T::Scope>| {
+    let within = |scope: Option<&Scope>| {
         scope.is_none_or(|scope| {
             scope.is_empty()
-                || subject.scope.as_ref().is_some_and(|held| held.has(scope))
+                || subject
+                    .scope
+                    .as_ref()
+                    .is_some_and(|held| held.contains_all(scope))
                     && actor_token.is_none_or(|actor| {
-                        actor.scope.as_ref().is_some_and(|held| held.has(scope))
+                        actor
+                            .scope
+                            .as_ref()
+                            .is_some_and(|held| held.contains_all(scope))
                     })
         })
     };

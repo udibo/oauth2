@@ -7,7 +7,6 @@ use http::HeaderValue;
 use super::*;
 use crate::basic_auth::encode_basic_auth;
 use crate::models::Client;
-use crate::scope::BasicScope;
 use crate::services::async_trait;
 
 #[derive(Clone, Debug)]
@@ -27,7 +26,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = String;
-    type Scope = BasicScope;
 }
 
 #[derive(Default)]

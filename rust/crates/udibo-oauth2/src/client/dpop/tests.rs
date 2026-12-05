@@ -97,7 +97,6 @@ fn makes_proofs_the_server_verifier_accepts() {
 
     use crate::dpop::{DpopOptions, DpopProofTarget, MemoryDpopReplayStore, verify_dpop_proof};
     use crate::models::Client;
-    use crate::scope::BasicScope;
 
     #[derive(Clone, Debug)]
     struct TestClient;
@@ -111,7 +110,6 @@ fn makes_proofs_the_server_verifier_accepts() {
     impl crate::OAuth2Types for App {
         type Client = TestClient;
         type User = String;
-        type Scope = BasicScope;
     }
 
     let key = DpopKey::generate().unwrap();

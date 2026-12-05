@@ -5,6 +5,7 @@ use serde_json::{Map, Value};
 
 use crate::OAuth2Types;
 use crate::models::AuthenticationContext;
+use crate::scope::Scope;
 use crate::secret::SecretString;
 
 /// An access token, as token services store and the resource server reads it.
@@ -29,7 +30,7 @@ pub struct Token<T: OAuth2Types> {
     /// derive it from a later request or the client's current configuration.
     pub resource: Option<String>,
     /// The scope granted to the token.
-    pub scope: Option<T::Scope>,
+    pub scope: Option<Scope>,
     /// The verified claims the token carried, when the reader had them: a
     /// validated JWT's payload or an introspection response.
     pub claims: Option<Map<String, Value>>,
@@ -258,7 +259,6 @@ mod tests {
 
     use super::*;
     use crate::models::Client;
-    use crate::scope::BasicScope;
 
     #[derive(Clone, Debug)]
     struct TestClient;
@@ -275,7 +275,6 @@ mod tests {
     impl OAuth2Types for Types {
         type Client = TestClient;
         type User = String;
-        type Scope = BasicScope;
     }
 
     #[test]

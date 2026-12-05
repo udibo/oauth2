@@ -40,7 +40,7 @@ use udibo_oauth2::models::{
     TokenConfirmation, User,
 };
 use udibo_oauth2::resource::ResourceServer;
-use udibo_oauth2::scope::{BasicScope, Scope as _};
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{
     AccessTokenRequest, ClientService, DefaultTokenPolicy, ResourceContext, ResourcePolicy,
     ResourcePolicyContext, ScopeDecision, StaticResolver, TokenGenerator, TokenPolicy, TokenReader,
@@ -102,10 +102,9 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-    type Scope = BasicScope;
 }
 
-fn scope(text: &str) -> BasicScope {
+fn scope(text: &str) -> Scope {
     text.parse().unwrap()
 }
 
@@ -277,8 +276,8 @@ impl TokenPolicy<App> for Widen {
         &self,
         _client: &TestClient,
         _user: Option<&TestUser>,
-        _scope: Option<&BasicScope>,
-    ) -> Result<ScopeDecision<BasicScope>, ServiceError> {
+        _scope: Option<&Scope>,
+    ) -> Result<ScopeDecision<Scope>, ServiceError> {
         Ok(ScopeDecision::Grant(scope(self.0)))
     }
 
@@ -286,7 +285,7 @@ impl TokenPolicy<App> for Widen {
         &self,
         client: &TestClient,
         user: Option<&TestUser>,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::access_token_expires_at(&DefaultTokenPolicy::new(), client, user, scope)
             .await
@@ -296,7 +295,7 @@ impl TokenPolicy<App> for Widen {
         &self,
         client: &TestClient,
         user: &TestUser,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::refresh_token_expires_at(
             &DefaultTokenPolicy::new(),
@@ -312,7 +311,7 @@ impl TokenPolicy<App> for Widen {
         client: &TestClient,
         user: Option<&TestUser>,
         family_created_at: SystemTime,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::refresh_token_family_expires_at(
             &DefaultTokenPolicy::new(),
@@ -351,7 +350,7 @@ impl ResourcePolicy<App> for Resources {
         _client: &TestClient,
         _user: Option<&TestUser>,
         resource: Option<&str>,
-        _scope: Option<&BasicScope>,
+        _scope: Option<&Scope>,
         context: &ResourcePolicyContext,
     ) -> Result<bool, ServiceError> {
         self.asked
@@ -1415,7 +1414,7 @@ mod signed_subject_tokens {
         async fn user_claims(
             &self,
             _user: &TestUser,
-            _scope: Option<&BasicScope>,
+            _scope: Option<&Scope>,
             _client: &TestClient,
             _authentication_context: Option<&AuthenticationContext>,
         ) -> Result<Map<String, Value>, ServiceError> {

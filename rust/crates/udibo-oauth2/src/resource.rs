@@ -109,7 +109,7 @@ pub struct Authenticated<T: OAuth2Types> {
     /// The token, as its reader resolved it.
     pub token: Token<T>,
     /// The scope, roles, permissions and organization the token grants.
-    pub authorization: Authorization<T::Scope>,
+    pub authorization: Authorization,
 }
 
 impl<T: OAuth2Types> Authenticated<T> {
@@ -124,7 +124,7 @@ impl<T: OAuth2Types> Authenticated<T> {
     }
 
     /// The scope the token grants.
-    pub fn scope(&self) -> Option<&T::Scope> {
+    pub fn scope(&self) -> Option<&Scope> {
         self.token.scope.as_ref()
     }
 
@@ -145,8 +145,13 @@ pub struct ResourceServer<T: OAuth2Types, R> {
     dpop: Option<DpopOptions<T>>,
     dpop_url: DpopUrl,
     error_format: ErrorFormat,
+    scope_predicate: Option<ScopePredicate>,
     types: PhantomData<fn() -> T>,
 }
+
+/// Decides whether a granted scope satisfies a required one; see
+/// [`ResourceServer::with_scope_predicate`].
+pub type ScopePredicate = Arc<dyn Fn(&Scope, &Scope) -> bool + Send + Sync>;
 
 impl<T: OAuth2Types, R> fmt::Debug for ResourceServer<T, R> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -174,6 +179,7 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
             dpop: None,
             dpop_url: Arc::new(request_dpop_url),
             error_format: ErrorFormat::OAuth2,
+            scope_predicate: None,
             types: PhantomData,
         }
     }
@@ -246,6 +252,44 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
     #[must_use]
     pub fn with_error_format(mut self, error_format: ErrorFormat) -> Self {
         self.error_format = error_format;
+        self
+    }
+
+    /// Sets how [`assert_scope`](Self::assert_scope),
+    /// [`assert_authorized`](Self::assert_authorized) and
+    /// [`has_scope`](Self::has_scope) decide that the granted scope (first
+    /// argument) satisfies the required one (second). The default is set
+    /// containment. Use it to honor a scope hierarchy without changing the
+    /// tokens the authorization server issues. The predicate is asked only
+    /// about a non-empty granted scope and a non-empty requirement; see
+    /// [`scope_satisfies`](Self::scope_satisfies). It does not change
+    /// [`Authorization::has_scope`](crate::models::Authorization::has_scope),
+    /// which stays literal containment.
+    ///
+    /// # Example
+    ///
+    /// A granted `repo` satisfies a required `repo:read`:
+    ///
+    /// ```
+    /// # use udibo_oauth2::OAuth2Types;
+    /// # use udibo_oauth2::resource::ResourceServer;
+    /// # fn build<T: OAuth2Types, R>(resolver: R) -> ResourceServer<T, R> {
+    /// ResourceServer::new(resolver).with_scope_predicate(|granted, required| {
+    ///     required.tokens().all(|token| {
+    ///         granted.contains(token)
+    ///             || token
+    ///                 .split_once(':')
+    ///                 .is_some_and(|(parent, _)| granted.contains(parent))
+    ///     })
+    /// })
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn with_scope_predicate(
+        mut self,
+        predicate: impl Fn(&Scope, &Scope) -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.scope_predicate = Some(Arc::new(predicate));
         self
     }
 
@@ -344,39 +388,70 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
         Ok(token)
     }
 
-    /// Checks that `granted` covers `required`.
+    /// Whether `granted` satisfies `required`, the decision behind
+    /// [`assert_scope`](Self::assert_scope):
+    ///
+    /// - An empty `required` asks for nothing and is always satisfied.
+    /// - Otherwise an absent or empty `granted` never satisfies it, whatever
+    ///   the predicate says, so a token that grants nothing is never
+    ///   admitted by a careless predicate.
+    /// - Otherwise the predicate set with
+    ///   [`with_scope_predicate`](Self::with_scope_predicate) decides, or set
+    ///   containment when none is set.
+    pub fn scope_satisfies(&self, granted: Option<&Scope>, required: &Scope) -> bool {
+        if required.is_empty() {
+            return true;
+        }
+        let Some(granted) = granted.filter(|granted| !granted.is_empty()) else {
+            return false;
+        };
+        match &self.scope_predicate {
+            Some(predicate) => predicate(granted, required),
+            None => granted.contains_all(required),
+        }
+    }
+
+    /// Whether the authenticated token's scope satisfies `required`, with
+    /// this server's predicate ([`scope_satisfies`](Self::scope_satisfies)).
+    /// Use it in a handler instead of
+    /// [`Authorization::has_scope`](crate::models::Authorization::has_scope),
+    /// which is literal containment, when the server has a predicate.
+    pub fn has_scope(&self, authenticated: &Authenticated<T>, required: &Scope) -> bool {
+        self.scope_satisfies(authenticated.scope(), required)
+    }
+
+    /// Checks that `granted` satisfies `required`
+    /// ([`scope_satisfies`](Self::scope_satisfies)).
     ///
     /// # Errors
     ///
     /// `insufficient_scope`, challenging for `required`, when it does not.
     pub fn assert_scope(
         &self,
-        granted: Option<&T::Scope>,
-        required: &T::Scope,
+        granted: Option<&Scope>,
+        required: &Scope,
     ) -> Result<(), OAuth2Error> {
-        if granted.is_some_and(|granted| granted.has(required)) {
+        if self.scope_satisfies(granted, required) {
             return Ok(());
         }
         let error = OAuth2Error::new(ErrorCode::InsufficientScope, "insufficient scope");
         Err(self.challenged(error, Some(&required.to_string())))
     }
 
-    /// Checks `authenticated` against `conditions`: the scope, then the
-    /// organization, roles and permissions.
+    /// Checks `authenticated` against `conditions`: the scope (with this
+    /// server's predicate), then the organization, roles and permissions.
     ///
     /// # Errors
     ///
     /// `insufficient_scope` for a missing scope; `insufficient_permissions`,
-    /// naming the first unmet condition, for the rest; `invalid_scope` when
-    /// a required scope does not parse.
+    /// naming the first unmet condition, for the rest.
     pub fn assert_authorized(
         &self,
         authenticated: &Authenticated<T>,
         conditions: &RequireConditions,
     ) -> Result<(), OAuth2Error> {
-        if !conditions.scope.is_empty() {
-            let required: T::Scope = conditions.scope.join(" ").parse()?;
-            self.assert_scope(authenticated.scope(), &required)?;
+        if let Some(required) = &conditions.scope {
+            self.assert_scope(authenticated.scope(), required)?;
         }
         match authenticated.authorization.unmet(conditions) {
             None => Ok(()),
@@ -464,7 +539,7 @@ where
     pub async fn authenticate(
         &self,
         request: &Request,
-        required_scope: Option<&T::Scope>,
+        required_scope: Option<&Scope>,
     ) -> Result<Authenticated<T>, OAuth2Error> {
         self.authenticated(request, required_scope)
             .await
@@ -474,7 +549,7 @@ where
     async fn authenticated(
         &self,
         request: &Request,
-        required_scope: Option<&T::Scope>,
+        required_scope: Option<&Scope>,
     ) -> Result<Authenticated<T>, OAuth2Error> {
         let context = self.resolver.resolve(&head_of(request)).await?;
         let authenticated = self

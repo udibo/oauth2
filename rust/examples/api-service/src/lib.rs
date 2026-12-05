@@ -20,7 +20,7 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::{Client, IntrospectionResponse, User};
 use udibo_oauth2::resource::{IntrospectionMapper, IntrospectionTokenReader, ResourceServer};
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{ResourceContext, StaticResolver, TokenReader, async_trait};
 use udibo_oauth2::transport::ReqwestHttpClient;
 use udibo_oauth2_axum::resource::{Protect, Protected};
@@ -65,7 +65,6 @@ pub struct Example;
 impl OAuth2Types for Example {
     type Client = ExampleClient;
     type User = ExampleUser;
-    type Scope = BasicScope;
 }
 
 /// Where tokens are read from. Tests build it over a stub reader.
@@ -231,7 +230,7 @@ pub fn app(server: Arc<Server>) -> Result<Router, OAuth2Error> {
     let protected = |scope: Option<&str>| -> Result<_, OAuth2Error> {
         let protect = Protect::new(server.clone());
         Ok(match scope {
-            Some(scope) => protect.with_scope(scope.parse::<BasicScope>()?),
+            Some(scope) => protect.with_scope(scope.parse::<Scope>()?),
             None => protect,
         })
     };

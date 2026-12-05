@@ -232,7 +232,7 @@ pub trait TokenStoreFixture: ServicesFixture {
     fn token_store(&self) -> &dyn ContractTokenStore<Self::Types>;
 
     /// The scope `value` names. Defaults to parsing it.
-    fn make_scope(&self, value: &str) -> <Self::Types as OAuth2Types>::Scope {
+    fn make_scope(&self, value: &str) -> udibo_oauth2::scope::Scope {
         value.parse().expect("the fixture scope should parse")
     }
 
@@ -618,7 +618,7 @@ pub trait TokenPolicyFixture: Fixture {
     fn make_client(&self) -> <Self::Types as OAuth2Types>::Client;
 
     /// The scope `value` names. Defaults to parsing it.
-    fn make_scope(&self, value: &str) -> <Self::Types as OAuth2Types>::Scope {
+    fn make_scope(&self, value: &str) -> udibo_oauth2::scope::Scope {
         value.parse().expect("the fixture scope should parse")
     }
 

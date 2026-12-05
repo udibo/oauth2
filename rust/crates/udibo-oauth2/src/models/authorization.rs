@@ -1,7 +1,7 @@
 use indexmap::IndexSet;
 use serde_json::{Map, Value};
 
-use crate::scope::{BasicScope, Scope};
+use crate::scope::Scope;
 
 /// The active organization a credential was issued in: the one organization
 /// whose roles and permissions it carries.
@@ -43,10 +43,11 @@ pub enum OrganizationRequirement {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct RequireConditions {
-    /// Scope tokens the client must have been granted. [`Authorization::unmet`]
-    /// ignores them: the resource server asserts scope itself so its
-    /// `insufficient_scope` challenge stays the same.
-    pub scope: Vec<String>,
+    /// The scope the client must have been granted, parsed once when the
+    /// conditions are built. [`Authorization::unmet`] ignores it: the
+    /// resource server asserts scope itself, with its scope predicate, so
+    /// its `insufficient_scope` challenge stays the same.
+    pub scope: Option<Scope>,
     /// Permissions the subject must hold ([`Authorization::can`]).
     pub permission: Vec<String>,
     /// Issuer-wide roles the subject must hold ([`Authorization::has_role`]).
@@ -86,7 +87,7 @@ pub enum AuthorizationFailure {
 /// ```
 /// use serde_json::json;
 /// use udibo_oauth2::models::{authorization_from_claims, OrganizationMatch};
-/// use udibo_oauth2::scope::BasicScope;
+/// use udibo_oauth2::scope::Scope;
 ///
 /// let claims = json!({
 ///     "roles": ["editor"],
@@ -95,7 +96,7 @@ pub enum AuthorizationFailure {
 ///     "org_slug": "acme",
 ///     "org_roles": ["admin"],
 /// });
-/// let authorization = authorization_from_claims::<BasicScope>(claims.as_object(), None);
+/// let authorization = authorization_from_claims(claims.as_object(), None);
 /// assert!(authorization.can("posts:write"));
 /// assert!(authorization.in_organization(Some(&OrganizationMatch::Id("org-1".into()))));
 /// assert!(authorization.in_organization(Some(&OrganizationMatch::Slug("acme".into()))));
@@ -103,14 +104,14 @@ pub enum AuthorizationFailure {
 /// assert!(!authorization.has_role("admin")); // an organization role
 /// ```
 #[derive(Clone, Debug, PartialEq)]
-pub struct Authorization<S: Scope = BasicScope> {
-    scope: Option<S>,
+pub struct Authorization {
+    scope: Option<Scope>,
     roles: IndexSet<String>,
     permissions: IndexSet<String>,
     organization: Option<OrganizationContext>,
 }
 
-impl<S: Scope> Default for Authorization<S> {
+impl Default for Authorization {
     fn default() -> Self {
         Self {
             scope: None,
@@ -121,10 +122,10 @@ impl<S: Scope> Default for Authorization<S> {
     }
 }
 
-impl<S: Scope> Authorization<S> {
+impl Authorization {
     /// An authorization from already-parsed parts.
     pub fn new(
-        scope: Option<S>,
+        scope: Option<Scope>,
         roles: impl IntoIterator<Item = String>,
         permissions: impl IntoIterator<Item = String>,
         organization: Option<OrganizationContext>,
@@ -138,7 +139,7 @@ impl<S: Scope> Authorization<S> {
     }
 
     /// The scope granted to the client, when known.
-    pub fn scope(&self) -> Option<&S> {
+    pub fn scope(&self) -> Option<&Scope> {
         self.scope.as_ref()
     }
 
@@ -160,11 +161,18 @@ impl<S: Scope> Authorization<S> {
     /// Whether the client was granted every token of the space-delimited
     /// `scope`: the delegation check, distinct from what the person may do.
     /// `false` when the granted scope is unknown or `scope` does not parse.
+    ///
+    /// This is literal containment. It does not apply a resource server's
+    /// scope predicate: on a server built `with_scope_predicate`, a handler
+    /// asks the server's `has_scope` instead, so it gets the answer the
+    /// server's own check gave.
     pub fn has_scope(&self, scope: &str) -> bool {
         let Some(granted) = &self.scope else {
             return false;
         };
-        scope.parse::<S>().is_ok_and(|wanted| granted.has(&wanted))
+        scope
+            .parse::<Scope>()
+            .is_ok_and(|wanted| granted.contains_all(&wanted))
     }
 
     /// Whether the subject holds `permission`. Prefer it to role checks: a
@@ -247,10 +255,10 @@ fn strings_of(value: Option<&Value>) -> impl Iterator<Item = String> + '_ {
 /// there is no active organization unless `org_id` is a string. The claims
 /// are trusted: verify them first. `scope` comes separately because an access
 /// token's scope arrives already parsed and ID tokens carry none.
-pub fn authorization_from_claims<S: Scope>(
+pub fn authorization_from_claims(
     claims: Option<&Map<String, Value>>,
-    scope: Option<S>,
-) -> Authorization<S> {
+    scope: Option<Scope>,
+) -> Authorization {
     let claim = |name: &str| claims.and_then(|claims| claims.get(name));
     let organization = claim("org_id")
         .and_then(Value::as_str)

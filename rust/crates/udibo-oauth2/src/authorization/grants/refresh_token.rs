@@ -16,7 +16,6 @@ use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::GrantType;
 use crate::models::{Client, RefreshToken};
-use crate::scope::Scope;
 use crate::services::{RefreshTokenStore, TokenStore};
 
 /// How far the store's clock may disagree with the grant's when judging the
@@ -297,8 +296,11 @@ where
 
         let user = current.token.user.as_ref();
         let mut scope = current.token.scope.clone();
-        if let Some(requested) = parse_scope::<T::Scope>(form.get("scope"))? {
-            if !scope.as_ref().is_some_and(|scope| scope.has(&requested)) {
+        if let Some(requested) = parse_scope(form.get("scope"))? {
+            if !scope
+                .as_ref()
+                .is_some_and(|scope| scope.contains_all(&requested))
+            {
                 return Err(OAuth2Error::new(
                     ErrorCode::InvalidScope,
                     "requested scope exceeds the scope of the original grant",

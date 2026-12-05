@@ -2,9 +2,9 @@
 
 use serde::Deserialize;
 use udibo_oauth2::basic_auth::{BasicAuth, encode_basic_auth, parse_basic_auth};
-use udibo_oauth2::error::ErrorCode;
+use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::pkce::{ChallengeMethods, validate_code_verifier};
-use udibo_oauth2::scope::{BasicScope, Scope};
+use udibo_oauth2::scope::Scope;
 
 #[expect(
     clippy::unwrap_used,
@@ -34,7 +34,7 @@ struct ScopeCase {
 fn scope_vectors() {
     let vectors: ScopeVectors = load("scope.json");
     for case in vectors.cases {
-        let parsed = case.input.parse::<BasicScope>();
+        let parsed = case.input.parse::<Scope>();
         match case.tokens {
             Some(tokens) => {
                 let scope = parsed.unwrap_or_else(|e| panic!("{}: {e}", case.name));
@@ -43,7 +43,7 @@ fn scope_vectors() {
             }
             None => {
                 assert_eq!(
-                    parsed.unwrap_err().code(),
+                    OAuth2Error::from(parsed.unwrap_err()).code(),
                     ErrorCode::InvalidScope,
                     "{}",
                     case.name

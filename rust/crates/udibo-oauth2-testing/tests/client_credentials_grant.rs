@@ -29,7 +29,7 @@ use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{ErrorCode, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{ActorClaim, AuthenticationContext, Client, TokenConfirmation, User};
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::services::{
     AccessTokenExtensions, AccessTokenRequest, DefaultTokenPolicy, OpaqueTokenGenerator,
@@ -80,7 +80,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-    type Scope = BasicScope;
 }
 
 type Context = Arc<MemoryContext<App>>;
@@ -109,7 +108,7 @@ fn user(id: &str) -> TestUser {
     TestUser { id: id.to_owned() }
 }
 
-fn scope(text: &str) -> BasicScope {
+fn scope(text: &str) -> Scope {
     text.parse().unwrap()
 }
 
@@ -166,14 +165,14 @@ impl TokenGenerator<App> for Recording {
 
 /// The default policy with a fixed scope decision and optional family cap.
 struct Deciding {
-    decision: ScopeDecision<BasicScope>,
+    decision: ScopeDecision<Scope>,
     family: Option<Duration>,
     unexpiring: bool,
     asked: Mutex<Vec<Option<String>>>,
 }
 
 impl Deciding {
-    fn new(decision: ScopeDecision<BasicScope>) -> Self {
+    fn new(decision: ScopeDecision<Scope>) -> Self {
         Self {
             decision,
             family: None,
@@ -193,8 +192,8 @@ impl TokenPolicy<App> for Deciding {
         &self,
         _client: &TestClient,
         user: Option<&TestUser>,
-        _scope: Option<&BasicScope>,
-    ) -> Result<ScopeDecision<BasicScope>, ServiceError> {
+        _scope: Option<&Scope>,
+    ) -> Result<ScopeDecision<Scope>, ServiceError> {
         self.asked
             .lock()
             .unwrap()
@@ -206,7 +205,7 @@ impl TokenPolicy<App> for Deciding {
         &self,
         client: &TestClient,
         user: Option<&TestUser>,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         if self.unexpiring {
             return Ok(None);
@@ -224,7 +223,7 @@ impl TokenPolicy<App> for Deciding {
         &self,
         client: &TestClient,
         user: &TestUser,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         if self.unexpiring {
             return Ok(None);
@@ -243,7 +242,7 @@ impl TokenPolicy<App> for Deciding {
         _client: &TestClient,
         _user: Option<&TestUser>,
         family_created_at: SystemTime,
-        _scope: Option<&BasicScope>,
+        _scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         Ok(self.family.map(|family| family_created_at + family))
     }
@@ -271,7 +270,7 @@ impl ResourcePolicy<App> for Targets {
         _client: &TestClient,
         user: Option<&TestUser>,
         resource: Option<&str>,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
         context: &ResourcePolicyContext,
     ) -> Result<bool, ServiceError> {
         self.judged.lock().unwrap().push(Judged {
@@ -1036,14 +1035,11 @@ mod shared_steps {
 
     #[test]
     fn parses_an_absent_or_empty_scope_as_none() {
-        assert_eq!(parse_scope::<BasicScope>(None).unwrap(), None);
-        assert_eq!(parse_scope::<BasicScope>(Some("")).unwrap(), None);
+        assert_eq!(parse_scope(None).unwrap(), None);
+        assert_eq!(parse_scope(Some("")).unwrap(), None);
+        assert_eq!(parse_scope(Some("read")).unwrap(), Some(scope("read")));
         assert_eq!(
-            parse_scope::<BasicScope>(Some("read")).unwrap(),
-            Some(scope("read"))
-        );
-        assert_eq!(
-            parse_scope::<BasicScope>(Some(" read")).unwrap_err().code(),
+            parse_scope(Some(" read")).unwrap_err().code(),
             ErrorCode::InvalidScope
         );
     }

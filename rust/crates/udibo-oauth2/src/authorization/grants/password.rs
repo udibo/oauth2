@@ -121,7 +121,7 @@ impl<T: OAuth2Types, C: PasswordContext<T>> Grant<T, C> for PasswordGrant<T> {
         binding: Option<&TokenBinding>,
     ) -> Result<IssuedToken<T>, OAuth2Error> {
         let client = &client.client;
-        let requested = parse_scope::<T::Scope>(request.form.get("scope"))?;
+        let requested = parse_scope(request.form.get("scope"))?;
         let required = |name: &str| {
             request
                 .form

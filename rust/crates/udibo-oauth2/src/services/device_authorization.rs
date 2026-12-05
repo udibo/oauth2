@@ -5,6 +5,7 @@ use async_trait::async_trait;
 use crate::OAuth2Types;
 use crate::error::ServiceError;
 use crate::models::DeviceAuthorization;
+use crate::scope::Scope;
 
 /// Which stored device authorization an operation acts on: by its device
 /// code, as the polling device knows it, or by its user code, as a
@@ -57,21 +58,21 @@ pub trait DeviceAuthorizationService<T: OAuth2Types>: Send + Sync {
     async fn generate_device_code(
         &self,
         client: &T::Client,
-        scope: Option<&T::Scope>,
+        scope: Option<&Scope>,
     ) -> Result<String, ServiceError>;
 
     /// A new user code: short and easy to type, such as `BCDF-GHJK`.
     async fn generate_user_code(
         &self,
         client: &T::Client,
-        scope: Option<&T::Scope>,
+        scope: Option<&Scope>,
     ) -> Result<String, ServiceError>;
 
     /// When a new authorization would expire.
     async fn expires_at(
         &self,
         client: &T::Client,
-        scope: Option<&T::Scope>,
+        scope: Option<&Scope>,
     ) -> Result<SystemTime, ServiceError>;
 
     /// Stores a new authorization under both of its codes.
@@ -114,7 +115,7 @@ pub trait DeviceAuthorizationService<T: OAuth2Types>: Send + Sync {
         &self,
         key: DeviceAuthorizationKey<'_>,
         user: T::User,
-        scope: Option<T::Scope>,
+        scope: Option<Scope>,
     ) -> Result<DeviceAuthorization<T>, ServiceError>;
 
     /// Denies a pending authorization and returns the stored record, under

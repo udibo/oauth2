@@ -1,6 +1,7 @@
 use std::time::{Duration, SystemTime};
 
 use crate::OAuth2Types;
+use crate::scope::Scope;
 use crate::secret::SecretString;
 
 /// A device authorization request (RFC 8628) as the device authorization
@@ -17,7 +18,7 @@ pub struct DeviceAuthorization<T: OAuth2Types> {
     /// The client that started the request.
     pub client: T::Client,
     /// The requested scope.
-    pub scope: Option<T::Scope>,
+    pub scope: Option<Scope>,
     /// The minimum polling interval.
     pub interval: Duration,
     /// Whether the user approved the request.

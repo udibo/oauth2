@@ -11,7 +11,6 @@ use serde_json::json;
 
 use super::*;
 use crate::models::Client;
-use crate::scope::BasicScope;
 
 const NOW: u64 = 1_700_000_000;
 const TOKEN_URL: &str = "https://auth.example.com/token";
@@ -31,7 +30,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = String;
-    type Scope = BasicScope;
 }
 
 #[derive(Debug)]

@@ -10,7 +10,6 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::dpop::{DpopReplayStore, MemoryDpopReplayStore};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, Token};
-use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
     AuthorizationCodeService, ClientService, DefaultTokenPolicy, DeviceAuthorizationService,
     OpaqueTokenGenerator, TokenGenerator, TokenPolicy, TokenReader, UserService, async_trait,
@@ -64,7 +63,6 @@ pub struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-    type Scope = BasicScope;
 }
 
 /// How [`Memory`] builds the token store under test from the in-memory one.

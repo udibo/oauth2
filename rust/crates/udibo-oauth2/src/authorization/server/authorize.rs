@@ -23,7 +23,7 @@ use crate::authorization::{
 use crate::error::{ErrorCode, OAuth2Error, error_response};
 use crate::models::{AuthorizeParameters, Client as _, GrantType};
 use crate::pkce::validate_code_challenge;
-use crate::scope::Scope as _;
+use crate::scope::Scope;
 use crate::services::{AuthorizationCodeTokenStore, Resolver, ResourcePolicyContext};
 use crate::{OAuth2Types, Request, Response};
 
@@ -152,7 +152,7 @@ where
             return Err(invalid_request("state required"));
         }
         validate_response_type(params.response_type.as_deref())?;
-        let requested_scope = parse_scope::<T::Scope>(params.scope.as_deref())?;
+        let requested_scope = parse_scope(params.scope.as_deref())?;
         validate_challenge(grant, &params)?;
         let resource_policy = grant.resource_policy();
         let resource = match resource_policy {
@@ -463,11 +463,11 @@ async fn resolve_scope_and_consent<T: OAuth2Types, C: AuthorizationCodeContext<T
     request: &Request,
     context: &C,
     user: &T::User,
-    requested_scope: Option<T::Scope>,
-    authorized_scope: Option<&T::Scope>,
+    requested_scope: Option<Scope>,
+    authorized_scope: Option<&Scope>,
     handle_consent: Option<&dyn HandleConsent<T, C>>,
     authentication: &AuthorizeAuthentication<'_, T>,
-) -> Result<Consented<T::Scope>, OAuth2Error>
+) -> Result<Consented<Scope>, OAuth2Error>
 where
     C::TokenStore: AuthorizationCodeTokenStore<T>,
 {
@@ -484,7 +484,9 @@ where
     let needs_consent = force_consent
         || match authorized_scope {
             None => true,
-            Some(authorized) => scope.as_ref().is_some_and(|scope| !authorized.has(scope)),
+            Some(authorized) => scope
+                .as_ref()
+                .is_some_and(|scope| !authorized.contains_all(scope)),
         };
     if let (true, Some(handle_consent)) = (needs_consent, handle_consent) {
         match handle_consent

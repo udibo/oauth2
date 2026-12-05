@@ -20,7 +20,7 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::AuthenticationContext;
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2::{Request, Response};
 
@@ -100,10 +100,10 @@ impl HandleConsent<Demo, Arc<DemoContext>> for Approval {
         &self,
         request: &Request,
         _context: &Arc<DemoContext>,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
         user: &DemoUser,
         authentication: &AuthorizeAuthentication<'_, Demo>,
-    ) -> Result<Consent<Demo>, ServiceError> {
+    ) -> Result<Consent, ServiceError> {
         let raw_scope = crate::routes::query(request.uri(), "scope").unwrap_or_default();
         let consent_id = cookie(request.headers(), super::consent::CONSENT_COOKIE_NAME);
         let decision = consent_id.and_then(|id| {
@@ -111,8 +111,8 @@ impl HandleConsent<Demo, Arc<DemoContext>> for Approval {
                 .consents
                 .take(&id, &user.id, &authentication.client.id, &raw_scope)
         });
-        let max_scope: BasicScope = user.max_scope.parse()?;
-        let granted = scope.map(|scope| BasicScope::intersection(scope, &max_scope));
+        let max_scope: Scope = user.max_scope.parse()?;
+        let granted = scope.map(|scope| Scope::intersection(scope, &max_scope));
         Ok(match decision {
             None => {
                 let shown = granted

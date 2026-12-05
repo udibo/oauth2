@@ -6,6 +6,7 @@ use crate::OAuth2Types;
 use crate::clock::{Clock, SystemClock};
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::AuthorizationCode;
+use crate::scope::Scope;
 
 /// [`AuthorizationCodeService::lifetime`]'s default: 10 minutes.
 pub const DEFAULT_AUTHORIZATION_CODE_LIFETIME: Duration = Duration::from_secs(600);
@@ -24,7 +25,7 @@ pub trait AuthorizationCodeService<T: OAuth2Types>: Send + Sync {
         &self,
         client: &T::Client,
         user: &T::User,
-        scope: Option<&T::Scope>,
+        scope: Option<&Scope>,
     ) -> Result<String, ServiceError> {
         let _ = (client, user, scope);
         Ok(random_uuid())
@@ -36,7 +37,7 @@ pub trait AuthorizationCodeService<T: OAuth2Types>: Send + Sync {
         &self,
         client: &T::Client,
         user: &T::User,
-        scope: Option<&T::Scope>,
+        scope: Option<&Scope>,
     ) -> Result<SystemTime, ServiceError> {
         let _ = (client, user, scope);
         self.clock()

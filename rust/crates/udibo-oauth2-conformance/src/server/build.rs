@@ -33,7 +33,7 @@ use udibo_oauth2::models::{
     AccessTokenFormat, AuthenticationContext, Client, GrantType, SigningAlgorithm, User,
 };
 use udibo_oauth2::resource::ResourceServer;
-use udibo_oauth2::scope::{BasicScope, Scope as _};
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{
     DefaultTokenPolicy, DeviceAuthorizationKey, DeviceAuthorizationService as _, ResourcePolicy,
     ResourcePolicyContext, StaticResolver, UserService as _,
@@ -131,7 +131,6 @@ pub(crate) struct App;
 impl OAuth2Types for App {
     type Client = HarnessClient;
     type User = HarnessUser;
-    type Scope = BasicScope;
 }
 
 type Context = Arc<MemoryContext<App>>;
@@ -200,8 +199,8 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn parse_scope(scopes: &[String]) -> Result<BasicScope, OAuth2Error> {
-    scopes.join(" ").parse()
+fn parse_scope(scopes: &[String]) -> Result<Scope, OAuth2Error> {
+    Ok(Scope::try_from_tokens(scopes)?)
 }
 
 fn check_supported(seed: &Seed) -> Result<(), String> {
@@ -307,7 +306,7 @@ fn harness_client(client: &SeedClient) -> Result<HarnessClient, String> {
 
 /// The profile and email claims `scope` grants, as the TypeScript harness
 /// releases them.
-fn claims_for(user: &HarnessUser, scope: Option<&BasicScope>) -> Map<String, Value> {
+fn claims_for(user: &HarnessUser, scope: Option<&Scope>) -> Map<String, Value> {
     let granted: HashSet<&str> = scope
         .map(|scope| scope.tokens().collect())
         .unwrap_or_default();
@@ -338,7 +337,7 @@ impl UserClaims<App> for HarnessClaims {
     async fn user_claims(
         &self,
         user: &HarnessUser,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
         _client: &HarnessClient,
         authentication_context: Option<&AuthenticationContext>,
     ) -> Result<Map<String, Value>, ServiceError> {
@@ -363,7 +362,7 @@ impl ResourcePolicy<App> for AllowedResources {
         _client: &HarnessClient,
         _user: Option<&HarnessUser>,
         resource: Option<&str>,
-        _scope: Option<&BasicScope>,
+        _scope: Option<&Scope>,
         _context: &ResourcePolicyContext,
     ) -> Result<bool, ServiceError> {
         Ok(resource.is_none_or(|resource| self.0.iter().any(|allowed| allowed == resource)))
@@ -474,10 +473,10 @@ impl HandleConsent<App, Context> for Approval {
         &self,
         _request: &Request,
         _context: &Context,
-        _scope: Option<&BasicScope>,
+        _scope: Option<&Scope>,
         _user: &HarnessUser,
         _authentication: &AuthorizeAuthentication<'_, App>,
-    ) -> Result<Consent<App>, ServiceError> {
+    ) -> Result<Consent, ServiceError> {
         let approve = lock(&self.0).approve.clone();
         Ok(match approve {
             Approve::Requested => Consent::Approved { scope: None },

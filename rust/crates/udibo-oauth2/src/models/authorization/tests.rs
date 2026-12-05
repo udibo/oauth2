@@ -32,7 +32,7 @@ fn strings(values: &[&str]) -> Vec<String> {
 fn answers_each_check_from_its_own_claim() {
     let authorization = authorization_from_claims(
         claims().as_object(),
-        Some("openid posts:read".parse::<BasicScope>().unwrap()),
+        Some("openid posts:read".parse::<Scope>().unwrap()),
     );
 
     assert!(authorization.has_scope("posts:read"));
@@ -140,7 +140,7 @@ fn never_matches_a_slug_condition_when_the_credential_has_no_slug() {
 
 #[test]
 fn accepts_missing_claims() {
-    let authorization = authorization_from_claims::<BasicScope>(None, None);
+    let authorization = authorization_from_claims(None, None);
     assert!(!authorization.in_organization(None));
     assert!(!authorization.can("posts:write"));
 }
@@ -244,7 +244,7 @@ fn unmet_requires_any_active_organization_for_any() {
 #[test]
 fn unmet_ignores_scope_conditions() {
     let conditions = RequireConditions {
-        scope: strings(&["anything"]),
+        scope: Some("anything".parse().unwrap()),
         ..RequireConditions::default()
     };
     assert_eq!(from(&claims()).unmet(&conditions), None);
@@ -252,8 +252,7 @@ fn unmet_ignores_scope_conditions() {
 
 #[test]
 fn has_scope_is_false_for_a_scope_that_does_not_parse() {
-    let authorization =
-        authorization_from_claims(None, Some("read".parse::<BasicScope>().unwrap()));
+    let authorization = authorization_from_claims(None, Some("read".parse::<Scope>().unwrap()));
     assert!(authorization.has_scope("read"));
     assert!(authorization.has_scope(""));
     assert!(!authorization.has_scope("read  write"));

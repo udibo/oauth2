@@ -15,6 +15,7 @@ use crate::OAuth2Types;
 use crate::basic_auth::encode_basic_auth;
 use crate::error::{OAuth2Error, ServiceError};
 use crate::models::{IntrospectionResponse, Token};
+use crate::scope::Scope;
 use crate::secret::SecretString;
 use crate::services::TokenReader;
 use crate::transport::{HttpClient, HttpLimits, send_for_json};
@@ -229,7 +230,7 @@ where
         };
         let scope = match response.scope.as_deref() {
             None | Some("") => None,
-            Some(scope) => match scope.parse::<T::Scope>() {
+            Some(scope) => match scope.parse::<Scope>() {
                 Ok(scope) => Some(scope),
                 Err(_) => return Ok(None),
             },

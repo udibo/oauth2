@@ -115,7 +115,6 @@ mod tests {
     use super::*;
     use crate::crypto::base64url_encode;
     use crate::models::Client;
-    use crate::scope::BasicScope;
 
     #[derive(Clone, Debug)]
     struct TestClient;
@@ -132,7 +131,6 @@ mod tests {
     impl OAuth2Types for App {
         type Client = TestClient;
         type User = String;
-        type Scope = BasicScope;
     }
 
     #[derive(Debug, Default)]

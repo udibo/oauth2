@@ -15,7 +15,6 @@ use serde_json::json;
 use super::*;
 use crate::error::{ErrorCode, ServiceError};
 use crate::models::{Client, TokenConfirmation};
-use crate::scope::BasicScope;
 use crate::transport::HttpError;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,7 +32,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = String;
-    type Scope = BasicScope;
 }
 
 struct Mapper {

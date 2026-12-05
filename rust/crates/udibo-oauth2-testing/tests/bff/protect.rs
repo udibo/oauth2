@@ -20,7 +20,7 @@ use udibo_oauth2::bff::{AttachToken, Bff, EncryptedCookieSessionStore};
 use udibo_oauth2::client::TokenBundle;
 use udibo_oauth2::error::{ServiceError, error_response};
 use udibo_oauth2::resource::ResourceServer;
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{Resolver, ResourceContext, async_trait};
 use udibo_oauth2::{Request, Response};
 use udibo_oauth2_axum::bff::BffRoutes;
@@ -121,7 +121,7 @@ pub(crate) async fn guard<R>(
     bff: &Bff,
     resource: &Arc<ResourceServer<TestApp, R>>,
     request: Request,
-    required_scope: Option<&BasicScope>,
+    required_scope: Option<&Scope>,
 ) -> Response
 where
     R: Resolver<TestApp> + Send + Sync + 'static,
@@ -426,7 +426,7 @@ fn a_required_scope_the_token_grants_is_served() {
     let fixture = fixture();
     let bff = plain_bff(&fixture);
     let resource = resource_server(&fixture);
-    let read: BasicScope = "read".parse().unwrap();
+    let read: Scope = "read".parse().unwrap();
     let cookie = run(create_authenticated_test_session(
         &bff,
         fixture.tokens.as_ref(),
@@ -444,6 +444,45 @@ fn a_required_scope_the_token_grants_is_served() {
     ));
 
     assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[test]
+fn a_required_scope_is_checked_with_the_resource_servers_predicate() {
+    let fixture = fixture();
+    let bff = plain_bff(&fixture);
+    let resource = Arc::new(
+        ResourceServer::new(ByHost::new(&fixture, None)).with_scope_predicate(
+            |granted: &Scope, required: &Scope| {
+                required.tokens().all(|token| {
+                    granted.contains(token)
+                        || token
+                            .split_once(':')
+                            .is_some_and(|(parent, _)| granted.contains(parent))
+                })
+            },
+        ),
+    );
+    let cookie = run(create_authenticated_test_session(
+        &bff,
+        fixture.tokens.as_ref(),
+        AuthenticatedTestSession::new(test_client())
+            .with_user(test_user())
+            .with_scope("repo".parse().unwrap()),
+    ))
+    .unwrap();
+
+    for (required, status) in [
+        ("repo:read", StatusCode::OK),
+        ("admin", StatusCode::FORBIDDEN),
+    ] {
+        let response = run(guard(
+            &bff,
+            &resource,
+            Req::get("/api/me").cookie(&cookie).build(),
+            Some(&required.parse().unwrap()),
+        ));
+        assert_eq!(response.status(), status, "{required}");
+    }
 }
 
 fn refused_refresh_bff(fixture: &Fixture) -> Bff {
@@ -536,7 +575,7 @@ fn keeps_a_refreshed_cookie_on_a_scope_checks_403() {
     );
     let resource = resource_server(&fixture);
     let cookie = app.login_cookie(&fixture);
-    let admin: BasicScope = "admin".parse().unwrap();
+    let admin: Scope = "admin".parse().unwrap();
 
     let response = run(guard(
         &app.bff,
@@ -615,7 +654,7 @@ fn require_write(
             "/api/items",
             axum::routing::post(|| async { "created" }).layer(Require::scope(
                 resource.clone(),
-                "write".parse::<BasicScope>().unwrap(),
+                "write".parse::<Scope>().unwrap(),
             )),
         )
         .layer(axum::middleware::from_fn(

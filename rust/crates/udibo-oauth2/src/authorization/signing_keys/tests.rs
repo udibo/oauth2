@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::*;
 use crate::models::{ActorClaim, TokenConfirmation};
-use crate::scope::BasicScope;
+use crate::scope::Scope;
 
 fn vectors(name: &str) -> Value {
     let path = format!(
@@ -573,7 +573,6 @@ struct Types;
 impl OAuth2Types for Types {
     type Client = TestClient;
     type User = String;
-    type Scope = BasicScope;
 }
 
 mod jwt_token_generator {
@@ -600,7 +599,7 @@ mod jwt_token_generator {
         let generator = generator(StaticSigningKeyProvider::new([key.clone()]).unwrap());
         let client = client("app");
         let user = "user-1".to_owned();
-        let scope: BasicScope = "read write".parse().unwrap();
+        let scope: Scope = "read write".parse().unwrap();
         let mut request = AccessTokenRequest::new(&client);
         request.user = Some(&user);
         request.scope = Some(&scope);
@@ -684,7 +683,7 @@ mod jwt_token_generator {
     fn leaves_out_an_empty_scope() {
         let generator = generator(StaticSigningKeyProvider::new([es256()]).unwrap());
         let client = client("app");
-        let scope = BasicScope::default();
+        let scope = Scope::default();
         let mut request = AccessTokenRequest::new(&client);
         request.scope = Some(&scope);
         assert!(!decode(&issue(&generator, &request).unwrap(), 1).contains_key("scope"));
@@ -728,7 +727,7 @@ mod jwt_token_generator {
         async fn user_claims(
             &self,
             user: &String,
-            scope: Option<&BasicScope>,
+            scope: Option<&Scope>,
             client: &TestClient,
             authentication_context: Option<&AuthenticationContext>,
         ) -> Result<Map<String, Value>, ServiceError> {

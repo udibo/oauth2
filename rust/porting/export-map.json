@@ -526,11 +526,14 @@
       "skip": "Runtime list of the service methods a grant calls; Rust grant traits state their service bounds at compile time."
     },
     "models/scope.ts#ScopeInterface": {
+      "skip": "Scope is one concrete type, not a trait (root `PORTING.md` rule 10); `BasicScope` maps to it."
+    },
+    "models/scope.ts#BasicScope": {
       "name": "Scope",
-      "note": "Trait; `BasicScope` is the default implementation."
+      "note": "The one concrete, immutable scope set; parses with `FromStr`."
     },
     "models/scope.ts#ScopeConstructor": {
-      "skip": "A scope type parses with `FromStr`, which the `Scope` trait requires."
+      "skip": "`Scope` parses with `FromStr`; there is no pluggable scope type to construct."
     },
     "utils/pkce.ts#ChallengeMethod": {
       "note": "Trait with a `challenge(&self, verifier: &str) -> String` method."

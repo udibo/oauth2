@@ -40,6 +40,7 @@ use crate::models::{
     Token, TokenConfirmation, TokenResponse, TokenType, User,
 };
 use crate::resource::{DEFAULT_REALM, ResourceServer, checked_realm, head_of, quote_realm};
+use crate::scope::Scope;
 use crate::services::{
     AuthorizationCodeTokenStore, DeviceCodeTokenStore, RefreshTokenStore, Resolver, TokenReader,
     TokenStore, TokenTypeHint,
@@ -1394,7 +1395,7 @@ where
         else {
             return Ok(None);
         };
-        if !has_openid::<T>(token.scope.as_ref())? {
+        if !has_openid(token.scope.as_ref()) {
             return Ok(None);
         }
         let key = client_signing_key(
@@ -1435,7 +1436,7 @@ where
     async fn oidc_claims(
         &self,
         user: &T::User,
-        scope: Option<&T::Scope>,
+        scope: Option<&Scope>,
         client: &T::Client,
         authentication_context: Option<&crate::models::AuthenticationContext>,
     ) -> Result<serde_json::Map<String, serde_json::Value>, OAuth2Error> {
@@ -1485,7 +1486,7 @@ where
             .userinfo
             .authenticate_in(request, &context, dpop_url)
             .await?;
-        let openid: T::Scope = "openid".parse()?;
+        let openid: Scope = "openid".parse()?;
         self.userinfo.assert_scope(authenticated.scope(), &openid)?;
         let Some(user) = authenticated.user() else {
             return Err(self.userinfo.challenge(OAuth2Error::new(
@@ -1769,9 +1770,8 @@ fn json_response(
         .map_err(OAuth2Error::unexpected)
 }
 
-fn has_openid<T: OAuth2Types>(scope: Option<&T::Scope>) -> Result<bool, OAuth2Error> {
-    let openid: T::Scope = "openid".parse()?;
-    Ok(scope.is_some_and(|scope| crate::scope::Scope::has(scope, &openid)))
+fn has_openid(scope: Option<&Scope>) -> bool {
+    scope.is_some_and(|scope| scope.contains("openid"))
 }
 
 fn no_store(mut response: Response) -> Response {

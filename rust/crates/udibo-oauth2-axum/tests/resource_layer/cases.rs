@@ -24,7 +24,6 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::{Client, RequireConditions, Token};
 use udibo_oauth2::resource::ResourceServer;
-use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{Resolver, ResourceContext, TokenReader, async_trait};
 use udibo_oauth2_axum::resource::{Protect, Protected, Require};
 use udibo_oauth2_testing as _;
@@ -44,7 +43,6 @@ impl Client for TestClient {
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = String;
-    type Scope = BasicScope;
 }
 
 const STORE_MARKER: &str = "db-host-7 password=hunter2";
@@ -393,13 +391,12 @@ fn require_scope_enforces_a_different_scope_per_method_on_one_mount() {
 
 fn editors(server: &Arc<Server>) -> Router {
     let mut conditions = RequireConditions::default();
-    conditions.scope = vec!["read".to_owned()];
+    conditions.scope = Some("read".parse().unwrap());
     conditions.permission = vec!["posts:write".to_owned()];
     Router::new()
         .route(
             "/posts",
-            post(|| async { "posted" })
-                .layer(Require::conditions(server.clone(), conditions).unwrap()),
+            post(|| async { "posted" }).layer(Require::conditions(server.clone(), conditions)),
         )
         .layer(Protect::new(server.clone()))
 }
@@ -431,15 +428,6 @@ fn require_conditions_answers_a_missing_permission_with_insufficient_permissions
 }
 
 #[test]
-fn require_conditions_refuses_a_scope_that_does_not_parse_when_built() {
-    let (server, _) = server();
-    let mut conditions = RequireConditions::default();
-    conditions.scope = vec!["bad\"scope".to_owned()];
-    let error = Require::conditions(server, conditions).unwrap_err();
-    assert_eq!(error.code().as_str(), "invalid_scope");
-}
-
-#[test]
 fn require_and_the_extractor_answer_500_outside_a_protect_layer() {
     let (server, _) = server();
     let unprotected = Router::new()
@@ -457,6 +445,58 @@ fn require_and_the_extractor_answer_500_outside_a_protect_layer() {
         );
         assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR, "{path}");
         assert_eq!(answer.body, "the route is not behind a Protect layer");
+    }
+}
+
+#[test]
+fn require_scope_and_conditions_honor_the_servers_scope_predicate() {
+    let (server, _) = server();
+    let server = Arc::new(
+        Arc::try_unwrap(server)
+            .unwrap_or_else(|_| unreachable!())
+            .with_scope_predicate(|granted, required| {
+                required.tokens().all(|token| {
+                    granted.contains(token)
+                        || token
+                            .split_once(':')
+                            .is_some_and(|(parent, _)| granted.contains(parent))
+                })
+            }),
+    );
+    let mut conditions = RequireConditions::default();
+    conditions.scope = Some("read:posts".parse().unwrap());
+    let app = Router::new()
+        .route(
+            "/items",
+            get(|| async { "listed" }).layer(Require::scope(
+                server.clone(),
+                "read:items".parse().unwrap(),
+            )),
+        )
+        .route(
+            "/posts",
+            get(|| async { "posts" }).layer(Require::conditions(server.clone(), conditions)),
+        )
+        .route(
+            "/admin",
+            get(|| async { "admin" }).layer(Require::scope(
+                server.clone(),
+                "admin:items".parse().unwrap(),
+            )),
+        )
+        .layer(Protect::new(server.clone()));
+    for (path, status) in [
+        ("/items", StatusCode::OK),
+        ("/posts", StatusCode::OK),
+        ("/admin", StatusCode::FORBIDDEN),
+    ] {
+        let answer = send(
+            app.clone(),
+            request(Method::GET, path, Some("read-token"))
+                .body(Body::empty())
+                .unwrap(),
+        );
+        assert_eq!(answer.status, status, "{path}");
     }
 }
 

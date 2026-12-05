@@ -56,6 +56,7 @@ use tower::{Layer, Service};
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::RequireConditions;
 use udibo_oauth2::resource::{Authenticated, ResourceServer};
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{Resolver, ResourceContext};
 use udibo_oauth2::{OAuth2Types, Request};
 
@@ -107,7 +108,7 @@ const NOT_PROTECTED: (StatusCode, &str) = (
 /// server's error, a 401 or 403 carrying its `WWW-Authenticate` challenge.
 pub struct Protect<T: OAuth2Types, R> {
     server: Arc<ResourceServer<T, R>>,
-    required_scope: Option<T::Scope>,
+    required_scope: Option<Scope>,
 }
 
 impl<T: OAuth2Types, R> Clone for Protect<T, R> {
@@ -140,7 +141,7 @@ impl<T: OAuth2Types, R> Protect<T, R> {
     /// Also requires the token to grant `scope`, refusing it with 403
     /// `insufficient_scope` otherwise.
     #[must_use]
-    pub fn with_scope(mut self, scope: T::Scope) -> Self {
+    pub fn with_scope(mut self, scope: Scope) -> Self {
         self.required_scope = Some(scope);
         self
     }
@@ -258,21 +259,13 @@ where
 /// accepted answers 500, since the route is mounted outside one.
 pub struct Require<T: OAuth2Types, R> {
     server: Arc<ResourceServer<T, R>>,
-    check: Check<T>,
+    check: Check,
 }
 
-enum Check<T: OAuth2Types> {
-    Scope(T::Scope),
+#[derive(Clone)]
+enum Check {
+    Scope(Scope),
     Conditions(Arc<RequireConditions>),
-}
-
-impl<T: OAuth2Types> Clone for Check<T> {
-    fn clone(&self) -> Self {
-        match self {
-            Self::Scope(scope) => Self::Scope(scope.clone()),
-            Self::Conditions(conditions) => Self::Conditions(conditions.clone()),
-        }
-    }
 }
 
 impl<T: OAuth2Types, R> Clone for Require<T, R> {
@@ -298,32 +291,22 @@ impl<T: OAuth2Types, R> fmt::Debug for Require<T, R> {
 impl<T: OAuth2Types, R> Require<T, R> {
     /// Requires the accepted token to grant `scope`. `server` supplies the
     /// challenge's realm.
-    pub fn scope(server: Arc<ResourceServer<T, R>>, scope: T::Scope) -> Self {
+    pub fn scope(server: Arc<ResourceServer<T, R>>, scope: Scope) -> Self {
         Self {
             server,
             check: Check::Scope(scope),
         }
     }
 
-    /// Requires every condition: the scope, then the organization, roles
-    /// and permissions.
-    ///
-    /// # Errors
-    ///
-    /// `invalid_scope` when a required scope does not parse, so a
-    /// misconfigured route fails when it is built rather than on each
-    /// request.
-    pub fn conditions(
-        server: Arc<ResourceServer<T, R>>,
-        conditions: RequireConditions,
-    ) -> Result<Self, OAuth2Error> {
-        if !conditions.scope.is_empty() {
-            conditions.scope.join(" ").parse::<T::Scope>()?;
-        }
-        Ok(Self {
+    /// Requires every condition: the scope (with the server's scope
+    /// predicate), then the organization, roles and permissions. The scope
+    /// is a parsed [`Scope`], so a route cannot be built with one that does
+    /// not parse.
+    pub fn conditions(server: Arc<ResourceServer<T, R>>, conditions: RequireConditions) -> Self {
+        Self {
             server,
             check: Check::Conditions(Arc::new(conditions)),
-        })
+        }
     }
 
     fn check(&self, authenticated: &Authenticated<T>) -> Result<(), OAuth2Error> {

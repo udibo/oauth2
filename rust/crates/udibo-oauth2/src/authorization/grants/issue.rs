@@ -21,16 +21,17 @@ use crate::services::{
 ///
 /// ```
 /// use udibo_oauth2::authorization::grants::parse_scope;
-/// use udibo_oauth2::scope::BasicScope;
+/// use udibo_oauth2::scope::Scope;
 ///
-/// let scope = parse_scope::<BasicScope>(Some("read write")).unwrap();
+/// let scope = parse_scope(Some("read write")).unwrap();
 /// assert_eq!(scope.unwrap().to_string(), "read write");
-/// assert!(parse_scope::<BasicScope>(Some("")).unwrap().is_none());
+/// assert!(parse_scope(Some("")).unwrap().is_none());
 /// ```
-pub fn parse_scope<S: Scope>(text: Option<&str>) -> Result<Option<S>, OAuth2Error> {
+pub fn parse_scope(text: Option<&str>) -> Result<Option<Scope>, OAuth2Error> {
     text.filter(|text| !text.is_empty())
         .map(str::parse)
         .transpose()
+        .map_err(OAuth2Error::from)
 }
 
 /// The scope to issue `client` and `user` (`None` for a client acting as its
@@ -48,8 +49,8 @@ pub async fn accept_scope<T: OAuth2Types>(
     policy: &dyn TokenPolicy<T>,
     client: &T::Client,
     user: Option<&T::User>,
-    scope: Option<T::Scope>,
-) -> Result<Option<T::Scope>, OAuth2Error> {
+    scope: Option<Scope>,
+) -> Result<Option<Scope>, OAuth2Error> {
     match policy.accepted_scope(client, user, scope.as_ref()).await? {
         ScopeDecision::Accept => Ok(scope),
         ScopeDecision::Grant(granted) => Ok(Some(granted)),
@@ -105,7 +106,7 @@ pub struct GenerateTokenRequest<'a, T: OAuth2Types> {
     /// token.
     pub user: Option<&'a T::User>,
     /// The scope being issued.
-    pub scope: Option<T::Scope>,
+    pub scope: Option<Scope>,
     /// The verified authentication event the token carries. Dropped for a
     /// token with no user.
     pub authentication_context: Option<&'a AuthenticationContext>,

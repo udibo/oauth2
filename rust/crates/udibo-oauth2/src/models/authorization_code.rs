@@ -2,6 +2,7 @@ use std::time::SystemTime;
 
 use crate::OAuth2Types;
 use crate::models::AuthenticationContext;
+use crate::scope::Scope;
 use crate::secret::SecretString;
 
 /// An authorization code, issued after the resource owner grants authorization
@@ -18,7 +19,7 @@ pub struct AuthorizationCode<T: OAuth2Types> {
     /// The user who authorized the request.
     pub user: T::User,
     /// The scope that was authorized.
-    pub scope: Option<T::Scope>,
+    pub scope: Option<Scope>,
     /// The redirect URI of the authorization request.
     pub redirect_uri: Option<String>,
     /// The PKCE code challenge.

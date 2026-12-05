@@ -19,7 +19,7 @@ use udibo_oauth2::authorization::{
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::{AuthorizationCode, Client, DeviceAuthorization, GrantType, User};
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{
     AuthorizationCodeService, ClientService, DefaultTokenPolicy, DeviceAuthorizationKey,
     DeviceAuthorizationService, ResourceContext, ScopeDecision, TokenGenerator, TokenPolicy,
@@ -94,7 +94,6 @@ pub struct Demo;
 impl OAuth2Types for Demo {
     type Client = DemoClient;
     type User = DemoUser;
-    type Scope = BasicScope;
 }
 
 /// The seeded administrator: `admin` / `password`.
@@ -220,7 +219,7 @@ impl AuthorizationCodeService<Demo> for SessionBoundCodes {
         &self,
         client: &DemoClient,
         user: &DemoUser,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<String, ServiceError> {
         self.codes.generate_code(client, user, scope).await
     }
@@ -229,7 +228,7 @@ impl AuthorizationCodeService<Demo> for SessionBoundCodes {
         &self,
         client: &DemoClient,
         user: &DemoUser,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<SystemTime, ServiceError> {
         self.codes.expires_at(client, user, scope).await
     }
@@ -355,7 +354,7 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
     async fn generate_device_code(
         &self,
         client: &DemoClient,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<String, ServiceError> {
         self.devices.generate_device_code(client, scope).await
     }
@@ -363,7 +362,7 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
     async fn generate_user_code(
         &self,
         client: &DemoClient,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<String, ServiceError> {
         self.devices.generate_user_code(client, scope).await
     }
@@ -371,7 +370,7 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
     async fn expires_at(
         &self,
         client: &DemoClient,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<SystemTime, ServiceError> {
         self.devices.expires_at(client, scope).await
     }
@@ -448,7 +447,7 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
         &self,
         key: DeviceAuthorizationKey<'_>,
         user: DemoUser,
-        scope: Option<BasicScope>,
+        scope: Option<Scope>,
     ) -> Result<DeviceAuthorization<Demo>, ServiceError> {
         let approving_session = issuer_session();
         self.seams
@@ -512,13 +511,13 @@ impl TokenPolicy<Demo> for DemoTokenPolicy {
         &self,
         client: &DemoClient,
         user: Option<&DemoUser>,
-        scope: Option<&BasicScope>,
-    ) -> Result<ScopeDecision<BasicScope>, ServiceError> {
+        scope: Option<&Scope>,
+    ) -> Result<ScopeDecision<Scope>, ServiceError> {
         let (Some(user), Some(scope)) = (user, scope) else {
             return TokenPolicy::<Demo>::accepted_scope(&self.0, client, user, scope).await;
         };
-        let max_scope: BasicScope = user.max_scope.parse()?;
-        let granted = BasicScope::intersection(scope, &max_scope);
+        let max_scope: Scope = user.max_scope.parse()?;
+        let granted = Scope::intersection(scope, &max_scope);
         Ok(if granted.to_string().is_empty() {
             ScopeDecision::Reject
         } else if granted == *scope {
@@ -532,7 +531,7 @@ impl TokenPolicy<Demo> for DemoTokenPolicy {
         &self,
         client: &DemoClient,
         user: Option<&DemoUser>,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<Demo>::access_token_expires_at(&self.0, client, user, scope).await
     }
@@ -541,7 +540,7 @@ impl TokenPolicy<Demo> for DemoTokenPolicy {
         &self,
         client: &DemoClient,
         user: &DemoUser,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<Demo>::refresh_token_expires_at(&self.0, client, user, scope).await
     }
@@ -551,7 +550,7 @@ impl TokenPolicy<Demo> for DemoTokenPolicy {
         client: &DemoClient,
         user: Option<&DemoUser>,
         family_created_at: SystemTime,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<Demo>::refresh_token_family_expires_at(
             &self.0,

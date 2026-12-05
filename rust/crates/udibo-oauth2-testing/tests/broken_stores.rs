@@ -10,7 +10,7 @@ use common::{App, Memory};
 use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, RefreshToken, Token};
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{
     AuthorizationCodeService, AuthorizationCodeTokenStore, CodeExchange, DeviceAuthorizationKey,
     DeviceAuthorizationService, DeviceCodeTokenStore, RefreshTokenStore, TokenReader, TokenStore,
@@ -60,7 +60,7 @@ impl<S: DeviceAuthorizationService<App> + ?Sized> DeviceAuthorizationService<App
     async fn generate_device_code(
         &self,
         client: &common::TestClient,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<String, ServiceError> {
         self.0.generate_device_code(client, scope).await
     }
@@ -68,7 +68,7 @@ impl<S: DeviceAuthorizationService<App> + ?Sized> DeviceAuthorizationService<App
     async fn generate_user_code(
         &self,
         client: &common::TestClient,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<String, ServiceError> {
         self.0.generate_user_code(client, scope).await
     }
@@ -76,7 +76,7 @@ impl<S: DeviceAuthorizationService<App> + ?Sized> DeviceAuthorizationService<App
     async fn expires_at(
         &self,
         client: &common::TestClient,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<SystemTime, ServiceError> {
         self.0.expires_at(client, scope).await
     }
@@ -106,7 +106,7 @@ impl<S: DeviceAuthorizationService<App> + ?Sized> DeviceAuthorizationService<App
         &self,
         key: DeviceAuthorizationKey<'_>,
         user: common::TestUser,
-        scope: Option<BasicScope>,
+        scope: Option<Scope>,
     ) -> Result<DeviceAuthorization<App>, ServiceError> {
         self.0.approve(key, user, scope).await
     }

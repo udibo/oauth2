@@ -18,6 +18,7 @@ use crate::clock::{Clock, SystemClock, is_jwt_expired};
 use crate::crypto::{Active, Jwk, Provider, SignatureAlgorithm, base64url_decode};
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{Audience, Token};
+use crate::scope::Scope;
 use crate::services::TokenReader;
 use crate::transport::{HttpClient, HttpLimits, send_for_json};
 
@@ -804,7 +805,7 @@ where
         };
         let scope = match claims.scope.as_deref() {
             None => None,
-            Some(scope) => match scope.parse::<T::Scope>() {
+            Some(scope) => match scope.parse::<Scope>() {
                 Ok(scope) => Some(scope),
                 Err(_) => return Ok(None),
             },

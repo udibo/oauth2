@@ -48,6 +48,7 @@ use crate::crypto::{
 };
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{AccessTokenFormat, AuthenticationContext, Client, SigningAlgorithm, User};
+use crate::scope::Scope;
 use crate::secret::SecretString;
 use crate::services::{AccessTokenRequest, RefreshTokenRequest, TokenGenerator, random_uuid};
 
@@ -654,7 +655,7 @@ pub trait UserClaims<T: OAuth2Types>: Send + Sync {
     async fn user_claims(
         &self,
         user: &T::User,
-        scope: Option<&T::Scope>,
+        scope: Option<&Scope>,
         client: &T::Client,
         authentication_context: Option<&AuthenticationContext>,
     ) -> Result<Map<String, Value>, ServiceError>;

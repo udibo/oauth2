@@ -31,7 +31,6 @@ use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
     AuthenticationContext, Client, RefreshToken, Token, TokenConfirmation, User,
 };
-use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::services::{
     AccessTokenRequest, ClientService, DefaultTokenPolicy, OpaqueTokenGenerator,
@@ -79,7 +78,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-    type Scope = BasicScope;
 }
 
 /// A clock tests move forward.
@@ -565,6 +563,23 @@ mod refreshing {
         let (response, body) = refresh(&fixture, "r1", "&scope=read");
         assert_eq!(response.status(), StatusCode::OK, "{body}");
         assert_eq!(body["scope"], "read");
+    }
+
+    #[test]
+    fn narrows_by_literal_containment_so_a_hierarchy_is_expanded_at_issuance() {
+        let fixture = fixture();
+        seed(&fixture, "app", "expanded", |refresh| {
+            refresh.token.scope = Some("repo repo:read".parse().unwrap());
+        });
+        let (response, body) = refresh(&fixture, "expanded", "&scope=repo%3Aread");
+        assert_eq!(response.status(), StatusCode::OK, "{body}");
+        assert_eq!(body["scope"], "repo:read");
+
+        seed(&fixture, "app", "parent-only", |refresh| {
+            refresh.token.scope = Some("repo".parse().unwrap());
+        });
+        let (response, body) = refresh(&fixture, "parent-only", "&scope=repo%3Aread");
+        assert_eq!(body["error"], "invalid_scope", "{response:?}");
     }
 
     #[test]

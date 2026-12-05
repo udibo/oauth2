@@ -30,7 +30,7 @@ use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, RefreshToken, Token, TokenConfirmation, User};
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{
     RefreshTokenStore, Resolver, StaticResolver, TokenReader, TokenStore, async_trait,
 };
@@ -82,7 +82,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-    type Scope = BasicScope;
 }
 
 type Context = Arc<MemoryContext<App>>;
@@ -160,7 +159,7 @@ impl Grant<App, Context> for IssueGrant {
         token.scope = request
             .form
             .get("scope")
-            .map(|scope| scope.parse::<BasicScope>())
+            .map(|scope| scope.parse::<Scope>())
             .transpose()?;
         token.confirmation = self.confirmation.clone();
         let store = context.token_store();
