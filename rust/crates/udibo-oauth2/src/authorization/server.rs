@@ -16,6 +16,7 @@ use super::context::{Endpoint, ServerContext, endpoint_url};
 use super::grants::{Grant, IssuedToken, TokenBinding, TokenRequest};
 use super::{Form, authenticate_client_credentials, extract_client_credentials};
 use crate::clock::{Clock, SystemClock, is_stored_expired};
+use crate::dpop::{DPOP_SIGNING_ALGORITHMS, DpopOptions, DpopProofTarget, verify_with_clock};
 use crate::error::{ERROR_RESPONSE_CONTENT_TYPE, ErrorCode, OAuth2Error, error_response};
 use crate::models::{
     Audience, AuthorizationServerMetadata, Client, IntrospectionResponse, RefreshToken, Token,
@@ -24,6 +25,7 @@ use crate::models::{
 use crate::resource::{DEFAULT_REALM, checked_realm, head_of, quote_realm};
 use crate::services::{Resolver, TokenReader, TokenStore, TokenTypeHint};
 use crate::{OAuth2Types, Request, Response};
+use url::Url;
 
 /// The largest form body an endpoint reads before authenticating the caller,
 /// unless set: 64 KiB.
@@ -136,6 +138,7 @@ where
     on_rotated_out_revocation: Option<Box<dyn OnRotatedOutRevocation<T, R::Context>>>,
     can_introspect: Option<Box<dyn CanIntrospect<T, R::Context>>>,
     introspection_claims: Option<Box<dyn IntrospectionClaims<T, R::Context>>>,
+    dpop: Option<DpopOptions<T>>,
 }
 
 impl<T: OAuth2Types, R: Resolver<T>> fmt::Debug for AuthorizationServer<T, R>
@@ -147,6 +150,7 @@ where
             .field("grant_types", &self.grant_types().collect::<Vec<_>>())
             .field("realm", &self.realm)
             .field("max_body_bytes", &self.max_body_bytes)
+            .field("dpop", &self.dpop)
             .finish_non_exhaustive()
     }
 }
@@ -167,6 +171,7 @@ where
     on_rotated_out_revocation: Option<Box<dyn OnRotatedOutRevocation<T, R::Context>>>,
     can_introspect: Option<Box<dyn CanIntrospect<T, R::Context>>>,
     introspection_claims: Option<Box<dyn IntrospectionClaims<T, R::Context>>>,
+    dpop: Option<DpopOptions<T>>,
     types: PhantomData<fn() -> T>,
 }
 
@@ -269,6 +274,21 @@ where
         self
     }
 
+    /// Accepts DPoP proofs at the token endpoint (RFC 9449). A token request
+    /// with a valid proof gets a token bound to the proof key, answered with
+    /// `token_type` `DPoP`; a client with
+    /// [`dpop_bound_access_tokens`](crate::models::Client::dpop_bound_access_tokens)
+    /// is refused any request without one. The proof's `htu` must name the
+    /// context's token endpoint URL, never one built from the request's
+    /// `Host`. Without this option a `DPoP` header is ignored, and a client
+    /// that requires DPoP gets `server_error`. Proofs are dated by the
+    /// server's clock unless `options` names its own.
+    #[must_use]
+    pub fn dpop(mut self, options: DpopOptions<T>) -> Self {
+        self.dpop = Some(options);
+        self
+    }
+
     /// Builds the server.
     ///
     /// # Errors
@@ -311,6 +331,7 @@ where
             on_rotated_out_revocation: self.on_rotated_out_revocation,
             can_introspect: self.can_introspect,
             introspection_claims: self.introspection_claims,
+            dpop: self.dpop,
         })
     }
 }
@@ -342,6 +363,7 @@ where
             on_rotated_out_revocation: None,
             can_introspect: None,
             introspection_claims: None,
+            dpop: None,
             types: PhantomData,
         }
     }
@@ -453,7 +475,9 @@ where
         let token_request = TokenRequest::new(request, &form);
         let client = grant.authenticate_client(&token_request, &context).await?;
         assert_grant_authorized(&client.client, grant.grant_type())?;
-        let binding = token_request_binding(&client.client)?;
+        let binding = self
+            .token_request_binding(request, &client.client, &context)
+            .await?;
         let issued = grant
             .token(&token_request, &context, &client, binding.as_ref())
             .await?;
@@ -464,6 +488,51 @@ where
             .filter(|issued| !issued.is_empty())
             .map(str::to_owned);
         Ok(no_store(json_response(StatusCode::OK, &body)?))
+    }
+
+    async fn token_request_binding(
+        &self,
+        request: &Request,
+        client: &T::Client,
+        context: &R::Context,
+    ) -> Result<Option<TokenBinding>, OAuth2Error> {
+        let Some(dpop) = &self.dpop else {
+            if client.dpop_bound_access_tokens() {
+                return Err(OAuth2Error::new(
+                    ErrorCode::Server,
+                    "client requires DPoP but the server has no dpop option",
+                ));
+            }
+            return Ok(None);
+        };
+        let configured = endpoint_url(context, Endpoint::Token).ok_or_else(|| {
+            OAuth2Error::new(
+                ErrorCode::Server,
+                "DPoP needs a resolved token endpoint URL",
+            )
+        })?;
+        // An unparsable endpoint matches no proof's htu, as in TypeScript.
+        let url = Url::parse(&configured)
+            .or_else(|_| Url::parse("about:invalid"))
+            .map_err(OAuth2Error::unexpected)?;
+        let nonce_required = match dpop.nonce() {
+            Some(nonce) => nonce.required(Some(client)).await?,
+            None => false,
+        };
+        let target = DpopProofTarget::new(&Method::POST, &url).with_nonce_required(nonce_required);
+        let proof = verify_with_clock(request.headers(), &target, dpop, &*self.clock).await?;
+        if let Some(proof) = proof {
+            return Ok(Some(TokenBinding::new(TokenConfirmation {
+                jkt: proof.jkt,
+            })));
+        }
+        if client.dpop_bound_access_tokens() {
+            return Err(OAuth2Error::new(
+                ErrorCode::InvalidDpopProof,
+                "DPoP proof required",
+            ));
+        }
+        Ok(None)
     }
 
     /// Handles a revocation request (`POST /revoke`, RFC 7009), answering
@@ -779,6 +848,14 @@ where
             .claims_supported()
             .map(<[String]>::to_vec)
             .or_else(|| self.claims_supported.clone());
+        if self.dpop.is_some() {
+            metadata.dpop_signing_alg_values_supported = Some(
+                DPOP_SIGNING_ALGORITHMS
+                    .iter()
+                    .map(|&algorithm| algorithm.to_owned())
+                    .collect(),
+            );
+        }
         Ok(metadata)
     }
 
@@ -925,16 +1002,6 @@ fn assert_grant_authorized(client: &impl Client, grant_type: &str) -> Result<(),
             format!("client is not authorized to use the {grant_type} grant type"),
         ))
     }
-}
-
-fn token_request_binding(client: &impl Client) -> Result<Option<TokenBinding>, OAuth2Error> {
-    if client.dpop_bound_access_tokens() {
-        return Err(OAuth2Error::new(
-            ErrorCode::Server,
-            "client requires DPoP but the server has no dpop option",
-        ));
-    }
-    Ok(None)
 }
 
 async fn assert_bound<T: OAuth2Types, C: ServerContext<T>>(
