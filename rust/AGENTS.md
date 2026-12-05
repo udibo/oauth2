@@ -32,6 +32,10 @@ fails when any of them does. Run the ones your change reaches before pushing:
 - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps`
 - `cargo deny check`
 - `node scripts/release-age.ts` and `node --test scripts/*.test.ts`
+- `node scripts/contract-coverage.ts --language rust`, run from `typescript/`
+  after `pnpm install`: every case in `conformance/contracts/` needs a Rust
+  test tagged `[contract:<id>]`, or a line in
+  `conformance/contracts/untested/rust.yaml`
 - `node scripts/export-map.ts --check`, which also runs when a pull request
   changes only `typescript/src/`: a new TypeScript export needs a row in
   `porting/export-map.json` (or a match from its rules) before it merges
