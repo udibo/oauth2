@@ -235,10 +235,12 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests}
 	token, err := h.opts.Client.CallbackStored(r.Context(), store, browserBinding(pending, old), redirect, redirect+"?"+r.URL.RawQuery)
 	if err != nil {
-		if e, ok := err.(*oauth2.Error); ok && e.StatusCode() < 500 {
-			// Only the registered protocol code crosses the browser boundary.
-			writeJSON(w, 400, map[string]string{"error": e.Code()})
-			return nil
+		if e, ok := err.(*oauth2.Error); ok && e.IsUpstream() {
+			switch e.Code() {
+			case "access_denied", "invalid_grant":
+				writeJSON(w, 400, map[string]string{"error": e.Code()})
+				return nil
+			}
 		}
 		return errRequest
 	}

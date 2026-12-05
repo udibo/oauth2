@@ -85,6 +85,13 @@ transport own its network policy. `DoResourceWithRefresh` makes one retry
 for a replayable request after a matching invalid-token challenge and returns
 the updated credential to the session owner.
 
+A Go client exposes upstream protocol errors to its caller with
+`Error.IsUpstream`. Endpoint conversion and response writing redact those
+errors to `server_error`. Wrapped service errors retain the cause privately.
+The exchange classifier inspects wrapped local OAuth errors as specified in
+`spec/exchange.yaml`; an upstream error never spends the presented code.
+The BFF callback maps access denial and token refusal to fixed public codes.
+
 ## Authorization server
 
 `AuthorizationServer` implements `http.Handler`. Its built-in slots accept
