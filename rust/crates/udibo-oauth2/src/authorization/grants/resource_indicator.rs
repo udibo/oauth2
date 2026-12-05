@@ -1,5 +1,8 @@
+use super::grant::IssuedToken;
+use crate::OAuth2Types;
 use crate::authorization::Form;
 use crate::error::{ErrorCode, OAuth2Error};
+use crate::services::{TokenStore, TokenTypeHint};
 
 const SUB_DELIMS: &[u8] = b"!$&'()*+,;=";
 
@@ -158,6 +161,79 @@ pub(crate) fn resource_indicator_of(form: &Form) -> Result<Option<String>, OAuth
         ));
     }
     Ok(Some(resource.to_owned()))
+}
+
+enum StoredResource {
+    Kept,
+    Changed,
+    Gone,
+}
+
+async fn stored_resource<T: OAuth2Types, S: TokenStore<T> + ?Sized>(
+    store: &S,
+    saved: &IssuedToken<T>,
+    resource: Option<&str>,
+) -> Result<StoredResource, OAuth2Error> {
+    let token = saved.token();
+    if token.resource.as_deref() != resource {
+        return Ok(StoredResource::Changed);
+    }
+    if resource.is_none() {
+        return Ok(StoredResource::Kept);
+    }
+    let Some(access) = store.get_token(token.access_token.expose_secret()).await? else {
+        return Ok(StoredResource::Gone);
+    };
+    if access.resource.as_deref() != resource {
+        return Ok(StoredResource::Changed);
+    }
+    let Some(refresh) = saved.refresh_token() else {
+        return Ok(StoredResource::Kept);
+    };
+    Ok(
+        match store
+            .get_refresh_token(refresh.refresh_token.expose_secret())
+            .await?
+        {
+            None => StoredResource::Gone,
+            Some(stored) if stored.token.resource.as_deref() == resource => StoredResource::Kept,
+            Some(_) => StoredResource::Changed,
+        },
+    )
+}
+
+/// Refuses a token whose store lost, changed or invented its resource
+/// binding: the saved token must carry `resource`, and a bound token must
+/// read back bound, refresh token included. A refused token is revoked on a
+/// best-effort basis first.
+///
+/// # Errors
+///
+/// `server_error` when storage does not round-trip the binding;
+/// `invalid_grant` when a bound token is no longer found, as after a
+/// concurrent revocation; any error the store returns while reading.
+pub(crate) async fn assert_stored_resource<T: OAuth2Types, S: TokenStore<T> + ?Sized>(
+    store: &S,
+    saved: &IssuedToken<T>,
+    resource: Option<&str>,
+) -> Result<(), OAuth2Error> {
+    let stored = stored_resource(store, saved, resource).await?;
+    if matches!(stored, StoredResource::Kept) {
+        return Ok(());
+    }
+    if let Err(error) = store
+        .revoke(
+            saved.token().access_token.expose_secret(),
+            TokenTypeHint::AccessToken,
+        )
+        .await
+    {
+        tracing::error!(%error, "could not revoke a token refused at its resource read-back");
+    }
+    Err(match stored {
+        StoredResource::Gone => OAuth2Error::new(ErrorCode::InvalidGrant, "grant was revoked"),
+        _ => OAuth2Error::new(ErrorCode::Server, "token storage did not preserve resource"),
+    })
 }
 
 #[cfg(test)]

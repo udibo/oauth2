@@ -4,6 +4,7 @@
 mod client_credentials;
 mod grant;
 mod issue;
+mod refresh_token;
 mod resource_indicator;
 
 /// The grant types the authorization server's built-in slots serve, in the
@@ -25,3 +26,4 @@ pub use issue::{
     GenerateTokenRequest, accept_scope, binding_extensions, cap_at_family_expiry, generate_token,
     parse_scope, save_issued_token,
 };
+pub use refresh_token::{OnTokenReuse, RefreshTokenGrant, TokenReuseEvent};
