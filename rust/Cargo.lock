@@ -1409,7 +1409,9 @@ dependencies = [
  "futures-executor",
  "futures-util",
  "http",
+ "p256",
  "serde_json",
+ "sha2",
  "udibo-oauth2",
  "url",
 ]
