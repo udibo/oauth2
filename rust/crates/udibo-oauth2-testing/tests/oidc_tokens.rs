@@ -537,7 +537,7 @@ mod id_tokens {
     }
 
     #[test]
-    fn leaves_an_oversized_id_token_out_of_a_refresh_response_and_still_rotates() {
+    fn leaves_an_oversized_id_token_out_of_a_refresh_response_and_keeps_one_at_the_budget() {
         let context = context();
         let keys = keys();
         let refreshing = SignIn {
@@ -577,15 +577,28 @@ mod id_tokens {
                 .is_some_and(|value| value != "refresh-1")
         );
 
-        let refreshed = block_on(generous.handle_token_request(&token_request(
+        let exact = builder(
+            &context,
+            SignIn {
+                refresh: true,
+                ..SignIn::default()
+            },
+        )
+        .signing_keys(keys.clone())
+        .refresh_token(RefreshTokenGrant::new().with_clock(Arc::new(At)))
+        .max_id_token_bytes(NonZeroUsize::new(size).unwrap())
+        .build()
+        .unwrap();
+        let refreshed = block_on(exact.handle_token_request(&token_request(
             "app",
             &format!(
                 "grant_type=refresh_token&refresh_token={}",
                 body["refresh_token"].as_str().unwrap()
             ),
         )));
-        let claims = id_token_claims(&keys, &issued_id_token(&refreshed));
-        assert_eq!(claims["sub"], "user-1");
+        let id_token = issued_id_token(&refreshed);
+        assert_eq!(id_token.len(), size);
+        assert_eq!(id_token_claims(&keys, &id_token)["sub"], "user-1");
     }
 }
 
