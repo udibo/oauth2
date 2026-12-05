@@ -7,13 +7,13 @@ use std::sync::{Arc, Mutex};
 
 use futures_util::lock::Mutex as AsyncMutex;
 use udibo_oauth2::client::{
-    AuthRequestStorage, DiscoveryCache, DiscoveryCacheEntry, DiscoveryLoad,
+    AuthRequestRecord, AuthRequestStorage, DiscoveryCache, DiscoveryCacheEntry, DiscoveryLoad,
     MemoryAuthRequestStorage, MemoryDiscoveryCache,
 };
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2_testing::contract::{
-    AuthRequestStorageFixture, ClearScope, DiscoveryCacheFixture, Fixture, block_on,
+    AuthRequestStorageFixture, ClearScope, DiscoveryCacheFixture, Fixture, OpenHandle, block_on,
     discovery_cache, run_auth_request_storage_contract_tests, run_discovery_cache_contract_tests,
 };
 
@@ -212,4 +212,138 @@ mod uncoalesced {
     use super::*;
 
     run_discovery_cache_contract_tests!(Uncoalesced);
+}
+
+/// Handles that share one backing store, as connections to a database do.
+struct SharedHandles(Arc<MemoryAuthRequestStorage>);
+
+#[async_trait]
+impl Fixture for SharedHandles {
+    async fn new() -> Self {
+        Self(Arc::new(MemoryAuthRequestStorage::new()))
+    }
+}
+
+impl AuthRequestStorageFixture for SharedHandles {
+    fn auth_request_storage(&self) -> &dyn AuthRequestStorage {
+        &self.0
+    }
+
+    fn open_handle(&self) -> OpenHandle<'_> {
+        let handle: Box<dyn AuthRequestStorage> = Box::new(Arc::clone(&self.0));
+        Box::pin(async move { Some(handle) })
+    }
+}
+
+mod shared_handles {
+    use super::*;
+
+    run_auth_request_storage_contract_tests!(SharedHandles);
+}
+
+/// "Handles" that each open a store of their own, so nothing written through
+/// one survives into the next.
+struct IsolatedHandles(MemoryAuthRequestStorage);
+
+#[async_trait]
+impl Fixture for IsolatedHandles {
+    async fn new() -> Self {
+        Self(MemoryAuthRequestStorage::new())
+    }
+}
+
+impl AuthRequestStorageFixture for IsolatedHandles {
+    fn auth_request_storage(&self) -> &dyn AuthRequestStorage {
+        &self.0
+    }
+
+    fn open_handle(&self) -> OpenHandle<'_> {
+        Box::pin(async {
+            Some(Box::new(MemoryAuthRequestStorage::new()) as Box<dyn AuthRequestStorage>)
+        })
+    }
+}
+
+#[test]
+#[should_panic(expected = "a record must outlive the worker connection that wrote it")]
+fn the_independent_handles_case_fails_handles_that_share_nothing() {
+    block_on(async {
+        let fixture = <IsolatedHandles as Fixture>::new().await;
+        udibo_oauth2_testing::contract::auth_request_storage::keeps_record_after_writer_closes(
+            &fixture,
+        )
+        .await;
+    });
+}
+
+/// Connections to one shared table whose `take` keeps the read-then-delete
+/// default, with a round trip between the read and the delete.
+#[derive(Clone, Default)]
+struct ReadThenDeleteConnection(Arc<Mutex<HashMap<String, AuthRequestRecord>>>);
+
+#[async_trait]
+impl AuthRequestStorage for ReadThenDeleteConnection {
+    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error> {
+        let record = self.0.lock().unwrap().get(state).cloned();
+        yield_turn().await;
+        Ok(record)
+    }
+
+    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), OAuth2Error> {
+        self.0.lock().unwrap().insert(state.to_owned(), value);
+        Ok(())
+    }
+
+    async fn delete(&self, state: &str) -> Result<(), OAuth2Error> {
+        self.0.lock().unwrap().remove(state);
+        Ok(())
+    }
+
+    async fn clear(&self) -> Result<(), OAuth2Error> {
+        self.0.lock().unwrap().clear();
+        Ok(())
+    }
+}
+
+async fn yield_turn() {
+    let mut yielded = false;
+    futures_util::future::poll_fn(|context| {
+        if yielded {
+            std::task::Poll::Ready(())
+        } else {
+            yielded = true;
+            context.waker().wake_by_ref();
+            std::task::Poll::Pending
+        }
+    })
+    .await;
+}
+
+struct ReadThenDelete(ReadThenDeleteConnection);
+
+#[async_trait]
+impl Fixture for ReadThenDelete {
+    async fn new() -> Self {
+        Self(ReadThenDeleteConnection::default())
+    }
+}
+
+impl AuthRequestStorageFixture for ReadThenDelete {
+    fn auth_request_storage(&self) -> &dyn AuthRequestStorage {
+        &self.0
+    }
+
+    fn open_handle(&self) -> OpenHandle<'_> {
+        let handle: Box<dyn AuthRequestStorage> = Box::new(self.0.clone());
+        Box::pin(async move { Some(handle) })
+    }
+}
+
+#[test]
+#[should_panic(expected = "must not each receive the PKCE verifier")]
+fn the_independent_handles_race_fails_a_read_then_delete_take() {
+    block_on(async {
+        let fixture = <ReadThenDelete as Fixture>::new().await;
+        udibo_oauth2_testing::contract::auth_request_storage::hands_record_to_exactly_one_of_n_independent_handles(&fixture).await;
+    });
 }
