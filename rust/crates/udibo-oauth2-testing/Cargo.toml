@@ -20,6 +20,7 @@ udibo-oauth2 = { workspace = true, features = ["authorization"] }
 bytes.workspace = true
 http.workspace = true
 serde_json.workspace = true
+url.workspace = true
 
 [features]
 default = ["aws-lc-rs"]

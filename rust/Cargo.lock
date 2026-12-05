@@ -1411,6 +1411,7 @@ dependencies = [
  "http",
  "serde_json",
  "udibo-oauth2",
+ "url",
 ]
 
 [[package]]

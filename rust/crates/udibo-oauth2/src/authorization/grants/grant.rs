@@ -3,8 +3,8 @@
 use async_trait::async_trait;
 use http::HeaderMap;
 
-use super::context::ServerContext;
-use super::{
+use crate::authorization::ServerContext;
+use crate::authorization::{
     AuthenticatedClient, Form, authenticate_client_credentials, extract_client_credentials,
 };
 use crate::error::OAuth2Error;
@@ -85,7 +85,7 @@ impl<T: OAuth2Types> IssuedToken<T> {
 
 /// A grant type the token endpoint serves (RFC 6749 section 4). Implement it
 /// to add a grant, and register it with
-/// [`AuthorizationServerBuilder::grant`](super::AuthorizationServerBuilder::grant).
+/// [`AuthorizationServerBuilder::grant`](crate::authorization::AuthorizationServerBuilder::grant).
 ///
 /// A grant holds no storage: it reads the stores from the request's context
 /// `C`, resolved once by the server, and names the capabilities it needs in
