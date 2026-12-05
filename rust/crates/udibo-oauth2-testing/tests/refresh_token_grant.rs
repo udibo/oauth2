@@ -27,11 +27,15 @@ use udibo_oauth2::authorization::{
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
-use udibo_oauth2::models::{Client, RefreshToken, Token, TokenConfirmation, User};
+use udibo_oauth2::models::{
+    AuthenticationContext, Client, RefreshToken, Token, TokenConfirmation, User,
+};
 use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::services::{
-    ClientService, DefaultTokenPolicy, RefreshTokenStore, ResourceContext, StaticResolver,
-    TokenGenerator, TokenPolicy, TokenReader, TokenStore, TokenTypeHint, async_trait,
+    AccessTokenRequest, ClientService, DefaultTokenPolicy, OpaqueTokenGenerator,
+    RefreshTokenRequest, RefreshTokenStore, ResourceContext, StaticResolver, TokenGenerator,
+    TokenPolicy, TokenReader, TokenStore, TokenTypeHint, async_trait,
 };
 use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_testing::{MemoryContext, MemoryTokenStore};
@@ -112,6 +116,7 @@ struct Judging {
     verdict: Mutex<Option<bool>>,
     asked: AtomicUsize,
     refuse_rotate: AtomicBool,
+    drop_resource: AtomicBool,
 }
 
 #[async_trait]
@@ -170,6 +175,10 @@ impl RefreshTokenStore<App> for Judging {
     ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
         if self.refuse_rotate.load(Ordering::SeqCst) {
             return Ok(None);
+        }
+        let mut next = next;
+        if self.drop_resource.load(Ordering::SeqCst) {
+            next.token.resource = None;
         }
         self.inner.rotate(current, next).await
     }
@@ -235,6 +244,29 @@ impl ServerContext<App> for TestContext {
 
 type Context = Arc<TestContext>;
 
+/// Records the expiry each access token was minted with.
+#[derive(Default)]
+struct Minting(Mutex<Vec<Option<SystemTime>>>);
+
+#[async_trait]
+impl TokenGenerator<App> for Minting {
+    async fn generate_access_token(
+        &self,
+        request: &AccessTokenRequest<'_, App>,
+    ) -> Result<SecretString, OAuth2Error> {
+        let mut minted = self.0.lock().unwrap();
+        minted.push(request.expires_at);
+        Ok(format!("minted-{}", minted.len()).into())
+    }
+
+    async fn generate_refresh_token(
+        &self,
+        request: &RefreshTokenRequest<'_, App>,
+    ) -> Result<SecretString, OAuth2Error> {
+        OpaqueTokenGenerator.generate_refresh_token(request).await
+    }
+}
+
 /// A reuse event: family, client, user, whether the family was revoked.
 type Reuse = (String, String, Option<String>, bool);
 
@@ -264,6 +296,7 @@ impl OnTokenReuse<App, Context> for Recorder {
 }
 
 struct Fixture {
+    minted: Arc<Minting>,
     server: AuthorizationServer<App, StaticResolver<TestContext>>,
     grant: RefreshTokenGrant<App, Context>,
     context: Context,
@@ -329,12 +362,15 @@ fn fixture_with(options: Options) -> Fixture {
         .users
         .add(TestUser("user-1".to_owned()), "password")
         .unwrap();
+    let minted = Arc::new(Minting::default());
+    memory.generator = minted.clone();
     let memory = Arc::new(memory);
     let store = Arc::new(Judging {
         inner: memory.tokens.clone(),
         verdict: Mutex::new(None),
         asked: AtomicUsize::new(0),
         refuse_rotate: AtomicBool::new(false),
+        drop_resource: AtomicBool::new(false),
     });
     let resolver = StaticResolver::new(TestContext { memory, store });
     let context = block_on(
@@ -351,6 +387,7 @@ fn fixture_with(options: Options) -> Fixture {
         .build()
         .unwrap();
     Fixture {
+        minted,
         grant: grant_with(&options, &clock, &reuses),
         server,
         context,
@@ -492,6 +529,22 @@ mod refreshing {
         .unwrap()
         .unwrap();
         assert_eq!(access.access_token_expires_at, Some(at(3610)));
+    }
+
+    #[test]
+    fn carries_the_authentication_event_to_the_successor() {
+        let fixture = fixture();
+        let event = AuthenticationContext {
+            auth_time: Some(START - 100),
+            acr: Some("urn:example:mfa".to_owned()),
+            amr: Some(vec!["pwd".to_owned(), "otp".to_owned()]),
+        };
+        seed(&fixture, "app", "r1", |refresh| {
+            refresh.token.authentication_context = Some(event.clone());
+        });
+        let (_, body) = refresh(&fixture, "r1", "");
+        let rotated = live(&fixture, body["refresh_token"].as_str().unwrap()).unwrap();
+        assert_eq!(rotated.token.authentication_context, Some(event));
     }
 
     #[test]
@@ -716,6 +769,53 @@ mod reuse {
     }
 
     #[test]
+    fn excuses_a_replay_at_the_edges_of_the_clock_tolerance() {
+        for (ahead, by) in [(false, 60 + 300), (true, 300)] {
+            let fixture = graced();
+            let next = rotate_once(&fixture);
+            *fixture.context.store.verdict.lock().unwrap() = Some(true);
+            if ahead {
+                fixture.clock.rewind(Duration::from_secs(by));
+            } else {
+                fixture.clock.advance(Duration::from_secs(by));
+            }
+            refresh(&fixture, "r1", "");
+            assert!(live(&fixture, &next).is_some(), "ahead: {ahead}");
+        }
+    }
+
+    #[test]
+    fn treats_a_token_revoked_other_than_by_rotation_as_reuse_inside_the_grace() {
+        let fixture = graced();
+        seed(&fixture, "app", "r1", |_| {});
+        seed(&fixture, "app", "r2", |_| {});
+        block_on(
+            fixture
+                .context
+                .store
+                .revoke("r1", TokenTypeHint::RefreshToken),
+        )
+        .unwrap();
+        refresh(&fixture, "r1", "");
+        assert_eq!(fixture.reuses.0.lock().unwrap().len(), 1);
+        assert!(live(&fixture, "r2").is_none());
+    }
+
+    #[test]
+    fn ignores_a_replayed_token_with_an_empty_family() {
+        let fixture = fixture();
+        seed(&fixture, "app", "r1", |refresh| {
+            refresh.family_id = Some(String::new())
+        });
+        let (_, body) = refresh(&fixture, "r1", "");
+        let next = body["refresh_token"].as_str().unwrap().to_owned();
+        let (response, body) = refresh(&fixture, "r1", "");
+        assert_error(&response, &body, "invalid_grant", "invalid refresh_token");
+        assert!(live(&fixture, &next).is_some());
+        assert!(fixture.reuses.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
     fn treats_a_replay_the_store_places_outside_as_reuse() {
         let fixture = graced();
         let next = rotate_once(&fixture);
@@ -760,6 +860,37 @@ mod family_cap {
         let rotated = live(&fixture, body["refresh_token"].as_str().unwrap()).unwrap();
         assert_eq!(rotated.refresh_token_expires_at, Some(at(100_000)));
         assert_eq!(rotated.token.access_token_expires_at, Some(at(100_000)));
+    }
+
+    #[test]
+    fn mints_the_access_token_with_the_inherited_familys_end() {
+        let fixture = capped();
+        seed(&fixture, "app", "r1", |refresh| {
+            refresh.refresh_token_expires_at = None
+        });
+        fixture.clock.advance(Duration::from_secs(98_000));
+        let (response, body) = refresh(&fixture, "r1", "");
+        assert_eq!(response.status(), StatusCode::OK, "{body}");
+        assert_eq!(*fixture.minted.0.lock().unwrap(), vec![Some(at(100_000))]);
+    }
+
+    #[test]
+    fn rotates_a_machine_token_keeping_its_value_and_capping_its_expiry() {
+        let fixture = capped();
+        seed(&fixture, "app", "r1", |refresh| {
+            refresh.token.user = None;
+            refresh.refresh_token_expires_at = Some(at(200_000));
+            refresh.token.authentication_context = Some(AuthenticationContext::default());
+        });
+        fixture.clock.advance(Duration::from_secs(10));
+        let (response, body) = refresh(&fixture, "r1", "");
+        assert_eq!(response.status(), StatusCode::OK, "{body}");
+        assert_eq!(body["refresh_token"], "r1");
+        let rotated = live(&fixture, "r1").unwrap();
+        assert_eq!(rotated.family_id.as_deref(), Some("family-1"));
+        assert_eq!(rotated.refresh_token_expires_at, Some(at(100_000)));
+        assert!(rotated.token.user.is_none());
+        assert!(rotated.token.authentication_context.is_none());
     }
 
     #[test]
@@ -929,6 +1060,39 @@ mod resource {
         let (response, body) = refresh(&fixture, "r1", &format!("&resource={other}"));
         assert_error(&response, &body, "invalid_target", "invalid resource");
         assert!(live(&fixture, "r1").is_some());
+    }
+
+    #[test]
+    fn refuses_and_revokes_a_rotation_whose_store_drops_the_resource() {
+        let fixture = fixture_with(Options {
+            resource_indicators: true,
+            ..Options::default()
+        });
+        bound(&fixture);
+        fixture
+            .context
+            .store
+            .drop_resource
+            .store(true, Ordering::SeqCst);
+        let request = super::request(
+            Some(("app", "secret")),
+            "grant_type=refresh_token&refresh_token=r1",
+        );
+        let (response, body) = send(&fixture, &request);
+        assert_eq!(
+            response.status(),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{body}"
+        );
+        assert_eq!(body["error"], "server_error");
+        assert_eq!(fixture.minted.0.lock().unwrap().len(), 1);
+        let issued = block_on(fixture.context.store.inner.get_token("minted-1")).unwrap();
+        assert!(issued.is_none());
+        fixture
+            .context
+            .store
+            .drop_resource
+            .store(false, Ordering::SeqCst);
     }
 
     #[test]
