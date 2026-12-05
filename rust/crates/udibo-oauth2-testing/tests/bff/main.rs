@@ -366,7 +366,7 @@ impl AuthenticateUser<TestApp, Context> for SignedIn {
         _request: &Request,
         _context: &Context,
         _authentication: &AuthorizeAuthentication<'_, TestApp>,
-    ) -> Result<Authentication<TestApp>, OAuth2Error> {
+    ) -> Result<Authentication<TestApp>, ServiceError> {
         let mut authenticated = Authenticated::new(test_user());
         authenticated.reauthenticated = self.reauthenticated;
         if let Some(auth_time) = self.auth_time {

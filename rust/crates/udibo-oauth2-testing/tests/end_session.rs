@@ -22,7 +22,7 @@ use udibo_oauth2::authorization::{
     AuthorizationServer, EndSession, EndSessionRequest, EndSessionResult,
 };
 use udibo_oauth2::crypto::base64url_encode;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::{Client, SigningAlgorithm, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{Resolver, async_trait};
@@ -82,10 +82,10 @@ struct Counting {
 impl Resolver<App> for Counting {
     type Context = Context;
 
-    async fn resolve(&self, _request: &Parts) -> Result<Context, OAuth2Error> {
+    async fn resolve(&self, _request: &Parts) -> Result<Context, ServiceError> {
         self.resolved.fetch_add(1, Ordering::SeqCst);
         if self.fails {
-            return Err(OAuth2Error::new(ErrorCode::Server, "tenant lookup down"));
+            return Err(OAuth2Error::new(ErrorCode::Server, "tenant lookup down").into());
         }
         Ok(self.context.clone())
     }
@@ -111,7 +111,7 @@ impl EndSession<App> for Hook {
     async fn end_session(
         &self,
         request: &EndSessionRequest<'_, App>,
-    ) -> Result<EndSessionResult, OAuth2Error> {
+    ) -> Result<EndSessionResult, ServiceError> {
         self.calls.lock().unwrap().push(Call {
             client: request.client.as_ref().map(|client| client.id.clone()),
             subject: request.subject.clone(),

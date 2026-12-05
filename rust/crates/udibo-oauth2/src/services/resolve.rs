@@ -5,7 +5,7 @@ use http::request::Parts;
 
 use super::TokenReader;
 use crate::OAuth2Types;
-use crate::error::OAuth2Error;
+use crate::error::ServiceError;
 
 /// Resolves the context a server handles one request with: the stores and
 /// trusted settings for that request, so one server can serve every tenant
@@ -25,7 +25,7 @@ pub trait Resolver<T: OAuth2Types>: Send + Sync {
     type Context: Send + Sync;
 
     /// The context for the request whose head is `request`.
-    async fn resolve(&self, request: &Parts) -> Result<Self::Context, OAuth2Error>;
+    async fn resolve(&self, request: &Parts) -> Result<Self::Context, ServiceError>;
 }
 
 /// What the resource server needs from a resolved context.
@@ -93,7 +93,7 @@ impl<C> StaticResolver<C> {
 impl<T: OAuth2Types, C: Send + Sync + 'static> Resolver<T> for StaticResolver<C> {
     type Context = Arc<C>;
 
-    async fn resolve(&self, _request: &Parts) -> Result<Arc<C>, OAuth2Error> {
+    async fn resolve(&self, _request: &Parts) -> Result<Arc<C>, ServiceError> {
         Ok(self.context.clone())
     }
 }

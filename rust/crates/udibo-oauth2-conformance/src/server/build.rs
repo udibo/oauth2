@@ -28,7 +28,7 @@ use udibo_oauth2::authorization::{
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::dpop::{DpopNonceOptions, DpopOptions, MemoryDpopReplayStore};
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::{
     AccessTokenFormat, AuthenticationContext, Client, GrantType, SigningAlgorithm, User,
 };
@@ -341,7 +341,7 @@ impl UserClaims<App> for HarnessClaims {
         scope: Option<&BasicScope>,
         _client: &HarnessClient,
         authentication_context: Option<&AuthenticationContext>,
-    ) -> Result<Map<String, Value>, OAuth2Error> {
+    ) -> Result<Map<String, Value>, ServiceError> {
         let mut claims = claims_for(user, scope);
         if self.with_amr
             && let Some(amr) = authentication_context.and_then(|context| context.amr.as_ref())
@@ -365,7 +365,7 @@ impl ResourcePolicy<App> for AllowedResources {
         resource: Option<&str>,
         _scope: Option<&BasicScope>,
         _context: &ResourcePolicyContext,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         Ok(resource.is_none_or(|resource| self.0.iter().any(|allowed| allowed == resource)))
     }
 }
@@ -375,11 +375,11 @@ struct FixedNonce(String);
 
 #[async_trait]
 impl DpopNonceOptions<App> for FixedNonce {
-    async fn issue(&self) -> Result<String, OAuth2Error> {
+    async fn issue(&self) -> Result<String, ServiceError> {
         Ok(self.0.clone())
     }
 
-    async fn check(&self, nonce: &str) -> Result<bool, OAuth2Error> {
+    async fn check(&self, nonce: &str) -> Result<bool, ServiceError> {
         Ok(nonce == self.0)
     }
 }
@@ -398,7 +398,7 @@ impl AuthenticateUser<App, Context> for SignIn {
         request: &Request,
         context: &Context,
         authentication: &AuthorizeAuthentication<'_, App>,
-    ) -> Result<Authentication<App>, OAuth2Error> {
+    ) -> Result<Authentication<App>, ServiceError> {
         let login = lock(&self.login).clone();
         let user = match &login.user {
             Some(id) => context.users.get(id).await?,
@@ -477,7 +477,7 @@ impl HandleConsent<App, Context> for Approval {
         _scope: Option<&BasicScope>,
         _user: &HarnessUser,
         _authentication: &AuthorizeAuthentication<'_, App>,
-    ) -> Result<Consent<App>, OAuth2Error> {
+    ) -> Result<Consent<App>, ServiceError> {
         let approve = lock(&self.0).approve.clone();
         Ok(match approve {
             Approve::Requested => Consent::Approved { scope: None },
@@ -497,7 +497,7 @@ impl EndSession<App> for SignOut {
     async fn end_session(
         &self,
         _request: &EndSessionRequest<'_, App>,
-    ) -> Result<EndSessionResult, OAuth2Error> {
+    ) -> Result<EndSessionResult, ServiceError> {
         lock(&self.0).user = None;
         Ok(EndSessionResult::default())
     }

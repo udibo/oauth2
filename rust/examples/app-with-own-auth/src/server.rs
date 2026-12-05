@@ -513,7 +513,7 @@ impl TokenPolicy<Demo> for DemoTokenPolicy {
         client: &DemoClient,
         user: Option<&DemoUser>,
         scope: Option<&BasicScope>,
-    ) -> Result<ScopeDecision<BasicScope>, OAuth2Error> {
+    ) -> Result<ScopeDecision<BasicScope>, ServiceError> {
         let (Some(user), Some(scope)) = (user, scope) else {
             return TokenPolicy::<Demo>::accepted_scope(&self.0, client, user, scope).await;
         };
@@ -533,7 +533,7 @@ impl TokenPolicy<Demo> for DemoTokenPolicy {
         client: &DemoClient,
         user: Option<&DemoUser>,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<Demo>::access_token_expires_at(&self.0, client, user, scope).await
     }
 
@@ -542,7 +542,7 @@ impl TokenPolicy<Demo> for DemoTokenPolicy {
         client: &DemoClient,
         user: &DemoUser,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<Demo>::refresh_token_expires_at(&self.0, client, user, scope).await
     }
 
@@ -552,7 +552,7 @@ impl TokenPolicy<Demo> for DemoTokenPolicy {
         user: Option<&DemoUser>,
         family_created_at: SystemTime,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<Demo>::refresh_token_family_expires_at(
             &self.0,
             client,

@@ -17,7 +17,7 @@ use crate::authorization::{
 };
 use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::crypto::{constant_time_eq, sha256_hash};
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::GrantType;
 use crate::models::{AuthenticationContext, AuthorizationCode, Client};
 use crate::pkce::{ChallengeMethods, validate_code_verifier};
@@ -52,7 +52,7 @@ pub trait OnCodeReuse<T: OAuth2Types, C>: Send + Sync {
         &self,
         event: &CodeReuseEvent<T>,
         context: &C,
-    ) -> Result<(), OAuth2Error>;
+    ) -> Result<(), ServiceError>;
 }
 
 /// What [`AuthorizationCodeGrant::generate_authorization_code`] binds to a

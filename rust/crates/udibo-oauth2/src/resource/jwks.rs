@@ -93,11 +93,11 @@ pub struct JwtAccessTokenClaims {
 pub trait JwtAccessTokenMapper<T: OAuth2Types>: Send + Sync {
     /// The client the token was issued to; `claims.client_id` is the usual
     /// key.
-    async fn client(&self, claims: &JwtAccessTokenClaims) -> Result<T::Client, OAuth2Error>;
+    async fn client(&self, claims: &JwtAccessTokenClaims) -> Result<T::Client, ServiceError>;
 
     /// The user the token was issued for, or `None` for a machine token.
     /// Defaults to `None`, for a resource server that never reads the user.
-    async fn user(&self, claims: &JwtAccessTokenClaims) -> Result<Option<T::User>, OAuth2Error> {
+    async fn user(&self, claims: &JwtAccessTokenClaims) -> Result<Option<T::User>, ServiceError> {
         let _ = claims;
         Ok(None)
     }

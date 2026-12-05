@@ -5,6 +5,7 @@
     reason = "tests fail by panicking"
 )]
 
+use crate::error::ServiceError;
 use std::collections::HashMap;
 
 use futures_executor::block_on;
@@ -44,11 +45,11 @@ struct Mapper;
 
 #[async_trait]
 impl JwtAccessTokenMapper<App> for Mapper {
-    async fn client(&self, claims: &JwtAccessTokenClaims) -> Result<TestClient, OAuth2Error> {
+    async fn client(&self, claims: &JwtAccessTokenClaims) -> Result<TestClient, ServiceError> {
         Ok(TestClient(claims.client_id.clone()))
     }
 
-    async fn user(&self, claims: &JwtAccessTokenClaims) -> Result<Option<String>, OAuth2Error> {
+    async fn user(&self, claims: &JwtAccessTokenClaims) -> Result<Option<String>, ServiceError> {
         Ok((claims.sub != claims.client_id).then(|| claims.sub.clone()))
     }
 }
@@ -337,7 +338,7 @@ mod valid_tokens {
             async fn client(
                 &self,
                 claims: &JwtAccessTokenClaims,
-            ) -> Result<TestClient, OAuth2Error> {
+            ) -> Result<TestClient, ServiceError> {
                 *self.0.lock().unwrap() = Some(claims.clone());
                 Ok(TestClient(claims.client_id.clone()))
             }
@@ -352,7 +353,7 @@ mod valid_tokens {
             async fn client(
                 &self,
                 claims: &JwtAccessTokenClaims,
-            ) -> Result<TestClient, OAuth2Error> {
+            ) -> Result<TestClient, ServiceError> {
                 self.0.client(claims).await
             }
         }

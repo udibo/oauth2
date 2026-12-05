@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use super::authorization_code::random_uuid;
 use crate::OAuth2Types;
 use crate::clock::{Clock, SystemClock};
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{ActorClaim, AuthenticationContext, GrantType, TokenConfirmation};
 use crate::secret::SecretString;
 
@@ -106,14 +106,14 @@ pub trait TokenGenerator<T: OAuth2Types>: Send + Sync {
     async fn generate_access_token(
         &self,
         request: &AccessTokenRequest<'_, T>,
-    ) -> Result<SecretString, OAuth2Error>;
+    ) -> Result<SecretString, ServiceError>;
 
     /// A new refresh token for `request`. Whether one is issued at all is
     /// the grant's setting, not the generator's.
     async fn generate_refresh_token(
         &self,
         request: &RefreshTokenRequest<'_, T>,
-    ) -> Result<SecretString, OAuth2Error>;
+    ) -> Result<SecretString, ServiceError>;
 }
 
 /// The [`TokenGenerator`] that issues random version 4 UUIDs for both kinds
@@ -126,14 +126,14 @@ impl<T: OAuth2Types> TokenGenerator<T> for OpaqueTokenGenerator {
     async fn generate_access_token(
         &self,
         _request: &AccessTokenRequest<'_, T>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         Ok(random_uuid().into())
     }
 
     async fn generate_refresh_token(
         &self,
         _request: &RefreshTokenRequest<'_, T>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         Ok(random_uuid().into())
     }
 }
@@ -148,7 +148,7 @@ pub trait TokenPolicy<T: OAuth2Types>: Send + Sync {
         client: &T::Client,
         user: Option<&T::User>,
         scope: Option<&T::Scope>,
-    ) -> Result<ScopeDecision<T::Scope>, OAuth2Error>;
+    ) -> Result<ScopeDecision<T::Scope>, ServiceError>;
 
     /// When a new access token expires; `None` for one that never does.
     async fn access_token_expires_at(
@@ -156,7 +156,7 @@ pub trait TokenPolicy<T: OAuth2Types>: Send + Sync {
         client: &T::Client,
         user: Option<&T::User>,
         scope: Option<&T::Scope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error>;
+    ) -> Result<Option<SystemTime>, ServiceError>;
 
     /// When a new refresh token expires; `None` for one that never does.
     async fn refresh_token_expires_at(
@@ -164,7 +164,7 @@ pub trait TokenPolicy<T: OAuth2Types>: Send + Sync {
         client: &T::Client,
         user: &T::User,
         scope: Option<&T::Scope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error>;
+    ) -> Result<Option<SystemTime>, ServiceError>;
 
     /// When the rotation family first issued at `family_created_at` ends,
     /// however often it rotates; `None` for no absolute cap. The grant caps
@@ -175,7 +175,7 @@ pub trait TokenPolicy<T: OAuth2Types>: Send + Sync {
         user: Option<&T::User>,
         family_created_at: SystemTime,
         scope: Option<&T::Scope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error>;
+    ) -> Result<Option<SystemTime>, ServiceError>;
 }
 
 /// The [`TokenPolicy`] that accepts every requested scope and dates tokens
@@ -272,7 +272,7 @@ impl<T: OAuth2Types> TokenPolicy<T> for DefaultTokenPolicy {
         _client: &T::Client,
         _user: Option<&T::User>,
         _scope: Option<&T::Scope>,
-    ) -> Result<ScopeDecision<T::Scope>, OAuth2Error> {
+    ) -> Result<ScopeDecision<T::Scope>, ServiceError> {
         Ok(ScopeDecision::Accept)
     }
 
@@ -281,8 +281,8 @@ impl<T: OAuth2Types> TokenPolicy<T> for DefaultTokenPolicy {
         _client: &T::Client,
         _user: Option<&T::User>,
         _scope: Option<&T::Scope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
-        Self::after(self.clock.now(), self.access_token_lifetime).map(Some)
+    ) -> Result<Option<SystemTime>, ServiceError> {
+        Ok(Self::after(self.clock.now(), self.access_token_lifetime).map(Some)?)
     }
 
     async fn refresh_token_expires_at(
@@ -290,8 +290,8 @@ impl<T: OAuth2Types> TokenPolicy<T> for DefaultTokenPolicy {
         _client: &T::Client,
         _user: &T::User,
         _scope: Option<&T::Scope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
-        Self::after(self.clock.now(), self.refresh_token_lifetime).map(Some)
+    ) -> Result<Option<SystemTime>, ServiceError> {
+        Ok(Self::after(self.clock.now(), self.refresh_token_lifetime).map(Some)?)
     }
 
     async fn refresh_token_family_expires_at(
@@ -300,10 +300,11 @@ impl<T: OAuth2Types> TokenPolicy<T> for DefaultTokenPolicy {
         _user: Option<&T::User>,
         family_created_at: SystemTime,
         _scope: Option<&T::Scope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
-        self.refresh_token_max_lifetime
+    ) -> Result<Option<SystemTime>, ServiceError> {
+        Ok(self
+            .refresh_token_max_lifetime
             .map(|max| Self::after(family_created_at, max))
-            .transpose()
+            .transpose()?)
     }
 }
 
@@ -337,7 +338,7 @@ pub trait ResourcePolicy<T: OAuth2Types>: Send + Sync {
         resource: Option<&str>,
         scope: Option<&T::Scope>,
         context: &ResourcePolicyContext,
-    ) -> Result<bool, OAuth2Error>;
+    ) -> Result<bool, ServiceError>;
 }
 
 #[cfg(test)]

@@ -13,7 +13,7 @@ use super::resource_indicator::{assert_stored_resource, resource_indicator_of};
 use crate::OAuth2Types;
 use crate::authorization::{AuthenticatedClient, ClientAuthMethod, ServerContext};
 use crate::clock::{Clock, SystemClock, is_stored_expired};
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::GrantType;
 use crate::models::{Client, RefreshToken};
 use crate::scope::Scope;
@@ -49,7 +49,7 @@ pub trait OnTokenReuse<T: OAuth2Types, C>: Send + Sync {
         &self,
         event: &TokenReuseEvent<T>,
         context: &C,
-    ) -> Result<(), OAuth2Error>;
+    ) -> Result<(), ServiceError>;
 }
 
 /// The refresh token grant (RFC 6749 section 6), with rotation: each refresh

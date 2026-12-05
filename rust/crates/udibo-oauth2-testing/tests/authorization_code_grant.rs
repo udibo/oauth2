@@ -269,9 +269,9 @@ impl TokenGenerator<App> for Switchable {
     async fn generate_access_token(
         &self,
         request: &AccessTokenRequest<'_, App>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         if self.0.load(Ordering::SeqCst) {
-            return Err(OAuth2Error::new(ErrorCode::Server, "generator failed"));
+            return Err(OAuth2Error::new(ErrorCode::Server, "generator failed").into());
         }
         OpaqueTokenGenerator.generate_access_token(request).await
     }
@@ -279,7 +279,7 @@ impl TokenGenerator<App> for Switchable {
     async fn generate_refresh_token(
         &self,
         request: &RefreshTokenRequest<'_, App>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         OpaqueTokenGenerator.generate_refresh_token(request).await
     }
 }
@@ -344,14 +344,14 @@ impl OnCodeReuse<App, Context> for Recorder {
         &self,
         event: &CodeReuseEvent<App>,
         _context: &Context,
-    ) -> Result<(), OAuth2Error> {
+    ) -> Result<(), ServiceError> {
         self.0
             .0
             .lock()
             .unwrap()
             .push((event.code_hash.clone(), event.client.0.clone()));
         if self.1 {
-            return Err(OAuth2Error::new(ErrorCode::Server, "hook failed"));
+            return Err(OAuth2Error::new(ErrorCode::Server, "hook failed").into());
         }
         Ok(())
     }
@@ -369,7 +369,7 @@ impl ResourcePolicy<App> for AnyResource {
         _resource: Option<&str>,
         _scope: Option<&BasicScope>,
         _context: &ResourcePolicyContext,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         Ok(true)
     }
 }

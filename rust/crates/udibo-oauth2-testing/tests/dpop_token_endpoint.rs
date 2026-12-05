@@ -29,7 +29,7 @@ use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::crypto::base64url_encode;
 use udibo_oauth2::dpop::{DPOP_NONCE, DpopNonceOptions, DpopOptions, MemoryDpopReplayStore};
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, Token, User};
 use udibo_oauth2::scope::BasicScope;
@@ -179,26 +179,26 @@ struct Always;
 
 #[async_trait]
 impl DpopNonceOptions<App> for Always {
-    async fn issue(&self) -> Result<String, OAuth2Error> {
+    async fn issue(&self) -> Result<String, ServiceError> {
         Ok("server-nonce".to_owned())
     }
 
-    async fn check(&self, nonce: &str) -> Result<bool, OAuth2Error> {
+    async fn check(&self, nonce: &str) -> Result<bool, ServiceError> {
         Ok(nonce == "server-nonce")
     }
 }
 
 #[async_trait]
 impl DpopNonceOptions<App> for Nonces {
-    async fn issue(&self) -> Result<String, OAuth2Error> {
+    async fn issue(&self) -> Result<String, ServiceError> {
         Ok("server-nonce".to_owned())
     }
 
-    async fn check(&self, nonce: &str) -> Result<bool, OAuth2Error> {
+    async fn check(&self, nonce: &str) -> Result<bool, ServiceError> {
         Ok(nonce == "server-nonce")
     }
 
-    async fn required(&self, client: Option<&TestClient>) -> Result<bool, OAuth2Error> {
+    async fn required(&self, client: Option<&TestClient>) -> Result<bool, ServiceError> {
         self.asked.fetch_add(1, Ordering::SeqCst);
         Ok(client.map(|client| client.id.as_str()) != self.exempt)
     }

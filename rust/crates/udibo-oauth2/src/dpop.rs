@@ -146,14 +146,14 @@ impl DpopReplayStore for MemoryDpopReplayStore {
 #[async_trait]
 pub trait DpopNonceOptions<T: OAuth2Types>: Send + Sync {
     /// The nonce a client should put in its next proof.
-    async fn issue(&self) -> Result<String, OAuth2Error>;
+    async fn issue(&self) -> Result<String, ServiceError>;
 
     /// Whether `nonce` is one the server issued and still accepts.
-    async fn check(&self, nonce: &str) -> Result<bool, OAuth2Error>;
+    async fn check(&self, nonce: &str) -> Result<bool, ServiceError>;
 
     /// Whether proofs from `client` must carry a nonce. A resource server
     /// passes no client. Defaults to `true`.
-    async fn required(&self, client: Option<&T::Client>) -> Result<bool, OAuth2Error> {
+    async fn required(&self, client: Option<&T::Client>) -> Result<bool, ServiceError> {
         let _ = client;
         Ok(true)
     }

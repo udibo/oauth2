@@ -33,7 +33,7 @@ use super::{
 use crate::clock::{Clock, SystemClock, epoch_seconds, is_stored_expired};
 use crate::dpop::{DPOP_SIGNING_ALGORITHMS, DpopOptions, DpopProofTarget, verify_with_clock};
 use crate::error::{
-    ERROR_RESPONSE_CONTENT_TYPE, ErrorCode, ErrorFormat, OAuth2Error, error_response,
+    ERROR_RESPONSE_CONTENT_TYPE, ErrorCode, ErrorFormat, OAuth2Error, ServiceError, error_response,
 };
 use crate::models::{
     Audience, AuthorizationServerMetadata, Client, GrantType, IntrospectionResponse, RefreshToken,
@@ -82,7 +82,7 @@ pub trait OnRotatedOutRevocation<T: OAuth2Types, C>: Send + Sync {
         &self,
         event: &RotatedOutRevocation<T>,
         context: &C,
-    ) -> Result<(), OAuth2Error>;
+    ) -> Result<(), ServiceError>;
 }
 
 /// Decides whether an authenticated client may introspect a resolved,
@@ -104,7 +104,7 @@ pub trait CanIntrospect<T: OAuth2Types, C>: Send + Sync {
         token: &Token<T>,
         token_type: TokenTypeHint,
         context: &C,
-    ) -> Result<bool, OAuth2Error>;
+    ) -> Result<bool, ServiceError>;
 }
 
 #[async_trait]
@@ -120,7 +120,7 @@ where
         token: &Token<T>,
         token_type: TokenTypeHint,
         _context: &C,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         Ok(self(client, token, token_type))
     }
 }
@@ -136,7 +136,7 @@ pub trait IntrospectionClaims<T: OAuth2Types, C>: Send + Sync {
         &self,
         token: &Token<T>,
         context: &C,
-    ) -> Result<serde_json::Map<String, serde_json::Value>, OAuth2Error>;
+    ) -> Result<serde_json::Map<String, serde_json::Value>, ServiceError>;
 }
 
 /// The authorization server: answers token, revocation and metadata
@@ -715,9 +715,11 @@ where
     ///
     /// # Errors
     ///
-    /// Any error the resolver returns.
+    /// The resolver's error, converted as a store error is: an
+    /// `OAuth2Error` it returns is answered as itself, anything else as
+    /// `server_error`.
     pub async fn context(&self, request: &Request) -> Result<R::Context, OAuth2Error> {
-        self.resolver.resolve(&head_of(request)).await
+        Ok(self.resolver.resolve(&head_of(request)).await?)
     }
 
     /// The token response body for `issued`: `DPoP` for a token bound to a
@@ -1047,11 +1049,10 @@ where
             return Ok(false);
         }
         match &self.can_introspect {
-            Some(policy) => {
-                policy
-                    .can_introspect(client, resolved.token(), resolved.token_type(), context)
-                    .await
-            }
+            Some(policy) => policy
+                .can_introspect(client, resolved.token(), resolved.token_type(), context)
+                .await
+                .map_err(OAuth2Error::from),
             None => Ok(true),
         }
     }

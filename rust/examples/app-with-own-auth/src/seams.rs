@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use udibo_oauth2::authorization::IssuedToken;
-use udibo_oauth2::error::{OAuth2Error, ServiceError};
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, RefreshToken, Token};
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::services::{
@@ -226,7 +226,7 @@ impl TokenGenerator<Demo> for SeamGenerator {
     async fn generate_access_token(
         &self,
         request: &AccessTokenRequest<'_, Demo>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         let token = self.inner.generate_access_token(request).await?;
         self.seams
             .reach(Point::MintedAccessToken(token.expose_secret().to_owned()))
@@ -237,7 +237,7 @@ impl TokenGenerator<Demo> for SeamGenerator {
     async fn generate_refresh_token(
         &self,
         request: &RefreshTokenRequest<'_, Demo>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         self.inner.generate_refresh_token(request).await
     }
 }

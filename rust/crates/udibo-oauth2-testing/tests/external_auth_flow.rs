@@ -24,7 +24,7 @@ use udibo_oauth2::authorization::signing_keys::{SigningKey, StaticSigningKeyProv
 use udibo_oauth2::authorization::{
     AuthenticateUser, Authenticated, Authentication, AuthorizationServer, AuthorizeAuthentication,
 };
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{AuthenticationContext, Client, SigningAlgorithm, User};
 use udibo_oauth2::scope::BasicScope;
@@ -110,7 +110,7 @@ impl UserClaims<App> for Claims {
         _scope: Option<&BasicScope>,
         _client: &TestClient,
         _authentication_context: Option<&AuthenticationContext>,
-    ) -> Result<Map<String, Value>, OAuth2Error> {
+    ) -> Result<Map<String, Value>, ServiceError> {
         Ok(user_claims())
     }
 }
@@ -124,7 +124,7 @@ impl AuthenticateUser<App, Context> for SignedIn {
         _request: &Request,
         _context: &Context,
         _authentication: &AuthorizeAuthentication<'_, App>,
-    ) -> Result<Authentication<App>, OAuth2Error> {
+    ) -> Result<Authentication<App>, ServiceError> {
         Ok(Authentication::Authenticated(Authenticated::new(TestUser)))
     }
 }

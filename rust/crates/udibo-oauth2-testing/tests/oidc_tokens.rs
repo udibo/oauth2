@@ -35,7 +35,7 @@ use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::crypto::base64url_encode;
 use udibo_oauth2::dpop::{DpopOptions, MemoryDpopReplayStore};
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
     AuthenticationContext, Client, RefreshToken, SigningAlgorithm, Token, TokenConfirmation, User,
@@ -114,7 +114,7 @@ struct Shared(Context);
 impl Resolver<App> for Shared {
     type Context = Context;
 
-    async fn resolve(&self, _request: &Parts) -> Result<Context, OAuth2Error> {
+    async fn resolve(&self, _request: &Parts) -> Result<Context, ServiceError> {
         Ok(self.0.clone())
     }
 }
@@ -307,7 +307,7 @@ impl UserClaims<App> for Arc<Claims> {
         scope: Option<&BasicScope>,
         client: &TestClient,
         authentication_context: Option<&AuthenticationContext>,
-    ) -> Result<Map<String, Value>, OAuth2Error> {
+    ) -> Result<Map<String, Value>, ServiceError> {
         self.calls.lock().unwrap().push((
             client.id.clone(),
             scope.map(ToString::to_string),

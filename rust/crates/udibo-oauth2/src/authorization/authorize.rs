@@ -6,7 +6,7 @@ use std::ops::Deref;
 use async_trait::async_trait;
 
 use super::Form;
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{AuthenticationContext, AuthenticationRequest, AuthorizeParameters};
 use crate::{OAuth2Types, Request, Response};
 
@@ -167,7 +167,7 @@ pub trait AuthenticateUser<T: OAuth2Types, C>: Send + Sync {
         request: &Request,
         context: &C,
         authentication: &AuthorizeAuthentication<'_, T>,
-    ) -> Result<Authentication<T>, OAuth2Error>;
+    ) -> Result<Authentication<T>, ServiceError>;
 }
 
 /// The answer of the [`HandleConsent`] hook.
@@ -205,7 +205,7 @@ pub trait HandleConsent<T: OAuth2Types, C>: Send + Sync {
         scope: Option<&T::Scope>,
         user: &T::User,
         authentication: &AuthorizeAuthentication<'_, T>,
-    ) -> Result<Consent<T>, OAuth2Error>;
+    ) -> Result<Consent<T>, ServiceError>;
 }
 
 #[cfg(test)]

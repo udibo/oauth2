@@ -18,7 +18,7 @@ use crate::authorization::{
 };
 use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::crypto::sha256_hash;
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::GrantType;
 use crate::models::{ActorClaim, Client, Token};
 use crate::scope::Scope;
@@ -71,7 +71,7 @@ pub trait TokenExchangePolicy<T: OAuth2Types>: Send + Sync {
     /// Additional delegation policy: `false` refuses the exchange with
     /// `invalid_grant`. A subject token's `may_act` is checked first and
     /// cannot be overridden here. Defaults to `true`.
-    async fn may_act(&self, context: &TokenExchangeContext<'_, T>) -> Result<bool, OAuth2Error> {
+    async fn may_act(&self, context: &TokenExchangeContext<'_, T>) -> Result<bool, ServiceError> {
         let _ = context;
         Ok(true)
     }
@@ -82,14 +82,14 @@ pub trait TokenExchangePolicy<T: OAuth2Types>: Send + Sync {
     async fn impersonation(
         &self,
         context: &TokenExchangeContext<'_, T>,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         let _ = context;
         Ok(false)
     }
 
     /// Admits a client that presented no client secret. Defaults to
     /// `false`, so only confidential clients may exchange tokens.
-    async fn allow_public_client(&self, client: &T::Client) -> Result<bool, OAuth2Error> {
+    async fn allow_public_client(&self, client: &T::Client) -> Result<bool, ServiceError> {
         let _ = client;
         Ok(false)
     }
@@ -141,7 +141,7 @@ pub struct TokenExchangeEvent<T: OAuth2Types> {
 #[async_trait]
 pub trait OnTokenExchange<T: OAuth2Types>: Send + Sync {
     /// Records the exchange.
-    async fn on_token_exchange(&self, event: &TokenExchangeEvent<T>) -> Result<(), OAuth2Error>;
+    async fn on_token_exchange(&self, event: &TokenExchangeEvent<T>) -> Result<(), ServiceError>;
 }
 
 #[derive(Debug)]

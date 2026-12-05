@@ -1,3 +1,4 @@
+use crate::error::ServiceError;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -396,6 +397,7 @@ mod providers {
             let missing = provider
                 .signing_key(Some(SigningAlgorithm::MlDsa87))
                 .await
+                .map_err(OAuth2Error::from)
                 .unwrap_err();
             assert_eq!(error_text(&missing), "no current ML-DSA-87 signing key");
             assert_eq!(
@@ -430,11 +432,11 @@ mod providers {
         async fn signing_key(
             &self,
             _alg: Option<SigningAlgorithm>,
-        ) -> Result<SigningKey, OAuth2Error> {
+        ) -> Result<SigningKey, ServiceError> {
             Ok(self.0.clone())
         }
 
-        async fn public_jwks(&self) -> Result<Jwks, OAuth2Error> {
+        async fn public_jwks(&self) -> Result<Jwks, ServiceError> {
             Ok(Jwks::default())
         }
     }
@@ -589,6 +591,7 @@ mod jwt_token_generator {
     ) -> Result<String, OAuth2Error> {
         block_on(generator.generate_access_token(request))
             .map(|token| token.expose_secret().to_owned())
+            .map_err(OAuth2Error::from)
     }
 
     #[test]
@@ -728,7 +731,7 @@ mod jwt_token_generator {
             scope: Option<&BasicScope>,
             client: &TestClient,
             authentication_context: Option<&AuthenticationContext>,
-        ) -> Result<Map<String, Value>, OAuth2Error> {
+        ) -> Result<Map<String, Value>, ServiceError> {
             self.calls.lock().unwrap().push((
                 user.clone(),
                 scope.map(ToString::to_string),

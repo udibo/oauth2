@@ -11,7 +11,7 @@ use super::{AuthorizationServer, invalid_request};
 use crate::authorization::signing_keys::{VerifyJwtOptions, verify_jwt};
 use crate::authorization::{Form, ServerContext};
 use crate::crypto::base64url_decode;
-use crate::error::{ErrorCode, OAuth2Error, error_response};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError, error_response};
 use crate::models::Client;
 use crate::services::Resolver;
 use crate::{OAuth2Types, Request, Response};
@@ -111,7 +111,7 @@ pub trait EndSession<T: OAuth2Types>: Send + Sync {
     async fn end_session(
         &self,
         request: &EndSessionRequest<'_, T>,
-    ) -> Result<EndSessionResult, OAuth2Error>;
+    ) -> Result<EndSessionResult, ServiceError>;
 }
 
 struct EndSessionParameters {

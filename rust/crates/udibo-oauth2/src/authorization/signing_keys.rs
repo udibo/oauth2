@@ -46,7 +46,7 @@ use crate::crypto::{
     Active, Jwk, Provider, SignatureAlgorithm, base64url_decode, base64url_encode, jwk_thumbprint,
     random_token,
 };
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{AccessTokenFormat, AuthenticationContext, Client, SigningAlgorithm, User};
 use crate::secret::SecretString;
 use crate::services::{AccessTokenRequest, RefreshTokenRequest, TokenGenerator, random_uuid};
@@ -338,7 +338,7 @@ pub trait SigningKeyProvider: Send + Sync {
     /// An error when there is no current key for `alg`. A provider that
     /// ignores `alg` must list only its default key's algorithm in
     /// [`signing_algorithms`](Self::signing_algorithms).
-    async fn signing_key(&self, alg: Option<SigningAlgorithm>) -> Result<SigningKey, OAuth2Error>;
+    async fn signing_key(&self, alg: Option<SigningAlgorithm>) -> Result<SigningKey, ServiceError>;
 
     /// Every public key a verifier may need: the current keys and retired
     /// keys whose tokens have not all expired.
@@ -346,7 +346,7 @@ pub trait SigningKeyProvider: Send + Sync {
     /// # Errors
     ///
     /// Any error loading the keys.
-    async fn public_jwks(&self) -> Result<Jwks, OAuth2Error>;
+    async fn public_jwks(&self) -> Result<Jwks, ServiceError>;
 
     /// The algorithms this provider has a current key for, default first.
     /// Discovery advertises them as `id_token_signing_alg_values_supported`,
@@ -444,11 +444,11 @@ impl StaticSigningKeyProvider {
 
 #[async_trait]
 impl SigningKeyProvider for StaticSigningKeyProvider {
-    async fn signing_key(&self, alg: Option<SigningAlgorithm>) -> Result<SigningKey, OAuth2Error> {
-        self.current.select(alg)
+    async fn signing_key(&self, alg: Option<SigningAlgorithm>) -> Result<SigningKey, ServiceError> {
+        Ok(self.current.select(alg)?)
     }
 
-    async fn public_jwks(&self) -> Result<Jwks, OAuth2Error> {
+    async fn public_jwks(&self) -> Result<Jwks, ServiceError> {
         Ok(Jwks {
             keys: self
                 .current
@@ -525,11 +525,11 @@ impl RotatingSigningKeyProvider {
 
 #[async_trait]
 impl SigningKeyProvider for RotatingSigningKeyProvider {
-    async fn signing_key(&self, alg: Option<SigningAlgorithm>) -> Result<SigningKey, OAuth2Error> {
-        self.current.select(alg)
+    async fn signing_key(&self, alg: Option<SigningAlgorithm>) -> Result<SigningKey, ServiceError> {
+        Ok(self.current.select(alg)?)
     }
 
-    async fn public_jwks(&self) -> Result<Jwks, OAuth2Error> {
+    async fn public_jwks(&self) -> Result<Jwks, ServiceError> {
         Ok(self.published.clone())
     }
 
@@ -645,7 +645,7 @@ pub trait UserClaims<T: OAuth2Types>: Send + Sync {
         scope: Option<&T::Scope>,
         client: &T::Client,
         authentication_context: Option<&AuthenticationContext>,
-    ) -> Result<Map<String, Value>, OAuth2Error>;
+    ) -> Result<Map<String, Value>, ServiceError>;
 }
 
 /// The current key for a client's requested algorithm, or the provider's
@@ -663,7 +663,7 @@ pub async fn client_signing_key(
     kind: &str,
 ) -> Result<SigningKey, OAuth2Error> {
     let Some(alg) = alg else {
-        return signing_keys.signing_key(None).await;
+        return Ok(signing_keys.signing_key(None).await?);
     };
     if !signing_keys.signing_algorithms().contains(&alg) {
         return Err(config_error(format!(
@@ -840,7 +840,7 @@ impl<T: OAuth2Types> TokenGenerator<T> for JwtTokenGenerator<T> {
     async fn generate_access_token(
         &self,
         request: &AccessTokenRequest<'_, T>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         let client = request.client;
         if client.access_token_format() == AccessTokenFormat::Opaque {
             return Ok(random_token(32).into());
@@ -919,7 +919,7 @@ impl<T: OAuth2Types> TokenGenerator<T> for JwtTokenGenerator<T> {
     async fn generate_refresh_token(
         &self,
         _request: &RefreshTokenRequest<'_, T>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         Ok(random_token(32).into())
     }
 }

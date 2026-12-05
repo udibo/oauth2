@@ -254,7 +254,7 @@ impl TokenGenerator<App> for Minting {
     async fn generate_access_token(
         &self,
         request: &AccessTokenRequest<'_, App>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         let mut minted = self.0.lock().unwrap();
         minted.push(request.expires_at);
         Ok(format!("minted-{}", minted.len()).into())
@@ -263,7 +263,7 @@ impl TokenGenerator<App> for Minting {
     async fn generate_refresh_token(
         &self,
         request: &RefreshTokenRequest<'_, App>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         OpaqueTokenGenerator.generate_refresh_token(request).await
     }
 }
@@ -282,7 +282,7 @@ impl OnTokenReuse<App, Context> for Recorder {
         &self,
         event: &TokenReuseEvent<App>,
         _context: &Context,
-    ) -> Result<(), OAuth2Error> {
+    ) -> Result<(), ServiceError> {
         self.0.0.lock().unwrap().push((
             event.family_id.clone(),
             event.client.0.clone(),
@@ -290,7 +290,7 @@ impl OnTokenReuse<App, Context> for Recorder {
             event.family_revoked,
         ));
         if self.1 {
-            return Err(OAuth2Error::new(ErrorCode::Server, "hook failed"));
+            return Err(OAuth2Error::new(ErrorCode::Server, "hook failed").into());
         }
         Ok(())
     }

@@ -18,7 +18,7 @@ use http::request::Parts;
 use http::{HeaderValue, StatusCode};
 use udibo_oauth2::bff::{AttachToken, Bff, EncryptedCookieSessionStore};
 use udibo_oauth2::client::TokenBundle;
-use udibo_oauth2::error::{OAuth2Error, error_response};
+use udibo_oauth2::error::{ServiceError, error_response};
 use udibo_oauth2::resource::ResourceServer;
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{Resolver, ResourceContext, async_trait};
@@ -93,7 +93,7 @@ impl Recorded {
 impl Resolver<TestApp> for ByHost {
     type Context = Tokens;
 
-    async fn resolve(&self, request: &Parts) -> Result<Tokens, OAuth2Error> {
+    async fn resolve(&self, request: &Parts) -> Result<Tokens, ServiceError> {
         self.resolved
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

@@ -42,11 +42,14 @@ const FORM_CONTENT_TYPE: &str = "application/x-www-form-urlencoded";
 pub trait IntrospectionMapper<T: OAuth2Types>: Send + Sync {
     /// The client the token was issued to. Look it up by `client_id` here
     /// when the response alone is not enough.
-    async fn client(&self, response: &IntrospectionResponse) -> Result<T::Client, OAuth2Error>;
+    async fn client(&self, response: &IntrospectionResponse) -> Result<T::Client, ServiceError>;
 
     /// The user the token was issued for, or `None` for a machine token.
     /// Defaults to `None`, for a resource server that never reads the user.
-    async fn user(&self, response: &IntrospectionResponse) -> Result<Option<T::User>, OAuth2Error> {
+    async fn user(
+        &self,
+        response: &IntrospectionResponse,
+    ) -> Result<Option<T::User>, ServiceError> {
         let _ = response;
         Ok(None)
     }

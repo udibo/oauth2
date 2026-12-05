@@ -23,7 +23,7 @@ use udibo_oauth2::authorization::{
     Consent, HandleConsent,
 };
 use udibo_oauth2::clock::Clock;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{AuthenticationContext, Client, User};
 use udibo_oauth2::pkce::generate_code_challenge;
@@ -177,7 +177,7 @@ impl AuthenticateUser<App, Context> for SignInHook {
         request: &Request,
         _context: &Context,
         authentication: &AuthorizeAuthentication<'_, App>,
-    ) -> Result<Authentication<App>, OAuth2Error> {
+    ) -> Result<Authentication<App>, ServiceError> {
         *self.seen.lock().unwrap() = Some(Seen {
             method: request.method().to_string(),
             uri: request.uri().to_string(),
@@ -214,13 +214,15 @@ impl AuthenticateUser<App, Context> for SignInHook {
             SignIn::Deny => Authentication::Denied,
             SignIn::FailWithUri => {
                 return Err(OAuth2Error::new(ErrorCode::AccessDenied, "account locked")
-                    .with_uri("https://docs.example.com/locked"));
+                    .with_uri("https://docs.example.com/locked")
+                    .into());
             }
             SignIn::Fail => {
                 return Err(OAuth2Error::new(
                     ErrorCode::TemporarilyUnavailable,
                     "secret detail of the outage",
-                ));
+                )
+                .into());
             }
         })
     }
@@ -261,7 +263,7 @@ impl HandleConsent<App, Context> for ConsentHook {
         scope: Option<&BasicScope>,
         _user: &TestUser,
         _authentication: &AuthorizeAuthentication<'_, App>,
-    ) -> Result<Consent<App>, OAuth2Error> {
+    ) -> Result<Consent<App>, ServiceError> {
         self.asked
             .lock()
             .unwrap()
@@ -300,7 +302,7 @@ impl ResourcePolicy<App> for Policy {
         resource: Option<&str>,
         scope: Option<&BasicScope>,
         context: &ResourcePolicyContext,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         self.0.lock().unwrap().push((
             resource.map(str::to_owned),
             scope.map(ToString::to_string),

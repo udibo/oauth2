@@ -13,7 +13,7 @@ use http::StatusCode;
 use serde_json::json;
 
 use super::*;
-use crate::error::ErrorCode;
+use crate::error::{ErrorCode, ServiceError};
 use crate::models::{Client, TokenConfirmation};
 use crate::scope::BasicScope;
 use crate::transport::HttpError;
@@ -42,15 +42,15 @@ struct Mapper {
 
 #[async_trait]
 impl IntrospectionMapper<App> for Mapper {
-    async fn client(&self, response: &IntrospectionResponse) -> Result<TestClient, OAuth2Error> {
+    async fn client(&self, response: &IntrospectionResponse) -> Result<TestClient, ServiceError> {
         response
             .client_id
             .clone()
             .map(TestClient)
-            .ok_or_else(|| OAuth2Error::new(ErrorCode::Server, "no client_id"))
+            .ok_or_else(|| OAuth2Error::new(ErrorCode::Server, "no client_id").into())
     }
 
-    async fn user(&self, response: &IntrospectionResponse) -> Result<Option<String>, OAuth2Error> {
+    async fn user(&self, response: &IntrospectionResponse) -> Result<Option<String>, ServiceError> {
         if !self.with_user {
             return Ok(None);
         }
@@ -67,7 +67,7 @@ struct ClientOnly;
 
 #[async_trait]
 impl IntrospectionMapper<App> for ClientOnly {
-    async fn client(&self, _: &IntrospectionResponse) -> Result<TestClient, OAuth2Error> {
+    async fn client(&self, _: &IntrospectionResponse) -> Result<TestClient, ServiceError> {
         Ok(TestClient("fixed".to_owned()))
     }
 }

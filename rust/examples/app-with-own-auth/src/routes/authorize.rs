@@ -18,7 +18,7 @@ use udibo_oauth2::authorization::{
     AuthenticateUser, Authenticated, Authentication, AuthenticationOutcome,
     AuthorizeAuthentication, Consent, HandleConsent, satisfies_authentication_request,
 };
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::AuthenticationContext;
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::async_trait;
@@ -58,7 +58,7 @@ impl AuthenticateUser<Demo, Arc<DemoContext>> for SignIn {
         request: &Request,
         _context: &Arc<DemoContext>,
         authentication: &AuthorizeAuthentication<'_, Demo>,
-    ) -> Result<Authentication<Demo>, OAuth2Error> {
+    ) -> Result<Authentication<Demo>, ServiceError> {
         let return_to = path_and_query(request);
         let login = || {
             Authentication::Respond(redirect(&format!(
@@ -103,7 +103,7 @@ impl HandleConsent<Demo, Arc<DemoContext>> for Approval {
         scope: Option<&BasicScope>,
         user: &DemoUser,
         authentication: &AuthorizeAuthentication<'_, Demo>,
-    ) -> Result<Consent<Demo>, OAuth2Error> {
+    ) -> Result<Consent<Demo>, ServiceError> {
         let raw_scope = crate::routes::query(request.uri(), "scope").unwrap_or_default();
         let consent_id = cookie(request.headers(), super::consent::CONSENT_COOKIE_NAME);
         let decision = consent_id.and_then(|id| {

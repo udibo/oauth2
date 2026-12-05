@@ -27,7 +27,7 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, RefreshToken, Token, TokenConfirmation, User};
 use udibo_oauth2::scope::BasicScope;
@@ -204,7 +204,7 @@ struct Counting {
 impl Resolver<App> for Counting {
     type Context = Context;
 
-    async fn resolve(&self, request: &Parts) -> Result<Context, OAuth2Error> {
+    async fn resolve(&self, request: &Parts) -> Result<Context, ServiceError> {
         self.resolved.fetch_add(1, Ordering::SeqCst);
         <StaticResolver<MemoryContext<App>> as Resolver<App>>::resolve(&self.inner, request).await
     }
@@ -987,14 +987,14 @@ mod revocation {
             &self,
             event: &RotatedOutRevocation<App>,
             _context: &Context,
-        ) -> Result<(), OAuth2Error> {
+        ) -> Result<(), ServiceError> {
             self.events.lock().unwrap().push((
                 event.family_id.clone(),
                 event.client.id.clone(),
                 event.family_revoked,
             ));
             if self.fail {
-                Err(OAuth2Error::new(ErrorCode::Server, "hook failed"))
+                Err(OAuth2Error::new(ErrorCode::Server, "hook failed").into())
             } else {
                 Ok(())
             }
@@ -1264,7 +1264,7 @@ mod introspection {
             &self,
             _token: &Token<App>,
             _context: &Context,
-        ) -> Result<serde_json::Map<String, Value>, OAuth2Error> {
+        ) -> Result<serde_json::Map<String, Value>, ServiceError> {
             let claims = json!({
                 "tenant": "t1",
                 "scope": "admin",
@@ -1352,8 +1352,8 @@ mod introspection {
             _token: &Token<App>,
             _token_type: udibo_oauth2::services::TokenTypeHint,
             _context: &Context,
-        ) -> Result<bool, OAuth2Error> {
-            Err(OAuth2Error::new(ErrorCode::Server, "policy unavailable"))
+        ) -> Result<bool, ServiceError> {
+            Err(OAuth2Error::new(ErrorCode::Server, "policy unavailable").into())
         }
     }
 

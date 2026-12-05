@@ -1,3 +1,4 @@
+use crate::error::ServiceError;
 use serde_json::Value;
 
 use super::*;
@@ -201,11 +202,11 @@ struct Nonce;
 
 #[async_trait]
 impl DpopNonceOptions<App> for Nonce {
-    async fn issue(&self) -> Result<String, OAuth2Error> {
+    async fn issue(&self) -> Result<String, ServiceError> {
         Ok("rs-nonce".into())
     }
 
-    async fn check(&self, nonce: &str) -> Result<bool, OAuth2Error> {
+    async fn check(&self, nonce: &str) -> Result<bool, ServiceError> {
         Ok(nonce == "rs-nonce")
     }
 }
