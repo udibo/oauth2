@@ -7,11 +7,13 @@ import {
   type TokenGenerator,
   type TokenPolicy,
 } from "../server/services/token.ts";
-import { generateToken } from "../server/grants/grant.ts";
+import { generateToken, type TokenRequest } from "../server/grants/grant.ts";
+import type { AuthenticatedClient } from "../server/client-authentication.ts";
 import { AuthorizationCodeGrant } from "../server/grants/authorization-code.ts";
 import {
   ClientCredentialsGrant,
   type ClientCredentialsGrantOptions,
+  type ClientCredentialsGrantServices,
 } from "../server/grants/client-credentials.ts";
 import { RefreshTokenGrant } from "../server/grants/refresh-token.ts";
 import { AuthorizationServer } from "../server/authorization-server.ts";
@@ -544,15 +546,22 @@ class ConfidentialClientCredentialsGrant extends ClientCredentialsGrant<
 
   readonly isConfidential: (client: FakeTenantClient) => boolean;
 
-  override async getAuthenticatedClient(
-    request: Request,
-    body: FormData,
-  ): Promise<FakeTenantClient> {
-    const client = await super.getAuthenticatedClient(request, body);
-    if (!this.isConfidential(client)) {
+  override async authenticateClient(
+    tokenRequest: TokenRequest,
+    services: ClientCredentialsGrantServices<
+      FakeTenantClient,
+      FakeTenantUser,
+      BasicScope
+    >,
+  ): Promise<AuthenticatedClient<FakeTenantClient>> {
+    const authenticated = await super.authenticateClient(
+      tokenRequest,
+      services,
+    );
+    if (!this.isConfidential(authenticated.client)) {
       throw new InvalidClientError("client authentication failed");
     }
-    return client;
+    return authenticated;
   }
 }
 
@@ -971,15 +980,22 @@ export async function createFakeTenant(
           : undefined,
       }),
   });
-  const issuing = { clientService, tokenService, tokenPolicy, tokenGenerator };
+  const services = {
+    clientService,
+    tokenService,
+    tokenPolicy,
+    tokenGenerator,
+    authorizationCodeService,
+  };
 
   const server = new AuthorizationServer<
     FakeTenantClient,
     FakeTenantUser,
-    BasicScope
+    BasicScope,
+    typeof services
   >({
     resolve: () => ({
-      services: { clientService, tokenService },
+      services,
       issuer,
       authorizationEndpoint: `${issuer}${PATHS.authorization}`,
       tokenEndpoint: `${issuer}${PATHS.token}`,
@@ -989,17 +1005,13 @@ export async function createFakeTenant(
       jwksEndpoint: `${issuer}${PATHS.jwks}`,
     }),
     grants: {
-      authorization_code: new AuthorizationCodeGrant({
-        resolve: () => ({ ...issuing, authorizationCodeService }),
+      authorizationCode: new AuthorizationCodeGrant({
         allowRefreshToken: true,
         clock,
       }),
-      refresh_token: new RefreshTokenGrant({
-        resolve: () => issuing,
-        clock,
-      }),
-      client_credentials: new ConfidentialClientCredentialsGrant(
-        { resolve: () => issuing, clock },
+      refreshToken: new RefreshTokenGrant({ clock }),
+      clientCredentials: new ConfidentialClientCredentialsGrant(
+        { clock },
         isConfidential,
       ),
     },
@@ -2621,7 +2633,7 @@ export async function createFakeTenant(
         async () => {
           const token = await generateToken(
             { allowRefreshToken: false, clock },
-            issuing,
+            services,
             { client, user, scope },
           );
           await tokenService.save(token);

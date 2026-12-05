@@ -16,6 +16,7 @@ import {
   type TestClient,
   type TestUser,
   tokenRequest,
+  withServices,
 } from "../testing/_test_fixtures.ts";
 import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
@@ -38,6 +39,7 @@ import {
 import { isPublicSuffix } from "./public-suffix/mod.ts";
 import type { IsPublicSuffix } from "./redirect-uri.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
+import type { AuthenticatedClient } from "./client-authentication.ts";
 
 const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
 const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
@@ -52,8 +54,10 @@ class TokenOnlyGrant implements Grant<TestClient, TestUser, BasicScope> {
     this.grantType = grantType;
   }
 
-  getAuthenticatedClient(): Promise<TestClient> {
-    return Promise.resolve(testClient);
+  readonly issuesIdToken = true;
+
+  authenticateClient(): Promise<AuthenticatedClient<TestClient>> {
+    return Promise.resolve({ client: testClient, method: "none" });
   }
 
   token(): Promise<Token<TestClient, TestUser, BasicScope>> {
@@ -71,25 +75,26 @@ function createDeviceServer(
     clientService: services.clientService,
     userService: services.userService,
   });
-  const deviceGrant = new DeviceAuthorizationGrant({
-    resolve: () => ({
-      clientService: services.clientService,
-      tokenService: services.tokenService,
-      deviceAuthorizationService,
-      tokenPolicy,
-      tokenGenerator,
-    }),
+  const deviceGrant = withServices(new DeviceAuthorizationGrant(), {
+    clientService: services.clientService,
+    tokenService: services.tokenService,
+    deviceAuthorizationService,
+    tokenPolicy,
+    tokenGenerator,
   });
   const server = new AuthorizationServer({
     resolve: () => ({
       services: {
         clientService: services.clientService,
         tokenService: services.tokenService,
+        deviceAuthorizationService,
+        tokenPolicy,
+        tokenGenerator,
       },
       issuer: "https://auth.example.com",
       verificationUri: options.verificationUri,
     }),
-    grants: { [DEVICE_GRANT_TYPE]: deviceGrant },
+    grants: { deviceCode: deviceGrant },
   });
   return { server, ...services, deviceAuthorizationService };
 }
@@ -146,49 +151,50 @@ function createTestServer(
 ) {
   const services = createTestServices();
 
-  const clientCredentialsGrant = new ClientCredentialsGrant({
-    resolve: () => ({
-      clientService: services.clientService,
-      tokenService: services.tokenService,
-      tokenPolicy,
-      tokenGenerator,
-    }),
+  const clientCredentialsGrant = withServices(new ClientCredentialsGrant(), {
+    clientService: services.clientService,
+    tokenService: services.tokenService,
+    tokenPolicy,
+    tokenGenerator,
   });
 
-  const refreshTokenGrant = new RefreshTokenGrant({
-    resolve: () => ({
-      clientService: services.clientService,
-      tokenService: services.tokenService,
-      tokenPolicy,
-      tokenGenerator,
-    }),
+  const refreshTokenGrant = withServices(new RefreshTokenGrant(), {
+    clientService: services.clientService,
+    tokenService: services.tokenService,
+    tokenPolicy,
+    tokenGenerator,
   });
 
-  const authorizationCodeGrant = new AuthorizationCodeGrant({
-    resolve: () => ({
+  const authorizationCodeGrant = withServices(
+    new AuthorizationCodeGrant({
+      allowRefreshToken: true,
+      requirePKCE: false,
+    }),
+    {
       clientService: services.clientService,
       tokenService: services.tokenService,
       authorizationCodeService: services.authorizationCodeService,
       tokenPolicy,
       tokenGenerator,
-    }),
-    allowRefreshToken: true,
-    requirePKCE: false,
-  });
+    },
+  );
 
   const server = new AuthorizationServer({
     resolve: () => ({
       services: {
         clientService: services.clientService,
         tokenService: services.tokenService,
+        authorizationCodeService: services.authorizationCodeService,
+        tokenPolicy,
+        tokenGenerator,
       },
       issuer: "https://auth.example.com",
       ...options.resolveExtra?.(),
     }),
     grants: {
-      client_credentials: clientCredentialsGrant,
-      refresh_token: refreshTokenGrant,
-      authorization_code: authorizationCodeGrant,
+      clientCredentials: clientCredentialsGrant,
+      refreshToken: refreshTokenGrant,
+      authorizationCode: authorizationCodeGrant,
     },
     claimsSupported: options.claimsSupported,
     discoveryCacheControl: options.discoveryCacheControl,
@@ -231,34 +237,216 @@ describe("AuthorizationServer", () => {
 
     it("should copy grants", () => {
       const { server } = createTestServer();
-      expect(typeof server.grants["client_credentials"]).toBe("object");
+      expect(typeof server.grants.clientCredentials).toBe("object");
     });
 
-    it("throws when a grant is registered under a mismatched key", () => {
+    function grantServerServices() {
       const services = createTestServices();
-      const refreshTokenGrant = new RefreshTokenGrant({
-        resolve: () => ({
-          clientService: services.clientService,
-          tokenService: services.tokenService,
-          tokenPolicy,
-          tokenGenerator,
-        }),
-      });
+      return {
+        clientService: services.clientService,
+        tokenService: services.tokenService,
+        tokenPolicy,
+        tokenGenerator,
+      };
+    }
+
+    it("throws when a slot holds a grant of another grant type", () => {
+      const services = grantServerServices();
       thrown(
         () =>
           new AuthorizationServer({
-            resolve: () => ({
-              services: {
-                clientService: services.clientService,
-                tokenService: services.tokenService,
-              },
-              issuer: "https://auth.example.com",
-            }),
-            grants: { client_credentials: refreshTokenGrant },
+            resolve: () => ({ services, issuer: "https://auth.example.com" }),
+            grants: {
+              clientCredentials: new RefreshTokenGrant() as never,
+            },
           }),
         Error,
-        "the map key must equal grant.grantType",
+        'the clientCredentials slot serves "client_credentials" but its grant uses "refresh_token"',
       );
+    });
+
+    it("throws when an extra grant uses a built-in grant type", () => {
+      const services = grantServerServices();
+      thrown(
+        () =>
+          new AuthorizationServer({
+            resolve: () => ({ services, issuer: "https://auth.example.com" }),
+            grants: { extra: [new ClientCredentialsGrant()] },
+          }),
+        Error,
+        'the extra grant "client_credentials" uses a built-in grant type; register it in its own slot',
+      );
+    });
+
+    it("throws when two extra grants use one grant type", () => {
+      const services = grantServerServices();
+      const grant = (): TokenOnlyGrant =>
+        new TokenOnlyGrant("urn:example:grant-type:custom");
+      thrown(
+        () =>
+          new AuthorizationServer({
+            resolve: () => ({ services, issuer: "https://auth.example.com" }),
+            grants: { extra: [grant(), grant()] },
+          }),
+        Error,
+        'two grants use the grant type "urn:example:grant-type:custom"; register one',
+      );
+    });
+
+    it("refuses a request whose services lack one a slotted grant needs", async () => {
+      const services = createTestServices();
+      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+        resolve: () => ({
+          services: {
+            clientService: services.clientService,
+            tokenService: services.tokenService,
+            tokenPolicy,
+            tokenGenerator,
+          },
+          issuer: "https://auth.example.com",
+        }),
+        grants: { authorizationCode: new AuthorizationCodeGrant() },
+      });
+      await rejection(
+        () =>
+          server.authorizationContext(
+            new Request("https://auth.example.com/token"),
+          ),
+        ServerError,
+        "the authorization_code grant needs authorizationCodeService, which resolve did not return",
+      );
+    });
+
+    it("refuses a request whose token store lacks a method a grant calls", async () => {
+      const services = createTestServices();
+      const { exchangeCode: _exchangeCode, ...withoutExchange } =
+        Object.fromEntries(
+          [
+            ...Object.getOwnPropertyNames(
+              Object.getPrototypeOf(services.tokenService),
+            ),
+          ].map((name) => [
+            name,
+            (services.tokenService as unknown as Record<string, unknown>)[name],
+          ]),
+        );
+      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+        resolve: () => ({
+          services: {
+            clientService: services.clientService,
+            tokenService: withoutExchange as never,
+            authorizationCodeService: services.authorizationCodeService,
+            tokenPolicy,
+            tokenGenerator,
+          },
+          issuer: "https://auth.example.com",
+        }),
+        grants: { authorizationCode: new AuthorizationCodeGrant() },
+      });
+      await rejection(
+        () =>
+          server.authorizationContext(
+            new Request("https://auth.example.com/token"),
+          ),
+        ServerError,
+        "the authorization_code grant needs tokenService.exchangeCode, which resolve did not return",
+      );
+    });
+
+    it("refuses a request whose services hold null for one an extra grant needs", async () => {
+      const services = grantServerServices();
+      const custom = Object.assign(
+        new TokenOnlyGrant("urn:example:grant-type:custom"),
+        { requiredServices: { auditLog: ["record"] } },
+      );
+      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+        resolve: () => ({
+          services: { ...services, auditLog: null } as never,
+          issuer: "https://auth.example.com",
+        }),
+        grants: { extra: [custom] },
+      });
+      await rejection(
+        () =>
+          server.authorizationContext(
+            new Request("https://auth.example.com/token"),
+          ),
+        ServerError,
+        "the urn:example:grant-type:custom grant needs auditLog, which resolve did not return",
+      );
+    });
+
+    it("refuses a custom grant whose client authentication names no method", async () => {
+      const services = createTestServices();
+      await setupTestData(services);
+      const custom = new TokenOnlyGrant("urn:example:grant-type:custom");
+      custom.authenticateClient = () =>
+        Promise.resolve({
+          client: testClient,
+        } as AuthenticatedClient<TestClient>);
+      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+        resolve: () => ({
+          services: {
+            clientService: services.clientService,
+            tokenService: services.tokenService,
+            tokenPolicy,
+            tokenGenerator,
+          },
+          issuer: "https://auth.example.com",
+        }),
+        grants: { extra: [custom] },
+        throwOnError: true,
+      });
+      await rejection(
+        () =>
+          server.handleTokenRequest(
+            formRequest("https://auth.example.com/token", {
+              grant_type: "urn:example:grant-type:custom",
+            }),
+          ),
+        ServerError,
+        "the urn:example:grant-type:custom client authentication returned no method",
+      );
+    });
+
+    it("freezes the grants it serves", () => {
+      const { server } = createTestServer();
+      expect(Object.isFrozen(server.grants)).toBe(true);
+    });
+
+    it("refuses a grants slot that does not exist", () => {
+      const services = grantServerServices();
+      thrown(
+        () =>
+          new AuthorizationServer({
+            resolve: () => ({ services, issuer: "https://auth.example.com" }),
+            grants: { clientCredential: new ClientCredentialsGrant() } as never,
+          }),
+        Error,
+        "grants has no clientCredential slot; register a grant of another type in grants.extra",
+      );
+    });
+
+    it("lists grant_types_supported in the built-in order, then extra", async () => {
+      const services = grantServerServices();
+      const server = new AuthorizationServer({
+        resolve: () => ({ services, issuer: "https://auth.example.com" }),
+        grants: {
+          extra: [new TokenOnlyGrant("urn:example:grant-type:custom")],
+          clientCredentials: new ClientCredentialsGrant(),
+          refreshToken: new RefreshTokenGrant(),
+        },
+      });
+      const metadata = server.getMetadata(
+        await server.authorizationContext(
+          new Request("https://auth.example.com/token"),
+        ),
+      );
+      expect(metadata.grant_types_supported).toEqual([
+        "refresh_token",
+        "client_credentials",
+        "urn:example:grant-type:custom",
+      ]);
     });
   });
 
@@ -383,6 +571,8 @@ describe("AuthorizationServer", () => {
           services: {
             clientService: services.clientService,
             tokenService: services.tokenService,
+            tokenPolicy,
+            tokenGenerator,
           },
         }),
         grants: {},
@@ -1986,7 +2176,12 @@ describe("AuthorizationServer", () => {
         >[] = [];
         const rotating = new AuthorizationServer({
           resolve: () => ({
-            services: { clientService: services.clientService, tokenService },
+            services: {
+              clientService: services.clientService,
+              tokenService,
+              tokenPolicy,
+              tokenGenerator,
+            },
             issuer: "https://auth.example.com",
           }),
           onRotatedOutRevocation:
@@ -1995,13 +2190,7 @@ describe("AuthorizationServer", () => {
               revocationEvents.push(event);
             }),
           grants: {
-            refresh_token: new RefreshTokenGrant({
-              resolve: () => ({
-                clientService: services.clientService,
-                tokenService,
-                tokenPolicy,
-                tokenGenerator,
-              }),
+            refreshToken: new RefreshTokenGrant({
               replayGraceSeconds: options.replayGraceSeconds,
               onTokenReuse: (event) => {
                 reuseEvents.push(event.familyId);
@@ -2420,9 +2609,9 @@ describe("AuthorizationServer", () => {
 
       expect(metadata.issuer).toBe("https://auth.example.com");
       expect(metadata.grant_types_supported).toStrictEqual([
-        "client_credentials",
-        "refresh_token",
         "authorization_code",
+        "refresh_token",
+        "client_credentials",
       ]);
       expect(metadata.token_endpoint_auth_methods_supported).toStrictEqual([
         "client_secret_basic",
@@ -2572,26 +2761,27 @@ describe("AuthorizationServer", () => {
     it("should return empty response_types when no authorization-code grant", async () => {
       const services = createTestServices();
 
-      const clientCredentialsGrant = new ClientCredentialsGrant({
-        resolve: () => ({
+      const clientCredentialsGrant = withServices(
+        new ClientCredentialsGrant(),
+        {
           clientService: services.clientService,
           tokenService: services.tokenService,
           tokenPolicy,
           tokenGenerator,
-        }),
-      });
+        },
+      );
 
       const server = new AuthorizationServer({
         resolve: () => ({
           services: {
             clientService: services.clientService,
             tokenService: services.tokenService,
+            tokenPolicy,
+            tokenGenerator,
           },
           issuer: "https://auth.example.com",
         }),
-        grants: {
-          client_credentials: clientCredentialsGrant,
-        },
+        grants: { clientCredentials: clientCredentialsGrant },
       });
 
       const context = await server.authorizationContext(
@@ -2604,22 +2794,25 @@ describe("AuthorizationServer", () => {
 
     it("throws when issuer is not configured (RFC 8414)", async () => {
       const services = createTestServices();
-      const clientCredentialsGrant = new ClientCredentialsGrant({
-        resolve: () => ({
+      const clientCredentialsGrant = withServices(
+        new ClientCredentialsGrant(),
+        {
           clientService: services.clientService,
           tokenService: services.tokenService,
           tokenPolicy,
           tokenGenerator,
-        }),
-      });
+        },
+      );
       const server = new AuthorizationServer({
         resolve: () => ({
           services: {
             clientService: services.clientService,
             tokenService: services.tokenService,
+            tokenPolicy,
+            tokenGenerator,
           },
         }),
-        grants: { client_credentials: clientCredentialsGrant },
+        grants: { clientCredentials: clientCredentialsGrant },
       });
 
       const context = await server.authorizationContext(
@@ -2634,39 +2827,6 @@ describe("AuthorizationServer", () => {
   });
 
   describe("handleDeviceAuthorizationRequest", () => {
-    it("names the grant when the registered device grant cannot serve the endpoint", async () => {
-      const services = createTestServices();
-      const publicClient: TestClient = {
-        id: "device-public",
-        confidential: false,
-        grants: [DEVICE_GRANT_TYPE],
-      };
-      await services.clientService.add(publicClient);
-
-      const server = new AuthorizationServer({
-        resolve: () => ({
-          services: {
-            clientService: services.clientService,
-            tokenService: services.tokenService,
-          },
-          issuer: "https://auth.example.com",
-          verificationUri: "https://auth.example.com/device",
-        }),
-        grants: { [DEVICE_GRANT_TYPE]: new TokenOnlyGrant(DEVICE_GRANT_TYPE) },
-        throwOnError: true,
-      });
-
-      const error = await rejection(
-        () =>
-          server.handleDeviceAuthorizationRequest(
-            deviceRequest({ client_id: "device-public" }),
-          ),
-        ServerError,
-      );
-      expect(error.message).toContain("TokenOnlyGrant");
-      expect(error.message).toContain("must extend DeviceAuthorizationGrant");
-    });
-
     it("authenticates a public client with client_id only", async () => {
       const { server, clientService } = createDeviceServer();
       const publicClient: TestClient = {
@@ -2815,27 +2975,22 @@ describe("AuthorizationServer", () => {
         clientService: services.clientService,
         userService: services.userService,
       });
-      const resolve = () => ({
-        clientService: services.clientService,
-        tokenService: services.tokenService,
-        tokenPolicy,
-        tokenGenerator,
-      });
       const server = new AuthorizationServer({
         resolve: () => ({
           services: {
             clientService: services.clientService,
             tokenService: services.tokenService,
+            tokenPolicy,
+            tokenGenerator,
+            deviceAuthorizationService,
           },
           issuer: "https://auth.example.com",
           verificationUri: "https://auth.example.com/device",
         }),
         grants: {
-          client_credentials: new ClientCredentialsGrant({ resolve }),
-          refresh_token: new RefreshTokenGrant({ resolve }),
-          [DEVICE_GRANT_TYPE]: new DeviceAuthorizationGrant({
-            resolve: () => ({ ...resolve(), deviceAuthorizationService }),
-          }),
+          clientCredentials: new ClientCredentialsGrant(),
+          refreshToken: new RefreshTokenGrant(),
+          deviceCode: new DeviceAuthorizationGrant(),
         },
       });
       return { server, ...services };
@@ -3295,25 +3450,26 @@ describe("AuthorizationServer", () => {
       const services = createTestServices();
       await setupTestData(services);
 
-      const clientCredentialsGrant = new ClientCredentialsGrant({
-        resolve: () => ({
+      const clientCredentialsGrant = withServices(
+        new ClientCredentialsGrant(),
+        {
           clientService: services.clientService,
           tokenService: services.tokenService,
           tokenPolicy,
           tokenGenerator,
-        }),
-      });
+        },
+      );
 
       const server = new AuthorizationServer({
         resolve: () => ({
           services: {
             clientService: services.clientService,
             tokenService: services.tokenService,
+            tokenPolicy,
+            tokenGenerator,
           },
         }),
-        grants: {
-          client_credentials: clientCredentialsGrant,
-        },
+        grants: { clientCredentials: clientCredentialsGrant },
       });
 
       const request = new Request(
@@ -3333,37 +3489,6 @@ describe("AuthorizationServer", () => {
       expect(body.error_description).toBe(
         "The server encountered an unexpected condition.",
       );
-    });
-
-    it("names the grant when the registered authorization_code grant cannot serve the endpoint", async () => {
-      const services = createTestServices();
-      await setupTestData(services);
-
-      const server = new AuthorizationServer({
-        resolve: () => ({
-          services: {
-            clientService: services.clientService,
-            tokenService: services.tokenService,
-          },
-        }),
-        grants: {
-          authorization_code: new TokenOnlyGrant("authorization_code"),
-        },
-        throwOnError: true,
-      });
-
-      const error = await rejection(
-        () =>
-          server.handleAuthorizeRequest(
-            new Request(
-              "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
-            ),
-            () => Promise.resolve({ user: testUser }),
-          ),
-        ServerError,
-      );
-      expect(error.message).toContain("TokenOnlyGrant");
-      expect(error.message).toContain("must extend AuthorizationCodeGrant");
     });
 
     it("should include error_uri in redirect when present", async () => {
@@ -3892,30 +4017,35 @@ describe("AuthorizationServer", () => {
       const services = createTestServices();
       await setupTestData(services);
 
-      const clientCredentialsGrant = new ClientCredentialsGrant({
-        resolve: () => ({
+      const clientCredentialsGrant = withServices(
+        new ClientCredentialsGrant(),
+        {
           clientService: services.clientService,
           tokenService: services.tokenService,
           tokenPolicy,
           tokenGenerator,
-        }),
-      });
+        },
+      );
 
-      const authorizationCodeGrant = new AuthorizationCodeGrant({
-        resolve: () => ({
+      const authorizationCodeGrant = withServices(
+        new AuthorizationCodeGrant(),
+        {
           clientService: services.clientService,
           tokenService: services.tokenService,
           authorizationCodeService: services.authorizationCodeService,
           tokenPolicy,
           tokenGenerator,
-        }),
-      });
+        },
+      );
 
       const server = new AuthorizationServer({
         resolve: () => ({
           services: {
             clientService: services.clientService,
             tokenService: services.tokenService,
+            authorizationCodeService: services.authorizationCodeService,
+            tokenPolicy,
+            tokenGenerator,
           },
           issuer: "https://auth.example.com",
           authorizationEndpoint: "https://auth.example.com/authorize",
@@ -3924,8 +4054,8 @@ describe("AuthorizationServer", () => {
           introspectionEndpoint: "https://auth.example.com/introspect",
         }),
         grants: {
-          client_credentials: clientCredentialsGrant,
-          authorization_code: authorizationCodeGrant,
+          clientCredentials: clientCredentialsGrant,
+          authorizationCode: authorizationCodeGrant,
         },
         scopesSupported: ["read", "write", "admin"],
       });
@@ -3952,8 +4082,8 @@ describe("AuthorizationServer", () => {
         "https://auth.example.com/introspect",
       );
       expect(body.grant_types_supported).toStrictEqual([
-        "client_credentials",
         "authorization_code",
+        "client_credentials",
       ]);
       expect(body.response_types_supported).toStrictEqual(["code"]);
       expect(body.scopes_supported).toStrictEqual(["read", "write", "admin"]);
@@ -4001,23 +4131,8 @@ describe("AuthorizationServer", () => {
       await seed(tenantA, "owner-a");
       await seed(tenantB, "owner-b");
 
-      const ccGrant = new ClientCredentialsGrant({
-        resolve: (request) => {
-          const t =
-            new URL(request.url).searchParams.get("tenant") === "b"
-              ? tenantB
-              : tenantA;
-          return {
-            clientService: t.clientService,
-            tokenService: t.tokenService,
-            tokenPolicy: t.tenantPolicy,
-            tokenGenerator,
-          };
-        },
-      });
-
       const server = new AuthorizationServer({
-        grants: { client_credentials: ccGrant },
+        grants: { clientCredentials: new ClientCredentialsGrant() },
         resolve: (request) => {
           const t =
             new URL(request.url).searchParams.get("tenant") === "b"
@@ -4027,6 +4142,8 @@ describe("AuthorizationServer", () => {
             services: {
               clientService: t.clientService,
               tokenService: t.tokenService,
+              tokenPolicy: t.tenantPolicy,
+              tokenGenerator,
             },
             issuer:
               t === tenantB ? "https://b.example.com" : "https://a.example.com",
@@ -4094,6 +4211,8 @@ describe("discovery scopes from per-request context", () => {
             services: {
               clientService: services.clientService,
               tokenService: services.tokenService,
+              tokenPolicy,
+              tokenGenerator,
             },
             issuer: url.origin,
             scopesSupported: scopesByHost[url.hostname],
@@ -4150,6 +4269,8 @@ describe("discovery scopes from per-request context", () => {
         services: {
           clientService: services.clientService,
           tokenService: services.tokenService,
+          tokenPolicy,
+          tokenGenerator,
         },
         issuer: "https://auth.example.com",
       }),
@@ -4177,25 +4298,30 @@ describe("authorization response issuer (RFC 9207)", () => {
   ) {
     const services = createTestServices();
     await setupTestData(services);
-    const authorizationCodeGrant = new AuthorizationCodeGrant({
-      resolve: () => ({
+    const authorizationCodeGrant = withServices(
+      new AuthorizationCodeGrant({
+        requirePKCE: false,
+      }),
+      {
         clientService: services.clientService,
         tokenService: services.tokenService,
         authorizationCodeService: services.authorizationCodeService,
         tokenPolicy,
         tokenGenerator,
-      }),
-      requirePKCE: false,
-    });
+      },
+    );
     const server = new AuthorizationServer({
       resolve: (request) => ({
         services: {
           clientService: services.clientService,
           tokenService: services.tokenService,
+          authorizationCodeService: services.authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
         },
         issuer: issuerFor(request),
       }),
-      grants: { authorization_code: authorizationCodeGrant },
+      grants: { authorizationCode: authorizationCodeGrant },
     });
     return { server, ...services };
   }
@@ -4375,18 +4501,13 @@ describe("authorization response issuer (RFC 9207)", () => {
         services: {
           clientService: services.clientService,
           tokenService: services.tokenService,
+          tokenPolicy,
+          tokenGenerator,
         },
         issuer: "https://auth.example.com",
       }),
       grants: {
-        client_credentials: new ClientCredentialsGrant({
-          resolve: () => ({
-            clientService: services.clientService,
-            tokenService: services.tokenService,
-            tokenPolicy,
-            tokenGenerator,
-          }),
-        }),
+        clientCredentials: new ClientCredentialsGrant(),
       },
     });
 

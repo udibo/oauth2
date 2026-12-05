@@ -1,8 +1,7 @@
 import { assert, describe, expect, it, vi } from "vitest";
-import { rejection, thrown } from "../../_test_assert.ts";
+import { rejection } from "../../_test_assert.ts";
 import { FakeTime } from "../../_test_fake-time.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
-import type { ClientInterface } from "../../models/client.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import { BasicScope } from "../../models/scope.ts";
 import {
@@ -21,6 +20,9 @@ import {
   type TestClient,
   type TestUser,
   tokenRequest,
+  withServices,
+  servicesOf,
+  presentedMethod,
 } from "../../testing/_test_fixtures.ts";
 import type { ChallengeMethods } from "../../utils/pkce.ts";
 import { sha256Hash } from "../utils/hash.ts";
@@ -46,21 +48,6 @@ const INHERITED_MEMBER_NAMES = [
   "isPrototypeOf",
   "__proto__",
 ];
-
-/**
- * Test subclass exposing the protected `getClientCredentials` helper so the
- * tests below can exercise it directly (the production method is protected).
- */
-class TestAuthorizationCodeGrant<
-  Client extends ClientInterface,
-  User,
-  S extends BasicScope = BasicScope,
-> extends AuthorizationCodeGrant<Client, User, S> {
-  /** Public passthrough so tests can exercise the protected helper. */
-  override getClientCredentials(request: Request, body: FormData) {
-    return super.getClientCredentials(request, body);
-  }
-}
 
 /**
  * Holds every `revoke` until two exchanges have both read the code, so the
@@ -115,21 +102,19 @@ async function createTestGrant(
 
   await userService.add(testUser, "password");
 
-  const grant = new TestAuthorizationCodeGrant<
-    TestClient,
-    TestUser,
-    BasicScope
-  >({
-    resolve: () => ({
+  const grant = withServices(
+    new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+      requirePKCE: false,
+      ...options,
+    }),
+    {
       clientService,
       tokenService,
       authorizationCodeService,
       tokenPolicy,
       tokenGenerator,
-    }),
-    requirePKCE: false,
-    ...options,
-  });
+    },
+  );
 
   return {
     grant,
@@ -169,20 +154,18 @@ describe("AuthorizationCodeGrant", () => {
 
       const customMethod = (_verifier: string) =>
         Promise.resolve("custom-challenge");
-      const grant = new TestAuthorizationCodeGrant<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({
-        resolve: () => ({
+      const grant = withServices(
+        new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+          challengeMethods: { custom: customMethod },
+        }),
+        {
           clientService,
           tokenService,
           authorizationCodeService,
           tokenPolicy,
           tokenGenerator,
-        }),
-        challengeMethods: { custom: customMethod },
-      });
+        },
+      );
 
       expect(grant.challengeMethods["custom"]).toBe(customMethod);
     });
@@ -199,19 +182,16 @@ describe("AuthorizationCodeGrant", () => {
         userService,
         authorizationCodeService,
       });
-      const grant = new TestAuthorizationCodeGrant<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({
-        resolve: () => ({
+      const grant = withServices(
+        new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({}),
+        {
           clientService,
           tokenService,
           authorizationCodeService,
           tokenPolicy,
           tokenGenerator,
-        }),
-      });
+        },
+      );
 
       expect(grant.requirePKCE).toBe(true);
     });
@@ -360,20 +340,18 @@ describe("AuthorizationCodeGrant", () => {
         authorizationCodeService,
       });
 
-      const grant = new TestAuthorizationCodeGrant<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({
-        resolve: () => ({
+      const grant = withServices(
+        new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+          challengeMethods: {},
+        }),
+        {
           clientService,
           tokenService,
           authorizationCodeService,
           tokenPolicy,
           tokenGenerator,
-        }),
-        challengeMethods: {},
-      });
+        },
+      );
 
       const code = {
         code: "test-code",
@@ -423,7 +401,7 @@ describe("AuthorizationCodeGrant", () => {
           client: testClient,
           user: testUser,
         },
-        new Request("http://localhost/authorize"),
+        servicesOf(grant),
       );
 
       expect(typeof code.code).toBe("string");
@@ -442,7 +420,7 @@ describe("AuthorizationCodeGrant", () => {
           user: testUser,
           scope,
         },
-        new Request("http://localhost/authorize"),
+        servicesOf(grant),
       );
 
       expect(code.scope?.toString()).toBe("read write");
@@ -458,7 +436,7 @@ describe("AuthorizationCodeGrant", () => {
           user: testUser,
           redirectUri: "https://example.com/callback",
         },
-        new Request("http://localhost/authorize"),
+        servicesOf(grant),
       );
 
       expect(code.redirectUri).toBe("https://example.com/callback");
@@ -475,7 +453,7 @@ describe("AuthorizationCodeGrant", () => {
           challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
           challengeMethod: "S256",
         },
-        new Request("http://localhost/authorize"),
+        servicesOf(grant),
       );
 
       expect(code.challenge).toBe(
@@ -494,7 +472,7 @@ describe("AuthorizationCodeGrant", () => {
           client: testClient,
           user: testUser,
         },
-        new Request("http://localhost/authorize"),
+        servicesOf(grant),
       );
 
       const saved = await authorizationCodeService.get(code.code);
@@ -502,83 +480,37 @@ describe("AuthorizationCodeGrant", () => {
     });
   });
 
-  describe("getClientCredentials", () => {
-    it("should extract credentials from Basic Auth", async () => {
-      const { grant } = await createTestGrant();
-      const request = new Request("http://localhost/token", {
-        method: "POST",
-        headers: basicAuthHeader("client-1", "secret"),
-      });
-
-      const credentials = grant.getClientCredentials(request, new FormData());
-      expect(credentials.clientId).toBe("client-1");
-      expect(credentials.clientSecret).toBe("secret");
-    });
-
-    it("should extract credentials with code_verifier from body", async () => {
-      const { grant } = await createTestGrant();
-      const request = tokenRequest({
-        client_id: "public-client",
-        code_verifier: "test-verifier",
-      });
-
-      const credentials = grant.getClientCredentials(
-        request,
-        await request.clone().formData(),
-      );
-      expect(credentials.clientId).toBe("public-client");
-      expect(credentials.codeVerifier).toBe("test-verifier");
-      expect(credentials.clientSecret).toBe(undefined);
-    });
-
-    it("should throw InvalidClientError when no credentials", async () => {
+  describe("authenticateClient", () => {
+    it("refuses a request with no client credentials", async () => {
       const { grant } = await createTestGrant();
       const request = tokenRequest({});
 
-      thrown(
-        () => grant.getClientCredentials(request, new FormData()),
+      await rejection(
+        () =>
+          grant.authenticateClient(
+            { request, body: new FormData() },
+            servicesOf(grant),
+          ),
         InvalidClientError,
         "client authentication required",
       );
-    });
-
-    it("keeps the client secret alongside a code_verifier when client authentication is required", async () => {
-      const { grant } = await createTestGrant({
-        requireClientAuthentication: true,
-      });
-      const request = tokenRequest(
-        { code_verifier: "test-verifier" },
-        basicAuthHeader("client-1", "secret"),
-      );
-
-      const credentials = grant.getClientCredentials(
-        request,
-        await request.clone().formData(),
-      );
-      expect(credentials.clientId).toBe("client-1");
-      expect(credentials.clientSecret).toBe("secret");
-      expect(credentials.codeVerifier).toBe("test-verifier");
     });
 
     it("refuses a malformed Basic header even when the body names a client", async () => {
       const { grant } = await createTestGrant();
       const request = tokenRequest(
         { client_id: "body-client" },
-        {
-          Authorization: "Basic invalid!!!",
-        },
+        { Authorization: "Basic invalid!!!" },
       );
       const body = await request.clone().formData();
 
-      thrown(
-        () => grant.getClientCredentials(request, body),
+      await rejection(
+        () => grant.authenticateClient({ request, body }, servicesOf(grant)),
         InvalidClientError,
         "unsupported authorization header",
       );
     });
-  });
 
-  describe("getAuthenticatedClient", () => {
     it("should authenticate client with secret", async () => {
       const { grant, clientService } = await createTestGrant();
       await clientService.add(testClient, "secret");
@@ -588,9 +520,9 @@ describe("AuthorizationCodeGrant", () => {
         headers: basicAuthHeader("client-1", "secret"),
       });
 
-      const client = await grant.getAuthenticatedClient(
-        request,
-        new FormData(),
+      const { client } = await grant.authenticateClient(
+        { request, body: new FormData() },
+        servicesOf(grant),
       );
       expect(client.id).toBe("client-1");
     });
@@ -604,11 +536,12 @@ describe("AuthorizationCodeGrant", () => {
         code_verifier: "test-verifier",
       });
 
-      const client = await grant.getAuthenticatedClient(
-        request,
-        await request.clone().formData(),
+      const authenticated = await grant.authenticateClient(
+        { request, body: await request.clone().formData() },
+        servicesOf(grant),
       );
-      expect(client.id).toBe("public-client");
+      expect(authenticated.client.id).toBe("public-client");
+      expect(authenticated.method).toBe("none");
     });
 
     it("refuses a public client that attaches a secret to its PKCE exchange", async () => {
@@ -623,7 +556,7 @@ describe("AuthorizationCodeGrant", () => {
       const body = await request.clone().formData();
 
       await rejection(
-        () => grant.getAuthenticatedClient(request, body),
+        () => grant.authenticateClient({ request, body }, servicesOf(grant)),
         InvalidClientError,
         "client authentication failed",
       );
@@ -639,7 +572,7 @@ describe("AuthorizationCodeGrant", () => {
       const body = await request.clone().formData();
 
       await rejection(
-        () => grant.getAuthenticatedClient(request, body),
+        () => grant.authenticateClient({ request, body }, servicesOf(grant)),
         InvalidClientError,
         "client authentication failed",
       );
@@ -656,11 +589,30 @@ describe("AuthorizationCodeGrant", () => {
         code_verifier: "test-verifier",
       });
 
-      const client = await grant.getAuthenticatedClient(
-        request,
-        await request.clone().formData(),
+      const { client } = await grant.authenticateClient(
+        { request, body: await request.clone().formData() },
+        servicesOf(grant),
       );
       expect(client.id).toBe("client-1");
+    });
+
+    it("authenticates normally on an empty code_verifier under the PKCE-only opt-out", async () => {
+      const { grant, clientService } = await createTestGrant({
+        requireClientAuthentication: false,
+      });
+      await clientService.add(testClient, "secret");
+
+      const request = tokenRequest({
+        client_id: "client-1",
+        code_verifier: "",
+      });
+      const body = await request.clone().formData();
+
+      await rejection(
+        () => grant.authenticateClient({ request, body }, servicesOf(grant)),
+        InvalidClientError,
+        "client authentication failed",
+      );
     });
 
     it("requires confidential client authentication by default alongside PKCE", async () => {
@@ -674,7 +626,7 @@ describe("AuthorizationCodeGrant", () => {
       const body = await request.clone().formData();
 
       await rejection(
-        () => grant.getAuthenticatedClient(request, body),
+        () => grant.authenticateClient({ request, body }, servicesOf(grant)),
         InvalidClientError,
         "client authentication failed",
       );
@@ -691,9 +643,9 @@ describe("AuthorizationCodeGrant", () => {
         basicAuthHeader("client-1", "secret"),
       );
 
-      const client = await grant.getAuthenticatedClient(
-        request,
-        await request.clone().formData(),
+      const { client } = await grant.authenticateClient(
+        { request, body: await request.clone().formData() },
+        servicesOf(grant),
       );
       expect(client.id).toBe("client-1");
     });
@@ -709,9 +661,9 @@ describe("AuthorizationCodeGrant", () => {
         code_verifier: "test-verifier",
       });
 
-      const client = await grant.getAuthenticatedClient(
-        request,
-        await request.clone().formData(),
+      const { client } = await grant.authenticateClient(
+        { request, body: await request.clone().formData() },
+        servicesOf(grant),
       );
       expect(client.id).toBe("public-client");
     });
@@ -867,9 +819,9 @@ describe("AuthorizationCodeGrant", () => {
       });
 
       const token = await grant.token(
-        request,
-        testClient,
-        await request.clone().formData(),
+        { request, body: await request.clone().formData() },
+        servicesOf(grant),
+        { client: testClient, method: "client_secret_basic" },
         { confirmation: { jkt: "proof-key" } },
       );
 
@@ -1040,19 +992,16 @@ describe("AuthorizationCodeGrant", () => {
       });
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
-      const grant = new TestAuthorizationCodeGrant<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({
-        resolve: () => ({
+      const grant = withServices(
+        new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({}),
+        {
           clientService,
           tokenService,
           authorizationCodeService,
           tokenPolicy,
           tokenGenerator,
-        }),
-      });
+        },
+      );
       await authorizationCodeService.save({
         code: "no-pkce-code",
         expiresAt: new Date(Date.now() + 300000),
@@ -1476,20 +1425,18 @@ describe("AuthorizationCodeGrant", () => {
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
 
-      const grant = new TestAuthorizationCodeGrant<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({
-        resolve: () => ({
+      const grant = withServices(
+        new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+          requirePKCE: false,
+        }),
+        {
           clientService,
           tokenService,
           authorizationCodeService,
           tokenPolicy,
           tokenGenerator,
-        }),
-        requirePKCE: false,
-      });
+        },
+      );
 
       await authorizationCodeService.save({
         code: "raced-code",
@@ -1559,19 +1506,17 @@ describe("AuthorizationCodeGrant", () => {
         tokenGenerator,
         authorizationCodeService,
       };
-      const grant = new AuthorizationCodeGrant<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({
-        resolve: () => services,
-        requirePKCE: false,
-        onCodeReuse:
-          options.onCodeReuse ??
-          ((event) => {
-            reuseEvents.push(event);
-          }),
-      });
+      const grant = withServices(
+        new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+          requirePKCE: false,
+          onCodeReuse:
+            options.onCodeReuse ??
+            ((event) => {
+              reuseEvents.push(event);
+            }),
+        }),
+        services,
+      );
       await authorizationCodeService.save({
         code: "replayed-code",
         expiresAt: new Date(Date.now() + 300000),
@@ -1666,11 +1611,10 @@ describe("AuthorizationCodeGrant", () => {
 
     it(`ends the refresh tokens rotated from the code's token when its own client replays it`, async () => {
       const { grant, services, tokenService } = await createReplayGrant();
-      const refreshGrant = new RefreshTokenGrant<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({ resolve: () => services });
+      const refreshGrant = withServices(
+        new RefreshTokenGrant<TestClient, TestUser, BasicScope>(),
+        services,
+      );
       const issued = await exchange(grant, testClient);
       const rotated = (await exchangeToken(
         refreshGrant,
@@ -1738,12 +1682,14 @@ describe("AuthorizationCodeGrant", () => {
         await release.promise;
       };
       const exchangeCode = tokenService.exchangeCode.bind(tokenService);
-      const heldGrant = new AuthorizationCodeGrant<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({
-        resolve: () => ({
+      const heldGrant = withServices(
+        new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+          requirePKCE: false,
+          onCodeReuse: (event) => {
+            reuseEvents.push(event);
+          },
+        }),
+        {
           clientService: services.clientService,
           authorizationCodeService: passThrough(
             services.authorizationCodeService,
@@ -1765,12 +1711,8 @@ describe("AuthorizationCodeGrant", () => {
           }),
           tokenPolicy,
           tokenGenerator,
-        }),
-        requirePKCE: false,
-        onCodeReuse: (event) => {
-          reuseEvents.push(event);
         },
-      });
+      );
 
       const first = exchange(heldGrant, testClient);
       const outcome = await Promise.race([
@@ -1803,12 +1745,14 @@ describe("AuthorizationCodeGrant", () => {
             release: PromiseWithResolvers<void>;
           }
         | undefined;
-      const grant = new AuthorizationCodeGrant<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({
-        resolve: () => ({
+      const grant = withServices(
+        new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+          requirePKCE: false,
+          onCodeReuse: (event) => {
+            reuseEvents.push(event);
+          },
+        }),
+        {
           clientService: services.clientService,
           tokenService,
           authorizationCodeService: passThrough(codes, {
@@ -1825,12 +1769,8 @@ describe("AuthorizationCodeGrant", () => {
           }),
           tokenPolicy,
           tokenGenerator,
-        }),
-        requirePKCE: false,
-        onCodeReuse: (event) => {
-          reuseEvents.push(event);
         },
-      });
+      );
       const holdNextGet = () => {
         const hold = {
           reached: Promise.withResolvers<void>(),
@@ -2037,10 +1977,17 @@ describe("AuthorizationCodeGrant", () => {
           headers,
         );
         const body = await request.clone().formData();
-        const client = await grant.getAuthenticatedClient(request, body);
+        const { client } = await grant.authenticateClient(
+          { request, body: body },
+          servicesOf(grant),
+        );
 
         await rejection(
-          () => grant.token(request, client, body),
+          () =>
+            grant.token({ request: request, body: body }, servicesOf(grant), {
+              client: client,
+              method: presentedMethod(request, body),
+            }),
           InvalidGrantError,
         );
 
@@ -2159,17 +2106,15 @@ describe("AuthorizationCodeGrant", () => {
     it("gates a confidential client looked up by id on its code_verifier when client authentication is not required", async () => {
       const { services, authorizationCodeService, tokenService, reuseEvents } =
         await createReplayGrant();
-      const grant = new AuthorizationCodeGrant<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({
-        resolve: () => services,
-        requireClientAuthentication: false,
-        onCodeReuse: (event) => {
-          reuseEvents.push(event);
-        },
-      });
+      const grant = withServices(
+        new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+          requireClientAuthentication: false,
+          onCodeReuse: (event) => {
+            reuseEvents.push(event);
+          },
+        }),
+        services,
+      );
       const verifier = generateCodeVerifier();
       await authorizationCodeService.save({
         code: "lookup-code",
@@ -2179,18 +2124,25 @@ describe("AuthorizationCodeGrant", () => {
         challenge: await generateCodeChallenge(verifier),
         challengeMethod: "S256",
       });
-      const replay = (codeVerifier: string) =>
-        exchangeToken(
-          grant,
-          tokenRequest({
-            grant_type: "authorization_code",
-            code: "lookup-code",
-            client_id: testClient.id,
-            client_secret: "not-checked",
-            code_verifier: codeVerifier,
-          }),
-          testClient,
+      const replay = async (codeVerifier: string) => {
+        const request = tokenRequest({
+          grant_type: "authorization_code",
+          code: "lookup-code",
+          client_id: testClient.id,
+          client_secret: "not-checked",
+          code_verifier: codeVerifier,
+        });
+        const tokenRequestParts = {
+          request,
+          body: await request.clone().formData(),
+        };
+        const client = await grant.authenticateClient(
+          tokenRequestParts,
+          services,
         );
+        expect(client.method).toBe("none");
+        return await grant.token(tokenRequestParts, services, client);
+      };
       const issued = (await replay(verifier)) as RefreshToken<
         TestClient,
         TestUser,

@@ -13,11 +13,7 @@ import { isPast } from "../../utils/_expiry.ts";
 import type { DeviceCodeTokenStore, TokenPolicy } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type {
-  AbstractScope,
-  BasicScope,
-  ScopeConstructor,
-} from "../../models/scope.ts";
+import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
 import {
   AccessDeniedError,
   AuthorizationPendingError,
@@ -31,14 +27,20 @@ import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import type { DeviceAuthorizationServiceInterface } from "../services/device-authorization.ts";
 import type { Clock } from "../../utils/clock.ts";
 import {
+  type AuthenticatedClient,
+  authenticateRequestClient,
+} from "../client-authentication.ts";
+import {
   acceptScope,
-  authenticateGrantClient,
   bindingExtensions,
   generateToken,
+  type GrantServiceRequirements,
+  grantServiceRequirements,
   type Grant,
   type GrantOptions,
   type GrantServices,
   grantSettings,
+  type TokenRequest,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -66,15 +68,8 @@ export interface DeviceAuthorizationGrantServices<
  * @see https://datatracker.ietf.org/doc/html/rfc8628
  */
 export interface DeviceAuthorizationGrantOptions<
-  Client extends ClientInterface,
-  User,
   S extends AbstractScope,
-> extends GrantOptions<
-  Client,
-  User,
-  S,
-  DeviceAuthorizationGrantServices<Client, User, S>
-> {
+> extends GrantOptions<S> {
   /** Whether to issue a refresh token with the access token. Defaults to `true`. */
   allowRefreshToken?: boolean;
 }
@@ -94,51 +89,73 @@ export interface DeviceAuthorizationGrantOptions<
  * @see https://datatracker.ietf.org/doc/html/rfc8628
  */
 export class DeviceAuthorizationGrant<
-  Client extends ClientInterface,
+  // oxlint-disable-next-line typescript/no-explicit-any
+  Client extends ClientInterface = any,
+  // oxlint-disable-next-line typescript/no-explicit-any
+  User = any,
+  // oxlint-disable-next-line typescript/no-explicit-any
+  S extends AbstractScope = any,
+> implements Grant<
+  Client,
   User,
-  S extends AbstractScope = BasicScope,
-> implements Grant<Client, User, S> {
+  S,
+  DeviceAuthorizationGrantServices<Client, User, S>
+> {
   /** Constructor used to parse scope strings into scope objects. */
   readonly Scope: ScopeConstructor<S>;
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
   readonly clock: Clock;
-  readonly #resolve: (
-    request: Request,
-  ) =>
-    | DeviceAuthorizationGrantServices<Client, User, S>
-    | Promise<DeviceAuthorizationGrantServices<Client, User, S>>;
   /**
    * The grant type identifier.
    * @see https://datatracker.ietf.org/doc/html/rfc8628#section-3.4
    */
   readonly grantType = "urn:ietf:params:oauth:grant-type:device_code";
+  /** The user approved on another device, so an id_token may follow. */
+  readonly issuesIdToken = true;
+  /** The service methods this grant calls; see {@linkcode Grant.requiredServices}. */
+  readonly requiredServices: GrantServiceRequirements;
+  /** The parameters this grant reads once. */
+  readonly singletonParameters: readonly string[] = ["device_code"];
 
   /** Creates the grant from its {@linkcode DeviceAuthorizationGrantOptions}. */
-  constructor(options: DeviceAuthorizationGrantOptions<Client, User, S>) {
+  constructor(options: DeviceAuthorizationGrantOptions<S> = {}) {
     const settings = grantSettings(options, true);
     this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
+    this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
+      deviceAuthorizationService: [
+        "expiresAt",
+        "generateDeviceCode",
+        "generateUserCode",
+        "getByDeviceCode",
+        "revoke",
+        "save",
+        "updateLastPolled",
+      ],
+      tokenService: ["exchangeDeviceCode"],
+    });
     this.clock = settings.clock;
-    this.#resolve = options.resolve;
   }
 
   /**
    * Initiates a device authorization request.
    *
    * Called by the device authorization endpoint to create a new
-   * pending authorization that the user can approve. Resolves its own
-   * `deviceAuthorizationService` from the request.
+   * pending authorization that the user can approve.
    *
    * @see https://datatracker.ietf.org/doc/html/rfc8628#section-3.1
    */
   async initiateDeviceAuthorization(
     client: Client,
-    request: Request,
+    services: Pick<
+      DeviceAuthorizationGrantServices<Client, User, S>,
+      "deviceAuthorizationService"
+    >,
     scope?: S | null,
   ): Promise<DeviceAuthorization<Client, User, S>> {
-    const { deviceAuthorizationService } = await this.resolveServices(request);
+    const { deviceAuthorizationService } = services;
 
     const deviceAuthorization: DeviceAuthorization<Client, User, S> = {
       deviceCode: await deviceAuthorizationService.generateDeviceCode(
@@ -158,25 +175,21 @@ export class DeviceAuthorizationGrant<
     return await deviceAuthorizationService.save(deviceAuthorization);
   }
 
-  /** The services this grant needs for `request`, from its `resolve` option. */
-  protected resolveServices(
-    request: Request,
-  ): Promise<DeviceAuthorizationGrantServices<Client, User, S>> {
-    return Promise.resolve(this.#resolve(request));
-  }
-
   /**
    * Authenticates the client presenting this grant's token request against
    * the grant's `clientService`, from the credentials the request presents.
    *
    * @throws {InvalidClientError} If authentication fails.
    */
-  async getAuthenticatedClient(
-    request: Request,
-    body: FormData,
-  ): Promise<Client> {
-    const { clientService } = await this.resolveServices(request);
-    return await authenticateGrantClient(request, body, clientService);
+  async authenticateClient(
+    { request, body }: TokenRequest,
+    services: DeviceAuthorizationGrantServices<Client, User, S>,
+  ): Promise<AuthenticatedClient<Client>> {
+    return await authenticateRequestClient(
+      request,
+      body,
+      services.clientService,
+    );
   }
 
   /**
@@ -229,12 +242,11 @@ export class DeviceAuthorizationGrant<
    * @see https://datatracker.ietf.org/doc/html/rfc8628#section-3.5
    */
   async token(
-    request: Request,
-    client: Client,
-    body: FormData,
+    { body }: TokenRequest,
+    services: DeviceAuthorizationGrantServices<Client, User, S>,
+    { client }: AuthenticatedClient<Client>,
     binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, S>> {
-    const services = await this.resolveServices(request);
     const { deviceAuthorizationService, tokenService } = services;
 
     const deviceCode = body.get("device_code");

@@ -6,11 +6,7 @@
 
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type {
-  AbstractScope,
-  BasicScope,
-  ScopeConstructor,
-} from "../../models/scope.ts";
+import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
 import {
   InvalidClientError,
   InvalidTargetError,
@@ -18,6 +14,7 @@ import {
 } from "../../errors.ts";
 import { resourceIndicatorOf } from "../_resource-indicator.ts";
 import {
+  type AuthenticatedClient,
   authenticateClientCredentials,
   extractClientCredentials,
 } from "../client-authentication.ts";
@@ -27,12 +24,15 @@ import {
   acceptScope,
   bindingExtensions,
   generateToken,
+  type GrantServiceRequirements,
+  grantServiceRequirements,
   type Grant,
   type GrantOptions,
   type GrantServices,
   grantSettings,
   parseScope,
   saveIssuedToken,
+  type TokenRequest,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -51,15 +51,7 @@ export interface ClientCredentialsGrantOptions<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
-> extends Omit<
-  GrantOptions<
-    Client,
-    User,
-    S,
-    ClientCredentialsGrantServices<Client, User, S>
-  >,
-  "allowRefreshToken"
-> {
+> extends Omit<GrantOptions<S>, "allowRefreshToken"> {
   /**
    * Opts issuance into single-resource indicators (RFC 8707), each decided by
    * this policy. Omit it to ignore `resource` on the request.
@@ -94,25 +86,32 @@ export interface ClientCredentialsGrantOptions<
  * user is a principal of its own, such as a per-application service account.
  */
 export class ClientCredentialsGrant<
-  Client extends ClientInterface,
+  // oxlint-disable-next-line typescript/no-explicit-any
+  Client extends ClientInterface = any,
+  // oxlint-disable-next-line typescript/no-explicit-any
+  User = any,
+  // oxlint-disable-next-line typescript/no-explicit-any
+  S extends AbstractScope = any,
+> implements Grant<
+  Client,
   User,
-  S extends AbstractScope = BasicScope,
-> implements Grant<Client, User, S> {
+  S,
+  ClientCredentialsGrantServices<Client, User, S>
+> {
   /** Constructor used to parse scope strings into scope objects. */
   readonly Scope: ScopeConstructor<S>;
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
   readonly clock: Clock;
-  readonly #resolve: (
-    request: Request,
-  ) =>
-    | ClientCredentialsGrantServices<Client, User, S>
-    | Promise<ClientCredentialsGrantServices<Client, User, S>>;
   /** The OAuth2 grant type: `client_credentials`. */
   readonly grantType = "client_credentials";
   /** Machine flow — no end-user authentication event, so no id_token. */
   readonly issuesIdToken = false;
+  /** The service methods this grant calls; see {@linkcode Grant.requiredServices}. */
+  readonly requiredServices: GrantServiceRequirements;
+  /** The parameters this grant reads once. */
+  readonly singletonParameters: readonly string[] = ["scope"];
 
   /**
    * The policy deciding the RFC 8707 resource bound to each token, or
@@ -121,20 +120,15 @@ export class ClientCredentialsGrant<
   readonly resourcePolicy: ResourcePolicy<Client, User, S> | undefined;
 
   /** Creates the grant from its {@linkcode ClientCredentialsGrantOptions}. */
-  constructor(options: ClientCredentialsGrantOptions<Client, User, S>) {
+  constructor(options: ClientCredentialsGrantOptions<Client, User, S> = {}) {
     const settings = grantSettings({ ...options, allowRefreshToken: false });
     this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
+    this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
+      clientService: ["getUser"],
+    });
     this.clock = settings.clock;
-    this.#resolve = options.resolve;
     this.resourcePolicy = options.resourceIndicators;
-  }
-
-  /** The services this grant needs for `request`, from its `resolve` option. */
-  protected resolveServices(
-    request: Request,
-  ): Promise<ClientCredentialsGrantServices<Client, User, S>> {
-    return Promise.resolve(this.#resolve(request));
   }
 
   /**
@@ -149,16 +143,18 @@ export class ClientCredentialsGrant<
    * @throws {InvalidClientError} If the request presents no non-empty client
    * secret, or authentication fails.
    */
-  async getAuthenticatedClient(
-    request: Request,
-    body: FormData,
-  ): Promise<Client> {
+  async authenticateClient(
+    { request, body }: TokenRequest,
+    services: ClientCredentialsGrantServices<Client, User, S>,
+  ): Promise<AuthenticatedClient<Client>> {
     const credentials = extractClientCredentials(request, body);
     if (!credentials.clientSecret) {
       throw new InvalidClientError("client authentication failed");
     }
-    const { clientService } = await this.resolveServices(request);
-    return await authenticateClientCredentials(credentials, clientService);
+    return await authenticateClientCredentials(
+      credentials,
+      services.clientService,
+    );
   }
 
   /**
@@ -179,12 +175,11 @@ export class ClientCredentialsGrant<
    * @throws {ServerError} If storage drops or changes an accepted target.
    */
   async token(
-    request: Request,
-    client: Client,
-    body: FormData,
+    { body }: TokenRequest,
+    services: ClientCredentialsGrantServices<Client, User, S>,
+    { client }: AuthenticatedClient<Client>,
     binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, S>> {
-    const services = await this.resolveServices(request);
     const { tokenService, clientService } = services;
 
     const scopeText = body.get("scope");

@@ -5,13 +5,10 @@
  * through, and the functions every grant shares, for implementing OAuth2 grant
  * types per RFC 6749.
  *
- * **Service resolution.** A grant holds no storage. It is constructed with a
- * `resolve(request) => services` function that returns the full set of services
- * that grant needs, and resolves them per request. The grant infers its
- * `Client`/`User`/`Scope` types from that `resolve` return, so a grant can be
- * built standalone (e.g. for tests) and the {@link AuthorizationServer} infers
- * its own generics from the grants. The shared functions ({@link acceptScope},
- * {@link generateToken}) take the resolved services as arguments.
+ * **Services.** A grant holds no storage. The authorization server resolves
+ * the services once per request and passes them to the grant's methods, as
+ * the shared functions ({@link acceptScope}, {@link generateToken}) take
+ * them.
  *
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-4
  * @module
@@ -29,10 +26,7 @@ import { snapshotAuthenticationContext } from "../../utils/authentication-contex
 import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
 import { BasicScope } from "../../models/scope.ts";
 import { InvalidScopeError } from "../../errors.ts";
-import {
-  authenticateClientCredentials,
-  extractClientCredentials,
-} from "../client-authentication.ts";
+import type { AuthenticatedClient } from "../client-authentication.ts";
 import type { ClientServiceInterface } from "../services/client.ts";
 import type {
   AccessTokenExtensions,
@@ -64,46 +58,86 @@ export interface GrantServices<
 }
 
 /**
+ * A token request as the token endpoint hands it to a grant: the request and
+ * its form body, parsed once. A grant reads its parameters from `body`
+ * instead of consuming the request.
+ *
+ * @example
+ * ```ts
+ * import type { TokenRequest } from "@udibo/oauth2/server/authorization";
+ *
+ * const body = new FormData();
+ * body.set("grant_type", "client_credentials");
+ * const tokenRequest: TokenRequest = {
+ *   request: new Request("https://auth.example.com/token", { method: "POST" }),
+ *   body,
+ * };
+ * ```
+ */
+export interface TokenRequest {
+  /** The HTTP request, for headers such as `Authorization`. */
+  readonly request: Request;
+  /** The request's form body. */
+  readonly body: FormData;
+}
+
+/**
  * The grant contract that {@link AuthorizationServer} dispatches through.
- * Implement it to add a grant type. It carries no grant-specific service
- * types, so any grant — including a third-party grant with its own services —
- * is assignable to it and lives in the server's grant map without `any`.
- * Grants resolve their own services from the request, so these methods take
- * no services argument; build the token with {@link generateToken}.
+ * Implement it to add a grant type and register it in the server's
+ * `grants.extra`. A grant holds no storage: the server resolves the services
+ * once per request and passes them to each call, so `Services` names what the
+ * grant needs and the server's `resolve` must return at least that. Build the
+ * token with {@link generateToken}.
  */
 export interface Grant<
   Client extends ClientInterface,
   User,
   Scope extends AbstractScope = BasicScope,
+  Services = GrantServices<Client, User, Scope>,
 > {
   /** The OAuth2 `grant_type` value this grant handles (e.g. `authorization_code`). */
   readonly grantType: string;
   /**
    * Whether this grant's tokens represent an end-user authentication, making
-   * them eligible for an id_token. Treated as `true` when absent; grants with
-   * no authentication event (client_credentials) set `false`.
+   * them eligible for an id_token. Grants with no authentication event, such
+   * as client_credentials, set `false`.
    */
-  readonly issuesIdToken?: boolean;
+  readonly issuesIdToken: boolean;
   /**
    * The `issued_token_type` the token response states (RFC 8693 §2.2.1).
    * Absent for grants whose responses carry none.
    */
   readonly issuedTokenType?: string;
   /**
-   * Authenticates the client presenting this grant's token request. `body` is
-   * the request's form body, parsed once by the token endpoint — a grant reads
-   * its parameters from it instead of consuming the request.
+   * Form parameters this grant reads once. The token endpoint refuses a
+   * request repeating one with `invalid_request`, before authenticating the
+   * client.
    */
-  getAuthenticatedClient(request: Request, body: FormData): Promise<Client>;
+  readonly singletonParameters?: readonly string[];
   /**
-   * Exchanges the request for a token. `body` is the request's form body,
-   * parsed once by the token endpoint. `binding` carries the request's
+   * The methods this grant calls on each service, by service name. The
+   * server checks them on every request after `resolve`, and answers
+   * `server_error` naming the first missing one instead of calling it. Build
+   * it with {@linkcode grantServiceRequirements}.
+   */
+  readonly requiredServices?: GrantServiceRequirements;
+  /**
+   * Authenticates the client presenting this grant's token request and says
+   * which check ran.
+   */
+  authenticateClient(
+    tokenRequest: TokenRequest,
+    services: Services,
+  ): Promise<AuthenticatedClient<Client>>;
+  /**
+   * Exchanges the request for a token. `client` is what
+   * {@linkcode authenticateClient} returned; `binding` carries the request's
    * verified DPoP key, when it had one.
    */
   token(
-    request: Request,
-    client: Client,
-    body: FormData,
+    tokenRequest: TokenRequest,
+    services: Services,
+    client: AuthenticatedClient<Client>,
     binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, Scope>>;
 }
@@ -131,22 +165,60 @@ export interface TokenRequestBinding {
 }
 
 /**
- * Configuration shared by all grants: how to reach the services the grant
- * needs, plus the scope and refresh-token settings. Each grant's own options
- * type extends this with its grant-specific settings.
+ * The methods a grant calls on each service, by service name, as
+ * {@linkcode Grant.requiredServices} declares them.
  */
-export interface GrantOptions<
-  Client extends ClientInterface,
-  User,
-  Scope extends AbstractScope = BasicScope,
-  Services extends GrantServices<Client, User, Scope> = GrantServices<
-    Client,
-    User,
-    Scope
-  >,
-> {
-  /** Resolves the services this grant needs for a request. */
-  resolve: (request: Request) => Services | Promise<Services>;
+export type GrantServiceRequirements = Readonly<
+  Record<string, readonly string[]>
+>;
+
+/**
+ * The service methods {@linkcode generateToken} and client authentication
+ * call, plus the refresh-token ones when `allowRefreshToken` is set, merged
+ * with a grant's own `extra` requirements.
+ *
+ * @example
+ * ```ts
+ * import { grantServiceRequirements } from "@udibo/oauth2/server/authorization";
+ *
+ * const required = grantServiceRequirements(false, {
+ *   tokenService: ["getToken"],
+ * });
+ * required.tokenService; // ["save", "getToken"]
+ * ```
+ */
+export function grantServiceRequirements(
+  allowRefreshToken: boolean,
+  extra: GrantServiceRequirements = {},
+): GrantServiceRequirements {
+  const required: Record<string, string[]> = {
+    clientService: ["getAuthenticated"],
+    tokenService: ["save"],
+    tokenPolicy: ["acceptedScope", "accessTokenExpiresAt"],
+    tokenGenerator: ["generateAccessToken"],
+  };
+  if (allowRefreshToken) {
+    required.tokenService!.push("saveRefreshToken");
+    required.tokenPolicy!.push(
+      "refreshTokenExpiresAt",
+      "refreshTokenFamilyExpiresAt",
+    );
+    required.tokenGenerator!.push("generateRefreshToken");
+  }
+  for (const [service, methods] of Object.entries(extra)) {
+    required[service] = [
+      ...new Set([...(required[service] ?? []), ...methods]),
+    ];
+  }
+  return required;
+}
+
+/**
+ * Configuration shared by all grants: the scope and refresh-token settings
+ * and the clock. Each grant's own options type extends this with its
+ * grant-specific settings.
+ */
+export interface GrantOptions<Scope extends AbstractScope = BasicScope> {
   /** Scope constructor used to parse scope strings. Defaults to {@linkcode BasicScope}. */
   Scope?: ScopeConstructor<Scope>;
   /**
@@ -473,30 +545,6 @@ function isRefreshToken<
   token: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
 ): token is RefreshToken<Client, User, Scope> {
   return "refreshToken" in token && typeof token.refreshToken === "string";
-}
-
-/**
- * Authenticates the client presenting a token request against
- * `clientService`, from the credentials the request presents by one method:
- * HTTP Basic, or the `client_id`/`client_secret` of the parsed `body`.
- *
- * @throws {InvalidRequestError} If the request uses more than one client
- *   authentication method.
- * @throws {InvalidClientError} If the request presents no usable credentials
- *   or authentication fails.
- */
-export async function authenticateGrantClient<
-  Client extends ClientInterface,
-  User,
->(
-  request: Request,
-  body: FormData,
-  clientService: ClientServiceInterface<Client, User>,
-): Promise<Client> {
-  return await authenticateClientCredentials(
-    extractClientCredentials(request, body),
-    clientService,
-  );
 }
 
 /**

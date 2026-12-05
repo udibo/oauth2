@@ -211,30 +211,23 @@ async function buildFixture(
 
   const authServer = new AuthorizationServer({
     resolve: () => ({
-      services: { clientService, tokenService },
+      services: {
+        clientService,
+        tokenService,
+        authorizationCodeService,
+        tokenPolicy,
+        tokenGenerator,
+      },
       issuer: ISSUER,
       tokenEndpoint: TOKEN_URL,
       authorizationEndpoint: AUTHORIZE_URL,
       revocationEndpoint: REVOKE_URL,
     }),
     grants: {
-      authorization_code: new AuthorizationCodeGrant({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          authorizationCodeService,
-          tokenPolicy,
-          tokenGenerator,
-        }),
+      authorizationCode: new AuthorizationCodeGrant({
         allowRefreshToken: true,
       }),
-      refresh_token: new RefreshTokenGrant({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          tokenPolicy,
-          tokenGenerator,
-        }),
+      refreshToken: new RefreshTokenGrant({
         onTokenReuse: options.onTokenReuse,
         replayGraceSeconds: options.replayGraceSeconds,
       }),
@@ -3980,19 +3973,14 @@ describe("HonoBff", () => {
           services: {
             clientService: fixture.clientService,
             tokenService: fixture.tokenService,
+            authorizationCodeService: fixture.authorizationCodeService,
+            tokenPolicy: fixture.tokenPolicy,
+            tokenGenerator,
           },
           issuer: new URL(request.url).origin,
         }),
         grants: {
-          authorization_code: new AuthorizationCodeGrant({
-            resolve: () => ({
-              clientService: fixture.clientService,
-              tokenService: fixture.tokenService,
-              authorizationCodeService: fixture.authorizationCodeService,
-              tokenPolicy: fixture.tokenPolicy,
-              tokenGenerator,
-            }),
-          }),
+          authorizationCode: new AuthorizationCodeGrant(),
         },
       });
       const app = makeApp(
@@ -5626,18 +5614,18 @@ describe("HonoBff", () => {
     });
 
     it("composes against a HonoAuthorizationServer (own-issuer topology)", async () => {
+      const { services } = await fixture.authServer.authorizationContext(
+        new Request(ISSUER),
+      );
       const honoAuthServer = new HonoAuthorizationServer({
         resolve: () => ({
-          services: {
-            clientService: fixture.clientService,
-            tokenService: fixture.tokenService,
-          },
+          services,
           issuer: ISSUER,
           tokenEndpoint: TOKEN_URL,
           authorizationEndpoint: AUTHORIZE_URL,
           revocationEndpoint: REVOKE_URL,
         }),
-        grants: fixture.authServer.grants,
+        grants: { ...fixture.authServer.grants } as never,
       });
       const bff = makeBff({ resourceServer: honoAuthServer });
       const app = new Hono();

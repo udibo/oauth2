@@ -89,18 +89,11 @@ async function createDeployment(keys: SigningKey[]) {
     BasicScope
   >({
     resolve: () => ({
-      services: { clientService, tokenService },
+      services: { clientService, tokenService, tokenPolicy, tokenGenerator },
       issuer: ISSUER,
     }),
     grants: {
-      client_credentials: new ClientCredentialsGrant({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          tokenPolicy,
-          tokenGenerator,
-        }),
-      }),
+      clientCredentials: new ClientCredentialsGrant(),
     },
     signingKeys,
   });

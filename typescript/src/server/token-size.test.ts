@@ -9,6 +9,8 @@ import {
   type TestClient,
   type TestUser,
   tokenRequest,
+  withServices,
+  servicesOf,
 } from "../testing/_test_fixtures.ts";
 import { AuthorizationServer } from "./authorization-server.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
@@ -60,35 +62,40 @@ async function createServer(options: {
   });
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
-  const grant = new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({
+  const grant = withServices(
+    new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+      requirePKCE: false,
+    }),
+    {
       clientService,
       tokenService,
       authorizationCodeService,
       tokenPolicy,
       tokenGenerator,
-    }),
-    requirePKCE: false,
-  });
-  const refreshTokenGrant = new RefreshTokenGrant<
-    TestClient,
-    TestUser,
-    BasicScope
-  >({
-    resolve: () => ({
+    },
+  );
+  const refreshTokenGrant = withServices(
+    new RefreshTokenGrant<TestClient, TestUser, BasicScope>(),
+    {
       clientService,
       tokenService,
       tokenPolicy,
       tokenGenerator,
-    }),
-  });
+    },
+  );
   let claims = options.claims ?? {};
   const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
     resolve: () => ({
-      services: { clientService, tokenService },
+      services: {
+        clientService,
+        tokenService,
+        authorizationCodeService,
+        tokenPolicy,
+        tokenGenerator,
+      },
       issuer: "https://auth.example.com",
     }),
-    grants: { authorization_code: grant, refresh_token: refreshTokenGrant },
+    grants: { authorizationCode: grant, refreshToken: refreshTokenGrant },
     signingKeys: new StaticSigningKeyProvider([options.key]),
     userClaims: () => claims,
     throwOnError: options.throwOnError ?? false,
@@ -104,7 +111,7 @@ async function createServer(options: {
         scope: new BasicScope("openid"),
         redirectUri: "https://example.com/callback",
       },
-      new Request("http://localhost/authorize"),
+      servicesOf(grant),
     );
     return await server.handleTokenRequest(
       tokenRequest(

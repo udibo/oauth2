@@ -641,21 +641,19 @@ async function buildFixture() {
 
   const authServer = new AuthorizationServer({
     resolve: () => ({
-      services: { clientService, tokenService },
+      services: {
+        clientService,
+        tokenService,
+        authorizationCodeService,
+        tokenPolicy,
+        tokenGenerator,
+      },
       issuer: ISSUER,
       tokenEndpoint: TOKEN_URL,
       authorizationEndpoint: AUTHORIZE_URL,
     }),
     grants: {
-      authorization_code: new AuthorizationCodeGrant({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          authorizationCodeService,
-          tokenPolicy,
-          tokenGenerator,
-        }),
-      }),
+      authorizationCode: new AuthorizationCodeGrant(),
     },
   });
 

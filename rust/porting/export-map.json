@@ -44,6 +44,11 @@
       "module": "authorization",
       "feature": "authorization"
     },
+    "server/client-authentication.ts": {
+      "crate": "udibo-oauth2",
+      "module": "authorization",
+      "feature": "authorization"
+    },
     "server/authentication-request.ts": {
       "crate": "udibo-oauth2",
       "module": "authorization",
@@ -491,6 +496,15 @@
     }
   },
   "symbols": {
+    "server/client-authentication.ts#ClientAuthenticationMethod": {
+      "name": "ClientAuthMethod"
+    },
+    "server/grants/grant.ts#GrantServiceRequirements": {
+      "skip": "Runtime list of the service methods a grant calls; Rust grant traits state their service bounds at compile time."
+    },
+    "server/grants/grant.ts#grantServiceRequirements": {
+      "skip": "Runtime list of the service methods a grant calls; Rust grant traits state their service bounds at compile time."
+    },
     "models/scope.ts#AbstractScope": {
       "name": "Scope",
       "note": "Trait; `BasicScope` is the default implementation."

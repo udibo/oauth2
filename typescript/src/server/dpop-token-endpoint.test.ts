@@ -19,10 +19,14 @@ import {
 import { type DpopOptions, MemoryDpopReplayStore } from "./dpop.ts";
 import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
 import {
-  authenticateGrantClient,
+  type AuthenticatedClient,
+  authenticateRequestClient,
+} from "./client-authentication.ts";
+import {
   generateToken,
   type Grant,
   grantSettings,
+  type TokenRequest,
 } from "./grants/grant.ts";
 import { PasswordGrant } from "./grants/password.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
@@ -71,30 +75,27 @@ type Services = {
   tokenGenerator: TokenGenerator<TestClient, TestUser, BasicScope>;
 };
 
-class UnbindingGrant implements Grant<TestClient, TestUser> {
+class UnbindingGrant implements Grant<
+  TestClient,
+  TestUser,
+  BasicScope,
+  Services
+> {
   readonly grantType = "custom";
-  readonly #resolve: () => Services;
+  readonly issuesIdToken = true;
 
-  constructor(options: { resolve: () => Services }) {
-    this.#resolve = options.resolve;
-  }
-
-  getAuthenticatedClient(
-    request: Request,
-    body: FormData,
-  ): Promise<TestClient> {
-    return authenticateGrantClient(
-      request,
-      body,
-      this.#resolve().clientService,
-    );
+  authenticateClient(
+    { request, body }: TokenRequest,
+    services: Services,
+  ): Promise<AuthenticatedClient<TestClient>> {
+    return authenticateRequestClient(request, body, services.clientService);
   }
 
   async token(
-    _request: Request,
-    client: TestClient,
+    _tokenRequest: TokenRequest,
+    services: Services,
+    { client }: AuthenticatedClient<TestClient>,
   ): Promise<Token<TestClient, TestUser>> {
-    const services = this.#resolve();
     return await services.tokenService.save(
       await generateToken(grantSettings({}), services, { client }),
     );
@@ -136,16 +137,18 @@ async function setup(
     tokenPolicy: defaultTokenPolicy(),
     tokenGenerator: options.tokenGenerator ?? opaqueTokenGenerator(),
   };
-  const resolve = () => ({ ...services, userService });
+  const allServices = { ...services, userService };
   const server = new AuthorizationServer({
     resolve: () =>
-      options.issuer === null ? { services } : { services, issuer: ISSUER },
+      options.issuer === null
+        ? { services: allServices }
+        : { services: allServices, issuer: ISSUER },
     grants: {
-      password: new PasswordGrant({ resolve, allowRefreshToken: true }),
-      refresh_token: new RefreshTokenGrant({ resolve }),
-      client_credentials: new ClientCredentialsGrant({ resolve }),
-      [TOKEN_EXCHANGE_GRANT_TYPE]: new TokenExchangeGrant({ resolve }),
-      custom: new UnbindingGrant({ resolve }),
+      password: new PasswordGrant({ allowRefreshToken: true }),
+      refreshToken: new RefreshTokenGrant(),
+      clientCredentials: new ClientCredentialsGrant(),
+      tokenExchange: new TokenExchangeGrant(),
+      extra: [new UnbindingGrant()],
     },
     ...(options.dpop === null
       ? {}

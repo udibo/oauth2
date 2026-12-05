@@ -12,6 +12,8 @@ import {
   type TestClient,
   type TestUser,
   tokenRequest,
+  servicesOf,
+  withServices,
 } from "../../testing/_test_fixtures.ts";
 import { PasswordGrant } from "./password.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "../services/token.ts";
@@ -33,16 +35,18 @@ async function createTestGrant(options: { allowRefreshToken?: boolean } = {}) {
 
   await userService.add(testUser, "hunter2");
 
-  const grant = new PasswordGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({
+  const grant = withServices(
+    new PasswordGrant<TestClient, TestUser, BasicScope>({
+      ...options,
+    }),
+    {
       clientService,
       tokenService,
       userService,
       tokenPolicy,
       tokenGenerator,
-    }),
-    ...options,
-  });
+    },
+  );
 
   return { grant, clientService, tokenService, userService };
 }
@@ -261,10 +265,7 @@ describe("PasswordGrant", () => {
     ) {
       return new AuthorizationServer<TestClient, TestUser, BasicScope>({
         resolve: () => ({
-          services: {
-            clientService: services.clientService,
-            tokenService: services.tokenService,
-          },
+          services: servicesOf(services.grant),
           issuer: "https://auth.example.com",
         }),
         grants: { password: services.grant },

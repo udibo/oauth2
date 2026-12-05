@@ -93,15 +93,15 @@ export interface MemoryAuthorizationServerGrants {
    * this factory exposes no opt-out: a hand-rolled authorize URL must carry
    * `code_challenge`, and the token exchange the matching `code_verifier`.
    */
-  authorization_code?: boolean;
+  authorizationCode?: boolean;
   /** Client credentials grant (M2M). Default `true`. */
-  client_credentials?: boolean;
+  clientCredentials?: boolean;
   /** Refresh token grant. Default `true`. */
-  refresh_token?: boolean;
+  refreshToken?: boolean;
   /** Resource owner password credentials grant. Default `false` (legacy / discouraged). */
   password?: boolean;
   /** Device authorization grant (RFC 8628). Default `true`. */
-  device_code?: boolean;
+  deviceCode?: boolean;
 }
 
 /** Seed entry for a user. */
@@ -270,11 +270,11 @@ const DEFAULT_PATHS = {
 } as const;
 
 const DEFAULT_GRANTS: Required<MemoryAuthorizationServerGrants> = {
-  authorization_code: true,
-  client_credentials: true,
-  refresh_token: true,
+  authorizationCode: true,
+  clientCredentials: true,
+  refreshToken: true,
   password: false,
-  device_code: true,
+  deviceCode: true,
 };
 
 /**
@@ -314,44 +314,45 @@ export async function createMemoryAuthorizationServer<
   const tokenGenerator = options.tokenGenerator ?? opaqueTokenGenerator();
   const issuing = { clientService, tokenService, tokenPolicy, tokenGenerator };
 
-  const grants: AuthorizationServerOptions<C, U, S>["grants"] = {};
-  if (enabledGrants.authorization_code) {
-    grants.authorization_code = new AuthorizationCodeGrant<C, U, S>({
-      resolve: () => ({ ...issuing, authorizationCodeService }),
+  const services = {
+    ...issuing,
+    authorizationCodeService,
+    deviceAuthorizationService,
+    userService,
+  };
+  const grants: AuthorizationServerOptions<C, U, S, typeof services>["grants"] =
+    {};
+  if (enabledGrants.authorizationCode) {
+    grants.authorizationCode = new AuthorizationCodeGrant<C, U, S>({
       Scope: options.Scope,
       clock,
-      allowRefreshToken: enabledGrants.refresh_token,
+      allowRefreshToken: enabledGrants.refreshToken,
     });
   }
-  if (enabledGrants.client_credentials) {
-    grants.client_credentials = new ClientCredentialsGrant<C, U, S>({
-      resolve: () => issuing,
+  if (enabledGrants.clientCredentials) {
+    grants.clientCredentials = new ClientCredentialsGrant<C, U, S>({
       Scope: options.Scope,
       clock,
     });
   }
-  if (enabledGrants.refresh_token) {
-    grants.refresh_token = new RefreshTokenGrant<C, U, S>({
-      resolve: () => issuing,
+  if (enabledGrants.refreshToken) {
+    grants.refreshToken = new RefreshTokenGrant<C, U, S>({
       Scope: options.Scope,
       clock,
     });
   }
   if (enabledGrants.password) {
     grants.password = new PasswordGrant<C, U, S>({
-      resolve: () => ({ ...issuing, userService }),
       Scope: options.Scope,
       clock,
     });
   }
-  if (enabledGrants.device_code) {
-    grants["urn:ietf:params:oauth:grant-type:device_code"] =
-      new DeviceAuthorizationGrant<C, U, S>({
-        resolve: () => ({ ...issuing, deviceAuthorizationService }),
-        Scope: options.Scope,
-        clock,
-        allowRefreshToken: enabledGrants.refresh_token,
-      });
+  if (enabledGrants.deviceCode) {
+    grants.deviceCode = new DeviceAuthorizationGrant<C, U, S>({
+      Scope: options.Scope,
+      clock,
+      allowRefreshToken: enabledGrants.refreshToken,
+    });
   }
 
   const endpointOverrides = options.endpoints ?? {};
@@ -363,16 +364,16 @@ export async function createMemoryAuthorizationServer<
   };
 
   const verificationUri = options.verificationUri ?? `${issuer}/device`;
-  const server = new AuthorizationServer<C, U, S>({
+  const server = new AuthorizationServer<C, U, S, typeof services>({
     resolve: () => ({
-      services: { clientService, tokenService },
+      services,
       issuer,
       tokenEndpoint: endpoint("token"),
       authorizationEndpoint: endpoint("authorization"),
       revocationEndpoint: endpoint("revocation"),
       introspectionEndpoint: endpoint("introspection"),
       deviceAuthorizationEndpoint:
-        enabledGrants.device_code ||
+        enabledGrants.deviceCode ||
         endpointOverrides.deviceAuthorization !== undefined
           ? endpoint("deviceAuthorization")
           : undefined,

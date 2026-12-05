@@ -17,6 +17,7 @@ import {
   type TestClient,
   type TestUser,
   tokenRequest,
+  withServices,
 } from "../../testing/_test_fixtures.ts";
 import { generateToken } from "./grant.ts";
 import { RefreshTokenGrant } from "./refresh-token.ts";
@@ -48,14 +49,15 @@ async function createTestGrant() {
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
 
-  const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({
+  const grant = withServices(
+    new RefreshTokenGrant<TestClient, TestUser, BasicScope>(),
+    {
       clientService,
       tokenService,
       tokenPolicy,
       tokenGenerator,
-    }),
-  });
+    },
+  );
 
   return { grant, clientService, tokenService };
 }
@@ -510,14 +512,15 @@ describe("RefreshTokenGrant", () => {
       const { client, parent } = await seed(userService, clientService);
       await tokenService.save(parent);
       tokenService.calls = [];
-      const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-        resolve: () => ({
+      const grant = withServices(
+        new RefreshTokenGrant<TestClient, TestUser, BasicScope>(),
+        {
           clientService,
           tokenService,
           tokenPolicy,
           tokenGenerator,
-        }),
-      });
+        },
+      );
       return { grant, tokenService, client, parent };
     }
 
@@ -598,20 +601,22 @@ describe("RefreshTokenGrant", () => {
       });
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
-      const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-        resolve: () => ({
+      const grant = withServices(
+        new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
+          onTokenReuse: (event) => {
+            reuseEvents.push({
+              familyId: event.familyId,
+              familyRevoked: event.familyRevoked,
+            });
+          },
+        }),
+        {
           clientService,
           tokenService,
           tokenPolicy,
           tokenGenerator,
-        }),
-        onTokenReuse: (event) => {
-          reuseEvents.push({
-            familyId: event.familyId,
-            familyRevoked: event.familyRevoked,
-          });
         },
-      });
+      );
 
       const original = await seedRefreshToken(tokenService, clientService);
       const client = (await clientService.get("client-1"))!;
@@ -649,17 +654,19 @@ describe("RefreshTokenGrant", () => {
       });
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
-      const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-        resolve: () => ({
+      const grant = withServices(
+        new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
+          onTokenReuse: () => {
+            throw new Error("audit sink down");
+          },
+        }),
+        {
           clientService,
           tokenService,
           tokenPolicy,
           tokenGenerator,
-        }),
-        onTokenReuse: () => {
-          throw new Error("audit sink down");
         },
-      });
+      );
 
       const original = await seedRefreshToken(tokenService, clientService);
       const client = (await clientService.get("client-1"))!;
@@ -687,18 +694,20 @@ describe("RefreshTokenGrant", () => {
         await userService.add(testUser, "password");
         await clientService.add(testClient, "secret", testUser.id);
         const reuseEvents: string[] = [];
-        const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-          resolve: () => ({
+        const grant = withServices(
+          new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
+            onTokenReuse: (event) => {
+              reuseEvents.push(event.familyId);
+            },
+            ...(replayGraceSeconds === undefined ? {} : { replayGraceSeconds }),
+          }),
+          {
             clientService,
             tokenService,
             tokenPolicy,
             tokenGenerator,
-          }),
-          onTokenReuse: (event) => {
-            reuseEvents.push(event.familyId);
           },
-          ...(replayGraceSeconds === undefined ? {} : { replayGraceSeconds }),
-        });
+        );
         const client = (await clientService.get("client-1"))!;
         const original: RefreshToken<TestClient, TestUser, BasicScope> = {
           accessToken: crypto.randomUUID(),
@@ -873,18 +882,20 @@ describe("RefreshTokenGrant", () => {
         await userService.add(testUser, "password");
         await clientService.add(testClient, "secret", testUser.id);
         const reuseEvents: string[] = [];
-        const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-          resolve: () => ({
+        const grant = withServices(
+          new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
+            onTokenReuse: (event) => {
+              reuseEvents.push(event.familyId);
+            },
+            ...(replayGraceSeconds === undefined ? {} : { replayGraceSeconds }),
+          }),
+          {
             clientService,
             tokenService,
             tokenPolicy,
             tokenGenerator,
-          }),
-          onTokenReuse: (event) => {
-            reuseEvents.push(event.familyId);
           },
-          ...(replayGraceSeconds === undefined ? {} : { replayGraceSeconds }),
-        });
+        );
         const client = (await clientService.get("client-1"))!;
         const original: RefreshToken<TestClient, TestUser, BasicScope> = {
           accessToken: crypto.randomUUID(),
@@ -1036,9 +1047,6 @@ describe("RefreshTokenGrant", () => {
         expect(
           () =>
             new RefreshTokenGrant({
-              resolve: () => {
-                throw new Error("unused");
-              },
               replayGraceSeconds,
             }),
         ).toThrow(RangeError);
@@ -1094,9 +1102,10 @@ describe("RefreshTokenGrant", () => {
         "secret",
         testUser.id,
       );
-      const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-        resolve: () => ({ clientService, tokenService, ...services }),
-      });
+      const grant = withServices(
+        new RefreshTokenGrant<TestClient, TestUser, BasicScope>(),
+        { clientService, tokenService, ...services },
+      );
       const client = (await clientService.get("client-1"))!;
       return { grant, client, clientService, tokenService, services };
     }

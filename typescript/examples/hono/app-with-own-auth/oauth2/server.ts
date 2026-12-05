@@ -318,7 +318,14 @@ await clientService.add(DEMO_CLIENT, DEMO_CLIENT_SECRET);
 
 export const authServer = new HonoAuthorizationServer<DemoClient, DemoUser>({
   resolve: () => ({
-    services: { clientService, tokenService },
+    services: {
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+      authorizationCodeService,
+      deviceAuthorizationService: deviceService,
+    },
     issuer,
     tokenEndpoint: `${issuer}/oauth2/token`,
     authorizationEndpoint: `${issuer}/oauth2/authorize`,
@@ -328,43 +335,10 @@ export const authServer = new HonoAuthorizationServer<DemoClient, DemoUser>({
     verificationUri: `${issuer}/device`,
   }),
   grants: {
-    authorization_code: new AuthorizationCodeGrant<DemoClient, DemoUser>({
-      resolve: () => ({
-        clientService,
-        tokenService,
-        tokenPolicy,
-        tokenGenerator,
-        authorizationCodeService,
-      }),
-      allowRefreshToken: true,
-    }),
-    client_credentials: new ClientCredentialsGrant<DemoClient, DemoUser>({
-      resolve: () => ({
-        clientService,
-        tokenService,
-        tokenPolicy,
-        tokenGenerator,
-      }),
-    }),
-    refresh_token: new RefreshTokenGrant<DemoClient, DemoUser>({
-      resolve: () => ({
-        clientService,
-        tokenService,
-        tokenPolicy,
-        tokenGenerator,
-      }),
-    }),
-    "urn:ietf:params:oauth:grant-type:device_code":
-      new DeviceAuthorizationGrant<DemoClient, DemoUser>({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          tokenPolicy,
-          tokenGenerator,
-          deviceAuthorizationService: deviceService,
-        }),
-        allowRefreshToken: true,
-      }),
+    authorizationCode: new AuthorizationCodeGrant({ allowRefreshToken: true }),
+    clientCredentials: new ClientCredentialsGrant(),
+    refreshToken: new RefreshTokenGrant(),
+    deviceCode: new DeviceAuthorizationGrant({ allowRefreshToken: true }),
   },
   scopesSupported: ["read", "write", "admin"],
 });

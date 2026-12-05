@@ -13,16 +13,12 @@ import {
   ServerError,
 } from "../../errors.ts";
 import type { ClientInterface } from "../../models/client.ts";
-import type {
-  AbstractScope,
-  BasicScope,
-  ScopeConstructor,
-} from "../../models/scope.ts";
+import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
 import type { ActorClaim, Token } from "../../models/token.ts";
 import { resourceIndicatorOf } from "../_resource-indicator.ts";
 import {
-  authenticateClientCredentials,
-  extractClientCredentials,
+  type AuthenticatedClient,
+  authenticateRequestClient,
 } from "../client-authentication.ts";
 import { type SigningKeyProvider, verifyJwt } from "../signing-keys.ts";
 import { sha256Hash } from "../utils/hash.ts";
@@ -32,12 +28,15 @@ import {
   acceptScope,
   bindingExtensions,
   generateToken,
+  type GrantServiceRequirements,
+  grantServiceRequirements,
   type Grant,
   type GrantOptions,
   type GrantServices,
   grantSettings,
   parseScope,
   saveIssuedToken,
+  type TokenRequest,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -141,10 +140,7 @@ export interface TokenExchangeGrantOptions<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
-> extends Omit<
-  GrantOptions<Client, User, S, TokenExchangeGrantServices<Client, User, S>>,
-  "allowRefreshToken"
-> {
+> extends Omit<GrantOptions<S>, "allowRefreshToken"> {
   /**
    * Opts issuance into single-resource indicators (RFC 8707), each decided by
    * this policy. Omit it to refuse `resource` and `audience` on the request
@@ -285,45 +281,39 @@ function earliest(...dates: (Date | undefined)[]): Date | undefined {
  *
  * @example
  * ```ts
- * import { BasicScope, type ClientInterface } from "@udibo/oauth2/server";
- * import {
- *   type TokenExchangeGrantServices,
- *   TokenExchangeGrant,
- * } from "@udibo/oauth2/server/authorization";
+ * import { TokenExchangeGrant } from "@udibo/oauth2/server/authorization";
  *
- * declare const services: TokenExchangeGrantServices<
- *   ClientInterface,
- *   { id: string },
- *   BasicScope
- * >;
- *
- * const tokenExchange = new TokenExchangeGrant({
- *   resolve: () => services,
- *   maxActorDepth: 3,
- * });
+ * const tokenExchange = new TokenExchangeGrant({ maxActorDepth: 3 });
  * ```
  */
 export class TokenExchangeGrant<
-  Client extends ClientInterface,
+  // oxlint-disable-next-line typescript/no-explicit-any
+  Client extends ClientInterface = any,
+  // oxlint-disable-next-line typescript/no-explicit-any
+  User = any,
+  // oxlint-disable-next-line typescript/no-explicit-any
+  S extends AbstractScope = any,
+> implements Grant<
+  Client,
   User,
-  S extends AbstractScope = BasicScope,
-> implements Grant<Client, User, S> {
+  S,
+  TokenExchangeGrantServices<Client, User, S>
+> {
   /** Constructor used to parse scope strings into scope objects. */
   readonly Scope: ScopeConstructor<S>;
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
   readonly clock: Clock;
-  readonly #resolve: (
-    request: Request,
-  ) =>
-    | TokenExchangeGrantServices<Client, User, S>
-    | Promise<TokenExchangeGrantServices<Client, User, S>>;
   /** The OAuth2 grant type: `urn:ietf:params:oauth:grant-type:token-exchange`. */
   readonly grantType: typeof TOKEN_EXCHANGE_GRANT_TYPE =
     TOKEN_EXCHANGE_GRANT_TYPE;
   /** An exchange records no new authentication event, so no id_token. */
   readonly issuesIdToken = false;
+  /** The service methods this grant calls; see {@linkcode Grant.requiredServices}. */
+  readonly requiredServices: GrantServiceRequirements;
+  /** The parameters this grant reads once. */
+  readonly singletonParameters: readonly string[] = TOKEN_EXCHANGE_PARAMETERS;
   /** Every response states that an access token was issued. */
   readonly issuedTokenType: typeof ACCESS_TOKEN_TYPE = ACCESS_TOKEN_TYPE;
   /** The most `act` levels an issued token may carry. */
@@ -339,12 +329,14 @@ export class TokenExchangeGrant<
    * Creates the grant from its {@linkcode TokenExchangeGrantOptions}.
    * @throws {RangeError} If `maxActorDepth` is not an integer from 1 to 8.
    */
-  constructor(options: TokenExchangeGrantOptions<Client, User, S>) {
+  constructor(options: TokenExchangeGrantOptions<Client, User, S> = {}) {
     const settings = grantSettings({ ...options, allowRefreshToken: false });
     this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
+    this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
+      tokenService: ["getToken", "revoke"],
+    });
     this.clock = settings.clock;
-    this.#resolve = options.resolve;
     this.resourcePolicy = options.resourceIndicators;
     const depth = options.maxActorDepth ?? DEFAULT_MAX_ACTOR_DEPTH;
     if (
@@ -360,36 +352,28 @@ export class TokenExchangeGrant<
     this.#options = options;
   }
 
-  /** The services this grant needs for `request`, from its `resolve` option. */
-  protected resolveServices(
-    request: Request,
-  ): Promise<TokenExchangeGrantServices<Client, User, S>> {
-    return Promise.resolve(this.#resolve(request));
-  }
-
   /**
    * Authenticates the client. A request without a client secret is refused
    * unless `allowPublicClient` admits the client.
    * @throws {InvalidClientError} If authentication fails or a public client
    * is not admitted.
    */
-  async getAuthenticatedClient(
-    request: Request,
-    body: FormData,
-  ): Promise<Client> {
-    const credentials = extractClientCredentials(request, body);
-    const { clientService } = await this.resolveServices(request);
-    const client = await authenticateClientCredentials(
-      credentials,
-      clientService,
+  async authenticateClient(
+    { request, body }: TokenRequest,
+    services: TokenExchangeGrantServices<Client, User, S>,
+  ): Promise<AuthenticatedClient<Client>> {
+    const authenticated = await authenticateRequestClient(
+      request,
+      body,
+      services.clientService,
     );
     if (
-      !credentials.clientSecret &&
-      (await this.#options.allowPublicClient?.(client)) !== true
+      authenticated.method === "none" &&
+      (await this.#options.allowPublicClient?.(authenticated.client)) !== true
     ) {
       throw new InvalidClientError("client authentication failed");
     }
-    return client;
+    return authenticated;
   }
 
   /**
@@ -407,15 +391,15 @@ export class TokenExchangeGrant<
    * @throws {ServerError} When storage drops the actor or exchange link.
    */
   async token(
-    request: Request,
-    client: Client,
-    body: FormData,
+    { body }: TokenRequest,
+    services: TokenExchangeGrantServices<Client, User, S>,
+    { client }: AuthenticatedClient<Client>,
     binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, S>> {
     const record: Partial<Mutable<TokenExchangeEvent<Client, User, S>>> = {};
     try {
       const token = await this.#exchange(
-        request,
+        services,
         client,
         body,
         record,
@@ -449,13 +433,12 @@ export class TokenExchangeGrant<
   }
 
   async #exchange(
-    request: Request,
+    services: TokenExchangeGrantServices<Client, User, S>,
     client: Client,
     body: FormData,
     record: Partial<Mutable<TokenExchangeEvent<Client, User, S>>>,
     binding: TokenRequestBinding | undefined,
   ): Promise<Token<Client, User, S>> {
-    const services = await this.resolveServices(request);
     const { tokenService } = services;
 
     const subjectToken = singleString(body, "subject_token");

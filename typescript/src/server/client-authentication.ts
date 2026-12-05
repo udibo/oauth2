@@ -15,6 +15,49 @@ import type { ClientServiceInterface } from "./services/client.ts";
 const BASIC_SCHEME = /(?:^|,)[ \t]*basic(?:[ \t]|$)/i;
 
 /**
+ * How a token request's client authenticated, as an RFC 7591 §2
+ * `token_endpoint_auth_method` value. `none` means the client did not
+ * authenticate: a public client, a client that sent an empty secret, or a
+ * code-grant client looked up by its `code_verifier`. Any other value means
+ * it did; a custom grant names the method it ran, such as `private_key_jwt`.
+ */
+export type ClientAuthenticationMethod =
+  | "client_secret_basic"
+  | "client_secret_post"
+  | "none"
+  | (string & {});
+
+/**
+ * The credentials a request presents, with the method that presented them.
+ */
+export interface PresentedClientCredentials extends ClientCredentials {
+  /** The method the credentials arrived by. */
+  method: ClientAuthenticationMethod;
+}
+
+/**
+ * A client and the authentication check actually run for it. Grants read
+ * `method` instead of parsing the request again: the code grant's replay
+ * revocation and the refresh grant's DPoP binding depend on it.
+ *
+ * @example
+ * ```ts
+ * import type { AuthenticatedClient } from "@udibo/oauth2/server/authorization";
+ *
+ * const authenticated: AuthenticatedClient<{ id: string }> = {
+ *   client: { id: "client-1" },
+ *   method: "client_secret_basic",
+ * };
+ * ```
+ */
+export interface AuthenticatedClient<Client extends ClientInterface> {
+  /** The authenticated client. */
+  readonly client: Client;
+  /** The check that authenticated it. */
+  readonly method: ClientAuthenticationMethod;
+}
+
+/**
  * Reads the credentials a request presents by the one client-authentication
  * method it uses: HTTP Basic (RFC 6749 Section 2.3.1), or
  * `client_id`/`client_secret` in `body`, the form body the endpoint already
@@ -32,7 +75,7 @@ const BASIC_SCHEME = /(?:^|,)[ \t]*basic(?:[ \t]|$)/i;
 export function extractClientCredentials(
   request: Request,
   body: FormData,
-): ClientCredentials {
+): PresentedClientCredentials {
   const authorization = request.headers.get("authorization");
   const usesBasic = !!authorization && BASIC_SCHEME.test(authorization);
   const clientId = body.get("client_id");
@@ -53,15 +96,22 @@ export function extractClientCredentials(
         "client_id does not match the Basic credentials",
       );
     }
-    return { clientId: basicAuth.name, clientSecret: basicAuth.pass };
+    return {
+      clientId: basicAuth.name,
+      clientSecret: basicAuth.pass,
+      method: basicAuth.pass ? "client_secret_basic" : "none",
+    };
   }
 
   if (typeof clientId === "string") {
-    const credentials: ClientCredentials = { clientId };
     if (typeof clientSecret === "string") {
-      credentials.clientSecret = clientSecret;
+      return {
+        clientId,
+        clientSecret,
+        method: clientSecret ? "client_secret_post" : "none",
+      };
     }
-    return credentials;
+    return { clientId, method: "none" };
   }
 
   if (authorization) {
@@ -81,13 +131,39 @@ export async function authenticateClientCredentials<
   Client extends ClientInterface,
   User,
 >(
-  credentials: ClientCredentials,
+  credentials: PresentedClientCredentials,
   clientService: ClientServiceInterface<Client, User>,
-): Promise<Client> {
+): Promise<AuthenticatedClient<Client>> {
   const client = await clientService.getAuthenticated(
     credentials.clientId,
     credentials.clientSecret,
   );
   if (!client) throw new InvalidClientError("client authentication failed");
-  return client;
+  return { client, method: credentials.method };
+}
+
+/**
+ * Authenticates the client presenting `request` against `clientService`,
+ * from the credentials it presents by one method: HTTP Basic, or the
+ * `client_id`/`client_secret` of `body`, the form body the endpoint already
+ * parsed. The server's endpoints and the grants share it, so a request that
+ * fails here fails identically everywhere.
+ *
+ * @throws {InvalidRequestError} If the request uses more than one client
+ *   authentication method.
+ * @throws {InvalidClientError} If the request presents no usable credentials
+ *   or authentication fails.
+ */
+export async function authenticateRequestClient<
+  Client extends ClientInterface,
+  User,
+>(
+  request: Request,
+  body: FormData,
+  clientService: ClientServiceInterface<Client, User>,
+): Promise<AuthenticatedClient<Client>> {
+  return await authenticateClientCredentials(
+    extractClientCredentials(request, body),
+    clientService,
+  );
 }

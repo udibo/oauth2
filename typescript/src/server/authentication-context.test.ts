@@ -71,13 +71,10 @@ describe("authentication event propagation", () => {
       const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
         resolve: () => ({ services, issuer: "https://auth.example" }),
         grants: {
-          authorization_code: new AuthorizationCodeGrant<TestClient, TestUser>({
-            resolve: () => services,
+          authorizationCode: new AuthorizationCodeGrant<TestClient, TestUser>({
             requirePKCE: false,
           }),
-          refresh_token: new RefreshTokenGrant<TestClient, TestUser>({
-            resolve: () => services,
-          }),
+          refreshToken: new RefreshTokenGrant<TestClient, TestUser>(),
         },
         signingKeys: new StaticSigningKeyProvider([key]),
         userClaims: claims,

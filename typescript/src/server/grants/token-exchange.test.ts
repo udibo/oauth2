@@ -18,6 +18,8 @@ import {
   type TestClient,
   type TestUser,
   tokenRequest,
+  withServices,
+  servicesOf,
 } from "../../testing/_test_fixtures.ts";
 import { AuthorizationServer } from "../authorization-server.ts";
 import { ResourceServer } from "../resource-server.ts";
@@ -97,11 +99,13 @@ async function setup(options: Options = {}, overrides: Overrides = {}) {
   await clientService.add(app, "app-secret");
   await clientService.add(agent, "agent-secret");
   await clientService.add(other, "other-secret");
-  const grant = new TokenExchangeGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({ clientService, tokenService, ...services }),
-    resourceIndicators: acceptedResource ? { acceptedResource } : undefined,
-    ...options,
-  });
+  const grant = withServices(
+    new TokenExchangeGrant<TestClient, TestUser, BasicScope>({
+      resourceIndicators: acceptedResource ? { acceptedResource } : undefined,
+      ...options,
+    }),
+    { clientService, tokenService, ...services },
+  );
 
   async function issue(
     fields: Partial<Token<TestClient, TestUser, BasicScope>> & {
@@ -156,9 +160,6 @@ describe("TokenExchangeGrant", () => {
     expect(
       () =>
         new TokenExchangeGrant({
-          resolve: () => {
-            throw new Error("unused");
-          },
           maxActorDepth,
         }),
     ).toThrow(RangeError);
@@ -1118,28 +1119,31 @@ describe("TokenExchangeGrant", () => {
       const refusing = await setup();
       await refusing.clientService.add(publicAgent);
       await expect(
-        refusing.grant.getAuthenticatedClient(
-          request(),
-          await request().formData(),
+        refusing.grant.authenticateClient(
+          { request: request(), body: await request().formData() },
+          servicesOf(refusing.grant),
         ),
       ).rejects.toThrow(InvalidClientError);
 
       const admitting = await setup({ allowPublicClient: () => true });
       await admitting.clientService.add(publicAgent);
-      const client = await admitting.grant.getAuthenticatedClient(
-        request(),
-        await request().formData(),
+      const authenticated = await admitting.grant.authenticateClient(
+        { request: request(), body: await request().formData() },
+        servicesOf(admitting.grant),
       );
-      expect(client.id).toBe("public-agent");
+      expect(authenticated).toEqual({
+        client: expect.objectContaining({ id: "public-agent" }),
+        method: "none",
+      });
     });
   });
 
   describe("token endpoint", () => {
     it("states issued_token_type and returns no refresh_token or id_token", async () => {
-      const { grant, clientService, tokenService, issue } = await setup();
+      const { grant, issue } = await setup();
       const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
-        resolve: () => ({ services: { clientService, tokenService } }),
-        grants: { [TOKEN_EXCHANGE_GRANT_TYPE]: grant },
+        resolve: () => ({ services: servicesOf(grant) }),
+        grants: { tokenExchange: grant },
       });
       const subjectToken = await issue({
         client: app,
@@ -1167,10 +1171,10 @@ describe("TokenExchangeGrant", () => {
     });
 
     it("refuses a repeated subject_token as invalid_request", async () => {
-      const { grant, clientService, tokenService } = await setup();
+      const { grant } = await setup();
       const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
-        resolve: () => ({ services: { clientService, tokenService } }),
-        grants: { [TOKEN_EXCHANGE_GRANT_TYPE]: grant },
+        resolve: () => ({ services: servicesOf(grant) }),
+        grants: { tokenExchange: grant },
       });
 
       const response = await server.handleTokenRequest(
@@ -1192,11 +1196,10 @@ describe("TokenExchangeGrant", () => {
 
   describe("readers", () => {
     it("reports act at the introspection endpoint and drops a forged one", async () => {
-      const { grant, clientService, tokenService, issue, exchange } =
-        await setup();
+      const { grant, issue, exchange } = await setup();
       const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
-        resolve: () => ({ services: { clientService, tokenService } }),
-        grants: { [TOKEN_EXCHANGE_GRANT_TYPE]: grant },
+        resolve: () => ({ services: servicesOf(grant) }),
+        grants: { tokenExchange: grant },
         introspectionClaims: () => ({ act: { sub: "forged", client_id: "x" } }),
       });
       const subjectToken = await issue({ client: app, user });

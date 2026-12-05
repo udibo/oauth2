@@ -17,6 +17,7 @@ import {
   MemoryUserService,
   type TestClient,
   type TestUser,
+  withServices,
 } from "../testing/_test_fixtures.ts";
 import {
   AuthorizationServer,
@@ -81,12 +82,8 @@ async function createServer(
       verificationUri: `${ORIGIN}/device`,
     }),
     grants: {
-      authorization_code: new AuthorizationCodeGrant({
-        resolve: () => services,
-      }),
-      client_credentials: new ClientCredentialsGrant({
-        resolve: () => services,
-      }),
+      authorizationCode: withServices(new AuthorizationCodeGrant(), services),
+      clientCredentials: withServices(new ClientCredentialsGrant(), services),
     },
     endSession: () => ({}),
     ...options,

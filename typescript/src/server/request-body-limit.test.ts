@@ -58,18 +58,19 @@ async function createServer(maxBodyBytes?: number) {
     resolve: () => {
       calls.resolve++;
       return {
-        services: { clientService, tokenService },
+        services: {
+          ...grantResolve(),
+          clientService,
+          tokenService,
+          deviceAuthorizationService,
+        },
         issuer: "https://auth.example.com",
         verificationUri: "https://auth.example.com/device",
       };
     },
     grants: {
-      client_credentials: new ClientCredentialsGrant({
-        resolve: grantResolve,
-      }),
-      [DEVICE_GRANT_TYPE]: new DeviceAuthorizationGrant({
-        resolve: () => ({ ...grantResolve(), deviceAuthorizationService }),
-      }),
+      clientCredentials: new ClientCredentialsGrant(),
+      deviceCode: new DeviceAuthorizationGrant(),
     },
     endSession: () => {
       calls.endSession++;

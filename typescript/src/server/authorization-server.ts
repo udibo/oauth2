@@ -64,8 +64,8 @@ import {
   UnsupportedResponseTypeError,
 } from "../errors.ts";
 import {
-  authenticateClientCredentials,
-  extractClientCredentials,
+  type AuthenticatedClient,
+  authenticateRequestClient,
 } from "./client-authentication.ts";
 import { resourceIndicatorOf } from "./_resource-indicator.ts";
 import {
@@ -86,11 +86,20 @@ import {
   type DpopOptions,
   verifyDpopProof,
 } from "./dpop.ts";
-import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
-import { DeviceAuthorizationGrant } from "./grants/device-authorization.ts";
+import type {
+  AuthorizationCodeGrant,
+  AuthorizationCodeGrantServices,
+} from "./grants/authorization-code.ts";
+import type {
+  DeviceAuthorizationGrant,
+  DeviceAuthorizationGrantServices,
+} from "./grants/device-authorization.ts";
+import type { RefreshTokenGrant } from "./grants/refresh-token.ts";
+import type { ClientCredentialsGrant } from "./grants/client-credentials.ts";
+import type { PasswordGrant } from "./grants/password.ts";
 import {
   TOKEN_EXCHANGE_GRANT_TYPE,
-  TOKEN_EXCHANGE_PARAMETERS,
+  type TokenExchangeGrant,
 } from "./grants/token-exchange.ts";
 import type { ClientServiceInterface } from "./services/client.ts";
 import type { TokenStore } from "./services/token.ts";
@@ -202,21 +211,63 @@ export type EndSessionFn<Client extends ClientInterface> = (
   context: EndSessionContext<Client>,
 ) => EndSessionResult | void | Promise<EndSessionResult | void>;
 
-/** Grants configuration for the authorization server. */
+/**
+ * The grants an authorization server serves, one typed slot per built-in
+ * grant plus `extra` for any other {@linkcode Grant}. The token endpoint
+ * dispatches on each grant's `grantType`; the authorization and device
+ * authorization endpoints reach their grant through its slot.
+ *
+ * @example
+ * ```ts
+ * import {
+ *   AuthorizationCodeGrant,
+ *   type AuthorizationServerGrants,
+ *   RefreshTokenGrant,
+ * } from "@udibo/oauth2/server/authorization";
+ * import type { BasicScope, ClientInterface } from "@udibo/oauth2/server";
+ *
+ * const grants: AuthorizationServerGrants<
+ *   ClientInterface,
+ *   { id: string },
+ *   BasicScope
+ * > = {
+ *   authorizationCode: new AuthorizationCodeGrant(),
+ *   refreshToken: new RefreshTokenGrant(),
+ * };
+ * ```
+ */
 export interface AuthorizationServerGrants<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
+  Services = AuthorizationServerServices<Client, User, S>,
 > {
-  /** Maps an OAuth2 `grant_type` value to the grant that handles it. */
-  [grantType: string]: Grant<Client, User, S>;
+  /** Serves `authorization_code` and the authorization endpoint. */
+  authorizationCode?: AuthorizationCodeGrant<Client, User, S>;
+  /** Serves the device code grant and the device authorization endpoint. */
+  deviceCode?: DeviceAuthorizationGrant<Client, User, S>;
+  /** Serves `refresh_token`. */
+  refreshToken?: RefreshTokenGrant<Client, User, S>;
+  /** Serves `client_credentials`. */
+  clientCredentials?: ClientCredentialsGrant<Client, User, S>;
+  /** Serves `password`. */
+  password?: PasswordGrant<Client, User, S>;
+  /** Serves token exchange (RFC 8693). */
+  tokenExchange?: TokenExchangeGrant<Client, User, S>;
+  /**
+   * Any other grants. Each must use a grant type no slot names, built-in or
+   * not, and no other grant registered.
+   */
+  extra?: readonly Grant<Client, User, S, Services>[];
 }
 
 /**
- * Services the authorization server's OWN endpoints need: client lookup/auth
+ * Services the authorization server's own endpoints need: client lookup/auth
  * (token, revocation, introspection, device-authorization) and token storage
- * (plus the inherited bearer-token validation). Grant-specific services
- * (authorization-code, user, device) live on the grants, not here.
+ * (plus the inherited bearer-token validation). The server's `resolve`
+ * returns these plus every service its grants need, such as
+ * `authorizationCodeService`, `userService` or `deviceAuthorizationService`,
+ * and passes them to the grants: one resolution per request.
  */
 export interface AuthorizationServerServices<
   Client extends ClientInterface,
@@ -242,9 +293,11 @@ export interface AuthorizationServerContext<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
+  Services extends AuthorizationServerServices<Client, User, S> =
+    AuthorizationServerServices<Client, User, S>,
 > {
-  /** The server's own services for this request. */
-  services: AuthorizationServerServices<Client, User, S>;
+  /** The services for this request: the server's own and its grants'. */
+  services: Services;
   /** The issuer identifier URL for this request. */
   issuer?: string;
   /**
@@ -297,6 +350,8 @@ export interface AuthorizationServerOptions<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
+  Services extends AuthorizationServerServices<Client, User, S> =
+    AuthorizationServerServices<Client, User, S>,
 > extends Omit<ResourceServerOptions<Client, User, S>, "resolve"> {
   /**
    * Resolves the per-request configuration — the server's own services plus
@@ -321,10 +376,13 @@ export interface AuthorizationServerOptions<
   resolve: (
     request: Request,
   ) =>
-    | AuthorizationServerContext<Client, User, S>
-    | Promise<AuthorizationServerContext<Client, User, S>>;
-  /** Grants the server supports, keyed by `grant_type` (each key must equal `grant.grantType`). */
-  grants: AuthorizationServerGrants<Client, User, S>;
+    | AuthorizationServerContext<Client, User, S, Services>
+    | Promise<AuthorizationServerContext<Client, User, S, Services>>;
+  /**
+   * The grants the server serves. A grant needing a service `resolve` does
+   * not return fails to compile.
+   */
+  grants: AuthorizationServerGrants<Client, User, S, NoInfer<Services>>;
   /**
    * Default scopes advertised in RFC 8414 metadata when the request context
    * does not supply scopesSupported.
@@ -849,6 +907,28 @@ const DEVICE_AUTHORIZATION_GRANT_TYPE =
 
 const AUTHORIZATION_CODE_GRANT_TYPE = "authorization_code";
 
+/**
+ * The grant types the built-in slots serve, in the order
+ * `grant_types_supported` lists them. A grant in `extra` may not use one.
+ */
+export const BUILT_IN_GRANT_TYPES: readonly string[] = [
+  "authorization_code",
+  DEVICE_AUTHORIZATION_GRANT_TYPE,
+  "refresh_token",
+  "client_credentials",
+  "password",
+  TOKEN_EXCHANGE_GRANT_TYPE,
+];
+
+const SLOT_GRANT_TYPES: Readonly<Record<string, string>> = {
+  authorizationCode: "authorization_code",
+  deviceCode: DEVICE_AUTHORIZATION_GRANT_TYPE,
+  refreshToken: "refresh_token",
+  clientCredentials: "client_credentials",
+  password: "password",
+  tokenExchange: TOKEN_EXCHANGE_GRANT_TYPE,
+};
+
 const FORM_CONTENT_TYPE = /^\s*application\/x-www-form-urlencoded\s*(;|$)/i;
 
 const BODY_FRAMING_HEADERS = [
@@ -943,24 +1023,58 @@ interface ResolvedToken<
   token: Token<Client, User, S> | RefreshToken<Client, User, S>;
 }
 
-function isAuthorizationCodeGrant<
+function grantsByType<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
+  Services,
 >(
-  grant: Grant<Client, User, S>,
-): grant is AuthorizationCodeGrant<Client, User, S> {
-  return grant instanceof AuthorizationCodeGrant;
+  grants: AuthorizationServerGrants<Client, User, S, Services>,
+): Map<string, Grant<Client, User, S, Services>> {
+  const { extra = [], ...slots } = grants;
+  const byType = new Map<string, Grant<Client, User, S, Services>>();
+  const register = (grant: Grant<Client, User, S, Services>): void => {
+    if (byType.has(grant.grantType)) {
+      throw new Error(
+        `two grants use the grant type "${grant.grantType}"; register one`,
+      );
+    }
+    byType.set(grant.grantType, grant);
+  };
+  for (const [slot, grant] of Object.entries(slots)) {
+    if (!grant) continue;
+    const expected = SLOT_GRANT_TYPES[slot];
+    if (expected === undefined) {
+      throw new Error(
+        `grants has no ${slot} slot; register a grant of another type in ` +
+          "grants.extra",
+      );
+    }
+    if (grant.grantType !== expected) {
+      throw new Error(
+        `the ${slot} slot serves "${expected}" but its grant uses ` +
+          `"${grant.grantType}"`,
+      );
+    }
+    register(grant as Grant<Client, User, S, Services>);
+  }
+  for (const grant of extra) {
+    if (BUILT_IN_GRANT_TYPES.includes(grant.grantType)) {
+      throw new Error(
+        `the extra grant "${grant.grantType}" uses a built-in grant type; ` +
+          "register it in its own slot",
+      );
+    }
+    register(grant);
+  }
+  return new Map(
+    [...byType].toSorted(([a], [b]) => grantTypeOrder(a) - grantTypeOrder(b)),
+  );
 }
 
-function isDeviceAuthorizationGrant<
-  Client extends ClientInterface,
-  User,
-  S extends AbstractScope,
->(
-  grant: Grant<Client, User, S>,
-): grant is DeviceAuthorizationGrant<Client, User, S> {
-  return grant instanceof DeviceAuthorizationGrant;
+function grantTypeOrder(grantType: string): number {
+  const index = BUILT_IN_GRANT_TYPES.indexOf(grantType);
+  return index === -1 ? BUILT_IN_GRANT_TYPES.length : index;
 }
 
 /**
@@ -999,7 +1113,10 @@ function isDeviceAuthorizationGrant<
  * ```ts
  * const server = new AuthorizationServer({
  *   resolve: () => ({ services, issuer: "https://auth.example.com" }),
- *   grants: { authorization_code: authCodeGrant, refresh_token: refreshGrant },
+ *   grants: {
+ *     authorizationCode: new AuthorizationCodeGrant(),
+ *     refreshToken: new RefreshTokenGrant(),
+ *   },
  * });
  *
  * app.post("/token", (c) => server.handleTokenRequest(c.req.raw));
@@ -1009,6 +1126,8 @@ export class AuthorizationServer<
   Client extends ClientInterface,
   User,
   S extends AbstractScope = BasicScope,
+  Services extends AuthorizationServerServices<Client, User, S> =
+    AuthorizationServerServices<Client, User, S>,
 > {
   /**
    * Validates bearer tokens with this server's options: `authenticate`,
@@ -1028,8 +1147,9 @@ export class AuthorizationServer<
   readonly #userInfoResourceServer: ResourceServer<Client, User, S>;
   /** Time source for issued-token expiry, codes and DPoP proofs. */
   protected readonly clock: Clock;
-  /** Grants the server supports, keyed by `grant_type`. */
-  grants: AuthorizationServerGrants<Client, User, S>;
+  /** The grants the server serves, frozen at construction. */
+  readonly grants: AuthorizationServerGrants<Client, User, S, never>;
+  readonly #grantsByType: ReadonlyMap<string, Grant<Client, User, S, unknown>>;
   /** Scopes advertised in RFC 8414 metadata, if configured. */
   scopesSupported?: string[];
   /** Claim names advertised as `claims_supported`, if configured. */
@@ -1067,14 +1187,21 @@ export class AuthorizationServer<
   #resolve: (
     request: Request,
   ) =>
-    | AuthorizationServerContext<Client, User, S>
-    | Promise<AuthorizationServerContext<Client, User, S>>;
+    | AuthorizationServerContext<Client, User, S, Services>
+    | Promise<AuthorizationServerContext<Client, User, S, Services>>;
 
   /**
    * Creates an authorization server from the given
    * {@linkcode AuthorizationServerOptions}.
    *
-   * @throws {Error} If any grant's map key does not equal its `grantType`.
+   * Each request's `resolve` must return every service method the grants
+   * declare in {@linkcode Grant.requiredServices}; a request whose services
+   * lack one fails with a {@linkcode ServerError} naming the grant and the
+   * first missing service or method.
+   *
+   * @throws {Error} If `grants` names a slot that does not exist, two grants
+   *   use one grant type, a slot holds a grant of another grant type, or an
+   *   `extra` grant uses a built-in grant type.
    * @throws {Error} If `requireOidc` is set without `signingKeys`.
    * @throws {RangeError} If `maxBodyBytes` or `maxTokenBodyBytes` is not a
    *   positive integer.
@@ -1082,7 +1209,7 @@ export class AuthorizationServer<
    *   ASCII, or a `promptValuesSupported` or `acrValuesSupported` entry is
    *   empty or contains a space or non-ASCII character.
    */
-  constructor(options: AuthorizationServerOptions<Client, User, S>) {
+  constructor(options: AuthorizationServerOptions<Client, User, S, Services>) {
     const resourceServerOptions = {
       resolve: options.resolve,
       Scope: options.Scope,
@@ -1117,15 +1244,16 @@ export class AuthorizationServer<
     this.Scope = this.resourceServer.Scope;
     this.clock = options.clock ?? systemClock;
     this.#resolve = options.resolve;
-    this.grants = { ...options.grants };
-    for (const [grantType, grant] of Object.entries(this.grants)) {
-      if (grant.grantType !== grantType) {
-        throw new Error(
-          `grant registered under key "${grantType}" has grantType ` +
-            `"${grant.grantType}"; the map key must equal grant.grantType`,
-        );
-      }
-    }
+    const grants = Object.freeze({
+      ...options.grants,
+      ...(options.grants.extra
+        ? { extra: Object.freeze([...options.grants.extra]) }
+        : {}),
+    });
+    this.grants = grants as AuthorizationServerGrants<Client, User, S, never>;
+    this.#grantsByType = grantsByType<Client, User, S, unknown>(
+      grants as AuthorizationServerGrants<Client, User, S, unknown>,
+    );
     this.scopesSupported = options.scopesSupported;
     this.claimsSupported = options.claimsSupported;
     this.discoveryCacheControl = options.discoveryCacheControl ?? "no-store";
@@ -1192,11 +1320,40 @@ export class AuthorizationServer<
     return this.signingKeys !== undefined;
   }
 
-  /** Resolves the per-request {@link AuthorizationServerContext}. */
+  /**
+   * Resolves the per-request {@link AuthorizationServerContext}, with every
+   * service the server and its grants use. Call it to reach the services
+   * outside a server handler, such as from a device verification page.
+   */
   async authorizationContext(
     request: Request,
-  ): Promise<AuthorizationServerContext<Client, User, S>> {
-    return await this.#resolve(request);
+  ): Promise<AuthorizationServerContext<Client, User, S, Services>> {
+    const context = await this.#resolve(request);
+    this.#assertGrantServices(context.services);
+    return context;
+  }
+
+  #assertGrantServices(services: Services): void {
+    const resolved = services as Record<string, unknown>;
+    for (const grant of this.#grantsByType.values()) {
+      for (const [name, methods] of Object.entries(
+        grant.requiredServices ?? {},
+      )) {
+        const service = resolved[name] as Record<string, unknown> | null;
+        const missing =
+          service === undefined || service === null
+            ? name
+            : methods
+                .filter((method) => typeof service[method] !== "function")
+                .map((method) => `${name}.${method}`)[0];
+        if (missing !== undefined) {
+          throw new ServerError(
+            `the ${grant.grantType} grant needs ${missing}, ` +
+              "which resolve did not return",
+          );
+        }
+      }
+    }
   }
 
   #resolvedEndpoints(
@@ -1254,7 +1411,10 @@ export class AuthorizationServer<
   async createTokenResponse(
     token: Token<Client, User, S>,
     context: AuthorizationServerContext<Client, User, S>,
-    grant?: Grant<Client, User, S>,
+    grant?: Pick<
+      Grant<Client, User, S, Services>,
+      "grantType" | "issuesIdToken" | "issuedTokenType"
+    >,
   ): Promise<Response> {
     const body = this.bearerToken(token);
     if (grant?.issuedTokenType) body.issued_token_type = grant.issuedTokenType;
@@ -1308,12 +1468,12 @@ export class AuthorizationServer<
     }
   }
 
-  #grantFromBody(body: FormData): Grant<Client, User, S> {
+  #grantFromBody(body: FormData): Grant<Client, User, S, unknown> {
     const grantType = body.get("grant_type");
     if (typeof grantType !== "string") {
       throw new InvalidRequestError("grant_type parameter required");
     }
-    const grant = this.grants[grantType];
+    const grant = this.#grantsByType.get(grantType);
     if (!grant) {
       throw new UnsupportedGrantTypeError("invalid grant_type");
     }
@@ -1335,30 +1495,12 @@ export class AuthorizationServer<
 
   #assertTokenSingletonParameters(body: FormData): void {
     this.#assertSingletonParameters(body, ["grant_type"]);
-    let parameters: readonly string[];
-    switch (body.get("grant_type")) {
-      case "authorization_code":
-        parameters = ["code", "redirect_uri", "code_verifier"];
-        break;
-      case "refresh_token":
-        parameters = ["refresh_token", "scope"];
-        break;
-      case "password":
-        parameters = ["username", "password", "scope"];
-        break;
-      case "client_credentials":
-        parameters = ["scope"];
-        break;
-      case DEVICE_AUTHORIZATION_GRANT_TYPE:
-        parameters = ["device_code"];
-        break;
-      case TOKEN_EXCHANGE_GRANT_TYPE:
-        parameters = TOKEN_EXCHANGE_PARAMETERS;
-        break;
-      default:
-        parameters = [];
-    }
-    this.#assertSingletonParameters(body, parameters);
+    const grantType = body.get("grant_type");
+    const grant =
+      typeof grantType === "string"
+        ? this.#grantsByType.get(grantType)
+        : undefined;
+    this.#assertSingletonParameters(body, grant?.singletonParameters ?? []);
   }
 
   async #readBody(
@@ -1384,7 +1526,7 @@ export class AuthorizationServer<
   }
 
   async #beginClientAuthenticatedRequest<
-    G extends Grant<Client, User, S> | undefined = undefined,
+    G extends Grant<Client, User, S, unknown> | undefined = undefined,
   >(
     request: Request,
     options: {
@@ -1393,9 +1535,9 @@ export class AuthorizationServer<
       validateBody?: (body: FormData) => void;
     } = {},
   ): Promise<{
-    context: AuthorizationServerContext<Client, User, S>;
+    context: AuthorizationServerContext<Client, User, S, Services>;
     body: FormData;
-    client: Client;
+    client: AuthenticatedClient<Client>;
     grant: G;
   }> {
     if (request.method !== "POST") {
@@ -1427,11 +1569,17 @@ export class AuthorizationServer<
 
     const grant = options.grantFromBody?.(body) as G;
     const client = grant
-      ? await grant.getAuthenticatedClient(request, body)
+      ? await grant.authenticateClient({ request, body }, context.services)
       : await this.authenticateClient(request, body, context.services);
+    if (typeof client?.method !== "string" || client.method === "") {
+      throw new ServerError(
+        `the ${grant?.grantType ?? "server"} client authentication returned ` +
+          "no method",
+      );
+    }
 
     const grantType = grant?.grantType ?? options.requiredGrantType;
-    if (grantType) this.#assertGrantAuthorized(client, grantType);
+    if (grantType) this.#assertGrantAuthorized(client.client, grantType);
 
     return { context, body, client, grant };
   }
@@ -1457,9 +1605,18 @@ export class AuthorizationServer<
           validateBody: (body) => this.#assertTokenSingletonParameters(body),
         });
 
-      const binding = await this.#tokenRequestBinding(request, client, context);
-      const token = await grant.token(request, client, body, binding);
-      await this.#assertBound(token, client, binding, context);
+      const binding = await this.#tokenRequestBinding(
+        request,
+        client.client,
+        context,
+      );
+      const token = await grant.token(
+        { request, body },
+        context.services,
+        client,
+        binding,
+      );
+      await this.#assertBound(token, client.client, binding, context);
 
       return await this.createTokenResponse(token, context, grant);
     } catch (error) {
@@ -2152,7 +2309,7 @@ export class AuthorizationServer<
 
     const consented = await this.#resolveScopeAndConsent({
       grant,
-      request,
+      services,
       client,
       user,
       requestedScope,
@@ -2186,7 +2343,7 @@ export class AuthorizationServer<
         resource: resource ?? null,
         authenticationContext,
       },
-      request,
+      services as unknown as AuthorizationCodeGrantServices<Client, User, S>,
     );
 
     if (
@@ -2226,31 +2383,17 @@ export class AuthorizationServer<
   }
 
   #authorizationCodeGrant(): AuthorizationCodeGrant<Client, User, S> {
-    const grant = this.grants[AUTHORIZATION_CODE_GRANT_TYPE];
+    const grant = this.grants.authorizationCode;
     if (!grant) {
       throw new ServerError("missing authorization code grant");
-    }
-    if (!isAuthorizationCodeGrant<Client, User, S>(grant)) {
-      throw new ServerError(
-        `the grant registered as "${AUTHORIZATION_CODE_GRANT_TYPE}" ` +
-          `(${grant.constructor.name}) cannot serve the authorization ` +
-          `endpoint: it must extend AuthorizationCodeGrant`,
-      );
     }
     return grant;
   }
 
   #deviceAuthorizationGrant(): DeviceAuthorizationGrant<Client, User, S> {
-    const grant = this.grants[DEVICE_AUTHORIZATION_GRANT_TYPE];
+    const grant = this.grants.deviceCode;
     if (!grant) {
       throw new ServerError("device authorization grant not configured");
-    }
-    if (!isDeviceAuthorizationGrant<Client, User, S>(grant)) {
-      throw new ServerError(
-        `the grant registered as "${DEVICE_AUTHORIZATION_GRANT_TYPE}" ` +
-          `(${grant.constructor.name}) cannot serve the device authorization ` +
-          `endpoint: it must extend DeviceAuthorizationGrant`,
-      );
     }
     return grant;
   }
@@ -2331,7 +2474,7 @@ export class AuthorizationServer<
 
   async #resolveScopeAndConsent(options: {
     grant: AuthorizationCodeGrant<Client, User, S>;
-    request: Request;
+    services: AuthorizationServerServices<Client, User, S>;
     client: Client;
     user: User;
     requestedScope: S | undefined;
@@ -2341,7 +2484,7 @@ export class AuthorizationServer<
   }): Promise<{ scope: S | undefined } | Response> {
     const {
       grant,
-      request,
+      services,
       client,
       user,
       requestedScope,
@@ -2350,7 +2493,12 @@ export class AuthorizationServer<
       authentication,
     } = options;
 
-    let scope = await grant.acceptScope(client, user, requestedScope, request);
+    let scope = await grant.acceptScope(
+      client,
+      user,
+      requestedScope,
+      services as unknown as AuthorizationCodeGrantServices<Client, User, S>,
+    );
 
     const forceConsent = authentication.prompt.includes("consent");
     if (forceConsent && !handleConsent) {
@@ -2393,9 +2541,10 @@ export class AuthorizationServer<
     request: Request,
     body: FormData,
     services: AuthorizationServerServices<Client, User, S>,
-  ): Promise<Client> {
-    return await authenticateClientCredentials(
-      extractClientCredentials(request, body),
+  ): Promise<AuthenticatedClient<Client>> {
+    return await authenticateRequestClient(
+      request,
+      body,
       services.clientService,
     );
   }
@@ -2445,11 +2594,14 @@ export class AuthorizationServer<
    */
   async handleRevocationRequest(request: Request): Promise<Response> {
     try {
-      const { context, body, client } =
-        await this.#beginClientAuthenticatedRequest(request, {
-          validateBody: (body) =>
-            this.#assertSingletonParameters(body, ["token", "token_type_hint"]),
-        });
+      const {
+        context,
+        body,
+        client: { client },
+      } = await this.#beginClientAuthenticatedRequest(request, {
+        validateBody: (body) =>
+          this.#assertSingletonParameters(body, ["token", "token_type_hint"]),
+      });
 
       const token = body.get("token");
       if (typeof token !== "string") {
@@ -2588,11 +2740,14 @@ export class AuthorizationServer<
    */
   async handleIntrospectionRequest(request: Request): Promise<Response> {
     try {
-      const { context, body, client } =
-        await this.#beginClientAuthenticatedRequest(request, {
-          validateBody: (body) =>
-            this.#assertSingletonParameters(body, ["token", "token_type_hint"]),
-        });
+      const {
+        context,
+        body,
+        client: { client },
+      } = await this.#beginClientAuthenticatedRequest(request, {
+        validateBody: (body) =>
+          this.#assertSingletonParameters(body, ["token", "token_type_hint"]),
+      });
 
       const tokenValue = body.get("token");
       if (typeof tokenValue !== "string") {
@@ -2736,8 +2891,8 @@ export class AuthorizationServer<
   getMetadata(
     context: AuthorizationServerContext<Client, User, S>,
   ): AuthorizationServerMetadata {
-    const grants = Object.keys(this.grants);
-    const hasAuthCodeGrant = grants.includes("authorization_code");
+    const grants = [...this.#grantsByType.keys()];
+    const hasAuthCodeGrant = grants.includes(AUTHORIZATION_CODE_GRANT_TYPE);
 
     if (!context.issuer) {
       throw new ServerError(
@@ -2806,8 +2961,8 @@ export class AuthorizationServer<
   }
 
   #supportedChallengeMethods(): string[] {
-    const grant = this.grants[AUTHORIZATION_CODE_GRANT_TYPE];
-    if (!grant || !isAuthorizationCodeGrant<Client, User, S>(grant)) return [];
+    const grant = this.grants.authorizationCode;
+    if (!grant) return [];
     const { challengeMethods } = grant;
     return Object.keys(challengeMethods).filter(
       (method) => typeof challengeMethods[method] === "function",
@@ -2873,12 +3028,15 @@ export class AuthorizationServer<
    */
   async handleDeviceAuthorizationRequest(request: Request): Promise<Response> {
     try {
-      const { context, body, client } =
-        await this.#beginClientAuthenticatedRequest(request, {
-          requiredGrantType: DEVICE_AUTHORIZATION_GRANT_TYPE,
-          validateBody: (body) =>
-            this.#assertSingletonParameters(body, ["scope"]),
-        });
+      const {
+        context,
+        body,
+        client: { client },
+      } = await this.#beginClientAuthenticatedRequest(request, {
+        requiredGrantType: DEVICE_AUTHORIZATION_GRANT_TYPE,
+        validateBody: (body) =>
+          this.#assertSingletonParameters(body, ["scope"]),
+      });
 
       const grant = this.#deviceAuthorizationGrant();
 
@@ -2898,7 +3056,11 @@ export class AuthorizationServer<
 
       const authorization = await grant.initiateDeviceAuthorization(
         client,
-        request,
+        context.services as unknown as DeviceAuthorizationGrantServices<
+          Client,
+          User,
+          S
+        >,
         scope,
       );
 
@@ -2964,7 +3126,8 @@ export function localAuthServerFetch<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
->(authServer: AuthorizationServer<Client, User, S>): typeof fetch {
+  Services extends AuthorizationServerServices<Client, User, S>,
+>(authServer: AuthorizationServer<Client, User, S, Services>): typeof fetch {
   return async (input, init) => {
     const request =
       input instanceof Request
@@ -3043,23 +3206,29 @@ export function localAuthServerFetch<
 }
 
 export {
+  type AuthenticatedClient,
+  authenticateRequestClient,
+  type ClientAuthenticationMethod,
+} from "./client-authentication.ts";
+export {
   acceptScope,
-  authenticateGrantClient,
   bindingExtensions,
   capAtFamilyExpiry,
   generateToken,
   type GenerateTokenRequest,
   type Grant,
   type GrantOptions,
+  type GrantServiceRequirements,
+  grantServiceRequirements,
   type GrantServices,
   type GrantSettings,
   grantSettings,
   parseScope,
   saveIssuedToken,
+  type TokenRequest,
   type TokenRequestBinding,
 } from "./grants/grant.ts";
 export { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
-export type { PKCEClientCredentials } from "./grants/authorization-code.ts";
 export type {
   AuthorizationCodeGrantOptions,
   AuthorizationCodeGrantServices,

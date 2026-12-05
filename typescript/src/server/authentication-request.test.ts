@@ -16,6 +16,7 @@ import {
   type TestClient,
   type TestUser,
   tokenRequest,
+  withServices,
 } from "../testing/_test_fixtures.ts";
 import { satisfiesAuthenticationRequest } from "./authentication-request.ts";
 import {
@@ -85,10 +86,12 @@ async function createServer(
   > = {
     resolve: () => ({ services, issuer: ISSUER }),
     grants: {
-      authorization_code: new AuthorizationCodeGrant<TestClient, TestUser>({
-        resolve: () => services,
-        requirePKCE: false,
-      }),
+      authorizationCode: withServices(
+        new AuthorizationCodeGrant<TestClient, TestUser>({
+          requirePKCE: false,
+        }),
+        services,
+      ),
     },
     signingKeys: new StaticSigningKeyProvider([key]),
     ...options,

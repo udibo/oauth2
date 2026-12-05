@@ -75,7 +75,13 @@ async function createServer(
   for (const client of options.clients ?? []) await clientService.add(client);
   return new ExpressAuthorizationServer<TestClient, TestUser>({
     resolve: () => ({
-      services: { clientService, tokenService },
+      services: {
+        clientService,
+        tokenService,
+        authorizationCodeService,
+        tokenPolicy,
+        tokenGenerator,
+      },
       issuer: ISSUER,
       authorizationEndpoint: `${ISSUER}/oauth2/authorize`,
       tokenEndpoint: `${ISSUER}/oauth2/token`,
@@ -83,32 +89,11 @@ async function createServer(
       introspectionEndpoint: `${ISSUER}/oauth2/introspect`,
     }),
     grants: {
-      authorization_code: new AuthorizationCodeGrant<TestClient, TestUser>({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          authorizationCodeService,
-          tokenPolicy,
-          tokenGenerator,
-        }),
+      authorizationCode: new AuthorizationCodeGrant<TestClient, TestUser>({
         allowRefreshToken: true,
       }),
-      refresh_token: new RefreshTokenGrant<TestClient, TestUser>({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          tokenPolicy,
-          tokenGenerator,
-        }),
-      }),
-      client_credentials: new ClientCredentialsGrant<TestClient, TestUser>({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          tokenPolicy,
-          tokenGenerator,
-        }),
-      }),
+      refreshToken: new RefreshTokenGrant<TestClient, TestUser>(),
+      clientCredentials: new ClientCredentialsGrant<TestClient, TestUser>(),
     },
     scopesSupported: ["read", "write"],
     maxBodyBytes: options.maxBodyBytes,

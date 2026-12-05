@@ -79,32 +79,30 @@ async function createFixture(
     tokenPolicy: defaultTokenPolicy<TestClient, TestUser>(),
     tokenGenerator: opaqueTokenGenerator<TestClient, TestUser>(),
   };
-  const grantResolve = vi.fn(() => services);
-  const clientCredentials = new ClientCredentialsGrant({
-    resolve: grantResolve,
-  });
+  const clientCredentials = new ClientCredentialsGrant<TestClient, TestUser>();
   let extensions: Record<string, FormDataEntryValue[]> = {};
-  const grants: Record<string, Grant<TestClient, TestUser>> = {
-    client_credentials: clientCredentials,
-    authorization_code: new AuthorizationCodeGrant({ resolve: grantResolve }),
-    refresh_token: new RefreshTokenGrant({ resolve: grantResolve }),
-    password: new PasswordGrant({ resolve: grantResolve }),
-    [DEVICE_GRANT]: new DeviceAuthorizationGrant({ resolve: grantResolve }),
-    [CUSTOM_GRANT]: {
-      grantType: CUSTOM_GRANT,
-      issuesIdToken: false,
-      getAuthenticatedClient: (request, body) =>
-        clientCredentials.getAuthenticatedClient(request, body),
-      token: (request, authenticatedClient, body) => {
-        extensions = Object.fromEntries(
-          ["resource", "audience", "custom"].map((name) => [
-            name,
-            body.getAll(name),
-          ]),
-        );
-        return clientCredentials.token(request, authenticatedClient, body);
-      },
+  const custom: Grant<TestClient, TestUser, BasicScope, typeof services> = {
+    grantType: CUSTOM_GRANT,
+    issuesIdToken: false,
+    authenticateClient: (tokenRequest, grantServices) =>
+      clientCredentials.authenticateClient(tokenRequest, grantServices),
+    token: (tokenRequest, grantServices, client) => {
+      extensions = Object.fromEntries(
+        ["resource", "audience", "custom"].map((name) => [
+          name,
+          tokenRequest.body.getAll(name),
+        ]),
+      );
+      return clientCredentials.token(tokenRequest, grantServices, client);
     },
+  };
+  const grants = {
+    clientCredentials,
+    authorizationCode: new AuthorizationCodeGrant<TestClient, TestUser>(),
+    refreshToken: new RefreshTokenGrant<TestClient, TestUser>(),
+    password: new PasswordGrant<TestClient, TestUser>(),
+    deviceCode: new DeviceAuthorizationGrant<TestClient, TestUser>(),
+    extra: [custom],
   };
   const resolve = vi.fn(() => ({
     services,
@@ -126,8 +124,15 @@ async function createFixture(
     vi.spyOn(authorizationCodeService, "get"),
     vi.spyOn(deviceAuthorizationService, "getByDeviceCode"),
     vi.spyOn(deviceAuthorizationService, "save"),
-    ...Object.values(grants).flatMap((grant) => [
-      vi.spyOn(grant, "getAuthenticatedClient"),
+    ...[
+      clientCredentials,
+      grants.authorizationCode,
+      grants.refreshToken,
+      grants.password,
+      grants.deviceCode,
+      custom,
+    ].flatMap((grant) => [
+      vi.spyOn(grant, "authenticateClient"),
       vi.spyOn(grant, "token"),
     ]),
   ];
@@ -163,9 +168,8 @@ async function createFixture(
     assertNoWork(): void {
       expect([
         resolve.mock.calls.length,
-        grantResolve.mock.calls.length,
         ...observers.map((observer) => observer.mock.calls.length),
-      ]).toStrictEqual(Array.from({ length: observers.length + 2 }, () => 0));
+      ]).toStrictEqual(Array.from({ length: observers.length + 1 }, () => 0));
     },
     extensions: () => extensions,
     [Symbol.dispose](): void {

@@ -18,6 +18,7 @@ import {
   MemoryUserService,
   type TestClient,
   type TestUser,
+  withServices,
 } from "../testing/_test_fixtures.ts";
 import {
   AccessDeniedError,
@@ -112,46 +113,53 @@ async function buildFixture() {
   await clientService.add(testClient, CLIENT_SECRET, testUser.id);
   await clientService.add(testPublicClient, undefined, testUser.id);
 
-  const authorizationCodeGrant = new AuthorizationCodeGrant({
-    resolve: () => ({
+  const authorizationCodeGrant = withServices(
+    new AuthorizationCodeGrant({
+      allowRefreshToken: true,
+    }),
+    {
       clientService,
       tokenService,
       authorizationCodeService,
       tokenPolicy,
       tokenGenerator,
-    }),
-    allowRefreshToken: true,
+    },
+  );
+  const clientCredentialsGrant = withServices(new ClientCredentialsGrant(), {
+    clientService,
+    tokenService,
+    tokenPolicy,
+    tokenGenerator,
   });
-  const clientCredentialsGrant = new ClientCredentialsGrant({
-    resolve: () => ({
-      clientService,
-      tokenService,
-      tokenPolicy,
-      tokenGenerator,
-    }),
+  const refreshTokenGrant = withServices(new RefreshTokenGrant(), {
+    clientService,
+    tokenService,
+    tokenPolicy,
+    tokenGenerator,
   });
-  const refreshTokenGrant = new RefreshTokenGrant({
-    resolve: () => ({
-      clientService,
-      tokenService,
-      tokenPolicy,
-      tokenGenerator,
+  const deviceAuthorizationGrant = withServices(
+    new DeviceAuthorizationGrant({
+      allowRefreshToken: true,
     }),
-  });
-  const deviceAuthorizationGrant = new DeviceAuthorizationGrant({
-    resolve: () => ({
+    {
       clientService,
       tokenService,
       deviceAuthorizationService,
       tokenPolicy,
       tokenGenerator,
-    }),
-    allowRefreshToken: true,
-  });
+    },
+  );
 
   const authServer = new AuthorizationServer({
     resolve: () => ({
-      services: { clientService, tokenService },
+      services: {
+        clientService,
+        tokenService,
+        authorizationCodeService,
+        tokenPolicy,
+        tokenGenerator,
+        deviceAuthorizationService,
+      },
       issuer: ISSUER,
       tokenEndpoint: TOKEN_URL,
       authorizationEndpoint: AUTHORIZE_URL,
@@ -161,10 +169,10 @@ async function buildFixture() {
       verificationUri: `${ISSUER}/device`,
     }),
     grants: {
-      authorization_code: authorizationCodeGrant,
-      client_credentials: clientCredentialsGrant,
-      refresh_token: refreshTokenGrant,
-      "urn:ietf:params:oauth:grant-type:device_code": deviceAuthorizationGrant,
+      authorizationCode: authorizationCodeGrant,
+      clientCredentials: clientCredentialsGrant,
+      refreshToken: refreshTokenGrant,
+      deviceCode: deviceAuthorizationGrant,
     },
     scopesSupported: ["read", "write"],
   });
