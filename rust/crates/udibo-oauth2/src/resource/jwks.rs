@@ -39,9 +39,16 @@ pub const DEFAULT_MAX_KEY_SET_BYTES: usize = 256 * 1024;
 /// The leeway a [`JwksTokenReader`] applies to `exp` and `nbf` by default.
 pub const DEFAULT_JWT_CLOCK_SKEW: Duration = Duration::from_secs(30);
 
-const ACCEPTED_ALGORITHMS: [SignatureAlgorithm; 5] = [
+const ACCEPTED_ALGORITHMS: [SignatureAlgorithm; 12] = [
     SignatureAlgorithm::Es256,
+    SignatureAlgorithm::Es384,
+    SignatureAlgorithm::Es512,
     SignatureAlgorithm::Rs256,
+    SignatureAlgorithm::Rs384,
+    SignatureAlgorithm::Rs512,
+    SignatureAlgorithm::Ps256,
+    SignatureAlgorithm::Ps384,
+    SignatureAlgorithm::Ps512,
     SignatureAlgorithm::MlDsa44,
     SignatureAlgorithm::MlDsa65,
     SignatureAlgorithm::MlDsa87,
@@ -137,8 +144,9 @@ struct ParsedJws<'a> {
 /// `amr` are allowed (RFC 9068 section 2.2.1). A `crit` header is refused,
 /// since the reader understands no JWS extensions.
 ///
-/// It verifies `ES256`, `RS256` and `ML-DSA-44`, `-65` and `-87`; `HS*` and
-/// `none` are never accepted.
+/// It verifies `ES256`/`ES384`/`ES512`, `RS256`/`RS384`/`RS512`,
+/// `PS256`/`PS384`/`PS512` and `ML-DSA-44`, `-65` and `-87`; `HS*` and `none`
+/// are never accepted.
 pub struct JwksTokenReader<T: OAuth2Types, M, H> {
     issuer: String,
     issuer_is_http: bool,
@@ -467,8 +475,9 @@ impl<T: OAuth2Types, M, H> JwksTokenReader<T, M, H> {
                         .as_deref()
                         .is_none_or(|alg| alg == algorithm.as_str())
                     && jwk.kty == algorithm.key_type()
-                    && (algorithm != SignatureAlgorithm::Es256
-                        || jwk.crv.as_deref() == Some("P-256"))
+                    && algorithm
+                        .curve()
+                        .is_none_or(|curve| jwk.crv.as_deref() == Some(curve))
             })
             .map(|entry| entry.jwk.clone())
             .collect()

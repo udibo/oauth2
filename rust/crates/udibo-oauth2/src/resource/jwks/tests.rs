@@ -167,16 +167,31 @@ impl std::future::Future for YieldOnce {
     }
 }
 
+type Sign = Box<dyn Fn(&[u8]) -> Vec<u8>>;
+
 struct Signer {
-    key: <Active as Provider>::SigningKey,
+    jwk: Value,
+    sign: Sign,
     algorithm: SignatureAlgorithm,
     kid: Option<String>,
 }
 
 impl Signer {
     fn new(algorithm: SignatureAlgorithm, kid: &str) -> Self {
+        let key = Active::generate_signing_key(algorithm).unwrap();
+        let jwk = serde_json::to_value(Active::public_jwk(&key)).unwrap();
+        Self::from_parts(
+            algorithm,
+            kid,
+            jwk,
+            Box::new(move |input| Active::sign(&key, input).unwrap()),
+        )
+    }
+
+    fn from_parts(algorithm: SignatureAlgorithm, kid: &str, jwk: Value, sign: Sign) -> Self {
         Self {
-            key: Active::generate_signing_key(algorithm).unwrap(),
+            jwk,
+            sign,
             algorithm,
             kid: Some(kid.to_owned()),
         }
@@ -187,7 +202,7 @@ impl Signer {
     }
 
     fn public(&self) -> Value {
-        let mut jwk = serde_json::to_value(Active::public_jwk(&self.key)).unwrap();
+        let mut jwk = self.jwk.clone();
         jwk["alg"] = json!(self.algorithm.as_str());
         if let Some(kid) = &self.kid {
             jwk["kid"] = json!(kid);
@@ -208,7 +223,7 @@ impl Signer {
             base64url_encode(full.to_string().as_bytes()),
             base64url_encode(payload.to_string().as_bytes())
         );
-        let signature = Active::sign(&self.key, input.as_bytes()).unwrap();
+        let signature = (self.sign)(input.as_bytes());
         format!("{input}.{}", base64url_encode(&signature))
     }
 
@@ -1075,14 +1090,20 @@ mod configuration {
         let reader = || {
             JwksTokenReader::<App, _, _>::new(ISSUER, [API], Mapper, FakeHttp::default()).unwrap()
         };
-        for name in ["HS256", "none", "EdDSA", "Ed25519", "es256", "PS256"] {
+        for name in [
+            "HS256", "none", "EdDSA", "Ed25519", "es256", "ES256K", "PS1",
+        ] {
             let error = reader().with_algorithms([name]).unwrap_err();
             assert_eq!(
                 error.description(),
                 Some(format!("unsupported algorithm: {name}").as_str())
             );
         }
-        assert!(reader().with_algorithms(["ES256", "ML-DSA-65"]).is_ok());
+        assert!(
+            reader()
+                .with_algorithms(["ES256", "ES512", "PS384", "RS512", "ML-DSA-65"])
+                .is_ok()
+        );
         let debug = format!("{:?}", reader());
         assert!(debug.contains(ISSUER) && debug.contains("at+jwt"));
         assert_eq!(reader().issuer(), ISSUER);
@@ -1145,5 +1166,95 @@ mod ml_dsa {
         public.as_object_mut().unwrap().remove("alg");
         setup.http.json(JWKS_URI, json!({"keys": [public]}));
         assert!(read(&setup.reader(), &key.token(json!({}))).is_none());
+    }
+}
+
+#[cfg(feature = "aws-lc-rs")]
+mod verify_only {
+    use ::aws_lc_rs::rand::SystemRandom;
+    use ::aws_lc_rs::rsa::{KeyPair as RsaKeyPair, KeySize};
+    use ::aws_lc_rs::signature::{self as sig, EcdsaKeyPair, KeyPair as _};
+
+    use super::*;
+
+    fn ecdsa(
+        algorithm: SignatureAlgorithm,
+        signing: &'static sig::EcdsaSigningAlgorithm,
+        coordinate: usize,
+    ) -> Signer {
+        let pair = EcdsaKeyPair::generate(signing).unwrap();
+        let point = pair.public_key().as_ref();
+        let jwk = json!({
+            "kty": "EC",
+            "crv": algorithm.curve().unwrap(),
+            "x": base64url_encode(&point[1..=coordinate]),
+            "y": base64url_encode(&point[coordinate + 1..]),
+        });
+        Signer::from_parts(
+            algorithm,
+            "third-party",
+            jwk,
+            Box::new(move |input| {
+                pair.sign(&SystemRandom::new(), input)
+                    .unwrap()
+                    .as_ref()
+                    .to_vec()
+            }),
+        )
+    }
+
+    fn rsa(algorithm: SignatureAlgorithm, encoding: &'static dyn sig::RsaEncoding) -> Signer {
+        let pair = RsaKeyPair::generate(KeySize::Rsa2048).unwrap();
+        let jwk = json!({
+            "kty": "RSA",
+            "n": base64url_encode(
+                pair.public_key().modulus().big_endian_without_leading_zero()
+            ),
+            "e": base64url_encode(
+                pair.public_key().exponent().big_endian_without_leading_zero()
+            ),
+        });
+        Signer::from_parts(
+            algorithm,
+            "third-party",
+            jwk,
+            Box::new(move |input| {
+                let mut signature = vec![0; pair.public_modulus_len()];
+                pair.sign(encoding, &SystemRandom::new(), input, &mut signature)
+                    .unwrap();
+                signature
+            }),
+        )
+    }
+
+    fn third_party_signers() -> Vec<Signer> {
+        use SignatureAlgorithm as A;
+        vec![
+            ecdsa(A::Es384, &sig::ECDSA_P384_SHA384_FIXED_SIGNING, 48),
+            ecdsa(A::Es512, &sig::ECDSA_P521_SHA512_FIXED_SIGNING, 66),
+            rsa(A::Rs384, &sig::RSA_PKCS1_SHA384),
+            rsa(A::Rs512, &sig::RSA_PKCS1_SHA512),
+            rsa(A::Ps256, &sig::RSA_PSS_SHA256),
+            rsa(A::Ps384, &sig::RSA_PSS_SHA384),
+            rsa(A::Ps512, &sig::RSA_PSS_SHA512),
+        ]
+    }
+
+    #[test]
+    fn accepts_every_algorithm_a_third_party_issuer_signs_by_default() {
+        for key in third_party_signers() {
+            let setup = Setup::new(&[&key]);
+            assert!(
+                read(&setup.reader(), &key.token(json!({}))).is_some(),
+                "{:?}",
+                key.algorithm
+            );
+            let without = setup.reader().with_algorithms(["ES256"]).unwrap();
+            assert!(
+                read(&without, &key.token(json!({}))).is_none(),
+                "{:?}",
+                key.algorithm
+            );
+        }
     }
 }
