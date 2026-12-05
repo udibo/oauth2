@@ -1,3 +1,9 @@
+## [0.101.0](https://github.com/udibo/oauth2/compare/0.100.1...0.101.0) (2026-12-05)
+
+### Features
+
+* **typescript:** run the auth request storage contract through independent handles ([#414](https://github.com/udibo/oauth2/issues/414)) ([bba12df](https://github.com/udibo/oauth2/commit/bba12df48ec29cdd1314d8f9789215970cbc8cf5)), closes [#436](https://github.com/udibo/oauth2/issues/436)
+
 ## [0.100.1](https://github.com/udibo/oauth2/compare/0.100.0...0.100.1) (2026-12-05)
 
 ### Bug Fixes
