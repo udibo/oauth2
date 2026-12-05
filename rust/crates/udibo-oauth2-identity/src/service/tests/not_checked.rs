@@ -425,7 +425,7 @@ fn never_keeps_a_failure_for_an_unchecked_attempt_on_a_counting_lockout() {
     made.remote.check(true);
     made.sign_in("wrong-pw");
 
-    assert_eq!(counting.failures(), [made.user_id.clone()]);
+    assert_eq!(counting.failures(), vec![made.user_id.clone()]);
 }
 
 #[test]
