@@ -32,6 +32,9 @@ const implemented: Record<string, string> = {
   createDpopProof: "DPoPKey.Proof", deriveSealKey: "oauthcrypto.DeriveSealKey",
   seal: "oauthcrypto.SealKey.Seal", unseal: "oauthcrypto.SealKey.Open",
   ClientCredentialsGrant: "ClientCredentialsGrant",
+  SessionData:"bff.Session",SessionSummary:"identity.SessionSummary",RevocableSessionService:"identity.RevocableSessions",ListableSessionService:"identity.ListableSessions",
+  runSessionStoreContractTests:"contracttest.BFFSessions",
+  runRevocableSessionServiceContractTests:"contracttest.BFFSessions",runListableSessionServiceContractTests:"contracttest.BFFSessions",
   Passkey:"identity/passkey.Credential",PasskeyAddResult:"identity/passkey.AddResult",PasskeyUse:"identity/passkey.Use",
   PasskeyStore:"identity/passkey.Store",PasskeyChallenge:"identity/passkey.Challenge",PasskeyChallengeStore:"identity/passkey.ChallengeStore",
   MemoryPasskeyStore:"identity/passkey.MemoryStore",MemoryPasskeyChallengeStore:"identity/passkey.MemoryStore",
@@ -50,6 +53,9 @@ const implemented: Record<string, string> = {
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
+  HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
+  MemorySessionStore:["bff.MemorySessionStore",432],EncryptedCookieSessionStore:["bff.CookieKeys.OpenSession and SealSession",432],
+  EncryptedCookieAuthRequestStorage:["bff.CookieKeys.OpenPending and SealPending",432],
   PasskeyService:["identity/passkey.Service",431],PasskeyServiceOptions:["identity/passkey.Options",431],
   MfaService:["identity.MFA",430], PasswordIdentityService:["identity.PasswordHasher",430],
   PasswordGrant: ["PasswordGrant",428], PasswordGrantOptions:["PasswordGrant.Authenticate",428], PasswordGrantServices:["ServerServices and PasswordGrant.Authenticate",428],

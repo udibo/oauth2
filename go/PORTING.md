@@ -171,3 +171,29 @@ A signed assertion can change backup state while preserving backup eligibility.
 The optional HTTP handler requires an allowed browser Origin. The application
 authorizes enrollment, resolves the browser session and starts or rotates
 its authenticated session only after successful verification.
+
+## Backend for frontend
+
+`bff.Handler` serves login, callback, session and logout under `/auth`.
+The browser receives an opaque Secure, HttpOnly, SameSite=Lax cookie. The
+callback is bound to the browser's pending cookie, PKCE state and original
+session. The pending request table is process-local in this implementation.
+Mounting it across replicas requires sticky routing. `ResolveUser` can fetch
+trusted UserInfo before the session is created. Raw ID tokens are available
+on `ClientToken` for a host verifier. The session probe returns the resolved
+user and expiry information.
+
+The optional `/api` proxy attaches credentials only to a configured HTTPS
+upstream and strips browser cookies and caller authorization headers.
+The pinned upstream query wins over inbound values. The stateful session
+adapter serializes refresh per session, gives the callback a temporary lease,
+and enforces a maximum age against the original creation time. Public session
+IDs used for account management are independent of the browser secret.
+Logout locally destroys the session and requests revocation at the issuer.
+GET serves a confirmation form and POST requires the configured browser Origin.
+
+`bff.CookieKeys` opens and seals the TypeScript and Rust session and pending
+request payloads. Supply older keys after the current one during rotation.
+The handler's authoritative session store carries the atomic refresh and
+revocation operations. Sealed-cookie payloads are available for applications
+that own a different storage lifecycle.

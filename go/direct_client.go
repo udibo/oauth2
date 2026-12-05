@@ -329,8 +329,8 @@ func validateEndpoints(fields map[string]json.RawMessage, allowLoopback bool) er
 
 // ClientToken is the credential and metadata returned by a machine grant.
 type ClientToken struct {
-	AccessToken, TokenType, Scope, RefreshToken string
-	ExpiresAt                                   *time.Time
+	AccessToken, TokenType, Scope, RefreshToken, IDToken string
+	ExpiresAt                                            *time.Time
 }
 
 // ClientCredentialsToken exchanges confidential-client credentials. An
@@ -369,6 +369,11 @@ func (c *DirectClient) exchange(ctx context.Context, target string, form url.Val
 	}
 	if t.AccessToken == "" || !strings.EqualFold(t.TokenType, wantType) {
 		return nil, errors.New("unexpected access token type")
+	}
+	if raw, ok := fields["id_token"]; ok {
+		if json.Unmarshal(raw, &t.IDToken) != nil || t.IDToken == "" {
+			return nil, errors.New("invalid ID token member")
+		}
 	}
 	if raw, ok := fields["refresh_token"]; ok {
 		if err := json.Unmarshal(raw, &t.RefreshToken); err != nil || t.RefreshToken == "" {
