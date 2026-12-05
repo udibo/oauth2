@@ -1,6 +1,6 @@
 # Shared vector coverage
 
-The Go tests execute every row of `basic-auth.json`, `error-responses.json`, `pkce.json`, `scope.json`, `seal.json`, `pbkdf2.json`, `jwk-thumbprint.json`, `jws.json` and `resource-indicator.json`. The remaining fixture files and their implementation dependencies appear below.
+The Go tests execute every row of `basic-auth.json`, `error-responses.json`, `pkce.json`, `scope.json`, `seal.json`, `pbkdf2.json`, `jwk-thumbprint.json`, `jws.json`, `resource-indicator.json`, `phc.json`, `recovery-codes.json` and `totp.json`. The remaining fixture files and their implementation dependencies appear below.
 
 | Fixture | Pending Go implementation |
 | --- | --- |
@@ -10,7 +10,4 @@ The Go tests execute every row of `basic-auth.json`, `error-responses.json`, `pk
 | `bff-session-cookie.json` | BFF cookie and proxy support (#432) |
 | `legacy-password-hashes.json` | Identity credentials (#430) |
 | `passkey-authenticator-data.json` | WebAuthn parser (#431) |
-| `phc.json` | Identity credentials (#430) |
-| `recovery-codes.json` | Identity credentials (#430) |
 | `redirect-uri.json` | Crypto, encoding and resource helpers (#421) |
-| `totp.json` | Identity credentials (#430) |

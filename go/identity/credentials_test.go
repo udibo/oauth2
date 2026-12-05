@@ -1,0 +1,179 @@
+package identity_test
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"reflect"
+	"regexp"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/udibo/oauth2/go/contracttest"
+	"github.com/udibo/oauth2/go/identity"
+)
+
+func vectors(t *testing.T, name string, dst any) {
+	t.Helper()
+	b, err := os.ReadFile("../../conformance/vectors/" + name + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = json.Unmarshal(b, dst); err != nil {
+		t.Fatal(err)
+	}
+}
+func TestCredentialVectors(t *testing.T) {
+	var totp struct {
+		Cases []struct {
+			Name, Algorithm, Code string
+			Hex                   string `json:"secret_hex"`
+			Base32                string `json:"secret_base32"`
+			Digits                int
+			Period                int `json:"period_seconds"`
+			Time                  int64
+		}
+	}
+	vectors(t, "totp", &totp)
+	for _, v := range totp.Cases {
+		t.Run(v.Name, func(t *testing.T) {
+			var secret []byte
+			var err error
+			if v.Hex != "" {
+				secret, err = hex.DecodeString(v.Hex)
+			} else {
+				secret, err = identity.DecodeTOTPSecret(v.Base32)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			params := identity.TOTP{Algorithm: v.Algorithm, Digits: v.Digits, Period: time.Duration(v.Period) * time.Second}
+			at := time.Unix(v.Time, 0)
+			code, err := params.Code(secret, at)
+			if err != nil || code != v.Code {
+				t.Fatalf("code %q: %v", code, err)
+			}
+			step, ok, err := params.Match(secret, v.Code, at, 0)
+			if err != nil || !ok || step != v.Time/int64(v.Period) {
+				t.Fatal("expected matching counter", err)
+			}
+		})
+	}
+	var recovery struct {
+		Format string
+		Cases  []struct{ Input, Hash, Normalized string }
+	}
+	vectors(t, "recovery-codes", &recovery)
+	for _, v := range recovery.Cases {
+		if identity.NormalizeRecoveryCode(v.Input) != v.Normalized || identity.RecoveryHash(v.Input) != v.Hash {
+			t.Fatal("recovery code vector mismatch")
+		}
+	}
+	re := regexp.MustCompile(recovery.Format)
+	codes, err := identity.NewRecoveryCodes(10)
+	if err != nil || len(codes) != 10 {
+		t.Fatal("code generation failed", err)
+	}
+	seen := map[string]bool{}
+	for _, code := range codes {
+		if !re.MatchString(code.Code) || seen[code.Code] || identity.RecoveryHash(code.Code) != code.Hash {
+			t.Fatal("invalid generated recovery code")
+		}
+		seen[code.Code] = true
+	}
+	var phc struct {
+		Cases []struct {
+			Name, Input string
+			Result      *struct {
+				ID      string
+				Version *int
+				Params  map[string]string
+				Salt    string `json:"salt_hex"`
+				Hash    string `json:"hash_hex"`
+			}
+		}
+	}
+	vectors(t, "phc", &phc)
+	for _, v := range phc.Cases {
+		t.Run(v.Name, func(t *testing.T) {
+			p, err := identity.ParsePHC(v.Input)
+			if v.Result == nil {
+				if err == nil || p != nil {
+					t.Fatal("accepted malformed PHC")
+				}
+				return
+			}
+			if err != nil || p.ID != v.Result.ID || !reflect.DeepEqual(p.Version, v.Result.Version) || !reflect.DeepEqual(p.Params, v.Result.Params) || hex.EncodeToString(p.Salt) != v.Result.Salt || hex.EncodeToString(p.Hash) != v.Result.Hash {
+				t.Fatal("PHC did not round-trip", err)
+			}
+		})
+	}
+}
+func TestMFASingleUse(t *testing.T) {
+	now := time.Unix(1767225600, 0)
+	m := identity.MFA{Store: identity.NewMemoryMFAStore(), Clock: func() time.Time { return now }, Window: 1}
+	ctx := t.Context()
+	pending, err := m.BeginEnrollment(ctx, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := identity.DecodeTOTPSecret(pending)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, _ := m.TOTP.Code(secret, now)
+	ok, err := m.VerifyTOTP(ctx, "user", code)
+	if err != nil || ok {
+		t.Fatal("pending secret verified")
+	}
+	if ok, err = m.ConfirmEnrollment(ctx, "user", code); !ok || err != nil {
+		t.Fatal("could not confirm", err)
+	}
+	if ok, err = m.VerifyTOTP(ctx, "user", code); ok || err != nil {
+		t.Fatal("replayed enrollment step")
+	}
+	now = now.Add(time.Minute)
+	code, _ = m.TOTP.Code(secret, now)
+	var wins atomic.Int32
+	var wg sync.WaitGroup
+	for range 12 {
+		wg.Go(func() {
+			ok, err := m.VerifyTOTP(ctx, "user", code)
+			if err != nil {
+				t.Error(err)
+			}
+			if ok {
+				wins.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if wins.Load() != 1 {
+		t.Fatalf("%d winners", wins.Load())
+	}
+}
+func TestPasswordCredentialCompatibility(t *testing.T) {
+	c := identity.PasswordCredential{Hash: "0394a2ede332c9a13eb82e9b24631604c31df978b4e2f0fbd2c549944f9d79a5", Salt: "salt"}
+	h := identity.PasswordHasher{}
+	ok, err := h.Verify(t.Context(), "password", c)
+	if err != nil || !ok || !h.NeedsRehash(c) {
+		t.Fatal("legacy verification", err)
+	}
+	current, err := h.Hash(t.Context(), "password")
+	if err != nil || h.NeedsRehash(current) {
+		t.Fatal("current credential", err)
+	}
+	if ok, err := h.Verify(t.Context(), "wrong", current); ok || err != nil {
+		t.Fatal("accepted bad password", err)
+	}
+	current.Params.Iterations = 1 << 30
+	if ok, err := h.Verify(t.Context(), "password", current); ok || err != nil {
+		t.Fatal("invalid work factor", err)
+	}
+}
+
+func TestMFAStoreContract(t *testing.T) {
+	contracttest.MFA(t, func(*testing.T) identity.MFAStore { return identity.NewMemoryMFAStore() })
+}

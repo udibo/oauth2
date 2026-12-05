@@ -1,0 +1,170 @@
+package identity
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"strconv"
+	"strings"
+
+	"github.com/udibo/oauth2/go/oauthcrypto"
+)
+
+const (
+	PBKDF2SHA256              = "pbkdf2-sha256"
+	DefaultPasswordIterations = 600000
+	LegacyPasswordIterations  = 100000
+)
+
+type PasswordParams struct {
+	Algorithm  string `json:"algorithm"`
+	Iterations int    `json:"iterations"`
+}
+type PasswordCredential struct {
+	Hash   string          `json:"hash"`
+	Salt   string          `json:"salt"`
+	Params *PasswordParams `json:"params,omitempty"`
+}
+
+// PasswordHasher mints the reference PBKDF2 format. MaxIterations can
+// bound the work spent on stored credentials. It defaults to ten million.
+type PasswordHasher struct{ Iterations, MaxIterations int }
+
+func (h PasswordHasher) limits() (int, int, error) {
+	n, limit := h.Iterations, h.MaxIterations
+	if n == 0 {
+		n = DefaultPasswordIterations
+	}
+	if limit == 0 {
+		limit = 10000000
+	}
+	if n < 1 || limit < n {
+		return 0, 0, errors.New("invalid password work factor")
+	}
+	return n, limit, nil
+}
+func (h PasswordHasher) Hash(ctx context.Context, password string) (PasswordCredential, error) {
+	var c PasswordCredential
+	if err := ctx.Err(); err != nil {
+		return c, err
+	}
+	n, _, err := h.limits()
+	if err != nil {
+		return c, err
+	}
+	var salt [16]byte
+	rand.Read(salt[:])
+	s := hex.EncodeToString(salt[:])
+	raw, err := oauthcrypto.PasswordHash(password, s, n)
+	if err != nil {
+		return c, err
+	}
+	if err := ctx.Err(); err != nil {
+		return c, err
+	}
+	return PasswordCredential{Hash: hex.EncodeToString(raw), Salt: s, Params: &PasswordParams{Algorithm: PBKDF2SHA256, Iterations: n}}, nil
+}
+func (h PasswordHasher) Verify(ctx context.Context, password string, c PasswordCredential) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	_, limit, err := h.limits()
+	if err != nil {
+		return false, err
+	}
+	n := LegacyPasswordIterations
+	if c.Params != nil {
+		if c.Params.Algorithm != PBKDF2SHA256 {
+			return false, nil
+		}
+		n = c.Params.Iterations
+	}
+	if n <= 0 || n > limit || c.Salt == "" || len(c.Hash) != 64 {
+		return false, nil
+	}
+	want, err := hex.DecodeString(c.Hash)
+	if err != nil {
+		return false, nil
+	}
+	got, err := oauthcrypto.PasswordHash(password, c.Salt, n)
+	if err != nil {
+		return false, err
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	return subtle.ConstantTimeCompare(want, got) == 1, nil
+}
+func (h PasswordHasher) NeedsRehash(c PasswordCredential) bool {
+	n, _, err := h.limits()
+	if err != nil {
+		return true
+	}
+	if c.Params == nil {
+		return LegacyPasswordIterations < n
+	}
+	return c.Params.Algorithm != PBKDF2SHA256 || c.Params.Iterations < n
+}
+
+type PHCHash struct {
+	ID         string
+	Version    *int
+	Params     map[string]string
+	Salt, Hash []byte
+}
+
+// ParsePHC decodes an imported password hash without running its algorithm.
+func ParsePHC(value string) (*PHCHash, error) {
+	invalid := errors.New("invalid PHC password hash")
+	if !strings.HasPrefix(value, "$") {
+		return nil, invalid
+	}
+	fields := strings.Split(value[1:], "$")
+	if fields[0] == "" {
+		return nil, invalid
+	}
+	p := &PHCHash{ID: fields[0], Params: map[string]string{}}
+	fields = fields[1:]
+	if len(fields) > 0 && strings.HasPrefix(fields[0], "v=") {
+		v, err := strconv.ParseUint(fields[0][2:], 10, 31)
+		if err != nil {
+			return nil, invalid
+		}
+		p.Version = new(int(v))
+		fields = fields[1:]
+	}
+	if len(fields) > 0 && strings.Contains(fields[0], "=") {
+		for _, part := range strings.Split(fields[0], ",") {
+			k, v, ok := strings.Cut(part, "=")
+			if !ok || k == "" || v == "" {
+				return nil, invalid
+			}
+			if _, duplicate := p.Params[k]; duplicate {
+				return nil, invalid
+			}
+			p.Params[k] = v
+		}
+		fields = fields[1:]
+	}
+	if len(fields) > 2 {
+		return nil, invalid
+	}
+	for i, f := range fields {
+		if f == "" || strings.ContainsAny(f, "\r\n") {
+			return nil, invalid
+		}
+		data, err := base64.RawStdEncoding.Strict().DecodeString(f)
+		if err != nil {
+			return nil, invalid
+		}
+		if i == 0 {
+			p.Salt = data
+		} else {
+			p.Hash = data
+		}
+	}
+	return p, nil
+}

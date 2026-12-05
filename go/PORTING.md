@@ -138,3 +138,19 @@ Go issuer. Add `--client` for the direct client harness. Both accept
 `--port` and expose a manual clock. CI runs the full shared server catalog
 against Go and exercises the four cross scenarios in both directions with
 TypeScript. The scenario check reconciles the passing IDs with the Go ledger.
+
+## Identity credentials
+
+The `identity` package reads the TypeScript password credential shape,
+including the legacy PBKDF2 iteration count. The hasher accepts a configurable
+upper work factor for imported credentials and reports when a verified password
+needs rehashing. PHC parsing rejects malformed or duplicated parameters.
+
+TOTP accepts 6–8 digits, whole-second periods, and SHA-1, SHA-256 or SHA-512.
+The service reads its injected clock. Set Window to 1 for the reference skew
+allowance, or leave it at zero to accept only the current step. The maximum
+window is ten steps on either side. Activation compares the pending secret
+atomically. Verification advances the step only if the active secret still
+matches, including across concurrent reenrollment. Recovery code redemption
+consumes the stored hash atomically. Applications own authenticated routes and
+rate limits for these second-factor operations.
