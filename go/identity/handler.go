@@ -36,6 +36,10 @@ type AccountError struct {
 func (e *AccountError) Error() string { return e.Code }
 
 type HandlerOptions struct {
+	// RateLimit can enforce a per-route or network-key limit before the
+	// handler reads credentials. Applications select the key from trusted
+	// request data and can use RateLimiter.Require.
+	RateLimit func(context.Context, *http.Request) error
 	// Origin is the public browser origin of these routes, including behind a proxy.
 	Origin         string
 	AllowedOrigins []string
@@ -109,6 +113,12 @@ func NewHandler(accounts PasswordAccounts, o HandlerOptions) (http.Handler, erro
 			len(origin) == 0 && len(site) == 1 && site[0] != "none" && site[0] != "same-origin" {
 			accountFailure(w, 403, "forbidden_origin")
 			return
+		}
+		if o.RateLimit != nil {
+			if err := o.RateLimit(r.Context(), r); err != nil {
+				publicAccountError(w, err)
+				return
+			}
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, o.MaxBodyBytes))
 		if err != nil {
