@@ -12,6 +12,7 @@ pub mod captcha;
 pub mod delivery;
 pub mod error;
 pub mod events;
+pub mod external;
 pub mod hibp;
 pub mod identifier;
 pub mod lockout;

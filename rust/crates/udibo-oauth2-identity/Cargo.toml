@@ -13,7 +13,9 @@ keywords.workspace = true
 
 [dependencies]
 async-trait.workspace = true
+base64.workspace = true
 bytes.workspace = true
+futures-util.workspace = true
 http.workspace = true
 indexmap.workspace = true
 serde.workspace = true
@@ -25,7 +27,6 @@ url.workspace = true
 [dev-dependencies]
 udibo-oauth2 = { workspace = true, features = ["test-keys"] }
 futures-executor.workspace = true
-futures-util.workspace = true
 
 [features]
 # aws-lc-rs's FIPS 140-3 validated module.

@@ -440,19 +440,19 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | --- | --- | --- | --- |
 | `ExternalAuthError` | `udibo_oauth2_identity::external::ExternalAuthError` |  |  |
 | `ExternalAuthErrorCode` | `udibo_oauth2_identity::external::ExternalAuthErrorCode` |  |  |
-| `isExternalAuthError` | `udibo_oauth2_identity::external::is_external_auth_error` |  |  |
+| `isExternalAuthError` |  |  | Not ported: Rust errors are typed; match on `ExternalAuthError`. |
 | `ExternalAuthorizationUrlInput` | `udibo_oauth2_identity::external::ExternalAuthorizationUrlInput` |  |  |
 | `ExternalAuthTransient` | `udibo_oauth2_identity::external::ExternalAuthTransient` |  |  |
 | `ExternalProfile` | `udibo_oauth2_identity::external::ExternalProfile` |  |  |
 | `ExternalProfileInput` | `udibo_oauth2_identity::external::ExternalProfileInput` |  |  |
 | `ExternalProvider` | `udibo_oauth2_identity::external::ExternalProvider` |  |  |
-| `DEFAULT_MAX_TRANSIENT_AGE_MS` | `udibo_oauth2_identity::external::DEFAULT_MAX_TRANSIENT_AGE_MS` |  |  |
-| `ExternalAuthFinishInput` | `udibo_oauth2_identity::external::ExternalAuthFinishInput` |  |  |
+| `DEFAULT_MAX_TRANSIENT_AGE_MS` | `udibo_oauth2_identity::external::DEFAULT_MAX_TRANSIENT_AGE` |  | A `Duration`. |
+| `ExternalAuthFinishInput` |  |  | Not ported: `ExternalAuthFlow::finish(callback, &transient)` takes the callback URL, path or query as a string. |
 | `ExternalAuthFlow` | `udibo_oauth2_identity::external::ExternalAuthFlow` |  |  |
-| `ExternalAuthFlowOptions` | `udibo_oauth2_identity::external::ExternalAuthFlowOptions` |  |  |
-| `ExternalAuthStartInput` | `udibo_oauth2_identity::external::ExternalAuthStartInput` |  |  |
+| `ExternalAuthFlowOptions` |  |  | Not ported: `ExternalAuthFlow::new(provider)` with `with_max_transient_age` and `with_clock`. |
+| `ExternalAuthStartInput` | `udibo_oauth2_identity::external::ExternalAuthStart` |  | The redirect URI is `start`'s first argument. |
 | `ExternalAuthStartResult` | `udibo_oauth2_identity::external::ExternalAuthStartResult` |  |  |
-| `oidcProvider` | `udibo_oauth2_identity::external::oidc_provider` |  |  |
+| `oidcProvider` | `udibo_oauth2_identity::external::OidcProvider::new` |  | Returns `Result`: a non-`https` issuer is a `configuration` error. Every request goes through the `HttpClient` the caller passes, and redirects are refused. |
 | `OidcProviderOptions` | `udibo_oauth2_identity::external::OidcProviderOptions` |  |  |
 | `AzpPolicy` | `udibo_oauth2_identity::external::AzpPolicy` |  |  |
 | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | `udibo_oauth2::client::DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | client |  |
@@ -461,26 +461,26 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `DiscoveryCacheEntry` | `udibo_oauth2::client::DiscoveryCacheEntry` | client |  |
 | `MemoryDiscoveryCache` | `udibo_oauth2::client::MemoryDiscoveryCache` | client |  |
 | `MemoryDiscoveryCacheOptions` |  |  | Not ported: `MemoryDiscoveryCache` is configured with `with_ttl`, `with_max_entries` and `with_clock`. |
-| `googleProvider` | `udibo_oauth2_identity::external::google::google_provider` |  |  |
-| `GoogleProviderOptions` | `udibo_oauth2_identity::external::google::GoogleProviderOptions` |  |  |
-| `githubProvider` | `udibo_oauth2_identity::external::github::github_provider` |  |  |
-| `GithubProviderOptions` | `udibo_oauth2_identity::external::github::GithubProviderOptions` |  |  |
+| `googleProvider` | `udibo_oauth2_identity::external::google_provider` |  | Returns an `OidcProvider`; takes `OidcProviderOptions` for scopes, `azp`, discovery cache and clock. |
+| `GoogleProviderOptions` |  |  | Not ported: `google_provider(client_id, client_secret, http, OidcProviderOptions)`. |
+| `githubProvider` | `udibo_oauth2_identity::external::GithubProvider::new` |  | `with_scopes` replaces the default scopes. |
+| `GithubProviderOptions` |  |  | Not ported: `GithubProvider::new(client_id, client_secret, http)` with `with_scopes`. |
 | `OAuth2ProfileMapper` | `udibo_oauth2_identity::external::OAuth2ProfileMapper` |  |  |
 | `OAuth2ProfileMapping` | `udibo_oauth2_identity::external::OAuth2ProfileMapping` |  |  |
-| `oauth2Provider` | `udibo_oauth2_identity::external::oauth2_provider` |  |  |
-| `OAuth2ProviderOptions` | `udibo_oauth2_identity::external::OAuth2ProviderOptions` |  |  |
+| `oauth2Provider` | `udibo_oauth2_identity::external::OAuth2Provider::new` |  | Options are builder methods: `with_scopes`, `with_scope_separator`, `with_pkce`, `with_authorization_param` and `with_issuer`. Endpoints are an `OAuth2Endpoints`. |
+| `OAuth2ProviderOptions` |  |  | Not ported: `OAuth2Provider::new` and its builder methods; `with_issuer(issuer, iss_parameter_supported)` makes the iss flag without an issuer unrepresentable. |
 | `OAuth2TokenResult` | `udibo_oauth2_identity::external::OAuth2TokenResult` |  |  |
-| `discordProvider` | `udibo_oauth2_identity::external::discord::discord_provider` |  |  |
-| `DiscordProviderOptions` | `udibo_oauth2_identity::external::discord::DiscordProviderOptions` |  |  |
-| `appleProvider` | `udibo_oauth2_identity::external::apple::apple_provider` |  |  |
-| `AppleProviderOptions` | `udibo_oauth2_identity::external::apple::AppleProviderOptions` |  |  |
-| `APPLE_AUDIENCE` | `udibo_oauth2_identity::external::apple::APPLE_AUDIENCE` |  |  |
-| `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | `udibo_oauth2_identity::external::apple::APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` |  |  |
-| `AppleClientSecretFactory` | `udibo_oauth2_identity::external::apple::AppleClientSecretFactory` |  |  |
-| `AppleClientSecretOptions` | `udibo_oauth2_identity::external::apple::AppleClientSecretOptions` |  |  |
-| `createAppleClientSecretFactory` | `udibo_oauth2_identity::external::apple::create_apple_client_secret_factory` |  |  |
-| `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | `udibo_oauth2_identity::external::apple::DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` |  |  |
-| `generateAppleClientSecret` | `udibo_oauth2_identity::external::apple::generate_apple_client_secret` |  |  |
+| `discordProvider` | `udibo_oauth2_identity::external::discord_provider` |  | Returns an `OAuth2Provider`. |
+| `DiscordProviderOptions` |  |  | Not ported: `discord_provider(client_id, client_secret, http)`; chain `OAuth2Provider::with_scopes` to change the scopes. |
+| `appleProvider` | `udibo_oauth2_identity::external::AppleProvider::new` |  | Takes `AppleClientSecretOptions`; `AppleProvider::with_client_secret` takes any `AppleClientSecretSource` instead. |
+| `AppleProviderOptions` |  |  | Not ported: `AppleProvider::new(AppleClientSecretOptions, http)` with `with_scopes` and `with_clock`. |
+| `APPLE_AUDIENCE` | `udibo_oauth2_identity::external::APPLE_AUDIENCE` |  |  |
+| `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | `udibo_oauth2_identity::external::APPLE_CLIENT_SECRET_MAX_TTL` |  | A `Duration`. |
+| `AppleClientSecretFactory` | `udibo_oauth2_identity::external::AppleClientSecretSource` |  | A trait; `AppleClientSecretFactory` is the caching implementation. |
+| `AppleClientSecretOptions` | `udibo_oauth2_identity::external::AppleClientSecretOptions` |  | `AppleClientSecretOptions::new(team_id, key_id, client_id, private_key)` with `with_expires_in`, `with_provider_id` and `with_clock`. |
+| `createAppleClientSecretFactory` | `udibo_oauth2_identity::external::AppleClientSecretFactory::new` |  | `with_renew_before` sets the renewal window. |
+| `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | `udibo_oauth2_identity::external::DEFAULT_APPLE_CLIENT_SECRET_TTL` |  | A `Duration`. |
+| `generateAppleClientSecret` | `udibo_oauth2_identity::external::generate_apple_client_secret` |  |  |
 
 ## `@udibo/oauth2/identity/mfa`
 

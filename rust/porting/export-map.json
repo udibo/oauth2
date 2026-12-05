@@ -272,7 +272,7 @@
     },
     "identity/external/apple-client-secret.ts": {
       "crate": "udibo-oauth2-identity",
-      "module": "external::apple"
+      "module": "external"
     },
     "identity/password.ts": {
       "crate": "udibo-oauth2-identity",
@@ -364,19 +364,19 @@
     },
     "identity/external/google.ts": {
       "crate": "udibo-oauth2-identity",
-      "module": "external::google"
+      "module": "external"
     },
     "identity/external/github.ts": {
       "crate": "udibo-oauth2-identity",
-      "module": "external::github"
+      "module": "external"
     },
     "identity/external/discord.ts": {
       "crate": "udibo-oauth2-identity",
-      "module": "external::discord"
+      "module": "external"
     },
     "identity/external/apple.ts": {
       "crate": "udibo-oauth2-identity",
-      "module": "external::apple"
+      "module": "external"
     },
     "identity/mfa/totp.ts": {
       "crate": "udibo-oauth2-identity",
@@ -1294,6 +1294,81 @@
     },
     "identity/mfa/service.ts#StartEnrollmentOptions": {
       "skip": "`MfaService::start_enrollment(user_id, issuer, account_name)` takes the fields as arguments."
+    },
+    "identity/external/errors.ts#isExternalAuthError": {
+      "skip": "Rust errors are typed; match on `ExternalAuthError`."
+    },
+    "identity/external/flow.ts#DEFAULT_MAX_TRANSIENT_AGE_MS": {
+      "name": "DEFAULT_MAX_TRANSIENT_AGE",
+      "note": "A `Duration`."
+    },
+    "identity/external/flow.ts#ExternalAuthFinishInput": {
+      "skip": "`ExternalAuthFlow::finish(callback, &transient)` takes the callback URL, path or query as a string."
+    },
+    "identity/external/flow.ts#ExternalAuthFlowOptions": {
+      "skip": "`ExternalAuthFlow::new(provider)` with `with_max_transient_age` and `with_clock`."
+    },
+    "identity/external/flow.ts#ExternalAuthStartInput": {
+      "name": "ExternalAuthStart",
+      "note": "The redirect URI is `start`'s first argument."
+    },
+    "identity/external/oidc.ts#oidcProvider": {
+      "name": "OidcProvider::new",
+      "note": "Returns `Result`: a non-`https` issuer is a `configuration` error. Every request goes through the `HttpClient` the caller passes, and redirects are refused."
+    },
+    "identity/external/oauth2.ts#oauth2Provider": {
+      "name": "OAuth2Provider::new",
+      "note": "Options are builder methods: `with_scopes`, `with_scope_separator`, `with_pkce`, `with_authorization_param` and `with_issuer`. Endpoints are an `OAuth2Endpoints`."
+    },
+    "identity/external/oauth2.ts#OAuth2ProviderOptions": {
+      "skip": "`OAuth2Provider::new` and its builder methods; `with_issuer(issuer, iss_parameter_supported)` makes the iss flag without an issuer unrepresentable."
+    },
+    "identity/external/google.ts#googleProvider": {
+      "name": "google_provider",
+      "note": "Returns an `OidcProvider`; takes `OidcProviderOptions` for scopes, `azp`, discovery cache and clock."
+    },
+    "identity/external/google.ts#GoogleProviderOptions": {
+      "skip": "`google_provider(client_id, client_secret, http, OidcProviderOptions)`."
+    },
+    "identity/external/github.ts#githubProvider": {
+      "name": "GithubProvider::new",
+      "note": "`with_scopes` replaces the default scopes."
+    },
+    "identity/external/github.ts#GithubProviderOptions": {
+      "skip": "`GithubProvider::new(client_id, client_secret, http)` with `with_scopes`."
+    },
+    "identity/external/discord.ts#discordProvider": {
+      "name": "discord_provider",
+      "note": "Returns an `OAuth2Provider`."
+    },
+    "identity/external/discord.ts#DiscordProviderOptions": {
+      "skip": "`discord_provider(client_id, client_secret, http)`; chain `OAuth2Provider::with_scopes` to change the scopes."
+    },
+    "identity/external/apple.ts#appleProvider": {
+      "name": "AppleProvider::new",
+      "note": "Takes `AppleClientSecretOptions`; `AppleProvider::with_client_secret` takes any `AppleClientSecretSource` instead."
+    },
+    "identity/external/apple.ts#AppleProviderOptions": {
+      "skip": "`AppleProvider::new(AppleClientSecretOptions, http)` with `with_scopes` and `with_clock`."
+    },
+    "identity/external/apple-client-secret.ts#APPLE_CLIENT_SECRET_MAX_TTL_SECONDS": {
+      "name": "APPLE_CLIENT_SECRET_MAX_TTL",
+      "note": "A `Duration`."
+    },
+    "identity/external/apple-client-secret.ts#DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS": {
+      "name": "DEFAULT_APPLE_CLIENT_SECRET_TTL",
+      "note": "A `Duration`."
+    },
+    "identity/external/apple-client-secret.ts#AppleClientSecretFactory": {
+      "name": "AppleClientSecretSource",
+      "note": "A trait; `AppleClientSecretFactory` is the caching implementation."
+    },
+    "identity/external/apple-client-secret.ts#createAppleClientSecretFactory": {
+      "name": "AppleClientSecretFactory::new",
+      "note": "`with_renew_before` sets the renewal window."
+    },
+    "identity/external/apple-client-secret.ts#AppleClientSecretOptions": {
+      "note": "`AppleClientSecretOptions::new(team_id, key_id, client_id, private_key)` with `with_expires_in`, `with_provider_id` and `with_clock`."
     }
   }
 }
