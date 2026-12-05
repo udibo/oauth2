@@ -1,10 +1,12 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { buildRequest, runScenario } from "./execute.ts";
-import type { ScenarioFile } from "./scenario.ts";
+import { basicAuthorization, buildRequest, runScenario } from "./execute.ts";
+import { SUITE_ROOT, type ScenarioFile } from "./scenario.ts";
 
 const calls: { method: string; url: string; body: string; auth?: string }[] = [];
 let server: Server;
@@ -97,5 +99,20 @@ describe("buildRequest", () => {
     const request = buildRequest("http://h", { path: "/token", form: { scope: ["a", "b"] } });
     expect(request.method).toBe("POST");
     expect(await request.text()).toBe("scope=a&scope=b");
+  });
+});
+
+const basicVectors = JSON.parse(readFileSync(join(SUITE_ROOT, "vectors", "basic-auth.json"), "utf8")) as {
+  encode: { client_id: string; client_secret: string; header: string }[];
+};
+
+describe("the runner's Basic header", () => {
+  it.each(basicVectors.encode)("encodes $client_id:$client_secret exactly as the vector", (row) => {
+    expect(basicAuthorization(row.client_id, row.client_secret)).toBe(row.header);
+    const request = buildRequest("http://127.0.0.1:1", {
+      path: "/token",
+      basic: { username: row.client_id, password: row.client_secret },
+    });
+    expect(request.headers.get("authorization")).toBe(row.header);
   });
 });

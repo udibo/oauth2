@@ -19,6 +19,19 @@ function toQuery(values: Record<string, string | string[]>): URLSearchParams {
   return params;
 }
 
+function formComponent(value: string): string {
+  return new URLSearchParams([["", value]]).toString().slice(1);
+}
+
+/**
+ * The RFC 6749 section 2.3.1 Basic header: each part form-url-encoded
+ * (`application/x-www-form-urlencoded`), joined by a colon, base64-encoded.
+ * `vectors/basic-auth.json` pins the exact bytes.
+ */
+export function basicAuthorization(clientId: string, clientSecret: string): string {
+  return `Basic ${Buffer.from(`${formComponent(clientId)}:${formComponent(clientSecret)}`).toString("base64")}`;
+}
+
 /** Builds the `fetch` arguments for a request step after interpolation. */
 export function buildRequest(target: string, spec: RequestSpec): Request {
   const url = new URL(spec.path, target);
@@ -36,12 +49,7 @@ export function buildRequest(target: string, spec: RequestSpec): Request {
     body = JSON.stringify(spec.json);
     if (!headers.has("content-type")) headers.set("content-type", "application/json");
   }
-  if (spec.basic) {
-    const encode = (value: string): string =>
-      encodeURIComponent(value).replace(/%20/g, "+");
-    const credentials = `${encode(spec.basic.username)}:${encode(spec.basic.password)}`;
-    headers.set("authorization", `Basic ${Buffer.from(credentials).toString("base64")}`);
-  }
+  if (spec.basic) headers.set("authorization", basicAuthorization(spec.basic.username, spec.basic.password));
   if (spec.bearer !== undefined) headers.set("authorization", `Bearer ${spec.bearer}`);
   const method = spec.method ?? (body === undefined ? "GET" : "POST");
   return new Request(url, { method, headers, ...(body === undefined ? {} : { body }) });
