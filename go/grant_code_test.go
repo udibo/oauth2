@@ -1,0 +1,120 @@
+package oauth2_test
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"testing"
+	"time"
+
+	"github.com/udibo/oauth2/go"
+)
+
+type faultCodeStore struct {
+	*oauth2.MemoryTokenStore
+	fault               func() (oauth2.CodeExchange, error)
+	commitBeforeFailure bool
+	saved               *oauth2.Token
+}
+
+func (s *faultCodeStore) ExchangeCode(ctx context.Context, code string, record oauth2.AuthorizationCode, token oauth2.Token) (oauth2.CodeExchange, error) {
+	if s.fault == nil || s.commitBeforeFailure {
+		result, err := s.MemoryTokenStore.ExchangeCode(ctx, code, record, token)
+		if err != nil || s.fault == nil {
+			return result, err
+		}
+		s.saved = result.Token
+	}
+	return s.fault()
+}
+
+func TestGrantCodeExchangeRetry(t *testing.T) {
+	denied, _ := oauth2.NewError(oauth2.ErrorOptions{Code: "invalid_scope"})
+	outage, _ := oauth2.NewError(oauth2.ErrorOptions{Code: "temporarily_unavailable"})
+	for _, tc := range []struct {
+		name          string
+		result        oauth2.CodeExchange
+		failure       error
+		commit, retry bool
+		want          string
+	}{
+		{"refused", oauth2.CodeExchange{Kind: oauth2.Refused, Refusal: denied}, nil, false, false, "invalid_scope"},
+		{"store refused", oauth2.CodeExchange{}, denied, false, false, "invalid_scope"},
+		{"store unavailable", oauth2.CodeExchange{}, outage, false, true, "temporarily_unavailable"},
+		{"server refusal", oauth2.CodeExchange{Kind: oauth2.Refused, Refusal: outage}, nil, false, true, "temporarily_unavailable"},
+		{"before commit", oauth2.CodeExchange{}, errors.New("connection lost"), false, true, "server_error"},
+		{"after commit", oauth2.CodeExchange{}, errors.New("connection lost"), true, false, "server_error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, sub, now := memoryFixture(t)
+			store := &faultCodeStore{MemoryTokenStore: base, commitBeforeFailure: tc.commit, fault: func() (oauth2.CodeExchange, error) { return tc.result, tc.failure }}
+			svc, client, request := prepareExchange(t, store, sub, now)
+			issue := func() (*oauth2.Token, error) {
+				return (oauth2.AuthorizationCodeGrant{}).Exchange(t.Context(), svc, client, request)
+			}
+			if token, err := issue(); token != nil || err == nil || oauth2.ProtocolError(err).Code() != tc.want {
+				t.Fatalf("initial exchange got %v, %v", token, err)
+			}
+			store.fault = nil
+			token, err := issue()
+			if tc.retry {
+				if token == nil || err != nil {
+					t.Fatalf("retry failed: %v", err)
+				}
+			} else if token != nil || err == nil || oauth2.ProtocolError(err).Code() != "invalid_grant" {
+				t.Fatal("spent credential redeemed on retry")
+			}
+			if tc.commit {
+				if store.saved == nil {
+					t.Fatal("fixture failed to commit")
+				}
+				got, err := base.GetToken(t.Context(), store.saved.AccessToken)
+				if err != nil || got != nil {
+					t.Fatal("authenticated replay left a token live")
+				}
+			}
+		})
+	}
+}
+func prepareExchange(t *testing.T, store *faultCodeStore, sub oauth2.GrantSubject, now oauth2.Clock) (oauth2.ServerServices, *oauth2.AuthenticatedClient, oauth2.GrantRequest) {
+	t.Helper()
+	verifier := oauth2.NewVerifier()
+	redirect := "https://client.example/callback"
+	code := oauth2.AuthorizationCode{GrantSubject: sub, Code: "presented", Challenge: oauth2.S256Challenge(verifier), ChallengeMethod: "S256", RedirectURI: redirect, ExpiresAt: now().Add(time.Minute)}
+	if err := store.SaveAuthorizationCode(t.Context(), code); err != nil {
+		t.Fatal(err)
+	}
+	policy, err := oauth2.NewDefaultTokenPolicy(oauth2.TokenPolicyOptions{Clock: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := oauth2.ServerServices{Tokens: store, AuthorizationCodes: store, RefreshTokens: store, Clock: now, Policy: policy, Generator: oauth2.OpaqueTokenGenerator{}}
+	client := &oauth2.AuthenticatedClient{Registration: &oauth2.RegisteredClient{Client: sub.Client, Public: true, GrantTypes: []string{"authorization_code", "refresh_token"}}, Method: oauth2.AuthNone}
+	return svc, client, oauth2.GrantRequest{Form: url.Values{"code": {code.Code}, "code_verifier": {verifier}, "redirect_uri": {redirect}}}
+}
+
+func TestPublicCodeReplayAfterRotation(t *testing.T) {
+	base, sub, now := memoryFixture(t)
+	svc, c, r := prepareExchange(t, &faultCodeStore{MemoryTokenStore: base}, sub, now)
+	grant := oauth2.AuthorizationCodeGrant{}
+	ctx := t.Context()
+	issued, err := grant.Exchange(ctx, svc, c, r)
+	if err != nil || issued.Refresh == nil {
+		t.Fatalf("issue: %v", err)
+	}
+	rotated, err := (oauth2.RefreshTokenGrant{}).Exchange(ctx, svc, c, oauth2.GrantRequest{Form: url.Values{"refresh_token": {issued.Refresh.Value}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier := r.Form.Get("code_verifier")
+	for _, v := range []string{"", oauth2.NewVerifier(), verifier} {
+		r.Form.Set("code_verifier", v)
+		if tok, err := grant.Exchange(ctx, svc, c, r); err == nil || tok != nil || oauth2.ProtocolError(err).Code() != "invalid_grant" {
+			t.Fatal("replayed code redeemed")
+		}
+		found, err := base.GetRefreshToken(ctx, rotated.Refresh.Value)
+		if err != nil || (found == nil) != (v == verifier) {
+			t.Fatalf("replay revoked wrong family: correct verifier %v", v == verifier)
+		}
+	}
+}

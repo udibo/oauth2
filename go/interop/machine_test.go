@@ -24,10 +24,10 @@ type clientID string
 
 func (c clientID) ClientID() string { return string(c) }
 
-func tsServer(t *testing.T) string {
+func tsHarness(t *testing.T, script string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
-	cmd := exec.CommandContext(ctx, "node", "conformance/harness.ts", "--exit-with-stdin")
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	cmd := exec.CommandContext(ctx, "node", script, "--exit-with-stdin")
 	cmd.Dir = "../../typescript"
 	input, err := cmd.StdinPipe()
 	if err != nil {
@@ -57,11 +57,17 @@ func tsServer(t *testing.T) string {
 	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" {
 		t.Fatal("unexpected harness address")
 	}
+	return address
+}
+
+func tsServer(t *testing.T) string {
+	t.Helper()
+	address := tsHarness(t, "conformance/harness.ts")
 	seed, err := os.ReadFile("../../conformance/fixtures/seeds/default.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address+"/__conformance/reset", bytes.NewReader(seed))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, address+"/__conformance/reset", bytes.NewReader(seed))
 	if err != nil {
 		t.Fatal(err)
 	}

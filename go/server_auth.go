@@ -11,10 +11,12 @@ import (
 // RegisteredClient holds the application model and its allowed grant types.
 // A public client is identified by ID and never authenticated by a secret.
 type RegisteredClient struct {
-	Client      Client
-	Public      bool
-	RequireDPoP bool
-	GrantTypes  []string
+	Client                                                    Client
+	Public                                                    bool
+	RequireDPoP                                               bool
+	GrantTypes                                                []string
+	RedirectURIs, PostLogoutRedirectURIs                      []string
+	AccessTokenFormat, AccessTokenAlgorithm, IDTokenAlgorithm string
 }
 
 // ServerClients resolves registrations and verifies confidential client secrets.

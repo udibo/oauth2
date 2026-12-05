@@ -98,7 +98,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | --- | --- | --- |
 | `EndSessionContext` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `EndSessionResult` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `EndSessionFn` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `EndSessionFn` | EndSession | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `UncheckedServices` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `ServedBy` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `AuthorizationServerGrants` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
@@ -135,9 +135,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `saveIssuedToken` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `TokenRequest` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `TokenRequestBinding` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `AuthorizationCodeGrant` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `AuthorizationCodeGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `AuthorizationCodeGrantServices` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `AuthorizationCodeGrant` | AuthorizationCodeGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `AuthorizationCodeGrantOptions` | AuthorizationCodeGrant.Approve and AuthorizationServerOptions | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `AuthorizationCodeGrantServices` | ServerServices and AuthorizationCodeStore | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `CodeReuseEvent` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `GenerateAuthorizationCodeOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `ClientCredentialsGrant` | ClientCredentialsGrant | Available |
@@ -161,14 +161,14 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `SigningKey` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `SigningKeyProvider` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `signJwt` | oauthcrypto.SignRS256 | Partial · [#421](https://github.com/udibo/oauth2/issues/421) |
-| `StaticSigningKeyProvider` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `StaticSigningKeyProvider` | NewSigningKeys | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `JwtAccessTokenClient` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `TokenSize` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `verifyJwt` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `VerifyJwtOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `RefreshTokenGrant` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `RefreshTokenGrant` | RefreshTokenGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `RefreshTokenGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `RefreshTokenGrantServices` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `RefreshTokenGrantServices` | ServerServices and RefreshTokenStore | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `TokenReuseEvent` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `PasswordGrant` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `PasswordGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |

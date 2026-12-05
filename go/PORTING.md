@@ -1,7 +1,7 @@
 # Porting OAuth2 to Go
 
 The module path is `github.com/udibo/oauth2/go`. It supports Go 1.26 and later.
-The current revision contains the first foundations for the client and resource server.
+The module contains the direct client, resource verification and authorization server handlers.
 
 | Go decision | Reason |
 | --- | --- |
@@ -87,25 +87,33 @@ the updated credential to the session owner.
 
 ## Authorization server
 
-`AuthorizationServer` implements `http.Handler`. Its current built-in grant
-is client credentials, with opaque bearer or ES256 DPoP issuance. The server
-resolves the clock, store, policy and generator once at construction. Extra
-grants cannot use a reserved built-in type. The client registry separates
-registration lookup from secret verification so the returned authentication
-method records the check that succeeded. Introspection and revocation default to credentials belonging to the calling
-client. A deployment can use CanIntrospect to authorize a separate resource
-server. TypeScript defaults to any client admitted to introspection. The server supports a nonce
-policy before the atomic DPoP replay check.
+`AuthorizationServer` implements `http.Handler`. Its built-in slots accept
+authorization code, refresh token and client credentials. The constructor
+resolves each grant's dependencies once and requires its atomic store slice.
+Extra grants have their own registration list. Client authentication reports
+the check performed. Introspection and revocation default to credentials
+belonging to the calling client. Use `CanIntrospect` to authorize a separate
+resource server. TypeScript defaults to any client admitted to introspection.
+
+The authorization endpoint accepts GET and form POST. The application's
+`Approve` hook handles login and consent and returns a user, approved scope
+and authentication context. Go requires an exact registered HTTPS redirect
+or an explicitly enabled HTTP loopback URI. A public client must present the
+original verifier to revoke a code's issued family through replay. Refresh
+always rotates and uses zero replay grace. Go requires the original key on
+every DPoP-bound refresh, including confidential clients.
+
+`NewSigningKeys` accepts an ordered snapshot of ES256 and RS256 private
+JWKs. The issuer publishes their public components and selects the first key
+matching the client's registered algorithm. Access tokens default to opaque.
+A client can opt into RFC 9068 JWTs. OpenID requests use the same issuer keys
+for ID tokens. UserInfo requires a user token with the openid scope and gets
+additional claims from the host's scoped callback. Logout requires a current
+issuer-signed ID token and passes its subject to the host to end the matching
+browser session. Logout redirects must exactly match the client's registration.
 
 Run `go run ./cmd/conformance-server --exit-with-stdin` to start the seedable
-Go harness. Add `--client` for the standalone client harness. Both expose
-the manual clock control and accept `--port`. The CI interop suite exercises native client credentials,
-introspection, revocation, DPoP and token endpoint errors with that handler.
-Authorization code, refresh, device, password and token exchange grants,
-interactive identity and the BFF have separate tracking issues.
-
-The scenario check reads Vitest's JSON reports from the Go client, cross,
-resource and native server runs. Each shared scenario ID must appear exactly
-once across the set of passing IDs and the Go ledger. Some resource scenarios
-still use the TypeScript issuer for setup. A standalone run of every server
-scenario against the Go issuer is tracked in #429.
+Go issuer. Add `--client` for the direct client harness. Both accept
+`--port` and expose a manual clock. CI runs the full shared server catalog
+against Go and exercises the four cross scenarios in both directions with
+TypeScript. The scenario check reconciles the passing IDs with the Go ledger.

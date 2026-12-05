@@ -15,11 +15,13 @@ import (
 // ServerServices supplies one resolved set of dependencies to every grant.
 // Grant types with atomic exchange operations also require their typed store.
 type ServerServices struct {
-	Clients   ServerClients
-	Tokens    TokenStore
-	Policy    TokenPolicy
-	Generator TokenGenerator
-	Clock     Clock
+	AuthorizationCodes AuthorizationCodeStore
+	RefreshTokens      RefreshTokenStore
+	Clients            ServerClients
+	Tokens             TokenStore
+	Policy             TokenPolicy
+	Generator          TokenGenerator
+	Clock              Clock
 }
 
 // ServerGrant handles already authenticated requests for registered clients.
@@ -46,21 +48,9 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 		return nil, err
 	}
 	subject := GrantSubject{Client: client.Registration.Client, Scope: scope}
-	decision, err := s.Policy.AcceptedScope(ctx, subject)
+	subject.Scope, err = approvedScope(ctx, s.Policy, subject)
 	if err != nil {
 		return nil, err
-	}
-	switch decision.Kind {
-	case AcceptScope:
-	case GrantScope:
-		for _, v := range decision.Scope {
-			if !slices.Contains(scope, v) {
-				return nil, errors.New("policy expanded scope")
-			}
-		}
-		subject.Scope = slices.Clone(decision.Scope)
-	default:
-		return nil, oauthFailure("invalid_scope")
 	}
 	expires, err := s.Policy.AccessTokenExpiresAt(ctx, subject)
 	if err != nil {
@@ -82,6 +72,9 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 }
 
 type AuthorizationServerOptions struct {
+	SigningKeys    *SigningKeys
+	UserInfoClaims UserInfoClaims
+	EndSession     EndSession
 	// CanIntrospect authorizes a client to inspect a live token. By default a
 	// client may inspect only its own tokens.
 	CanIntrospect func(context.Context, *AuthenticatedClient, *Token, TokenHint) (bool, error)
@@ -90,6 +83,8 @@ type AuthorizationServerOptions struct {
 	Nonce             DPoPNoncePolicy
 	Issuer            string
 	Services          ServerServices
+	AuthorizationCode *AuthorizationCodeGrant
+	RefreshToken      *RefreshTokenGrant
 	ClientCredentials *ClientCredentialsGrant
 	Extras            []ServerGrant
 	Scopes            []string
@@ -98,9 +93,10 @@ type AuthorizationServerOptions struct {
 }
 
 type AuthorizationServer struct {
-	options AuthorizationServerOptions
-	grants  map[string]ServerGrant
-	order   []string
+	userInfoHandler http.Handler
+	options         AuthorizationServerOptions
+	grants          map[string]ServerGrant
+	order           []string
 }
 
 func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer, error) {
@@ -121,8 +117,14 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	if s.Policy == nil {
 		s.Policy, _ = NewDefaultTokenPolicy(TokenPolicyOptions{Clock: s.Clock})
 	}
+	if o.SigningKeys != nil && len(o.SigningKeys.keys) == 0 {
+		return nil, errors.New("empty issuer keys")
+	}
 	if s.Generator == nil {
-		s.Generator = OpaqueTokenGenerator{}
+		s.Generator = issuerTokenGenerator{keys: o.SigningKeys, issuer: o.Issuer, clock: s.Clock, clients: s.Clients}
+	}
+	if o.RefreshToken == nil {
+		s.RefreshTokens = nil
 	}
 	o.Services = s
 	if o.ErrorFormat != OAuthFormat && o.ErrorFormat != ProblemDetailsFormat {
@@ -136,6 +138,22 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		}
 	}
 	server := &AuthorizationServer{options: o, grants: make(map[string]ServerGrant)}
+	if g := o.AuthorizationCode; g != nil {
+		if s.AuthorizationCodes == nil || g.Approve == nil {
+			return nil, errors.New("authorization code grant requires an atomic code store and approval handler")
+		}
+		copied := *g
+		server.options.AuthorizationCode = &copied
+		server.grants[g.GrantType()] = copied
+		server.order = append(server.order, g.GrantType())
+	}
+	if g := o.RefreshToken; g != nil {
+		if s.RefreshTokens == nil {
+			return nil, errors.New("refresh grant requires an atomic rotation store")
+		}
+		server.grants[g.GrantType()] = *g
+		server.order = append(server.order, g.GrantType())
+	}
 	if o.ClientCredentials != nil {
 		server.grants["client_credentials"] = *o.ClientCredentials
 		server.order = append(server.order, "client_credentials")
@@ -155,18 +173,82 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		server.grants[typ] = g
 		server.order = append(server.order, typ)
 	}
+	if o.SigningKeys != nil {
+		next := http.HandlerFunc(server.userInfo)
+		if o.Replay == nil {
+			server.userInfoHandler = BearerHandler(s.Tokens, s.Clock, []string{"openid"}, next)
+		} else {
+			server.userInfoHandler = protectedHandler(s.Tokens, s.Clock, []string{"openid"}, next, issuer.Scheme+"://"+issuer.Host, &DPoPVerifier{Clock: s.Clock, Replay: o.Replay})
+		}
+	} else if o.EndSession != nil || o.UserInfoClaims != nil {
+		return nil, errors.New("OpenID endpoints require signing keys")
+	}
 	return server, nil
 }
 func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
-	if path == "/.well-known/oauth-authorization-server" {
+	if path == "/authorize" && s.options.AuthorizationCode != nil {
+		s.authorize(w, r)
+		return
+	}
+	if path == "/userinfo" && s.userInfoHandler != nil {
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Method != "GET" && r.Method != "POST" {
+			w.Header().Set("Allow", "GET, POST")
+			w.WriteHeader(405)
+			return
+		}
+		s.userInfoHandler.ServeHTTP(w, r)
+		return
+	}
+	if path == "/end_session" && s.options.EndSession != nil {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if r.Method != "GET" {
+			w.Header().Set("Allow", "GET")
+			w.WriteHeader(405)
+			return
+		}
+		if err := s.logout(w, r); err != nil {
+			_ = ProtocolError(err).Write(w, s.options.ErrorFormat)
+		}
+		return
+	}
+	if path == "/jwks" && s.options.SigningKeys != nil {
+		if r.Method != "GET" {
+			w.Header().Set("Allow", "GET")
+			w.WriteHeader(405)
+			return
+		}
+		w.Header().Set("Content-Type", "application/jwk-set+json")
+		_, _ = w.Write(s.options.SigningKeys.public)
+		return
+	}
+	if path == "/.well-known/oauth-authorization-server" || path == "/.well-known/openid-configuration" && s.options.SigningKeys != nil {
 		if r.Method != "GET" {
 			w.Header().Set("Allow", "GET")
 			w.WriteHeader(405)
 			return
 		}
 		base := strings.TrimSuffix(s.options.Issuer, "/")
-		doc := map[string]any{"issuer": s.options.Issuer, "authorization_endpoint": base + "/authorize", "token_endpoint": base + "/token", "introspection_endpoint": base + "/introspect", "revocation_endpoint": base + "/revoke", "grant_types_supported": append([]string{}, s.order...), "token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post", "none"}, "response_types_supported": []string{}, "request_parameter_supported": false, "request_uri_parameter_supported": false}
+		doc := map[string]any{"issuer": s.options.Issuer, "authorization_endpoint": base + "/authorize", "token_endpoint": base + "/token", "introspection_endpoint": base + "/introspect", "revocation_endpoint": base + "/revoke", "grant_types_supported": append([]string{}, s.order...), "token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post", "none"}, "response_types_supported": []string{}}
+		if keys := s.options.SigningKeys; keys != nil {
+			doc["userinfo_endpoint"] = base + "/userinfo"
+			if s.options.EndSession != nil {
+				doc["end_session_endpoint"] = base + "/end_session"
+			}
+			doc["jwks_uri"] = base + "/jwks"
+			doc["subject_types_supported"] = []string{"public"}
+			doc["id_token_signing_alg_values_supported"] = keys.algorithms
+		}
+		if s.options.AuthorizationCode != nil {
+			doc["request_parameter_supported"] = false
+			doc["request_uri_parameter_supported"] = false
+			doc["response_types_supported"] = []string{"code"}
+			doc["authorization_response_iss_parameter_supported"] = true
+			doc["code_challenge_methods_supported"] = []string{"S256"}
+			doc["prompt_values_supported"] = []string{"none", "login", "consent"}
+		}
 		if s.options.Replay != nil {
 			doc["dpop_signing_alg_values_supported"] = []string{"ES256"}
 		}
@@ -277,6 +359,9 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 		if tok == nil || tok.AccessToken == "" {
 			return nil, errors.New("grant returned no access token")
 		}
+		if req.Confirmation != nil && (tok.Confirmation == nil || *req.Confirmation != *tok.Confirmation) {
+			return nil, errors.New("grant discarded requested DPoP binding")
+		}
 		result := map[string]any{"access_token": tok.AccessToken, "token_type": "Bearer"}
 		if tok.Confirmation != nil {
 			result["token_type"] = "DPoP"
@@ -289,6 +374,13 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 		}
 		if tok.Refresh != nil {
 			result["refresh_token"] = tok.Refresh.Value
+		}
+		if s.options.SigningKeys != nil && tok.User != nil && slices.Contains(tok.Scope, "openid") {
+			id, err := s.idToken(tok, client.Registration)
+			if err != nil {
+				return nil, err
+			}
+			result["id_token"] = id
 		}
 		return result, nil
 	}
