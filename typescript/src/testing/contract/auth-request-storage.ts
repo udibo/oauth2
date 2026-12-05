@@ -328,15 +328,9 @@ export function runAuthRequestStorageContractTests(
         count: number,
         use: (handles: AuthRequestStorage[]) => Promise<T>,
       ): Promise<T> {
-        const opened = await Promise.allSettled(
-          Array.from({ length: count }, () => open()),
-        );
-        const handles = opened.flatMap((result) =>
-          result.status === "fulfilled" ? [result.value] : [],
-        );
+        const handles: AuthRequestStorage[] = [];
         try {
-          const failed = opened.find((result) => result.status === "rejected");
-          if (failed) throw failed.reason;
+          while (handles.length < count) handles.push(await open());
           return await use(handles);
         } finally {
           await Promise.all(handles.map((handle) => closeHandle(handle)));
