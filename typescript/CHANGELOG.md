@@ -1,3 +1,13 @@
+## [0.99.0](https://github.com/udibo/oauth2/compare/0.98.0...0.99.0) (2026-12-05)
+
+### ⚠ BREAKING CHANGES
+
+* **typescript:** user types need id: string; subjectOf throws; AuthRequestStorage must implement take; AbstractScope and OAuth2ClientBase are renamed; the take contract option is atomicTake; servers no longer expose protected clock or resolveContext.
+
+### Code Refactoring
+
+* **typescript:** require a user id and an atomic auth request take ([#395](https://github.com/udibo/oauth2/issues/395)) ([2715673](https://github.com/udibo/oauth2/commit/271567319fe80fdf5fe83cdc8792957d8d8606c6)), closes [#366](https://github.com/udibo/oauth2/issues/366)
+
 ## [0.98.0](https://github.com/udibo/oauth2/compare/0.97.0...0.98.0) (2026-12-05)
 
 ### ⚠ BREAKING CHANGES
