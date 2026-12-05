@@ -490,21 +490,6 @@
     "issue": "https://github.com/udibo/oauth2/issues/429"
   },
   {
-    "id": "resource.bearer.missing-token-challenge",
-    "reason": "The Go authorization and resource server harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "resource.bearer.invalid-token-challenge",
-    "reason": "The Go authorization and resource server harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "resource.bearer.user-token-carries-subject",
-    "reason": "The Go authorization and resource server harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
     "id": "revocation.access-token.revoked-token-stops-working",
     "reason": "The Go authorization and resource server harness is pending.",
     "issue": "https://github.com/udibo/oauth2/issues/429"
