@@ -91,7 +91,9 @@ the updated credential to the session owner.
 authorization code, device code, refresh token, client credentials, password and token exchange. The constructor
 resolves each grant's dependencies once and requires its atomic store slice.
 Extra grants have their own registration list. Client authentication reports
-the check performed. Introspection and revocation default to credentials
+the check performed. A public client may omit its secret or send an empty
+secret and resolves with method `none`. A nonempty secret for a public client
+is refused before the secret verifier runs. Introspection and revocation default to credentials
 belonging to the calling client. Use `CanIntrospect` to authorize a separate
 resource server. TypeScript defaults to any client admitted to introspection.
 
@@ -241,3 +243,19 @@ the attempt counted. The conditional lock checks that the threshold still
 stands, so releases by concurrent requests cannot count the same attempt twice.
 The memory adapters are bounded and process-local. Replicas can share the
 same policy by supplying a common atomic store.
+
+### Single-use identity links and email codes
+
+`identity.TokenFlow` issues 32 random bytes as an unpadded Base64URL token.
+Storage keys are SHA-256 hex digests. Inspection distinguishes wrong
+purpose, expiry and prior use. Pending links can be replaced atomically for
+one subject and purpose. The memory store refuses hash reuse and copies all
+JSON data on both write and read.
+
+`identity.EmailOTP` defaults to six decimal digits, five verification
+attempts and a ten-minute lifetime. The delivery callback receives the raw
+code and issuance ID. If delivery fails, Go invalidates that ID, preserving
+another send that completed in the meantime. Verification compares the
+reference code hash after atomically reserving an attempt. Consuming a code
+also retires older codes for the same email and purpose. The memory stores
+keep historical records for inspection and are intended for development.

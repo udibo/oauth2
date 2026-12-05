@@ -15,6 +15,10 @@ const implemented: Record<string, string> = {
   LockoutStore:"identity.LockoutStore",LockoutRecord:"identity.LockoutRecord",LockoutStatus:"identity.LockoutStatus",
   LockoutFailureResult:"identity.LockoutStatus",MemoryLockoutStore:"identity.MemoryLockoutStore",MemoryLockoutStoreOptions:"identity.MemoryLockoutOptions",
   runRateLimitStoreContractTests:"contracttest.RateLimits",runLockoutStoreContractTests:"contracttest.Lockouts",
+  TokenFlowRecord:"identity.TokenFlowRecord",TokenFlowStore:"identity.TokenFlowStore",TokenFlowService:"identity.TokenFlow",
+  TokenFlowServiceOptions:"identity.TokenFlow",MemoryTokenFlowStore:"identity.MemoryTokenFlowStore",CreateTokenOptions:"identity.TokenOptions",CreatedToken:"identity.CreatedToken",TokenStatus:"identity.TokenStatus",
+  OtpRecord:"identity.OTPRecord",OtpStore:"identity.OTPStore",MemoryOtpStore:"identity.MemoryOTPStore",EmailOtpService:"identity.EmailOTP",EmailOtpServiceOptions:"identity.EmailOTPOptions",RequestedOtp:"identity.IssuedOTP",VerifyOtpResult:"identity.OTPStatus",
+  runTokenFlowStoreContractTests:"contracttest.TokenFlows",runOtpStoreContractTests:"contracttest.EmailCodes (multiple active records per pair)",
   ClientInterface: "Client", UserInterface: "User", Token: "Token",
   TokenReaderInterface: "TokenReader", TokenTypeHint: "TokenHint",
   TokenConfirmation: "Confirmation", ActorClaim: "Actor", ScopeDecision: "ScopeDecision",
@@ -59,10 +63,12 @@ const implemented: Record<string, string> = {
   runTokenExchangeContractTests:"contracttest.Delegation",
   runDeviceAuthorizationServiceContractTests: "contracttest.DeviceAuthorizations and issuer code generation test",
   runDiscoveryCacheContractTests: "contracttest.DiscoveryCache",
+  runDpopTokenStorageContractTests: "contracttest.DPoPTokenStorage",
   runDpopReplayStoreContractTests: "contracttest.DPoPReplayStore",
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
+  runClientServiceContractTests: ["contracttest.ClientAuthentication (lookup and credentials)", 423],
   HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
   MemorySessionStore:["bff.MemorySessionStore",432],EncryptedCookieSessionStore:["bff.CookieKeys.OpenSession and SealSession",432],
   EncryptedCookieAuthRequestStorage:["bff.CookieKeys.OpenPending and SealPending",432],
