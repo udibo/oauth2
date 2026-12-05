@@ -273,7 +273,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `BffEndpoints` |  |  | Not ported: Browser-side client for a BFF; the Rust port skips browser code. |
 | `AuthorizationCallbackResult` | `udibo_oauth2::client::AuthorizationCallbackResult` | client |  |
 | `AuthorizationRedirect` | `udibo_oauth2::client::AuthorizationRedirect` | client |  |
-| `AuthorizedRequest` | `udibo_oauth2::client::AuthorizedRequest` | client |  |
+| `AuthorizedRequest` |  |  | Not ported: `DirectClient::get_authorization_headers` takes the `&Method` and `&Url` directly. |
 | `AuthorizationServerEndpoints` | `udibo_oauth2::client::AuthorizationServerEndpoints` | client |  |
 | `DeviceAuthorizationOptions` | `udibo_oauth2::client::DeviceAuthorizationOptions` | client |  |
 | `DirectClient` | `udibo_oauth2::client::DirectClient` | client |  |
