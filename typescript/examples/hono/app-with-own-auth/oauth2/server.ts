@@ -410,7 +410,7 @@ await userService.add(ADMIN_USER, "password");
 await userService.add(STANDARD_USER, "password");
 await clientService.add(DEMO_CLIENT, DEMO_CLIENT_SECRET);
 
-export const authServer = new HonoAuthorizationServer<DemoClient, DemoUser>({
+export const authServer = new HonoAuthorizationServer({
   resolve: () => ({
     services: {
       clientService,

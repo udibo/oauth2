@@ -697,17 +697,39 @@ function conditionsOf(configuration: ServerConfiguration): Set<string> {
 const signingKey = await generateSigningKey();
 
 async function createServer(configuration: ServerConfiguration) {
-  const userService = new MemoryUserService();
-  const clientService = new MemoryClientService({ userService });
+  const userService = new MemoryUserService<TestUser>();
+  const clientService = new MemoryClientService<TestClient, TestUser>({
+    userService,
+  });
   await clientService.add({
     id: "client-1",
-    secret: "secret",
     confidential: true,
     grants: ["client_credentials", DEVICE_GRANT_TYPE],
     redirectUris: ["https://example.com/callback"],
-  } as never);
-  const tokenService = new MemoryTokenStore({ clientService, userService });
-  const grants: AuthorizationServerGrants<TestClient, TestUser, BasicScope> = {
+  });
+  const services = {
+    clientService,
+    tokenService: new MemoryTokenStore<TestClient, TestUser>({
+      clientService,
+      userService,
+    }),
+    tokenPolicy,
+    tokenGenerator,
+    authorizationCodeService: new MemoryAuthorizationCodeService<
+      TestClient,
+      TestUser
+    >({ clientService, userService }),
+    deviceAuthorizationService: new MemoryDeviceAuthorizationService<
+      TestClient,
+      TestUser
+    >({ clientService, userService }),
+  };
+  const grants: AuthorizationServerGrants<
+    TestClient,
+    TestUser,
+    BasicScope,
+    typeof services
+  > = {
     clientCredentials: new ClientCredentialsGrant(),
   };
   if (configuration.authorizationCodeGrant) {
@@ -721,25 +743,12 @@ async function createServer(configuration: ServerConfiguration) {
     grants.deviceCode = new DeviceAuthorizationGrant();
   }
   const context = {
-    services: {
-      clientService,
-      tokenService,
-      tokenPolicy,
-      tokenGenerator,
-      authorizationCodeService: new MemoryAuthorizationCodeService({
-        clientService,
-        userService,
-      }),
-      deviceAuthorizationService: new MemoryDeviceAuthorizationService({
-        clientService,
-        userService,
-      }),
-    },
+    services,
     issuer: ISSUER,
     verificationUri: `${ISSUER}/device`,
   };
-  const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
-    resolve: () => context as never,
+  const server = new AuthorizationServer({
+    resolve: () => context,
     grants,
     ...(configuration.scopesSupported
       ? { scopesSupported: ["read", "write"] }
@@ -755,8 +764,8 @@ async function createServer(configuration: ServerConfiguration) {
       ? { endSession: () => Promise.resolve() }
       : {}),
     ...(configuration.acrValues ? { acrValuesSupported: ["urn:mace"] } : {}),
-  } as never);
-  return { server, context: context as never };
+  });
+  return { server, context };
 }
 
 function handle(

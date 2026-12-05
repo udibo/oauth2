@@ -50,6 +50,7 @@ import {
   AuthorizationServer,
   type AuthorizationServerOptions,
   type AuthorizationServerServices,
+  type UncheckedServices,
   ENDPOINT_METHODS,
   ENDPOINT_PATHS,
   type HandleConsentFn,
@@ -193,7 +194,7 @@ export class HonoAuthorizationServer<
   User extends UserInterface,
   S extends ScopeInterface = BasicScope,
   Services extends AuthorizationServerServices<Client, User, S> =
-    AuthorizationServerServices<Client, User, S>,
+    UncheckedServices<Client, User, S>,
 > extends AuthorizationServer<Client, User, S, Services> {
   /** Forwards `options` to the core {@linkcode AuthorizationServer}. */
   constructor(options: AuthorizationServerOptions<Client, User, S, Services>) {

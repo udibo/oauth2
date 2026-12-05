@@ -504,6 +504,12 @@
     }
   },
   "symbols": {
+    "server/authorization-server.ts#UncheckedServices": {
+      "skip": "TypeScript type-level marker that turns off the grant-slot services check; Rust grant traits state their service bounds, so the compiler checks them for every server."
+    },
+    "server/authorization-server.ts#ServedBy": {
+      "skip": "TypeScript type-level check that a slot's grant gets its services; Rust grant traits state their service bounds, so the compiler checks them for every server."
+    },
     "server/services/token.ts#CodeExchange": {
       "feature": "authorization"
     },
