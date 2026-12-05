@@ -1,3 +1,9 @@
+## [0.99.1](https://github.com/udibo/oauth2/compare/0.99.0...0.99.1) (2026-12-05)
+
+### Bug Fixes
+
+* **typescript:** finish the remaining design review follow-ups ([#399](https://github.com/udibo/oauth2/issues/399)) ([9c3d709](https://github.com/udibo/oauth2/commit/9c3d709a33a48dba7ac4b2b8b72df55d0d2044a7)), closes [#366](https://github.com/udibo/oauth2/issues/366)
+
 ## [0.99.0](https://github.com/udibo/oauth2/compare/0.98.0...0.99.0) (2026-12-05)
 
 ### ⚠ BREAKING CHANGES
