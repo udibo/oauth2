@@ -117,6 +117,7 @@ enum Script {
     Claimed,
     Refused(ErrorCode),
     Fail(ErrorCode),
+    Unexpected,
 }
 
 /// The in-memory store, with the exchange's outcome scriptable and
@@ -196,6 +197,9 @@ impl AuthorizationCodeTokenStore<App> for Scripted {
                 "store refused",
             ))),
             Some(Script::Fail(code)) => Err(OAuth2Error::new(code, "store failed")),
+            Some(Script::Unexpected) => Err(OAuth2Error::unexpected(std::io::Error::other(
+                "connection reset",
+            ))),
             None => {
                 if self.drop_resource.load(Ordering::SeqCst) {
                     token.token_mut().resource = None;
@@ -1641,6 +1645,7 @@ mod exchange_table {
             "refused_server_error" => Some(Script::Refused(ErrorCode::Server)),
             "failed_client_error" => Some(Script::Fail(ErrorCode::InvalidRequest)),
             "failed_server_error" => Some(Script::Fail(ErrorCode::TemporarilyUnavailable)),
+            "failed_other" => Some(Script::Unexpected),
             other => panic!("no script for outcome {other}"),
         }
     }
@@ -1648,10 +1653,14 @@ mod exchange_table {
     #[test]
     fn follows_every_row() {
         let rows = rows();
+        let outcomes: Vec<_> = rows.iter().map(|row| row.outcome.as_str()).collect();
+        let without_other: Vec<_> = outcomes
+            .iter()
+            .copied()
+            .filter(|outcome| *outcome != "failed_other")
+            .collect();
         assert_eq!(
-            rows.iter()
-                .map(|row| row.outcome.as_str())
-                .collect::<Vec<_>>(),
+            without_other,
             [
                 "exchanged",
                 "claimed",
@@ -1682,6 +1691,7 @@ mod exchange_table {
                     let expected = match (expected.as_str(), script) {
                         ("store", Some(Script::Refused(code) | Script::Fail(code))) => code,
                         ("invalid_grant", _) => ErrorCode::InvalidGrant,
+                        ("server_error", _) => ErrorCode::Server,
                         other => panic!("{name}: unexpected expectation {other:?}"),
                     };
                     assert_eq!(error.code(), expected, "{name}: {error}");
@@ -1709,6 +1719,66 @@ mod exchange_table {
             };
             assert_eq!(checked, expected_check, "{name}: replay_check");
         }
+    }
+
+    #[test]
+    fn fails_an_unexpected_store_error_as_a_redacted_server_error_keeping_the_code() {
+        let fixture = fixture();
+        let code = seed(&fixture, "app", |_| {});
+        fixture
+            .context
+            .store
+            .script
+            .lock()
+            .unwrap()
+            .replace(Script::Unexpected);
+
+        let (response, body) = send(
+            &fixture,
+            &request(Some(("app", "secret")), &form(&code, &pkce())),
+        );
+
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(body["error"], "server_error");
+        let text = String::from_utf8_lossy(response.body());
+        assert!(
+            !text.contains("connection reset") && !text.contains("unexpected error"),
+            "the store's cause stays out of the response: {text}"
+        );
+        assert!(claimable(&fixture, &code), "nothing was consumed");
+        assert_eq!(
+            fixture
+                .context
+                .store
+                .revoke_code_calls
+                .load(Ordering::SeqCst),
+            0
+        );
+        assert!(
+            app(&fixture, &form(&code, &pkce())).is_ok(),
+            "the retry succeeds"
+        );
+    }
+
+    #[test]
+    fn keeps_an_unexpected_store_errors_cause_as_its_source() {
+        let fixture = fixture();
+        let code = seed(&fixture, "app", |_| {});
+        fixture
+            .context
+            .store
+            .script
+            .lock()
+            .unwrap()
+            .replace(Script::Unexpected);
+
+        let error = app(&fixture, &form(&code, &pkce())).unwrap_err();
+
+        assert_eq!(error.code(), ErrorCode::Server);
+        assert_eq!(
+            std::error::Error::source(&error).map(ToString::to_string),
+            Some("connection reset".to_owned())
+        );
     }
 
     #[test]
