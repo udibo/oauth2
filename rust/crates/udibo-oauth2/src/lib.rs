@@ -24,12 +24,18 @@ compile_error!(
     "udibo-oauth2 needs a crypto backend: enable the `aws-lc-rs` feature (the default) or, for wasm32, `rust-crypto`"
 );
 
+#[cfg(feature = "authorization")]
+#[cfg_attr(docsrs, doc(cfg(feature = "authorization")))]
+pub mod authorization;
 pub mod basic_auth;
 pub mod clock;
 pub mod crypto;
 pub mod error;
 pub mod models;
 pub mod pkce;
+#[cfg(feature = "public-suffix")]
+#[cfg_attr(docsrs, doc(cfg(feature = "public-suffix")))]
+pub mod public_suffix;
 #[cfg(feature = "resource")]
 #[cfg_attr(docsrs, doc(cfg(feature = "resource")))]
 pub mod resource;
