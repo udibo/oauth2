@@ -21,6 +21,8 @@ use crate::models::Client;
 use crate::scope::BasicScope;
 use crate::services::StaticResolver;
 
+mod dpop;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct TestClient;
 
@@ -128,7 +130,7 @@ fn reads_a_bearer_token_in_any_case_with_surrounding_spaces() {
         "  Bearer   abc.def-ghi_jkl~m+n/o==  ",
     ] {
         assert_eq!(
-            bearer_token(header).as_deref(),
+            scheme_token(header, "bearer").as_deref(),
             Some("abc.def-ghi_jkl~m+n/o=="),
             "{header}"
         );
@@ -146,7 +148,7 @@ fn reads_no_bearer_token_from_another_scheme_or_a_malformed_value() {
         "Bearer a=b",
         "Bearerabc",
     ] {
-        assert_eq!(bearer_token(header), None, "{header}");
+        assert_eq!(scheme_token(header, "bearer"), None, "{header}");
     }
 }
 
