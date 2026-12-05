@@ -17,7 +17,7 @@ use common::{App, Memory, TokenShape};
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, RefreshToken, Token};
 use udibo_oauth2::services::{
-    AuthorizationCodeService, AuthorizationCodeTokenStore, DeviceAuthorizationKey,
+    AuthorizationCodeService, AuthorizationCodeTokenStore, CodeExchange, DeviceAuthorizationKey,
     DeviceAuthorizationService, DeviceCodeTokenStore, RefreshTokenStore, TokenReader, TokenStore,
     TokenTypeHint, async_trait,
 };
@@ -162,25 +162,27 @@ impl TokenStore<App> for Held {
 impl AuthorizationCodeTokenStore<App> for Held {
     async fn exchange_code(
         &self,
+        code: &str,
         authorization_code: &AuthorizationCode<App>,
         token: Token<App>,
-    ) -> Result<Option<Token<App>>, OAuth2Error> {
-        let code = authorization_code.code.expose_secret();
+    ) -> Result<CodeExchange<App>, OAuth2Error> {
         let _guard = self.lock(code).await;
         if self.fault == Fault::Burns {
             if !self.codes.revoke(code).await? {
-                return Ok(None);
+                return Ok(CodeExchange::Claimed);
             }
             self.after_claim().await?;
             let mut token = token;
-            token.code = Some(authorization_code.code.clone());
-            return self.inner.save(token).await.map(Some);
+            token.code = Some(code.to_owned().into());
+            return self.inner.save(token).await.map(CodeExchange::Exchanged);
         }
         if self.codes.get(code).await?.is_none() {
-            return Ok(None);
+            return Ok(CodeExchange::Claimed);
         }
         self.after_claim().await?;
-        self.inner.exchange_code(authorization_code, token).await
+        self.inner
+            .exchange_code(code, authorization_code, token)
+            .await
     }
 
     async fn revoke_code(
@@ -200,10 +202,10 @@ impl AuthorizationCodeTokenStore<App> for Held {
 impl DeviceCodeTokenStore<App> for Held {
     async fn exchange_device_code(
         &self,
+        device_code: &str,
         authorization: &DeviceAuthorization<App>,
         token: Token<App>,
-    ) -> Result<Option<Token<App>>, OAuth2Error> {
-        let device_code = authorization.device_code.expose_secret();
+    ) -> Result<CodeExchange<App>, OAuth2Error> {
         let _guard = self.lock(device_code).await;
         if self.fault == Fault::Burns {
             if !self
@@ -211,10 +213,10 @@ impl DeviceCodeTokenStore<App> for Held {
                 .revoke(DeviceAuthorizationKey::DeviceCode(device_code))
                 .await?
             {
-                return Ok(None);
+                return Ok(CodeExchange::Claimed);
             }
             self.after_claim().await?;
-            return self.inner.save(token).await.map(Some);
+            return self.inner.save(token).await.map(CodeExchange::Exchanged);
         }
         if self
             .devices
@@ -222,10 +224,12 @@ impl DeviceCodeTokenStore<App> for Held {
             .await?
             .is_none()
         {
-            return Ok(None);
+            return Ok(CodeExchange::Claimed);
         }
         self.after_claim().await?;
-        self.inner.exchange_device_code(authorization, token).await
+        self.inner
+            .exchange_device_code(device_code, authorization, token)
+            .await
     }
 }
 

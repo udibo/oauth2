@@ -101,22 +101,60 @@ pub trait TokenStore<T: OAuth2Types>: TokenReader<T> {
     async fn revoke_by_user(&self, user_id: &str) -> Result<bool, OAuth2Error>;
 }
 
+/// What [`AuthorizationCodeTokenStore::exchange_code`] and
+/// [`DeviceCodeTokenStore::exchange_device_code`] answer. A store failure,
+/// which must leave the code claimable, is an `Err` instead.
+///
+/// `spec/exchange.yaml` states what the grants do with each outcome.
+#[cfg(feature = "authorization")]
+#[derive(Debug)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "answered once per exchange and matched at once; a box would only add an allocation"
+)]
+pub enum CodeExchange<T: OAuth2Types> {
+    /// The store claimed the code and saved this token.
+    Exchanged(Token<T>),
+    /// The code was already claimed, or never stored; nothing was saved.
+    /// The grant answers `invalid_grant`, and the authorization code grant
+    /// checks the presentation for replay.
+    Claimed,
+    /// The store will not issue a token for this code, for example because
+    /// the token conflicts with what the code allows; nothing was saved. The
+    /// grant spends the code and answers with this error, which must have a
+    /// status below 500: one of 500 or more is read as a failure.
+    Refused(OAuth2Error),
+}
+
 /// A [`TokenStore`] the authorization code grant can redeem codes through.
 #[cfg(feature = "authorization")]
 #[async_trait]
 pub trait AuthorizationCodeTokenStore<T: OAuth2Types>: TokenStore<T> {
-    /// Claims `authorization_code` and saves `token`, issued from it, as one
-    /// step, or does neither. Answers `None` when the code was already
-    /// claimed, so two concurrent exchanges never both get a token. The
-    /// saved token is indexed by the code, as [`TokenStore::save`] does.
+    /// Claims the presented `code` and saves `token`, issued from it, as one
+    /// step, or does neither. Key the claim and the saved token on `code`,
+    /// never on `authorization_code.code`: `authorization_code` is the
+    /// record the grant read for it, passed so the store can check the token
+    /// against it. Concurrent calls for one code save exactly one token.
+    /// `token.code` is already set to `code`.
     ///
-    /// When the save fails after the claim, put the claim back: the code
-    /// stays redeemable and nothing is stored.
+    /// Answers [`CodeExchange::Exchanged`] with the saved token,
+    /// [`Claimed`](CodeExchange::Claimed) when the code was already claimed
+    /// or never stored, or [`Refused`](CodeExchange::Refused) when the store
+    /// will not issue this token. Return `Err` only when the store fails, and
+    /// leave the code claimable then. An `Err` with a status below 500 is
+    /// read as a refusal, so the code is still spent; a refusal with a status
+    /// of 500 or more is read as a failure.
+    ///
+    /// After an exchange, the code service's `get` must answer `None` for
+    /// the code, and [`revoke_code`](Self::revoke_code) must find the token
+    /// by it, with its `code_verifier_hash`; make the two linearizable, as
+    /// committing the claim and the insert in one transaction does.
     async fn exchange_code(
         &self,
+        code: &str,
         authorization_code: &AuthorizationCode<T>,
         token: Token<T>,
-    ) -> Result<Option<Token<T>>, OAuth2Error>;
+    ) -> Result<CodeExchange<T>, OAuth2Error>;
 
     /// Revokes every token issued from `code`, and their rotation families as
     /// [`TokenStore::revoke_family`] does, when a spent code is presented
@@ -140,16 +178,21 @@ pub trait AuthorizationCodeTokenStore<T: OAuth2Types>: TokenStore<T> {
 #[cfg(feature = "authorization")]
 #[async_trait]
 pub trait DeviceCodeTokenStore<T: OAuth2Types>: TokenStore<T> {
-    /// Claims `authorization` under both of its codes and saves `token`,
-    /// issued from it, as one step, or does neither. Answers `None` when the
-    /// authorization was already claimed (RFC 8628 section 3.5).
+    /// Claims the authorization for the presented `device_code`, removing it
+    /// by both of its codes, and saves `token`, issued from it, as one step,
+    /// or does neither. Key the claim on `device_code`, never on
+    /// `authorization.device_code`. Concurrent calls for one device code
+    /// save exactly one token (RFC 8628 section 3.5).
     ///
-    /// When the save fails after the claim, put the claim back.
+    /// Answers as [`AuthorizationCodeTokenStore::exchange_code`] does. Return
+    /// `Err` only when the store fails, and leave the authorization claimable
+    /// then, so the device's next poll can still redeem it.
     async fn exchange_device_code(
         &self,
+        device_code: &str,
         authorization: &DeviceAuthorization<T>,
         token: Token<T>,
-    ) -> Result<Option<Token<T>>, OAuth2Error>;
+    ) -> Result<CodeExchange<T>, OAuth2Error>;
 }
 
 /// A [`TokenStore`] the refresh token grant can rotate through.

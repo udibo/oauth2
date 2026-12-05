@@ -18,10 +18,11 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::crypto::{random_token, sha256_hash};
 use udibo_oauth2::models::{AuthorizationCode, Token};
 use udibo_oauth2::pkce::{generate_code_challenge, generate_code_verifier};
+use udibo_oauth2::services::CodeExchange;
 
 use super::{
     AuthorizationCodeFixture, ClaimFixture, ServicesFixture, TokenStoreFixture, barrier_or_skip,
-    finish, race, settled_within,
+    exchanged_code, finish, race, settled_within,
 };
 
 const GRANT: &str = "authorization_code";
@@ -48,6 +49,7 @@ macro_rules! run_code_exchange_contract_tests {
                 keeps_tokens_code_verifier_hash_so_revoke_code,
                 revoke_code_ignores_presented_verifier_replay,
                 refuses_code_was_already_claimed,
+                keys_claim_saved_token_presented,
                 gives_concurrent_exchanges_code_exactly,
                 refuses_second_exchange_starts_first,
                 does_not_hold_exchange_another,
@@ -170,8 +172,7 @@ pub async fn claims_code_saves_token_call<F: ClaimFixture + AuthorizationCodeFix
     let token = token_for(&setup, &saved);
     let store = fixture.token_store();
 
-    let exchanged = store
-        .exchange_code(&saved.code, token.clone())
+    let exchanged = exchanged_code(store, &saved.code, token.clone())
         .await
         .unwrap();
 
@@ -222,8 +223,7 @@ pub async fn keeps_codes_resource_token_saves<F: ClaimFixture + AuthorizationCod
     token.resource = Some(resource.clone());
     let store = fixture.token_store();
 
-    let exchanged = store
-        .exchange_code(&saved.code, token.clone())
+    let exchanged = exchanged_code(store, &saved.code, token.clone())
         .await
         .unwrap();
 
@@ -254,8 +254,7 @@ pub async fn revokes_token_saved_code_verifier_hash_was<
     let saved = saved_code(fixture, &setup).await;
     let token = token_for(&setup, &saved);
     let store = fixture.token_store();
-    store
-        .exchange_code(&saved.code, token.clone())
+    exchanged_code(store, &saved.code, token.clone())
         .await
         .unwrap();
 
@@ -288,8 +287,7 @@ pub async fn keeps_tokens_code_verifier_hash_so_revoke_code<
     let saved = saved_code(fixture, &setup).await;
     let token = token_for(&setup, &saved);
     let store = fixture.token_store();
-    store
-        .exchange_code(&saved.code, token.clone())
+    exchanged_code(store, &saved.code, token.clone())
         .await
         .unwrap();
     let code = saved.code.code.expose_secret();
@@ -356,15 +354,13 @@ pub async fn refuses_code_was_already_claimed<F: ClaimFixture + AuthorizationCod
     let store = fixture.token_store();
 
     assert!(
-        store
-            .exchange_code(&claimed.code, after_claim.clone())
+        exchanged_code(store, &claimed.code, after_claim.clone())
             .await
             .unwrap()
             .is_none()
     );
     assert!(
-        store
-            .exchange_code(&unknown.code, for_unknown.clone())
+        exchanged_code(store, &unknown.code, for_unknown.clone())
             .await
             .unwrap()
             .is_none()
@@ -373,6 +369,50 @@ pub async fn refuses_code_was_already_claimed<F: ClaimFixture + AuthorizationCod
         live(fixture, &[&after_claim, &for_unknown])
             .await
             .is_empty()
+    );
+}
+
+/// Keys the claim and the saved token on the presented code, not the
+/// record's.
+/// [contract:code-exchange/keys-claim-saved-token-presented]
+pub async fn keys_claim_saved_token_presented<F: ClaimFixture + AuthorizationCodeFixture>(
+    fixture: &F,
+) {
+    let setup = setup(fixture).await;
+    let presented = saved_code(fixture, &setup).await;
+    let other = saved_code(fixture, &setup).await;
+    let token = token_for(&setup, &presented);
+    let mut record = presented.code.clone();
+    record.code = other.code.code.clone();
+    let store = fixture.token_store();
+
+    let exchange = store
+        .exchange_code(presented.code.code.expose_secret(), &record, token)
+        .await
+        .unwrap();
+
+    assert!(
+        matches!(exchange, CodeExchange::Exchanged(_)),
+        "{exchange:?}"
+    );
+    assert!(
+        !claimable(fixture, &presented).await,
+        "the presented code is spent"
+    );
+    assert!(
+        claimable(fixture, &other).await,
+        "a code the record names but nobody presented stays claimable"
+    );
+    assert!(
+        store
+            .revoke_code(
+                presented.code.code.expose_secret(),
+                Some(&setup.client),
+                None
+            )
+            .await
+            .unwrap(),
+        "revoke_code must find the token by the presented code"
     );
 }
 
@@ -388,8 +428,12 @@ pub async fn gives_concurrent_exchanges_code_exactly<F: ClaimFixture + Authoriza
         .collect();
     let store = fixture.token_store();
 
-    let results = race(|caller| store.exchange_code(&saved.code, tokens[caller].clone())).await;
+    let results = race(|caller| exchanged_code(store, &saved.code, tokens[caller].clone())).await;
 
+    assert!(
+        results.iter().all(Result::is_ok),
+        "a losing exchange_code must answer Claimed, not refuse or fail: {results:?}"
+    );
     assert_eq!(
         results
             .into_iter()
@@ -421,9 +465,17 @@ pub async fn refuses_second_exchange_starts_first<F: ClaimFixture + Authorizatio
     let store = fixture.token_store();
 
     let hold = barrier.arm();
-    let mut held = pin!(maybe_done(store.exchange_code(&saved.code, first.clone())));
+    let mut held = pin!(maybe_done(exchanged_code(
+        store,
+        &saved.code,
+        first.clone()
+    )));
     hold.until_held(held.as_mut(), UNHELD).await;
-    let mut racing = pin!(maybe_done(store.exchange_code(&saved.code, second.clone())));
+    let mut racing = pin!(maybe_done(exchanged_code(
+        store,
+        &saved.code,
+        second.clone()
+    )));
     settled_within(racing.as_mut(), fixture.blocked_after()).await;
     hold.release();
     finish(held.as_mut(), racing.as_mut()).await;
@@ -457,11 +509,17 @@ pub async fn does_not_hold_exchange_another<F: ClaimFixture + AuthorizationCodeF
     let store = fixture.token_store();
 
     let hold = barrier.arm();
-    let mut exchange = pin!(maybe_done(store.exchange_code(&saved.code, token.clone())));
+    let mut exchange = pin!(maybe_done(exchanged_code(
+        store,
+        &saved.code,
+        token.clone()
+    )));
     hold.until_held(exchange.as_mut(), UNHELD).await;
-    let mut other = pin!(maybe_done(
-        store.exchange_code(&other_code.code, other_token.clone())
-    ));
+    let mut other = pin!(maybe_done(exchanged_code(
+        store,
+        &other_code.code,
+        other_token.clone()
+    )));
     let settled = settled_within(other.as_mut(), Duration::from_secs(5)).await;
     hold.release();
     finish(exchange.as_mut(), other.as_mut()).await;
@@ -500,9 +558,7 @@ pub async fn leaves_code_claimable_persists_nothing<F: ClaimFixture + Authorizat
     let store = fixture.token_store();
 
     barrier.arm().fail();
-    let outcome = store
-        .exchange_code(&saved.code, unpersistable.clone())
-        .await;
+    let outcome = exchanged_code(store, &saved.code, unpersistable.clone()).await;
 
     assert!(
         !matches!(outcome, Ok(Some(_))),
@@ -516,8 +572,7 @@ pub async fn leaves_code_claimable_persists_nothing<F: ClaimFixture + Authorizat
     let retry = token_for(&setup, &saved);
     assert_eq!(
         access_of(
-            store
-                .exchange_code(&saved.code, retry.clone())
+            exchanged_code(store, &saved.code, retry.clone())
                 .await
                 .unwrap()
                 .as_ref()
@@ -543,7 +598,11 @@ pub async fn rolls_claim_back_insert_fails<F: ClaimFixture + AuthorizationCodeFi
     let store = fixture.token_store();
 
     let hold = barrier.arm();
-    let mut exchange = pin!(maybe_done(store.exchange_code(&saved.code, token.clone())));
+    let mut exchange = pin!(maybe_done(exchanged_code(
+        store,
+        &saved.code,
+        token.clone()
+    )));
     hold.until_held(exchange.as_mut(), UNHELD).await;
     hold.fail();
     exchange.as_mut().await;
@@ -561,8 +620,7 @@ pub async fn rolls_claim_back_insert_fails<F: ClaimFixture + AuthorizationCodeFi
     let retry = token_for(&setup, &saved);
     assert_eq!(
         access_of(
-            store
-                .exchange_code(&saved.code, retry.clone())
+            exchanged_code(store, &saved.code, retry.clone())
                 .await
                 .unwrap()
                 .as_ref()

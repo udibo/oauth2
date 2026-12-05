@@ -1,8 +1,5 @@
 # Contract cases Rust lists but has not tagged yet, by the work that ports them.
 ids:
-  # The tagged exchange result with the presented code as its key (#366 part 2).
-  - code-exchange/keys-claim-saved-token-presented
-  - device-code-exchange/keys-claim-presented-device-code
   # Replays through the code grant (#306 to #310).
   - code-exchange/revokes-exchanged-token-codes-own
   - code-exchange/leaves-no-live-token-code

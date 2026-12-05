@@ -15,11 +15,11 @@ use futures_util::future::maybe_done;
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::models::{DeviceAuthorization, Token};
-use udibo_oauth2::services::DeviceAuthorizationKey;
+use udibo_oauth2::services::{CodeExchange, DeviceAuthorizationKey};
 
 use super::{
-    ClaimFixture, DeviceAuthorizationFixture, ServicesFixture, barrier_or_skip, finish, race,
-    settled_within,
+    ClaimFixture, DeviceAuthorizationFixture, ServicesFixture, barrier_or_skip,
+    exchanged_device_code, finish, race, settled_within,
 };
 
 const GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
@@ -42,6 +42,7 @@ macro_rules! run_device_code_exchange_contract_tests {
             [
                 claims_authorization_both_codes_saves,
                 refuses_authorization_was_already_claimed,
+                keys_claim_presented_device_code,
                 persists_exactly_token_n_concurrent,
                 refuses_second_exchange_starts_first,
                 leaves_authorization_claimable_persists_nothing,
@@ -160,9 +161,7 @@ pub async fn claims_authorization_both_codes_saves<F: ClaimFixture + DeviceAutho
     let token = token_for(&setup);
     let devices = fixture.device_authorization_service();
 
-    let exchanged = fixture
-        .token_store()
-        .exchange_device_code(&authorization, token.clone())
+    let exchanged = exchanged_device_code(fixture.token_store(), &authorization, token.clone())
         .await
         .unwrap();
 
@@ -217,14 +216,47 @@ pub async fn refuses_authorization_was_already_claimed<
     let token = token_for(&setup);
 
     assert!(
-        fixture
-            .token_store()
-            .exchange_device_code(&authorization, token.clone())
+        exchanged_device_code(fixture.token_store(), &authorization, token.clone())
             .await
             .unwrap()
             .is_none()
     );
     assert!(live(fixture, &[&token]).await.is_empty());
+}
+
+/// Keys the claim on the presented device code, not the record's.
+/// [contract:device-code-exchange/keys-claim-presented-device-code]
+pub async fn keys_claim_presented_device_code<F: ClaimFixture + DeviceAuthorizationFixture>(
+    fixture: &F,
+) {
+    let setup = setup(fixture).await;
+    let presented = approved(fixture, &setup).await;
+    let other = approved(fixture, &setup).await;
+    let mut record = presented.clone();
+    record.device_code = other.device_code.clone();
+
+    let exchange = fixture
+        .token_store()
+        .exchange_device_code(
+            presented.device_code.expose_secret(),
+            &record,
+            token_for(&setup),
+        )
+        .await
+        .unwrap();
+
+    assert!(
+        matches!(exchange, CodeExchange::Exchanged(_)),
+        "{exchange:?}"
+    );
+    assert!(
+        !claimable(fixture, &presented).await,
+        "the presented device code is spent"
+    );
+    assert!(
+        claimable(fixture, &other).await,
+        "a device code the record names but nobody presented stays claimable"
+    );
 }
 
 /// Persists exactly one token for concurrent exchanges of one device code.
@@ -240,8 +272,12 @@ pub async fn persists_exactly_token_n_concurrent<F: ClaimFixture + DeviceAuthori
     let store = fixture.token_store();
 
     let results =
-        race(|caller| store.exchange_device_code(&authorization, tokens[caller].clone())).await;
+        race(|caller| exchanged_device_code(store, &authorization, tokens[caller].clone())).await;
 
+    assert!(
+        results.iter().all(Result::is_ok),
+        "a losing exchange_device_code must answer Claimed, not refuse or fail: {results:?}"
+    );
     assert_eq!(
         results
             .into_iter()
@@ -277,13 +313,17 @@ pub async fn refuses_second_exchange_starts_first<F: ClaimFixture + DeviceAuthor
     let store = fixture.token_store();
 
     let hold = barrier.arm();
-    let mut held = pin!(maybe_done(
-        store.exchange_device_code(&authorization, first.clone())
-    ));
+    let mut held = pin!(maybe_done(exchanged_device_code(
+        store,
+        &authorization,
+        first.clone()
+    )));
     hold.until_held(held.as_mut(), UNHELD).await;
-    let mut racing = pin!(maybe_done(
-        store.exchange_device_code(&authorization, second.clone())
-    ));
+    let mut racing = pin!(maybe_done(exchanged_device_code(
+        store,
+        &authorization,
+        second.clone()
+    )));
     settled_within(racing.as_mut(), fixture.blocked_after()).await;
     hold.release();
     finish(held.as_mut(), racing.as_mut()).await;
@@ -322,9 +362,7 @@ pub async fn leaves_authorization_claimable_persists_nothing<
     let store = fixture.token_store();
 
     barrier.arm().fail();
-    let outcome = store
-        .exchange_device_code(&authorization, unpersistable.clone())
-        .await;
+    let outcome = exchanged_device_code(store, &authorization, unpersistable.clone()).await;
 
     assert!(
         !matches!(outcome, Ok(Some(_))),
@@ -338,8 +376,7 @@ pub async fn leaves_authorization_claimable_persists_nothing<
     let retry = token_for(&setup);
     assert_eq!(
         access_of(
-            store
-                .exchange_device_code(&authorization, retry.clone())
+            exchanged_device_code(store, &authorization, retry.clone())
                 .await
                 .unwrap()
                 .as_ref()
@@ -365,9 +402,11 @@ pub async fn rolls_claim_back_insert_fails<F: ClaimFixture + DeviceAuthorization
     let store = fixture.token_store();
 
     let hold = barrier.arm();
-    let mut call = pin!(maybe_done(
-        store.exchange_device_code(&authorization, token.clone())
-    ));
+    let mut call = pin!(maybe_done(exchanged_device_code(
+        store,
+        &authorization,
+        token.clone()
+    )));
     hold.until_held(call.as_mut(), UNHELD).await;
     hold.fail();
     call.as_mut().await;
@@ -385,8 +424,7 @@ pub async fn rolls_claim_back_insert_fails<F: ClaimFixture + DeviceAuthorization
     let retry = token_for(&setup);
     assert_eq!(
         access_of(
-            store
-                .exchange_device_code(&authorization, retry.clone())
+            exchanged_device_code(store, &authorization, retry.clone())
                 .await
                 .unwrap()
                 .as_ref()
