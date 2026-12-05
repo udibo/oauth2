@@ -129,7 +129,8 @@ For app-owned login, `verifyCaptcha` checks a bot-challenge token from a
 
 ## Examples
 
-From a checkout of this repository, with Node.js 24.2 or later and pnpm:
+From the `typescript/` directory of a checkout of this repository, with Node.js
+24.2 or later and pnpm:
 
 ```sh
 pnpm install

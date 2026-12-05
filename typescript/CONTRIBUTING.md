@@ -44,7 +44,8 @@ pnpm build && pnpm smoke              # pack the package and prove it from a cle
 pnpm jsr:dry-run                      # check the JSR publish
 ```
 
-Run all commands from the repository root. The example apps and the template are
+Run all commands from the `typescript/` directory of the repository, where the
+package lives; never run `pnpm` at the repository root. The example apps and the template are
 pnpm workspace members; run one with `pnpm --filter <name> start` or `test`
 after `pnpm build` (see each README for its name and port).
 

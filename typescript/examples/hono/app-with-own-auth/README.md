@@ -82,7 +82,7 @@ see exactly what delegated auth drops.
 
 This example is a pnpm workspace member that depends on the package through
 `@udibo/oauth2: workspace:*`, which resolves to the package's built `dist/`.
-From the repository root, install and build once, then start it:
+From the `typescript/` directory of the repository, install and build once, then start it:
 
 ```bash
 pnpm install
@@ -115,7 +115,13 @@ on a free port.
 
 - **Replace `MemoryUserService`, `MemoryClientService`, `MemoryTokenStore`,
   `MemoryAuthorizationCodeService`, and `MemoryDeviceAuthorizationService`**
-  with DB-backed implementations of the corresponding interfaces. The contract
+  with DB-backed implementations of the corresponding interfaces
+  (`UserServiceInterface`, `ClientServiceInterface`, `TokenStore`,
+  `AuthorizationCodeServiceInterface`, `DeviceAuthorizationServiceInterface`).
+  `oauth2/server.ts` shows the shape: its session-bound code and device
+  services implement those interfaces by wrapping a store, rather than
+  extending one. Your token store's `exchangeCode` and `exchangeDeviceCode`
+  must claim the code or approval and save the token in one step. The contract
   test runners in `@udibo/oauth2/testing/contract` will verify your
   implementations conform.
 - **Replace the BFF's `MemorySessionStore` and
@@ -156,12 +162,13 @@ on a free port.
   `oauth2/identity.ts` ends the IDP sessions, destroys the user's BFF sessions
   through the session store's `destroyByLogout({ sub })`, revokes the user's
   pending codes and device approvals through by-user indexes
-  (`AppAuthorizationCodeService` and `AppDeviceAuthorizationService` in
-  `oauth2/server.ts`), and then revokes the user's tokens with
+  (`SessionBoundCodeService` and `SessionBoundDeviceService` in
+  `oauth2/server.ts`, which wrap the memory stores), and then revokes the user's tokens with
   `tokenService.revokeByUser`. Give your code and device stores the same
   indexes (delete every row for the user id), implement `revokeByUser` on your
-  token store, keep the token service paired with the code and device stores so
-  each exchange claims and stores in one step, and give your session store
+  token store, keep your token store's `exchangeCode` and `exchangeDeviceCode` claiming
+  from the code and device stores so each exchange claims and stores in one
+  step, and give your session store
   `destroyByLogout`. Each
   code and device approval also records the IDP session that granted it
   (`issuerSession`, entered for `/oauth2/authorize` and `/device` in
@@ -207,13 +214,14 @@ first-party you can skip consent two ways:
   request as consented and grants the accepted scope without a prompt — the
   simplest path when you don't need to narrow scope at the consent step.
 - **Auto-approve inside `handleConsent`** when you still want to cap scope per
-  user. Replace the `if (decision === null)` branch in `main.ts`'s
+  user. Replace the `if (decision === undefined)` branch in `main.ts`'s
   `handleConsent` with:
 
   ```ts ignore
+  if (!requestedScope) return Promise.resolve({ approved: true });
   return Promise.resolve({
     approved: true,
-    scope: BasicScope.intersection(requestedScope.toString(), u.maxScope),
+    scope: BasicScope.intersection(requestedScope, new BasicScope(u.maxScope)),
   });
   ```
 

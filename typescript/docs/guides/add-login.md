@@ -413,11 +413,11 @@ approval waiting for the device's next poll (up to 30 minutes in
 a callback URL kept from before it signs the browser back in. Revoke the user's
 pending codes and device approvals (again an index on the user id), and do it
 before revoking the tokens: the grants claim a code or approval and store its
-tokens in one step when the token service implements `exchangeCode` and
+tokens in one step through the token store's `exchangeCode` and
 `exchangeDeviceCode`, so an exchange running during the reset either loses its
-claim or has stored tokens that the token revocation then finds. Pair the token
-service with both stores so those methods exist; without them the grant claims
-first and saves after, and a reset between the two misses the token. An
+claim or has stored tokens that the token revocation then finds.
+`MemoryTokenStore` claims from the code and device stores it is constructed
+with, so pass it both. An
 authorize request or device approval that read the login session just before
 the reset can still save a code or approval after the revocation, so also
 record which login session granted each one and refuse it at exchange once

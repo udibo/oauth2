@@ -235,12 +235,13 @@ together per environment, and the
 ## Run the full example from a clone
 
 Install Node.js 24.2 or later, [pnpm](https://pnpm.io/installation), and Git,
-then check out the public package repository. The example is a workspace member
+then check out the public package repository. The TypeScript package lives in
+its `typescript/` directory, and the example is a workspace member
 that uses the package's built output, so build once before starting it:
 
 ```sh
 git clone https://github.com/udibo/oauth2.git
-cd oauth2
+cd oauth2/typescript
 pnpm install
 pnpm build
 pnpm --filter example-app-with-own-auth start
@@ -280,7 +281,7 @@ then follow these files:
 | [sessions.ts](../examples/hono/app-with-own-auth/sessions.ts)               | The example's application session                        |
 | [main.test.ts](../examples/hono/app-with-own-auth/main.test.ts)             | Successful flows and refused requests                    |
 
-Run its tests from the repository root:
+Run its tests from the `typescript/` directory:
 
 ```sh
 pnpm --filter example-app-with-own-auth test
