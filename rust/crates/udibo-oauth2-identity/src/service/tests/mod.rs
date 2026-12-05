@@ -29,6 +29,7 @@ mod passwordless;
 mod protections;
 mod rehash;
 mod resolver;
+mod stored_address;
 mod timing;
 mod upgrade;
 
