@@ -36,6 +36,11 @@ const implemented: Record<string, string> = {
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
+  AuthorizationCodeGrant: ["AuthorizationCodeGrant", 428],
+  AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant.Approve and AuthorizationServerOptions", 428],
+  AuthorizationCodeGrantServices: ["ServerServices and AuthorizationCodeStore", 428],
+  RefreshTokenGrant: ["RefreshTokenGrant", 428], RefreshTokenGrantServices: ["ServerServices and RefreshTokenStore", 428],
+  EndSessionFn: ["EndSession", 427], StaticSigningKeyProvider: ["NewSigningKeys", 427],
   BasicScope: ["ParseScope and []string", 421], parseScope: ["ParseScope", 421],
   RefreshToken: ["RefreshCredential", 422], ScopeInterface: ["[]string", 421],
   IntrospectionTokenReaderOptions: ["IntrospectionTokenReader fields and DirectClientOptions", 425],

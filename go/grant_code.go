@@ -1,0 +1,377 @@
+package oauth2
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// AuthorizationCodeStore commits code consumption and token insertion together.
+type AuthorizationCodeStore interface {
+	AuthorizationCodeTokenStore
+	SaveAuthorizationCode(context.Context, AuthorizationCode) error
+	GetAuthorizationCode(context.Context, string) (*AuthorizationCode, error)
+	ConsumeAuthorizationCode(context.Context, string) (bool, error)
+}
+
+// AuthorizationPrompt contains the request after client, redirect and protocol validation.
+type AuthorizationPrompt struct {
+	Client                   Client
+	Scope, Prompt, ACRValues []string
+	MaxAgeSeconds            *int64
+}
+
+// AuthorizationApproval is returned by an application's login and consent handler.
+// Scope is the approved subset. An empty scope grants no permissions.
+type AuthorizationApproval struct {
+	User           User
+	Scope          []string
+	Authentication *AuthenticationContext
+}
+
+type AuthorizationCodeGrant struct {
+	// Approve authenticates the resource owner and obtains their consent using
+	// the application's session. It must respect the requested prompt modes.
+	Approve func(context.Context, *http.Request, AuthorizationPrompt) (AuthorizationApproval, error)
+}
+
+func (AuthorizationCodeGrant) GrantType() string { return "authorization_code" }
+
+func validSubset(subset, superset []string) bool {
+	for _, v := range subset {
+		if !slices.Contains(superset, v) {
+			return false
+		}
+	}
+	return true
+}
+
+func approvedScope(ctx context.Context, p TokenPolicy, sub GrantSubject) ([]string, error) {
+	d, err := p.AcceptedScope(ctx, sub)
+	if err != nil {
+		return nil, err
+	}
+	switch d.Kind {
+	case AcceptScope:
+		return slices.Clone(sub.Scope), nil
+	case GrantScope:
+		if !validSubset(d.Scope, sub.Scope) {
+			return nil, errors.New("token policy expanded scope")
+		}
+		return slices.Clone(d.Scope), nil
+	default:
+		return nil, oauthFailure("invalid_scope")
+	}
+}
+
+func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	raw := r.URL.RawQuery
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPost:
+		mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || mt != "application/x-www-form-urlencoded" {
+			_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
+		if err != nil {
+			_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
+			return
+		}
+		if raw != "" {
+			raw += "&"
+		}
+		raw += string(body)
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		w.WriteHeader(405)
+		return
+	}
+	q, err := url.ParseQuery(raw)
+	if err != nil || len(q["client_id"]) != 1 || len(q["redirect_uri"]) != 1 {
+		_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
+		return
+	}
+	reg, err := s.options.Services.Clients.LookupClient(r.Context(), q.Get("client_id"))
+	if err != nil {
+		_ = ProtocolError(err).Write(w, s.options.ErrorFormat)
+		return
+	}
+	redirect := q.Get("redirect_uri")
+	if reg == nil || reg.Client == nil || reg.Client.ClientID() != q.Get("client_id") || !slices.Contains(reg.RedirectURIs, redirect) || safeEndpoint(redirect, s.options.AllowLoopbackHTTP) != nil {
+		_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
+		return
+	}
+	location, _ := url.Parse(redirect)
+	fixed, err := url.ParseQuery(location.RawQuery)
+	if err != nil || fixed.Has("code") || fixed.Has("state") || fixed.Has("iss") || fixed.Has("error") {
+		_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
+		return
+	}
+	// Never echo a duplicate response parameter or pick between two values.
+	for _, v := range q {
+		if len(v) != 1 {
+			_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
+			return
+		}
+	}
+	code, err := s.issueCode(r, reg, q)
+	if err != nil {
+		fixed.Set("error", ProtocolError(err).Code())
+	} else {
+		fixed.Set("code", code)
+	}
+	if q.Has("state") {
+		fixed.Set("state", q.Get("state"))
+	}
+	fixed.Set("iss", s.options.Issuer)
+	location.RawQuery = fixed.Encode()
+	w.Header().Set("Location", location.String())
+	w.WriteHeader(http.StatusFound)
+}
+
+func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, q url.Values) (string, error) {
+	if !slices.Contains(reg.GrantTypes, "authorization_code") {
+		return "", oauthFailure("unauthorized_client")
+	}
+	if q.Get("response_type") != "code" {
+		return "", oauthFailure("unsupported_response_type")
+	}
+	if q.Has("request") {
+		return "", oauthFailure("request_not_supported")
+	}
+	if q.Has("request_uri") {
+		return "", oauthFailure("request_uri_not_supported")
+	}
+	for _, name := range []string{"resource", "dpop_jkt", "claims", "authorization_details", "id_token_hint"} {
+		if q.Has(name) {
+			return "", oauthFailure("invalid_request")
+		}
+	}
+	if q.Has("response_mode") && q.Get("response_mode") != "query" {
+		return "", oauthFailure("invalid_request")
+	}
+	challenge := q.Get("code_challenge")
+	if q.Get("code_challenge_method") != "S256" || len(challenge) < 43 || len(challenge) > 128 || strings.IndexFunc(challenge, func(c rune) bool {
+		return !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '-')
+	}) >= 0 {
+		return "", oauthFailure("invalid_request")
+	}
+	scope, err := ParseScope(q.Get("scope"))
+	if err != nil {
+		return "", err
+	}
+	if s.options.Scopes != nil && !validSubset(scope, s.options.Scopes) {
+		return "", oauthFailure("invalid_scope")
+	}
+	prompt := strings.Fields(q.Get("prompt"))
+	if !validSubset(prompt, []string{"none", "login", "consent"}) || slices.Contains(prompt, "none") && len(prompt) != 1 {
+		return "", oauthFailure("invalid_request")
+	}
+	authPrompt := AuthorizationPrompt{Client: reg.Client, Scope: slices.Clone(scope), Prompt: prompt, ACRValues: strings.Fields(q.Get("acr_values"))}
+	if q.Has("max_age") {
+		age, err := strconv.ParseUint(q.Get("max_age"), 10, 63)
+		if err != nil {
+			return "", oauthFailure("invalid_request")
+		}
+		authPrompt.MaxAgeSeconds = new(int64(age))
+	}
+	if slices.Contains(scope, "openid") && (s.options.SigningKeys == nil || reg.IDTokenAlgorithm != "" && !slices.Contains(s.options.SigningKeys.algorithms, reg.IDTokenAlgorithm)) {
+		return "", oauthFailure("invalid_scope")
+	}
+	approval, err := s.options.AuthorizationCode.Approve(r.Context(), r, authPrompt)
+	if err != nil {
+		return "", err
+	}
+	if approval.User == nil {
+		return "", oauthFailure("access_denied")
+	}
+	if age := authPrompt.MaxAgeSeconds; age != nil {
+		auth := approval.Authentication
+		now := s.options.Services.Clock()
+		if auth == nil || auth.AuthTime == nil || auth.AuthTime.After(now) || now.Unix()-auth.AuthTime.Unix() > *age {
+			return "", oauthFailure("login_required")
+		}
+	}
+	if len(challenge) != 43 {
+		return "", oauthFailure("invalid_request")
+	}
+	sub := GrantSubject{Client: reg.Client, User: approval.User, Scope: approval.Scope}
+	if _, err = sub.Subject(); err != nil {
+		return "", err
+	}
+	other, err := s.options.Services.Clients.LookupClient(r.Context(), approval.User.UserID())
+	if err != nil {
+		return "", err
+	}
+	if other != nil {
+		return "", errors.New("user ID collides with a registered client")
+	}
+	if !validSubset(sub.Scope, scope) {
+		return "", errors.New("approval expanded scope")
+	}
+	sub.Scope, err = approvedScope(r.Context(), s.options.Services.Policy, sub)
+	if err != nil {
+		return "", err
+	}
+	code := AuthorizationCode{GrantSubject: sub, Code: randomCredential(), RedirectURI: q.Get("redirect_uri"), Challenge: challenge, ChallengeMethod: "S256", Nonce: q.Get("nonce"), Authentication: copyAuth(approval.Authentication), ExpiresAt: s.options.Services.Clock().Add(10 * time.Minute)}
+	if err = s.options.Services.AuthorizationCodes.SaveAuthorizationCode(r.Context(), code); err != nil {
+		return "", err
+	}
+	return code.Code, nil
+}
+
+func (AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
+	store := s.AuthorizationCodes
+	value := r.Form.Get("code")
+	if value == "" {
+		return nil, oauthFailure("invalid_request")
+	}
+	verifier := r.Form.Get("code_verifier")
+	replay := func() error {
+		id := c.Registration.Client.ClientID()
+		var hash *string
+		if c.Method == AuthNone {
+			if verifier == "" {
+				return nil
+			}
+			hash = new(digest(verifier))
+		}
+		_, err := store.RevokeCode(ctx, value, &id, hash)
+		return err
+	}
+	refused := func(cause error) (*Token, error) {
+		consumed, err := store.ConsumeAuthorizationCode(ctx, value)
+		if err != nil {
+			return nil, err
+		}
+		if !consumed {
+			if err = replay(); err != nil {
+				return nil, err
+			}
+		}
+		return nil, cause
+	}
+	code, err := store.GetAuthorizationCode(ctx, value)
+	if err != nil {
+		return nil, err
+	}
+	if code == nil {
+		if err = replay(); err != nil {
+			return nil, err
+		}
+		return nil, oauthFailure("invalid_grant")
+	}
+	if StoredExpired(s.Clock(), &code.ExpiresAt, 0) {
+		return nil, oauthFailure("invalid_grant")
+	}
+	if !ValidVerifier(verifier) {
+		return refused(oauthFailure("invalid_request"))
+	}
+	if code.User == nil || code.Client == nil || code.Client.ClientID() != c.Registration.Client.ClientID() || code.ChallengeMethod != "S256" || subtle.ConstantTimeCompare([]byte(code.Challenge), []byte(S256Challenge(verifier))) != 1 || code.RedirectURI == "" || code.RedirectURI != r.Form.Get("redirect_uri") {
+		return refused(oauthFailure("invalid_grant"))
+	}
+	if code.Resource != "" {
+		return refused(oauthFailure("invalid_target"))
+	}
+	t, err := mintUserToken(ctx, s, AccessTokenRequest{GrantSubject: code.GrantSubject, Authentication: copyAuth(code.Authentication), Confirmation: r.Confirmation}, nil, s.RefreshTokens != nil && slices.Contains(c.Registration.GrantTypes, "refresh_token"))
+	if err != nil {
+		return refused(err)
+	}
+	t.Code = value
+	t.CodeVerifierHash = digest(verifier)
+	t.Nonce = code.Nonce
+	outcome, err := SettleCodeExchange(store.ExchangeCode(ctx, value, *code, *t))
+	if err != nil {
+		return nil, err
+	}
+	switch outcome.Kind {
+	case Claimed:
+		if err = replay(); err != nil {
+			return nil, err
+		}
+		return nil, oauthFailure("invalid_grant")
+	case Refused:
+		return refused(outcome.Refusal)
+	default:
+		saved := outcome.Token
+		if saved.User == nil || saved.Client == nil || saved.User.UserID() != code.User.UserID() || saved.Client.ClientID() != c.Registration.Client.ClientID() || !validSubset(saved.Scope, code.Scope) || saved.Resource != code.Resource || r.Confirmation != nil && (saved.Confirmation == nil || *saved.Confirmation != *r.Confirmation) {
+			id := c.Registration.Client.ClientID()
+			_, err := store.RevokeCode(ctx, value, &id, nil)
+			return nil, errors.Join(errors.New("exchange did not preserve the approved grant"), err)
+		}
+		saved.Nonce = code.Nonce
+		return saved, nil
+	}
+}
+
+func earlier(a, b *time.Time) *time.Time {
+	if a == nil || b != nil && b.Before(*a) {
+		return b
+	}
+	return a
+}
+
+func mintUserToken(ctx context.Context, s ServerServices, req AccessTokenRequest, prior *RefreshCredential, refresh bool) (*Token, error) {
+	if _, err := req.Subject(); err != nil {
+		return nil, err
+	}
+	expiry, err := s.Policy.AccessTokenExpiresAt(ctx, req.GrantSubject)
+	if err != nil {
+		return nil, err
+	}
+	req.ExpiresAt = expiry
+	t := &Token{AccessTokenRequest: req}
+	if refresh {
+		anchor := s.Clock()
+		family := ""
+		if prior != nil {
+			if prior.FamilyCreatedAt == nil || prior.FamilyID == "" {
+				return nil, errors.New("missing refresh family anchor")
+			}
+			anchor = *prior.FamilyCreatedAt
+			family = prior.FamilyID
+		} else {
+			family = randomCredential()
+		}
+		ceiling, err := s.Policy.RefreshTokenFamilyExpiresAt(ctx, req.GrantSubject, anchor)
+		if err != nil {
+			return nil, err
+		}
+		if StoredExpired(s.Clock(), ceiling, 0) {
+			return nil, oauthFailure("invalid_grant")
+		}
+		expiry, err := s.Policy.RefreshTokenExpiresAt(ctx, req.GrantSubject)
+		if err != nil {
+			return nil, err
+		}
+		val, err := s.Generator.GenerateRefreshToken(ctx, req.GrantSubject)
+		if err != nil {
+			return nil, err
+		}
+		if val == "" {
+			return nil, errors.New("empty refresh credential")
+		}
+		t.Refresh = &RefreshCredential{Value: val, FamilyID: family, FamilyCreatedAt: &anchor, ExpiresAt: earlier(expiry, ceiling)}
+		t.ExpiresAt = earlier(t.ExpiresAt, ceiling)
+	}
+	t.AccessToken, err = s.Generator.GenerateAccessToken(ctx, t.AccessTokenRequest)
+	if err != nil {
+		return nil, err
+	}
+	if t.AccessToken == "" {
+		return nil, errors.New("empty access credential")
+	}
+	return t, nil
+}

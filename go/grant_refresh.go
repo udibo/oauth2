@@ -1,0 +1,74 @@
+package oauth2
+
+import (
+	"context"
+	"errors"
+)
+
+// RefreshTokenGrant rotates each refresh token atomically. Authenticated reuse
+// of a spent token revokes its family.
+type RefreshTokenGrant struct{}
+
+func (RefreshTokenGrant) GrantType() string { return "refresh_token" }
+func (RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
+	store := s.RefreshTokens
+	value := r.Form.Get("refresh_token")
+	if value == "" {
+		return nil, oauthFailure("invalid_request")
+	}
+	bound := func(t *Token) bool {
+		return t != nil && t.Refresh != nil && t.User != nil && t.Client != nil && t.Client.ClientID() == c.Registration.Client.ClientID() && (t.Confirmation == nil || r.Confirmation != nil && t.Confirmation.Thumbprint == r.Confirmation.Thumbprint)
+	}
+	refuseReuse := func() (*Token, error) {
+		old, err := store.GetRevokedRefreshToken(ctx, value)
+		if err != nil {
+			return nil, err
+		}
+		if bound(old) && old.Refresh.FamilyID != "" {
+			if _, err = store.RevokeFamily(ctx, old.Refresh.FamilyID); err != nil {
+				return nil, err
+			}
+		}
+		return nil, oauthFailure("invalid_grant")
+	}
+	old, err := store.GetRefreshToken(ctx, value)
+	if err != nil {
+		return nil, err
+	}
+	if old == nil {
+		return refuseReuse()
+	}
+	if !bound(old) || StoredExpired(s.Clock(), old.Refresh.ExpiresAt, 0) {
+		return nil, oauthFailure("invalid_grant")
+	}
+	sub := old.GrantSubject
+	if r.Form.Has("scope") {
+		subset, err := ParseScope(r.Form.Get("scope"))
+		if err != nil {
+			return nil, err
+		}
+		if !validSubset(subset, sub.Scope) {
+			return nil, oauthFailure("invalid_scope")
+		}
+		sub.Scope = subset
+	}
+	if old.Resource != "" {
+		return nil, oauthFailure("invalid_target")
+	}
+	req := AccessTokenRequest{GrantSubject: sub, Authentication: copyAuth(old.Authentication), Actor: old.Actor, Confirmation: r.Confirmation}
+	next, err := mintUserToken(ctx, s, req, old.Refresh, true)
+	if err != nil {
+		return nil, err
+	}
+	if next.Refresh.Value == value {
+		return nil, errors.New("refresh generator reused a credential")
+	}
+	ok, err := store.Rotate(ctx, value, *next)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return refuseReuse()
+	}
+	return next, nil
+}

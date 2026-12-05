@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	jose "github.com/go-jose/go-jose/v4"
 	"github.com/udibo/oauth2/go"
 )
 
@@ -41,20 +42,50 @@ func (m registrations) VerifyClientSecret(_ context.Context, c oauth2.Client, se
 	return ok && subtle.ConstantTimeCompare(v.hash[:], h[:]) == 1, nil
 }
 
+type fixtureUser struct {
+	ID     string
+	Claims map[string]any
+}
+
+func (u fixtureUser) UserID() string { return u.ID }
+
+type login struct {
+	User     string
+	Approve  json.RawMessage
+	ACR      string
+	AMR      []string
+	AuthTime *int64 `json:"auth_time"`
+}
+
+func fixtureError(code string) error {
+	e, err := oauth2.NewError(oauth2.ErrorOptions{Code: code})
+	if err != nil {
+		return err
+	}
+	return e
+}
+
 type seed struct {
-	Issuer  string
-	Options struct {
+	Login       login
+	SigningKeys []jose.JSONWebKey `json:"signing_keys"`
+	Issuer      string
+	Options     struct {
 		DPoP  bool `json:"dpop"`
 		Nonce bool `json:"dpop_nonce"`
 	}
 	Clock   *int64
 	Scopes  []string
 	Clients []struct {
-		ID, Secret  string
-		RequireDPoP bool     `json:"dpop_bound_access_tokens"`
-		Grants      []string `json:"grant_types"`
+		ID, Secret   string
+		LogoutURIs   []string `json:"post_logout_redirect_uris"`
+		RedirectURIs []string `json:"redirect_uris"`
+		AccessFormat string   `json:"access_token_format"`
+		AccessAlg    string   `json:"access_token_signed_response_alg"`
+		IDAlg        string   `json:"id_token_signed_response_alg"`
+		RequireDPoP  bool     `json:"dpop_bound_access_tokens"`
+		Grants       []string `json:"grant_types"`
 	}
-	Users []struct{ ID string }
+	Users []fixtureUser
 }
 
 // Handler swaps the entire server on reset. An in-flight request keeps its
@@ -135,14 +166,16 @@ func (h *Handler) build(s seed) (http.Handler, *atomic.Int64, error) {
 		if _, ok := clients[c.ID]; ok || c.ID == "" {
 			return nil, nil, errors.New("invalid client ID")
 		}
-		clients[c.ID] = storedClient{registration: oauth2.RegisteredClient{Client: clientID(c.ID), Public: c.Secret == "", RequireDPoP: c.RequireDPoP, GrantTypes: slices.Clone(c.Grants)}, hash: sha256.Sum256([]byte(c.Secret))}
+		clients[c.ID] = storedClient{registration: oauth2.RegisteredClient{Client: clientID(c.ID), PostLogoutRedirectURIs: c.LogoutURIs, RedirectURIs: c.RedirectURIs, AccessTokenFormat: c.AccessFormat, AccessTokenAlgorithm: c.AccessAlg, IDTokenAlgorithm: c.IDAlg, Public: c.Secret == "", RequireDPoP: c.RequireDPoP, GrantTypes: slices.Clone(c.Grants)}, hash: sha256.Sum256([]byte(c.Secret))}
 	}
+	users := map[string]oauth2.User{}
 	for _, u := range s.Users {
-		if _, ok := clients[u.ID]; ok {
-			return nil, nil, errors.New("colliding client and user IDs")
+		if _, ok := clients[u.ID]; ok || u.ID == "" || users[u.ID] != nil {
+			return nil, nil, errors.New("invalid or colliding user ID")
 		}
+		users[u.ID] = u
 	}
-	tokens, err := oauth2.NewMemoryTokenStore(now, oauth2.ModelLookup{Client: func(_ context.Context, id string) (oauth2.Client, error) { return clients[id].registration.Client, nil }, User: func(context.Context, string) (oauth2.User, error) { return nil, nil }})
+	tokens, err := oauth2.NewMemoryTokenStore(now, oauth2.ModelLookup{Client: func(_ context.Context, id string) (oauth2.Client, error) { return clients[id].registration.Client, nil }, User: func(_ context.Context, id string) (oauth2.User, error) { return users[id], nil }})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -159,12 +192,81 @@ func (h *Handler) build(s seed) (http.Handler, *atomic.Int64, error) {
 		value := oauth2.NewVerifier()
 		nonce = func(_ context.Context, got string) (bool, string, error) { return value == got, value, nil }
 	}
-	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Replay: replay, Nonce: nonce, Issuer: issuer, AllowLoopbackHTTP: true, Scopes: s.Scopes, Services: oauth2.ServerServices{Clock: now, Tokens: tokens, Clients: clients}, ClientCredentials: &oauth2.ClientCredentialsGrant{}})
+	var active atomic.Pointer[login]
+	active.Store(&s.Login)
+	approve := func(_ context.Context, _ *http.Request, p oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
+		var approval oauth2.AuthorizationApproval
+		l := active.Load()
+		approval.User = users[l.User]
+		if approval.User == nil {
+			return approval, fixtureError("login_required")
+		}
+		var mode string
+		if json.Unmarshal(l.Approve, &mode) == nil {
+			switch mode {
+			case "requested":
+				approval.Scope = slices.Clone(p.Scope)
+			case "deny":
+				if slices.Contains(p.Prompt, "none") {
+					return approval, fixtureError("consent_required")
+				}
+				return approval, fixtureError("access_denied")
+			default:
+				return approval, fixtureError("access_denied")
+			}
+		} else if err := json.Unmarshal(l.Approve, &approval.Scope); err != nil {
+			return approval, err
+		}
+		authTime := now()
+		if l.AuthTime != nil {
+			authTime = time.Unix(*l.AuthTime, 0)
+		}
+		approval.Authentication = &oauth2.AuthenticationContext{AuthTime: &authTime, ACR: l.ACR, AMR: l.AMR}
+		return approval, nil
+	}
+	var keys *oauth2.SigningKeys
+	if len(s.SigningKeys) > 0 {
+		keys, err = oauth2.NewSigningKeys(s.SigningKeys...)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{
+		SigningKeys: keys,
+		EndSession: func(_ context.Context, _ *http.Request, subject string) error {
+			old := active.Load()
+			if old.User == subject {
+				active.CompareAndSwap(old, &login{})
+			}
+			return nil
+		},
+		UserInfoClaims: func(_ context.Context, u oauth2.User, scope []string) (map[string]any, error) {
+			profile := users[u.UserID()].(fixtureUser)
+			out := map[string]any{}
+			for key, required := range map[string]string{"name": "profile", "email": "email", "email_verified": "email"} {
+				if v, ok := profile.Claims[key]; ok && slices.Contains(scope, required) {
+					out[key] = v
+				}
+			}
+			return out, nil
+		}, Replay: replay, Nonce: nonce, Issuer: issuer, AllowLoopbackHTTP: true, Scopes: s.Scopes,
+		Services:          oauth2.ServerServices{Clock: now, Tokens: tokens, Clients: clients, AuthorizationCodes: tokens, RefreshTokens: tokens},
+		AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: approve}, RefreshToken: &oauth2.RefreshTokenGrant{}, ClientCredentials: &oauth2.ClientCredentialsGrant{},
+	})
 	if err != nil {
 		return nil, nil, err
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", server)
+	mux.HandleFunc("POST /__conformance/login", func(w http.ResponseWriter, r *http.Request) {
+		var next login
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&next) != nil || next.User != "" && users[next.User] == nil {
+			http.Error(w, "invalid login", 400)
+			return
+		}
+		active.Store(&next)
+		w.WriteHeader(204)
+	})
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, _ := oauth2.RequestToken(r.Context())
 		var sub any
