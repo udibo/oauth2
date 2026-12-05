@@ -18,11 +18,11 @@ use udibo_oauth2::bff::{
     MemorySessionStore, SessionData, SessionStore,
 };
 use udibo_oauth2::error::OAuth2Error;
-use udibo_oauth2::services::{TokenReader, async_trait};
+use udibo_oauth2::services::async_trait;
 use udibo_oauth2_testing::bff::{AuthenticatedTestSession, create_authenticated_test_session};
 
 use crate::{
-    App, Fixture, Req, SESSION, body_text, cookie_value, fixture, fixture_with, test_client,
+    App, Fixture, Req, SESSION, bearer_user, cookie_value, fixture, fixture_with, test_client,
     test_user,
 };
 
@@ -45,13 +45,6 @@ pub(crate) fn verifier(sub: Option<&str>, sid: Option<&str>) -> BackchannelLogou
         sub: sub.map(str::to_owned),
         sid: sid.map(str::to_owned),
     })))
-}
-
-fn bearer_user(fixture: &Fixture, response: &Response) -> Option<String> {
-    let authorization = body_text(response);
-    let token = authorization.strip_prefix("Bearer ")?;
-    let token = crate::run(fixture.tokens.get_token(token)).ok()??;
-    token.user.map(|user| user.id)
 }
 
 #[test]

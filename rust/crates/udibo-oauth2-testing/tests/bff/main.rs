@@ -21,6 +21,7 @@ mod cookie_defaults;
 mod csrf;
 mod existing_session;
 mod extra_params;
+mod instances;
 mod issuer;
 mod login_callback;
 mod login_continuation;
@@ -426,6 +427,14 @@ pub(crate) fn fixture() -> Fixture {
 
 /// A fixture whose server issues access tokens for `access_token_lifetime`.
 pub(crate) fn fixture_with(access_token_lifetime: Duration) -> Fixture {
+    fixture_with_refresh(access_token_lifetime, RefreshTokenGrant::new())
+}
+
+/// Like [`fixture_with`], refreshing with `refresh`.
+pub(crate) fn fixture_with_refresh(
+    access_token_lifetime: Duration,
+    refresh: RefreshTokenGrant<TestApp, Context>,
+) -> Fixture {
     let mut memory = MemoryContext::<TestApp>::new(Some(ISSUER));
     memory.policy =
         Arc::new(DefaultTokenPolicy::new().with_access_token_lifetime(access_token_lifetime));
@@ -441,7 +450,7 @@ pub(crate) fn fixture_with(access_token_lifetime: Duration) -> Fixture {
     let server = Arc::new(
         AuthorizationServer::builder(StaticResolver::new(memory))
             .authorization_code(AuthorizationCodeGrant::new())
-            .refresh_token(RefreshTokenGrant::new())
+            .refresh_token(refresh)
             .build()
             .unwrap(),
     );
@@ -1339,4 +1348,16 @@ impl udibo_oauth2::bff::ResolveUser for Directory {
 pub(crate) fn probe(app: &App, value: &str) -> bool {
     let response = app.send(Req::get("/auth/session").cookie(&format!("{SESSION}={value}")));
     json(&response)["isAuthenticated"] == true
+}
+
+/// The user the `/api/*` echo's bearer token was issued for.
+pub(crate) fn bearer_user(fixture: &Fixture, response: &Response) -> Option<String> {
+    let authorization = body_text(response);
+    let token = authorization.strip_prefix("Bearer ")?;
+    let token = run(udibo_oauth2::services::TokenReader::get_token(
+        fixture.tokens.as_ref(),
+        token,
+    ))
+    .ok()??;
+    token.user.map(|user| user.id)
 }
