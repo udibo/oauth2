@@ -375,18 +375,18 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `RevocableSessionService` | `udibo_oauth2_identity::session::RevocableSessionService` |  |  |
 | `SessionSummary` | `udibo_oauth2_identity::session::SessionSummary` |  |  |
 | `supportsSessionListing` |  |  | Not ported: A store offers listing by implementing `ListableSessionService`, checked at compile time. |
-| `ConsumeSignInLinkOptions` | `udibo_oauth2_identity::ConsumeSignInLinkOptions` |  |  |
-| `ConsumeSignInLinkResult` | `udibo_oauth2_identity::ConsumeSignInLinkResult` |  |  |
-| `IdentityRateLimiters` | `udibo_oauth2_identity::IdentityRateLimiters` |  |  |
-| `IdentityService` | `udibo_oauth2_identity::IdentityService` |  |  |
-| `IdentityServiceOptions` | `udibo_oauth2_identity::IdentityServiceOptions` |  |  |
-| `IdentityUser` | `udibo_oauth2_identity::IdentityUser` |  |  |
-| `IdentityUserStore` | `udibo_oauth2_identity::IdentityUserStore` |  |  |
-| `ReplaceCredentialBinding` | `udibo_oauth2_identity::ReplaceCredentialBinding` |  |  |
-| `UnlockAccountResult` | `udibo_oauth2_identity::UnlockAccountResult` |  |  |
-| `VerifyEmailInput` | `udibo_oauth2_identity::VerifyEmailInput` |  |  |
-| `VerifyEmailResult` | `udibo_oauth2_identity::VerifyEmailResult` |  |  |
-| `VerifySignInCodeResult` | `udibo_oauth2_identity::VerifySignInCodeResult` |  |  |
+| `ConsumeSignInLinkOptions` | `udibo_oauth2_identity::service::ConsumeSignInLinkOptions` |  | Built with `ConsumeSignInLinkOptions::default()`, `with_nonce` and `requiring_binding`. |
+| `ConsumeSignInLinkResult` | `udibo_oauth2_identity::service::ConsumeSignInLinkResult` |  |  |
+| `IdentityRateLimiters` | `udibo_oauth2_identity::service::IdentityRateLimiters` |  |  |
+| `IdentityService` | `udibo_oauth2_identity::service::IdentityService` |  |  |
+| `IdentityServiceOptions` |  |  | Not ported: `IdentityService::builder(users, sleep)` returns an `IdentityServiceBuilder` with one method per option; `build()` refuses contradictory options. `IdentityTtls`, `SignInCodes` and `IdentityRateLimiters` group the nested ones. |
+| `IdentityUser` |  |  | Not ported: `IdentityUserStore::User` is an associated type bounded by `udibo_oauth2::models::User`. |
+| `IdentityUserStore` | `udibo_oauth2_identity::service::IdentityUserStore` |  |  |
+| `ReplaceCredentialBinding` | `udibo_oauth2_identity::service::ReplaceCredentialBinding` |  |  |
+| `UnlockAccountResult` | `udibo_oauth2_identity::service::UnlockAccountResult` |  |  |
+| `VerifyEmailInput` |  |  | Not ported: `IdentityService::verify_email(token, session_user_id)` takes the fields as arguments. |
+| `VerifyEmailResult` | `udibo_oauth2_identity::service::VerifyEmailResult` |  |  |
+| `VerifySignInCodeResult` | `udibo_oauth2_identity::service::VerifySignInCodeResult` |  |  |
 | `EmailOtpService` | `udibo_oauth2_identity::otp::EmailOtpService` |  |  |
 | `EmailOtpServiceOptions` |  |  | Not ported: `EmailOtpService::new(store)` with `with_digits`, `with_ttl`, `with_max_attempts`, `with_rate_limiter`, `with_protection_mode` and `with_clock`. |
 | `MemoryOtpStore` | `udibo_oauth2_identity::otp::MemoryOtpStore` |  |  |
@@ -421,18 +421,18 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `RateLimiterOptions` |  |  | Not ported: `RateLimiter::new(store)` with `with_limit`, `with_window` and `with_clock`. |
 | `RateLimitResult` | `udibo_oauth2_identity::rate_limit::RateLimitResult` |  |  |
 | `RateLimitStore` | `udibo_oauth2_identity::rate_limit::RateLimitStore` |  |  |
-| `CaptchaOutcome` | `udibo_oauth2_identity::captcha::CaptchaOutcome` |  |  |
-| `CaptchaProvider` | `udibo_oauth2_identity::captcha::CaptchaProvider` |  |  |
+| `CaptchaOutcome` | `udibo_oauth2_identity::captcha::CaptchaOutcome` |  | `decision` is a `CaptchaDecision` enum (`Pass`, `Fail`). |
+| `CaptchaProvider` | `udibo_oauth2_identity::captcha::CaptchaProvider` |  | `verify` answers `Err` for an outage, where TypeScript throws. |
 | `CaptchaVerifyContext` | `udibo_oauth2_identity::captcha::CaptchaVerifyContext` |  |  |
 | `CaptchaVerifyResult` | `udibo_oauth2_identity::captcha::CaptchaVerifyResult` |  |  |
 | `verifyCaptcha` | `udibo_oauth2_identity::captcha::verify_captcha` |  |  |
-| `VerifyCaptchaOptions` | `udibo_oauth2_identity::captcha::VerifyCaptchaOptions` |  |  |
+| `VerifyCaptchaOptions` |  |  | Not ported: `verify_captcha(provider, token, &context, outage)` takes the fields as arguments; `CaptchaOutagePolicy` replaces `failOpen`. |
 | `assertPasswordPolicy` | `udibo_oauth2_identity::password_policy::assert_password_policy` |  |  |
 | `checkPasswordPolicy` | `udibo_oauth2_identity::password_policy::check_password_policy` |  |  |
 | `PasswordPolicy` | `udibo_oauth2_identity::password_policy::PasswordPolicy` |  | Validators implement `PasswordValidator`; a closure `Fn(&str) -> Option<String>` is one. |
 | `PasswordPolicyResult` | `udibo_oauth2_identity::password_policy::PasswordPolicyResult` |  |  |
-| `BreachedPasswordOptions` | `udibo_oauth2_identity::hibp::BreachedPasswordOptions` |  |  |
-| `breachedPasswordValidator` | `udibo_oauth2_identity::hibp::breached_password_validator` |  |  |
+| `BreachedPasswordOptions` |  |  | Not ported: `BreachedPasswordValidator::new(http)` takes the `HttpClient`; `with_threshold`, `with_fail_open`, `with_timeout`, `with_max_response_bytes`, `with_base_url` and `with_event_hook` set the rest. |
+| `breachedPasswordValidator` | `udibo_oauth2_identity::hibp::BreachedPasswordValidator` |  | A `PasswordValidator` struct built with `BreachedPasswordValidator::new(http)`; there is no default HTTP client. |
 
 ## `@udibo/oauth2/identity/external`
 
@@ -557,14 +557,14 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
-| `LegacyPasswordVerifier` | `udibo_oauth2_identity::migration::LegacyPasswordVerifier` |  |  |
+| `LegacyPasswordVerifier` | `udibo_oauth2_identity::migration::LegacyPasswordVerifier` |  | `verify` answers `Result<bool, PasswordNotCheckedError>`: any other failure is `Ok(false)`, where TypeScript treats a non-`PasswordNotCheckedError` throw as a wrong password. |
 | `PasswordNotCheckedError` | `udibo_oauth2_identity::migration::PasswordNotCheckedError` |  |  |
 | `findLegacyVerifier` | `udibo_oauth2_identity::migration::find_legacy_verifier` |  |  |
 | `verifyLegacyPassword` | `udibo_oauth2_identity::migration::verify_legacy_password` |  |  |
-| `PhcHash` | `udibo_oauth2_identity::migration::PhcHash` |  |  |
+| `PhcHash` | `udibo_oauth2_identity::migration::PhcHash` |  | `version` is `Option<u32>`; `parse_phc` refuses a `v=` field that is not a whole number, where TypeScript keeps `NaN`. |
 | `parsePhc` | `udibo_oauth2_identity::migration::parse_phc` |  |  |
-| `Pbkdf2VerifierOptions` | `udibo_oauth2_identity::migration::Pbkdf2VerifierOptions` |  |  |
-| `pbkdf2Verifier` | `udibo_oauth2_identity::migration::pbkdf2_verifier` |  |  |
+| `Pbkdf2VerifierOptions` |  |  | Not ported: `Pbkdf2Verifier::new().with_id(id)` sets the id. |
+| `pbkdf2Verifier` | `udibo_oauth2_identity::migration::Pbkdf2Verifier` |  | A struct implementing `LegacyPasswordVerifier`. |
 
 ## `@udibo/oauth2/hono/resource-server`
 

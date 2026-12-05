@@ -24,8 +24,9 @@ pub const SIGN_IN_LINK_PATH: &str = "/signin-link";
 /// The default path of an account-unlock link.
 pub const UNLOCK_ACCOUNT_PATH: &str = "/unlock-account";
 
-/// What a [`DeliveryHook`] receives for one message.
-#[derive(Clone, Debug)]
+/// What a [`DeliveryHook`] receives for one message. `Debug` prints `url`
+/// as `[redacted]`, since it carries the token.
+#[derive(Clone)]
 #[non_exhaustive]
 pub struct DeliveryMessage {
     /// The recipient: an email address or phone number.
@@ -43,6 +44,19 @@ pub struct DeliveryMessage {
     /// The browser binding a sign-in link carries, when the app passed one.
     /// `url` already includes it; add it to a link you build yourself.
     pub binding: Option<String>,
+}
+
+impl fmt::Debug for DeliveryMessage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DeliveryMessage")
+            .field("to", &self.to)
+            .field("url", &self.url.as_ref().map(|_| "[redacted]"))
+            .field("token", &self.token)
+            .field("subject", &self.subject)
+            .field("expires_at", &self.expires_at)
+            .field("binding", &self.binding)
+            .finish()
+    }
 }
 
 impl DeliveryMessage {
@@ -120,6 +134,26 @@ pub trait CodeDeliveryHook: Send + Sync {
     async fn deliver(&self, message: &CodeDeliveryMessage) -> Result<(), IdentityError>;
 }
 
+#[async_trait]
+impl<F> DeliveryHook for F
+where
+    F: Fn(&DeliveryMessage) -> Result<(), IdentityError> + Send + Sync,
+{
+    async fn deliver(&self, message: &DeliveryMessage) -> Result<(), IdentityError> {
+        self(message)
+    }
+}
+
+#[async_trait]
+impl<F> CodeDeliveryHook for F
+where
+    F: Fn(&CodeDeliveryMessage) -> Result<(), IdentityError> + Send + Sync,
+{
+    async fn deliver(&self, message: &CodeDeliveryMessage) -> Result<(), IdentityError> {
+        self(message)
+    }
+}
+
 /// App-supplied delivery transports. A hook left unset never sends its
 /// message; the flow still mints and stores the token or code.
 #[derive(Clone, Default)]
@@ -180,29 +214,32 @@ pub fn build_token_url(
     } else {
         base.join(&format!("./{path}"))?
     };
-    let mut pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
-    match pairs.iter().position(|(name, _)| name == param) {
-        Some(first) => {
-            let mut index = 0;
-            pairs.retain(|(name, _)| {
-                let keep = name != param || index == first;
-                index += 1;
-                keep
-            });
-            if let Some(pair) = pairs.iter_mut().find(|(name, _)| name == param) {
-                pair.1 = token.to_owned();
-            }
-        }
-        None => pairs.push((param.to_owned(), token.to_owned())),
-    }
-    url.query_pairs_mut().clear().extend_pairs(pairs);
+    set_query_param(&mut url, param, token);
     Ok(url.into())
 }
 
-/// Whether `path`, as the WHATWG parser reads it (leading C0 controls and
-/// spaces dropped, tabs and newlines removed), starts with `\`. `Url::join`
-/// treats that as an absolute path for every scheme; WHATWG does so only for
-/// special schemes such as `https`.
+/// Sets `name` to `value` as `URLSearchParams.set` does: the first pair of
+/// that name keeps its place, later ones are dropped, and a missing name is
+/// appended.
+pub(crate) fn set_query_param(url: &mut Url, name: &str, value: &str) {
+    let mut pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
+    match pairs.iter().position(|(key, _)| key == name) {
+        Some(first) => {
+            let mut index = 0;
+            pairs.retain(|(key, _)| {
+                let keep = key != name || index == first;
+                index += 1;
+                keep
+            });
+            if let Some(pair) = pairs.iter_mut().find(|(key, _)| key == name) {
+                pair.1 = value.to_owned();
+            }
+        }
+        None => pairs.push((name.to_owned(), value.to_owned())),
+    }
+    url.query_pairs_mut().clear().extend_pairs(pairs);
+}
+
 fn starts_with_backslash(path: &str) -> bool {
     path.trim_start_matches(|c: char| c <= ' ')
         .chars()
@@ -248,6 +285,20 @@ pub fn build_unlock_url(base: &str, token: &str) -> Result<String, url::ParseErr
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn delivery_message_debug_redacts_the_url_and_token() {
+        let mut message = super::DeliveryMessage::new(
+            "a@b.co",
+            super::SecretString::new("TOKEN123".to_owned()),
+            "u1",
+            std::time::SystemTime::UNIX_EPOCH,
+        );
+        message.url = Some("https://app.example/reset-password?token=TOKEN123".to_owned());
+        let printed = format!("{message:?}");
+        assert!(!printed.contains("TOKEN123"), "{printed}");
+        assert!(printed.contains("a@b.co"), "{printed}");
+    }
+
     use super::*;
 
     #[test]

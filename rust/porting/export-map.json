@@ -332,7 +332,7 @@
     },
     "identity/service.ts": {
       "crate": "udibo-oauth2-identity",
-      "module": ""
+      "module": "service"
     },
     "identity/errors.ts": {
       "crate": "udibo-oauth2-identity",
@@ -1190,6 +1190,47 @@
     },
     "identity/token-flow.ts#TokenPurpose": {
       "note": "A unit struct of `&str` constants (`TokenPurpose::PASSWORD_RESET`); purposes are plain strings, so applications can add their own."
+    },
+    "identity/captcha.ts#VerifyCaptchaOptions": {
+      "skip": "`verify_captcha(provider, token, &context, outage)` takes the fields as arguments; `CaptchaOutagePolicy` replaces `failOpen`."
+    },
+    "identity/captcha.ts#CaptchaOutcome": {
+      "note": "`decision` is a `CaptchaDecision` enum (`Pass`, `Fail`)."
+    },
+    "identity/captcha.ts#CaptchaProvider": {
+      "note": "`verify` answers `Err` for an outage, where TypeScript throws."
+    },
+    "identity/hibp.ts#BreachedPasswordOptions": {
+      "skip": "`BreachedPasswordValidator::new(http)` takes the `HttpClient`; `with_threshold`, `with_fail_open`, `with_timeout`, `with_max_response_bytes`, `with_base_url` and `with_event_hook` set the rest."
+    },
+    "identity/hibp.ts#breachedPasswordValidator": {
+      "name": "BreachedPasswordValidator",
+      "note": "A `PasswordValidator` struct built with `BreachedPasswordValidator::new(http)`; there is no default HTTP client."
+    },
+    "identity/migration.ts#Pbkdf2VerifierOptions": {
+      "skip": "`Pbkdf2Verifier::new().with_id(id)` sets the id."
+    },
+    "identity/migration.ts#pbkdf2Verifier": {
+      "name": "Pbkdf2Verifier",
+      "note": "A struct implementing `LegacyPasswordVerifier`."
+    },
+    "identity/migration.ts#LegacyPasswordVerifier": {
+      "note": "`verify` answers `Result<bool, PasswordNotCheckedError>`: any other failure is `Ok(false)`, where TypeScript treats a non-`PasswordNotCheckedError` throw as a wrong password."
+    },
+    "identity/migration.ts#PhcHash": {
+      "note": "`version` is `Option<u32>`; `parse_phc` refuses a `v=` field that is not a whole number, where TypeScript keeps `NaN`."
+    },
+    "identity/service.ts#IdentityServiceOptions": {
+      "skip": "`IdentityService::builder(users, sleep)` returns an `IdentityServiceBuilder` with one method per option; `build()` refuses contradictory options. `IdentityTtls`, `SignInCodes` and `IdentityRateLimiters` group the nested ones."
+    },
+    "identity/service.ts#VerifyEmailInput": {
+      "skip": "`IdentityService::verify_email(token, session_user_id)` takes the fields as arguments."
+    },
+    "identity/service.ts#IdentityUser": {
+      "skip": "`IdentityUserStore::User` is an associated type bounded by `udibo_oauth2::models::User`."
+    },
+    "identity/service.ts#ConsumeSignInLinkOptions": {
+      "note": "Built with `ConsumeSignInLinkOptions::default()`, `with_nonce` and `requiring_binding`."
     }
   }
 }

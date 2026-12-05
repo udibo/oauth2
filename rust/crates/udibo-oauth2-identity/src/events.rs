@@ -105,6 +105,17 @@ pub enum CredentialMintFlow {
     SigninCode,
 }
 
+impl CredentialMintFlow {
+    /// `password_reset`, `signin_link` or `signin_code`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PasswordReset => "password_reset",
+            Self::SigninLink => "signin_link",
+            Self::SigninCode => "signin_code",
+        }
+    }
+}
+
 /// The delivery hook that failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[non_exhaustive]
@@ -124,6 +135,19 @@ pub enum DeliveryHookName {
     /// `sendSignInCode`.
     #[serde(rename = "sendSignInCode")]
     SendSignInCode,
+}
+
+impl DeliveryHookName {
+    /// The TypeScript hook name, such as `sendPasswordReset`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SendEmailVerification => "sendEmailVerification",
+            Self::SendPasswordReset => "sendPasswordReset",
+            Self::SendAccountUnlock => "sendAccountUnlock",
+            Self::SendSignInLink => "sendSignInLink",
+            Self::SendSignInCode => "sendSignInCode",
+        }
+    }
 }
 
 /// The second factor a verification used.

@@ -1399,8 +1399,10 @@ name = "udibo-oauth2-identity"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "futures-executor",
  "futures-util",
+ "http",
  "indexmap",
  "serde",
  "serde_json",

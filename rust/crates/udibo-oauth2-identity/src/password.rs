@@ -5,6 +5,7 @@
 //! record and pass it back to [`PasswordHasherLike::verify`]. Implement
 //! [`PasswordHasherLike`] to plug in argon2, scrypt or a hardware-backed hasher.
 
+use std::fmt;
 use std::num::NonZeroU32;
 
 use async_trait::async_trait;
@@ -70,7 +71,9 @@ impl PasswordHashParams {
 /// A stored password credential: the hash, the salt it used, and the work
 /// factor behind it. A credential with no `params` is PBKDF2-SHA-256 at
 /// [`LEGACY_PBKDF2_ITERATIONS`].
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// `Debug` prints `hash` and `salt` as `[redacted]`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct PasswordCredential {
     /// Hex-encoded digest.
@@ -80,6 +83,16 @@ pub struct PasswordCredential {
     /// Algorithm and work factor; `None` means the legacy default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub params: Option<PasswordHashParams>,
+}
+
+impl fmt::Debug for PasswordCredential {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PasswordCredential")
+            .field("hash", &"[redacted]")
+            .field("salt", &"[redacted]")
+            .field("params", &self.params)
+            .finish()
+    }
 }
 
 impl PasswordCredential {
@@ -102,6 +115,15 @@ impl PasswordCredential {
 ///
 /// The identity flows call `needs_rehash` after a password verifies and, when
 /// it answers `true`, re-hash the just-verified password and persist it.
+///
+/// # Blocking
+///
+/// A password hash takes tens of milliseconds of CPU by design, and the
+/// identity service awaits `hash` and `verify` on the calling task. On a
+/// multi-threaded async runtime, run the work on a blocking pool (Tokio's
+/// `spawn_blocking`) inside your implementation, or concurrent sign-ins
+/// stall every other request on the worker. [`PasswordIdentityService`]
+/// computes on the calling task; wrap it the same way.
 #[async_trait]
 pub trait PasswordHasherLike: Send + Sync {
     /// Hashes a new password into a credential to store.
@@ -255,6 +277,19 @@ mod tests {
 
     fn fast() -> PasswordIdentityService {
         PasswordIdentityService::new().with_iterations(iterations(1_000))
+    }
+
+    #[test]
+    fn debug_redacts_the_hash_and_salt() {
+        let credential = PasswordCredential::new(
+            "d1g3st",
+            "s4lt",
+            Some(PasswordHashParams::new(PBKDF2_SHA256, 1_000)),
+        );
+        let printed = format!("{credential:?}");
+        assert!(!printed.contains("d1g3st"), "{printed}");
+        assert!(!printed.contains("s4lt"), "{printed}");
+        assert!(printed.contains("pbkdf2-sha256"), "{printed}");
     }
 
     fn is_lower_hex(value: &str, len: usize) -> bool {
