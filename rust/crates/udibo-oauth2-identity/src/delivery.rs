@@ -180,29 +180,32 @@ pub fn build_token_url(
     } else {
         base.join(&format!("./{path}"))?
     };
-    let mut pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
-    match pairs.iter().position(|(name, _)| name == param) {
-        Some(first) => {
-            let mut index = 0;
-            pairs.retain(|(name, _)| {
-                let keep = name != param || index == first;
-                index += 1;
-                keep
-            });
-            if let Some(pair) = pairs.iter_mut().find(|(name, _)| name == param) {
-                pair.1 = token.to_owned();
-            }
-        }
-        None => pairs.push((param.to_owned(), token.to_owned())),
-    }
-    url.query_pairs_mut().clear().extend_pairs(pairs);
+    set_query_param(&mut url, param, token);
     Ok(url.into())
 }
 
-/// Whether `path`, as the WHATWG parser reads it (leading C0 controls and
-/// spaces dropped, tabs and newlines removed), starts with `\`. `Url::join`
-/// treats that as an absolute path for every scheme; WHATWG does so only for
-/// special schemes such as `https`.
+/// Sets `name` to `value` as `URLSearchParams.set` does: the first pair of
+/// that name keeps its place, later ones are dropped, and a missing name is
+/// appended.
+pub(crate) fn set_query_param(url: &mut Url, name: &str, value: &str) {
+    let mut pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
+    match pairs.iter().position(|(key, _)| key == name) {
+        Some(first) => {
+            let mut index = 0;
+            pairs.retain(|(key, _)| {
+                let keep = key != name || index == first;
+                index += 1;
+                keep
+            });
+            if let Some(pair) = pairs.iter_mut().find(|(key, _)| key == name) {
+                pair.1 = value.to_owned();
+            }
+        }
+        None => pairs.push((name.to_owned(), value.to_owned())),
+    }
+    url.query_pairs_mut().clear().extend_pairs(pairs);
+}
+
 fn starts_with_backslash(path: &str) -> bool {
     path.trim_start_matches(|c: char| c <= ' ')
         .chars()
