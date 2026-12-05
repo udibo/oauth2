@@ -7,8 +7,8 @@ use http::Method;
 
 use crate::OAuth2Types;
 use crate::services::{
-    AuthorizationCodeService, ClientService, ResourceContext, TokenGenerator, TokenPolicy,
-    TokenStore, UserService,
+    AuthorizationCodeService, ClientService, DeviceAuthorizationService, ResourceContext,
+    TokenGenerator, TokenPolicy, TokenStore, UserService,
 };
 
 /// An endpoint the authorization server serves.
@@ -238,6 +238,30 @@ impl<T: OAuth2Types, C: AuthorizationCodeContext<T> + ?Sized> AuthorizationCodeC
 {
     fn authorization_code_service(&self) -> &dyn AuthorizationCodeService<T> {
         (**self).authorization_code_service()
+    }
+}
+
+/// A [`ServerContext`] the device authorization grant can issue and poll
+/// device authorizations through.
+pub trait DeviceAuthorizationContext<T: OAuth2Types>: ServerContext<T> {
+    /// Issues, stores and polls device and user codes.
+    fn device_authorization_service(&self) -> &dyn DeviceAuthorizationService<T>;
+
+    /// The page where users enter their user code (RFC 8628 section 3.2).
+    /// It has no issuer-derived default: the device authorization endpoint
+    /// answers `server_error` while this is `None`.
+    fn verification_uri(&self) -> Option<&str>;
+}
+
+impl<T: OAuth2Types, C: DeviceAuthorizationContext<T> + ?Sized> DeviceAuthorizationContext<T>
+    for Arc<C>
+{
+    fn device_authorization_service(&self) -> &dyn DeviceAuthorizationService<T> {
+        (**self).device_authorization_service()
+    }
+
+    fn verification_uri(&self) -> Option<&str> {
+        (**self).verification_uri()
     }
 }
 

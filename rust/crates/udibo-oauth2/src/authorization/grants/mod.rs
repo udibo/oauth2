@@ -3,6 +3,7 @@
 
 mod authorization_code;
 mod client_credentials;
+mod device_authorization;
 mod grant;
 mod issue;
 mod password;
@@ -26,6 +27,7 @@ pub use authorization_code::{
     AuthorizationCodeGrant, CodeReuseEvent, GenerateAuthorizationCode, OnCodeReuse,
 };
 pub use client_credentials::ClientCredentialsGrant;
+pub use device_authorization::DeviceAuthorizationGrant;
 pub use grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
 pub use issue::{
     GenerateTokenRequest, accept_scope, binding_extensions, cap_at_family_expiry, generate_token,

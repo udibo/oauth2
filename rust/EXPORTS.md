@@ -162,8 +162,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `PasswordGrantOptions` |  |  | Not ported: Replaced by builder methods on `PasswordGrant`: `with_refresh_token` and `with_clock`. |
 | `PasswordGrantServices` | `udibo_oauth2::authorization::PasswordContext` | authorization | Capability trait over `ServerContext` adding `user_service`. |
 | `DeviceAuthorizationGrant` | `udibo_oauth2::authorization::grants::DeviceAuthorizationGrant` | authorization |  |
-| `DeviceAuthorizationGrantOptions` | `udibo_oauth2::authorization::grants::DeviceAuthorizationGrantOptions` | authorization |  |
-| `DeviceAuthorizationGrantServices` | `udibo_oauth2::authorization::grants::DeviceAuthorizationGrantServices` | authorization |  |
+| `DeviceAuthorizationGrantOptions` |  |  | Not ported: Replaced by builder methods on `DeviceAuthorizationGrant`: `with_refresh_token` and `with_clock`. |
+| `DeviceAuthorizationGrantServices` | `udibo_oauth2::authorization::DeviceAuthorizationContext` | authorization | Capability trait over `ServerContext` adding `device_authorization_service` and `verification_uri`; the `device_code` builder slot also requires a `DeviceCodeTokenStore`. |
 | `TokenExchangeGrant` | `udibo_oauth2::authorization::grants::TokenExchangeGrant` | authorization |  |
 | `TokenExchangeContext` | `udibo_oauth2::authorization::grants::TokenExchangeContext` | authorization |  |
 | `TokenExchangeEvent` | `udibo_oauth2::authorization::grants::TokenExchangeEvent` | authorization |  |
