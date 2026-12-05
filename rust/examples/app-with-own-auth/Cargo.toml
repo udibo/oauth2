@@ -1,0 +1,30 @@
+[package]
+name = "example-app-with-own-auth"
+description = "One process that runs its own authorization server, sign-in pages, a backend-for-frontend and a resource server."
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+async-trait.workspace = true
+axum = { workspace = true, features = ["http1", "json", "tokio"] }
+bytes.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal", "time"] }
+udibo-oauth2 = { workspace = true, features = ["aws-lc-rs", "authorization", "bff", "client", "resource"] }
+udibo-oauth2-axum = { path = "../../crates/udibo-oauth2-axum", features = ["authorization", "bff", "identity", "resource"] }
+udibo-oauth2-identity.workspace = true
+udibo-oauth2-testing = { path = "../../crates/udibo-oauth2-testing" }
+url.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

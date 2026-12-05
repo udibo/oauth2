@@ -24,6 +24,7 @@ import { Hono } from "hono";
 
 import { escapeHtml } from "../html.ts";
 import { deviceService, userService } from "../oauth2/server.ts";
+import { BasicScope } from "@udibo/oauth2/server";
 import { deviceAuthorizationKey } from "@udibo/oauth2/server/authorization";
 import { readSessionUserId } from "../sessions.ts";
 
@@ -71,7 +72,10 @@ app.post("/", async (c) => {
 
   try {
     if (decision === "approve") {
-      await deviceService.approve(deviceAuthorizationKey(auth), user);
+      const granted = auth.scope
+        ? BasicScope.intersection(auth.scope, new BasicScope(user.maxScope))
+        : undefined;
+      await deviceService.approve(deviceAuthorizationKey(auth), user, granted);
     } else {
       await deviceService.deny(deviceAuthorizationKey(auth));
     }

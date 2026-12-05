@@ -879,6 +879,200 @@ describe("app-with-own-auth example", () => {
     expect(typeof tokens.access_token).toBe("string");
     expect(tokens.scope).toBe("read write");
   });
+  it("device approval narrows the scope to what the user can grant", async () => {
+    const deviceRes = await app.request("/oauth2/device_authorization", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: "spa",
+        client_secret: "spa-secret",
+        scope: "read write admin",
+      }),
+    });
+    const codes = (await deviceRes.json()) as {
+      device_code: string;
+      user_code: string;
+    };
+    const submitRes = await app.request("/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        username: "user",
+        password: "password",
+        return_to: "/",
+      }),
+    });
+    const idpSession = setCookieValue(submitRes, "idp_session")!;
+    const approveRes = await app.request("/device", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        cookie: `idp_session=${idpSession}`,
+      },
+      body: new URLSearchParams({
+        user_code: codes.user_code,
+        decision: "approve",
+      }),
+    });
+    expect(await approveRes.text()).toContain("Device approved");
+
+    const tokenRes = await app.request("/oauth2/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+        device_code: codes.device_code,
+        client_id: "spa",
+        client_secret: "spa-secret",
+      }),
+    });
+    expect(tokenRes.status).toBe(200);
+    expect((await tokenRes.json()).scope).toBe("read write");
+  });
+
+  it("POST /device without an IDP session redirects to /login and approves nothing", async () => {
+    const deviceRes = await tokenEndpoint("/oauth2/device_authorization", {
+      scope: "read",
+    });
+    const codes = (await deviceRes.json()) as {
+      device_code: string;
+      user_code: string;
+    };
+    const res = await app.request("/device", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        user_code: codes.user_code,
+        decision: "approve",
+      }),
+    });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toMatch(/^\/login\?return_to=/);
+    const poll = await tokenEndpoint("/oauth2/token", {
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+      device_code: codes.device_code,
+    });
+    expect((await poll.json()).error).toBe("authorization_pending");
+  });
+
+  it("the login form escapes the return_to it echoes", async () => {
+    const res = await app.request("/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        username: "user",
+        password: "wrong",
+        return_to: '/"><script>alert(1)</script>',
+      }),
+    });
+    expect(res.status).toBe(401);
+    const html = await res.text();
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
+  });
+
+  /**
+   * Records `user`'s approval on a fresh consent page and returns the
+   * authorize path it redirects to, the IDP session and the consent id.
+   */
+  async function recordedConsent(): Promise<{
+    authorizePath: string;
+    idpSession: string;
+    consentId: string;
+  }> {
+    const loginRes = await app.request("/auth/login?return_to=/welcome", {
+      method: "POST",
+    });
+    const loginRedirectRes = await app.request(
+      toPath(loginRes.headers.get("Location")!),
+    );
+    const loginParam = new URL(
+      loginRedirectRes.headers.get("Location")!,
+      "http://localhost",
+    ).searchParams.get("return_to")!;
+    const submitRes = await app.request("/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        username: "user",
+        password: "password",
+        return_to: loginParam,
+      }),
+    });
+    const idpSession = setCookieValue(submitRes, "idp_session")!;
+    const consentPage = await app.request(
+      toPath(submitRes.headers.get("Location")!),
+      { headers: { cookie: `idp_session=${idpSession}` } },
+    );
+    const authorizeQuery = (await consentPage.text())
+      .match(/name="authorize_query" value="([^"]*)"/)![1]
+      .replaceAll("&amp;", "&");
+    const consentRes = await app.request("/consent", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        cookie: `idp_session=${idpSession}`,
+      },
+      body: new URLSearchParams({
+        decision: "approve",
+        authorize_query: authorizeQuery,
+      }),
+    });
+    expect(consentRes.status).toBe(302);
+    return {
+      authorizePath: toPath(consentRes.headers.get("Location")!),
+      idpSession,
+      consentId: setCookieValue(consentRes, "consent_id")!,
+    };
+  }
+
+  async function expectConsentPage(res: Response): Promise<void> {
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('action="/consent"');
+  }
+
+  it("a consent decision is taken once", async () => {
+    const { authorizePath, idpSession, consentId } = await recordedConsent();
+    const cookie = `idp_session=${idpSession}; consent_id=${consentId}`;
+    const first = await app.request(authorizePath, { headers: { cookie } });
+    expect(first.status).toBe(302);
+    expect(first.headers.get("Location")).toContain("code=");
+    await expectConsentPage(
+      await app.request(authorizePath, { headers: { cookie } }),
+    );
+  });
+
+  it("a consent decision does not apply to another user", async () => {
+    const { authorizePath, consentId } = await recordedConsent();
+    const adminRes = await app.request("/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        username: "admin",
+        password: "password",
+        return_to: "/",
+      }),
+    });
+    const admin = setCookieValue(adminRes, "idp_session")!;
+    await expectConsentPage(
+      await app.request(authorizePath, {
+        headers: { cookie: `idp_session=${admin}; consent_id=${consentId}` },
+      }),
+    );
+  });
+
+  it("a consent decision does not apply to another scope", async () => {
+    const { authorizePath, idpSession, consentId } = await recordedConsent();
+    const narrowed = new URL(authorizePath, "http://localhost");
+    narrowed.searchParams.set("scope", "read");
+    await expectConsentPage(
+      await app.request(narrowed.pathname + narrowed.search, {
+        headers: {
+          cookie: `idp_session=${idpSession}; consent_id=${consentId}`,
+        },
+      }),
+    );
+  });
 });
 
 describe("prompt and max_age on the embedded authorization server", () => {
@@ -972,6 +1166,23 @@ describe("prompt and max_age on the embedded authorization server", () => {
       }),
       second.authorizePath,
     );
+  });
+
+  it("max_age sends an older sign-in to sign in again", async () => {
+    const { idpSession } = await signInThroughLoginForm({ username: "user" });
+    const { authorizePath } = await startLoginWith({ max_age: "300" });
+
+    vi.useFakeTimers({ now: Date.now() + 10 * 60 * 1000, toFake: ["Date"] });
+    try {
+      expectLoginRedirectFor(
+        await app.request(authorizePath, {
+          headers: { cookie: `idp_session=${idpSession}` },
+        }),
+        authorizePath,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("max_age issues a code for a recent sign-in, reporting its auth_time", async () => {
@@ -1556,6 +1767,28 @@ describe("password reset flow", () => {
       current.idpSession,
     );
     expect(await apiMeStatus(resumed)).toBe(200);
+  });
+
+  it("revokeOthers refuses a device another session approved", async () => {
+    const username = `others-device-${crypto.randomUUID().slice(0, 8)}`;
+    await createAccount({ username, password: "password" });
+    const deviceCode = await approvedDeviceCode(username);
+    const signInRes = await app.request("/login", {
+      method: "POST",
+      body: new URLSearchParams({
+        username,
+        password: "password",
+        return_to: "/",
+      }),
+    });
+    const current = setCookieValue(signInRes, "idp_session")!;
+    const user = await userService.findByUsername(username);
+
+    await appSessions.revokeOthers(user!.id, current);
+
+    const poll = await pollDevice(deviceCode);
+    expect(poll.status).toBe(400);
+    expect((await poll.json()).access_token).toBeUndefined();
   });
 
   it("rejects a too-short new password without burning the token", async () => {
