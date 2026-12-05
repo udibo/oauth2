@@ -51,6 +51,8 @@ pub mod token_rotation;
 pub mod token_store;
 pub mod user;
 
+mod refresh_grant;
+
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
@@ -262,7 +264,7 @@ impl ClaimBarrier {
     }
 }
 
-fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

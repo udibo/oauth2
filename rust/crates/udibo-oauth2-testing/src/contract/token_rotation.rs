@@ -15,10 +15,13 @@ use std::time::{Duration, SystemTime};
 use futures_util::future::maybe_done;
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::crypto::random_token;
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::models::{RefreshToken, Token};
 
-use super::{ClaimFixture, ServicesFixture, barrier_or_skip, finish, race, settled_within};
+use super::refresh_grant::{GrantContext, Reuses, refresh, refresh_grant};
+use super::{
+    ClaimBarrier, ClaimFixture, ServicesFixture, barrier_or_skip, finish, race, settled_within,
+};
 
 const GRANT: &str = "refresh_token";
 const UNHELD: &str = "rotate settled without awaiting ClaimBarrier::after_claim; await it in rotate between the claim and the insert, or, only if rotate never awaits between them, return None from claim_barrier";
@@ -42,6 +45,8 @@ macro_rules! run_token_rotation_contract_tests {
                 revokes_successor_rotation_committed_before,
                 gives_concurrent_rotations_refresh_token,
                 refuses_second_rotation_starts_first,
+                answers_refresh_loses_claim_concurrent,
+                answers_replay_arrives_rotation_held,
                 does_not_hold_rotation_another,
                 leaves_parent_live_persists_nothing,
                 rolls_claim_back_insert_fails,
@@ -341,6 +346,107 @@ pub async fn refuses_second_rotation_starts_first<F: ClaimFixture>(fixture: &F) 
     assert!(racing.unwrap().is_none());
     assert_eq!(
         live(fixture, &[&parent, &first, &second]).await,
+        [first.refresh_token.expose_secret()]
+    );
+}
+
+/// The values in `refresh_tokens` that are live refresh tokens, in order.
+async fn live_of<F: ClaimFixture>(fixture: &F, refresh_tokens: &[String]) -> Vec<String> {
+    let store = fixture.token_store();
+    let mut found = Vec::new();
+    for value in refresh_tokens {
+        if store.get_refresh_token(value).await.unwrap().is_some() {
+            found.push(value.clone());
+        }
+    }
+    found
+}
+
+fn assert_invalid_grant<T: OAuth2Types>(outcome: Result<RefreshToken<T>, OAuth2Error>) {
+    match outcome {
+        Err(error) => assert_eq!(error.code(), ErrorCode::InvalidGrant, "{error}"),
+        Ok(issued) => panic!(
+            "expected invalid_grant, got the refresh token {}",
+            issued.refresh_token.expose_secret()
+        ),
+    }
+}
+
+/// Answers a refresh that loses the claim to a concurrent one with
+/// `invalid_grant`, keeping the winner's successor.
+/// [contract:token-rotation/answers-refresh-loses-claim-concurrent]
+pub async fn answers_refresh_loses_claim_concurrent<F: ClaimFixture>(fixture: &F) {
+    let setup = setup(fixture).await;
+    let family = fixture.make_family_id();
+    let parent = saved_member(fixture, &setup, &family).await;
+    let before_rotate = ClaimBarrier::new();
+    let context = GrantContext::new(fixture, Some(before_rotate.clone()));
+    let reuses = Reuses::default();
+    let grant = refresh_grant::<F>(&reuses);
+    let value = parent.refresh_token.expose_secret();
+
+    let hold = before_rotate.arm();
+    let mut first = pin!(maybe_done(refresh(&grant, &context, &setup.client, value)));
+    hold.until_held(
+        first.as_mut(),
+        "the refresh grant settled without calling rotate",
+    )
+    .await;
+    let second = refresh(&grant, &context, &setup.client, value)
+        .await
+        .unwrap();
+    hold.release();
+    first.as_mut().await;
+
+    assert_invalid_grant::<Types<F>>(first.as_mut().take_output().unwrap());
+    assert!(
+        reuses.families().is_empty(),
+        "losing the claim is a race, not a replay of a rotated-out token"
+    );
+    let mut candidates = vec![value.to_owned()];
+    candidates.extend(context.issued());
+    assert_eq!(
+        live_of(fixture, &candidates).await,
+        [second.refresh_token.expose_secret()]
+    );
+}
+
+/// Answers a replay that arrives while a rotation is held after its claim
+/// with `invalid_grant`, without revoking the family.
+/// [contract:token-rotation/answers-replay-arrives-rotation-held]
+pub async fn answers_replay_arrives_rotation_held<F: ClaimFixture>(fixture: &F) {
+    let Some(barrier) = barrier_or_skip(
+        fixture,
+        "a replay that arrives while a rotation is held after its claim",
+    ) else {
+        return;
+    };
+    let setup = setup(fixture).await;
+    let family = fixture.make_family_id();
+    let parent = saved_member(fixture, &setup, &family).await;
+    let context = GrantContext::new(fixture, None);
+    let reuses = Reuses::default();
+    let grant = refresh_grant::<F>(&reuses);
+    let value = parent.refresh_token.expose_secret();
+
+    let hold = barrier.arm();
+    let mut first = pin!(maybe_done(refresh(&grant, &context, &setup.client, value)));
+    hold.until_held(first.as_mut(), UNHELD).await;
+    let mut replay = pin!(maybe_done(refresh(&grant, &context, &setup.client, value)));
+    settled_within(replay.as_mut(), fixture.blocked_after()).await;
+    hold.release();
+    finish(first.as_mut(), replay.as_mut()).await;
+
+    let first = first.as_mut().take_output().unwrap().unwrap();
+    assert_invalid_grant::<Types<F>>(replay.as_mut().take_output().unwrap());
+    assert!(
+        reuses.families().is_empty(),
+        "a replay inside the claim-to-insert gap found no live successor and was taken for theft"
+    );
+    let mut candidates = vec![value.to_owned()];
+    candidates.extend(context.issued());
+    assert_eq!(
+        live_of(fixture, &candidates).await,
         [first.refresh_token.expose_secret()]
     );
 }
