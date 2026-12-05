@@ -120,6 +120,26 @@ pub trait CodeDeliveryHook: Send + Sync {
     async fn deliver(&self, message: &CodeDeliveryMessage) -> Result<(), IdentityError>;
 }
 
+#[async_trait]
+impl<F> DeliveryHook for F
+where
+    F: Fn(&DeliveryMessage) -> Result<(), IdentityError> + Send + Sync,
+{
+    async fn deliver(&self, message: &DeliveryMessage) -> Result<(), IdentityError> {
+        self(message)
+    }
+}
+
+#[async_trait]
+impl<F> CodeDeliveryHook for F
+where
+    F: Fn(&CodeDeliveryMessage) -> Result<(), IdentityError> + Send + Sync,
+{
+    async fn deliver(&self, message: &CodeDeliveryMessage) -> Result<(), IdentityError> {
+        self(message)
+    }
+}
+
 /// App-supplied delivery transports. A hook left unset never sends its
 /// message; the flow still mints and stores the token or code.
 #[derive(Clone, Default)]

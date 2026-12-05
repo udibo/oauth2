@@ -2420,3 +2420,6 @@ fn log_void_failure(credential: &str, error: &IdentityError) {
         "[@udibo/oauth2] reset_password could not void the outstanding {credential}, usable until expiry"
     );
 }
+
+#[cfg(test)]
+mod tests;
