@@ -24,6 +24,7 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{AuthenticationContext, Client, User};
 use udibo_oauth2::pkce::generate_code_challenge;
 use udibo_oauth2::scope::BasicScope;
@@ -43,7 +44,7 @@ const RESOURCE: &str = "https://api.example.com/";
 #[derive(Clone, Debug)]
 struct TestClient {
     id: String,
-    grants: Vec<String>,
+    grants: Vec<GrantType>,
     redirect_uris: Vec<String>,
 }
 
@@ -51,7 +52,7 @@ impl TestClient {
     fn new(id: &str, redirect_uris: &[&str]) -> Self {
         Self {
             id: id.to_owned(),
-            grants: vec!["authorization_code".to_owned()],
+            grants: vec![GrantType::AuthorizationCode],
             redirect_uris: redirect_uris.iter().map(|&uri| uri.to_owned()).collect(),
         }
     }
@@ -62,7 +63,7 @@ impl Client for TestClient {
         &self.id
     }
 
-    fn grants(&self) -> &[String] {
+    fn grants(&self) -> &[GrantType] {
         &self.grants
     }
 
@@ -303,7 +304,7 @@ impl ResourcePolicy<App> for Policy {
         self.0.lock().unwrap().push((
             resource.map(str::to_owned),
             scope.map(ToString::to_string),
-            context.grant_type.clone(),
+            context.grant_type.to_string(),
         ));
         Ok(resource.is_none_or(|resource| resource == RESOURCE))
     }
@@ -346,7 +347,7 @@ fn fixture_with(options: Options) -> Fixture {
         TestClient::new("loopback", &["http://127.0.0.1/callback"]),
         TestClient::new("none", &[]),
         TestClient {
-            grants: vec!["client_credentials".to_owned()],
+            grants: vec![GrantType::ClientCredentials],
             ..TestClient::new("machine", &[REDIRECT])
         },
     ] {

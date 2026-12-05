@@ -18,9 +18,8 @@ use super::context::{
     endpoint_url,
 };
 use super::grants::{
-    AuthorizationCodeGrant, BUILT_IN_GRANT_TYPES, ClientCredentialsGrant, DeviceAuthorizationGrant,
-    Grant, IssuedToken, PasswordGrant, RefreshTokenGrant, TokenBinding, TokenExchangeGrant,
-    TokenRequest,
+    AuthorizationCodeGrant, ClientCredentialsGrant, DeviceAuthorizationGrant, Grant, IssuedToken,
+    PasswordGrant, RefreshTokenGrant, TokenBinding, TokenExchangeGrant, TokenRequest,
 };
 use super::redirect_uri::IsPublicSuffix;
 use super::signing_keys::{
@@ -37,8 +36,8 @@ use crate::error::{
     ERROR_RESPONSE_CONTENT_TYPE, ErrorCode, ErrorFormat, OAuth2Error, error_response,
 };
 use crate::models::{
-    Audience, AuthorizationServerMetadata, Client, IntrospectionResponse, RefreshToken, Token,
-    TokenConfirmation, TokenResponse, TokenType, User,
+    Audience, AuthorizationServerMetadata, Client, GrantType, IntrospectionResponse, RefreshToken,
+    Token, TokenConfirmation, TokenResponse, TokenType, User,
 };
 use crate::resource::{DEFAULT_REALM, ResourceServer, checked_realm, head_of, quote_realm};
 use crate::services::{
@@ -55,9 +54,6 @@ pub const DEFAULT_MAX_BODY_BYTES: usize = 65_536;
 /// The `Cache-Control` sent with the discovery documents unless set.
 pub const DEFAULT_DISCOVERY_CACHE_CONTROL: &str = "no-store";
 
-const DEVICE_CODE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
-const AUTHORIZATION_CODE_GRANT_TYPE: &str = "authorization_code";
-const REFRESH_TOKEN_GRANT_TYPE: &str = "refresh_token";
 const ID_TOKEN_LIFETIME_SECONDS: u64 = 3600;
 const FORM_CONTENT_TYPE: &str = "application/x-www-form-urlencoded";
 
@@ -327,8 +323,9 @@ where
 
     /// Registers a grant of a type no built-in slot serves. Its
     /// [`grant_type`](Grant::grant_type) is the `grant_type` it answers;
-    /// [`build`](Self::build) refuses one of the [`BUILT_IN_GRANT_TYPES`],
-    /// which register through their own builder methods.
+    /// [`build`](Self::build) refuses a grant whose type has a named
+    /// [`GrantType`] variant: those register through their own builder
+    /// methods.
     #[must_use]
     pub fn grant(mut self, grant: impl Grant<T, R::Context> + 'static) -> Self {
         self.grants.push(Box::new(grant));
@@ -528,7 +525,7 @@ where
             .collect();
         for grant in self.grants {
             let grant_type = grant.grant_type();
-            if BUILT_IN_GRANT_TYPES.contains(&grant_type) {
+            if !grant_type.is_extension() {
                 return Err(config_error(format!(
                     "the extra grant \"{grant_type}\" uses a built-in grant type; register it in its own slot"
                 )));
@@ -614,11 +611,11 @@ fn supported_values(name: &str, values: Vec<String>) -> Result<Vec<String>, OAut
     Ok(unique)
 }
 
-fn grant_type_order(grant_type: &str) -> usize {
-    BUILT_IN_GRANT_TYPES
+fn grant_type_order(grant_type: &GrantType) -> usize {
+    GrantType::KNOWN
         .iter()
-        .position(|&built_in| built_in == grant_type)
-        .unwrap_or(BUILT_IN_GRANT_TYPES.len())
+        .position(|known| known == grant_type)
+        .unwrap_or(GrantType::KNOWN.len())
 }
 
 fn config_error(description: String) -> OAuth2Error {
@@ -703,11 +700,11 @@ where
     }
 
     /// The registered grant types, in registration order.
-    pub fn grant_types(&self) -> impl Iterator<Item = &str> {
+    pub fn grant_types(&self) -> impl Iterator<Item = &GrantType> {
         self.grants.iter().map(|grant| grant.grant_type())
     }
 
-    fn grant(&self, grant_type: &str) -> Option<&dyn Grant<T, R::Context>> {
+    fn grant(&self, grant_type: &GrantType) -> Option<&dyn Grant<T, R::Context>> {
         self.grants
             .iter()
             .find(|grant| grant.grant_type() == grant_type)
@@ -785,7 +782,8 @@ where
         assert_singletons(&form, &["client_id", "client_secret", "grant_type"])?;
         let grant = form
             .get("grant_type")
-            .and_then(|grant_type| self.grant(grant_type));
+            .and_then(|grant_type| grant_type.parse::<GrantType>().ok())
+            .and_then(|grant_type| self.grant(&grant_type));
         if let Some(grant) = grant {
             assert_singletons(&form, grant.singleton_parameters())?;
         }
@@ -812,7 +810,7 @@ where
             .filter(|issued| !issued.is_empty())
             .map(str::to_owned);
         if grant.issues_id_token() {
-            body.id_token = if grant.grant_type() == REFRESH_TOKEN_GRANT_TYPE {
+            body.id_token = if *grant.grant_type() == GrantType::RefreshToken {
                 self.refreshed_id_token(issued.token(), &context).await?
             } else {
                 self.id_token(issued.token(), &context).await?
@@ -1142,16 +1140,15 @@ where
                     "issuer must be configured to serve authorization server metadata (RFC 8414)",
                 )
             })?;
-        let grant_types: Vec<String> = self.grant_types().map(str::to_owned).collect();
-        let has = |grant_type: &str| grant_types.iter().any(|name| name == grant_type);
-        let has_code_grant = has(AUTHORIZATION_CODE_GRANT_TYPE);
+        let has = |grant_type: GrantType| self.grant_types().any(|name| *name == grant_type);
+        let has_code_grant = has(GrantType::AuthorizationCode);
         let url = |endpoint| endpoint_url::<T>(context, endpoint);
         let mut metadata = AuthorizationServerMetadata::new(issuer);
         metadata.authorization_endpoint = url(Endpoint::Authorization);
         metadata.token_endpoint = url(Endpoint::Token);
         metadata.revocation_endpoint = url(Endpoint::Revocation);
         metadata.introspection_endpoint = url(Endpoint::Introspection);
-        if has(DEVICE_CODE_GRANT_TYPE)
+        if has(GrantType::DeviceCode)
             || context
                 .endpoints()
                 .device_authorization
@@ -1160,7 +1157,11 @@ where
         {
             metadata.device_authorization_endpoint = url(Endpoint::DeviceAuthorization);
         }
-        metadata.grant_types_supported = Some(grant_types);
+        metadata.grant_types_supported = Some(
+            self.grant_types()
+                .map(|name| name.as_str().to_owned())
+                .collect(),
+        );
         metadata.token_endpoint_auth_methods_supported = Some(
             ["client_secret_basic", "client_secret_post", "none"]
                 .map(str::to_owned)
@@ -1602,8 +1603,11 @@ fn assert_singletons(form: &Form, parameters: &[&str]) -> Result<(), OAuth2Error
     }
 }
 
-fn assert_grant_authorized(client: &impl Client, grant_type: &str) -> Result<(), OAuth2Error> {
-    if client.grants().iter().any(|grant| grant == grant_type) {
+fn assert_grant_authorized(
+    client: &impl Client,
+    grant_type: &GrantType,
+) -> Result<(), OAuth2Error> {
+    if client.grants().contains(grant_type) {
         Ok(())
     } else {
         Err(OAuth2Error::new(

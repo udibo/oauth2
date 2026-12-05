@@ -61,6 +61,7 @@ use udibo_oauth2::bff::{
 use udibo_oauth2::client::{AuthorizationServerEndpoints, DirectClient, DirectClientOptions};
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{AuthenticationContext, Client, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{DefaultTokenPolicy, Resolver, StaticResolver, async_trait};
@@ -110,7 +111,7 @@ pub(crate) const RESERVED_AUTHORIZE_PARAMS: [&str; 10] = [
 #[derive(Clone, Debug)]
 pub(crate) struct TestClient {
     pub(crate) id: String,
-    pub(crate) grants: Vec<String>,
+    pub(crate) grants: Vec<GrantType>,
     pub(crate) redirect_uris: Vec<String>,
 }
 
@@ -119,7 +120,7 @@ impl Client for TestClient {
         &self.id
     }
 
-    fn grants(&self) -> &[String] {
+    fn grants(&self) -> &[GrantType] {
         &self.grants
     }
 
@@ -131,7 +132,7 @@ impl Client for TestClient {
 pub(crate) fn test_client() -> TestClient {
     TestClient {
         id: CLIENT_ID.to_owned(),
-        grants: vec!["authorization_code".to_owned(), "refresh_token".to_owned()],
+        grants: vec![GrantType::AuthorizationCode, GrantType::RefreshToken],
         redirect_uris: vec![REDIRECT_URI.to_owned()],
     }
 }

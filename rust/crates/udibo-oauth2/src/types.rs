@@ -13,14 +13,14 @@ use crate::scope::Scope;
 /// ```
 /// use std::borrow::Cow;
 ///
-/// use udibo_oauth2::models::{Client, User};
+/// use udibo_oauth2::models::{Client, GrantType, User};
 /// use udibo_oauth2::scope::BasicScope;
 /// use udibo_oauth2::OAuth2Types;
 ///
 /// #[derive(Clone, Debug)]
 /// struct MyClient {
 ///     id: String,
-///     grants: Vec<String>,
+///     grants: Vec<GrantType>,
 /// }
 ///
 /// impl Client for MyClient {
@@ -28,7 +28,7 @@ use crate::scope::Scope;
 ///         &self.id
 ///     }
 ///
-///     fn grants(&self) -> &[String] {
+///     fn grants(&self) -> &[GrantType] {
 ///         &self.grants
 ///     }
 /// }

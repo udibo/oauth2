@@ -14,6 +14,7 @@ use udibo_oauth2::authorization::grants::AuthorizationCodeGrant;
 use udibo_oauth2::bff::{BffBuilder, BffCallbackError, OnCallbackError};
 use udibo_oauth2::client::{DirectClient, DirectClientOptions};
 use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::services::{Resolver, async_trait};
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 use udibo_oauth2_testing::MemoryContext;
@@ -306,7 +307,7 @@ fn accepts_the_issuer_of_the_origin_resolve_origin_retargeted_sign_in_at() {
         .add(
             TestClient {
                 id: "preview-bff".to_owned(),
-                grants: vec!["authorization_code".to_owned()],
+                grants: vec![GrantType::AuthorizationCode],
                 redirect_uris: vec![REDIRECT_URI.to_owned(), format!("{PREVIEW}/auth/callback")],
             },
             Some(CLIENT_SECRET),

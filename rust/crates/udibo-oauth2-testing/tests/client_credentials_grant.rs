@@ -27,6 +27,7 @@ use udibo_oauth2::authorization::{
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{ActorClaim, AuthenticationContext, Client, TokenConfirmation, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::secret::SecretString;
@@ -45,7 +46,7 @@ const OTHER: &str = "https://api.example.com/workspaces/two";
 #[derive(Clone, Debug)]
 struct TestClient {
     id: String,
-    grants: Vec<String>,
+    grants: Vec<GrantType>,
 }
 
 impl Client for TestClient {
@@ -53,7 +54,7 @@ impl Client for TestClient {
         &self.id
     }
 
-    fn grants(&self) -> &[String] {
+    fn grants(&self) -> &[GrantType] {
         &self.grants
     }
 }
@@ -100,7 +101,7 @@ fn now() -> SystemTime {
 fn client(id: &str) -> TestClient {
     TestClient {
         id: id.to_owned(),
-        grants: vec!["client_credentials".to_owned()],
+        grants: vec![GrantType::ClientCredentials],
     }
 }
 
@@ -277,7 +278,7 @@ impl ResourcePolicy<App> for Targets {
             user: user.map(|user| user.id.clone()),
             resource: resource.map(str::to_owned),
             scope: scope.map(ToString::to_string),
-            grant_type: context.grant_type.clone(),
+            grant_type: context.grant_type.to_string(),
         });
         if self.fail {
             return Err(OAuth2Error::new(ErrorCode::Server, "policy failed"));

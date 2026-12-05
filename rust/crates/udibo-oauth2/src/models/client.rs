@@ -4,6 +4,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use super::GrantType;
 use crate::secret::SecretString;
 
 /// An OAuth 2.0 client as the framework reads it. Implement it on your own
@@ -16,11 +17,9 @@ pub trait Client {
     /// The unique client identifier.
     fn id(&self) -> &str;
 
-    /// The grant type identifiers this client may use, such as
-    /// `authorization_code`, `client_credentials` or
-    /// `urn:ietf:params:oauth:grant-type:device_code`. A request for a grant
-    /// not listed is refused. Defaults to none.
-    fn grants(&self) -> &[String] {
+    /// The grant types this client may use. A request for a grant not listed
+    /// is refused. Defaults to none.
+    fn grants(&self) -> &[GrantType] {
         &[]
     }
 

@@ -8,7 +8,7 @@ use super::authorization_code::random_uuid;
 use crate::OAuth2Types;
 use crate::clock::{Clock, SystemClock};
 use crate::error::{ErrorCode, OAuth2Error};
-use crate::models::{ActorClaim, AuthenticationContext, TokenConfirmation};
+use crate::models::{ActorClaim, AuthenticationContext, GrantType, TokenConfirmation};
 use crate::secret::SecretString;
 
 /// [`DefaultTokenPolicy`]'s access token lifetime unless set: 1 hour.
@@ -312,15 +312,13 @@ impl<T: OAuth2Types> TokenPolicy<T> for DefaultTokenPolicy {
 #[non_exhaustive]
 pub struct ResourcePolicyContext {
     /// The grant type of the token request.
-    pub grant_type: String,
+    pub grant_type: GrantType,
 }
 
 impl ResourcePolicyContext {
     /// The context of a request for `grant_type`.
-    pub fn new(grant_type: impl Into<String>) -> Self {
-        Self {
-            grant_type: grant_type.into(),
-        }
+    pub fn new(grant_type: GrantType) -> Self {
+        Self { grant_type }
     }
 }
 

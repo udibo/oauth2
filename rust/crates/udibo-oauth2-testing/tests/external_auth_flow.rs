@@ -25,6 +25,7 @@ use udibo_oauth2::authorization::{
     AuthenticateUser, Authenticated, Authentication, AuthorizationServer, AuthorizeAuthentication,
 };
 use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{AuthenticationContext, Client, SigningAlgorithm, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{StaticResolver, async_trait};
@@ -42,7 +43,7 @@ const REDIRECT_URI: &str = "https://app.example/cb";
 
 #[derive(Clone, Debug)]
 struct TestClient {
-    grants: Vec<String>,
+    grants: Vec<GrantType>,
     redirect_uris: Vec<String>,
 }
 
@@ -51,7 +52,7 @@ impl Client for TestClient {
         "web-app"
     }
 
-    fn grants(&self) -> &[String] {
+    fn grants(&self) -> &[GrantType] {
         &self.grants
     }
 
@@ -171,7 +172,7 @@ fn harness() -> Harness {
         .clients
         .add(
             TestClient {
-                grants: vec!["authorization_code".to_owned()],
+                grants: vec![GrantType::AuthorizationCode],
                 redirect_uris: vec![REDIRECT_URI.to_owned()],
             },
             Some("web-secret"),

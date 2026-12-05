@@ -13,8 +13,7 @@ use crate::OAuth2Types;
 use crate::authorization::{AuthenticatedClient, PasswordContext};
 use crate::clock::{Clock, SystemClock};
 use crate::error::{ErrorCode, OAuth2Error};
-
-const GRANT_TYPE: &str = "password";
+use crate::models::GrantType;
 
 /// The resource owner password credentials grant (RFC 6749 section 4.3): a
 /// client exchanges the user's username and password for tokens.
@@ -93,8 +92,8 @@ impl<T: OAuth2Types> PasswordGrant<T> {
 
 #[async_trait]
 impl<T: OAuth2Types, C: PasswordContext<T>> Grant<T, C> for PasswordGrant<T> {
-    fn grant_type(&self) -> &str {
-        GRANT_TYPE
+    fn grant_type(&self) -> &GrantType {
+        &GrantType::Password
     }
 
     fn issues_id_token(&self) -> bool {

@@ -18,13 +18,12 @@ use crate::authorization::{
 use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::crypto::{constant_time_eq, sha256_hash};
 use crate::error::{ErrorCode, OAuth2Error};
+use crate::models::GrantType;
 use crate::models::{AuthenticationContext, AuthorizationCode, Client};
 use crate::pkce::{ChallengeMethods, validate_code_verifier};
 use crate::services::{
     AuthorizationCodeService, AuthorizationCodeTokenStore, CodeExchange, ResourcePolicy,
 };
-
-const GRANT_TYPE: &str = "authorization_code";
 
 /// A code that already issued tokens, presented again, whose tokens
 /// [`revoke_code`](AuthorizationCodeTokenStore::revoke_code) revoked
@@ -505,8 +504,8 @@ impl<T: OAuth2Types, C: AuthorizationCodeContext<T>> Grant<T, C> for Authorizati
 where
     C::TokenStore: AuthorizationCodeTokenStore<T>,
 {
-    fn grant_type(&self) -> &str {
-        GRANT_TYPE
+    fn grant_type(&self) -> &GrantType {
+        &GrantType::AuthorizationCode
     }
 
     fn issues_id_token(&self) -> bool {

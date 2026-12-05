@@ -19,15 +19,13 @@ use crate::authorization::{
 use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::crypto::sha256_hash;
 use crate::error::{ErrorCode, OAuth2Error};
+use crate::models::GrantType;
 use crate::models::{ActorClaim, Client, Token};
 use crate::scope::Scope;
 use crate::services::{
     AccessTokenExtensions, ResourcePolicy, ResourcePolicyContext, TokenPolicy, TokenReader,
     TokenStore, TokenTypeHint,
 };
-
-/// The RFC 8693 `grant_type` value.
-pub const TOKEN_EXCHANGE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
 
 /// The RFC 8693 token type identifier for an OAuth 2.0 access token.
 pub const ACCESS_TOKEN_TYPE: &str = "urn:ietf:params:oauth:token-type:access_token";
@@ -475,7 +473,7 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
                         Some(user),
                         resource.as_deref(),
                         scope.as_ref(),
-                        &ResourcePolicyContext::new(TOKEN_EXCHANGE_GRANT_TYPE),
+                        &ResourcePolicyContext::new(GrantType::TokenExchange),
                     )
                     .await?;
                 if !accepted {
@@ -595,8 +593,8 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
 
 #[async_trait]
 impl<T: OAuth2Types, C: ServerContext<T>> Grant<T, C> for TokenExchangeGrant<T> {
-    fn grant_type(&self) -> &str {
-        TOKEN_EXCHANGE_GRANT_TYPE
+    fn grant_type(&self) -> &GrantType {
+        &GrantType::TokenExchange
     }
 
     /// An exchange records no new authentication event, so no ID token.

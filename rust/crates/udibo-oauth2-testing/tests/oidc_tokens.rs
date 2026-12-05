@@ -36,6 +36,7 @@ use udibo_oauth2::clock::Clock;
 use udibo_oauth2::crypto::base64url_encode;
 use udibo_oauth2::dpop::{DpopOptions, MemoryDpopReplayStore};
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
     AuthenticationContext, Client, RefreshToken, SigningAlgorithm, Token, TokenConfirmation, User,
 };
@@ -68,9 +69,14 @@ impl Client for TestClient {
         &self.id
     }
 
-    fn grants(&self) -> &[String] {
-        static GRANTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-        GRANTS.get_or_init(|| vec![SIGN_IN.to_owned(), "refresh_token".to_owned()])
+    fn grants(&self) -> &[GrantType] {
+        static GRANTS: std::sync::OnceLock<Vec<GrantType>> = std::sync::OnceLock::new();
+        GRANTS.get_or_init(|| {
+            vec![
+                SIGN_IN.parse::<GrantType>().unwrap(),
+                GrantType::RefreshToken,
+            ]
+        })
     }
 
     fn id_token_signed_response_alg(&self) -> Option<SigningAlgorithm> {
@@ -141,8 +147,10 @@ impl Default for SignIn {
 
 #[async_trait]
 impl Grant<App, Context> for SignIn {
-    fn grant_type(&self) -> &str {
-        SIGN_IN
+    fn grant_type(&self) -> &GrantType {
+        static GRANT_TYPE: std::sync::LazyLock<GrantType> =
+            std::sync::LazyLock::new(|| SIGN_IN.parse().unwrap());
+        &GRANT_TYPE
     }
 
     fn issues_id_token(&self) -> bool {
