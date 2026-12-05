@@ -360,6 +360,7 @@ pub struct OAuth2Error {
     extensions: Option<Box<Map<String, Value>>>,
     headers: Option<Box<HeaderMap>>,
     source: Option<Arc<dyn StdError + Send + Sync>>,
+    upstream: bool,
 }
 
 fn non_empty(text: Cow<'static, str>) -> Option<Cow<'static, str>> {
@@ -466,6 +467,31 @@ impl OAuth2Error {
     #[must_use]
     pub fn with_source(mut self, source: impl StdError + Send + Sync + 'static) -> Self {
         self.source = Some(Arc::new(source));
+        self
+    }
+
+    /// Whether this error is about an upstream server: the library's OAuth
+    /// client raised it, either from an error the upstream reported (an
+    /// error response, or an authorization callback's `error`) or about its
+    /// own exchange with the upstream (a malformed response, an issuer or
+    /// state mismatch, a refused address, a timeout). Its code, description
+    /// and headers describe that exchange, not our caller's request, so the
+    /// library never relays it: returned through a [`ServiceError`] it is
+    /// answered as `server_error`, kept only as the unexposed source (root
+    /// `PORTING.md` rule 8). That source can hold text the upstream chose,
+    /// so log sinks should treat it as untrusted. An application handler
+    /// that returns one unwrapped answers with it as written; that is the
+    /// application's choice.
+    ///
+    /// The mark survives `Clone` and every builder, and shows in `Debug`.
+    pub fn is_upstream(&self) -> bool {
+        self.upstream
+    }
+
+    #[cfg(any(feature = "client", test))]
+    #[must_use]
+    pub(crate) fn into_upstream(mut self) -> Self {
+        self.upstream = true;
         self
     }
 
@@ -580,6 +606,7 @@ impl From<ErrorCode> for OAuth2Error {
             extensions: None,
             headers: None,
             source: None,
+            upstream: false,
         }
     }
 }

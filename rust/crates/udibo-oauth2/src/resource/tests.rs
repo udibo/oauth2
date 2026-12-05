@@ -488,11 +488,22 @@ fn names_each_unmet_condition() {
 
 const STORE_MARKER: &str = "db-host-7 password=hunter2";
 
-struct FailingReader;
+struct FailingReader {
+    upstream: bool,
+}
 
 #[async_trait]
 impl TokenReader<App> for FailingReader {
     async fn get_token(&self, _access_token: &str) -> Result<Option<Token<App>>, ServiceError> {
+        if self.upstream {
+            return Err(OAuth2Error::new(ErrorCode::InvalidClient, STORE_MARKER)
+                .with_header(
+                    WWW_AUTHENTICATE,
+                    HeaderValue::from_static("Basic realm=\"hunter2\""),
+                )
+                .into_upstream()
+                .into());
+        }
         Err(std::io::Error::other(STORE_MARKER).into())
     }
 }
@@ -521,17 +532,20 @@ fn response_text(response: &Response) -> String {
 
 #[test]
 fn keeps_a_failing_readers_error_text_out_of_both_error_formats() {
-    for format in [ErrorFormat::OAuth2, ErrorFormat::ProblemDetails] {
+    let cases = [ErrorFormat::OAuth2, ErrorFormat::ProblemDetails]
+        .into_iter()
+        .flat_map(|format| [(format, false), (format, true)]);
+    for (format, upstream) in cases {
         let server =
-            ResourceServer::<App, _>::new(StaticResolver::new(FailingContext(FailingReader)))
-                .with_clock(Arc::new(At(now())))
-                .with_error_format(format);
+            ResourceServer::<App, _>::new(StaticResolver::new(FailingContext(FailingReader {
+                upstream,
+            })))
+            .with_clock(Arc::new(At(now())))
+            .with_error_format(format);
         let error = block_on(server.authenticate(&get(Some("Bearer abc")), None)).unwrap_err();
         assert_eq!(error.code(), ErrorCode::Server);
-        assert_eq!(
-            std::error::Error::source(&error).map(ToString::to_string),
-            Some(STORE_MARKER.to_owned())
-        );
+        let source = std::error::Error::source(&error).unwrap().to_string();
+        assert!(source.contains(STORE_MARKER), "{source}");
         let response = server.error_response(&error);
         assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
         let text = response_text(&response);

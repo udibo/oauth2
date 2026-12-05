@@ -21,7 +21,9 @@ type BoxedError = Box<dyn StdError + Send + Sync + 'static>;
 /// The library converts it back at the endpoint (root `PORTING.md` rule 8):
 ///
 /// - Only the outermost error is inspected. An [`OAuth2Error`] is answered as
-///   itself, headers included.
+///   itself, headers included, unless it [is about an upstream server](OAuth2Error::is_upstream):
+///   one the library's client raised about its exchange with another server,
+///   which is answered as `server_error` like any other failure.
 /// - Anything else is answered as `server_error` (500), with the original
 ///   kept as its unexposed [`source`](StdError::source). Nothing of it reaches
 ///   the response.
@@ -127,7 +129,8 @@ impl From<ServiceError> for Box<dyn StdError + 'static> {
 impl From<ServiceError> for OAuth2Error {
     fn from(error: ServiceError) -> Self {
         match error.0.downcast::<OAuth2Error>() {
-            Ok(error) => *error,
+            Ok(error) if !error.is_upstream() => *error,
+            Ok(upstream) => OAuth2Error::unexpected_boxed(Arc::new(*upstream)),
             Err(other) => OAuth2Error::unexpected_boxed(Arc::from(other)),
         }
     }
@@ -198,6 +201,27 @@ mod tests {
         assert_eq!(converted.code(), ErrorCode::Server);
         assert_eq!(converted.description(), Some("unexpected error"));
         assert_eq!(converted.source().unwrap().to_string(), "connection lost");
+    }
+
+    #[test]
+    fn an_upstream_oauth2_error_is_a_server_error_that_keeps_it_as_the_source() {
+        let upstream = OAuth2Error::new(ErrorCode::InvalidClient, "upstream says no")
+            .with_header(
+                http::header::WWW_AUTHENTICATE,
+                http::HeaderValue::from_static("Basic realm=\"upstream\""),
+            )
+            .into_upstream();
+        let converted = OAuth2Error::from(ServiceError::from(upstream));
+        assert_eq!(converted.code(), ErrorCode::Server);
+        assert_eq!(converted.description(), Some("unexpected error"));
+        assert!(converted.headers().is_empty());
+        assert!(!converted.is_upstream());
+        let source = converted
+            .source()
+            .unwrap()
+            .downcast_ref::<OAuth2Error>()
+            .unwrap();
+        assert_eq!(source.code(), ErrorCode::InvalidClient);
     }
 
     #[test]

@@ -6,6 +6,7 @@ use std::fmt;
 use serde_json::{Map, Value, json};
 use url::Url;
 
+use super::http::client_error;
 use crate::clock::{Clock, SystemClock, epoch_seconds};
 use crate::crypto::{Active, Provider, SignatureAlgorithm, base64url_encode, random_uuid, sha256};
 use crate::error::{ErrorCode, OAuth2Error};
@@ -27,7 +28,7 @@ impl DpopKey {
     /// `server_error` when the crypto backend cannot generate the key.
     pub fn generate() -> Result<Self, OAuth2Error> {
         let key = Active::generate_signing_key(SignatureAlgorithm::Es256)
-            .map_err(|_| OAuth2Error::new(ErrorCode::Server, "could not generate a DPoP key"))?;
+            .map_err(|_| client_error(ErrorCode::Server, "could not generate a DPoP key"))?;
         let jwk = Active::public_jwk(&key);
         let mut public_jwk = Map::new();
         public_jwk.insert("kty".into(), json!(jwk.kty));
@@ -156,7 +157,7 @@ pub fn create_dpop_proof(
         base64url_encode(payload.to_string().as_bytes())
     );
     let signature = Active::sign(&key.key, input.as_bytes())
-        .map_err(|_| OAuth2Error::new(ErrorCode::Server, "could not sign a DPoP proof"))?;
+        .map_err(|_| client_error(ErrorCode::Server, "could not sign a DPoP proof"))?;
     Ok(format!("{input}.{}", base64url_encode(&signature)))
 }
 
