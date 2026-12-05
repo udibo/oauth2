@@ -19,6 +19,7 @@ mod backchannel;
 mod cookie_defaults;
 mod csrf;
 mod extra_params;
+mod issuer;
 mod login_callback;
 mod login_continuation;
 mod rp_logout;
@@ -51,10 +52,13 @@ use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::{AuthenticationContext, Client, User};
 use udibo_oauth2::scope::BasicScope;
-use udibo_oauth2::services::{DefaultTokenPolicy, StaticResolver, async_trait};
+use udibo_oauth2::services::{DefaultTokenPolicy, Resolver, StaticResolver, async_trait};
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 use udibo_oauth2::{OAuth2Types, Request, Response};
-use udibo_oauth2_testing::{MemoryClientService, MemoryContext, MemoryTokenStore};
+use udibo_oauth2_testing::{
+    MemoryAuthorizationCodeService, MemoryClientService, MemoryContext, MemoryTokenStore,
+    MemoryUserService,
+};
 use url::Url;
 
 pub(crate) const ISSUER: &str = "http://localhost";
@@ -163,9 +167,56 @@ pub(crate) type TokenTamper = Arc<dyn Fn(&str, &mut Value) + Send + Sync>;
 /// `grant_type`; `None` lets the server answer.
 pub(crate) type CannedTokens = Arc<dyn Fn(&str) -> Option<(StatusCode, Value)> + Send + Sync>;
 
+/// The endpoints of an embedded server, whatever its resolver.
+#[async_trait]
+pub(crate) trait Endpoints: Send + Sync {
+    async fn token(&self, request: &Request) -> Response;
+    async fn revoke(&self, request: &Request) -> Response;
+    async fn metadata(&self, request: &Request) -> Response;
+    async fn authorize(&self, request: &Request, signed_in: &SignedIn) -> Response;
+}
+
+#[async_trait]
+impl<R> Endpoints for AuthorizationServer<TestApp, R>
+where
+    R: Resolver<TestApp, Context = Context> + 'static,
+{
+    async fn token(&self, request: &Request) -> Response {
+        self.handle_token_request(request).await
+    }
+
+    async fn revoke(&self, request: &Request) -> Response {
+        self.handle_revocation_request(request).await
+    }
+
+    async fn metadata(&self, request: &Request) -> Response {
+        self.handle_metadata_request(request).await
+    }
+
+    async fn authorize(&self, request: &Request, signed_in: &SignedIn) -> Response {
+        self.handle_authorize_request(request, signed_in, None)
+            .await
+    }
+}
+
+/// Signs in at `server` and answers its redirect to the callback.
+pub(crate) fn authorize_at(
+    server: &dyn Endpoints,
+    authorize_url: &str,
+    signed_in: SignedIn,
+) -> String {
+    let request = http::Request::builder()
+        .uri(authorize_url)
+        .body(Bytes::new())
+        .unwrap();
+    let response = futures_executor::block_on(server.authorize(&request, &signed_in));
+    assert_eq!(response.status(), StatusCode::FOUND, "{response:?}");
+    header(&response, LOCATION).unwrap()
+}
+
 /// Sends each request to the embedded server's endpoint for its path.
 pub(crate) struct Embedded {
-    server: Arc<Server>,
+    server: Arc<dyn Endpoints>,
     tamper: Mutex<Option<TokenTamper>>,
     canned: Mutex<Option<CannedTokens>>,
     calls: Mutex<HashMap<String, usize>>,
@@ -174,9 +225,9 @@ pub(crate) struct Embedded {
 
 impl Embedded {
     /// A transport of its own to `server`.
-    pub(crate) fn over(server: &Arc<Server>) -> Arc<Self> {
+    pub(crate) fn over(server: Arc<dyn Endpoints>) -> Arc<Self> {
         Arc::new(Self {
-            server: Arc::clone(server),
+            server,
             tamper: Mutex::new(None),
             canned: Mutex::new(None),
             calls: Mutex::new(HashMap::new()),
@@ -256,7 +307,7 @@ impl HttpClient for Embedded {
                         .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
                     return Ok(response);
                 }
-                let response = server.handle_token_request(&request).await;
+                let response = server.token(&request).await;
                 let tamper = self
                     .tamper
                     .lock()
@@ -275,7 +326,10 @@ impl HttpClient for Embedded {
                     _ => response,
                 }
             }
-            "/revoke" => server.handle_revocation_request(&request).await,
+            "/revoke" => server.revoke(&request).await,
+            "/.well-known/oauth-authorization-server" | "/.well-known/openid-configuration" => {
+                server.metadata(&request).await
+            }
             _ => {
                 let mut response = http::Response::new(Bytes::from_static(b"Not Found"));
                 *response.status_mut() = StatusCode::NOT_FOUND;
@@ -354,6 +408,8 @@ pub(crate) struct Fixture {
     pub(crate) server: Arc<Server>,
     pub(crate) tokens: Arc<MemoryTokenStore<TestApp>>,
     pub(crate) clients: Arc<MemoryClientService<TestApp>>,
+    pub(crate) users: Arc<MemoryUserService<TestApp>>,
+    pub(crate) codes: Arc<MemoryAuthorizationCodeService<TestApp>>,
     pub(crate) http: Arc<Embedded>,
     pub(crate) client: Arc<DirectClient>,
 }
@@ -374,6 +430,8 @@ pub(crate) fn fixture_with(access_token_lifetime: Duration) -> Fixture {
         .unwrap();
     let tokens = Arc::clone(&memory.tokens);
     let clients = Arc::clone(&memory.clients);
+    let users = Arc::clone(&memory.users);
+    let codes = Arc::clone(&memory.codes);
     let server = Arc::new(
         AuthorizationServer::builder(StaticResolver::new(memory))
             .authorization_code(AuthorizationCodeGrant::new())
@@ -381,7 +439,7 @@ pub(crate) fn fixture_with(access_token_lifetime: Duration) -> Fixture {
             .build()
             .unwrap(),
     );
-    let http = Embedded::over(&server);
+    let http = Embedded::over(server.clone());
     let client = Arc::new(
         DirectClient::new(
             DirectClientOptions::new(CLIENT_ID, http.clone())
@@ -401,6 +459,8 @@ pub(crate) fn fixture_with(access_token_lifetime: Duration) -> Fixture {
         server,
         tokens,
         clients,
+        users,
+        codes,
         http,
         client,
     }
@@ -452,7 +512,7 @@ impl Fixture {
     /// A client of its own whose token responses carry `id_token` in place
     /// of the server's, when it is set.
     pub(crate) fn id_token_client(&self, id_token: Option<String>) -> Arc<DirectClient> {
-        let http = Embedded::over(&self.server);
+        let http = Embedded::over(self.server.clone());
         if let Some(id_token) = id_token {
             http.tamper_tokens(Some(Arc::new(move |_, body| {
                 body["id_token"] = Value::from(id_token.clone());
@@ -502,16 +562,7 @@ impl Fixture {
 
     /// Like [`Fixture::authorize`], signing in as `signed_in` says.
     pub(crate) fn authorize_as(&self, authorize_url: &str, signed_in: SignedIn) -> String {
-        let request = http::Request::builder()
-            .uri(authorize_url)
-            .body(Bytes::new())
-            .unwrap();
-        let response = futures_executor::block_on(
-            self.server
-                .handle_authorize_request(&request, &signed_in, None),
-        );
-        assert_eq!(response.status(), StatusCode::FOUND, "{response:?}");
-        header(&response, LOCATION).unwrap()
+        authorize_at(self.server.as_ref(), authorize_url, signed_in)
     }
 }
 
