@@ -56,8 +56,10 @@ fn instance(fixture: &Fixture) -> App {
         )
         .unwrap(),
     );
-    let mut cookie = CookieOptions::default();
-    cookie.secure = Some(false);
+    let cookie = CookieOptions {
+        secure: Some(false),
+        ..CookieOptions::default()
+    };
     let storage = EncryptedCookieAuthRequestStorage::builder(SHARED_SECRET)
         .cookie(cookie)
         .build()
