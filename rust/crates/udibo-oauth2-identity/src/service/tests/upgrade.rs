@@ -378,3 +378,29 @@ fn without_legacy_verifiers_an_imported_only_user_has_no_usable_password() {
     let service = builder(&store).build().unwrap();
     assert_eq!(sign_in(&service, "dev@b.co", "s3cret-pw"), None);
 }
+
+#[test]
+fn treats_an_empty_imported_hash_as_no_password_and_counts_no_failure() {
+    let store = Store::new();
+    let user_id = store.import_user("dev@b.co", "");
+    let events = Events::default();
+    let lockout = Arc::new(CountingLockout::default());
+    let service = builder(&store)
+        .legacy_verifiers(vec![bcrypt()])
+        .lockout(lockout.clone())
+        .event_hook(events.hook())
+        .build()
+        .unwrap();
+
+    assert_eq!(sign_in(&service, "dev@b.co", "x"), None);
+
+    assert_eq!(
+        events.of("sign_in.failed"),
+        [IdentityEvent::SignInFailed {
+            identifier: "dev@b.co".to_owned(),
+            reason: SignInFailureReason::NoPassword,
+            user_id: Some(user_id),
+        }]
+    );
+    assert!(lockout.failures().is_empty());
+}

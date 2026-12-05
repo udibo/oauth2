@@ -430,14 +430,24 @@ impl SignInLinkRequest {
     }
 }
 
-/// Options for [`IdentityService::consume_sign_in_link`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Options for [`IdentityService::consume_sign_in_link`]. `Debug` prints the
+/// nonce as `[redacted]`.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ConsumeSignInLinkOptions<'a> {
     /// The nonce the consuming browser holds.
     pub nonce: Option<&'a str>,
     /// Refuses a link minted without a binding.
     pub require_binding: bool,
+}
+
+impl fmt::Debug for ConsumeSignInLinkOptions<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ConsumeSignInLinkOptions")
+            .field("nonce", &self.nonce.map(|_| "[redacted]"))
+            .field("require_binding", &self.require_binding)
+            .finish()
+    }
 }
 
 impl<'a> ConsumeSignInLinkOptions<'a> {
@@ -2102,7 +2112,11 @@ impl<S: IdentityUserStore> IdentityService<S> {
         if self.legacy_verifiers.is_empty() {
             return Ok(None);
         }
-        self.users.get_legacy_credential(user_id).await
+        Ok(self
+            .users
+            .get_legacy_credential(user_id)
+            .await?
+            .filter(|hash| !hash.is_empty()))
     }
 
     async fn rehash_credential(

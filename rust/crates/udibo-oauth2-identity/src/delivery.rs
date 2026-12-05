@@ -24,8 +24,9 @@ pub const SIGN_IN_LINK_PATH: &str = "/signin-link";
 /// The default path of an account-unlock link.
 pub const UNLOCK_ACCOUNT_PATH: &str = "/unlock-account";
 
-/// What a [`DeliveryHook`] receives for one message.
-#[derive(Clone, Debug)]
+/// What a [`DeliveryHook`] receives for one message. `Debug` prints `url`
+/// as `[redacted]`, since it carries the token.
+#[derive(Clone)]
 #[non_exhaustive]
 pub struct DeliveryMessage {
     /// The recipient: an email address or phone number.
@@ -43,6 +44,19 @@ pub struct DeliveryMessage {
     /// The browser binding a sign-in link carries, when the app passed one.
     /// `url` already includes it; add it to a link you build yourself.
     pub binding: Option<String>,
+}
+
+impl fmt::Debug for DeliveryMessage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DeliveryMessage")
+            .field("to", &self.to)
+            .field("url", &self.url.as_ref().map(|_| "[redacted]"))
+            .field("token", &self.token)
+            .field("subject", &self.subject)
+            .field("expires_at", &self.expires_at)
+            .field("binding", &self.binding)
+            .finish()
+    }
 }
 
 impl DeliveryMessage {
@@ -271,6 +285,20 @@ pub fn build_unlock_url(base: &str, token: &str) -> Result<String, url::ParseErr
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn delivery_message_debug_redacts_the_url_and_token() {
+        let mut message = super::DeliveryMessage::new(
+            "a@b.co",
+            super::SecretString::new("TOKEN123".to_owned()),
+            "u1",
+            std::time::SystemTime::UNIX_EPOCH,
+        );
+        message.url = Some("https://app.example/reset-password?token=TOKEN123".to_owned());
+        let printed = format!("{message:?}");
+        assert!(!printed.contains("TOKEN123"), "{printed}");
+        assert!(printed.contains("a@b.co"), "{printed}");
+    }
+
     use super::*;
 
     #[test]

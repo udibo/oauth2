@@ -829,3 +829,10 @@ fn log_only_mode_sends_the_email_and_never_fails_on_the_email_flow_throttle() {
         IdentityEvent::PasswordResetRateLimited { email, enforced: false, .. } if email == "a@b.co"
     ));
 }
+
+#[test]
+fn consume_sign_in_link_options_debug_redacts_the_nonce() {
+    let options = ConsumeSignInLinkOptions::default().with_nonce(Some("SECRET-NONCE"));
+    let printed = format!("{options:?}");
+    assert!(!printed.contains("SECRET-NONCE"), "{printed}");
+}
