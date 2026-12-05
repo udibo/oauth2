@@ -57,7 +57,7 @@ pub fn run(make: impl FnOnce(String) -> Router) -> ExitCode {
 fn serve(make: impl FnOnce(String) -> Router) -> Result<(), String> {
     let options = Options::parse(std::env::args().skip(1))?;
     let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_io()
+        .enable_all()
         .build()
         .map_err(|error| format!("could not start the runtime: {error}"))?;
     runtime.block_on(async move {

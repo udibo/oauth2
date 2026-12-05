@@ -6,7 +6,10 @@
 //! `cargo run -p udibo-oauth2-conformance --bin harness`, then point the
 //! runner at the URL it prints:
 //! `pnpm conformance --target <url> --lang rust` from `conformance/runner`.
+//! The client harness runs the same way with `--bin client-harness` and
+//! `--client-target <url>`.
 
+pub mod client;
 pub mod clock;
 pub mod serve;
 pub mod server;

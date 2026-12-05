@@ -85,6 +85,14 @@ fn epoch_plus(seconds: i64) -> Option<SystemTime> {
     }
 }
 
+impl Default for HarnessClock {
+    /// A clock at [`DEFAULT_CLOCK_SECONDS`].
+    fn default() -> Self {
+        let now = epoch_plus(DEFAULT_CLOCK_SECONDS).unwrap_or(SystemTime::UNIX_EPOCH);
+        Self(Arc::new(Mutex::new(now)))
+    }
+}
+
 impl Clock for HarnessClock {
     fn now(&self) -> SystemTime {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner)

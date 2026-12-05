@@ -16,9 +16,9 @@ bytes.workspace = true
 http.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tokio = { workspace = true, features = ["net", "rt", "signal"] }
+tokio = { workspace = true, features = ["net", "rt", "signal", "time"] }
 tower = { workspace = true, features = ["util"] }
-udibo-oauth2 = { workspace = true, features = ["authorization", "resource"] }
+udibo-oauth2 = { workspace = true, features = ["authorization", "client", "resource", "reqwest"] }
 udibo-oauth2-axum = { path = "../udibo-oauth2-axum", default-features = false, features = ["authorization", "resource"] }
 udibo-oauth2-testing = { path = "../udibo-oauth2-testing", default-features = false }
 url.workspace = true
@@ -41,6 +41,10 @@ rust-crypto = [
 [[bin]]
 name = "harness"
 path = "src/bin/harness.rs"
+
+[[bin]]
+name = "client-harness"
+path = "src/bin/client-harness.rs"
 
 [lints]
 workspace = true
