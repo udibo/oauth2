@@ -36,8 +36,10 @@ use std::time::Duration;
 
 use http::header::{AUTHORIZATION, CONTENT_TYPE, WWW_AUTHENTICATE};
 use http::{HeaderValue, Method};
+use url::Url;
 
 use crate::clock::{Clock, SystemClock, is_stored_expired};
+use crate::dpop::{DPOP_SIGNING_ALGORITHMS, DpopOptions, DpopProofTarget, verify_with_clock};
 use crate::error::{ErrorCode, OAuth2Error};
 use crate::models::{
     ActorClaim, Authorization, AuthorizationFailure, OrganizationMatch, OrganizationRequirement,
@@ -80,7 +82,15 @@ pub const DEFAULT_CLOCK_SKEW: Duration = Duration::ZERO;
 pub enum TokenScheme {
     /// A bearer token, in the `Authorization` header or the form body.
     Bearer,
+    /// A DPoP-bound token under the `DPoP` authorization scheme (RFC 9449
+    /// section 7.1), read only when the server accepts DPoP.
+    Dpop,
 }
+
+/// The public URI a request's DPoP proof must name, from the request's head
+/// and the context's [`origin`](ResourceContext::origin), or `None` when there
+/// is none to check against.
+pub type DpopUrl = Arc<dyn Fn(&http::request::Parts, Option<&str>) -> Option<Url> + Send + Sync>;
 
 /// The access token a request presents.
 #[derive(Clone, Debug)]
@@ -132,6 +142,8 @@ pub struct ResourceServer<T: OAuth2Types, R> {
     clock_skew: Duration,
     clock: Arc<dyn Clock>,
     max_token_body_bytes: usize,
+    dpop: Option<DpopOptions<T>>,
+    dpop_url: DpopUrl,
     types: PhantomData<fn() -> T>,
 }
 
@@ -141,6 +153,7 @@ impl<T: OAuth2Types, R> fmt::Debug for ResourceServer<T, R> {
             .field("realm", &self.realm)
             .field("clock_skew", &self.clock_skew)
             .field("max_token_body_bytes", &self.max_token_body_bytes)
+            .field("dpop", &self.dpop)
             .finish_non_exhaustive()
     }
 }
@@ -156,6 +169,8 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
             clock_skew: DEFAULT_CLOCK_SKEW,
             clock: Arc::new(SystemClock),
             max_token_body_bytes: DEFAULT_MAX_TOKEN_BODY_BYTES,
+            dpop: None,
+            dpop_url: Arc::new(request_dpop_url),
             types: PhantomData,
         }
     }
@@ -192,6 +207,35 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
         self
     }
 
+    /// Accepts DPoP-bound access tokens (RFC 9449) under the `DPoP`
+    /// authorization scheme, each with a proof whose `ath` hashes the token
+    /// and whose key matches the token's
+    /// [`confirmation`](crate::models::Token::confirmation). A bound token
+    /// presented as `Bearer` is refused, and so is an unbound token presented
+    /// as `DPoP`. The proof's `htu` must name the context's
+    /// [`origin`](ResourceContext::origin) plus the request path, unless
+    /// [`with_dpop_url`](Self::with_dpop_url) names another URI. Challenges
+    /// name both schemes. Without this the `DPoP` scheme is not read, and
+    /// bound tokens are accepted as bearer tokens. Proof `iat` windows use
+    /// the server's clock unless `dpop` names one.
+    #[must_use]
+    pub fn with_dpop(mut self, dpop: DpopOptions<T>) -> Self {
+        self.dpop = Some(dpop);
+        self
+    }
+
+    /// Sets how the public URI a DPoP proof's `htu` must name is found for a
+    /// request. When it returns `None`, a DPoP request is refused with
+    /// `server_error`.
+    #[must_use]
+    pub fn with_dpop_url(
+        mut self,
+        dpop_url: impl Fn(&http::request::Parts, Option<&str>) -> Option<Url> + Send + Sync + 'static,
+    ) -> Self {
+        self.dpop_url = Arc::new(dpop_url);
+        self
+    }
+
     /// The protection space challenges name.
     pub fn realm(&self) -> &str {
         &self.realm
@@ -203,18 +247,29 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
     }
 
     /// The access token `request` presents: a bearer `Authorization` header
-    /// (RFC 6750 section 2.1), else an `access_token` in a POSTed form body
-    /// no larger than the limit (section 2.2).
+    /// (RFC 6750 section 2.1), a `DPoP` one when the server accepts DPoP,
+    /// else an `access_token` in a POSTed form body no larger than the limit
+    /// (section 2.2).
     pub fn presented_token(&self, request: &Request) -> Option<PresentedToken> {
         let header = request
             .headers()
             .get(AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            .and_then(bearer_token);
-        header
-            .or_else(|| self.form_access_token(request))
-            .map(|access_token| PresentedToken {
-                scheme: TokenScheme::Bearer,
+            .and_then(|value| value.to_str().ok());
+        let from_header = header.and_then(|header| {
+            scheme_token(header, "bearer")
+                .map(|token| (TokenScheme::Bearer, token))
+                .or_else(|| {
+                    self.dpop.as_ref()?;
+                    scheme_token(header, "dpop").map(|token| (TokenScheme::Dpop, token))
+                })
+        });
+        from_header
+            .or_else(|| {
+                self.form_access_token(request)
+                    .map(|token| (TokenScheme::Bearer, token))
+            })
+            .map(|(scheme, access_token)| PresentedToken {
+                scheme,
                 access_token: SecretString::new(access_token),
             })
     }
@@ -308,24 +363,40 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
 
     /// The `WWW-Authenticate` challenge for `error`, if any: the realm, the error
     /// code and description when RFC 6750 section 3.1 registers the code for
-    /// challenges, and `required_scope` when it is a valid scope.
+    /// challenges, and `required_scope` when it is a valid scope. With DPoP,
+    /// a `DPoP` challenge follows (RFC 9449 section 7.1), naming
+    /// [`DPOP_SIGNING_ALGORITHMS`] and also carrying `invalid_dpop_proof` and
+    /// `use_dpop_nonce`.
     pub fn www_authenticate(
         &self,
         error: Option<&OAuth2Error>,
         required_scope: Option<&str>,
     ) -> String {
-        let mut parts = vec![format!("realm={}", quote_realm(&self.realm))];
-        if let Some(error) = error.filter(|error| error.code().bearer_challenge()) {
-            parts.push(format!("error=\"{}\"", error.code().as_str()));
-            let description = challenge_description(error.exposed_description());
-            if !description.is_empty() {
-                parts.push(format!("error_description=\"{description}\""));
-            }
+        let scope = required_scope.and_then(challenge_scope);
+        let bearer = challenge_parts(
+            vec![format!("realm={}", quote_realm(&self.realm))],
+            error.filter(|error| error.code().bearer_challenge()),
+            scope.as_deref(),
+        );
+        let bearer = format!("Bearer {}", bearer.join(", "));
+        if self.dpop.is_none() {
+            return bearer;
         }
-        if let Some(scope) = required_scope.and_then(challenge_scope) {
-            parts.push(format!("scope=\"{scope}\""));
-        }
-        format!("Bearer {}", parts.join(", "))
+        let dpop = challenge_parts(
+            vec![
+                format!("realm={}", quote_realm(&self.realm)),
+                format!("algs=\"{}\"", DPOP_SIGNING_ALGORITHMS.join(" ")),
+            ],
+            error.filter(|error| {
+                error.code().bearer_challenge()
+                    || matches!(
+                        error.code(),
+                        ErrorCode::InvalidDpopProof | ErrorCode::UseDpopNonce
+                    )
+            }),
+            scope.as_deref(),
+        );
+        format!("{bearer}, DPoP {}", dpop.join(", "))
     }
 
     fn challenged(&self, error: OAuth2Error, required_scope: Option<&str>) -> OAuth2Error {
@@ -379,6 +450,8 @@ where
                 context.token_reader(),
             )
             .await?;
+        self.assert_sender(request, &presented, &token, context.origin())
+            .await?;
         if let Some(required) = required_scope {
             self.assert_scope(token.scope.as_ref(), required)?;
         }
@@ -388,6 +461,83 @@ where
             authorization,
         })
     }
+}
+
+impl<T: OAuth2Types, R> ResourceServer<T, R> {
+    async fn assert_sender(
+        &self,
+        request: &Request,
+        presented: &PresentedToken,
+        token: &Token<T>,
+        origin: Option<&str>,
+    ) -> Result<(), OAuth2Error> {
+        let Some(dpop) = &self.dpop else {
+            return Ok(());
+        };
+        let refused =
+            |description: &'static str| OAuth2Error::new(ErrorCode::InvalidToken, description);
+        let confirmation = token.confirmation.as_ref();
+        let confirmation = match (presented.scheme, confirmation) {
+            (TokenScheme::Bearer, None) => return Ok(()),
+            (TokenScheme::Bearer, Some(_)) => {
+                return Err(refused("DPoP-bound token presented as bearer"));
+            }
+            (TokenScheme::Dpop, None) => return Err(refused("token is not DPoP-bound")),
+            (TokenScheme::Dpop, Some(confirmation)) => confirmation,
+        };
+        let url = (self.dpop_url)(&head_of(request), origin).ok_or_else(|| {
+            OAuth2Error::new(ErrorCode::Server, "DPoP needs the resource's origin")
+        })?;
+        let nonce_required = match dpop.nonce() {
+            Some(nonce) => nonce.required(None).await?,
+            None => false,
+        };
+        let target = DpopProofTarget::new(request.method(), &url)
+            .with_access_token(presented.access_token.expose_secret())
+            .with_nonce_required(nonce_required);
+        let unauthorized = |description: &'static str| {
+            OAuth2Error::new(ErrorCode::InvalidDpopProof, description)
+                .with_status(http::StatusCode::UNAUTHORIZED)
+        };
+        let proof = verify_with_clock(request.headers(), &target, dpop, self.clock.as_ref())
+            .await
+            .map_err(as_unauthorized)?
+            .ok_or_else(|| unauthorized("DPoP proof required"))?;
+        if proof.jkt != confirmation.jkt {
+            return Err(unauthorized("DPoP proof key does not match the token"));
+        }
+        Ok(())
+    }
+}
+
+fn as_unauthorized(error: OAuth2Error) -> OAuth2Error {
+    if error.status() == http::StatusCode::BAD_REQUEST {
+        error.with_status(http::StatusCode::UNAUTHORIZED)
+    } else {
+        error
+    }
+}
+
+fn request_dpop_url(head: &http::request::Parts, origin: Option<&str>) -> Option<Url> {
+    Url::parse(&format!("{}{}", origin?, head.uri.path())).ok()
+}
+
+fn challenge_parts(
+    mut parts: Vec<String>,
+    error: Option<&OAuth2Error>,
+    scope: Option<&str>,
+) -> Vec<String> {
+    if let Some(error) = error {
+        parts.push(format!("error=\"{}\"", error.code().as_str()));
+        let description = challenge_description(error.exposed_description());
+        if !description.is_empty() {
+            parts.push(format!("error_description=\"{description}\""));
+        }
+    }
+    if let Some(scope) = scope {
+        parts.push(format!("scope=\"{scope}\""));
+    }
+    parts
 }
 
 pub(crate) fn checked_realm(realm: String) -> Result<String, OAuth2Error> {
@@ -411,10 +561,10 @@ pub(crate) fn head_of(request: &Request) -> http::request::Parts {
     head.into_parts().0
 }
 
-fn bearer_token(header: &str) -> Option<String> {
+fn scheme_token(header: &str, expected: &str) -> Option<String> {
     let trimmed = header.trim_matches(' ');
     let (scheme, rest) = trimmed.split_once(' ')?;
-    if !scheme.eq_ignore_ascii_case("bearer") {
+    if !scheme.eq_ignore_ascii_case(expected) {
         return None;
     }
     let token = rest.trim_start_matches(' ');
