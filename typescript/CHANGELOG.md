@@ -1,3 +1,13 @@
+## [0.94.0](https://github.com/udibo/oauth2/compare/0.93.1...0.94.0) (2026-12-05)
+
+### ⚠ BREAKING CHANGES
+
+* **typescript:** tagged scope decisions, device keys and one argument type per store method (#367)
+
+### Code Refactoring
+
+* **typescript:** tagged scope decisions, device keys and one argument type per store method ([#367](https://github.com/udibo/oauth2/issues/367)) ([423389b](https://github.com/udibo/oauth2/commit/423389bba0cf0cd174fb31601b92b6be5800f92e)), closes [#363](https://github.com/udibo/oauth2/issues/363) [#293](https://github.com/udibo/oauth2/issues/293) [#365](https://github.com/udibo/oauth2/issues/365)
+
 ## [0.93.1](https://github.com/udibo/oauth2/compare/0.93.0...0.93.1) (2026-12-05)
 
 ### Bug Fixes
