@@ -184,3 +184,8 @@ reads any of those by dotted path, and `location` alone for the raw header.
 
 Every scenario must be named in `spec/bff.yaml`, whose entries say what each
 one pins. BFF entries share the language's expected-failures ledger.
+
+The browser `BffClient` from the TypeScript package runs against each BFF
+harness too: `typescript/conformance/bff-client.test.ts`, skipped unless
+`UDIBO_OAUTH2_BFF_TARGET` names a running BFF harness, drives it through the
+runner's cookie jar. The CI step fails when that file runs no test.
