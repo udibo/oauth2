@@ -3,7 +3,7 @@
  *
  * Three mock clients and a provider:
  *
- * - {@link createMockOAuth2Client} — an `OAuth2ClientBase` with no HTTP,
+ * - {@link createMockOAuth2Client} — an `OAuth2ClientInterface` with no HTTP,
  *   PKCE, or storage behind it. Use it for a component written against the
  *   shared surface.
  * - {@link createMockBffClient} / {@link createMockDirectClient} — the same
@@ -52,7 +52,7 @@ import {
   DirectClient,
   type LoginRedirect,
   type LogoutRedirect,
-  type OAuth2ClientBase,
+  type OAuth2ClientInterface,
   type OAuth2ClientEvent,
   type OAuth2Error,
   type SessionState,
@@ -190,7 +190,7 @@ class MockCore {
 const MOCK_LOGIN_URL = "mock://login";
 
 /**
- * A client that satisfies the shared `OAuth2ClientBase` surface without making
+ * A client that satisfies the shared `OAuth2ClientInterface` surface without making
  * a single request.
  *
  * Neither a `BffClient` nor a `DirectClient`, so `useBffClient()` and
@@ -198,7 +198,9 @@ const MOCK_LOGIN_URL = "mock://login";
  * {@link createMockBffClient} / {@link createMockDirectClient} are what a
  * narrowing component wants.
  */
-export class MockOAuth2Client implements OAuth2ClientBase, MockOAuth2Controls {
+export class MockOAuth2Client
+  implements OAuth2ClientInterface, MockOAuth2Controls
+{
   readonly #events = new EventBus();
   readonly #core: MockCore;
 
@@ -578,7 +580,7 @@ export interface MockOAuth2ProviderProps {
    * Built via {@link createMockOAuth2Client}, {@link createMockBffClient}, or
    * {@link createMockDirectClient}.
    */
-  client: OAuth2ClientBase & MockOAuth2Controls;
+  client: OAuth2ClientInterface & MockOAuth2Controls;
   /**
    * Optional initial state override, applied key by key: a key you pass wins
    * (including `user: null`), a key you omit falls back to the mock client's

@@ -3,7 +3,7 @@
  * authentication events, starting and ending a login, reading the current
  * session, and issuing authenticated requests.
  *
- * Program against {@link OAuth2ClientBase} when the code shouldn't care which
+ * Program against {@link OAuth2ClientInterface} when the code shouldn't care which
  * transport holds the tokens — the React adapter's `<OAuth2Provider>` does
  * exactly this. Reach for the concrete class when you need transport-specific
  * capability: {@link BffClient.loginContinuation} or
@@ -66,7 +66,7 @@ export interface BaseOptions {
 
 /**
  * The `login` options every client understands. Use it when writing against
- * {@link OAuth2ClientBase}; `DirectClient.login` accepts the richer
+ * {@link OAuth2ClientInterface}; `DirectClient.login` accepts the richer
  * {@link LoginOptions}.
  */
 export interface BaseLoginOptions {
@@ -114,14 +114,14 @@ export interface SessionState {
   user: UserInfoClaims | null;
   /**
    * Seconds until the session's access token expires, or `null` when unknown.
-   * A UI can use it to schedule {@link OAuth2ClientBase.renewSession} before
+   * A UI can use it to schedule {@link OAuth2ClientInterface.renewSession} before
    * expiry.
    */
   sessionExpiresIn: number | null;
   /**
    * A URL that ends the session, or `null` when the client has no such URL to
    * offer (a direct client revokes locally instead — see
-   * {@link OAuth2ClientBase.logout}).
+   * {@link OAuth2ClientInterface.logout}).
    */
   logoutUrl: string | null;
 }
@@ -129,20 +129,20 @@ export interface SessionState {
 /**
  * The surface the OAuth2 clients share. Build a {@link BffClient} (tokens
  * live server-side behind a session cookie) or a {@link DirectClient} (this
- * process holds the tokens) and pass it wherever an `OAuth2ClientBase` is
+ * process holds the tokens) and pass it wherever an `OAuth2ClientInterface` is
  * accepted.
  *
  * @example Accept either client
  * ```ts
- * import type { OAuth2ClientBase } from "@udibo/oauth2/client";
+ * import type { OAuth2ClientInterface } from "@udibo/oauth2/client";
  *
- * async function greet(client: OAuth2ClientBase): Promise<string> {
+ * async function greet(client: OAuth2ClientInterface): Promise<string> {
  *   const { isAuthenticated, user } = await client.getSession();
  *   return isAuthenticated ? `hello ${user?.sub}` : "hello stranger";
  * }
  * ```
  */
-export interface OAuth2ClientBase {
+export interface OAuth2ClientInterface {
   /**
    * Subscribes to `authenticated` / `logged_out` / `token_refreshed` /
    * `error` events. Returns a function that removes the listener.
@@ -175,7 +175,7 @@ export interface OAuth2ClientBase {
    *
    * **Never rejects.** A transport failure, an unreadable response, or claims
    * that cannot be decoded all report a signed-out session and emit an `error`
-   * event instead of throwing, so a caller holding an `OAuth2ClientBase` needs
+   * event instead of throwing, so a caller holding an `OAuth2ClientInterface` needs
    * no per-client `try`/`catch` to ask who is signed in. Rejection is
    * reserved for a programming error, never a remote one.
    */

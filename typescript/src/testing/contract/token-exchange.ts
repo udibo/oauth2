@@ -10,7 +10,7 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { ActorClaim, Token } from "../../models/token.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
 import type { TokenStore } from "../../server/services/token.ts";
@@ -22,7 +22,7 @@ import type { MemoryUserShape } from "../services.ts";
 export interface TokenExchangeContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** Returns fresh services for each test. */
   makeServices():
@@ -93,7 +93,7 @@ export interface TokenExchangeContractOptions<
 export function runTokenExchangeContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 >(options: TokenExchangeContractOptions<C, U, S>): void {
   const makeUser =
     options.makeUser ??

@@ -962,7 +962,7 @@ import type {
   HonoAuthenticateUserFn,
   HonoAuthorizationServer,
 } from "@udibo/oauth2/hono/authorization-server";
-import type { AbstractScope, ClientInterface } from "@udibo/oauth2/server";
+import type { ScopeInterface, ClientInterface } from "@udibo/oauth2/server";
 
 interface AppClient extends ClientInterface {
   id: string;
@@ -979,12 +979,12 @@ declare function takePendingConsent(
   c: Context,
   user: unknown,
   client: AppClient,
-  requestedScope: AbstractScope | undefined,
+  requestedScope: ScopeInterface | undefined,
 ): Promise<"deny" | "approve" | undefined>;
 declare function renderConsentPage(
   c: Context,
   client: AppClient,
-  requestedScope: AbstractScope | undefined,
+  requestedScope: ScopeInterface | undefined,
 ): Response;
 
 app.route(
@@ -1646,7 +1646,6 @@ const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
   grants,
   scopesSupported: ["openid", "profile", "email", "read", "write"],
   signingKeys,
-  subjectOf: (user) => user.id,
   userClaims: (user, scope) => {
     const claims: Record<string, unknown> = {};
     if (scope?.has(new BasicScope("profile"))) {
@@ -1662,8 +1661,10 @@ const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
 });
 ```
 
-`subjectOf` maps a user to the `sub` claim (it defaults to the user's `id`
-property, so you can omit it when that's right). `userClaims` releases the
+The `sub` claim is always the user's `id`: your user type extends
+`UserInterface`, whose `id` is a stable, non-empty string, and every access
+token, ID token, UserInfo and introspection response states it. `userClaims`
+releases the
 optional claims, and the scope parameter is how you honor the standard `profile`
 and `email` scopes — release each claim only when its governing scope was
 granted. The protocol claims always win: `sub`, `iss`, `aud`, `iat`, `exp`, and

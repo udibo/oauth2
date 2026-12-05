@@ -42,7 +42,8 @@ import type {
   AuthenticationRequest,
 } from "../../models/authentication.ts";
 import type { ClientInterface } from "../../models/client.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { UserInterface } from "../../models/user.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import {
   type AuthenticateUserFn,
   type AuthorizeAuthenticationRequest,
@@ -99,14 +100,14 @@ import {
 export type HonoAuthenticateUserFn<
   User,
   Client extends ClientInterface = ClientInterface,
-  S extends AbstractScope = AbstractScope,
+  S extends ScopeInterface = ScopeInterface,
 > = (
   c: Context,
   authentication?: AuthorizeAuthenticationRequest<Client, S>,
 ) => Promise<
   | {
       user: User;
-      authorizedScope?: AbstractScope;
+      authorizedScope?: ScopeInterface;
       authenticationContext?: AuthenticationContext;
       reauthenticated?: boolean;
     }
@@ -136,7 +137,7 @@ export type HonoAuthenticateUserFn<
  */
 export type HonoHandleConsentFn<
   Client extends ClientInterface,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > = (
   c: Context,
   client: Client,
@@ -149,7 +150,7 @@ export type HonoHandleConsentFn<
 export interface HonoRoutesOptions<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > {
   /** Authenticates the resource owner at the authorize endpoint. */
   authenticateUser: HonoAuthenticateUserFn<User, Client, S>;
@@ -161,7 +162,7 @@ export interface HonoRoutesOptions<
 export type HonoAuthorizeHandlerOptions<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > = HonoRoutesOptions<Client, User, S>;
 
 /**
@@ -189,8 +190,8 @@ export type HonoAuthorizeHandlerOptions<
  */
 export class HonoAuthorizationServer<
   Client extends ClientInterface,
-  User,
-  S extends AbstractScope = BasicScope,
+  User extends UserInterface,
+  S extends ScopeInterface = BasicScope,
   Services extends AuthorizationServerServices<Client, User, S> =
     AuthorizationServerServices<Client, User, S>,
 > extends AuthorizationServer<Client, User, S, Services> {

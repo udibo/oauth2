@@ -32,7 +32,7 @@
 
 import type { RequireConditions } from "../../models/authorization.ts";
 import type { ClientInterface } from "../../models/client.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import {
   type AuthenticatedContext,
   ResourceServer,
@@ -70,7 +70,7 @@ export {
 export class ExpressResourceServer<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > extends ResourceServer<Client, User, S> {
   /**
    * Returns an Express middleware that validates the bearer token.

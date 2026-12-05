@@ -1,4 +1,4 @@
-import type { AbstractScope, BasicScope } from "./scope.ts";
+import type { ScopeInterface, BasicScope } from "./scope.ts";
 import type { ClientInterface } from "./client.ts";
 import type { AuthenticationContext } from "./authentication.ts";
 
@@ -12,7 +12,7 @@ import type { AuthenticationContext } from "./authentication.ts";
 export interface AuthorizationCode<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > {
   /** The authorization code string. */
   code: string;

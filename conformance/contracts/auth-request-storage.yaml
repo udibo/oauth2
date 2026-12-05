@@ -45,6 +45,6 @@ cases:
     kind: race
     guards: "A take that serializes or mixes up records across different states."
   - id: auth-request-storage/take-not-implemented-two-callbacks
-    rule: "Take is not implemented — two callbacks racing on one state can both redeem it (take: false)"
+    rule: "Take is not atomic — two callbacks racing on one state can both redeem it (atomicTake: false)"
     kind: race
     guards: "Documents the replay window a store without an atomic take leaves open."

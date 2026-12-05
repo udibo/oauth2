@@ -1873,7 +1873,7 @@ import type {
   HonoAuthenticateUserFn,
   HonoAuthorizationServer,
 } from "@udibo/oauth2/hono/authorization-server";
-import type { AbstractScope, ClientInterface } from "@udibo/oauth2/server";
+import type { ScopeInterface, ClientInterface } from "@udibo/oauth2/server";
 
 interface AppClient extends ClientInterface {
   id: string;
@@ -1890,12 +1890,12 @@ declare function takePendingConsent(
   c: Context,
   user: unknown,
   client: AppClient,
-  requestedScope: AbstractScope | undefined,
+  requestedScope: ScopeInterface | undefined,
 ): Promise<"deny" | "approve" | undefined>;
 declare function renderConsentPage(
   c: Context,
   client: AppClient,
-  requestedScope: AbstractScope | undefined,
+  requestedScope: ScopeInterface | undefined,
 ): Response;
 
 app.route(
@@ -2557,7 +2557,6 @@ const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
   grants,
   scopesSupported: ["openid", "profile", "email", "read", "write"],
   signingKeys,
-  subjectOf: (user) => user.id,
   userClaims: (user, scope) => {
     const claims: Record<string, unknown> = {};
     if (scope?.has(new BasicScope("profile"))) {
@@ -2573,8 +2572,10 @@ const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
 });
 ```
 
-`subjectOf` maps a user to the `sub` claim (it defaults to the user's `id`
-property, so you can omit it when that's right). `userClaims` releases the
+The `sub` claim is always the user's `id`: your user type extends
+`UserInterface`, whose `id` is a stable, non-empty string, and every access
+token, ID token, UserInfo and introspection response states it. `userClaims`
+releases the
 optional claims, and the scope parameter is how you honor the standard `profile`
 and `email` scopes — release each claim only when its governing scope was
 granted. The protocol claims always win: `sub`, `iss`, `aud`, `iat`, `exp`, and
@@ -3909,7 +3910,7 @@ delegates token lookup to a `tokenService` — any object implementing
 
 ```ts
 import type {
-  AbstractScope,
+  ScopeInterface,
   BasicScope,
   ClientInterface,
   Token,
@@ -3918,7 +3919,7 @@ import type {
 interface TokenReaderInterface<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > {
   getToken(
     accessToken: string,
@@ -5572,8 +5573,9 @@ in the database.
 Follow the suite's options for the other interfaces: tokens, authorization
 codes, device codes, MFA, rate limits, lockout, token flows, token readers, and
 pending login requests
-(`AuthRequestStorage`, whose optional `take` is raced by eight concurrent
-callers). Register an `AuthRequestStorage` shared between users with
+(`AuthRequestStorage`, whose required `take` is raced by eight concurrent
+callers; register a store whose `take` cannot be atomic, such as a cookie, with
+`atomicTake: false`). Register an `AuthRequestStorage` shared between users with
 `clear: "scoped"` when its `clear()` removes only expired records: the suite
 then requires `clear()` to leave every in-progress sign-in intact and to remove
 an expired record, instead of removing everything. The BFF session suite lives
@@ -10336,7 +10338,6 @@ validated, a redirect to the client with `error=…`).
 | authenticate                | `AuthenticateUserFn` (`handleAuthorizeRequest` arg)                  | `GET` or form `POST /authorize`, after client/PKCE and `prompt`/`max_age`/`acr_values` validation; receives the validated client, requested scope and redirect URI                                                                                                                                          | yes                                                           | blocks          | `null` → `access_denied`; a `Response` short-circuits (`login_required` under `prompt=none`); a user failing `prompt=login`/`max_age` → `login_required`; an OAuth2 error redirects to the client, other throws → direct error response |
 | consent                     | `HandleConsentFn` (`handleAuthorizeRequest` arg)                     | `GET` or form `POST /authorize`, when the requested scope needs consent or the request has `prompt=consent`                                                                                                                                                                                                 | no (omit → auto-grant; `prompt=consent` → `consent_required`) | blocks          | `{ approved: false }` denies; a `Response` under `prompt=none` → `consent_required`; same redirect/error conversion as authenticate                                                                                                     |
 | token-claims                | `userClaims` (`AuthorizationServerOptions`)                          | Assembling id_token and UserInfo claims (never the access token)                                                                                                                                                                                                                                            | no                                                            | blocks          | Converted to a token-endpoint / UserInfo error response                                                                                                                                                                                 |
-| subject                     | `subjectOf` (`AuthorizationServerOptions`)                           | Assembling the `sub` for id_token and UserInfo                                                                                                                                                                                                                                                              | no (defaults to `user.id`)                                    | blocks          | Converted to a token-endpoint / UserInfo error response                                                                                                                                                                                 |
 | signing-key                 | `SigningKeyProvider` (`signingKeys`)                                 | `mintIdToken` (`getSigningKey`) and `GET /jwks` (`getPublicJwks`)                                                                                                                                                                                                                                           | no (unset → OIDC surface off)                                 | blocks          | `getSigningKey` throw → token-endpoint `server_error`; `getPublicJwks` throw → JWKS-endpoint error response                                                                                                                             |
 | redirect-guard              | `IsPublicSuffix` (`isPublicSuffix`)                                  | `GET /authorize`, validating a wildcard `redirect_uri`                                                                                                                                                                                                                                                      | no (unset → wildcards refused)                                | blocks          | Caught before a redirect URI is chosen → direct error response (bundled impl never throws). Must be sync, no I/O                                                                                                                        |
 | challenge-method            | `ChallengeMethods` (`challengeMethods`)                              | PKCE verification during the code→token exchange                                                                                                                                                                                                                                                            | no (defaults to `S256`)                                       | blocks          | Converted to a token-endpoint error response                                                                                                                                                                                            |

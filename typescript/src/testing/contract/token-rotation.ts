@@ -23,7 +23,7 @@
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import { InvalidGrantError } from "../../errors.ts";
 import type { ClientInterface } from "../../models/client.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import { RefreshTokenGrant } from "../../server/grants/refresh-token.ts";
 import type {
@@ -65,14 +65,14 @@ export interface TokenRotationBarriers {
 export type RotationTokenStore<
   C extends ClientInterface,
   U,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > = RefreshTokenStore<C, U, S> & AuthorizationCodeTokenStore<C, U, S>;
 
 /** Services built for each case of {@link runTokenRotationContractTests}. */
 export interface TokenRotationContractServices<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** The user service the token service hydrates users from. */
   userService: UserServiceInterface<U>;
@@ -86,7 +86,7 @@ export interface TokenRotationContractServices<
 export interface TokenRotationContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /**
    * Returns fresh services for each case, with `rotate` awaiting
@@ -188,7 +188,7 @@ async function settledWithin<T>(
 export function runTokenRotationContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 >(options: TokenRotationContractOptions<C, U, S>): void {
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;

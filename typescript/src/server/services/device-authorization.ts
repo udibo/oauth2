@@ -7,7 +7,7 @@
 
 import type { ClientInterface } from "../../models/client.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
-import type { AbstractScope } from "../../models/scope.ts";
+import type { ScopeInterface } from "../../models/scope.ts";
 
 /**
  * Names a stored device authorization by one of its codes: the device code
@@ -81,7 +81,7 @@ export function deviceAuthorizationKey(authorization: {
 export interface DeviceAuthorizationServiceInterface<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope,
+  Scope extends ScopeInterface,
 > {
   /**
    * Lifetime of device codes in seconds. RFC 8628 sets no default; 15–30

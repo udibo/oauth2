@@ -2859,6 +2859,11 @@ describe("HonoBff", () => {
           records.set(state, value);
         },
         get: (state) => records.get(state) ?? null,
+        take: (state) => {
+          const record = records.get(state) ?? null;
+          records.delete(state);
+          return record;
+        },
         delete: (state) => {
           records.delete(state);
         },
@@ -2885,6 +2890,11 @@ describe("HonoBff", () => {
           records.set(state, value);
         },
         get: (state) => records.get(state) ?? null,
+        take: (state) => {
+          const record = records.get(state) ?? null;
+          records.delete(state);
+          return record;
+        },
         delete: (state) => {
           records.delete(state);
         },
@@ -4470,6 +4480,11 @@ describe("HonoBff", () => {
             records.push(value);
           },
           get: (state) => byState.get(state) ?? null,
+          take: (state) => {
+            const record = byState.get(state) ?? null;
+            byState.delete(state);
+            return record;
+          },
           delete: (state) => {
             byState.delete(state);
           },

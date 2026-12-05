@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { thrown } from "../_test_assert.ts";
 import { InvalidScopeError } from "../errors.ts";
 import {
-  type AbstractScope,
+  type ScopeInterface,
   BasicScope,
   NQCHAR,
   SCOPE,
@@ -298,8 +298,8 @@ describe("BasicScope", () => {
       expect(scope2.toString()).toBe("b d e f");
     });
 
-    it("intersects any AbstractScope, not only BasicScope", () => {
-      const other: AbstractScope = new BasicScope("b d e f");
+    it("intersects any ScopeInterface, not only BasicScope", () => {
+      const other: ScopeInterface = new BasicScope("b d e f");
       const intersectionScope = BasicScope.intersection(
         new BasicScope("a b c e"),
         other,

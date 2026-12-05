@@ -14,7 +14,7 @@
 import { assert, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
 import { BasicScope } from "../../models/scope.ts";
-import type { AbstractScope } from "../../models/scope.ts";
+import type { ScopeInterface } from "../../models/scope.ts";
 import type {
   TokenGenerator,
   TokenPolicy,
@@ -26,7 +26,7 @@ import type { MemoryUserShape } from "../services.ts";
 export interface TokenPolicyContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** Returns the policy under test, fresh for each test. */
   makePolicy(): TokenPolicy<C, U, S> | Promise<TokenPolicy<C, U, S>>;
@@ -52,7 +52,7 @@ export interface TokenPolicyContractOptions<
 export interface TokenGeneratorContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** Returns the generator under test, fresh for each test. */
   makeGenerator(): TokenGenerator<C, U, S> | Promise<TokenGenerator<C, U, S>>;
@@ -68,14 +68,14 @@ const defaultMakeUser = <U extends MemoryUserShape>(): U =>
   ({ id: "u1", username: "user1" }) as U;
 const defaultMakeClient = <C extends ClientInterface>(): C =>
   ({ id: "client-1" }) as C;
-const defaultMakeScope = <S extends AbstractScope>(value: string): S =>
+const defaultMakeScope = <S extends ScopeInterface>(value: string): S =>
   new BasicScope(value) as unknown as S;
 
 /** Runs the {@link TokenPolicy} contract suite. */
 export function runTokenPolicyContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 >(options: TokenPolicyContractOptions<C, U, S>): void {
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;
@@ -153,7 +153,7 @@ export function runTokenPolicyContractTests<
 export function runTokenGeneratorContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 >(options: TokenGeneratorContractOptions<C, U, S>): void {
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;

@@ -8,7 +8,7 @@ import { isPast } from "../../utils/_expiry.ts";
 import type { RefreshTokenStore } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { RefreshToken } from "../../models/token.ts";
-import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
+import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
 import {
   InvalidGrantError,
   InvalidRequestError,
@@ -45,7 +45,7 @@ const REPLAY_GRACE_CLOCK_TOLERANCE_SECONDS = 300;
 export interface RefreshTokenGrantServices<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > extends GrantServices<Client, User, S> {
   /** Issues tokens and rotates refresh tokens in one atomic step. */
   tokenService: RefreshTokenStore<Client, User, S>;
@@ -73,7 +73,7 @@ export interface TokenReuseEvent<Client extends ClientInterface, User> {
 export interface RefreshTokenGrantOptions<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > extends Omit<GrantOptions<S>, "allowRefreshToken"> {
   /**
    * Called when reuse detection catches a rotated-out refresh token being
@@ -153,7 +153,7 @@ export class RefreshTokenGrant<
   // oxlint-disable-next-line typescript/no-explicit-any
   User = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  S extends AbstractScope = any,
+  S extends ScopeInterface = any,
 > implements Grant<
   Client,
   User,

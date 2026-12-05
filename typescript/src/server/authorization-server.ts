@@ -30,6 +30,7 @@ import type {
 } from "../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../utils/authentication-context.ts";
 import type { ClientInterface } from "../models/client.ts";
+import type { UserInterface } from "../models/user.ts";
 import type {
   IntrospectionResponse,
   RefreshToken,
@@ -41,7 +42,7 @@ import type {
   DeviceAuthorizationResponse,
 } from "../models/responses.ts";
 import type {
-  AbstractScope,
+  ScopeInterface,
   BasicScope,
   ScopeConstructor,
 } from "../models/scope.ts";
@@ -116,11 +117,12 @@ import {
 import {
   clientSigningKey,
   DEFAULT_MAX_ID_TOKEN_BYTES,
-  defaultSubjectOf,
   type SigningKey,
   type SigningKeyProvider,
   signingAlgorithmsOf,
   signJwt,
+  assertNoSubjectOf,
+  subjectOf,
   verifyJwt,
 } from "./signing-keys.ts";
 import { validateCodeChallenge } from "../utils/pkce.ts";
@@ -238,8 +240,8 @@ export type EndSessionFn<Client extends ClientInterface> = (
  */
 export interface AuthorizationServerGrants<
   Client extends ClientInterface,
-  User,
-  S extends AbstractScope,
+  User extends UserInterface,
+  S extends ScopeInterface,
   Services = AuthorizationServerServices<Client, User, S>,
 > {
   /** Serves `authorization_code` and the authorization endpoint. */
@@ -272,7 +274,7 @@ export interface AuthorizationServerGrants<
 export interface AuthorizationServerServices<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > extends ResourceServerServices<Client, User, S> {
   /** Looks up and authenticates clients for the AS endpoints. */
   clientService: ClientServiceInterface<Client, User>;
@@ -292,7 +294,7 @@ export interface AuthorizationServerServices<
 export interface AuthorizationServerContext<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
   Services extends AuthorizationServerServices<Client, User, S> =
     AuthorizationServerServices<Client, User, S>,
 > {
@@ -348,8 +350,8 @@ export interface AuthorizationServerContext<
  */
 export interface AuthorizationServerOptions<
   Client extends ClientInterface,
-  User,
-  S extends AbstractScope,
+  User extends UserInterface,
+  S extends ScopeInterface,
   Services extends AuthorizationServerServices<Client, User, S> =
     AuthorizationServerServices<Client, User, S>,
 > extends Omit<ResourceServerOptions<Client, User, S>, "resolve"> {
@@ -451,14 +453,9 @@ export interface AuthorizationServerOptions<
    */
   endSession?: EndSessionFn<Client>;
   /**
-   * Maps a user to the id_token/UserInfo `sub` claim. Defaults to the user's
-   * `id` property; override when your subject identifier differs.
-   */
-  subjectOf?: (user: User) => string;
-  /**
    * Extra OIDC claims for the id_token and UserInfo response (e.g. `name`,
    * `email` when the scope allows). Merged under the protocol claims — `sub`
-   * (from `subjectOf`) and the id_token's `iss`/`aud`/`iat`/`exp` always win,
+   * (the user's `id`) and the id_token's `iss`/`aud`/`iat`/`exp` always win,
    * and `nonce` is the authorization request's own: present exactly when that
    * request carried one, whatever is returned here.
    * The third argument is this credential's recorded authentication event,
@@ -632,7 +629,7 @@ export interface RotatedOutRevocationEvent<
  */
 export interface AuthorizeAuthenticationRequest<
   Client extends ClientInterface = ClientInterface,
-  S extends AbstractScope = AbstractScope,
+  S extends ScopeInterface = ScopeInterface,
 > extends AuthenticationRequest {
   /** The registered client the request named, allowed the code grant. */
   readonly client: Client;
@@ -696,14 +693,14 @@ export interface AuthorizeAuthenticationRequest<
 export type AuthenticateUserFn<
   User,
   Client extends ClientInterface = ClientInterface,
-  S extends AbstractScope = AbstractScope,
+  S extends ScopeInterface = ScopeInterface,
 > = (
   request: Request,
   authentication?: AuthorizeAuthenticationRequest<Client, S>,
 ) => Promise<
   | {
       user: User;
-      authorizedScope?: AbstractScope;
+      authorizedScope?: ScopeInterface;
       authenticationContext?: AuthenticationContext;
       reauthenticated?: boolean;
     }
@@ -746,7 +743,7 @@ export type AuthenticateUserFn<
  */
 export type HandleConsentFn<
   Client extends ClientInterface,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > = (
   client: Client,
   requestedScope: S | undefined,
@@ -777,7 +774,7 @@ export interface ResolvedEndpoints {
 type AdvertisedEndpointKey = keyof ResolvedEndpoints;
 
 type EndpointOption = Extract<
-  keyof AuthorizationServerContext<ClientInterface, unknown, AbstractScope>,
+  keyof AuthorizationServerContext<ClientInterface, unknown, ScopeInterface>,
   `${string}Endpoint`
 >;
 
@@ -1017,7 +1014,7 @@ function authorizationResponseRedirect(target: {
 interface ResolvedToken<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > {
   tokenType: "access_token" | "refresh_token";
   token: Token<Client, User, S> | RefreshToken<Client, User, S>;
@@ -1025,8 +1022,8 @@ interface ResolvedToken<
 
 function grantsByType<
   Client extends ClientInterface,
-  User,
-  S extends AbstractScope,
+  User extends UserInterface,
+  S extends ScopeInterface,
   Services,
 >(
   grants: AuthorizationServerGrants<Client, User, S, Services>,
@@ -1124,8 +1121,8 @@ function grantTypeOrder(grantType: string): number {
  */
 export class AuthorizationServer<
   Client extends ClientInterface,
-  User,
-  S extends AbstractScope = BasicScope,
+  User extends UserInterface,
+  S extends ScopeInterface = BasicScope,
   Services extends AuthorizationServerServices<Client, User, S> =
     AuthorizationServerServices<Client, User, S>,
 > {
@@ -1145,8 +1142,7 @@ export class AuthorizationServer<
     this.#userInfoResourceServer.throwOnError = value;
   }
   readonly #userInfoResourceServer: ResourceServer<Client, User, S>;
-  /** Time source for issued-token expiry, codes and DPoP proofs. */
-  protected readonly clock: Clock;
+  readonly #clock: Clock;
   /** The grants the server serves, frozen at construction. */
   readonly grants: AuthorizationServerGrants<Client, User, S, never>;
   readonly #grantsByType: ReadonlyMap<string, Grant<Client, User, S, unknown>>;
@@ -1164,7 +1160,6 @@ export class AuthorizationServer<
   #maxBodyBytes: number;
   #promptValuesSupported: readonly string[];
   #acrValuesSupported?: readonly string[];
-  #subjectOf: (user: User) => string;
   #userClaims?: (
     user: User,
     scope?: S | null,
@@ -1210,6 +1205,7 @@ export class AuthorizationServer<
    *   empty or contains a space or non-ASCII character.
    */
   constructor(options: AuthorizationServerOptions<Client, User, S, Services>) {
+    assertNoSubjectOf(options, "AuthorizationServer");
     const resourceServerOptions = {
       resolve: options.resolve,
       Scope: options.Scope,
@@ -1242,7 +1238,7 @@ export class AuthorizationServer<
         ).userinfo,
     });
     this.Scope = this.resourceServer.Scope;
-    this.clock = options.clock ?? systemClock;
+    this.#clock = options.clock ?? systemClock;
     this.#resolve = options.resolve;
     const grants = Object.freeze({
       ...options.grants,
@@ -1285,7 +1281,6 @@ export class AuthorizationServer<
         options.acrValuesSupported,
       );
     }
-    this.#subjectOf = options.subjectOf ?? defaultSubjectOf;
     this.#userClaims = options.userClaims;
     this.#introspectionClaims = options.introspectionClaims;
     this.#canIntrospectToken = options.canIntrospectToken;
@@ -1386,7 +1381,7 @@ export class AuthorizationServer<
 
     if (token.accessTokenExpiresAt) {
       bearerToken.expires_in = Math.round(
-        (token.accessTokenExpiresAt.getTime() - this.clock.now()) / 1000,
+        (token.accessTokenExpiresAt.getTime() - this.#clock.now()) / 1000,
       );
     }
 
@@ -1651,7 +1646,7 @@ export class AuthorizationServer<
     const proof = await verifyDpopProof(
       request.headers,
       { method: "POST", url, nonceRequired },
-      { clock: this.clock, ...dpop },
+      { clock: this.#clock, ...dpop },
     );
     if (proof) return { confirmation: { jkt: proof.jkt } };
     if (client.dpopBoundAccessTokens) {
@@ -1756,7 +1751,7 @@ export class AuthorizationServer<
     if (!token.scope?.has(new this.Scope("openid"))) return undefined;
 
     const key = await this.#idTokenSigningKey(token.client);
-    const now = epochSeconds(this.clock);
+    const now = epochSeconds(this.#clock);
     const claims: Record<string, unknown> = {
       ...(await this.#oidcClaims(
         token.user,
@@ -1798,7 +1793,7 @@ export class AuthorizationServer<
         scope,
         snapshotAuthenticationContext(authenticationContext),
       )) ?? {}),
-      sub: this.#subjectOf(user),
+      sub: subjectOf(user),
     };
   }
 
@@ -2299,7 +2294,7 @@ export class AuthorizationServer<
     const shortfall = authenticationShortfall(
       authentication,
       authResult,
-      this.clock.now(),
+      this.#clock.now(),
     );
     if (shortfall) throw new LoginRequiredError(shortfall);
     const { user, authorizedScope } = authResult;
@@ -2478,7 +2473,7 @@ export class AuthorizationServer<
     client: Client;
     user: User;
     requestedScope: S | undefined;
-    authorizedScope: AbstractScope | undefined;
+    authorizedScope: ScopeInterface | undefined;
     handleConsent?: HandleConsentFn<Client, S>;
     authentication: AuthenticationRequest;
   }): Promise<{ scope: S | undefined } | Response> {
@@ -2719,7 +2714,7 @@ export class AuthorizationServer<
    * that field describes how an access token is presented, and its `exp` is
    * the refresh token's own expiry.
    *
-   * A token with a user carries `sub` from `subjectOf` — the same value the
+   * A token with a user carries `sub` from its user's `id` — the same value the
    * id_token and UserInfo carry — and `username` when the user has one. A
    * token with no user — the client acting as its own resource owner, as the
    * client credentials grant issues — carries neither, even when
@@ -2766,7 +2761,7 @@ export class AuthorizationServer<
 
       if (
         !resolved ||
-        (expiresAt && isPast(expiresAt, this.clock.now())) ||
+        (expiresAt && isPast(expiresAt, this.#clock.now())) ||
         (this.#canIntrospectToken &&
           (await this.#canIntrospectToken(
             client,
@@ -2805,8 +2800,8 @@ export class AuthorizationServer<
         }
 
         if (token.user) {
-          response.sub = this.#subjectOf(token.user);
-          const username = (token.user as { username?: unknown }).username;
+          response.sub = subjectOf(token.user);
+          const username: unknown = token.user.username;
           if (typeof username === "string" && username) {
             response.username = username;
           }
@@ -3069,7 +3064,7 @@ export class AuthorizationServer<
         user_code: authorization.userCode,
         verification_uri: context.verificationUri,
         expires_in: Math.floor(
-          (authorization.expiresAt.getTime() - this.clock.now()) / 1000,
+          (authorization.expiresAt.getTime() - this.#clock.now()) / 1000,
         ),
         interval: authorization.interval,
       };
@@ -3124,8 +3119,8 @@ export class AuthorizationServer<
  */
 export function localAuthServerFetch<
   Client extends ClientInterface,
-  User,
-  S extends AbstractScope,
+  User extends UserInterface,
+  S extends ScopeInterface,
   Services extends AuthorizationServerServices<Client, User, S>,
 >(authServer: AuthorizationServer<Client, User, S, Services>): typeof fetch {
   return async (input, init) => {

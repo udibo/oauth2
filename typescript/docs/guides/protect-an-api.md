@@ -25,7 +25,7 @@ delegates token lookup to a `tokenService` — any object implementing
 
 ```ts
 import type {
-  AbstractScope,
+  ScopeInterface,
   BasicScope,
   ClientInterface,
   Token,
@@ -34,7 +34,7 @@ import type {
 interface TokenReaderInterface<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > {
   getToken(
     accessToken: string,
