@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { ExpressAuthorizationServer } from "../adapters/express/authorization-server.ts";
 import { HonoAuthorizationServer } from "../adapters/hono/authorization-server.ts";
 import type { ClientInterface } from "../models/client.ts";
-import type { BasicScope } from "../models/scope.ts";
+import { BasicScope } from "../models/scope.ts";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
@@ -11,7 +11,9 @@ import {
 } from "../testing/services.ts";
 import {
   AuthorizationServer,
+  type AuthorizationServerContext,
   type AuthorizationServerGrants,
+  type AuthorizationServerOptions,
 } from "./authorization-server.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
@@ -175,4 +177,188 @@ describe("AuthorizationServer type inference", () => {
       AuthorizationCodeGrant,
     );
   });
+
+  it("stays assignable to servers and options typed with written-out type arguments", () => {
+    const services = appServices();
+    const options = {
+      resolve: () => ({ services, issuer }),
+      grants: { authorizationCode: new AuthorizationCodeGrant() },
+    };
+    const core: AuthorizationServer<AppClient, AppUser> =
+      new AuthorizationServer(options);
+    const hono: HonoAuthorizationServer<AppClient, AppUser> =
+      new HonoAuthorizationServer(options);
+    const express: ExpressAuthorizationServer<AppClient, AppUser> =
+      new ExpressAuthorizationServer(options);
+    const typedOptions: AuthorizationServerOptions<
+      AppClient,
+      AppUser,
+      BasicScope
+    > = options;
+    expect([core, hono, express].every(Boolean)).toBe(true);
+    expect(typedOptions.grants.authorizationCode).toBeInstanceOf(
+      AuthorizationCodeGrant,
+    );
+  });
+
+  it("fails to compile at the service typed for another client or user", () => {
+    const services = appServices();
+    const looseUsers = new MemoryUserService();
+    const looseTokens = new MemoryTokenStore({
+      clientService: new MemoryClientService({ userService: looseUsers }),
+      userService: looseUsers,
+    });
+    new AuthorizationServer({
+      resolve: () => ({
+        services: {
+          ...services,
+          // @ts-expect-error the token store is typed for other clients and users
+          tokenService: looseTokens,
+        },
+        issuer,
+      }),
+      grants: {},
+    });
+    const looseCodes = new MemoryAuthorizationCodeService({
+      clientService: new MemoryClientService({ userService: looseUsers }),
+      userService: looseUsers,
+    });
+    new AuthorizationServer({
+      resolve: () => ({
+        services: { ...services, authorizationCodeService: looseCodes },
+        issuer,
+      }),
+      grants: {
+        // @ts-expect-error the code service is typed for other clients and users
+        authorizationCode: new AuthorizationCodeGrant(),
+      },
+    });
+  });
+
+  it("takes the scope type from the token store", () => {
+    class AppScope extends BasicScope {
+      readonly app = true;
+    }
+    const userService = new MemoryUserService<AppUser>();
+    const clientService = new MemoryClientService<AppClient, AppUser>({
+      userService,
+    });
+    const server = new AuthorizationServer({
+      resolve: () => ({
+        services: {
+          clientService,
+          tokenService: new MemoryTokenStore<AppClient, AppUser, AppScope>({
+            clientService,
+            userService,
+          }),
+          tokenPolicy: defaultTokenPolicy<AppClient, AppUser, AppScope>(),
+          tokenGenerator: opaqueTokenGenerator<AppClient, AppUser, AppScope>(),
+        },
+        issuer,
+      }),
+      grants: {},
+    });
+    expectTypeOf(server).toEqualTypeOf<
+      AuthorizationServer<
+        AppClient,
+        AppUser,
+        AppScope,
+        ServicesOf<typeof server>
+      >
+    >();
+  });
+
+  it("fails to compile when one branch of resolve lacks a service", () => {
+    const full = appServices();
+    const partial = withoutCodeService();
+    new AuthorizationServer({
+      resolve: (request) => ({
+        services: request.url.startsWith("https://a.") ? full : partial,
+        issuer,
+      }),
+      grants: {
+        // @ts-expect-error one tenant's services have no authorizationCodeService
+        authorizationCode: new AuthorizationCodeGrant(),
+      },
+    });
+  });
+
+  it("fails to compile when a service the grant needs is optional", () => {
+    const services: ReturnType<typeof withoutCodeService> & {
+      authorizationCodeService?: ReturnType<
+        typeof appServices
+      >["authorizationCodeService"];
+    } = appServices();
+    new AuthorizationServer({
+      resolve: () => ({ services, issuer }),
+      grants: {
+        // @ts-expect-error authorizationCodeService may be missing
+        authorizationCode: new AuthorizationCodeGrant(),
+      },
+    });
+  });
+
+  it("fails to compile a grant built beforehand whose services resolve lacks", () => {
+    const services = withoutCodeService();
+    const authorizationCode = new AuthorizationCodeGrant();
+    new AuthorizationServer({
+      resolve: () => ({ services, issuer }),
+      grants: {
+        // @ts-expect-error resolve returns no authorizationCodeService
+        authorizationCode,
+      },
+    });
+  });
+
+  it("keeps the check with typeof services as the fourth type argument", () => {
+    const services = withoutCodeService();
+    new AuthorizationServer<AppClient, AppUser, BasicScope, typeof services>({
+      resolve: () => ({ services, issuer }),
+      grants: {
+        // @ts-expect-error resolve returns no authorizationCodeService
+        authorizationCode: new AuthorizationCodeGrant(),
+      },
+    });
+  });
+
+  it("skips the compile-time check when resolve is annotated with the context type", () => {
+    const services = withoutCodeService();
+    const server = new AuthorizationServer({
+      resolve: (): AuthorizationServerContext<
+        AppClient,
+        AppUser,
+        BasicScope
+      > => ({ services, issuer }),
+      grants: { authorizationCode: new AuthorizationCodeGrant() },
+    });
+    expect(server.grants.authorizationCode).toBeInstanceOf(
+      AuthorizationCodeGrant,
+    );
+  });
+
+  it("accepts extra grants and subclasses of a slot's grant", () => {
+    const services = appServices();
+    class LoggingCodeGrant extends AuthorizationCodeGrant<AppClient, AppUser> {}
+    const server = new AuthorizationServer({
+      resolve: () => ({ services, issuer }),
+      grants: {
+        authorizationCode: new LoggingCodeGrant(),
+        extra: [
+          {
+            grantType: "urn:example:grant-type:custom",
+            issuesIdToken: false,
+            authenticateClient: () =>
+              Promise.reject<never>(new Error("unused")),
+            token: () => Promise.reject<never>(new Error("unused")),
+          },
+        ],
+      },
+    });
+    expect(server.grants.extra).toHaveLength(1);
+  });
 });
+
+type ServicesOf<T> =
+  T extends AuthorizationServer<infer _C, infer _U, infer _S, infer X>
+    ? X
+    : never;

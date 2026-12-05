@@ -236,7 +236,11 @@ declare const servicesUnchecked: unique symbol;
  * The services type an {@linkcode AuthorizationServer} assumes when its type
  * arguments are written out without a fourth: the server's own services,
  * marked so the grant slots skip the compile-time services check, which needs
- * the services `resolve` really returns. Let the arguments be inferred, or
+ * the services `resolve` really returns. The check is also off when `resolve`
+ * is annotated to return `AuthorizationServerContext<Client, User, S>`, when
+ * the options are built as `AuthorizationServerOptions<Client, User, S>` and
+ * passed in, and when the services are `any`; the per-request `server_error`
+ * naming a missing service still applies. Let the arguments be inferred, or
  * pass `typeof services` as the fourth, to keep the check.
  */
 export type UncheckedServices<
@@ -248,10 +252,12 @@ export type UncheckedServices<
 };
 
 /**
- * A grant slot's type: the grant itself when `resolve` returns every service
- * it needs, otherwise an object naming the services that are missing or lack
- * a method the grant calls, so the mistake fails to compile. With
- * {@linkcode UncheckedServices} it is the grant, unchecked.
+ * A grant slot's type: the grant itself when `resolve` always returns every
+ * service it needs, typed for the server's client, user and scope, otherwise
+ * an object naming the services that fall short, so the mistake fails to
+ * compile. The needs are the slot's built-in grant's: a subclass that needs
+ * more is checked only per request. With {@linkcode UncheckedServices} it is
+ * the grant, unchecked.
  */
 export type ServedBy<G, Services> =
   typeof servicesUnchecked extends keyof Services
@@ -259,7 +265,7 @@ export type ServedBy<G, Services> =
     : [UnmetServices<GrantNeeds<G>, Services>] extends [never]
       ? G
       : {
-          readonly "resolve does not return these services, or returns them without a method this grant calls": UnmetServices<
+          readonly "resolve does not always return these services with the client, user and scope types and methods this grant needs": UnmetServices<
             GrantNeeds<G>,
             Services
           >;
@@ -409,7 +415,10 @@ type ResolvedContext<
   S extends ScopeInterface,
   Services extends AuthorizationServerServices<Client, User, S>,
 > = AuthorizationServerContext<Client, User, S, Services> & {
-  services: AuthorizationServerServices<Client, User, S>;
+  services: {
+    clientService: ClientServiceInterface<Client, User>;
+    tokenService: TokenStore<NoInfer<Client>, NoInfer<User>, S>;
+  };
 };
 
 /**
@@ -448,8 +457,9 @@ export interface AuthorizationServerOptions<
     | ResolvedContext<Client, User, S, Services>
     | Promise<ResolvedContext<Client, User, S, Services>>;
   /**
-   * The grants the server serves. A grant needing a service `resolve` does
-   * not return fails to compile.
+   * The grants the server serves. A grant in a slot needing a service
+   * `resolve` does not return fails to compile; an `extra` grant is checked
+   * only per request.
    */
   grants: NoInfer<AuthorizationServerGrants<Client, User, S, Services>>;
   /**
