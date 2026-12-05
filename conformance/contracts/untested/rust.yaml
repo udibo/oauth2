@@ -1,14 +1,6 @@
 # Contract cases Rust lists but has not tagged yet, by the work that ports them.
 ids:
   # BFF sessions (#311 to #317).
-  - listable-session-service/returns-empty-list-user-without
-  - listable-session-service/lists-only-owners-live-sessions
-  - listable-session-service/removes-revoked-sessions-from-authoritative
-  - revocable-session-service/reports-zero-users-without-sessions
-  - revocable-session-service/revokes-all-selected-users-sessions
-  - revocable-session-service/keeps-only-selected-current-session
-  - revocable-session-service/foreign-keepsessionid-cannot-exempt-selected
-  - revocable-session-service/does-not-double-count-concurrent
   - session-store/create-returns-non-empty-cookie
   - session-store/read-returns-null-unknown-cookie
   - session-store/create-read-round-trips-session
