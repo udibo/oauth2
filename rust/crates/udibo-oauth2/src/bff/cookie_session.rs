@@ -337,7 +337,9 @@ impl EncryptedCookieSessionStore {
         let mut sealed = Map::new();
         sealed.insert("issuedAt".into(), epoch_ms(self.clock.now()));
         sealed.insert("data".into(), session_to_json(data));
-        let json = serde_json::to_vec(&Value::Object(sealed)).map_err(OAuth2Error::unexpected)?;
+        let json = zeroize::Zeroizing::new(
+            serde_json::to_vec(&Value::Object(sealed)).map_err(OAuth2Error::unexpected)?,
+        );
         let key = self
             .keys
             .first()
@@ -346,7 +348,8 @@ impl EncryptedCookieSessionStore {
     }
 
     fn open(&self, cookie_value: &str) -> Option<SessionData> {
-        let json = self.keys.iter().find_map(|key| unseal(key, cookie_value))?;
+        let json =
+            zeroize::Zeroizing::new(self.keys.iter().find_map(|key| unseal(key, cookie_value))?);
         let sealed: Value = serde_json::from_slice(&json).ok()?;
         let issued_at = from_epoch_ms(sealed.get("issuedAt")?)?;
         let data = sealed.get("data").filter(|data| data.is_object())?;

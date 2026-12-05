@@ -168,6 +168,14 @@ fn stops_reading_past_the_max_age() {
 }
 
 #[test]
+fn reads_a_cookie_sealed_ahead_of_this_clock_as_fresh() {
+    let sealed_at = ms(1_800_000_000_000);
+    let sealed = block_on(store_at(sealed_at).create(sample())).unwrap();
+    let behind = store_at(sealed_at - Duration::from_secs(60));
+    assert!(block_on(behind.read(&sealed)).unwrap().is_some());
+}
+
+#[test]
 fn opens_cookies_under_a_previous_secret_and_seals_under_the_first() {
     let now = ms(1_800_000_000_000);
     let old = block_on(store_at(now).create(sample())).unwrap();

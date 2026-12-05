@@ -30,7 +30,7 @@ pub struct MemorySessionStore {
 
 #[derive(Debug)]
 struct Inner {
-    state: Mutex<State>,
+    state: Arc<Mutex<State>>,
     clock: Arc<dyn Clock>,
     lease: Option<Duration>,
     lock_wait: Option<Duration>,
@@ -71,7 +71,7 @@ impl MemorySessionStore {
     pub fn new() -> Self {
         Self {
             inner: Arc::new(Inner {
-                state: Mutex::new(State::default()),
+                state: Arc::new(Mutex::new(State::default())),
                 clock: Arc::new(SystemClock),
                 lease: None,
                 lock_wait: None,
@@ -82,7 +82,7 @@ impl MemorySessionStore {
 
     fn rebuild(self, change: impl FnOnce(&mut Inner)) -> Self {
         let mut inner = Inner {
-            state: Mutex::new(std::mem::take(&mut *self.inner.state())),
+            state: self.inner.state.clone(),
             clock: self.inner.clock.clone(),
             lease: self.inner.lease,
             lock_wait: self.inner.lock_wait,
@@ -176,35 +176,55 @@ impl Drop for Guard {
         if !self.armed {
             return;
         }
-        let mut state = self.inner.state();
-        let now = self.inner.clock.now();
-        let expires_at = self.inner.expiry(now);
-        let State {
-            locks, next_token, ..
-        } = &mut *state;
-        let Some(lock) = locks.get_mut(&self.cookie_value) else {
-            return;
-        };
-        if lock.holder != self.token {
-            return;
-        }
-        while let Some(waiter) = lock.waiters.pop_front() {
-            *next_token += 1;
-            lock.holder = *next_token;
-            lock.expires_at = expires_at;
-            let handed = Guard {
-                inner: self.inner.clone(),
-                cookie_value: self.cookie_value.clone(),
-                token: *next_token,
-                armed: true,
+        let mut token = self.token;
+        loop {
+            let (waiter, handed) = {
+                let mut state = self.inner.state();
+                let expires_at = self.inner.expiry(self.inner.clock.now());
+                let State {
+                    locks, next_token, ..
+                } = &mut *state;
+                let Some(lock) = locks.get_mut(&self.cookie_value) else {
+                    return;
+                };
+                if lock.holder != token {
+                    return;
+                }
+                let Some(waiter) = pop_live(&mut lock.waiters) else {
+                    locks.remove(&self.cookie_value);
+                    return;
+                };
+                *next_token += 1;
+                lock.holder = *next_token;
+                lock.expires_at = expires_at;
+                let handed = Guard {
+                    inner: self.inner.clone(),
+                    cookie_value: self.cookie_value.clone(),
+                    token: *next_token,
+                    armed: true,
+                };
+                (waiter, handed)
             };
+            // Sent outside the lock: a receiver dropped mid-send makes the
+            // channel drop the guard, whose own drop takes the lock again.
             match waiter.send(handed) {
                 Ok(()) => return,
-                Err(mut refused) => refused.armed = false,
+                Err(mut refused) => {
+                    refused.armed = false;
+                    token = refused.token;
+                }
             }
         }
-        locks.remove(&self.cookie_value);
     }
+}
+
+fn pop_live(waiters: &mut VecDeque<oneshot::Sender<Guard>>) -> Option<oneshot::Sender<Guard>> {
+    while let Some(waiter) = waiters.pop_front() {
+        if !waiter.is_canceled() {
+            return Some(waiter);
+        }
+    }
+    None
 }
 
 impl MemorySessionStore {
@@ -246,6 +266,7 @@ impl MemorySessionStore {
                     ));
                 }
                 let (sender, receiver) = oneshot::channel();
+                lock.waiters.retain(|waiter| !waiter.is_canceled());
                 lock.waiters.push_back(sender);
                 let wake_at = match (lock.expires_at, deadline) {
                     (Some(a), Some(b)) => Some(a.min(b)),

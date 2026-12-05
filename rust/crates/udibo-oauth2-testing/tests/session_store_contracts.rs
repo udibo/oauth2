@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use udibo_oauth2::bff::{EncryptedCookieSessionStore, MemorySessionStore, SessionStore};
+use udibo_oauth2::client::Sleep;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2_testing::contract::{
@@ -59,6 +60,60 @@ impl SessionStoreFixture for Memory {
 }
 
 run_session_store_contract_tests!(Memory);
+
+const LEASE: Duration = Duration::from_secs(30);
+
+fn never() -> Sleep {
+    Arc::new(|_| Box::pin(futures_util::future::pending()))
+}
+
+fn leased(clock: &Arc<TestClock>) -> MemorySessionStore {
+    MemorySessionStore::new()
+        .with_clock(clock.clone())
+        .with_refresh_lease(LEASE, never())
+}
+
+struct Leased {
+    store: Arc<MemorySessionStore>,
+    clock: Arc<TestClock>,
+}
+
+#[async_trait]
+impl Fixture for Leased {
+    async fn new() -> Self {
+        let clock = TestClock::new();
+        Self {
+            store: Arc::new(leased(&clock)),
+            clock,
+        }
+    }
+}
+
+#[async_trait]
+impl SessionStoreFixture for Leased {
+    fn session_store(&self) -> Arc<dyn SessionStore> {
+        self.store.clone()
+    }
+
+    fn has_refresh_lock(&self) -> bool {
+        true
+    }
+
+    async fn expire_lock(&self) -> bool {
+        self.clock.advance(LEASE + Duration::from_secs(1));
+        true
+    }
+
+    fn now(&self) -> SystemTime {
+        self.clock.now()
+    }
+}
+
+mod leased {
+    use super::*;
+
+    run_session_store_contract_tests!(Leased);
+}
 
 struct Cookie {
     store: Arc<EncryptedCookieSessionStore>,
@@ -122,6 +177,7 @@ mod attribute_form {
 }
 
 mod faults {
+    use std::collections::HashSet;
     use std::future::Future;
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -138,11 +194,13 @@ mod faults {
         LeaseAlwaysCurrent,
         ForgetsRefreshLock,
         AdvertisesUnprovenMaxAge,
+        KeepsLockOnDrop,
     }
 
     struct Faulty {
         inner: Arc<MemorySessionStore>,
         fault: Fault,
+        held: Mutex<HashSet<String>>,
     }
 
     struct AlwaysCurrent {
@@ -199,7 +257,9 @@ mod faults {
         fn refresh_lock(&self) -> Option<&dyn RefreshLockStore> {
             match self.fault {
                 Fault::ForgetsRefreshLock => None,
-                Fault::NoMutualExclusion | Fault::LeaseAlwaysCurrent => Some(self),
+                Fault::NoMutualExclusion | Fault::LeaseAlwaysCurrent | Fault::KeepsLockOnDrop => {
+                    Some(self)
+                }
                 Fault::AdvertisesUnprovenMaxAge => self.inner.refresh_lock(),
             }
         }
@@ -220,6 +280,22 @@ mod faults {
                 refresh(lease).await;
                 return Ok(());
             }
+            if self.fault == Fault::KeepsLockOnDrop {
+                let taken = self
+                    .held
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(cookie_value.to_owned());
+                if !taken {
+                    futures_util::future::pending::<()>().await;
+                }
+                refresh(lease).await;
+                self.held
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(cookie_value);
+                return Ok(());
+            }
             let inner = self.inner.clone();
             inner
                 .refresh_lock()
@@ -229,7 +305,7 @@ mod faults {
         }
     }
 
-    struct Fixture(Arc<Faulty>, bool);
+    struct Fixture(Arc<Faulty>, bool, Option<Arc<TestClock>>);
 
     #[async_trait]
     impl udibo_oauth2_testing::contract::Fixture for Fixture {
@@ -238,6 +314,7 @@ mod faults {
         }
     }
 
+    #[async_trait]
     impl SessionStoreFixture for Fixture {
         fn session_store(&self) -> Arc<dyn SessionStore> {
             self.0.clone()
@@ -246,16 +323,31 @@ mod faults {
         fn has_refresh_lock(&self) -> bool {
             self.1
         }
+
+        async fn expire_lock(&self) -> bool {
+            let Some(clock) = &self.2 else {
+                return false;
+            };
+            clock.advance(LEASE + Duration::from_secs(1));
+            true
+        }
+    }
+
+    fn faulty(fault: Fault, inner: MemorySessionStore) -> Arc<Faulty> {
+        Arc::new(Faulty {
+            inner: Arc::new(inner),
+            fault,
+            held: Mutex::default(),
+        })
     }
 
     fn with(fault: Fault) -> Fixture {
-        Fixture(
-            Arc::new(Faulty {
-                inner: Arc::new(MemorySessionStore::new()),
-                fault,
-            }),
-            true,
-        )
+        Fixture(faulty(fault, MemorySessionStore::new()), true, None)
+    }
+
+    fn leased_with(fault: Fault) -> Fixture {
+        let clock = TestClock::new();
+        Fixture(faulty(fault, leased(&clock)), true, Some(clock))
     }
 
     fn failure<Fut: Future<Output = ()>>(case: Fut) -> String {
@@ -311,5 +403,22 @@ mod faults {
         let fixture = with(Fault::AdvertisesUnprovenMaxAge);
         let message = failure(cases::never_advertises_a_max_age_it_cannot_prove(&fixture));
         assert!(message.contains("Supply bounded_store"), "{message}");
+    }
+
+    #[test]
+    fn rejects_a_lease_that_outlives_its_lapsed_lock() {
+        let fixture = leased_with(Fault::LeaseAlwaysCurrent);
+        let message = failure(
+            cases::lease_is_fenced_once_its_lock_expired_and_another_call_took_it(&fixture),
+        );
+        assert!(message.contains("lapsed and was taken wrote"), "{message}");
+    }
+
+    #[test]
+    fn rejects_a_lock_kept_by_a_dropped_holder() {
+        let fixture = with(Fault::KeepsLockOnDrop);
+        let message =
+            failure(cases::lock_is_released_when_the_holder_is_dropped_mid_refresh(&fixture));
+        assert!(message.contains("dropped mid-refresh"), "{message}");
     }
 }

@@ -6,8 +6,9 @@
 //! The lock cases use one store object, so they prove the lock's behavior,
 //! not that separate instances share it: point two stores at one backend in
 //! a test of your own for that. They prove a lease stops acting once its
-//! call released the lock or another call holds it, not that it stops when
-//! the lock expires; expire one in a test of your own.
+//! call released the lock or another call holds it, and, when the fixture
+//! can expire a lock ([`SessionStoreFixture::expire_lock`]), once its lock
+//! lapsed and another call took it.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -71,6 +72,26 @@ pub trait SessionStoreFixture: Fixture {
         YieldOnce(false).await;
     }
 
+    /// How long a case waits for a refresh that should run now before it
+    /// fails, so a lock that is never released fails the case instead of
+    /// hanging it. Yields 100 times by default, which suffices for a store
+    /// whose lock lives in memory; a store that polls a backend should sleep
+    /// a few seconds on its runtime's timer.
+    async fn patience(&self) {
+        for _ in 0..100 {
+            YieldOnce(false).await;
+        }
+    }
+
+    /// Makes every refresh lock the store holds lapse, as if its holder
+    /// stalled past the lock's lease, and answers `true`; for example by
+    /// advancing the store's clock past the lease. Answers `false` by
+    /// default, which skips the expiry case: a store whose lock never
+    /// expires keeps the default.
+    async fn expire_lock(&self) -> bool {
+        false
+    }
+
     /// The time the cases stamp sessions with. Defaults to the system clock.
     fn now(&self) -> SystemTime {
         SystemClock.now()
@@ -122,11 +143,15 @@ macro_rules! run_session_store_contract_tests {
                 lock_lets_the_refresh_destroy_its_session,
                 lock_runs_a_waiting_refresh_after_the_holder_failed,
                 lock_is_released_when_the_refresh_fails,
+                lock_skips_a_waiter_dropped_while_queued,
+                lock_is_released_by_a_waiter_dropped_after_it_was_handed_the_lock,
+                lock_is_released_when_the_holder_is_dropped_mid_refresh,
                 lease_writes_the_session_while_the_lock_is_held,
                 lease_refuses_once_its_call_finished,
                 lease_cannot_act_while_a_later_call_holds_the_lock,
                 lease_destroys_only_while_the_session_stores_the_token,
                 lease_never_restores_a_destroyed_session,
+                lease_is_fenced_once_its_lock_expired_and_another_call_took_it,
                 reports_the_max_age_it_was_built_with,
                 stops_reading_a_session_older_than_its_max_age,
             ]
@@ -514,6 +539,120 @@ pub async fn lock_is_released_when_the_refresh_fails<F: SessionStoreFixture>(fix
     );
 }
 
+async fn settles<F, Fut>(fixture: &F, future: Fut, message: &str) -> Fut::Output
+where
+    F: SessionStoreFixture,
+    Fut: Future,
+{
+    match select(Box::pin(future), Box::pin(fixture.patience())).await {
+        Either::Left((output, _)) => output,
+        Either::Right(_) => panic!("{message}"),
+    }
+}
+
+async fn queue<Fut: Future + Unpin, F: SessionStoreFixture>(fixture: &F, waiter: &mut Fut) {
+    if let Either::Left(_) = select(waiter, Box::pin(fixture.contend())).await {
+        panic!("a refresh ran while another call held the session's lock");
+    }
+}
+
+/// Hands the lock past a waiting refresh whose request was dropped while it
+/// waited. Rust-only: a dropped future is Rust's cancelled request.
+pub async fn lock_skips_a_waiter_dropped_while_queued<F: SessionStoreFixture>(fixture: &F) {
+    let Some(store) = locking(fixture) else {
+        return;
+    };
+    let lock = store.refresh_lock().unwrap();
+    let value = create(fixture).await;
+    let (started_tx, started_rx) = futures_channel::oneshot::channel::<()>();
+    let (release_tx, release_rx) = futures_channel::oneshot::channel::<()>();
+    let mut first = Box::pin(with_refresh_lock(lock, &value, move |_| async move {
+        let _ = started_tx.send(());
+        let _ = release_rx.await;
+    }));
+    if let Either::Left(_) = select(first.as_mut(), started_rx).await {
+        panic!("the first refresh finished before it was released");
+    }
+    let mut dropped = Box::pin(with_refresh_lock(lock, &value, |_| async { "dropped" }));
+    queue(fixture, &mut dropped).await;
+    drop(dropped);
+    let _ = release_tx.send(());
+    first.await.unwrap();
+    let next = settles(
+        fixture,
+        with_refresh_lock(lock, &value, |_| async { "next" }),
+        "the lock went to a request dropped while it waited and was never \
+         released, so the session can never refresh again",
+    )
+    .await;
+    assert_eq!(next.unwrap(), "next");
+}
+
+/// Releases a lock handed to a waiting refresh whose request was dropped
+/// before it ran. Rust-only.
+pub async fn lock_is_released_by_a_waiter_dropped_after_it_was_handed_the_lock<
+    F: SessionStoreFixture,
+>(
+    fixture: &F,
+) {
+    let Some(store) = locking(fixture) else {
+        return;
+    };
+    let lock = store.refresh_lock().unwrap();
+    let value = create(fixture).await;
+    let (started_tx, started_rx) = futures_channel::oneshot::channel::<()>();
+    let (release_tx, release_rx) = futures_channel::oneshot::channel::<()>();
+    let mut first = Box::pin(with_refresh_lock(lock, &value, move |_| async move {
+        let _ = started_tx.send(());
+        let _ = release_rx.await;
+    }));
+    if let Either::Left(_) = select(first.as_mut(), started_rx).await {
+        panic!("the first refresh finished before it was released");
+    }
+    let mut handed = Box::pin(with_refresh_lock(lock, &value, |_| async { "handed" }));
+    queue(fixture, &mut handed).await;
+    let _ = release_tx.send(());
+    first.await.unwrap();
+    drop(handed);
+    let next = settles(
+        fixture,
+        with_refresh_lock(lock, &value, |_| async { "next" }),
+        "a lock handed to a request dropped before it ran was never released, \
+         so the session can never refresh again",
+    )
+    .await;
+    assert_eq!(next.unwrap(), "next");
+}
+
+/// Releases the lock when the request holding it is dropped mid-refresh.
+/// Rust-only.
+pub async fn lock_is_released_when_the_holder_is_dropped_mid_refresh<F: SessionStoreFixture>(
+    fixture: &F,
+) {
+    let Some(store) = locking(fixture) else {
+        return;
+    };
+    let lock = store.refresh_lock().unwrap();
+    let value = create(fixture).await;
+    let (started_tx, started_rx) = futures_channel::oneshot::channel::<()>();
+    let mut holder = Box::pin(with_refresh_lock(lock, &value, move |_| async move {
+        let _ = started_tx.send(());
+        futures_util::future::pending::<()>().await;
+    }));
+    if let Either::Left(_) = select(holder.as_mut(), started_rx).await {
+        panic!("the holder's refresh finished before it was dropped");
+    }
+    drop(holder);
+    let next = settles(
+        fixture,
+        with_refresh_lock(lock, &value, |_| async { "next" }),
+        "a lock whose holder was dropped mid-refresh was never released, so \
+         one cancelled request stops the session from ever refreshing again",
+    )
+    .await;
+    assert_eq!(next.unwrap(), "next");
+}
+
 async fn lease_of(store: &dyn SessionStore, value: &str) -> Arc<dyn RefreshLease> {
     with_refresh_lock(store.refresh_lock().unwrap(), value, |lease| async move {
         lease
@@ -662,6 +801,65 @@ pub async fn lease_never_restores_a_destroyed_session<F: SessionStoreFixture>(fi
     .unwrap();
     assert_invalid_grant(result, "a lease's update restored a destroyed session");
     assert_eq!(store.read(&value).await.unwrap(), None);
+}
+
+/// A lease refuses to act once its lock lapsed and another call took it,
+/// when the fixture can expire a lock. Rust-only.
+pub async fn lease_is_fenced_once_its_lock_expired_and_another_call_took_it<
+    F: SessionStoreFixture,
+>(
+    fixture: &F,
+) {
+    let Some(store) = locking(fixture) else {
+        return;
+    };
+    let lock = store.refresh_lock().unwrap();
+    let value = create(fixture).await;
+    let (lease_tx, lease_rx) = futures_channel::oneshot::channel();
+    let (release_tx, release_rx) = futures_channel::oneshot::channel::<()>();
+    let mut stalled = Box::pin(with_refresh_lock(lock, &value, move |lease| async move {
+        let _ = lease_tx.send(lease);
+        let _ = release_rx.await;
+    }));
+    let stale = match select(stalled.as_mut(), lease_rx).await {
+        Either::Left(_) => panic!("the stalled refresh finished before it was released"),
+        Either::Right((lease, _)) => lease.unwrap(),
+    };
+    if !fixture.expire_lock().await {
+        let _ = release_tx.send(());
+        stalled.await.unwrap();
+        return;
+    }
+    let data = refreshed(fixture);
+    let taken = settles(
+        fixture,
+        with_refresh_lock(
+            lock,
+            &value,
+            |lease| async move { lease.update(data).await },
+        ),
+        "a refresh waited on a lock whose lease had lapsed, so one stalled \
+         instance holds up the session's refreshes forever",
+    )
+    .await
+    .unwrap();
+    taken.expect("the call that took the lapsed lock must write the session");
+    assert_invalid_grant(
+        stale.update(sample(fixture)).await,
+        "a lease whose lock lapsed and was taken wrote the session, \
+         overwriting the new holder's refresh",
+    );
+    assert!(
+        !stale.destroy("refresh-2").await.unwrap(),
+        "a lease whose lock lapsed and was taken destroyed the session"
+    );
+    let _ = release_tx.send(());
+    stalled.await.unwrap();
+    assert_eq!(
+        refresh_token(&*store, &value).await.as_deref(),
+        Some("refresh-2"),
+        "the new holder's write must stand"
+    );
 }
 
 /// Reports the max age it was built with, so a BFF can outlive it.

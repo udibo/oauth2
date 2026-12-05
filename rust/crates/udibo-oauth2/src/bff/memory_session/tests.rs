@@ -172,6 +172,60 @@ fn releases_the_lock_when_the_holder_is_dropped_mid_refresh() {
 }
 
 #[test]
+fn survives_a_waiter_dropped_on_another_thread_while_it_is_handed_the_lock() {
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let store = MemorySessionStore::new();
+    let worker = store.clone();
+    std::thread::spawn(move || {
+        let value = block_on(worker.create(session("refresh-1"))).unwrap();
+        for round in 0..20_000_u32 {
+            let (mut holder, _release, _) = held(&worker, &value);
+            assert!(holder.as_mut().now_or_never().is_none());
+            let mut waiter = quick(&worker, &value, Arc::new(AtomicBool::new(false)));
+            assert!(waiter.as_mut().now_or_never().is_none());
+            let barrier = std::sync::Barrier::new(2);
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    barrier.wait();
+                    drop(holder);
+                });
+                scope.spawn(|| {
+                    barrier.wait();
+                    for _ in 0..round % 400 {
+                        std::hint::spin_loop();
+                    }
+                    drop(waiter);
+                });
+            });
+        }
+        let _ = done_tx.send(());
+    });
+    assert!(
+        done_rx.recv_timeout(Duration::from_secs(120)).is_ok(),
+        "handing the lock to a waiter dropped mid-send must not deadlock the store"
+    );
+    let value = block_on(store.create(session("refresh-2"))).unwrap();
+    assert!(
+        quick(&store, &value, Arc::new(AtomicBool::new(false)))
+            .now_or_never()
+            .is_some()
+    );
+}
+
+#[test]
+fn builders_keep_the_sessions_shared_with_earlier_clones() {
+    let store = MemorySessionStore::new();
+    let earlier = store.clone();
+    let value = block_on(store.create(session("refresh-1"))).unwrap();
+    let configured = store.with_clock(TestClock::new());
+    assert_eq!(stored_token(&earlier, &value).as_deref(), Some("refresh-1"));
+    assert_eq!(
+        stored_token(&configured, &value).as_deref(),
+        Some("refresh-1")
+    );
+}
+
+#[test]
 fn fences_a_holder_whose_lease_expired_and_was_taken() {
     let clock = TestClock::new();
     let store = MemorySessionStore::new()
@@ -191,6 +245,49 @@ fn fences_a_holder_whose_lease_expired_and_was_taken() {
     assert_eq!(refused.unwrap_err().code(), ErrorCode::InvalidGrant);
     assert!(!block_on(stale.destroy("refresh-2")).unwrap());
     assert_eq!(stored_token(&store, &value).as_deref(), Some("refresh-2"));
+}
+
+#[test]
+fn a_dropped_stale_holder_leaves_the_new_holders_lock_alone() {
+    let clock = TestClock::new();
+    let store = MemorySessionStore::new()
+        .with_clock(clock.clone())
+        .with_refresh_lease(Duration::from_secs(30), never_sleep());
+    let value = block_on(store.create(session("refresh-1"))).unwrap();
+    let (mut stale, _stale_release, _) = held(&store, &value);
+    assert!(stale.as_mut().now_or_never().is_none());
+    clock.advance(Duration::from_secs(31));
+    let (mut current, _current_release, _) = held(&store, &value);
+    assert!(current.as_mut().now_or_never().is_none());
+    drop(stale);
+    let mut late = quick(&store, &value, Arc::new(AtomicBool::new(false)));
+    assert!(
+        late.as_mut().now_or_never().is_none(),
+        "a stale holder must not release a lock another call took over"
+    );
+}
+
+#[test]
+fn hands_a_waiter_a_fresh_lease() {
+    let clock = TestClock::new();
+    let store = MemorySessionStore::new()
+        .with_clock(clock.clone())
+        .with_refresh_lease(Duration::from_secs(30), never_sleep());
+    let value = block_on(store.create(session("refresh-1"))).unwrap();
+    let (mut first, release, _) = held(&store, &value);
+    assert!(first.as_mut().now_or_never().is_none());
+    let (mut waiter, _waiter_release, lease) = held(&store, &value);
+    assert!(waiter.as_mut().now_or_never().is_none());
+    clock.advance(Duration::from_secs(20));
+    let _ = release.send(());
+    block_on(first).unwrap();
+    assert!(waiter.as_mut().now_or_never().is_none());
+    let lease = block_on(lease).unwrap();
+    clock.advance(Duration::from_secs(20));
+    assert!(
+        block_on(lease.update(session("refresh-2"))).is_ok(),
+        "a waiter handed the lock must get a full lease from the hand-off"
+    );
 }
 
 #[test]
