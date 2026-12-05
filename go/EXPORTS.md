@@ -173,9 +173,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `PasswordGrant` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `PasswordGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `PasswordGrantServices` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `DeviceAuthorizationGrant` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `DeviceAuthorizationGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `DeviceAuthorizationGrantServices` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `DeviceAuthorizationGrant` | DeviceCodeGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `DeviceAuthorizationGrantOptions` | DeviceCodeGrant fields | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `DeviceAuthorizationGrantServices` | ServerServices and DeviceAuthorizationStore | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `TokenExchangeGrant` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `TokenExchangeContext` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `TokenExchangeEvent` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
@@ -881,7 +881,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AuthorizationCodeServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runAuthorizationCodeServiceContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `DeviceAuthorizationServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runDeviceAuthorizationServiceContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runDeviceAuthorizationServiceContractTests` | contracttest.DeviceAuthorizations and issuer code generation test | Available |
 | `MfaStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runMfaStoreContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `PasskeyChallengeStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |

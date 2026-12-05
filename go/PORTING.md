@@ -88,7 +88,7 @@ the updated credential to the session owner.
 ## Authorization server
 
 `AuthorizationServer` implements `http.Handler`. Its built-in slots accept
-authorization code, refresh token and client credentials. The constructor
+authorization code, device code, refresh token and client credentials. The constructor
 resolves each grant's dependencies once and requires its atomic store slice.
 Extra grants have their own registration list. Client authentication reports
 the check performed. Introspection and revocation default to credentials
@@ -102,6 +102,14 @@ or an explicitly enabled HTTP loopback URI. A public client must present the
 original verifier to revoke a code's issued family through replay. Refresh
 always rotates and uses zero replay grace. Go requires the original key on
 every DPoP-bound refresh, including confidential clients.
+
+The device grant returns the host's verification URI and an eight-symbol user
+code. The host authenticates the user, rate-limits human code entry and records
+approval or denial using the tagged user-code key. An adapter reserves the
+device poll atomically before signing or exchanging. Early polls increase the
+interval by five seconds. A failed token write still counts as a poll.
+`contracttest.DeviceAuthorizations` exercises the adapter's two indexes,
+terminal decisions and concurrent claims.
 
 `NewSigningKeys` accepts an ordered snapshot of ES256 and RS256 private
 JWKs. The issuer publishes their public components and selects the first key

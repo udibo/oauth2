@@ -72,6 +72,20 @@ type DeviceKey struct {
 func ByDeviceCode(code string) DeviceKey { return DeviceKey{code, 1} }
 func ByUserCode(code string) DeviceKey   { return DeviceKey{code, 2} }
 
+// DeviceCode and UserCode expose the active key to external store adapters.
+func (k DeviceKey) DeviceCode() (string, bool) {
+	if k.kind == 1 {
+		return k.value, true
+	}
+	return "", false
+}
+func (k DeviceKey) UserCode() (string, bool) {
+	if k.kind == 2 {
+		return k.value, true
+	}
+	return "", false
+}
+
 // ExchangeKind identifies the outcome for the presented code.
 type ExchangeKind uint8
 

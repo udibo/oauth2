@@ -211,6 +211,9 @@ func (s *MemoryTokenStore) decideDevice(ctx context.Context, key DeviceKey, user
 		if user.UserID() == d.Client.ClientID() {
 			return errors.New("user and client IDs collide")
 		}
+		if scope != nil && !validSubset(scope, d.Scope) {
+			return oauthFailure("invalid_scope")
+		}
 		d.Authorized = true
 		d.User = user
 		if scope != nil {
@@ -298,4 +301,65 @@ func (s *MemoryTokenStore) ExchangeDeviceCode(ctx context.Context, value string,
 	s.removeDevice(d)
 	s.insert(r)
 	return CodeExchange{Kind: Exchanged, Token: &t}, nil
+}
+
+// PollDevice checks and updates polling state under the same lock. No
+// application callback runs while the lock is held.
+func (s *MemoryTokenStore) PollDevice(ctx context.Context, key DeviceKey, id string) (*DeviceAuthorization, error) {
+	d, err := s.reserveDevicePoll(ctx, key, id)
+	if err != nil {
+		return nil, err
+	}
+	sub, ok, err := s.hydrateCodeSubject(ctx, d.GrantSubject)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, oauthFailure("invalid_grant")
+	}
+	d.GrantSubject = sub
+	d.DeviceCode = key.value
+	d.UserCode = ""
+	d.LastPolled = copyPtr(d.LastPolled)
+	return &d, nil
+}
+func (s *MemoryTokenStore) reserveDevicePoll(ctx context.Context, key DeviceKey, id string) (DeviceAuthorization, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var empty DeviceAuthorization
+	if err := ctx.Err(); err != nil {
+		return empty, err
+	}
+	d, ok := s.device(key)
+	if key.kind != 1 || !ok || d.Client.ClientID() != id {
+		return empty, oauthFailure("invalid_grant")
+	}
+	now := s.now()
+	if StoredExpired(now, &d.ExpiresAt, 0) {
+		s.removeDevice(d)
+		return empty, oauthFailure("expired_token")
+	}
+	tooEarly := d.LastPolled != nil && now.Sub(*d.LastPolled) < d.Interval
+	d.LastPolled = &now
+	if tooEarly {
+		const increase = 5 * time.Second
+		if d.Interval <= time.Duration(1<<63-1)-increase {
+			d.Interval += increase
+		}
+		s.devices[d.DeviceCode] = d
+		return empty, oauthFailure("slow_down")
+	}
+	if d.Denied {
+		s.removeDevice(d)
+		e, err := newError(ErrorOptions{Code: "access_denied"}, 400)
+		if err != nil {
+			return empty, err
+		}
+		return empty, e
+	}
+	s.devices[d.DeviceCode] = d
+	if !d.Authorized {
+		return empty, oauthFailure("authorization_pending")
+	}
+	return d, nil
 }

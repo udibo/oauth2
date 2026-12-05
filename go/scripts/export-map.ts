@@ -31,11 +31,14 @@ const implemented: Record<string, string> = {
   createDpopProof: "DPoPKey.Proof", deriveSealKey: "oauthcrypto.DeriveSealKey",
   seal: "oauthcrypto.SealKey.Seal", unseal: "oauthcrypto.SealKey.Open",
   ClientCredentialsGrant: "ClientCredentialsGrant",
+  runDeviceAuthorizationServiceContractTests: "contracttest.DeviceAuthorizations and issuer code generation test",
   runDiscoveryCacheContractTests: "contracttest.DiscoveryCache",
   runDpopReplayStoreContractTests: "contracttest.DPoPReplayStore",
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
+  DeviceAuthorizationGrant: ["DeviceCodeGrant", 428], DeviceAuthorizationGrantOptions: ["DeviceCodeGrant fields", 428],
+  DeviceAuthorizationGrantServices: ["ServerServices and DeviceAuthorizationStore", 428],
   AuthorizationCodeGrant: ["AuthorizationCodeGrant", 428],
   AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant.Approve and AuthorizationServerOptions", 428],
   AuthorizationCodeGrantServices: ["ServerServices and AuthorizationCodeStore", 428],
