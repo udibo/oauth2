@@ -39,6 +39,8 @@ import {
   ClientCredentialsGrant,
   type DeviceAuthorization,
   DeviceAuthorizationGrant,
+  type DeviceAuthorizationKey,
+  deviceAuthorizationKey,
   localAuthServerFetch,
   RefreshTokenGrant,
 } from "@udibo/oauth2/server/authorization";
@@ -251,15 +253,16 @@ class AppDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
   }
 
   override async approve(
-    authorization: DeviceAuthorization<DemoClient, DemoUser>,
+    key: DeviceAuthorizationKey,
     user: DemoUser,
     scope?: BasicScope | null,
   ): Promise<DeviceAuthorization<DemoClient, DemoUser>> {
     const issued =
-      this.#issuedByUserCode.get(authorization.userCode) ??
-      this.#issuedByDeviceCode.get(authorization.deviceCode);
+      key.kind === "userCode"
+        ? this.#issuedByUserCode.get(key.userCode)
+        : this.#issuedByDeviceCode.get(key.deviceCode);
     const approvingSessionId = issuerSession.getStore();
-    const approved = await super.approve(authorization, user, scope);
+    const approved = await super.approve(key, user, scope);
     if (issued) issued.issuerSessionId = approvingSessionId;
     let pending = this.#approvedByUser.get(user.id);
     if (!pending) {
@@ -280,7 +283,7 @@ class AppDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
     if (!pending) return;
     for (const [userCode, approved] of pending) {
       pending.delete(userCode);
-      await this.revoke(approved);
+      await this.revoke(deviceAuthorizationKey(approved));
     }
   }
 }

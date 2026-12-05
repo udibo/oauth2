@@ -1,6 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
+import {
+  type DeviceAuthorizationKey,
+  deviceAuthorizationKey,
+} from "../../server/services/device-authorization.ts";
 import type { BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import type { TokenTypeHint } from "../../server/services/token.ts";
@@ -121,14 +125,23 @@ type TestDeviceAuthorization = DeviceAuthorization<
 
 function lookUpDevice(
   devices: MemoryDeviceAuthorizationService<TestClient, TestUser>,
-  authorization: TestDeviceAuthorization | string,
+  key: DeviceAuthorizationKey,
 ): Promise<TestDeviceAuthorization | undefined> {
-  if (typeof authorization === "string") {
-    return devices.getByDeviceCode(authorization);
-  }
-  return authorization.deviceCode
-    ? devices.getByDeviceCode(authorization.deviceCode)
-    : devices.getByUserCode(authorization.userCode);
+  return key.kind === "deviceCode"
+    ? devices.getByDeviceCode(key.deviceCode)
+    : devices.getByUserCode(key.userCode);
+}
+
+function savedFor(
+  saved: Map<string, TestDeviceAuthorization>,
+  key: DeviceAuthorizationKey,
+): TestDeviceAuthorization {
+  const full =
+    key.kind === "deviceCode"
+      ? saved.get(`device:${key.deviceCode}`)
+      : saved.get(`user:${key.userCode}`);
+  if (!full) throw new Error("the fixture saw no save for this record");
+  return full;
 }
 
 interface DeviceClaim {
@@ -171,34 +184,24 @@ function isPending(current: TestDeviceAuthorization | undefined): boolean {
 function deviceServicesWithFaulty(
   fault: "revoke" | "approve",
   claims: DeviceClaim,
-  faultyFor: (
-    authorization: TestDeviceAuthorization | string,
-  ) => boolean = () => true,
+  faultyFor: (key: DeviceAuthorizationKey) => boolean = () => true,
 ) {
   const services = memoryServices();
   const devices = new MemoryDeviceAuthorizationService<TestClient, TestUser>(
     services,
   );
   const saved = new Map<string, TestDeviceAuthorization>();
-  const remembered = (authorization: TestDeviceAuthorization) => {
-    const full =
-      saved.get(`device:${authorization.deviceCode}`) ??
-      saved.get(`user:${authorization.userCode}`);
-    if (!full) throw new Error("the fixture saw no save for this record");
-    return full;
-  };
   const deviceAuthorizationService = overridden(
     devices,
     fault === "revoke"
       ? {
-          revoke: (authorization) =>
-            !faultyFor(authorization)
-              ? devices.revoke(authorization)
+          revoke: (key) =>
+            !faultyFor(key)
+              ? devices.revoke(key)
               : claims.claim(
-                  authorization,
-                  async () =>
-                    (await lookUpDevice(devices, authorization)) !== undefined,
-                  () => devices.revoke(authorization),
+                  key,
+                  async () => (await lookUpDevice(devices, key)) !== undefined,
+                  () => devices.revoke(key),
                 ),
         }
       : {
@@ -207,22 +210,22 @@ function deviceServicesWithFaulty(
             saved.set(`user:${authorization.userCode}`, authorization);
             return devices.save(authorization);
           },
-          approve: async (authorization, user, scope) => {
-            if (!faultyFor(authorization)) {
-              return devices.approve(authorization, user, scope);
+          approve: async (key, user, scope) => {
+            if (!faultyFor(key)) {
+              return devices.approve(key, user, scope);
             }
-            const full = remembered(authorization);
+            const full = savedFor(saved, key);
             let pending = false;
             const approved = await claims.claim(
-              authorization,
+              key,
               async () => {
-                pending = isPending(await lookUpDevice(devices, authorization));
+                pending = isPending(await lookUpDevice(devices, key));
                 return pending;
               },
               async () => {
                 if (!pending) return;
                 await delay(WRITE_LATENCY_MS);
-                await devices.revoke(full);
+                await devices.revoke(deviceAuthorizationKey(full));
                 await devices.save({
                   ...full,
                   authorized: true,
@@ -235,7 +238,7 @@ function deviceServicesWithFaulty(
               throw new Error("approve: device authorization is not pending");
             }
             return {
-              ...authorization,
+              ...full,
               authorized: true,
               user,
               scope: scope === undefined ? full.scope : scope,
@@ -264,17 +267,14 @@ function deviceServicesWhoseApproveUpserts() {
       saved.set(`user:${authorization.userCode}`, authorization);
       return devices.save(authorization);
     },
-    approve: async (authorization, user, scope) => {
-      const full =
-        saved.get(`device:${authorization.deviceCode}`) ??
-        saved.get(`user:${authorization.userCode}`);
-      if (!full) throw new Error("the fixture saw no save for this record");
-      if (!isPending(await lookUpDevice(devices, authorization))) {
+    approve: async (key, user, scope) => {
+      const full = savedFor(saved, key);
+      if (!isPending(await lookUpDevice(devices, key))) {
         throw new Error("approve: device authorization is not pending");
       }
       await delay(WRITE_LATENCY_MS);
-      if ((await lookUpDevice(devices, authorization)) !== undefined) {
-        return devices.approve(authorization, user, scope);
+      if ((await lookUpDevice(devices, key)) !== undefined) {
+        return devices.approve(key, user, scope);
       }
       const restored = {
         ...full,
@@ -283,12 +283,7 @@ function deviceServicesWhoseApproveUpserts() {
         scope: scope === undefined ? full.scope : scope,
       };
       await devices.save(restored);
-      return {
-        ...authorization,
-        authorized: true,
-        user,
-        scope: restored.scope,
-      };
+      return restored;
     },
   });
   return { ...services, deviceAuthorizationService };
@@ -365,8 +360,7 @@ if (fault === "code-revoke") {
       deviceServicesWithFaulty(
         "revoke",
         readThenWrite(),
-        (authorization) =>
-          typeof authorization === "object" && authorization.deviceCode !== "",
+        (key) => key.kind === "deviceCode",
       ),
     addUser,
     addClient,
@@ -379,8 +373,7 @@ if (fault === "code-revoke") {
       deviceServicesWithFaulty(
         "approve",
         readThenWrite(),
-        (authorization) =>
-          typeof authorization === "object" && authorization.deviceCode === "",
+        (key) => key.kind === "userCode",
       ),
     addUser,
     addClient,

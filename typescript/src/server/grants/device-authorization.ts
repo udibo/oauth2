@@ -253,7 +253,10 @@ export class DeviceAuthorizationGrant<
     }
 
     if (authorization.expiresAt.getTime() < this.clock.now()) {
-      await deviceAuthorizationService.revoke(authorization);
+      await deviceAuthorizationService.revoke({
+        kind: "deviceCode",
+        deviceCode,
+      });
       throw new ExpiredTokenError("device_code has expired");
     }
 
@@ -272,7 +275,10 @@ export class DeviceAuthorizationGrant<
     }
 
     if (authorization.denied) {
-      await deviceAuthorizationService.revoke(authorization);
+      await deviceAuthorizationService.revoke({
+        kind: "deviceCode",
+        deviceCode,
+      });
       throw new AccessDeniedError("authorization request was denied", {
         status: 400,
       });
@@ -301,7 +307,10 @@ export class DeviceAuthorizationGrant<
     try {
       token = await this.#issue(client, user, scope, tokenService, binding);
     } catch (error) {
-      await deviceAuthorizationService.revoke(authorization);
+      await deviceAuthorizationService.revoke({
+        kind: "deviceCode",
+        deviceCode,
+      });
       throw error;
     }
     const saved = await tokenService.exchangeDeviceCode(authorization, token);
@@ -331,7 +340,10 @@ export class DeviceAuthorizationGrant<
         )) ?? undefined;
     } catch (error) {
       if (error instanceof InvalidScopeError) {
-        await deviceAuthorizationService.revoke(authorization);
+        await deviceAuthorizationService.revoke({
+          kind: "deviceCode",
+          deviceCode,
+        });
       } else {
         await this.#recordPoll(
           deviceAuthorizationService,
@@ -342,7 +354,10 @@ export class DeviceAuthorizationGrant<
       throw error;
     }
     if (!isWithinApprovedScope(accepted, authorization.scope)) {
-      await deviceAuthorizationService.revoke(authorization);
+      await deviceAuthorizationService.revoke({
+        kind: "deviceCode",
+        deviceCode,
+      });
       throw new InvalidScopeError("accepted scope exceeds the approved scope");
     }
     return accepted;
@@ -378,7 +393,10 @@ export class DeviceAuthorizationGrant<
     deviceCode: string,
   ): Promise<void> {
     try {
-      await deviceAuthorizationService.updateLastPolled(authorization);
+      await deviceAuthorizationService.updateLastPolled(
+        { kind: "deviceCode", deviceCode },
+        authorization.interval,
+      );
     } catch (error) {
       let stillStored;
       try {

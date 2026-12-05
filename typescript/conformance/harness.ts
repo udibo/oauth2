@@ -21,6 +21,7 @@ import type { AuthorizationServerOptions } from "../src/server/authorization-ser
 import { AuthorizationCodeGrant } from "../src/server/grants/authorization-code.ts";
 import { ClientCredentialsGrant } from "../src/server/grants/client-credentials.ts";
 import { DeviceAuthorizationGrant } from "../src/server/grants/device-authorization.ts";
+import { deviceAuthorizationKey } from "../src/server/services/device-authorization.ts";
 import { PasswordGrant } from "../src/server/grants/password.ts";
 import { RefreshTokenGrant } from "../src/server/grants/refresh-token.ts";
 import {
@@ -345,14 +346,16 @@ export async function buildFromSeed(
       if (!authorization) return "unknown user_code";
       const approve = decision.approve ?? "requested";
       if (approve === "deny") {
-        await deviceAuthorizationService.deny(authorization);
+        await deviceAuthorizationService.deny(
+          deviceAuthorizationKey(authorization),
+        );
         return undefined;
       }
       const id = decision.user ?? built.login.user;
       const user = id ? await userService.get(id) : undefined;
       if (!user) return "no user to approve as";
       await deviceAuthorizationService.approve(
-        authorization,
+        deviceAuthorizationKey(authorization),
         user,
         approve === "requested" ? undefined : new BasicScope(approve.join(" ")),
       );

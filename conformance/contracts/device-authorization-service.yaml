@@ -27,33 +27,30 @@ cases:
   - id: device-authorization-service/revoke-answers-true-only-call
     rule: "Revoke answers true only for the call that removed a live authorization"
     kind: behavior
-  - id: device-authorization-service/revoke-full-record-clears-both
-    rule: "Revoke by full record clears both the device-code and user-code lookups"
+  - id: device-authorization-service/revoke-device-code-clears-both
+    rule: "Revoke by device code clears both the device-code and user-code lookups"
     kind: behavior
-  - id: device-authorization-service/revoke-accepts-record-getbydevicecode-returns
-    rule: "Revoke accepts the record getByDeviceCode returns and clears both lookups"
-    kind: behavior
-  - id: device-authorization-service/revoke-accepts-record-getbyusercode-returns
-    rule: "Revoke accepts the record getByUserCode returns and clears both lookups"
+  - id: device-authorization-service/revoke-user-code-clears-both
+    rule: "Revoke by user code clears both the device-code and user-code lookups"
     kind: behavior
   - id: device-authorization-service/revoke-answers-true-once-across
-    rule: "Revoke answers true once across the hydrated shapes of one authorization"
+    rule: "Revoke answers true once across the device-code and user-code keys of one authorization"
     kind: behavior
   - id: device-authorization-service/revoke-answers-true-exactly-n
     rule: "Revoke answers true to exactly one of several concurrent claims"
     kind: race
     guards: "Two device polls both claiming one approved device authorization."
-  - id: device-authorization-service/revoke-user-code-hydrated-record
-    rule: "Revoke of a user-code-hydrated record consumes the device code"
+  - id: device-authorization-service/revoke-user-code-consumes-device-code
+    rule: "Revoke by user code consumes the device code of an approved authorization"
     kind: behavior
-  - id: device-authorization-service/approve-accepts-record-getbyusercode-returns
-    rule: "Approve accepts the record getByUserCode returns"
+  - id: device-authorization-service/approve-by-user-code
+    rule: "Approve by user code"
     kind: behavior
-  - id: device-authorization-service/approve-accepts-record-getbydevicecode-returns
-    rule: "Approve accepts the record getByDeviceCode returns"
+  - id: device-authorization-service/approve-by-device-code
+    rule: "Approve by device code"
     kind: behavior
-  - id: device-authorization-service/deny-accepts-record-getbyusercode-returns
-    rule: "Deny accepts the record getByUserCode returns"
+  - id: device-authorization-service/deny-by-user-code
+    rule: "Deny by user code"
     kind: behavior
   - id: device-authorization-service/approve-refuses-authorization-was-already
     rule: "Approve refuses an authorization that was already claimed, without restoring it"
@@ -84,6 +81,6 @@ cases:
     rule: "Approve racing a claim never restores the claimed authorization"
     kind: race
     guards: "An upsert-style approve that re-creates an authorization the device already claimed, making its code redeemable twice."
-  - id: device-authorization-service/updatelastpolled-accepts-record-getbydevicecode-returns
-    rule: "UpdateLastPolled accepts the record getByDeviceCode returns"
+  - id: device-authorization-service/updatelastpolled-by-device-code
+    rule: "UpdateLastPolled by device code stores the interval it is given"
     kind: behavior

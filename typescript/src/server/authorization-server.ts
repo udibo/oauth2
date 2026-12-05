@@ -3156,7 +3156,11 @@ export {
   type AuthorizationCodeServiceDefaultsOptions,
   type AuthorizationCodeServiceInterface,
 } from "./services/authorization-code.ts";
-export type { DeviceAuthorizationServiceInterface } from "./services/device-authorization.ts";
+export {
+  type DeviceAuthorizationKey,
+  type DeviceAuthorizationServiceInterface,
+  deviceAuthorizationKey,
+} from "./services/device-authorization.ts";
 export type { UserServiceInterface } from "./services/user.ts";
 
 export type {

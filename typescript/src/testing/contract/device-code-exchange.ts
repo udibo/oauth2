@@ -48,7 +48,10 @@ import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
-import type { DeviceAuthorizationServiceInterface } from "../../server/services/device-authorization.ts";
+import {
+  type DeviceAuthorizationServiceInterface,
+  deviceAuthorizationKey,
+} from "../../server/services/device-authorization.ts";
 import type { DeviceCodeTokenService } from "../../server/services/token.ts";
 import type { UserServiceInterface } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
@@ -234,7 +237,7 @@ export function runDeviceCodeExchangeContractTests<
           authorization.userCode,
         );
         assert(byUserCode, "getByUserCode should resolve what was saved");
-        await deviceService.approve(byUserCode, user);
+        await deviceService.approve(deviceAuthorizationKey(byUserCode), user);
         const byDeviceCode = await deviceService.getByDeviceCode(
           authorization.deviceCode,
         );
@@ -311,12 +314,16 @@ export function runDeviceCodeExchangeContractTests<
           await deviceService.getByUserCode(authorization.userCode),
           "an exchanged authorization must not resolve by its user code",
         ).toBe(undefined);
-        expect(await deviceService.revoke(authorization)).toBe(false);
+        expect(
+          await deviceService.revoke(deviceAuthorizationKey(authorization)),
+        ).toBe(false);
       });
 
       it("refuses an authorization that was already claimed, persisting nothing [contract:device-code-exchange/refuses-authorization-was-already-claimed]", async () => {
         const authorization = await approved();
-        expect(await deviceService.revoke(authorization)).toBe(true);
+        expect(
+          await deviceService.revoke(deviceAuthorizationKey(authorization)),
+        ).toBe(true);
         const token = await tokenFor();
 
         expect(await exchange(authorization, token)).toBe(undefined);

@@ -10,6 +10,54 @@ import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import type { AbstractScope } from "../../models/scope.ts";
 
 /**
+ * Names a stored device authorization by one of its codes: the device code
+ * the device polls with, or the user code the user enters.
+ */
+export type DeviceAuthorizationKey =
+  | { kind: "deviceCode"; deviceCode: string }
+  | { kind: "userCode"; userCode: string };
+
+/**
+ * Builds the {@linkcode DeviceAuthorizationKey} for a record a device
+ * authorization store returned: its device code when it carries one, as a
+ * record from `getByDeviceCode` does, otherwise its user code, as a record
+ * from `getByUserCode` does.
+ *
+ * @example
+ * ```ts
+ * import {
+ *   type DeviceAuthorizationServiceInterface,
+ *   deviceAuthorizationKey,
+ * } from "@udibo/oauth2/server/authorization";
+ * import type { BasicScope, ClientInterface } from "@udibo/oauth2/server";
+ *
+ * interface User {
+ *   id: string;
+ * }
+ * declare const deviceService: DeviceAuthorizationServiceInterface<
+ *   ClientInterface,
+ *   User,
+ *   BasicScope
+ * >;
+ * declare const userCode: string;
+ * declare const user: User;
+ *
+ * const authorization = await deviceService.getByUserCode(userCode);
+ * if (authorization) {
+ *   await deviceService.approve(deviceAuthorizationKey(authorization), user);
+ * }
+ * ```
+ */
+export function deviceAuthorizationKey(authorization: {
+  deviceCode: string;
+  userCode: string;
+}): DeviceAuthorizationKey {
+  return authorization.deviceCode
+    ? { kind: "deviceCode", deviceCode: authorization.deviceCode }
+    : { kind: "userCode", userCode: authorization.userCode };
+}
+
+/**
  * Service interface for managing device authorizations.
  *
  * Implementations must handle:
@@ -19,18 +67,14 @@ import type { AbstractScope } from "../../models/scope.ts";
  * - Marking pending codes as authorized or denied, once
  * - Cleaning up expired codes
  *
- * **Every method taking a `DeviceAuthorization` must accept the records this
- * same service returns**, not only a record the caller assembled. A store that
- * looks a record up by one code commonly returns it carrying only that code —
- * {@linkcode DeviceAuthorizationServiceInterface.getByUserCode} has no device
- * code to fill in — so resolve the stored authorization by whichever code the
- * argument carries rather than by assuming both are populated. The grant hands
- * {@linkcode DeviceAuthorizationServiceInterface.updateLastPolled} and
- * {@linkcode DeviceAuthorizationServiceInterface.revoke} the record from
- * `getByDeviceCode`, and a verification page hands
- * {@linkcode DeviceAuthorizationServiceInterface.approve},
- * {@linkcode DeviceAuthorizationServiceInterface.deny} and `revoke` the record
- * from `getByUserCode`.
+ * **Methods that change an authorization take a {@linkcode
+ * DeviceAuthorizationKey}**, naming it by either code: a store that keeps only
+ * code digests cannot recover the device code from a user-code lookup, so a
+ * verification page names the authorization by its user code, and the grant
+ * by its device code. Each method must resolve the same stored authorization,
+ * and drop both of its lookups on revoke, whichever code the key carries.
+ * {@linkcode deviceAuthorizationKey} builds a key from a record this store
+ * returned.
  *
  * @see https://datatracker.ietf.org/doc/html/rfc8628
  */
@@ -113,7 +157,7 @@ export interface DeviceAuthorizationServiceInterface<
    * withdraw an approval before the device claims it, call
    * {@linkcode DeviceAuthorizationServiceInterface.revoke}.
    *
-   * @param authorization The authorization to approve
+   * @param key The authorization to approve
    * @param user The user who approved the request
    * @param scope Optional scope (may be narrower than originally requested).
    * The grant still passes the stored scope through
@@ -121,7 +165,7 @@ export interface DeviceAuthorizationServiceInterface<
    * redeems the code.
    */
   approve(
-    authorization: DeviceAuthorization<Client, User, Scope>,
+    key: DeviceAuthorizationKey,
     user: User,
     scope?: Scope | null,
   ): Promise<DeviceAuthorization<Client, User, Scope>>;
@@ -135,11 +179,12 @@ export interface DeviceAuthorizationServiceInterface<
    * one conditional write, and reject otherwise without re-creating it.
    */
   deny(
-    authorization: DeviceAuthorization<Client, User, Scope>,
+    key: DeviceAuthorizationKey,
   ): Promise<DeviceAuthorization<Client, User, Scope>>;
 
   /**
-   * Updates the last polled time for a device authorization.
+   * Records that the device polled now, storing its current polling
+   * `interval` in seconds, and returns the updated record.
    *
    * Used to track polling frequency and enforce slow_down errors.
    *
@@ -156,35 +201,25 @@ export interface DeviceAuthorizationServiceInterface<
    * which RFC 8628 §3.5 makes terminal.
    */
   updateLastPolled(
-    authorization: DeviceAuthorization<Client, User, Scope>,
+    key: DeviceAuthorizationKey,
+    interval: number,
   ): Promise<DeviceAuthorization<Client, User, Scope>>;
 
   /**
-   * Revokes a device authorization, given a record this store returned from
-   * {@linkcode DeviceAuthorizationServiceInterface.getByDeviceCode} or
-   * {@linkcode DeviceAuthorizationServiceInterface.getByUserCode}. A record
-   * from `getByUserCode` carries no device code, so resolve it by whichever
-   * code it has.
+   * Revokes a device authorization, named by either of its codes.
    *
-   * **Implementations must compare and delete atomically.** The device
-   * authorization grant claims an approved authorization by revoking it and
-   * issues a token only to the caller whose revoke resolved `true`, so this
-   * boolean is the single-use guarantee (RFC 8628 §3.5): resolve `true` only
-   * for the call that removed a live authorization, and `false` for every other
-   * call — one already revoked, expired, or never stored. An implementation
-   * that reads then deletes in two steps, or that returns `true`
-   * unconditionally, lets two concurrent polls of one device code both mint
-   * tokens. In SQL this is a `DELETE ... WHERE device_code = $1` whose
-   * affected-row count is the answer.
+   * **Implementations must compare and delete atomically**: resolve `true`
+   * only for the call that removed a live authorization, and `false` for
+   * every other call — one already revoked, expired, or never stored. Callers
+   * build single-use checks on this boolean, so a revoke that reads then
+   * deletes in two steps, or returns `true` unconditionally, answers true to
+   * every overlapping caller. In SQL this is a `DELETE ... WHERE device_code =
+   * $1` (or `user_code`) whose affected-row count is the answer.
    *
    * **The authorization must become unreachable by both of its codes.** A
-   * verification page revokes the record it read from
-   * {@linkcode DeviceAuthorizationServiceInterface.getByUserCode} to cancel a
-   * request; if that leaves the device-code entry behind, the device's next
-   * poll still redeems the cancelled — possibly already approved —
-   * authorization for a token.
+   * verification page revokes by user code to cancel a request; if that
+   * leaves the device-code entry behind, the device's next poll still redeems
+   * the cancelled — possibly already approved — authorization for a token.
    */
-  revoke(
-    authorization: DeviceAuthorization<Client, User, Scope>,
-  ): Promise<boolean>;
+  revoke(key: DeviceAuthorizationKey): Promise<boolean>;
 }

@@ -175,7 +175,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `authorizationCodeServiceDefaults` |  |  | Not ported: `AuthorizationCodeService`'s `generate_code` and `expires_at` have default methods, configured by overriding `lifetime` and `clock`. |
 | `AuthorizationCodeServiceDefaultsOptions` |  |  | Not ported: The defaults are trait methods; see `authorizationCodeServiceDefaults`. |
 | `AuthorizationCodeServiceInterface` | `udibo_oauth2::services::AuthorizationCodeService` | authorization |  |
+| `DeviceAuthorizationKey` | `udibo_oauth2::services::DeviceAuthorizationKey` | authorization |  |
 | `DeviceAuthorizationServiceInterface` | `udibo_oauth2::services::DeviceAuthorizationService` | authorization |  |
+| `deviceAuthorizationKey` | `udibo_oauth2::services::device_authorization_key` | authorization |  |
 | `UserServiceInterface` | `udibo_oauth2::services::UserService` | authorization |  |
 | `AuthorizationCode` | `udibo_oauth2::models::AuthorizationCode` | authorization |  |
 | `AuthorizeParameters` | `udibo_oauth2::models::AuthorizeParameters` | authorization |  |

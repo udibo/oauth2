@@ -41,7 +41,10 @@ import type { DeviceAuthorization } from "../models/device-authorization.ts";
 import type { AbstractScope, BasicScope } from "../models/scope.ts";
 import type { AuthorizationCodeServiceInterface } from "../server/services/authorization-code.ts";
 import type { ClientServiceInterface } from "../server/services/client.ts";
-import type { DeviceAuthorizationServiceInterface } from "../server/services/device-authorization.ts";
+import type {
+  DeviceAuthorizationKey,
+  DeviceAuthorizationServiceInterface,
+} from "../server/services/device-authorization.ts";
 import type {
   AuthorizationCodeTokenService,
   DeviceCodeTokenService,
@@ -1205,28 +1208,32 @@ export class MemoryDeviceAuthorizationService<
   }
 
   async #findStored(
-    authorization: DeviceAuthorization<C, U, S>,
+    key: DeviceAuthorizationKey,
   ): Promise<StoredDeviceAuthorization<S> | undefined> {
-    if (authorization.deviceCode) {
-      const stored = this.#byDeviceCode.get(
-        await sha256Hash(authorization.deviceCode),
-      );
-      if (stored) return stored;
+    return key.kind === "deviceCode"
+      ? this.#byDeviceCode.get(await sha256Hash(key.deviceCode))
+      : this.#byUserCode.get(await sha256Hash(key.userCode));
+  }
+
+  async #hydrateFor(
+    stored: StoredDeviceAuthorization<S>,
+    key: DeviceAuthorizationKey,
+  ): Promise<DeviceAuthorization<C, U, S>> {
+    const authorization =
+      key.kind === "deviceCode"
+        ? await this.#hydrate(stored, key.deviceCode, "")
+        : await this.#hydrate(stored, "", key.userCode);
+    if (!authorization) {
+      throw new Error("device authorization's client or user is gone");
     }
-    if (authorization.userCode) {
-      const stored = this.#byUserCode.get(
-        await sha256Hash(authorization.userCode),
-      );
-      if (stored) return stored;
-    }
-    return undefined;
+    return authorization;
   }
 
   async #findPending(
-    authorization: DeviceAuthorization<C, U, S>,
+    key: DeviceAuthorizationKey,
     method: string,
   ): Promise<StoredDeviceAuthorization<S>> {
-    const stored = await this.#findStored(authorization);
+    const stored = await this.#findStored(key);
     if (!stored) {
       throw new Error(`${method}: device authorization not found`);
     }
@@ -1240,26 +1247,21 @@ export class MemoryDeviceAuthorizationService<
   }
 
   /**
-   * Marks the pending authorization granted by `user`, optionally narrowing
-   * `scope`, so a subsequent device-code poll can exchange it for a token.
+   * Marks the pending authorization granted by `user`, optionally replacing
+   * its `scope`, so a subsequent device-code poll can exchange it for a token.
    * Returns the updated record. Throws when the authorization is not stored,
    * has expired, or was already approved or denied.
    */
   async approve(
-    authorization: DeviceAuthorization<C, U, S>,
+    key: DeviceAuthorizationKey,
     user: U,
     scope?: S | null,
   ): Promise<DeviceAuthorization<C, U, S>> {
-    const stored = await this.#findPending(authorization, "approve");
+    const stored = await this.#findPending(key, "approve");
     stored.authorized = true;
     stored.userId = user.id;
     if (scope !== undefined) stored.scope = scope;
-    return {
-      ...authorization,
-      authorized: true,
-      user,
-      scope: stored.scope,
-    };
+    return this.#hydrateFor(stored, key);
   }
 
   /**
@@ -1268,40 +1270,38 @@ export class MemoryDeviceAuthorizationService<
    * has expired, or was already approved or denied.
    */
   async deny(
-    authorization: DeviceAuthorization<C, U, S>,
+    key: DeviceAuthorizationKey,
   ): Promise<DeviceAuthorization<C, U, S>> {
-    const stored = await this.#findPending(authorization, "deny");
+    const stored = await this.#findPending(key, "deny");
     stored.denied = true;
-    return { ...authorization, denied: true };
+    return this.#hydrateFor(stored, key);
   }
 
   /**
-   * Records that the device just polled (and stores its current interval) so
+   * Records that the device just polled, storing its current `interval`, so
    * `slow_down` rate limiting can be enforced. Returns the updated record.
    * Throws when the authorization is not stored.
    */
   async updateLastPolled(
-    authorization: DeviceAuthorization<C, U, S>,
+    key: DeviceAuthorizationKey,
+    interval: number,
   ): Promise<DeviceAuthorization<C, U, S>> {
-    const stored = await this.#findStored(authorization);
+    const stored = await this.#findStored(key);
     if (!stored) {
       throw new Error("updateLastPolled: device authorization not found");
     }
     stored.lastPolled = new Date(this.#clock.now());
-    stored.interval = authorization.interval;
-    return { ...authorization, lastPolled: stored.lastPolled };
+    stored.interval = interval;
+    return this.#hydrateFor(stored, key);
   }
 
   /**
-   * Removes a device authorization, given any record this store returns —
-   * including the partially hydrated ones from {@linkcode getByDeviceCode} and
-   * {@linkcode getByUserCode}, which are resolved back to the stored entry so
-   * both its device-code and user-code index entries are dropped. Resolves
-   * `true` only for the call that removed a live authorization, `false`
-   * otherwise.
+   * Removes a device authorization named by either code, dropping both its
+   * device-code and user-code lookups. Resolves `true` only for the call that
+   * removed a live authorization, `false` otherwise.
    */
-  async revoke(authorization: DeviceAuthorization<C, U, S>): Promise<boolean> {
-    const stored = await this.#findStored(authorization);
+  async revoke(key: DeviceAuthorizationKey): Promise<boolean> {
+    const stored = await this.#findStored(key);
     if (!stored) return false;
     const deleted = this.#byDeviceCode.delete(stored.deviceCodeHash);
     this.#byUserCode.delete(stored.userCodeHash);
