@@ -503,6 +503,13 @@ jobs:
         run: |
           test -f "$RUNNER_TEMP/conformance-rust-client-cross.xml" || exit 0
           node src/summary.ts "$RUNNER_TEMP/conformance-rust-client-cross.xml" rust-client-typescript-server >> "$GITHUB_STEP_SUMMARY"
+      # Runs after the cross suite, since its tests reset the same server.
+      - name: Read TypeScript-issued tokens with the Rust resource server
+        if: always() && steps.harness.outputs.ok == 'true'
+        working-directory: rust
+        env:
+          UDIBO_OAUTH2_TYPESCRIPT_SERVER: ${{ steps.harness.outputs.server }}
+        run: cargo test --locked -p udibo-oauth2-conformance --test typescript_server -- --ignored
       - name: Upload the JUnit report and harness logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
