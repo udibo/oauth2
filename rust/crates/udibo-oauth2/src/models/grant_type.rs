@@ -13,6 +13,15 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 /// another spelling. Names compare by exact string: `Password` and `password`
 /// are different grant types.
 ///
+/// Match an extension grant type by name, with [`as_str`](Self::as_str) or
+/// `grant_type == "urn:example:grant"`, not by destructuring
+/// [`Extension`](Self::Extension): a later release may give a name its own
+/// variant, and a pattern on the `Extension` case would then stop matching it.
+///
+/// Deserializing an invalid name fails, so a stored list of grant types with
+/// one bad entry fails to load as a whole rather than loading and never
+/// matching.
+///
 /// # Example
 ///
 /// ```
@@ -65,7 +74,7 @@ impl ExtensionGrantType {
 impl GrantType {
     /// The grant types with named variants, in the order the server lists
     /// them in `grant_types_supported`.
-    pub const KNOWN: [GrantType; 6] = [
+    pub const KNOWN: &'static [GrantType] = &[
         GrantType::AuthorizationCode,
         GrantType::DeviceCode,
         GrantType::RefreshToken,
@@ -95,8 +104,9 @@ impl GrantType {
 
     fn known(name: &str) -> Option<Self> {
         Self::KNOWN
-            .into_iter()
+            .iter()
             .find(|grant_type| grant_type.as_str() == name)
+            .cloned()
     }
 }
 
@@ -186,10 +196,10 @@ mod tests {
     fn every_known_name_parses_to_its_named_variant() {
         for grant_type in GrantType::KNOWN {
             let parsed: GrantType = grant_type.as_str().parse().unwrap();
-            assert_eq!(parsed, grant_type);
+            assert_eq!(&parsed, grant_type);
             assert!(!parsed.is_extension());
             let owned = GrantType::try_from(grant_type.as_str().to_owned()).unwrap();
-            assert_eq!(owned, grant_type);
+            assert_eq!(&owned, grant_type);
         }
     }
 
@@ -221,5 +231,12 @@ mod tests {
         assert_eq!(back[0], GrantType::DeviceCode);
         assert_eq!(back[1], "urn:example:custom");
         assert!(serde_json::from_str::<GrantType>(r#""""#).is_err());
+    }
+
+    #[test]
+    fn a_list_with_one_invalid_name_fails_to_deserialize() {
+        let error = serde_json::from_str::<Vec<GrantType>>(r#"["authorization_code","bad name"]"#)
+            .unwrap_err();
+        assert!(error.to_string().contains("visible ASCII"), "{error}");
     }
 }

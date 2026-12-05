@@ -645,6 +645,21 @@ mod token_endpoint {
     }
 
     #[test]
+    fn answers_unsupported_grant_type_for_a_grant_type_that_does_not_parse() {
+        let (server, _) = default_server();
+        for grant_type in ["urn%3Aexample%3Aissue%0A", "caf%C3%A9", "%20", "a%20b"] {
+            let response =
+                block_on(server.handle_token_request(&form(&format!("grant_type={grant_type}"))));
+            assert_error(
+                &response,
+                StatusCode::BAD_REQUEST,
+                "unsupported_grant_type",
+                "invalid grant_type",
+            );
+        }
+    }
+
+    #[test]
     fn refuses_repeated_parameters_before_resolving_in_a_fixed_order() {
         let (server, harness) = default_server();
         let cases = [
