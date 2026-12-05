@@ -32,6 +32,10 @@ const implemented: Record<string, string> = {
   createDpopProof: "DPoPKey.Proof", deriveSealKey: "oauthcrypto.DeriveSealKey",
   seal: "oauthcrypto.SealKey.Seal", unseal: "oauthcrypto.SealKey.Open",
   ClientCredentialsGrant: "ClientCredentialsGrant",
+  Passkey:"identity/passkey.Credential",PasskeyAddResult:"identity/passkey.AddResult",PasskeyUse:"identity/passkey.Use",
+  PasskeyStore:"identity/passkey.Store",PasskeyChallenge:"identity/passkey.Challenge",PasskeyChallengeStore:"identity/passkey.ChallengeStore",
+  MemoryPasskeyStore:"identity/passkey.MemoryStore",MemoryPasskeyChallengeStore:"identity/passkey.MemoryStore",
+  runPasskeyStoreContractTests:"contracttest.Passkeys",runPasskeyChallengeStoreContractTests:"contracttest.Passkeys",
   MfaStore:"identity.MFAStore", MfaTotpRecord:"identity.TOTPRecord", MemoryMfaStore:"identity.MemoryMFAStore",
   generateTotpSecret:"identity.NewTOTPSecret", decodeTotpSecret:"identity.DecodeTOTPSecret",
   generateTotpCode:"identity.TOTP.Code", verifyTotpCode:"identity.TOTP.Match",
@@ -46,6 +50,7 @@ const implemented: Record<string, string> = {
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
+  PasskeyService:["identity/passkey.Service",431],PasskeyServiceOptions:["identity/passkey.Options",431],
   MfaService:["identity.MFA",430], PasswordIdentityService:["identity.PasswordHasher",430],
   PasswordGrant: ["PasswordGrant",428], PasswordGrantOptions:["PasswordGrant.Authenticate",428], PasswordGrantServices:["ServerServices and PasswordGrant.Authenticate",428],
   TokenExchangeGrant:["TokenExchangeGrant",428],TokenExchangeGrantOptions:["TokenExchangeGrant.MayAct and ServerServices.ResourcePolicy",428],
