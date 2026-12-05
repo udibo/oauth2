@@ -24,7 +24,7 @@ use http::{Method, StatusCode};
 use serde_json::{Value, json};
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::crypto::{base64url_decode, base64url_encode};
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::{Client, IntrospectionResponse, User};
 use udibo_oauth2::resource::{
     CombinedTokenReader, IntrospectionMapper, IntrospectionTokenReader, JwksTokenReader,
@@ -70,14 +70,14 @@ struct Mapper;
 
 #[async_trait]
 impl JwtAccessTokenMapper<Api> for Mapper {
-    async fn client(&self, claims: &JwtAccessTokenClaims) -> Result<ApiClient, OAuth2Error> {
+    async fn client(&self, claims: &JwtAccessTokenClaims) -> Result<ApiClient, ServiceError> {
         Ok(ApiClient(claims.client_id.clone()))
     }
 }
 
 #[async_trait]
 impl IntrospectionMapper<Api> for Mapper {
-    async fn client(&self, response: &IntrospectionResponse) -> Result<ApiClient, OAuth2Error> {
+    async fn client(&self, response: &IntrospectionResponse) -> Result<ApiClient, ServiceError> {
         Ok(ApiClient(response.client_id.clone().unwrap_or_default()))
     }
 }

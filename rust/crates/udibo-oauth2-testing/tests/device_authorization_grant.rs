@@ -344,7 +344,7 @@ impl TokenPolicy<App> for Policy {
         _client: &TestClient,
         user: Option<&TestUser>,
         scope: Option<&BasicScope>,
-    ) -> Result<ScopeDecision<BasicScope>, OAuth2Error> {
+    ) -> Result<ScopeDecision<BasicScope>, ServiceError> {
         self.asked
             .lock()
             .unwrap()
@@ -353,7 +353,7 @@ impl TokenPolicy<App> for Policy {
             Decide::Accept => Ok(ScopeDecision::Accept),
             Decide::Reject => Ok(ScopeDecision::Reject),
             Decide::Grant(text) => Ok(ScopeDecision::Grant(scope_of(text))),
-            Decide::Fail => Err(OAuth2Error::new(ErrorCode::Server, "policy down")),
+            Decide::Fail => Err(std::io::Error::other("policy down").into()),
         }
     }
 
@@ -362,7 +362,7 @@ impl TokenPolicy<App> for Policy {
         client: &TestClient,
         user: Option<&TestUser>,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::access_token_expires_at(&self.inner, client, user, scope).await
     }
 
@@ -371,7 +371,7 @@ impl TokenPolicy<App> for Policy {
         client: &TestClient,
         user: &TestUser,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::refresh_token_expires_at(&self.inner, client, user, scope).await
     }
 
@@ -381,7 +381,7 @@ impl TokenPolicy<App> for Policy {
         user: Option<&TestUser>,
         family_created_at: SystemTime,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::refresh_token_family_expires_at(
             &self.inner,
             client,
@@ -404,15 +404,15 @@ impl TokenGenerator<App> for Failing {
     async fn generate_access_token(
         &self,
         _request: &AccessTokenRequest<'_, App>,
-    ) -> Result<SecretString, OAuth2Error> {
-        Err(OAuth2Error::new(ErrorCode::Server, "generator failed"))
+    ) -> Result<SecretString, ServiceError> {
+        Err(std::io::Error::other("generator failed").into())
     }
 
     async fn generate_refresh_token(
         &self,
         _request: &RefreshTokenRequest<'_, App>,
-    ) -> Result<SecretString, OAuth2Error> {
-        Err(OAuth2Error::new(ErrorCode::Server, "generator failed"))
+    ) -> Result<SecretString, ServiceError> {
+        Err(std::io::Error::other("generator failed").into())
     }
 }
 
@@ -943,7 +943,7 @@ mod scope_policy {
         let device_code = fixture.approved(None);
         assert_eq!(
             code_of(fixture.poll(&device_code)),
-            refused(ErrorCode::Server, "policy down")
+            refused(ErrorCode::Server, "unexpected error")
         );
         assert!(fixture.stored(&device_code).is_some());
         decide(&fixture, Decide::Accept);
@@ -1047,7 +1047,7 @@ mod exchange {
         *fixture.context.fail_generate.lock().unwrap() = true;
         assert_eq!(
             code_of(fixture.poll(&device_code)),
-            refused(ErrorCode::Server, "generator failed")
+            refused(ErrorCode::Server, "unexpected error")
         );
         assert!(fixture.stored(&device_code).is_none());
     }

@@ -18,7 +18,7 @@ use crate::authorization::{
 };
 use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::crypto::sha256_hash;
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::GrantType;
 use crate::models::{ActorClaim, Client, Token};
 use crate::scope::Scope;
@@ -66,12 +66,18 @@ pub struct TokenExchangeContext<'a, T: OAuth2Types> {
 /// The delegation policy of a [`TokenExchangeGrant`]. Every method has a
 /// default, so implement only the decisions to change. An error a method
 /// returns becomes the token response.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// return an [`OAuth2Error`](crate::error::OAuth2Error) itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait TokenExchangePolicy<T: OAuth2Types>: Send + Sync {
     /// Additional delegation policy: `false` refuses the exchange with
     /// `invalid_grant`. A subject token's `may_act` is checked first and
     /// cannot be overridden here. Defaults to `true`.
-    async fn may_act(&self, context: &TokenExchangeContext<'_, T>) -> Result<bool, OAuth2Error> {
+    async fn may_act(&self, context: &TokenExchangeContext<'_, T>) -> Result<bool, ServiceError> {
         let _ = context;
         Ok(true)
     }
@@ -82,14 +88,14 @@ pub trait TokenExchangePolicy<T: OAuth2Types>: Send + Sync {
     async fn impersonation(
         &self,
         context: &TokenExchangeContext<'_, T>,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         let _ = context;
         Ok(false)
     }
 
     /// Admits a client that presented no client secret. Defaults to
     /// `false`, so only confidential clients may exchange tokens.
-    async fn allow_public_client(&self, client: &T::Client) -> Result<bool, OAuth2Error> {
+    async fn allow_public_client(&self, client: &T::Client) -> Result<bool, ServiceError> {
         let _ = client;
         Ok(false)
     }
@@ -138,10 +144,13 @@ pub struct TokenExchangeEvent<T: OAuth2Types> {
 
 /// Told once for every exchange, issued or refused, after the outcome is
 /// known. An error it returns is logged and never changes the outcome.
+///
+/// A failing hook is logged and changes nothing: the revocation it reports
+/// is already committed and the client's answer is the same.
 #[async_trait]
 pub trait OnTokenExchange<T: OAuth2Types>: Send + Sync {
     /// Records the exchange.
-    async fn on_token_exchange(&self, event: &TokenExchangeEvent<T>) -> Result<(), OAuth2Error>;
+    async fn on_token_exchange(&self, event: &TokenExchangeEvent<T>) -> Result<(), ServiceError>;
 }
 
 #[derive(Debug)]

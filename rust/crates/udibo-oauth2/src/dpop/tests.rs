@@ -431,11 +431,11 @@ struct Nonces;
 
 #[async_trait]
 impl DpopNonceOptions<App> for Nonces {
-    async fn issue(&self) -> Result<String, OAuth2Error> {
+    async fn issue(&self) -> Result<String, ServiceError> {
         Ok("nonce-2".into())
     }
 
-    async fn check(&self, nonce: &str) -> Result<bool, OAuth2Error> {
+    async fn check(&self, nonce: &str) -> Result<bool, ServiceError> {
         Ok(nonce == "nonce-1")
     }
 }

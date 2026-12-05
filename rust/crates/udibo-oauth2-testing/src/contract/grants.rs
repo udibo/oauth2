@@ -141,14 +141,14 @@ impl<T: OAuth2Types> TokenGenerator<T> for Issuing {
     async fn generate_access_token(
         &self,
         request: &AccessTokenRequest<'_, T>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         OpaqueTokenGenerator.generate_access_token(request).await
     }
 
     async fn generate_refresh_token(
         &self,
         request: &RefreshTokenRequest<'_, T>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         let value = OpaqueTokenGenerator.generate_refresh_token(request).await?;
         guard(&self.0).push(value.expose_secret().to_owned());
         Ok(value)
@@ -241,7 +241,7 @@ impl<T: OAuth2Types, C: Sync> OnTokenReuse<T, C> for Reuses {
         &self,
         event: &TokenReuseEvent<T>,
         _context: &C,
-    ) -> Result<(), OAuth2Error> {
+    ) -> Result<(), ServiceError> {
         guard(&self.0).push(event.family_id.clone());
         Ok(())
     }
@@ -295,7 +295,7 @@ impl<T: OAuth2Types, C: Sync> OnCodeReuse<T, C> for CodeReuses {
         &self,
         _event: &CodeReuseEvent<T>,
         _context: &C,
-    ) -> Result<(), OAuth2Error> {
+    ) -> Result<(), ServiceError> {
         *guard(&self.0) += 1;
         Ok(())
     }

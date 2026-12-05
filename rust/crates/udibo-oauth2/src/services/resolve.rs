@@ -5,7 +5,7 @@ use http::request::Parts;
 
 use super::TokenReader;
 use crate::OAuth2Types;
-use crate::error::OAuth2Error;
+use crate::error::ServiceError;
 
 /// Resolves the context a server handles one request with: the stores and
 /// trusted settings for that request, so one server can serve every tenant
@@ -19,13 +19,21 @@ use crate::error::OAuth2Error;
 ///
 /// A single deployment uses [`StaticResolver`], which hands every request the
 /// same context.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// only the outermost error is inspected. Answer an unknown tenant with a
+/// deliberate [`OAuth2Error`](crate::error::OAuth2Error) carrying the status you
+/// want, such as `OAuth2Error::new(ErrorCode::InvalidRequest, "unknown tenant")
+/// .with_status(StatusCode::NOT_FOUND).into()`; a lookup that simply fails is
+/// a `500 server_error` with nothing of it on the wire, and the request is
+/// never served with default services.
 #[async_trait]
 pub trait Resolver<T: OAuth2Types>: Send + Sync {
     /// What a request resolves to.
     type Context: Send + Sync;
 
     /// The context for the request whose head is `request`.
-    async fn resolve(&self, request: &Parts) -> Result<Self::Context, OAuth2Error>;
+    async fn resolve(&self, request: &Parts) -> Result<Self::Context, ServiceError>;
 }
 
 /// What the resource server needs from a resolved context.
@@ -93,7 +101,7 @@ impl<C> StaticResolver<C> {
 impl<T: OAuth2Types, C: Send + Sync + 'static> Resolver<T> for StaticResolver<C> {
     type Context = Arc<C>;
 
-    async fn resolve(&self, _request: &Parts) -> Result<Arc<C>, OAuth2Error> {
+    async fn resolve(&self, _request: &Parts) -> Result<Arc<C>, ServiceError> {
         Ok(self.context.clone())
     }
 }

@@ -285,7 +285,7 @@ struct Fixed(fn() -> OAuth2Error);
 impl Resolver<App> for Fixed {
     type Context = Refusing;
 
-    async fn resolve(&self, _request: &Parts) -> Result<Refusing, OAuth2Error> {
+    async fn resolve(&self, _request: &Parts) -> Result<Refusing, ServiceError> {
         Ok(Refusing {
             inner: context(),
             error: self.0,
@@ -340,8 +340,12 @@ impl TokenPolicy<App> for UsersOnly {
         _client: &TestClient,
         user: Option<&TestUser>,
         scope: Option<&BasicScope>,
-    ) -> Result<ScopeDecision<BasicScope>, OAuth2Error> {
-        Ok(match (user, scope.map(ToString::to_string).as_deref()) {
+    ) -> Result<ScopeDecision<BasicScope>, ServiceError> {
+        let scope = scope.map(ToString::to_string);
+        if scope.as_deref() == Some("audit") {
+            std::fs::read("/nonexistent/policy-database-secret")?;
+        }
+        Ok(match (user, scope.as_deref()) {
             (None, _) | (_, Some("forbidden")) => ScopeDecision::Reject,
             _ => ScopeDecision::Accept,
         })
@@ -352,7 +356,7 @@ impl TokenPolicy<App> for UsersOnly {
         client: &TestClient,
         user: Option<&TestUser>,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::access_token_expires_at(&self.0, client, user, scope).await
     }
 
@@ -361,7 +365,7 @@ impl TokenPolicy<App> for UsersOnly {
         client: &TestClient,
         user: &TestUser,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::refresh_token_expires_at(&self.0, client, user, scope).await
     }
 
@@ -371,7 +375,7 @@ impl TokenPolicy<App> for UsersOnly {
         user: Option<&TestUser>,
         family_created_at: SystemTime,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::refresh_token_family_expires_at(
             &self.0,
             client,
@@ -384,7 +388,8 @@ impl TokenPolicy<App> for UsersOnly {
 }
 
 #[test]
-fn hands_the_authenticated_user_to_the_token_policy_and_answers_its_refusal_as_invalid_scope() {
+fn hands_the_authenticated_user_to_the_token_policy_and_answers_its_refusal_as_invalid_scope_and_its_failure_as_server_error()
+ {
     let mut context = MemoryContext::<App>::new(Some(ISSUER));
     context
         .clients
@@ -406,6 +411,13 @@ fn hands_the_authenticated_user_to_the_token_policy_and_answers_its_refusal_as_i
         (refused.status(), json(&refused)["error"].as_str()),
         (StatusCode::BAD_REQUEST, Some("invalid_scope"))
     );
+    let failed = send(&server, "username=ada&password=correct+horse&scope=audit");
+    assert_eq!(
+        (failed.status(), json(&failed)["error"].as_str()),
+        (StatusCode::INTERNAL_SERVER_ERROR, Some("server_error"))
+    );
+    let text = String::from_utf8_lossy(failed.body()).into_owned();
+    assert!(!text.contains("policy-database-secret"), "{text}");
 }
 
 #[test]

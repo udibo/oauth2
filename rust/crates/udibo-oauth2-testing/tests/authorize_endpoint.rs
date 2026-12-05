@@ -23,7 +23,7 @@ use udibo_oauth2::authorization::{
     Consent, HandleConsent,
 };
 use udibo_oauth2::clock::Clock;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{AuthenticationContext, Client, User};
 use udibo_oauth2::pkce::generate_code_challenge;
@@ -121,6 +121,8 @@ enum SignIn {
     Deny,
     Fail,
     FailWithUri,
+    Crash,
+    Upstream,
 }
 
 impl SignIn {
@@ -177,7 +179,7 @@ impl AuthenticateUser<App, Context> for SignInHook {
         request: &Request,
         _context: &Context,
         authentication: &AuthorizeAuthentication<'_, App>,
-    ) -> Result<Authentication<App>, OAuth2Error> {
+    ) -> Result<Authentication<App>, ServiceError> {
         *self.seen.lock().unwrap() = Some(Seen {
             method: request.method().to_string(),
             uri: request.uri().to_string(),
@@ -214,16 +216,74 @@ impl AuthenticateUser<App, Context> for SignInHook {
             SignIn::Deny => Authentication::Denied,
             SignIn::FailWithUri => {
                 return Err(OAuth2Error::new(ErrorCode::AccessDenied, "account locked")
-                    .with_uri("https://docs.example.com/locked"));
+                    .with_uri("https://docs.example.com/locked")
+                    .into());
+            }
+            SignIn::Crash => {
+                return Err(std::io::Error::other(MARKER).into());
+            }
+            SignIn::Upstream => {
+                upstream_introspection().await?;
+                unreachable!("the upstream refuses");
             }
             SignIn::Fail => {
                 return Err(OAuth2Error::new(
                     ErrorCode::TemporarilyUnavailable,
                     "secret detail of the outage",
-                ));
+                )
+                .into());
             }
         })
     }
+}
+
+const MARKER: &str = "hook-internal-marker";
+
+struct RefusingUpstream;
+
+#[async_trait]
+impl udibo_oauth2::transport::HttpClient for RefusingUpstream {
+    async fn send(
+        &self,
+        _request: http::Request<Bytes>,
+        _limits: udibo_oauth2::transport::HttpLimits,
+    ) -> Result<http::Response<Bytes>, udibo_oauth2::transport::HttpError> {
+        Ok(http::Response::builder()
+            .status(StatusCode::BAD_REQUEST)
+            .header(CONTENT_TYPE, "application/json")
+            .body(Bytes::from(format!(
+                r#"{{"error":"access_denied","error_description":"{MARKER}"}}"#
+            )))
+            .unwrap())
+    }
+}
+
+/// Calls an upstream that refuses, as a hook that signs users in through
+/// another provider would, and returns its error.
+async fn upstream_introspection() -> Result<(), OAuth2Error> {
+    let mut endpoints = udibo_oauth2::client::AuthorizationServerEndpoints::new();
+    endpoints.introspection = Some("https://upstream.example.com/introspect".to_owned());
+    let client = udibo_oauth2::client::DirectClient::new(
+        udibo_oauth2::client::DirectClientOptions::new("upstream-app", Arc::new(RefusingUpstream))
+            .with_client_secret("s")
+            .with_endpoints(endpoints),
+    )?;
+    client.introspect("token", None).await.map(|_| ())
+}
+
+/// Asserts a `server_error` redirect that keeps the state and carries no
+/// text of the failure.
+fn assert_hidden_server_error_redirect(response: &Response) {
+    let url = location(response);
+    assert_eq!(
+        param(&url, "error").as_deref(),
+        Some("server_error"),
+        "{url}"
+    );
+    assert_eq!(param(&url, "state").as_deref(), Some("xyz"));
+    assert_eq!(param(&url, "code"), None);
+    assert!(!url.as_str().contains(MARKER), "{url}");
+    assert!(!format!("{:?}", response.headers()).contains(MARKER));
 }
 
 /// What the consent hook answers.
@@ -232,6 +292,7 @@ enum Answer {
     Approve(Option<&'static str>),
     Deny,
     Page,
+    Crash,
 }
 
 struct ConsentHook {
@@ -261,7 +322,7 @@ impl HandleConsent<App, Context> for ConsentHook {
         scope: Option<&BasicScope>,
         _user: &TestUser,
         _authentication: &AuthorizeAuthentication<'_, App>,
-    ) -> Result<Consent<App>, OAuth2Error> {
+    ) -> Result<Consent<App>, ServiceError> {
         self.asked
             .lock()
             .unwrap()
@@ -272,6 +333,7 @@ impl HandleConsent<App, Context> for ConsentHook {
             },
             Answer::Deny => Consent::Denied,
             Answer::Page => Consent::Respond(page("consent")),
+            Answer::Crash => return Err(std::io::Error::other(MARKER).into()),
         })
     }
 }
@@ -300,7 +362,7 @@ impl ResourcePolicy<App> for Policy {
         resource: Option<&str>,
         scope: Option<&BasicScope>,
         context: &ResourcePolicyContext,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         self.0.lock().unwrap().push((
             resource.map(str::to_owned),
             scope.map(ToString::to_string),
@@ -976,6 +1038,83 @@ mod reported_to_the_redirect {
             param(&location(&response), "error_uri").as_deref(),
             Some("https://docs.example.com/locked")
         );
+    }
+
+    #[test]
+    fn answers_a_plain_hook_failure_as_a_server_error_redirect_without_its_text() {
+        let fixture = fixture();
+        for sign_in in [SignIn::Crash, SignIn::Upstream] {
+            let response = authorize(&fixture, &get(&query("")), &SignInHook::new(sign_in));
+            assert_hidden_server_error_redirect(&response);
+        }
+        let response = authorize_with_consent(
+            &fixture,
+            &get(&query("&prompt=consent")),
+            &user(),
+            &ConsentHook::new(Answer::Crash),
+        );
+        assert_hidden_server_error_redirect(&response);
+    }
+
+    #[derive(Clone)]
+    struct BrokenResolver {
+        unknown_tenant: bool,
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    #[async_trait]
+    impl udibo_oauth2::services::Resolver<App> for BrokenResolver {
+        type Context = Context;
+
+        async fn resolve(&self, _request: &http::request::Parts) -> Result<Context, ServiceError> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if self.unknown_tenant {
+                return Err(
+                    OAuth2Error::new(ErrorCode::InvalidRequest, "unknown tenant")
+                        .with_status(StatusCode::NOT_FOUND)
+                        .into(),
+                );
+            }
+            Err(std::io::Error::other(MARKER).into())
+        }
+    }
+
+    fn authorize_through(resolver: &BrokenResolver) -> Response {
+        let server = AuthorizationServer::builder(resolver.clone())
+            .authorization_code(AuthorizationCodeGrant::new())
+            .build()
+            .unwrap();
+        block_on(server.handle_authorize_request(
+            &get(&query("")),
+            &SignInHook::new(SignIn::user()),
+            None,
+        ))
+    }
+
+    #[test]
+    fn answers_a_resolver_failure_locally_once_without_redirecting_or_its_text() {
+        let resolver = BrokenResolver {
+            unknown_tenant: false,
+            calls: Arc::default(),
+        };
+        let response = authorize_through(&resolver);
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(response.headers().get(LOCATION).is_none(), "{response:?}");
+        assert!(!format!("{response:?}").contains(MARKER));
+        assert!(!String::from_utf8_lossy(response.body()).contains(MARKER));
+        assert_eq!(resolver.calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn answers_a_resolvers_deliberate_unknown_tenant_as_itself_without_redirecting() {
+        let resolver = BrokenResolver {
+            unknown_tenant: true,
+            calls: Arc::default(),
+        };
+        let response = authorize_through(&resolver);
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert!(response.headers().get(LOCATION).is_none(), "{response:?}");
+        assert_eq!(resolver.calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[test]

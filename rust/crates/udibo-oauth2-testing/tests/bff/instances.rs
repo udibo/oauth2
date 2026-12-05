@@ -121,7 +121,7 @@ impl OnTokenReuse<TestApp, Context> for CountReuse {
         &self,
         _event: &TokenReuseEvent<TestApp>,
         _context: &Context,
-    ) -> Result<(), OAuth2Error> {
+    ) -> Result<(), ServiceError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }

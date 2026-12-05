@@ -26,7 +26,7 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{ActorClaim, AuthenticationContext, Client, TokenConfirmation, User};
 use udibo_oauth2::scope::BasicScope;
@@ -135,7 +135,7 @@ impl TokenGenerator<App> for Recording {
     async fn generate_access_token(
         &self,
         request: &AccessTokenRequest<'_, App>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         self.minted.lock().unwrap().push(Minted {
             user: request.user.map(|user| user.id.clone()),
             scope: request.scope.map(ToString::to_string),
@@ -154,7 +154,7 @@ impl TokenGenerator<App> for Recording {
     async fn generate_refresh_token(
         &self,
         request: &RefreshTokenRequest<'_, App>,
-    ) -> Result<SecretString, OAuth2Error> {
+    ) -> Result<SecretString, ServiceError> {
         *self.refresh_minted.lock().unwrap() += 1;
         <OpaqueTokenGenerator as TokenGenerator<App>>::generate_refresh_token(
             &OpaqueTokenGenerator,
@@ -194,7 +194,7 @@ impl TokenPolicy<App> for Deciding {
         _client: &TestClient,
         user: Option<&TestUser>,
         _scope: Option<&BasicScope>,
-    ) -> Result<ScopeDecision<BasicScope>, OAuth2Error> {
+    ) -> Result<ScopeDecision<BasicScope>, ServiceError> {
         self.asked
             .lock()
             .unwrap()
@@ -207,7 +207,7 @@ impl TokenPolicy<App> for Deciding {
         client: &TestClient,
         user: Option<&TestUser>,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         if self.unexpiring {
             return Ok(None);
         }
@@ -225,7 +225,7 @@ impl TokenPolicy<App> for Deciding {
         client: &TestClient,
         user: &TestUser,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         if self.unexpiring {
             return Ok(None);
         }
@@ -244,7 +244,7 @@ impl TokenPolicy<App> for Deciding {
         _user: Option<&TestUser>,
         family_created_at: SystemTime,
         _scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         Ok(self.family.map(|family| family_created_at + family))
     }
 }
@@ -273,7 +273,7 @@ impl ResourcePolicy<App> for Targets {
         resource: Option<&str>,
         scope: Option<&BasicScope>,
         context: &ResourcePolicyContext,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         self.judged.lock().unwrap().push(Judged {
             user: user.map(|user| user.id.clone()),
             resource: resource.map(str::to_owned),
@@ -281,7 +281,7 @@ impl ResourcePolicy<App> for Targets {
             grant_type: context.grant_type.to_string(),
         });
         if self.fail {
-            return Err(OAuth2Error::new(ErrorCode::Server, "policy failed"));
+            return Err(std::io::Error::other("policy failed").into());
         }
         Ok(self.accept.contains(&resource))
     }
@@ -814,6 +814,7 @@ mod resource_indicators {
             StatusCode::INTERNAL_SERVER_ERROR,
             "server_error",
         );
+        assert!(!body.to_string().contains("policy failed"));
         assert!(fixture.generator.minted.lock().unwrap().is_empty());
     }
 

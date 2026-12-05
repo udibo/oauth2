@@ -29,7 +29,7 @@ use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::crypto::base64url_encode;
 use udibo_oauth2::dpop::{DPOP_NONCE, DpopNonceOptions, DpopOptions, MemoryDpopReplayStore};
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, Token, User};
 use udibo_oauth2::scope::BasicScope;
@@ -179,26 +179,26 @@ struct Always;
 
 #[async_trait]
 impl DpopNonceOptions<App> for Always {
-    async fn issue(&self) -> Result<String, OAuth2Error> {
+    async fn issue(&self) -> Result<String, ServiceError> {
         Ok("server-nonce".to_owned())
     }
 
-    async fn check(&self, nonce: &str) -> Result<bool, OAuth2Error> {
+    async fn check(&self, nonce: &str) -> Result<bool, ServiceError> {
         Ok(nonce == "server-nonce")
     }
 }
 
 #[async_trait]
 impl DpopNonceOptions<App> for Nonces {
-    async fn issue(&self) -> Result<String, OAuth2Error> {
+    async fn issue(&self) -> Result<String, ServiceError> {
         Ok("server-nonce".to_owned())
     }
 
-    async fn check(&self, nonce: &str) -> Result<bool, OAuth2Error> {
+    async fn check(&self, nonce: &str) -> Result<bool, ServiceError> {
         Ok(nonce == "server-nonce")
     }
 
-    async fn required(&self, client: Option<&TestClient>) -> Result<bool, OAuth2Error> {
+    async fn required(&self, client: Option<&TestClient>) -> Result<bool, ServiceError> {
         self.asked.fetch_add(1, Ordering::SeqCst);
         Ok(client.map(|client| client.id.as_str()) != self.exempt)
     }
@@ -601,4 +601,43 @@ fn checks_the_proof_before_the_grant_issues() {
             .unwrap()
             .is_none()
     );
+}
+
+/// Nonces whose store is down.
+struct BrokenNonces;
+
+#[async_trait]
+impl DpopNonceOptions<App> for BrokenNonces {
+    async fn issue(&self) -> Result<String, ServiceError> {
+        Err(std::io::Error::other("nonce-internal-marker").into())
+    }
+
+    async fn check(&self, _nonce: &str) -> Result<bool, ServiceError> {
+        Err(std::io::Error::other("nonce-internal-marker").into())
+    }
+}
+
+#[test]
+fn answers_a_failing_nonce_store_as_a_hidden_server_error() {
+    let fixture = fixture_with(
+        Some(ISSUER),
+        None,
+        Some(dpop_options().with_nonce(BrokenNonces)),
+    );
+    for nonce in [None, Some("server-nonce")] {
+        let request = token_request(
+            "app",
+            "client_credentials",
+            Some(&ProofKey::new(7).proof(&format!("p-{nonce:?}"), TOKEN_URL, nonce)),
+        );
+        let (response, body) = send(&fixture, &request);
+        assert_eq!(
+            response.status(),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{body}"
+        );
+        assert_eq!(body["error"], "server_error");
+        assert!(!body.to_string().contains("nonce-internal-marker"));
+        assert!(!format!("{:?}", response.headers()).contains("nonce-internal-marker"));
+    }
 }

@@ -17,7 +17,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use udibo_oauth2::OAuth2Types;
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::{Client, IntrospectionResponse, User};
 use udibo_oauth2::resource::{IntrospectionMapper, IntrospectionTokenReader, ResourceServer};
 use udibo_oauth2::scope::BasicScope;
@@ -99,7 +99,10 @@ pub struct ExampleMapper;
 
 #[async_trait]
 impl IntrospectionMapper<Example> for ExampleMapper {
-    async fn client(&self, response: &IntrospectionResponse) -> Result<ExampleClient, OAuth2Error> {
+    async fn client(
+        &self,
+        response: &IntrospectionResponse,
+    ) -> Result<ExampleClient, ServiceError> {
         Ok(ExampleClient {
             id: response.client_id.clone().unwrap_or_default(),
         })
@@ -108,7 +111,7 @@ impl IntrospectionMapper<Example> for ExampleMapper {
     async fn user(
         &self,
         response: &IntrospectionResponse,
-    ) -> Result<Option<ExampleUser>, OAuth2Error> {
+    ) -> Result<Option<ExampleUser>, ServiceError> {
         Ok(response.sub.clone().map(|id| ExampleUser {
             id,
             username: response.username.clone(),

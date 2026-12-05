@@ -366,7 +366,7 @@ impl AuthenticateUser<TestApp, Context> for SignedIn {
         _request: &Request,
         _context: &Context,
         _authentication: &AuthorizeAuthentication<'_, TestApp>,
-    ) -> Result<Authentication<TestApp>, OAuth2Error> {
+    ) -> Result<Authentication<TestApp>, ServiceError> {
         let mut authenticated = Authenticated::new(test_user());
         authenticated.reauthenticated = self.reauthenticated;
         if let Some(auth_time) = self.auth_time {
@@ -1346,11 +1346,9 @@ impl udibo_oauth2::bff::ResolveUser for Directory {
         &self,
         _tokens: &udibo_oauth2::client::TokenBundle,
         claims: Option<udibo_oauth2::client::UserInfoClaims>,
-    ) -> Result<Option<udibo_oauth2::client::UserInfoClaims>, OAuth2Error> {
+    ) -> Result<Option<udibo_oauth2::client::UserInfoClaims>, ServiceError> {
         if self.down.load(Ordering::SeqCst) {
-            return Err(OAuth2Error::unexpected(std::io::Error::other(
-                "directory unavailable",
-            )));
+            return Err(std::io::Error::other("directory unavailable: hunter2").into());
         }
         Ok(claims)
     }

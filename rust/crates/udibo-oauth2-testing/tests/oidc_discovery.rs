@@ -25,7 +25,7 @@ use udibo_oauth2::authorization::{
     EndSessionResult,
 };
 use udibo_oauth2::dpop::{DpopOptions, MemoryDpopReplayStore};
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::{Client, SigningAlgorithm, User};
 use udibo_oauth2::pkce::ChallengeMethods;
 use udibo_oauth2::scope::BasicScope;
@@ -61,7 +61,7 @@ impl EndSession<App> for SignOut {
     async fn end_session(
         &self,
         _request: &EndSessionRequest<'_, App>,
-    ) -> Result<EndSessionResult, OAuth2Error> {
+    ) -> Result<EndSessionResult, ServiceError> {
         Ok(EndSessionResult::new())
     }
 }
@@ -511,12 +511,12 @@ mod jwks {
         async fn signing_key(
             &self,
             _alg: Option<SigningAlgorithm>,
-        ) -> Result<SigningKey, OAuth2Error> {
-            Err(OAuth2Error::new(ErrorCode::Server, "vault down"))
+        ) -> Result<SigningKey, ServiceError> {
+            Err(std::io::Error::other("vault down").into())
         }
 
-        async fn public_jwks(&self) -> Result<Jwks, OAuth2Error> {
-            Err(OAuth2Error::new(ErrorCode::Server, "vault down"))
+        async fn public_jwks(&self) -> Result<Jwks, ServiceError> {
+            Err(std::io::Error::other("vault down").into())
         }
     }
 
@@ -524,8 +524,13 @@ mod jwks {
     fn answers_a_provider_failure_as_a_server_error() {
         let server = server(|builder| builder.signing_keys(Arc::new(Failing)));
         let error = block_on(server.try_handle_jwks_request(&get("/jwks"))).unwrap_err();
-        assert_eq!(error_of(&error), (ErrorCode::Server, Some("vault down")));
+        assert_eq!(
+            error_of(&error),
+            (ErrorCode::Server, Some("unexpected error"))
+        );
         let response = block_on(server.handle_jwks_request(&get("/jwks")));
         assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(!format!("{response:?}").contains("vault down"));
+        assert!(!String::from_utf8_lossy(response.body()).contains("vault down"));
     }
 }
