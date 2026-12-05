@@ -1,3 +1,9 @@
+## [0.93.1](https://github.com/udibo/oauth2/compare/0.93.0...0.93.1) (2026-12-05)
+
+### Bug Fixes
+
+* **server:** bind DPoP proofs on routes the authorization server protects to the route ([#364](https://github.com/udibo/oauth2/issues/364)) ([1321573](https://github.com/udibo/oauth2/commit/13215737faf992f3617fa3c2a26a963b8ad997e4)), closes [#359](https://github.com/udibo/oauth2/issues/359) [#359](https://github.com/udibo/oauth2/issues/359)
+
 ## [0.93.0](https://github.com/udibo/oauth2/compare/0.92.0...0.93.0) (2026-12-04)
 
 ### ⚠ BREAKING CHANGES
