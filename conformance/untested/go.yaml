@@ -268,13 +268,6 @@ ids:
   - token-flow-store/deletebysubject/leaves-other-subjects-other-purposes
   - token-flow-store/deletebysubject/no-op-pair-has-no
   - token-flow-store/deletebysubject/keeps-already-consumed-record-so
-  # The Go contract kit has not ported the token-reader suite. See #423.
-  - token-reader/echoes-back-access-token-was
-  - token-reader/projects-client-token-was-issued
-  - token-reader/projects-user-token-was-issued
-  - token-reader/exposes-granted-scope
-  - token-reader/exposes-expiry-date-token-carries
-  - token-reader/resolves-undefined-tokens-cannot-validate
   # The Go contract kit has not ported the token-rotation suite. See #422.
   - token-rotation/refuses-rotate-member-family-revoked
   - token-rotation/leaves-no-live-member-family

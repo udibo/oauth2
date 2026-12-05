@@ -12,7 +12,6 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +21,7 @@ import (
 
 // Seed the reference issuer at the public origin seen by the runner so that
 // a proof for its token endpoint names the same URL at both implementations.
-func TestSharedDPoPResource(t *testing.T) {
+func sharedDPoPResource(t *testing.T, run scenarioRun) {
 	ts := tsServer(t)
 	mux := http.NewServeMux()
 	server := httptest.NewServer(mux)
@@ -62,12 +61,7 @@ func TestSharedDPoPResource(t *testing.T) {
 		r.ContentLength = int64(len(data))
 		proxy.ServeHTTP(w, r)
 	})
-	cmd := exec.CommandContext(t.Context(), "node", "node_modules/vitest/vitest.mjs", "run", "--project", "suite", "--testNamePattern", `dpop\.resource\.`)
-	cmd.Dir = "../../conformance/runner"
-	cmd.Env = append(os.Environ(), "CONFORMANCE_TARGET="+server.URL, "CONFORMANCE_LANG=go")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("DPoP resource scenarios: %v\n%s", err, out)
-	}
+	run(t, "suite", `dpop\.resource\.`, server.URL, "")
 }
 
 func TestSignedTokenFromTypeScript(t *testing.T) {

@@ -39,6 +39,11 @@ type pendingAuthorization struct {
 // Authorize creates a single-use authorization request for the supplied
 // registered redirect URI. Each call creates new state and verifier values.
 func (c *DirectClient) Authorize(ctx context.Context, redirectURI, scope string) (*AuthorizationRequest, error) {
+	return c.AuthorizeWithParams(ctx, redirectURI, scope, nil)
+}
+
+// AuthorizeWithParams adds non-reserved provider parameters to the request.
+func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI, scope string, extra map[string]string) (*AuthorizationRequest, error) {
 	if err := safeEndpoint(redirectURI, c.options.AllowLoopbackHTTP); err != nil {
 		return nil, err
 	}
@@ -75,6 +80,13 @@ func (c *DirectClient) Authorize(ctx context.Context, redirectURI, scope string)
 			return nil, errors.New("invalid issuer response metadata")
 		}
 		p.requireIssuer = *required
+	}
+	for k, v := range extra {
+		switch k {
+		case "", "response_type", "client_id", "redirect_uri", "state", "code_challenge_method", "code_challenge", "scope", "request", "request_uri", "dpop_jkt", "nonce", "max_age", "response_mode":
+			return nil, errors.New("reserved authorization parameter")
+		}
+		query.Set(k, v)
 	}
 	query.Set("response_type", "code")
 	query.Set("client_id", c.options.ClientID)
@@ -152,6 +164,14 @@ func (a *AuthorizationRequest) Callback(ctx context.Context, raw string) (*Clien
 // Refresh exchanges a refresh token, retaining it if the endpoint does not
 // rotate it. The caller commits the returned credential to its session.
 func (c *DirectClient) Refresh(ctx context.Context, refresh string) (*ClientToken, error) {
+	return c.RefreshWithScope(ctx, refresh, "")
+}
+
+// RefreshWithScope requests narrowed access on a refresh exchange.
+func (c *DirectClient) RefreshWithScope(ctx context.Context, refresh, scope string) (*ClientToken, error) {
+	if _, err := ParseScope(scope); err != nil {
+		return nil, err
+	}
 	if refresh == "" {
 		return nil, errors.New("missing refresh token")
 	}
@@ -159,7 +179,11 @@ func (c *DirectClient) Refresh(ctx context.Context, refresh string) (*ClientToke
 	if err != nil {
 		return nil, err
 	}
-	t, err := c.exchange(ctx, target, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}})
+	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}}
+	if scope != "" {
+		form.Set("scope", scope)
+	}
+	t, err := c.exchange(ctx, target, form)
 	if err != nil {
 		return nil, err
 	}

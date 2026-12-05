@@ -121,3 +121,13 @@ func TestTokenLookupErrors(t *testing.T) {
 		t.Fatal("cancelled write committed", err)
 	}
 }
+
+func TestMemoryReaderContract(t *testing.T) {
+	store, subject, clock := memoryFixture(t)
+	expiry := clock().Add(time.Hour)
+	issued := oauth2.Token{AccessToken: "issued", AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: subject, ExpiresAt: &expiry}}
+	if err := store.Save(t.Context(), issued); err != nil {
+		t.Fatal(err)
+	}
+	contracttest.TokenReader(t, store, issued, "unissued")
+}

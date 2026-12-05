@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -112,7 +113,11 @@ func (k *DPoPKey) Proof(clock Clock, method, target, access, nonce string) (stri
 	return obj.CompactSerialize()
 }
 
+// DPoPNoncePolicy validates a nonce or returns a fresh challenge value.
+type DPoPNoncePolicy func(context.Context, string) (accepted bool, challenge string, err error)
+
 type DPoPVerifier struct {
+	Nonce  DPoPNoncePolicy
 	Clock  Clock
 	Replay DPoPReplayStore
 }
@@ -178,6 +183,19 @@ func (v DPoPVerifier) Verify(ctx context.Context, proof, method, target, access,
 	}
 	if access != "" && memberString(data, "ath") != tokenHash(access) {
 		return "", invalid
+	}
+	if v.Nonce != nil {
+		accepted, challenge, err := v.Nonce(ctx, memberString(data, "nonce"))
+		if err != nil {
+			return "", err
+		}
+		if !accepted {
+			if challenge == "" || strings.ContainsAny(challenge, "\r\n") {
+				return "", errors.New("invalid nonce challenge from policy")
+			}
+			e, _ := NewError(ErrorOptions{Code: "use_dpop_nonce", Headers: http.Header{"Dpop-Nonce": {challenge}}})
+			return "", e
+		}
 	}
 	hash, err := key.Thumbprint(crypto.SHA256)
 	if err != nil {
