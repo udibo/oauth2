@@ -216,3 +216,34 @@ scenarios:
       - client: callback
         with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
         expect: { status: 400 }
+
+  - id: client.code-flow.issuer-query-preserved
+    title: Query fields already on the issuer's authorization endpoint survive with their names and every value, in order
+    steps:
+      - fake:
+          "GET /.well-known/oauth-authorization-server": { json: { issuer: "${issuer}", authorization_endpoint: "${issuer}/authorize?ui.tag=blue&ui.tag=green&ui.locale=en", token_endpoint: "${issuer}/token", response_types_supported: [code], code_challenge_methods_supported: [S256], authorization_response_iss_parameter_supported: true } }
+          "GET /.well-known/openid-configuration": { json: { issuer: "${issuer}", authorization_endpoint: "${issuer}/authorize?ui.tag=blue&ui.tag=green&ui.locale=en", token_endpoint: "${issuer}/token", response_types_supported: [code], code_challenge_methods_supported: [S256], authorization_response_iss_parameter_supported: true } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+        expect:
+          status: 200
+          authorize_url:
+            url: "${issuer}/authorize"
+            query:
+              ui.tag: [blue, green]
+              ui.locale: en
+              response_type: code
+              client_id: rp
+
+  - id: client.code-flow.zero-text-scope
+    title: The scope string "0" is a real scope, sent as is rather than replaced by a default
+    steps:
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: "0" }
+        expect:
+          status: 200
+          authorize_url: { query: { scope: "0" } }

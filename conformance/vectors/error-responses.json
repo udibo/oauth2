@@ -117,6 +117,54 @@
           "detail": "needs write"
         }
       }
+    },
+    {
+      "name": "extension members keep their JSON container shapes",
+      "code": "invalid_request",
+      "message": "bad record",
+      "extensions": {
+        "emptyObject": {},
+        "emptyList": [],
+        "numberedKeys": {
+          "0": "first",
+          "1": "second"
+        },
+        "nested": {
+          "flag": false,
+          "count": 0,
+          "missing": null
+        },
+        "recordId": "9007199254740993"
+      },
+      "status": 400,
+      "oauth2": {
+        "content_type": "application/json;charset=UTF-8",
+        "body": {
+          "error": "invalid_request",
+          "error_description": "bad record"
+        }
+      },
+      "problem_details": {
+        "content_type": "application/problem+json",
+        "body": {
+          "error": "invalid_request",
+          "emptyObject": {},
+          "emptyList": [],
+          "numberedKeys": {
+            "0": "first",
+            "1": "second"
+          },
+          "nested": {
+            "flag": false,
+            "count": 0,
+            "missing": null
+          },
+          "recordId": "9007199254740993",
+          "status": 400,
+          "title": "Invalid Request",
+          "detail": "bad record"
+        }
+      }
     }
   ]
 }

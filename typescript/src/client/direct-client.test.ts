@@ -476,6 +476,14 @@ describe("DirectClient", () => {
       expect(params.get("code_challenge")).not.toBe("weak");
     });
 
+    it('sends the scope "0" instead of falling back to the configured default', async () => {
+      const client = publicClient({ scope: "read" });
+      const { url } = await client.login({ scope: "0" });
+      expect(new URL(url).searchParams.get("scope")).toBe("0");
+      const fallback = await client.login();
+      expect(new URL(fallback.url).searchParams.get("scope")).toBe("read");
+    });
+
     it("keeps the minted state, PKCE challenge and redirect_uri beside ordinary extra parameters", async () => {
       const client = publicClient({
         authorizationParams: { audience: "https://api.example" },
