@@ -84,9 +84,10 @@ impl EventBus {
         Self::default()
     }
 
-    /// Registers `listener`. It stays registered until the returned
-    /// [`Subscription`] is unsubscribed or the bus is cleared; dropping the
-    /// subscription leaves it registered.
+    /// Registers `listener`. It stays registered while the returned
+    /// [`Subscription`] is held, until it is unsubscribed or dropped, or the
+    /// bus is cleared. Call [`Subscription::detach`] to keep it registered
+    /// without holding the handle.
     pub fn subscribe(
         &self,
         listener: impl Fn(&ClientEvent) + Send + Sync + 'static,
@@ -130,9 +131,11 @@ impl fmt::Debug for EventBus {
     }
 }
 
-/// A registered listener, from [`EventBus::subscribe`].
+/// A registered listener, from [`EventBus::subscribe`]. Dropping it removes
+/// the listener, as dropping a lock guard releases the lock; call
+/// [`detach`](Self::detach) to keep the listener for the life of the bus.
 #[derive(Debug)]
-#[must_use = "a listener stays registered until unsubscribed; keep the handle to remove it"]
+#[must_use = "dropping a subscription removes its listener; call `detach` to keep it"]
 pub struct Subscription {
     listeners: Weak<Mutex<Listeners>>,
     id: u64,
@@ -140,8 +143,20 @@ pub struct Subscription {
 
 impl Subscription {
     /// Removes the listener. Does nothing when the bus is gone or was
-    /// cleared.
+    /// cleared. The same as dropping the subscription.
     pub fn unsubscribe(self) {
+        drop(self);
+    }
+
+    /// Keeps the listener registered until the bus is cleared or dropped,
+    /// without holding the handle.
+    pub fn detach(mut self) {
+        self.listeners = Weak::new();
+    }
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
         if let Some(listeners) = self.listeners.upgrade() {
             listeners
                 .lock()
@@ -224,5 +239,32 @@ mod tests {
             names,
             ["user", "refresh_failed", "invalid_grant", "session_expired"]
         );
+    }
+
+    #[test]
+    fn dropping_a_subscription_removes_its_listener() {
+        let bus = EventBus::new();
+        let (seen, subscription) = recorder(&bus);
+        drop(subscription);
+        bus.emit(&ClientEvent::LoggedOut {
+            reason: LogoutReason::User,
+        });
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_detached_listener_stays_until_the_bus_is_cleared() {
+        let bus = EventBus::new();
+        let (seen, subscription) = recorder(&bus);
+        subscription.detach();
+        bus.emit(&ClientEvent::LoggedOut {
+            reason: LogoutReason::User,
+        });
+        assert_eq!(*seen.lock().unwrap(), ["user"]);
+        bus.clear();
+        bus.emit(&ClientEvent::LoggedOut {
+            reason: LogoutReason::User,
+        });
+        assert_eq!(*seen.lock().unwrap(), ["user"]);
     }
 }
