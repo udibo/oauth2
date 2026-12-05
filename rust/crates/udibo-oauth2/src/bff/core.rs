@@ -528,6 +528,7 @@ fn resolve_paths(paths: BffPaths, backchannel_mounted: bool) -> Result<BffPaths,
         base_path: base_path.clone(),
         ..paths
     };
+    check_route_paths(&resolved, backchannel_mounted)?;
     if base_path.is_empty() {
         return Ok(resolved);
     }
@@ -549,6 +550,45 @@ fn resolve_paths(paths: BffPaths, backchannel_mounted: bool) -> Result<BffPaths,
     } else {
         Err(BffConfigError::StrayPaths { base_path, stray })
     }
+}
+
+fn check_route_paths(paths: &BffPaths, backchannel_mounted: bool) -> Result<(), BffConfigError> {
+    if !paths.base_path.is_empty() && !paths.base_path.starts_with('/') {
+        return Err(BffConfigError::Path {
+            name: "base_path",
+            problem: "must start with \"/\" (or be \"\")",
+        });
+    }
+    let routes = [
+        ("login", &paths.login),
+        ("callback", &paths.callback),
+        ("logout", &paths.logout),
+        ("session", &paths.session),
+        ("backchannel", &paths.backchannel),
+    ];
+    let mounted: Vec<_> = routes
+        .into_iter()
+        .filter(|(name, _)| *name != "backchannel" || backchannel_mounted)
+        .collect();
+    for (index, (name, path)) in mounted.iter().enumerate() {
+        if !path.starts_with('/') {
+            return Err(BffConfigError::Path {
+                name,
+                problem: "must start with \"/\"",
+            });
+        }
+        if mounted
+            .iter()
+            .take(index)
+            .any(|(_, earlier)| earlier.trim_end_matches('/') == path.trim_end_matches('/'))
+        {
+            return Err(BffConfigError::Path {
+                name,
+                problem: "repeats the path of another route",
+            });
+        }
+    }
+    Ok(())
 }
 
 fn check_param_name(option: &'static str, name: &str) -> Result<(), BffConfigError> {
@@ -737,6 +777,16 @@ impl Bff {
     /// receiver.
     pub fn has_backchannel_logout(&self) -> bool {
         self.inner.backchannel.is_some()
+    }
+
+    /// The largest back-channel logout body the receiver reads
+    /// ([`BackchannelLogout::max_body_bytes`]), so an adapter stops
+    /// reading one byte past it; `None` without back-channel logout.
+    pub fn backchannel_max_body_bytes(&self) -> Option<usize> {
+        self.inner
+            .backchannel
+            .as_ref()
+            .map(|backchannel| backchannel.max_body_bytes)
     }
 
     /// The URL that (re)starts sign-in toward `return_to`, for an app that

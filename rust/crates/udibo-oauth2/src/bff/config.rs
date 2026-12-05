@@ -299,6 +299,14 @@ pub enum BffConfigError {
         /// `name ("path")` for each stray path.
         stray: Vec<String>,
     },
+    /// A path that is not absolute (it must start with `/`), or two routes
+    /// at the same path, which no router can mount.
+    Path {
+        /// The path option, such as `login` or `base_path`.
+        name: &'static str,
+        /// What is wrong with it.
+        problem: &'static str,
+    },
     /// A duration that must be longer than zero, or at most 400 days.
     Duration {
         /// The option.
@@ -407,6 +415,7 @@ impl fmt::Display for BffConfigError {
                 stray.join(", "),
                 if stray.len() == 1 { "does" } else { "do" }
             ),
+            Self::Path { name, problem } => write!(f, "BFF path {name} {problem}"),
             Self::Duration { field, problem } => write!(f, "{field} {problem}"),
             Self::CookieShorterThanSession {
                 cookie_seconds,

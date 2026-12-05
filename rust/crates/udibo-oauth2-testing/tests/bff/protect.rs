@@ -1,7 +1,7 @@
 //! `describe("protect convenience")` and `describe("auth errors keep the
-//! session cookie a refresh set")`. [`guard`] stands in for the adapter's
-//! middleware: it answers 200 with the authenticated user's id, carrying
-//! the cookies `protect` set.
+//! session cookie a refresh set")`. [`guard`] runs the axum adapter's
+//! `protect` middleware in front of a route answering 200 with the
+//! authenticated user's id.
 //!
 //! Not ported: "works after an upstream middleware has already consumed the
 //! request body" (`protect` reads the request head, never its body) and the
@@ -16,13 +16,15 @@ use bytes::Bytes;
 use http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, HOST, SET_COOKIE, WWW_AUTHENTICATE};
 use http::request::Parts;
 use http::{HeaderValue, StatusCode};
-use udibo_oauth2::bff::{AttachToken, Bff, EncryptedCookieSessionStore, Protected};
+use udibo_oauth2::bff::{AttachToken, Bff, EncryptedCookieSessionStore};
 use udibo_oauth2::client::TokenBundle;
 use udibo_oauth2::error::{OAuth2Error, error_response};
 use udibo_oauth2::resource::ResourceServer;
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{Resolver, ResourceContext, async_trait};
 use udibo_oauth2::{Request, Response};
+use udibo_oauth2_axum::bff::BffRoutes;
+use udibo_oauth2_axum::resource::{Protected, Require};
 use udibo_oauth2_testing::bff::{
     AuthenticatedTestSession, TestSession, create_authenticated_test_session, create_test_session,
     read_test_session,
@@ -109,38 +111,41 @@ impl Resolver<TestApp> for ByHost {
 }
 
 /// A resource server over the fixture's token store.
-pub(crate) fn resource_server(fixture: &Fixture) -> ResourceServer<TestApp, ByHost> {
-    ResourceServer::new(ByHost::new(fixture, None))
+pub(crate) fn resource_server(fixture: &Fixture) -> Arc<ResourceServer<TestApp, ByHost>> {
+    Arc::new(ResourceServer::new(ByHost::new(fixture, None)))
 }
 
-/// The adapter stand-in: guards the request with `protect` and answers
-/// 200 with the user's id.
+/// Guards the request with the axum adapter's `protect` middleware, in
+/// front of a route answering 200 with the authenticated user's id.
 pub(crate) async fn guard<R>(
     bff: &Bff,
-    resource: &ResourceServer<TestApp, R>,
+    resource: &Arc<ResourceServer<TestApp, R>>,
     request: Request,
     required_scope: Option<&BasicScope>,
 ) -> Response
 where
-    R: Resolver<TestApp>,
+    R: Resolver<TestApp> + Send + Sync + 'static,
     R::Context: ResourceContext<TestApp>,
 {
-    let (parts, _) = request.into_parts();
-    match bff.protect(resource, &parts, required_scope).await.unwrap() {
-        Protected::Authenticated {
-            authenticated,
-            set_cookies,
-        } => {
-            let id = authenticated.user().map(|user| user.id.clone());
-            let mut response = text(StatusCode::OK, id.as_deref().unwrap_or(""));
-            for cookie in set_cookies {
-                response.headers_mut().append(SET_COOKIE, cookie);
-            }
-            response
-        }
-        Protected::Respond(response) => response,
-        _ => panic!("unknown Protected outcome"),
-    }
+    use http_body_util::BodyExt as _;
+    use tower::ServiceExt as _;
+    let routes = BffRoutes::new(bff.clone()).on_error(|error| panic!("protect failed: {error}"));
+    let router = axum::Router::new()
+        .fallback(|Protected(authenticated): Protected<TestApp>| async move {
+            authenticated
+                .user()
+                .map(|user| user.id.clone())
+                .unwrap_or_default()
+        })
+        .layer(axum::middleware::from_fn(
+            routes.protect(resource.clone(), required_scope.cloned()),
+        ));
+    let response = router
+        .oneshot(request.map(axum::body::Body::from))
+        .await
+        .unwrap_or_else(|never| match never {});
+    let (parts, body) = response.into_parts();
+    Response::from_parts(parts, body.collect().await.unwrap().to_bytes())
 }
 
 fn protected_session(fixture: &Fixture, bff: &Bff) -> String {
@@ -188,7 +193,7 @@ fn composes_attach_token_and_the_resource_server_against_a_resource_server() {
 fn composes_against_the_authorization_servers_own_context() {
     let fixture = fixture();
     let bff = plain_bff(&fixture);
-    let resource = ResourceServer::new(fixture.server.resolver().clone());
+    let resource = Arc::new(ResourceServer::new(fixture.server.resolver().clone()));
     let cookie = protected_session(&fixture, &bff);
 
     let response = run(guard(
@@ -205,7 +210,10 @@ fn composes_against_the_authorization_servers_own_context() {
 fn authenticates_the_session_against_a_resolver_keyed_on_the_real_host() {
     let fixture = fixture();
     let bff = plain_bff(&fixture);
-    let resource = ResourceServer::new(ByHost::new(&fixture, Some("tenant-ok.local")));
+    let resource = Arc::new(ResourceServer::new(ByHost::new(
+        &fixture,
+        Some("tenant-ok.local"),
+    )));
     let cookie = protected_session(&fixture, &bff);
 
     let ok = run(guard(
@@ -297,7 +305,7 @@ fn hostless(target: &str, header: (http::HeaderName, String)) -> Request {
 struct Listening {
     bff: Bff,
     resolver: Recorded,
-    resource: ResourceServer<TestApp, ByHost>,
+    resource: Arc<ResourceServer<TestApp, ByHost>>,
     cookie: String,
     access_token: String,
 }
@@ -307,7 +315,7 @@ fn listen() -> Listening {
     let bff = plain_bff(&fixture);
     let by_host = ByHost::new(&fixture, None);
     let resolver = by_host.recorded();
-    let resource = ResourceServer::new(by_host);
+    let resource = Arc::new(ResourceServer::new(by_host));
     let cookie = protected_session(&fixture, &bff);
     let access_token = access_token(&bff, &cookie);
     Listening {
@@ -589,4 +597,129 @@ fn serves_an_http2_request_whose_host_is_only_its_authority() {
         "{}",
         body_text(&response)
     );
+}
+
+/// The resource server's `Require` layer reads the context the BFF's
+/// `protect` stored, as TypeScript's `requireScope` reads the context its
+/// `protect` set.
+fn require_write(
+    bff: &Bff,
+    resource: &Arc<ResourceServer<TestApp, ByHost>>,
+    cookie: &str,
+) -> Response {
+    use http_body_util::BodyExt as _;
+    use tower::ServiceExt as _;
+    let routes = BffRoutes::new(bff.clone());
+    let router = axum::Router::new()
+        .route(
+            "/api/items",
+            axum::routing::post(|| async { "created" }).layer(Require::scope(
+                resource.clone(),
+                "write".parse::<BasicScope>().unwrap(),
+            )),
+        )
+        .layer(axum::middleware::from_fn(
+            routes.protect(resource.clone(), None),
+        ));
+    let request = Req::post("/api/items").cookie(cookie).build();
+    run(async move {
+        let response = router
+            .oneshot(request.map(axum::body::Body::from))
+            .await
+            .unwrap_or_else(|never| match never {});
+        let (parts, body) = response.into_parts();
+        Response::from_parts(parts, body.collect().await.unwrap().to_bytes())
+    })
+}
+
+fn scoped_session(fixture: &Fixture, bff: &Bff, scope: &str) -> String {
+    run(create_authenticated_test_session(
+        bff,
+        fixture.tokens.as_ref(),
+        AuthenticatedTestSession::new(test_client())
+            .with_user(test_user())
+            .with_scope(scope.parse().unwrap()),
+    ))
+    .unwrap()
+}
+
+#[test]
+fn lets_the_resource_servers_require_layer_check_scope_behind_bff_protect() {
+    let fixture = fixture();
+    let bff = plain_bff(&fixture);
+    let resource = resource_server(&fixture);
+
+    let refused = require_write(&bff, &resource, &scoped_session(&fixture, &bff, "read"));
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+
+    let served = require_write(
+        &bff,
+        &resource,
+        &scoped_session(&fixture, &bff, "read write"),
+    );
+    assert_eq!(served.status(), StatusCode::OK);
+    assert_eq!(body_text(&served), "created");
+}
+
+#[test]
+fn hands_the_rotated_cookie_to_the_browser_when_the_refreshed_request_is_served() {
+    let fixture = fixture_with(Duration::from_secs(1));
+    let store = EncryptedCookieSessionStore::builder("0123456789abcdef0123456789abcdef")
+        .build()
+        .unwrap();
+    let app = App::new(
+        fixture
+            .bff_with_store(Arc::new(store))
+            .refresh_skew(Duration::from_secs(60))
+            .build()
+            .unwrap(),
+    );
+    let resource = resource_server(&fixture);
+    let cookie = app.login_cookie(&fixture);
+
+    let response = run(guard(
+        &app.bff,
+        &resource,
+        Req::get("/api/me").cookie(&cookie).build(),
+        None,
+    ));
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let rotated = crate::cookie_value(&response, SESSION);
+    assert!(
+        rotated.is_some_and(|rotated| format!("{SESSION}={rotated}") != cookie),
+        "the browser must receive the cookie sealing the rotated refresh token, or its next request replays the old one"
+    );
+}
+
+#[test]
+fn hands_inner_routers_the_path_they_were_routed_by() {
+    use http_body_util::BodyExt as _;
+    use tower::ServiceExt as _;
+    let fixture = fixture();
+    let bff = plain_bff(&fixture);
+    let resource = resource_server(&fixture);
+    let cookie = protected_session(&fixture, &bff);
+    let routes = BffRoutes::new(bff.clone());
+    let versioned = axum::Router::new().route(
+        "/x",
+        axum::routing::get(|uri: http::Uri| async move { uri.path().to_owned() }),
+    );
+    let api = axum::Router::new()
+        .nest_service("/v1", versioned)
+        .layer(axum::middleware::from_fn(routes.protect(resource, None)));
+    let app = axum::Router::new().nest("/api", api);
+    let request = Req::get("/api/v1/x").cookie(&cookie).build();
+
+    let response = run(async move {
+        let response = app
+            .oneshot(request.map(axum::body::Body::from))
+            .await
+            .unwrap_or_else(|never| match never {});
+        let (parts, body) = response.into_parts();
+        Response::from_parts(parts, body.collect().await.unwrap().to_bytes())
+    });
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_text(&response), "/x");
 }
