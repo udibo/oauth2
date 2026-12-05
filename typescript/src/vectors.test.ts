@@ -13,6 +13,7 @@ import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
 
 import { EncryptedCookieAuthRequestStorage } from "./adapters/hono/bff/auth-request-store.ts";
+import { resolveProxyUrl } from "./adapters/hono/bff/proxy.ts";
 import { EncryptedCookieSessionStore } from "./adapters/hono/bff/session-store.ts";
 import { generateTotpCode, verifyTotpCode } from "./identity/mfa/totp.ts";
 import { hashPassword, verifyPassword } from "./identity/password.ts";
@@ -346,6 +347,28 @@ describe("bff-cookie-header.json", () => {
         { headers: { cookie: c.cookie } },
       );
       expect(await response.json()).toStrictEqual({ value: c.value });
+    });
+  }
+});
+
+describe("bff-proxy-url.json", () => {
+  const file = vectors<{
+    cases: {
+      name: string;
+      base: string;
+      request_url: string;
+      strip_prefix?: string;
+      url?: string;
+      error?: string;
+    }[];
+  }>("bff-proxy-url.json");
+
+  for (const c of file.cases) {
+    it(c.name, () => {
+      const resolve = () =>
+        resolveProxyUrl(new URL(c.base), c.request_url, c.strip_prefix).href;
+      if (c.error === undefined) expect(resolve()).toBe(c.url);
+      else expect(resolve).toThrow(c.error);
     });
   }
 });
