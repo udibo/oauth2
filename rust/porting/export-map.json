@@ -497,6 +497,10 @@
     "testing/clock.ts": {
       "crate": "udibo-oauth2-testing",
       "module": "clock"
+    },
+    "testing/contract/discovery-cache.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
     }
   },
   "symbols": {
@@ -1010,6 +1014,13 @@
     "server/grants/client-credentials.ts#ClientCredentialsGrantServices": {
       "name": "ServerContext",
       "module": "authorization"
+    },
+    "testing/contract/discovery-cache.ts#runDiscoveryCacheContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/discovery-cache.ts#DiscoveryCacheContractOptions": {
+      "name": "DiscoveryCacheFixture",
+      "note": "A trait the fixture type implements; `new` builds a fresh cache per case."
     }
   }
 }

@@ -41,6 +41,8 @@ pub mod client;
 pub mod code_exchange;
 pub mod device_authorization;
 pub mod device_code_exchange;
+#[cfg(feature = "client")]
+pub mod discovery_cache;
 pub mod dpop_replay_store;
 pub mod dpop_token_storage;
 pub mod token_exchange;
@@ -540,6 +542,21 @@ pub trait AuthRequestStorageFixture: Fixture {
     }
 }
 
+/// Builds the cache under test for the `discovery-cache` suite.
+#[cfg(feature = "client")]
+pub trait DiscoveryCacheFixture: Fixture {
+    /// The cache under test.
+    fn discovery_cache(&self) -> &dyn udibo_oauth2::client::DiscoveryCache;
+
+    /// Whether overlapping misses for one issuer share one load. Defaults to
+    /// `true`; a cache that loads once per caller, as one spread over several
+    /// processes may, says `false`, and the suite names the overlap it leaves
+    /// unchecked instead of checking it.
+    fn coalesces_loads(&self) -> bool {
+        true
+    }
+}
+
 /// Builds the replay store under test for the `dpop-replay-store` suite.
 pub trait DpopReplayStoreFixture: Fixture {
     /// The store under test.
@@ -699,7 +716,7 @@ macro_rules! __contract_suite {
 }
 
 #[cfg(feature = "client")]
-pub use crate::run_auth_request_storage_contract_tests;
+pub use crate::{run_auth_request_storage_contract_tests, run_discovery_cache_contract_tests};
 pub use crate::{
     run_authorization_code_service_contract_tests, run_client_service_contract_tests,
     run_code_exchange_contract_tests, run_device_authorization_service_contract_tests,

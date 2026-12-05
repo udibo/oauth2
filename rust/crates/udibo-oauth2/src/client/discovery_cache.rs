@@ -67,7 +67,10 @@ impl DiscoveryCacheEntry {
 ///
 /// Implement it to keep discovery documents somewhere other than process
 /// memory, such as Redis. `resolve` is get-or-load rather than get and set,
-/// so an implementation can also collapse concurrent misses into one load.
+/// so an implementation can also collapse concurrent misses into one load;
+/// one that does gives every caller waiting on a load that load's outcome,
+/// its error included. `run_discovery_cache_contract_tests!` in
+/// `udibo-oauth2-testing` checks an implementation.
 ///
 /// Metadata is public and issuer-scoped: it holds no client id, secret or
 /// user data, so one cache can serve every client of an issuer. Do not
@@ -106,11 +109,15 @@ struct Cached {
     last_used: u64,
 }
 
+/// One load in progress for an issuer. The caller holding the lock runs the
+/// load and leaves its outcome here for the callers waiting on the lock.
+type Flight = Arc<AsyncMutex<Option<Result<DiscoveryCacheEntry, OAuth2Error>>>>;
+
 #[derive(Default)]
 struct Entries {
     next_use: u64,
     by_issuer: HashMap<String, Cached>,
-    loading: HashMap<String, Arc<AsyncMutex<()>>>,
+    loading: HashMap<String, Flight>,
 }
 
 impl Entries {
@@ -123,9 +130,10 @@ impl Entries {
 
 /// An in-memory [`DiscoveryCache`] with a TTL and an entry cap.
 ///
-/// Concurrent misses for one issuer wait for a single load, so a burst of
-/// requests against a cold issuer fetches its metadata once; if that load
-/// fails, the next waiter loads again. Failures are never cached. When the
+/// Concurrent misses for one issuer share a single load and its outcome, so a
+/// burst of requests against a cold issuer fetches its metadata once, and
+/// when that load fails every caller waiting on it gets the error. Failures
+/// are never cached: a call made after the load finished loads again. When the
 /// cache is over its cap, expired entries go first, then the least recently
 /// used, so one issuer churning through the cache cannot evict a busier one.
 ///
@@ -206,17 +214,22 @@ impl MemoryDiscoveryCache {
         None
     }
 
-    fn load_lock(&self, key: &str) -> Arc<AsyncMutex<()>> {
-        Arc::clone(self.lock().loading.entry(key.to_owned()).or_default())
+    fn join_flight<'a>(&'a self, key: &'a str) -> FlightTicket<'a> {
+        let flight = Arc::clone(self.lock().loading.entry(key.to_owned()).or_default());
+        FlightTicket {
+            cache: self,
+            key,
+            flight,
+        }
     }
 
-    fn release_load_lock(&self, key: &str, lock: Arc<AsyncMutex<()>>) {
+    fn end_flight(&self, key: &str, flight: &Flight) {
         let mut entries = self.lock();
-        let unshared = entries
+        if entries
             .loading
             .get(key)
-            .is_some_and(|held| Arc::ptr_eq(held, &lock) && Arc::strong_count(held) == 2);
-        if unshared {
+            .is_some_and(|current| Arc::ptr_eq(current, flight))
+        {
             entries.loading.remove(key);
         }
     }
@@ -268,16 +281,40 @@ impl DiscoveryCache for MemoryDiscoveryCache {
         if let Some(entry) = self.fresh(key) {
             return Ok(entry);
         }
-        let lock = self.load_lock(key);
-        let result = {
-            let _loading = lock.lock().await;
-            match self.fresh(key) {
-                Some(entry) => Ok(entry),
-                None => load.await.map(|metadata| self.store(key, metadata)),
-            }
-        };
-        self.release_load_lock(key, lock);
-        result
+        let ticket = self.join_flight(key);
+        let mut outcome = ticket.flight.lock().await;
+        if let Some(shared) = outcome.as_ref() {
+            return shared.clone();
+        }
+        if let Some(entry) = self.fresh(key) {
+            return Ok(entry);
+        }
+        let loaded = load.await.map(|metadata| self.store(key, metadata));
+        *outcome = Some(loaded.clone());
+        self.end_flight(key, &ticket.flight);
+        loaded
+    }
+}
+
+/// A caller's place in an issuer's [`Flight`]. Dropping the last one removes
+/// a flight that never reached an outcome, as when every caller was
+/// cancelled; a waiter left behind by a cancelled loader finds no outcome
+/// and runs its own load.
+struct FlightTicket<'a> {
+    cache: &'a MemoryDiscoveryCache,
+    key: &'a str,
+    flight: Flight,
+}
+
+impl Drop for FlightTicket<'_> {
+    fn drop(&mut self) {
+        let mut entries = self.cache.lock();
+        let unshared = entries.loading.get(self.key).is_some_and(|current| {
+            Arc::ptr_eq(current, &self.flight) && Arc::strong_count(current) == 2
+        });
+        if unshared {
+            entries.loading.remove(self.key);
+        }
     }
 }
 

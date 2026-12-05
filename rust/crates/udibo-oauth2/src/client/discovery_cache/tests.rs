@@ -3,6 +3,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures_executor::block_on;
+use futures_util::FutureExt;
 use futures_util::future::join_all;
 
 use super::*;
@@ -132,6 +133,67 @@ fn concurrent_misses_share_one_load() {
     assert!(entries.iter().all(Result::is_ok));
     assert_eq!(loads.count(), 1);
     assert!(cache.lock().loading.is_empty());
+}
+
+#[test]
+fn concurrent_misses_share_a_failed_load() {
+    let clock = TestClock::new();
+    let cache = cache(&clock);
+    let loads = Loads::default();
+    let failing = || -> DiscoveryLoad<'_> {
+        Box::pin(async {
+            loads.0.fetch_add(1, Ordering::SeqCst);
+            yield_once().await;
+            Err(OAuth2Error::new(ErrorCode::Server, "discovery failed"))
+        })
+    };
+    let results = block_on(join_all(
+        (0..3).map(|_| cache.resolve("https://a.example", failing())),
+    ));
+    assert_eq!(loads.count(), 1);
+    for result in results {
+        assert_eq!(result.unwrap_err().description(), Some("discovery failed"));
+    }
+    assert!(cache.lock().loading.is_empty());
+    resolve(&cache, &loads, "https://a.example");
+    assert_eq!(loads.count(), 2);
+}
+
+fn never_finishes(loads: &Loads) -> DiscoveryLoad<'_> {
+    Box::pin(async {
+        loads.0.fetch_add(1, Ordering::SeqCst);
+        std::future::pending().await
+    })
+}
+
+#[test]
+fn a_waiter_runs_the_load_itself_when_the_loader_is_cancelled() {
+    let clock = TestClock::new();
+    let cache = cache(&clock);
+    let loads = Loads::default();
+    let mut loader = Box::pin(cache.resolve("https://a.example", never_finishes(&loads)));
+    assert!((&mut loader).now_or_never().is_none());
+    let mut waiter = Box::pin(cache.resolve("https://a.example", loads.load("https://a.example")));
+    assert!((&mut waiter).now_or_never().is_none());
+    drop(loader);
+    let entry = block_on(waiter).unwrap();
+    assert_eq!(entry.metadata.issuer, "https://a.example");
+    assert_eq!(loads.count(), 2);
+    assert!(cache.lock().loading.is_empty());
+}
+
+#[test]
+fn a_cancelled_caller_leaves_no_load_behind() {
+    let clock = TestClock::new();
+    let cache = cache(&clock);
+    let loads = Loads::default();
+    let mut loader = Box::pin(cache.resolve("https://a.example", never_finishes(&loads)));
+    assert!((&mut loader).now_or_never().is_none());
+    assert_eq!(cache.lock().loading.len(), 1);
+    drop(loader);
+    assert!(cache.lock().loading.is_empty());
+    resolve(&cache, &loads, "https://a.example");
+    assert_eq!(loads.count(), 2);
 }
 
 #[test]

@@ -13,7 +13,7 @@
  * The identity layer's storage seams — `MfaStore`, `PasskeyStore`,
  * `PasskeyChallengeStore`, `TokenFlowStore`, `OtpStore`, `RateLimitStore`,
  * `LockoutStore` — and the client's
- * `AuthRequestStorage` have runners of their own. Those interfaces document
+ * `AuthRequestStorage` and `DiscoveryCache` have runners of their own. Those interfaces document
  * methods that **must be atomic** (single-use recovery codes, single-use
  * links and passkey challenges, the passkey cap and sign count, the TOTP replay guard, the guess and failure budgets, the
  * single-use claim of a login's `state`), and each suite checks that claim
@@ -139,6 +139,10 @@ export {
   type AuthRequestStorageContractOptions,
   runAuthRequestStorageContractTests,
 } from "./auth-request-storage.ts";
+export {
+  type DiscoveryCacheContractOptions,
+  runDiscoveryCacheContractTests,
+} from "./discovery-cache.ts";
 export {
   runTenantContractTests,
   type TenantContractClient,
