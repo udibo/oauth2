@@ -1,24 +1,2 @@
 # Contract cases Rust lists but has not tagged yet, by the work that ports them.
-ids:
-  # BFF sessions (#311 to #317).
-  - session-store/create-returns-non-empty-cookie
-  - session-store/read-returns-null-unknown-cookie
-  - session-store/create-read-round-trips-session
-  - session-store/preserves-createdat-which-carries-sessions
-  - session-store/update-reflects-changes-subsequent-read
-  - session-store/destroy-removes-session
-  - session-store/never-advertises-max-age-without
-  - session-store/withrefreshlock-runs-refresh-session-time
-  - session-store/withrefreshlock-does-not-hold-up
-  - session-store/withrefreshlock-lets-refresh-read-update
-  - session-store/withrefreshlock-lets-refresh-destroy-session
-  - session-store/withrefreshlock-runs-refresh-was-waiting
-  - session-store/withrefreshlock-releases-lock-refresh-throws
-  - session-store/withrefreshlock-passes-lease-writes-session
-  - session-store/withrefreshlocks-lease-refuses-write-or
-  - session-store/withrefreshlocks-lease-cannot-act-later
-  - session-store/withrefreshlocks-lease-destroys-session-only
-  - session-store/withrefreshlocks-lease-never-restores-destroyed
-  - session-store/reports-max-age-was-built
-  - session-store/stops-reading-session-older-than
-  # udibo-oauth2-identity (#311 to #317).
+ids: []
