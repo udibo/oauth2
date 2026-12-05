@@ -49,6 +49,7 @@ jobs:
           pnpm psl:update
           mkdir "$RUNNER_TEMP/psl"
           cp src/server/public-suffix/rules.ts "$RUNNER_TEMP/psl/rules.ts"
+          cp ../rust/crates/udibo-oauth2/src/public_suffix/rules.rs "$RUNNER_TEMP/psl/rules.rs"
           cp "$RUNNER_TEMP/psl-drift.md" "$RUNNER_TEMP/psl/drift.md"
           echo "drift=true" >> "$GITHUB_OUTPUT"
       - name: Upload the regenerated snapshot
@@ -86,10 +87,11 @@ jobs:
           TITLE: "fix(server): refresh the bundled Public Suffix List"
         run: |
           cp "$RUNNER_TEMP/psl/rules.ts" typescript/src/server/public-suffix/rules.ts
+          cp "$RUNNER_TEMP/psl/rules.rs" rust/crates/udibo-oauth2/src/public_suffix/rules.rs
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add typescript/src/server/public-suffix/rules.ts
+          git add typescript/src/server/public-suffix/rules.ts rust/crates/udibo-oauth2/src/public_suffix/rules.rs
           git commit -m "$TITLE"
           git push --force origin "$BRANCH"
           {
@@ -99,7 +101,7 @@ jobs:
             echo
             echo "## Changes"
             echo
-            echo "- Regenerate \`typescript/src/server/public-suffix/rules.ts\` from publicsuffix.org."
+            echo "- Regenerate \`typescript/src/server/public-suffix/rules.ts\` and \`rust/crates/udibo-oauth2/src/public_suffix/rules.rs\` from publicsuffix.org."
             echo
             echo "## Testing"
             echo

@@ -3,7 +3,15 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { diffRules, renderDriftReport } from "./public-suffix-list.ts";
+import {
+  PUBLIC_SUFFIX_RULES,
+  publicSuffixListInfo,
+} from "../src/server/public-suffix/rules.ts";
+import {
+  diffRules,
+  renderDriftReport,
+  renderRust,
+} from "./public-suffix-list.ts";
 
 describe("diffRules", () => {
   it("reports no drift when only the order of the rules differs", () => {
@@ -152,7 +160,7 @@ describe("the freshness workflow", () => {
       .propose!.steps.map((step) => step.run ?? "")
       .join("\n");
     expect(script.match(/git add [^\n]*/g)).toEqual([
-      "git add typescript/src/server/public-suffix/rules.ts",
+      "git add typescript/src/server/public-suffix/rules.ts rust/crates/udibo-oauth2/src/public_suffix/rules.rs",
     ]);
   });
 
@@ -163,5 +171,28 @@ describe("the freshness workflow", () => {
     expect(report.if).toBe(
       "always() && needs.freshness.result == 'failure' && needs.propose.result != 'success'",
     );
+  });
+});
+
+describe("the Rust snapshot", () => {
+  it("holds the same rules and source details as the TypeScript snapshot", () => {
+    const rust = readFileSync(
+      new URL(
+        "../../rust/crates/udibo-oauth2/src/public_suffix/rules.rs",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    expect(rust).toBe(
+      renderRust(PUBLIC_SUFFIX_RULES.split("\n"), publicSuffixListInfo),
+    );
+  });
+
+  it("refuses a rule it cannot write as a plain Rust string", () => {
+    for (const rule of ['a"b', "a\\b", "a b", "é.example"]) {
+      expect(() =>
+        renderRust([rule], { retrieved: "2026-01-01", sha256: "0" }),
+      ).toThrow(rule);
+    }
   });
 });
