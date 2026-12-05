@@ -30,6 +30,9 @@ pub mod authorization;
 pub mod basic_auth;
 pub mod clock;
 pub mod crypto;
+#[cfg(feature = "resource")]
+#[cfg_attr(docsrs, doc(cfg(feature = "resource")))]
+pub mod dpop;
 pub mod error;
 pub mod models;
 pub mod pkce;

@@ -26,6 +26,8 @@ use std::fmt;
 
 pub use base64url::{Base64UrlError, base64url_decode, base64url_encode};
 pub(crate) use jwk::Jwk;
+#[cfg(feature = "resource")]
+pub(crate) use jwk::jwk_thumbprint;
 pub use seal::{SealKey, derive_seal_key, seal, seal_json, unseal, unseal_json};
 
 /// The backend the enabled features select.
