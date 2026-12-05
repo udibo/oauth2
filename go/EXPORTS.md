@@ -309,12 +309,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DiscoveryCacheEntry` | DiscoveryEntry | Available |
 | `MemoryDiscoveryCache` | MemoryDiscoveryCache | Available |
 | `MemoryDiscoveryCacheOptions` | NewMemoryDiscoveryCache parameters | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
-| `AuthenticatedEvent` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `ErrorEvent` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `LoggedOutEvent` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `OAuth2ClientEvent` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `OAuth2ClientEventListener` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `TokenRefreshedEvent` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `AuthenticatedEvent` | ClientAuthenticated and ClientEvent.Tokens | Available |
+| `ErrorEvent` | ClientFailed and ClientEvent.Err | Available |
+| `LoggedOutEvent` | ClientLoggedOut and ClientEvent.Reason | Available |
+| `OAuth2ClientEvent` | ClientEvent | Available |
+| `OAuth2ClientEventListener` | ClientSession.Subscribe callback | Available |
+| `TokenRefreshedEvent` | ClientTokenRefreshed and ClientEvent.Tokens | Available |
 | `AuthRequestRecord` | AuthRequestRecord | Available |
 | `AuthRequestStorage` | AuthRequestStorage | Available |
 | `MemoryAuthRequestStorage` | MemoryAuthRequestStorage | Available |
@@ -322,7 +322,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `MemoryRefreshTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `MemoryTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `RefreshTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `TokenBundle` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `TokenBundle` | ClientToken and ClientEvent.Tokens | Available |
 | `TokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `checkPermissions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `CheckPermissionsOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |

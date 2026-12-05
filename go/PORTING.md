@@ -85,6 +85,14 @@ before releasing credentials. A rejected response cannot replace a BFF
 session's tokens or reach a custom user resolver. `VerifyIDToken` adds the
 signature and identity checks used for the BFF's default user profile.
 
+A `DirectClient` can serve many users. Call `NewSession` for one user's
+in-memory credentials, pending login and subscriptions. `Subscribe` returns
+an idempotent stop function. Events follow commit order. Listeners may read
+session state, unsubscribe or reenter the session. The event's access-token
+bundle excludes the refresh credential. A failed callback preserves the
+current login, and an issuer's `invalid_grant` during refresh clears it.
+The BFF commits browser credentials in its own session store.
+
 With `DisallowPrivateNetwork`, the built-in transport checks the resolved
 peer during dialing and connects directly. Applications using a custom
 transport own its network policy. `DoResourceWithRefresh` makes one retry
