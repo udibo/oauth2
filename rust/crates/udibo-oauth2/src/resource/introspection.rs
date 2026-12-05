@@ -39,6 +39,12 @@ const FORM_CONTENT_TYPE: &str = "application/x-www-form-urlencoded";
 /// user, so `response.sub` alone tells a user token from a machine token.
 /// Another authorization server may set `sub` to the client id on a machine
 /// token; check how yours answers.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// return an [`OAuth2Error`](crate::error::OAuth2Error) itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait IntrospectionMapper<T: OAuth2Types>: Send + Sync {
     /// The client the token was issued to. Look it up by `client_id` here

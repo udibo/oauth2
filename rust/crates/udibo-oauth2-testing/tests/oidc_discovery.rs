@@ -511,11 +511,11 @@ mod jwks {
             &self,
             _alg: Option<SigningAlgorithm>,
         ) -> Result<SigningKey, ServiceError> {
-            Err(OAuth2Error::new(ErrorCode::Server, "vault down").into())
+            Err(std::io::Error::other("vault down").into())
         }
 
         async fn public_jwks(&self) -> Result<Jwks, ServiceError> {
-            Err(OAuth2Error::new(ErrorCode::Server, "vault down").into())
+            Err(std::io::Error::other("vault down").into())
         }
     }
 
@@ -523,8 +523,13 @@ mod jwks {
     fn answers_a_provider_failure_as_a_server_error() {
         let server = server(|builder| builder.signing_keys(Arc::new(Failing)));
         let error = block_on(server.try_handle_jwks_request(&get("/jwks"))).unwrap_err();
-        assert_eq!(error_of(&error), (ErrorCode::Server, Some("vault down")));
+        assert_eq!(
+            error_of(&error),
+            (ErrorCode::Server, Some("unexpected error"))
+        );
         let response = block_on(server.handle_jwks_request(&get("/jwks")));
         assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(!format!("{response:?}").contains("vault down"));
+        assert!(!String::from_utf8_lossy(response.body()).contains("vault down"));
     }
 }

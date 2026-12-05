@@ -1030,7 +1030,10 @@ impl Bff {
             user = Some(claims);
         }
         if let Some(resolve) = &inner.resolve_user {
-            user = resolve.resolve_user(&exchanged.tokens, user).await?;
+            user = resolve
+                .resolve_user(&exchanged.tokens, user)
+                .await
+                .map_err(OAuth2Error::from)?;
         }
         let now = inner.clock.now();
         let mut data = SessionData::new(exchanged.tokens.clone(), now);

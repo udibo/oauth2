@@ -284,3 +284,35 @@ fn reads_the_dpop_scheme_in_any_case() {
     assert_eq!(presented.access_token.expose_secret(), "t");
     assert!(format!("{server:?}").contains("dpop: Some"));
 }
+
+struct BrokenNonce;
+
+#[async_trait]
+impl DpopNonceOptions<App> for BrokenNonce {
+    async fn issue(&self) -> Result<String, ServiceError> {
+        Err(std::io::Error::other("nonce-hunter2").into())
+    }
+
+    async fn check(&self, _nonce: &str) -> Result<bool, ServiceError> {
+        Err(std::io::Error::other("nonce-hunter2").into())
+    }
+}
+
+#[test]
+fn answers_a_failing_nonce_store_as_a_hidden_server_error() {
+    let key = ProofKey::generate();
+    let server = setup(vec![bound("t", Some(&key))], Some(ORIGIN)).with_dpop(
+        DpopOptions::new(MemoryDpopReplayStore::new().with_clock(At(now())))
+            .with_nonce(BrokenNonce),
+    );
+    for proof in [
+        key.proof("t", json!({})),
+        key.proof("t", json!({"nonce": "rs-nonce", "jti": "second"})),
+    ] {
+        let error = call(&server, "DPoP t", Some(&proof)).unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Server, "{error:?}");
+        assert!(!error.exposed_description().contains("hunter2"));
+        assert!(!error.description().unwrap_or_default().contains("hunter2"));
+        assert!(challenge(&error).is_none_or(|value| !value.contains("hunter2")));
+    }
+}

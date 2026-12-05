@@ -76,6 +76,9 @@ pub struct RotatedOutRevocation<T: OAuth2Types> {
 /// Told each time revocation of a rotated-out refresh token revokes its
 /// family, for audit logs or session cleanup. An error it returns is logged,
 /// never answered.
+///
+/// A failing hook is logged and changes nothing: the revocation it reports
+/// is already committed and the client's answer is the same.
 #[async_trait]
 pub trait OnRotatedOutRevocation<T: OAuth2Types, C>: Send + Sync {
     /// Called after the family was revoked.
@@ -96,6 +99,12 @@ pub trait OnRotatedOutRevocation<T: OAuth2Types, C>: Send + Sync {
 /// Without one, every client admitted to the endpoint may introspect any
 /// token, as a separately authorized resource server needs. A closure
 /// `Fn(&T::Client, &Token<T>, TokenTypeHint) -> bool` is one.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// return an [`OAuth2Error`](crate::error::OAuth2Error) itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait CanIntrospect<T: OAuth2Types, C>: Send + Sync {
     /// Whether `client` may introspect `token`.
@@ -130,6 +139,12 @@ where
 /// 2.2). The protocol members the server sets win over any it returns, and
 /// `act` and `cnf` are always the token's own. A token with no user never
 /// gets `sub` or `username` from here.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// return an [`OAuth2Error`](crate::error::OAuth2Error) itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait IntrospectionClaims<T: OAuth2Types, C>: Send + Sync {
     /// The members to add for `token`.

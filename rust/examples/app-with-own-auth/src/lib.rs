@@ -36,7 +36,7 @@ use udibo_oauth2::bff::{
 use udibo_oauth2::client::{
     AuthorizationServerEndpoints, DirectClient, DirectClientOptions, TokenBundle, UserInfoClaims,
 };
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::resource::ResourceServer;
 use udibo_oauth2::services::{OpaqueTokenGenerator, StaticResolver, TokenReader as _};
 use udibo_oauth2_axum::bff::{BffRoutes, tokio_spawn};
@@ -108,7 +108,7 @@ impl ResolveUser for DemoUserResolver {
         &self,
         tokens: &TokenBundle,
         _claims: Option<UserInfoClaims>,
-    ) -> Result<Option<UserInfoClaims>, OAuth2Error> {
+    ) -> Result<Option<UserInfoClaims>, ServiceError> {
         let Some(token) = self
             .0
             .get_token(tokens.access_token.expose_secret())

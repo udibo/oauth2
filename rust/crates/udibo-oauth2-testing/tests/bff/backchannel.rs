@@ -18,7 +18,7 @@ use udibo_oauth2::bff::{
 use udibo_oauth2::client::{
     AuthorizationServerEndpoints, DirectClient, DirectClientOptions, TokenBundle,
 };
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::services::async_trait;
 
 use crate::{
@@ -41,7 +41,7 @@ impl LogoutTokenVerifier for Verifier {
     async fn verify_logout_token(
         &self,
         logout_token: &str,
-    ) -> Result<Option<BackchannelLogoutSubject>, OAuth2Error> {
+    ) -> Result<Option<BackchannelLogoutSubject>, ServiceError> {
         self.1
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -52,7 +52,9 @@ impl LogoutTokenVerifier for Verifier {
                 sid: sid.map(str::to_owned),
             })),
             Verdict::Refuse => Ok(None),
-            Verdict::Fail => Err(OAuth2Error::new(ErrorCode::InvalidRequest, "bad signature")),
+            Verdict::Fail => {
+                Err(OAuth2Error::new(ErrorCode::InvalidRequest, "bad signature").into())
+            }
         }
     }
 }

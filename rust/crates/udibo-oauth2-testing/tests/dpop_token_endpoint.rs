@@ -601,3 +601,42 @@ fn checks_the_proof_before_the_grant_issues() {
             .is_none()
     );
 }
+
+/// Nonces whose store is down.
+struct BrokenNonces;
+
+#[async_trait]
+impl DpopNonceOptions<App> for BrokenNonces {
+    async fn issue(&self) -> Result<String, ServiceError> {
+        Err(std::io::Error::other("nonce-internal-marker").into())
+    }
+
+    async fn check(&self, _nonce: &str) -> Result<bool, ServiceError> {
+        Err(std::io::Error::other("nonce-internal-marker").into())
+    }
+}
+
+#[test]
+fn answers_a_failing_nonce_store_as_a_hidden_server_error() {
+    let fixture = fixture_with(
+        Some(ISSUER),
+        None,
+        Some(dpop_options().with_nonce(BrokenNonces)),
+    );
+    for nonce in [None, Some("server-nonce")] {
+        let request = token_request(
+            "app",
+            "client_credentials",
+            Some(&ProofKey::new(7).proof(&format!("p-{nonce:?}"), TOKEN_URL, nonce)),
+        );
+        let (response, body) = send(&fixture, &request);
+        assert_eq!(
+            response.status(),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{body}"
+        );
+        assert_eq!(body["error"], "server_error");
+        assert!(!body.to_string().contains("nonce-internal-marker"));
+        assert!(!format!("{:?}", response.headers()).contains("nonce-internal-marker"));
+    }
+}

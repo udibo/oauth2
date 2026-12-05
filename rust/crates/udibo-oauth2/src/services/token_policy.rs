@@ -101,6 +101,12 @@ impl<'a, T: OAuth2Types> RefreshTokenRequest<'a, T> {
 
 /// Mints token values. [`OpaqueTokenGenerator`] issues random strings;
 /// `authorization::signing_keys::JwtTokenGenerator` signs JWT access tokens.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// return an [`OAuth2Error`](crate::error::OAuth2Error) itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait TokenGenerator<T: OAuth2Types>: Send + Sync {
     /// A new access token for `request`.
@@ -140,6 +146,12 @@ impl<T: OAuth2Types> TokenGenerator<T> for OpaqueTokenGenerator {
 }
 
 /// Decides what a token request gets: its scope and the token expiries.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// return an [`OAuth2Error`](crate::error::OAuth2Error) itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait TokenPolicy<T: OAuth2Types>: Send + Sync {
     /// Accepts, narrows or rejects the scope `client` requested for `user`
@@ -327,6 +339,12 @@ impl ResourcePolicyContext {
 /// Decides which resource (RFC 8707) a token may be bound to. A grant that
 /// accepts the `resource` parameter takes one when it is built, so a grant
 /// cannot accept resources without a policy.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// return an [`OAuth2Error`](crate::error::OAuth2Error) itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait ResourcePolicy<T: OAuth2Types>: Send + Sync {
     /// Whether `client` may have a token for `user` bound to `resource`

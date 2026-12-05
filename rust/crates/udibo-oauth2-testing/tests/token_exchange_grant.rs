@@ -366,6 +366,7 @@ impl ResourcePolicy<App> for Resources {
 #[derive(Clone, Default)]
 struct Hooks {
     refuse: bool,
+    crash: bool,
     impersonate: bool,
     allow_public: bool,
     seen: Arc<Mutex<Vec<ActorClaim>>>,
@@ -375,6 +376,9 @@ struct Hooks {
 impl TokenExchangePolicy<App> for Hooks {
     async fn may_act(&self, context: &TokenExchangeContext<'_, App>) -> Result<bool, ServiceError> {
         self.seen.lock().unwrap().push(context.actor.clone());
+        if self.crash {
+            return Err(std::io::Error::other("policy-internal-marker").into());
+        }
         Ok(!self.refuse)
     }
 
@@ -401,7 +405,7 @@ impl OnTokenExchange<App> for Audit {
     async fn on_token_exchange(&self, event: &TokenExchangeEvent<App>) -> Result<(), ServiceError> {
         self.events.lock().unwrap().push(event.clone());
         if self.fail {
-            return Err(OAuth2Error::new(ErrorCode::Server, "audit down").into());
+            return Err(std::io::Error::other("audit down").into());
         }
         Ok(())
     }
@@ -899,6 +903,31 @@ mod delegation {
             Some("actor may not act for the subject"),
         );
         assert_eq!(*hooks.seen.lock().unwrap(), [actor("agent")]);
+    }
+
+    #[test]
+    fn answers_a_failing_may_act_as_a_hidden_server_error_and_issues_nothing() {
+        let hooks = Hooks {
+            crash: true,
+            ..Hooks::default()
+        };
+        let fixture = setup(|grant| grant.with_policy(hooks.clone()));
+        let subject_token = fixture.issue(for_user("app", ADA));
+        let error = fixture
+            .exchange(&[("subject_token", &subject_token)])
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Server);
+        assert!(
+            !error
+                .exposed_description()
+                .contains("policy-internal-marker")
+        );
+        assert!(
+            !error
+                .description()
+                .unwrap_or_default()
+                .contains("policy-internal-marker")
+        );
     }
 
     #[test]

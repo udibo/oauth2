@@ -329,6 +329,12 @@ pub struct Jwks {
 /// Provides the server's signing keys. Key storage and rotation stay the
 /// application's; [`StaticSigningKeyProvider`] and
 /// [`RotatingSigningKeyProvider`] cover fixed keys and a rotation window.
+///
+/// Errors convert like a store's ([`ServiceError`]):
+/// return an [`OAuth2Error`] itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait SigningKeyProvider: Send + Sync {
     /// The key new tokens are signed with: the default key for `None`, the
@@ -631,6 +637,12 @@ pub(crate) fn subject_of<U: User + ?Sized>(user: &U) -> Result<String, OAuth2Err
 /// allows. The authorization server merges them under the protocol claims of
 /// its ID tokens and UserInfo responses, and [`JwtTokenGenerator`] under
 /// those of its access tokens: a protocol claim of the same name always wins.
+///
+/// Errors convert like a store's ([`ServiceError`]):
+/// return an [`OAuth2Error`] itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait UserClaims<T: OAuth2Types>: Send + Sync {
     /// The claims for `user`'s token issued to `client` with `scope`.

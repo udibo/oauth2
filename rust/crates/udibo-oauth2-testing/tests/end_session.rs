@@ -22,7 +22,7 @@ use udibo_oauth2::authorization::{
     AuthorizationServer, EndSession, EndSessionRequest, EndSessionResult,
 };
 use udibo_oauth2::crypto::base64url_encode;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
+use udibo_oauth2::error::{ErrorCode, ServiceError};
 use udibo_oauth2::models::{Client, SigningAlgorithm, User};
 use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{Resolver, async_trait};
@@ -84,7 +84,7 @@ impl Resolver<App> for Counting {
     async fn resolve(&self, _request: &Parts) -> Result<Context, ServiceError> {
         self.resolved.fetch_add(1, Ordering::SeqCst);
         if self.fails {
-            return Err(OAuth2Error::new(ErrorCode::Server, "tenant lookup down").into());
+            return Err(std::io::Error::other("tenant lookup down").into());
         }
         Ok(self.context.clone())
     }
@@ -103,6 +103,7 @@ struct Call {
 struct Hook {
     calls: Arc<Mutex<Vec<Call>>>,
     answer: fn() -> EndSessionResult,
+    fails: bool,
 }
 
 #[async_trait]
@@ -116,6 +117,9 @@ impl EndSession<App> for Hook {
             subject: request.subject.clone(),
             logout_hint: request.logout_hint.clone(),
         });
+        if self.fails {
+            return Err(std::io::Error::other("session-store-hunter2").into());
+        }
         Ok((self.answer)())
     }
 }
@@ -132,6 +136,7 @@ struct Setup {
     keys: Option<Arc<RotatingSigningKeyProvider>>,
     answer: fn() -> EndSessionResult,
     hook: bool,
+    hook_fails: bool,
     max_body_bytes: Option<usize>,
 }
 
@@ -143,6 +148,7 @@ impl Default for Setup {
             keys: None,
             answer: clears_session,
             hook: true,
+            hook_fails: false,
             max_body_bytes: None,
         }
     }
@@ -190,6 +196,7 @@ fn setup(options: Setup) -> Logout {
         builder = builder.end_session(Hook {
             calls: calls.clone(),
             answer: options.answer,
+            fails: options.hook_fails,
         });
     }
     if let Some(max_body_bytes) = options.max_body_bytes {
@@ -599,7 +606,7 @@ mod id_token_hint {
                 .try_handle_end_session_request(&get(&[("client_id", "client-1")])),
         )
         .unwrap_err();
-        assert_eq!(error.description(), Some("tenant lookup down"));
+        assert_eq!(error.description(), Some("unexpected error"));
         assert!(logout.calls().is_empty());
     }
 
@@ -710,6 +717,7 @@ fn ignores_the_hint_when_the_server_has_no_signing_keys() {
     .end_session(Hook {
         calls: calls.clone(),
         answer: clears_session,
+        fails: false,
     })
     .build()
     .unwrap();
@@ -737,4 +745,20 @@ fn is_404_and_unadvertised_until_the_app_sets_an_end_session_hook() {
         metadata(&with.server).end_session_endpoint.as_deref(),
         Some("https://auth.example.com/end_session")
     );
+}
+
+#[test]
+fn answers_a_failing_end_session_hook_as_a_hidden_server_error_without_redirecting() {
+    let logout = setup(Setup {
+        hook_fails: true,
+        ..Setup::default()
+    });
+    let response = block_on(logout.server.handle_end_session_request(&get(&[
+        ("client_id", "client-1"),
+        ("post_logout_redirect_uri", POST_LOGOUT),
+    ])));
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!format!("{:?}", response.headers()).contains("hunter2"));
+    assert!(!String::from_utf8_lossy(response.body()).contains("hunter2"));
+    assert_eq!(logout.calls.lock().unwrap().len(), 1);
 }
