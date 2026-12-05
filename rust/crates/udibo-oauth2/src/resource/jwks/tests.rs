@@ -297,7 +297,7 @@ fn read(reader: &JwksTokenReader<App, Mapper, FakeHttp>, token: &str) -> Option<
 }
 
 fn error(reader: &JwksTokenReader<App, Mapper, FakeHttp>, token: &str) -> OAuth2Error {
-    block_on(reader.get_token(token)).unwrap_err()
+    OAuth2Error::from(block_on(reader.get_token(token)).unwrap_err())
 }
 
 mod valid_tokens {

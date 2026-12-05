@@ -16,7 +16,7 @@ use std::time::Duration;
 use common::{App, Memory, TokenShape};
 use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::authorization::grants::save_issued_token;
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, RefreshToken, Token};
 use udibo_oauth2::services::{
     AuthorizationCodeService, AuthorizationCodeTokenStore, CodeExchange, DeviceAuthorizationKey,
@@ -117,7 +117,7 @@ impl Held {
 
 #[async_trait]
 impl TokenReader<App> for Held {
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, OAuth2Error> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, ServiceError> {
         self.inner.get_token(access_token).await
     }
 }
@@ -127,38 +127,38 @@ impl TokenStore<App> for Held {
     async fn get_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
         self.inner.get_refresh_token(refresh_token).await
     }
 
-    async fn save(&self, token: Token<App>) -> Result<Token<App>, OAuth2Error> {
+    async fn save(&self, token: Token<App>) -> Result<Token<App>, ServiceError> {
         self.inner.save(token).await
     }
 
     async fn save_refresh_token(
         &self,
         token: RefreshToken<App>,
-    ) -> Result<RefreshToken<App>, OAuth2Error> {
+    ) -> Result<RefreshToken<App>, ServiceError> {
         self.inner.save_refresh_token(token).await
     }
 
-    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, OAuth2Error> {
+    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, ServiceError> {
         self.inner.revoke(value, token_type).await
     }
 
     async fn get_revoked_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
         self.inner.get_revoked_refresh_token(refresh_token).await
     }
 
-    async fn revoke_family(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_family(&self, family_id: &str) -> Result<bool, ServiceError> {
         let _guard = self.lock(family_id).await;
         self.inner.revoke_family(family_id).await
     }
 
-    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, ServiceError> {
         self.inner.revoke_by_user(user_id).await
     }
 }
@@ -170,7 +170,7 @@ impl AuthorizationCodeTokenStore<App> for Held {
         code: &str,
         authorization_code: &AuthorizationCode<App>,
         token: IssuedToken<App>,
-    ) -> Result<CodeExchange<App>, OAuth2Error> {
+    ) -> Result<CodeExchange<App>, ServiceError> {
         let _guard = self.lock(code).await;
         if matches!(self.fault, Fault::Burns | Fault::Blind) {
             if !self.codes.revoke(code).await? {
@@ -197,7 +197,7 @@ impl AuthorizationCodeTokenStore<App> for Held {
         code: &str,
         client: Option<&common::TestClient>,
         code_verifier_hash: Option<&str>,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         let _guard = if self.fault == Fault::Blind {
             None
         } else {
@@ -216,7 +216,7 @@ impl DeviceCodeTokenStore<App> for Held {
         device_code: &str,
         authorization: &DeviceAuthorization<App>,
         token: IssuedToken<App>,
-    ) -> Result<CodeExchange<App>, OAuth2Error> {
+    ) -> Result<CodeExchange<App>, ServiceError> {
         let _guard = self.lock(device_code).await;
         if self.fault == Fault::Burns {
             if !self
@@ -252,7 +252,7 @@ impl RefreshTokenStore<App> for Held {
         &self,
         current: &RefreshToken<App>,
         next: RefreshToken<App>,
-    ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
         let _guard = self
             .lock(current.family_id.as_deref().unwrap_or_default())
             .await;
@@ -275,7 +275,7 @@ impl RefreshTokenStore<App> for Held {
         self.inner.rotate(current, next).await
     }
 
-    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, ServiceError> {
         self.inner.has_live_refresh_token(family_id).await
     }
 
@@ -283,7 +283,7 @@ impl RefreshTokenStore<App> for Held {
         &self,
         tombstone: &RefreshToken<App>,
         grace: Duration,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         self.inner.is_within_replay_grace(tombstone, grace).await
     }
 }

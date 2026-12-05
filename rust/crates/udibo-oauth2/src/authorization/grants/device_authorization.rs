@@ -125,7 +125,7 @@ impl<T: OAuth2Types> DeviceAuthorizationGrant<T> {
             service.interval(),
         );
         authorization.scope = scope;
-        service.save(authorization).await
+        Ok(service.save(authorization).await?)
     }
 
     async fn accepted_scope_or_spend(
@@ -193,7 +193,7 @@ async fn record_poll<T: OAuth2Types>(
     };
     match service.get_by_device_code(device_code).await {
         Ok(None) => Err(invalid_grant(DEVICE_CODE_ALREADY_USED)),
-        Ok(Some(_)) | Err(_) => Err(error),
+        Ok(Some(_)) | Err(_) => Err(error.into()),
     }
 }
 

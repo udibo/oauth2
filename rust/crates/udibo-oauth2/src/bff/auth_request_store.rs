@@ -12,7 +12,7 @@ use crate::client::{
 };
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::{SealKey, seal, unseal};
-use crate::error::OAuth2Error;
+use crate::error::{OAuth2Error, ServiceError};
 
 /// The HKDF label [`EncryptedCookieAuthRequestStorage`] derives its key
 /// under, the same as the TypeScript package's.
@@ -347,23 +347,23 @@ impl CookieAuthRequests {
 
 #[async_trait]
 impl AuthRequestStorage for CookieAuthRequests {
-    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error> {
+    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         Ok(self
             .read()
             .into_iter()
             .find_map(|(key, record)| (key == state).then_some(record)))
     }
 
-    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), OAuth2Error> {
+    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), ServiceError> {
         let mut pending = self.read();
         match pending.iter_mut().find(|(key, _)| key == state) {
             Some((_, record)) => *record = value,
             None => pending.push((state.to_owned(), value)),
         }
-        self.write(pending, Some(state))
+        Ok(self.write(pending, Some(state))?)
     }
 
-    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error> {
+    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         let mut pending = self.read();
         let Some(index) = pending.iter().position(|(key, _)| key == state) else {
             return Ok(None);
@@ -373,13 +373,13 @@ impl AuthRequestStorage for CookieAuthRequests {
         Ok(Some(record))
     }
 
-    async fn delete(&self, state: &str) -> Result<(), OAuth2Error> {
+    async fn delete(&self, state: &str) -> Result<(), ServiceError> {
         let mut pending = self.read();
         pending.retain(|(key, _)| key != state);
-        self.write(pending, None)
+        Ok(self.write(pending, None)?)
     }
 
-    async fn clear(&self) -> Result<(), OAuth2Error> {
+    async fn clear(&self) -> Result<(), ServiceError> {
         self.cookies
             .delete(&self.config.name, &self.config.attributes);
         Ok(())

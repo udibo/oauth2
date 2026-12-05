@@ -1600,11 +1600,15 @@ impl DirectClient {
         let Some(storage) = &self.refresh_token_storage else {
             return Ok(None);
         };
-        storage.get().await.inspect_err(|error| {
-            if report_transient {
-                self.emit_error(error);
-            }
-        })
+        storage
+            .get()
+            .await
+            .map_err(OAuth2Error::from)
+            .inspect_err(|error| {
+                if report_transient {
+                    self.emit_error(error);
+                }
+            })
     }
 
     /// Starts the device authorization flow (RFC 8628 section 3.1) for a
@@ -2077,7 +2081,7 @@ impl DirectClient {
 
     async fn stored_refresh_token(&self) -> Result<Option<SecretString>, OAuth2Error> {
         match &self.refresh_token_storage {
-            Some(storage) => storage.get().await,
+            Some(storage) => Ok(storage.get().await?),
             None => Ok(None),
         }
     }

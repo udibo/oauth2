@@ -8,6 +8,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
+use udibo_oauth2::error::ServiceError;
 
 use udibo_oauth2::bff::{EncryptedCookieSessionStore, MemorySessionStore, SessionStore};
 use udibo_oauth2::client::Sleep;
@@ -183,7 +184,6 @@ mod faults {
 
     use futures_executor::block_on;
     use udibo_oauth2::bff::{LockedRefresh, RefreshLease, RefreshLockStore, SessionData};
-    use udibo_oauth2::error::OAuth2Error;
     use udibo_oauth2_testing::contract::session_store as cases;
 
     use super::*;
@@ -210,11 +210,11 @@ mod faults {
 
     #[async_trait]
     impl RefreshLease for AlwaysCurrent {
-        async fn update(&self, data: SessionData) -> Result<String, OAuth2Error> {
+        async fn update(&self, data: SessionData) -> Result<String, ServiceError> {
             self.inner.update(&self.cookie_value, data).await
         }
 
-        async fn destroy(&self, refresh_token: &str) -> Result<bool, OAuth2Error> {
+        async fn destroy(&self, refresh_token: &str) -> Result<bool, ServiceError> {
             let stores = self
                 .inner
                 .read(&self.cookie_value)
@@ -230,11 +230,11 @@ mod faults {
 
     #[async_trait]
     impl SessionStore for Faulty {
-        async fn create(&self, data: SessionData) -> Result<String, OAuth2Error> {
+        async fn create(&self, data: SessionData) -> Result<String, ServiceError> {
             self.inner.create(data).await
         }
 
-        async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, OAuth2Error> {
+        async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, ServiceError> {
             self.inner.read(cookie_value).await
         }
 
@@ -242,11 +242,11 @@ mod faults {
             &self,
             cookie_value: &str,
             data: SessionData,
-        ) -> Result<String, OAuth2Error> {
+        ) -> Result<String, ServiceError> {
             self.inner.update(cookie_value, data).await
         }
 
-        async fn destroy(&self, cookie_value: &str) -> Result<(), OAuth2Error> {
+        async fn destroy(&self, cookie_value: &str) -> Result<(), ServiceError> {
             self.inner.destroy(cookie_value).await
         }
 
@@ -271,7 +271,7 @@ mod faults {
             &self,
             cookie_value: &str,
             refresh: LockedRefresh,
-        ) -> Result<(), OAuth2Error> {
+        ) -> Result<(), ServiceError> {
             let lease = Arc::new(AlwaysCurrent {
                 inner: self.inner.clone(),
                 cookie_value: cookie_value.to_owned(),

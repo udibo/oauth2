@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use udibo_oauth2::authorization::IssuedToken;
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, RefreshToken, Token};
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::services::{
@@ -93,7 +93,7 @@ impl SeamTokenStore {
 
 #[async_trait]
 impl TokenReader<Demo> for SeamTokenStore {
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<Demo>>, OAuth2Error> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<Demo>>, ServiceError> {
         self.inner.get_token(access_token).await
     }
 }
@@ -103,7 +103,7 @@ impl TokenStore<Demo> for SeamTokenStore {
     async fn get_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<Demo>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<Demo>>, ServiceError> {
         let record = self.inner.get_refresh_token(refresh_token).await?;
         self.seams
             .reach(Point::ReadRefreshToken(refresh_token.to_owned()))
@@ -111,33 +111,33 @@ impl TokenStore<Demo> for SeamTokenStore {
         Ok(record)
     }
 
-    async fn save(&self, token: Token<Demo>) -> Result<Token<Demo>, OAuth2Error> {
+    async fn save(&self, token: Token<Demo>) -> Result<Token<Demo>, ServiceError> {
         self.inner.save(token).await
     }
 
     async fn save_refresh_token(
         &self,
         token: RefreshToken<Demo>,
-    ) -> Result<RefreshToken<Demo>, OAuth2Error> {
+    ) -> Result<RefreshToken<Demo>, ServiceError> {
         self.inner.save_refresh_token(token).await
     }
 
-    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, OAuth2Error> {
+    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, ServiceError> {
         self.inner.revoke(value, token_type).await
     }
 
     async fn get_revoked_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<Demo>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<Demo>>, ServiceError> {
         self.inner.get_revoked_refresh_token(refresh_token).await
     }
 
-    async fn revoke_family(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_family(&self, family_id: &str) -> Result<bool, ServiceError> {
         self.inner.revoke_family(family_id).await
     }
 
-    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, ServiceError> {
         self.inner.revoke_by_user(user_id).await
     }
 }
@@ -149,7 +149,7 @@ impl AuthorizationCodeTokenStore<Demo> for SeamTokenStore {
         code: &str,
         authorization_code: &AuthorizationCode<Demo>,
         token: IssuedToken<Demo>,
-    ) -> Result<CodeExchange<Demo>, OAuth2Error> {
+    ) -> Result<CodeExchange<Demo>, ServiceError> {
         self.inner
             .exchange_code(code, authorization_code, token)
             .await
@@ -160,7 +160,7 @@ impl AuthorizationCodeTokenStore<Demo> for SeamTokenStore {
         code: &str,
         client: Option<&crate::server::DemoClient>,
         code_verifier_hash: Option<&str>,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         self.inner
             .revoke_code(code, client, code_verifier_hash)
             .await
@@ -174,7 +174,7 @@ impl DeviceCodeTokenStore<Demo> for SeamTokenStore {
         device_code: &str,
         authorization: &DeviceAuthorization<Demo>,
         token: IssuedToken<Demo>,
-    ) -> Result<CodeExchange<Demo>, OAuth2Error> {
+    ) -> Result<CodeExchange<Demo>, ServiceError> {
         let exchange = self
             .inner
             .exchange_device_code(device_code, authorization, token)
@@ -190,11 +190,11 @@ impl RefreshTokenStore<Demo> for SeamTokenStore {
         &self,
         current: &RefreshToken<Demo>,
         next: RefreshToken<Demo>,
-    ) -> Result<Option<RefreshToken<Demo>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<Demo>>, ServiceError> {
         self.inner.rotate(current, next).await
     }
 
-    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, ServiceError> {
         self.inner.has_live_refresh_token(family_id).await
     }
 
@@ -202,7 +202,7 @@ impl RefreshTokenStore<Demo> for SeamTokenStore {
         &self,
         tombstone: &RefreshToken<Demo>,
         grace: Duration,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         self.inner.is_within_replay_grace(tombstone, grace).await
     }
 }

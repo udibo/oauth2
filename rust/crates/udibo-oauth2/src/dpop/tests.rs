@@ -5,6 +5,7 @@
     reason = "tests fail by panicking"
 )]
 
+use crate::error::ServiceError;
 use futures_executor::block_on;
 use serde_json::json;
 
@@ -143,7 +144,7 @@ struct Recording {
 
 #[async_trait]
 impl DpopReplayStore for Recording {
-    async fn spend(&self, key: &str, expires_at: SystemTime) -> Result<bool, OAuth2Error> {
+    async fn spend(&self, key: &str, expires_at: SystemTime) -> Result<bool, ServiceError> {
         self.calls
             .lock()
             .unwrap()

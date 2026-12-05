@@ -13,7 +13,7 @@ use url::Url;
 use super::claims::{actor_from_claims, confirmation_from_claims, time_from_epoch_seconds};
 use crate::OAuth2Types;
 use crate::basic_auth::encode_basic_auth;
-use crate::error::OAuth2Error;
+use crate::error::{OAuth2Error, ServiceError};
 use crate::models::{IntrospectionResponse, Token};
 use crate::secret::SecretString;
 use crate::services::TokenReader;
@@ -177,7 +177,7 @@ where
     /// never re-sent), answers any other non-`2xx` status, such as a refusal
     /// of the reader's own credentials, or sends a body that is too large or
     /// not JSON. Whatever the mapper returns.
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, OAuth2Error> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, ServiceError> {
         let limits = HttpLimits::new(self.timeout, self.max_response_bytes.get());
         let body = send_for_json(
             &self.http,

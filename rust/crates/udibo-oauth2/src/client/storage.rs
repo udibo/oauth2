@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 use async_trait::async_trait;
 
 use crate::clock::{Clock, SystemClock};
-use crate::error::OAuth2Error;
+use crate::error::ServiceError;
 use crate::models::TokenType;
 use crate::secret::SecretString;
 
@@ -61,16 +61,16 @@ impl TokenBundle {
 ///
 /// # Errors
 ///
-/// Each method returns an [`OAuth2Error`] when the storage fails; wrap other
-/// failures with [`OAuth2Error::unexpected`].
+/// Each method returns a [`ServiceError`] when the storage fails; `?` converts
+/// any error into one.
 #[async_trait]
 pub trait TokenStorage: Send + Sync {
     /// The stored bundle, or `None` when none is stored.
-    async fn get(&self) -> Result<Option<TokenBundle>, OAuth2Error>;
+    async fn get(&self) -> Result<Option<TokenBundle>, ServiceError>;
     /// Replaces the stored bundle with `value`.
-    async fn set(&self, value: TokenBundle) -> Result<(), OAuth2Error>;
+    async fn set(&self, value: TokenBundle) -> Result<(), ServiceError>;
     /// Discards the stored bundle.
-    async fn clear(&self) -> Result<(), OAuth2Error>;
+    async fn clear(&self) -> Result<(), ServiceError>;
 }
 
 /// Stores the refresh token apart from the access token, so it can outlive
@@ -78,15 +78,15 @@ pub trait TokenStorage: Send + Sync {
 ///
 /// # Errors
 ///
-/// Each method returns an [`OAuth2Error`] when the storage fails.
+/// Each method returns a [`ServiceError`] when the storage fails.
 #[async_trait]
 pub trait RefreshTokenStorage: Send + Sync {
     /// The stored refresh token, or `None` when none is stored.
-    async fn get(&self) -> Result<Option<SecretString>, OAuth2Error>;
+    async fn get(&self) -> Result<Option<SecretString>, ServiceError>;
     /// Replaces the stored refresh token with `value`.
-    async fn set(&self, value: SecretString) -> Result<(), OAuth2Error>;
+    async fn set(&self, value: SecretString) -> Result<(), ServiceError>;
     /// Discards the stored refresh token.
-    async fn clear(&self) -> Result<(), OAuth2Error>;
+    async fn clear(&self) -> Result<(), ServiceError>;
 }
 
 /// The `max_age` a sign-in request carried, as recorded with it.
@@ -157,15 +157,15 @@ impl AuthRequestRecord {
 ///
 /// # Errors
 ///
-/// Each method returns an [`OAuth2Error`] when the storage fails.
+/// Each method returns a [`ServiceError`] when the storage fails.
 #[async_trait]
 pub trait AuthRequestStorage: Send + Sync {
     /// The record for `state`, or `None`. An implementation may also answer
     /// `None` for, and prune, a record it deems expired.
-    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error>;
+    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError>;
 
     /// Stores `value` under `state` before the redirect.
-    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), OAuth2Error>;
+    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), ServiceError>;
 
     /// Returns the record for `state` and removes it in one atomic step. The
     /// client claims a record this way before it calls the token endpoint,
@@ -175,63 +175,63 @@ pub trait AuthRequestStorage: Send + Sync {
     /// both read before either deletes redeem one record twice. Override it
     /// with the store's own atomic primitive (`GETDEL`,
     /// `DELETE ... RETURNING`) whenever the store is shared.
-    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error> {
+    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         let record = self.get(state).await?;
         self.delete(state).await?;
         Ok(record)
     }
 
     /// Removes one record.
-    async fn delete(&self, state: &str) -> Result<(), OAuth2Error>;
+    async fn delete(&self, state: &str) -> Result<(), ServiceError>;
 
     /// Removes every record; the client calls it whenever it clears its
     /// session. A store shared between users may remove only expired
     /// records instead, so one user's sign-out does not cancel another's
     /// sign-in.
-    async fn clear(&self) -> Result<(), OAuth2Error>;
+    async fn clear(&self) -> Result<(), ServiceError>;
 }
 
 #[async_trait]
 impl<S: TokenStorage + ?Sized> TokenStorage for Arc<S> {
-    async fn get(&self) -> Result<Option<TokenBundle>, OAuth2Error> {
+    async fn get(&self) -> Result<Option<TokenBundle>, ServiceError> {
         (**self).get().await
     }
-    async fn set(&self, value: TokenBundle) -> Result<(), OAuth2Error> {
+    async fn set(&self, value: TokenBundle) -> Result<(), ServiceError> {
         (**self).set(value).await
     }
-    async fn clear(&self) -> Result<(), OAuth2Error> {
+    async fn clear(&self) -> Result<(), ServiceError> {
         (**self).clear().await
     }
 }
 
 #[async_trait]
 impl<S: RefreshTokenStorage + ?Sized> RefreshTokenStorage for Arc<S> {
-    async fn get(&self) -> Result<Option<SecretString>, OAuth2Error> {
+    async fn get(&self) -> Result<Option<SecretString>, ServiceError> {
         (**self).get().await
     }
-    async fn set(&self, value: SecretString) -> Result<(), OAuth2Error> {
+    async fn set(&self, value: SecretString) -> Result<(), ServiceError> {
         (**self).set(value).await
     }
-    async fn clear(&self) -> Result<(), OAuth2Error> {
+    async fn clear(&self) -> Result<(), ServiceError> {
         (**self).clear().await
     }
 }
 
 #[async_trait]
 impl<S: AuthRequestStorage + ?Sized> AuthRequestStorage for Arc<S> {
-    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error> {
+    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         (**self).get(state).await
     }
-    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), OAuth2Error> {
+    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), ServiceError> {
         (**self).set(state, value).await
     }
-    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error> {
+    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         (**self).take(state).await
     }
-    async fn delete(&self, state: &str) -> Result<(), OAuth2Error> {
+    async fn delete(&self, state: &str) -> Result<(), ServiceError> {
         (**self).delete(state).await
     }
-    async fn clear(&self) -> Result<(), OAuth2Error> {
+    async fn clear(&self) -> Result<(), ServiceError> {
         (**self).clear().await
     }
 }
@@ -252,14 +252,14 @@ impl MemoryTokenStorage {
 
 #[async_trait]
 impl TokenStorage for MemoryTokenStorage {
-    async fn get(&self) -> Result<Option<TokenBundle>, OAuth2Error> {
+    async fn get(&self) -> Result<Option<TokenBundle>, ServiceError> {
         Ok(lock(&self.bundle).clone())
     }
-    async fn set(&self, value: TokenBundle) -> Result<(), OAuth2Error> {
+    async fn set(&self, value: TokenBundle) -> Result<(), ServiceError> {
         *lock(&self.bundle) = Some(value);
         Ok(())
     }
-    async fn clear(&self) -> Result<(), OAuth2Error> {
+    async fn clear(&self) -> Result<(), ServiceError> {
         *lock(&self.bundle) = None;
         Ok(())
     }
@@ -281,14 +281,14 @@ impl MemoryRefreshTokenStorage {
 
 #[async_trait]
 impl RefreshTokenStorage for MemoryRefreshTokenStorage {
-    async fn get(&self) -> Result<Option<SecretString>, OAuth2Error> {
+    async fn get(&self) -> Result<Option<SecretString>, ServiceError> {
         Ok(lock(&self.token).clone())
     }
-    async fn set(&self, value: SecretString) -> Result<(), OAuth2Error> {
+    async fn set(&self, value: SecretString) -> Result<(), ServiceError> {
         *lock(&self.token) = Some(value);
         Ok(())
     }
-    async fn clear(&self) -> Result<(), OAuth2Error> {
+    async fn clear(&self) -> Result<(), ServiceError> {
         *lock(&self.token) = None;
         Ok(())
     }
@@ -413,14 +413,14 @@ impl fmt::Debug for MemoryAuthRequestStorage {
 
 #[async_trait]
 impl AuthRequestStorage for MemoryAuthRequestStorage {
-    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error> {
+    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         Ok(lock(&self.records)
             .by_state
             .get(state)
             .map(|(_, record)| record.clone()))
     }
 
-    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), OAuth2Error> {
+    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), ServiceError> {
         let mut records = lock(&self.records);
         self.prune_expired(&mut records);
         records.remove(state);
@@ -432,16 +432,16 @@ impl AuthRequestStorage for MemoryAuthRequestStorage {
         Ok(())
     }
 
-    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error> {
+    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         Ok(lock(&self.records).remove(state))
     }
 
-    async fn delete(&self, state: &str) -> Result<(), OAuth2Error> {
+    async fn delete(&self, state: &str) -> Result<(), ServiceError> {
         lock(&self.records).remove(state);
         Ok(())
     }
 
-    async fn clear(&self) -> Result<(), OAuth2Error> {
+    async fn clear(&self) -> Result<(), ServiceError> {
         let mut records = lock(&self.records);
         records.by_state.clear();
         records.by_write.clear();

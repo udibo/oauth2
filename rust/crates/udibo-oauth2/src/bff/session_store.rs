@@ -6,7 +6,7 @@ use futures_util::future::BoxFuture;
 use std::future::Future;
 
 use crate::client::{TokenBundle, UserInfoClaims};
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::secret::SecretString;
 
 /// The default session lifetime, 14 days, shared by
@@ -62,27 +62,27 @@ impl SessionData {
 ///
 /// # Errors
 ///
-/// Each method answers an [`OAuth2Error`] when the storage fails; wrap other
-/// failures with [`OAuth2Error::unexpected`].
+/// Each method answers a [`ServiceError`] when the storage fails; `?` converts
+/// any error into one.
 #[async_trait]
 pub trait SessionStore: Send + Sync {
     /// Stores a new session and answers its cookie value.
-    async fn create(&self, data: SessionData) -> Result<String, OAuth2Error>;
+    async fn create(&self, data: SessionData) -> Result<String, ServiceError>;
 
     /// The session `cookie_value` names, or `None` for an unknown, expired,
     /// malformed or foreign value. A garbage cookie is `Ok(None)`, never an
     /// error.
-    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, OAuth2Error>;
+    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, ServiceError>;
 
     /// Replaces the session's data and answers the cookie value to set,
     /// which a stateful store keeps and a stateless one changes. A stateful
     /// store refuses a missing, expired or revoked session with
     /// `invalid_grant`, atomically: an update never creates or restores a
     /// session.
-    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, OAuth2Error>;
+    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, ServiceError>;
 
     /// Ends the session `cookie_value` names.
-    async fn destroy(&self, cookie_value: &str) -> Result<(), OAuth2Error>;
+    async fn destroy(&self, cookie_value: &str) -> Result<(), ServiceError>;
 
     /// The age past which this store stops honoring a session, when it
     /// enforces one. The BFF refuses a session cookie that would die first.
@@ -139,7 +139,7 @@ pub trait BackchannelLogoutStore: Send + Sync {
     /// # Errors
     ///
     /// A store failure.
-    async fn destroy_by_logout(&self, criteria: &LogoutCriteria) -> Result<u64, OAuth2Error>;
+    async fn destroy_by_logout(&self, criteria: &LogoutCriteria) -> Result<u64, ServiceError>;
 }
 
 /// The refresh a [`RefreshLockStore`] runs under its lock. It is `'static`
@@ -183,7 +183,7 @@ pub trait RefreshLockStore: Send + Sync {
         &self,
         cookie_value: &str,
         refresh: LockedRefresh,
-    ) -> Result<(), OAuth2Error>;
+    ) -> Result<(), ServiceError>;
 }
 
 /// The fence a [`RefreshLockStore`] hands the refresh it runs. It is current
@@ -203,7 +203,7 @@ pub trait RefreshLease: Send + Sync {
     ///
     /// `invalid_grant` when the lease is no longer current or the session
     /// is gone; it never creates or restores a session. A store failure.
-    async fn update(&self, data: SessionData) -> Result<String, OAuth2Error>;
+    async fn update(&self, data: SessionData) -> Result<String, ServiceError>;
 
     /// Destroys the locked session, in one atomic step, only while the
     /// lease is current and the session still stores `refresh_token`; the
@@ -213,7 +213,7 @@ pub trait RefreshLease: Send + Sync {
     /// # Errors
     ///
     /// A store failure.
-    async fn destroy(&self, refresh_token: &str) -> Result<bool, OAuth2Error>;
+    async fn destroy(&self, refresh_token: &str) -> Result<bool, ServiceError>;
 }
 
 /// Runs `refresh` under `store`'s lock for `cookie_value` and answers what
@@ -257,7 +257,7 @@ where
             );
             Ok(value)
         }
-        (None, Err(error)) => Err(error),
+        (None, Err(error)) => Err(error.into()),
         (None, Ok(())) => Err(OAuth2Error::new(
             ErrorCode::Server,
             "the session store's refresh lock did not run the refresh",

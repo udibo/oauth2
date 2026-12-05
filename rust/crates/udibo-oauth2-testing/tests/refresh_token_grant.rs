@@ -26,7 +26,7 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
     AuthenticationContext, Client, RefreshToken, Token, TokenConfirmation, User,
@@ -122,7 +122,7 @@ struct Judging {
 
 #[async_trait]
 impl TokenReader<App> for Judging {
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, OAuth2Error> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, ServiceError> {
         self.inner.get_token(access_token).await
     }
 }
@@ -132,37 +132,37 @@ impl TokenStore<App> for Judging {
     async fn get_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
         self.inner.get_refresh_token(refresh_token).await
     }
 
-    async fn save(&self, token: Token<App>) -> Result<Token<App>, OAuth2Error> {
+    async fn save(&self, token: Token<App>) -> Result<Token<App>, ServiceError> {
         self.inner.save(token).await
     }
 
     async fn save_refresh_token(
         &self,
         token: RefreshToken<App>,
-    ) -> Result<RefreshToken<App>, OAuth2Error> {
+    ) -> Result<RefreshToken<App>, ServiceError> {
         self.inner.save_refresh_token(token).await
     }
 
-    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, OAuth2Error> {
+    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, ServiceError> {
         self.inner.revoke(value, token_type).await
     }
 
     async fn get_revoked_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
         self.inner.get_revoked_refresh_token(refresh_token).await
     }
 
-    async fn revoke_family(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_family(&self, family_id: &str) -> Result<bool, ServiceError> {
         self.inner.revoke_family(family_id).await
     }
 
-    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, ServiceError> {
         self.inner.revoke_by_user(user_id).await
     }
 }
@@ -173,7 +173,7 @@ impl RefreshTokenStore<App> for Judging {
         &self,
         current: &RefreshToken<App>,
         next: RefreshToken<App>,
-    ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
         if self.refuse_rotate.load(Ordering::SeqCst) {
             return Ok(None);
         }
@@ -184,7 +184,7 @@ impl RefreshTokenStore<App> for Judging {
         self.inner.rotate(current, next).await
     }
 
-    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, ServiceError> {
         self.inner.has_live_refresh_token(family_id).await
     }
 
@@ -192,7 +192,7 @@ impl RefreshTokenStore<App> for Judging {
         &self,
         tombstone: &RefreshToken<App>,
         grace: Duration,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         self.asked.fetch_add(1, Ordering::SeqCst);
         let verdict = *self.verdict.lock().unwrap();
         match verdict {

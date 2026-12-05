@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 use futures_util::future::maybe_done;
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::crypto::random_token;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::{RefreshToken, Token};
 
 use super::grants::{GrantContext, Reuses, refresh, refresh_grant};
@@ -59,7 +59,7 @@ type Types<F> = <F as ServicesFixture>::Types;
 type Client<F> = <Types<F> as OAuth2Types>::Client;
 type User<F> = <Types<F> as OAuth2Types>::User;
 type Member<F> = RefreshToken<Types<F>>;
-type Rotated<F> = Result<Option<Member<F>>, OAuth2Error>;
+type Rotated<F> = Result<Option<Member<F>>, ServiceError>;
 
 struct Setup<F: ServicesFixture> {
     client: Client<F>,

@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::crypto::{random_token, sha256_hash, timing_safe_equal_string};
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::User as _;
 use udibo_oauth2::services::{UserService, async_trait};
 
@@ -115,7 +115,7 @@ impl<T: OAuth2Types> UserService<T> for MemoryUserService<T>
 where
     T::User: MemoryUserShape,
 {
-    async fn get(&self, id: &str) -> Result<Option<T::User>, OAuth2Error> {
+    async fn get(&self, id: &str) -> Result<Option<T::User>, ServiceError> {
         Ok(lock(&self.users)
             .by_id
             .get(id)
@@ -126,7 +126,7 @@ where
         &self,
         username: &str,
         password: &str,
-    ) -> Result<Option<T::User>, OAuth2Error> {
+    ) -> Result<Option<T::User>, ServiceError> {
         let users = lock(&self.users);
         let Some(entry) = users
             .id_by_username

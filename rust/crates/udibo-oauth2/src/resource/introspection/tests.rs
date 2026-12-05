@@ -148,7 +148,7 @@ fn active(extra: Value) -> Value {
 }
 
 fn failure(http: FakeHttp) -> OAuth2Error {
-    block_on(reader(http).get_token("at-1")).unwrap_err()
+    OAuth2Error::from(block_on(reader(http).get_token("at-1")).unwrap_err())
 }
 
 #[test]
@@ -244,6 +244,7 @@ fn passes_a_mapper_error_through() {
         ))
         .get_token("at-1"),
     )
+    .map_err(OAuth2Error::from)
     .unwrap_err();
     assert_eq!(error.description(), Some("no client_id"));
 }
@@ -407,7 +408,7 @@ fn reports_a_misconfiguration_as_server_error() {
 fn refuses_a_body_over_the_limit_from_a_client_that_ignored_it() {
     let http = FakeHttp::json(active(json!({"padding": "x".repeat(64)})));
     let reader = reader(http).with_max_response_bytes(NonZeroUsize::new(32).unwrap());
-    let error = block_on(reader.get_token("at-1")).unwrap_err();
+    let error = OAuth2Error::from(block_on(reader.get_token("at-1")).unwrap_err());
     assert_eq!(error.code(), ErrorCode::Server);
     assert_eq!(
         error.description(),

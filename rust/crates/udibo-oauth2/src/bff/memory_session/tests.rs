@@ -1,3 +1,4 @@
+use crate::error::ServiceError;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -72,7 +73,7 @@ fn stored_token(store: &MemorySessionStore, value: &str) -> Option<String> {
         .map(|token| token.expose_secret().to_owned())
 }
 
-type Held = Pin<Box<dyn Future<Output = Result<(), OAuth2Error>> + Send>>;
+type Held = Pin<Box<dyn Future<Output = Result<(), ServiceError>> + Send>>;
 
 fn held(
     store: &MemorySessionStore,
@@ -242,7 +243,10 @@ fn fences_a_holder_whose_lease_expired_and_was_taken() {
     .unwrap();
     assert!(written.is_ok(), "a later call must take an expired lock");
     let refused = block_on(stale.update(session("refresh-3")));
-    assert_eq!(refused.unwrap_err().code(), ErrorCode::InvalidGrant);
+    assert_eq!(
+        OAuth2Error::from(refused.unwrap_err()).code(),
+        ErrorCode::InvalidGrant
+    );
     assert!(!block_on(stale.destroy("refresh-2")).unwrap());
     assert_eq!(stored_token(&store, &value).as_deref(), Some("refresh-2"));
 }
@@ -355,7 +359,7 @@ fn gives_up_waiting_after_the_lock_wait() {
     let (mut first, _release, _) = held(&store, &value);
     assert!(first.as_mut().now_or_never().is_none());
     let ran = Arc::new(AtomicBool::new(false));
-    let error = block_on(quick(&store, &value, ran.clone())).unwrap_err();
+    let error = OAuth2Error::from(block_on(quick(&store, &value, ran.clone())).unwrap_err());
     assert_eq!(error.code(), ErrorCode::TemporarilyUnavailable);
     assert!(!ran.load(Ordering::SeqCst));
 }
@@ -369,7 +373,8 @@ fn refuses_a_zero_lease() {
 #[test]
 fn refuses_to_update_a_missing_session() {
     let store = MemorySessionStore::new();
-    let error = block_on(store.update("missing", session("refresh-1"))).unwrap_err();
+    let error =
+        OAuth2Error::from(block_on(store.update("missing", session("refresh-1"))).unwrap_err());
     assert_eq!(error.code(), ErrorCode::InvalidGrant);
     assert_eq!(block_on(store.read("missing")).unwrap(), None);
 }
@@ -404,7 +409,7 @@ struct Skips;
 
 #[async_trait]
 impl RefreshLockStore for Skips {
-    async fn with_refresh_lock(&self, _: &str, _: LockedRefresh) -> Result<(), OAuth2Error> {
+    async fn with_refresh_lock(&self, _: &str, _: LockedRefresh) -> Result<(), ServiceError> {
         Ok(())
     }
 }
@@ -413,14 +418,14 @@ struct FailsAfter;
 
 #[async_trait]
 impl RefreshLockStore for FailsAfter {
-    async fn with_refresh_lock(&self, _: &str, refresh: LockedRefresh) -> Result<(), OAuth2Error> {
+    async fn with_refresh_lock(&self, _: &str, refresh: LockedRefresh) -> Result<(), ServiceError> {
         refresh(Arc::new(MemoryLease {
             inner: MemorySessionStore::new().inner,
             cookie_value: String::new(),
             token: 0,
         }))
         .await;
-        Err(OAuth2Error::new(ErrorCode::Server, "release failed"))
+        Err(OAuth2Error::new(ErrorCode::Server, "release failed").into())
     }
 }
 

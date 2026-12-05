@@ -26,7 +26,7 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
     Client, DeviceAuthorization, RefreshToken, Token, TokenConfirmation, User,
@@ -125,7 +125,7 @@ struct Scripted {
 
 #[async_trait]
 impl TokenReader<App> for Scripted {
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, OAuth2Error> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, ServiceError> {
         self.inner.get_token(access_token).await
     }
 }
@@ -135,37 +135,37 @@ impl TokenStore<App> for Scripted {
     async fn get_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
         self.inner.get_refresh_token(refresh_token).await
     }
 
-    async fn save(&self, token: Token<App>) -> Result<Token<App>, OAuth2Error> {
+    async fn save(&self, token: Token<App>) -> Result<Token<App>, ServiceError> {
         self.inner.save(token).await
     }
 
     async fn save_refresh_token(
         &self,
         token: RefreshToken<App>,
-    ) -> Result<RefreshToken<App>, OAuth2Error> {
+    ) -> Result<RefreshToken<App>, ServiceError> {
         self.inner.save_refresh_token(token).await
     }
 
-    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, OAuth2Error> {
+    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, ServiceError> {
         self.inner.revoke(value, token_type).await
     }
 
     async fn get_revoked_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
         self.inner.get_revoked_refresh_token(refresh_token).await
     }
 
-    async fn revoke_family(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_family(&self, family_id: &str) -> Result<bool, ServiceError> {
         self.inner.revoke_family(family_id).await
     }
 
-    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, ServiceError> {
         self.inner.revoke_by_user(user_id).await
     }
 }
@@ -177,7 +177,7 @@ impl DeviceCodeTokenStore<App> for Scripted {
         device_code: &str,
         authorization: &DeviceAuthorization<App>,
         token: IssuedToken<App>,
-    ) -> Result<CodeExchange<App>, OAuth2Error> {
+    ) -> Result<CodeExchange<App>, ServiceError> {
         let script = self.script.lock().unwrap().take();
         match script {
             Some(Script::Claimed) => Ok(CodeExchange::Claimed),
@@ -185,10 +185,8 @@ impl DeviceCodeTokenStore<App> for Scripted {
                 code,
                 "store refused",
             ))),
-            Some(Script::Fail(code)) => Err(OAuth2Error::new(code, "store failed")),
-            Some(Script::Unexpected) => Err(OAuth2Error::unexpected(std::io::Error::other(
-                "connection reset",
-            ))),
+            Some(Script::Fail(code)) => Err(OAuth2Error::new(code, "store failed").into()),
+            Some(Script::Unexpected) => Err(std::io::Error::other("connection reset").into()),
             None => {
                 self.inner
                     .exchange_device_code(device_code, authorization, token)
@@ -233,7 +231,7 @@ impl DeviceAuthorizationService<App> for Devices {
         &self,
         client: &TestClient,
         scope: Option<&BasicScope>,
-    ) -> Result<String, OAuth2Error> {
+    ) -> Result<String, ServiceError> {
         self.inner.generate_device_code(client, scope).await
     }
 
@@ -241,7 +239,7 @@ impl DeviceAuthorizationService<App> for Devices {
         &self,
         client: &TestClient,
         scope: Option<&BasicScope>,
-    ) -> Result<String, OAuth2Error> {
+    ) -> Result<String, ServiceError> {
         self.inner.generate_user_code(client, scope).await
     }
 
@@ -249,23 +247,23 @@ impl DeviceAuthorizationService<App> for Devices {
         &self,
         client: &TestClient,
         scope: Option<&BasicScope>,
-    ) -> Result<SystemTime, OAuth2Error> {
+    ) -> Result<SystemTime, ServiceError> {
         self.inner.expires_at(client, scope).await
     }
 
     async fn save(
         &self,
         authorization: DeviceAuthorization<App>,
-    ) -> Result<DeviceAuthorization<App>, OAuth2Error> {
+    ) -> Result<DeviceAuthorization<App>, ServiceError> {
         self.inner.save(authorization).await
     }
 
     async fn get_by_device_code(
         &self,
         device_code: &str,
-    ) -> Result<Option<DeviceAuthorization<App>>, OAuth2Error> {
+    ) -> Result<Option<DeviceAuthorization<App>>, ServiceError> {
         if *self.down.lock().unwrap() {
-            return Err(OAuth2Error::new(ErrorCode::Server, "re-read failed"));
+            return Err(OAuth2Error::new(ErrorCode::Server, "re-read failed").into());
         }
         self.inner.get_by_device_code(device_code).await
     }
@@ -273,7 +271,7 @@ impl DeviceAuthorizationService<App> for Devices {
     async fn get_by_user_code(
         &self,
         user_code: &str,
-    ) -> Result<Option<DeviceAuthorization<App>>, OAuth2Error> {
+    ) -> Result<Option<DeviceAuthorization<App>>, ServiceError> {
         self.inner.get_by_user_code(user_code).await
     }
 
@@ -282,14 +280,14 @@ impl DeviceAuthorizationService<App> for Devices {
         key: DeviceAuthorizationKey<'_>,
         user: TestUser,
         scope: Option<BasicScope>,
-    ) -> Result<DeviceAuthorization<App>, OAuth2Error> {
+    ) -> Result<DeviceAuthorization<App>, ServiceError> {
         self.inner.approve(key, user, scope).await
     }
 
     async fn deny(
         &self,
         key: DeviceAuthorizationKey<'_>,
-    ) -> Result<DeviceAuthorization<App>, OAuth2Error> {
+    ) -> Result<DeviceAuthorization<App>, ServiceError> {
         self.inner.deny(key).await
     }
 
@@ -297,26 +295,28 @@ impl DeviceAuthorizationService<App> for Devices {
         &self,
         key: DeviceAuthorizationKey<'_>,
         interval: Duration,
-    ) -> Result<DeviceAuthorization<App>, OAuth2Error> {
+    ) -> Result<DeviceAuthorization<App>, ServiceError> {
         self.polls.fetch_add(1, Ordering::SeqCst);
         let fault = self.poll_fault.lock().unwrap().take();
         match fault {
             None => self.inner.update_last_polled(key, interval).await,
-            Some(PollFault::Fail) => Err(OAuth2Error::new(ErrorCode::Server, "write failed")),
+            Some(PollFault::Fail) => {
+                Err(OAuth2Error::new(ErrorCode::Server, "write failed").into())
+            }
             Some(PollFault::Claimed) => {
                 self.inner.revoke(key).await?;
-                Err(OAuth2Error::new(ErrorCode::Server, "write failed"))
+                Err(OAuth2Error::new(ErrorCode::Server, "write failed").into())
             }
             Some(PollFault::Down) => {
                 *self.down.lock().unwrap() = true;
-                Err(OAuth2Error::new(ErrorCode::Server, "write failed"))
+                Err(OAuth2Error::new(ErrorCode::Server, "write failed").into())
             }
         }
     }
 
-    async fn revoke(&self, key: DeviceAuthorizationKey<'_>) -> Result<bool, OAuth2Error> {
+    async fn revoke(&self, key: DeviceAuthorizationKey<'_>) -> Result<bool, ServiceError> {
         if *self.fail_revoke.lock().unwrap() {
-            return Err(OAuth2Error::new(ErrorCode::Server, "revoke failed"));
+            return Err(OAuth2Error::new(ErrorCode::Server, "revoke failed").into());
         }
         self.inner.revoke(key).await
     }

@@ -20,7 +20,7 @@ use udibo_oauth2::client::{
     MemoryRefreshTokenStorage, MemoryTokenStorage, RefreshTokenStorage as _, TokenStorage as _,
     VerifyIssuerOptions,
 };
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::TokenType;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits, ReqwestHttpClient};
 
@@ -112,6 +112,12 @@ enum Failure {
 impl From<OAuth2Error> for Failure {
     fn from(error: OAuth2Error) -> Self {
         Self::Client(error)
+    }
+}
+
+impl From<ServiceError> for Failure {
+    fn from(error: ServiceError) -> Self {
+        Self::Client(error.into())
     }
 }
 

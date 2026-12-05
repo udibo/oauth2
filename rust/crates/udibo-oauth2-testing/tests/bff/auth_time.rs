@@ -17,7 +17,7 @@ use udibo_oauth2::bff::{
 use udibo_oauth2::client::{
     AuthRequestRecord, AuthRequestStorage, MemoryAuthRequestStorage, RecordedMaxAge,
 };
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::services::async_trait;
 
 use crate::{
@@ -422,24 +422,24 @@ struct Rewriting {
 
 #[async_trait]
 impl AuthRequestStorage for Rewriting {
-    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error> {
+    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         self.inner.get(state).await
     }
 
-    async fn set(&self, state: &str, mut value: AuthRequestRecord) -> Result<(), OAuth2Error> {
+    async fn set(&self, state: &str, mut value: AuthRequestRecord) -> Result<(), ServiceError> {
         (self.rewrite)(&mut value);
         self.inner.set(state, value).await
     }
 
-    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error> {
+    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         self.inner.take(state).await
     }
 
-    async fn delete(&self, state: &str) -> Result<(), OAuth2Error> {
+    async fn delete(&self, state: &str) -> Result<(), ServiceError> {
         self.inner.delete(state).await
     }
 
-    async fn clear(&self) -> Result<(), OAuth2Error> {
+    async fn clear(&self) -> Result<(), ServiceError> {
         self.inner.clear().await
     }
 }

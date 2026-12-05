@@ -7,7 +7,7 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::crypto::sha256_hash;
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::User as _;
 use udibo_oauth2::models::{
     ActorClaim, AuthenticationContext, AuthorizationCode, Client as _, DeviceAuthorization,
@@ -309,7 +309,7 @@ impl<T: OAuth2Types> TokenReader<T> for MemoryTokenStore<T>
 where
     T::User: MemoryUserShape,
 {
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, OAuth2Error> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, ServiceError> {
         let hash = sha256_hash(access_token);
         let stored = {
             let mut state = lock(&self.state);
@@ -322,7 +322,7 @@ where
             }
             stored
         };
-        self.hydrate(stored, access_token).await
+        Ok(self.hydrate(stored, access_token).await?)
     }
 }
 
@@ -334,18 +334,18 @@ where
     async fn get_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<T>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<T>>, ServiceError> {
         let stored = lock(&self.state)
             .by_refresh
             .get(&sha256_hash(refresh_token))
             .cloned();
         match stored {
-            Some(stored) => self.hydrate_refresh(stored, refresh_token).await,
+            Some(stored) => Ok(self.hydrate_refresh(stored, refresh_token).await?),
             None => Ok(None),
         }
     }
 
-    async fn save(&self, token: Token<T>) -> Result<Token<T>, OAuth2Error> {
+    async fn save(&self, token: Token<T>) -> Result<Token<T>, ServiceError> {
         lock(&self.state).store(Self::prepare(&token, None));
         Ok(token)
     }
@@ -353,12 +353,12 @@ where
     async fn save_refresh_token(
         &self,
         token: RefreshToken<T>,
-    ) -> Result<RefreshToken<T>, OAuth2Error> {
+    ) -> Result<RefreshToken<T>, ServiceError> {
         lock(&self.state).store(Self::prepare(&token.token, Some(&token)));
         Ok(token)
     }
 
-    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, OAuth2Error> {
+    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, ServiceError> {
         let hash = sha256_hash(value);
         let mut state = lock(&self.state);
         let stored = match token_type {
@@ -377,22 +377,22 @@ where
     async fn get_revoked_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<T>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<T>>, ServiceError> {
         let stored = lock(&self.state)
             .revoked_by_refresh
             .get(&sha256_hash(refresh_token))
             .cloned();
         match stored {
-            Some(stored) => self.hydrate_refresh(stored, refresh_token).await,
+            Some(stored) => Ok(self.hydrate_refresh(stored, refresh_token).await?),
             None => Ok(None),
         }
     }
 
-    async fn revoke_family(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_family(&self, family_id: &str) -> Result<bool, ServiceError> {
         Ok(lock(&self.state).revoke_family(family_id))
     }
 
-    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, ServiceError> {
         let mut state = lock(&self.state);
         let families: HashSet<String> = state
             .by_refresh
@@ -435,7 +435,7 @@ where
         code: &str,
         _authorization_code: &AuthorizationCode<T>,
         mut token: IssuedToken<T>,
-    ) -> Result<CodeExchange<T>, OAuth2Error> {
+    ) -> Result<CodeExchange<T>, ServiceError> {
         let codes = self.codes.as_ref().ok_or_else(|| {
             refused("MemoryTokenStore needs an authorization code service to exchange codes")
         })?;
@@ -454,7 +454,7 @@ where
         code: &str,
         client: Option<&T::Client>,
         code_verifier_hash: Option<&str>,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         let code_hash = sha256_hash(code);
         let mut state = lock(&self.state);
         let Some(bucket) = state.by_code.get(&code_hash) else {
@@ -493,7 +493,7 @@ where
         device_code: &str,
         _authorization: &DeviceAuthorization<T>,
         token: IssuedToken<T>,
-    ) -> Result<CodeExchange<T>, OAuth2Error> {
+    ) -> Result<CodeExchange<T>, ServiceError> {
         let devices = self.devices.as_ref().ok_or_else(|| {
             refused(
                 "MemoryTokenStore needs a device authorization service to exchange device codes",
@@ -518,7 +518,7 @@ where
         &self,
         current: &RefreshToken<T>,
         next: RefreshToken<T>,
-    ) -> Result<Option<RefreshToken<T>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<T>>, ServiceError> {
         let current_hash = sha256_hash(current.refresh_token.expose_secret());
         let successor = Self::prepare(&next.token, Some(&next));
         let now = self.clock.now();
@@ -542,7 +542,7 @@ where
         Ok(Some(next))
     }
 
-    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, ServiceError> {
         let now = self.clock.now();
         Ok(lock(&self.state).by_refresh.values().any(|stored| {
             stored.refresh.as_ref().is_some_and(|refresh| {
@@ -556,7 +556,7 @@ where
         &self,
         tombstone: &RefreshToken<T>,
         grace: Duration,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         let rotated_at = lock(&self.state)
             .revoked_by_refresh
             .get(&sha256_hash(tombstone.refresh_token.expose_secret()))

@@ -630,6 +630,8 @@ fn keeps_the_session_when_resolve_user_fails() {
 
     let response = sign_in_again(&app, &fixture, &earlier, "/auth/login");
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let text = format!("{:?}{:?}", response.headers(), response.body());
+    assert!(!text.contains("hunter2"), "{text}");
 
     assert!(probe(&app, &earlier));
     assert_eq!(store.live(), [earlier]);
@@ -645,6 +647,8 @@ fn keeps_only_the_earlier_session_when_destroying_it_fails_never_two() {
 
     let response = sign_in_again(&app, &fixture, &earlier, "/auth/login");
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let text = format!("{:?}{:?}", response.headers(), response.body());
+    assert!(!text.contains("hunter2"), "{text}");
 
     assert_eq!(store.live(), [earlier]);
 }
@@ -774,6 +778,8 @@ fn leaves_the_browser_signed_out_when_creating_the_replacement_fails() {
 
     let response = sign_in_again(&app, &fixture, &earlier, "/auth/login");
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let text = format!("{:?}{:?}", response.headers(), response.body());
+    assert!(!text.contains("hunter2"), "{text}");
 
     assert!(!probe(&app, &earlier));
     assert!(store.live().is_empty());

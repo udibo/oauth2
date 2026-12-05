@@ -40,7 +40,7 @@ use crate::client::{
 };
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::{base64url_decode, base64url_encode, sha256_hash, timing_safe_equal_string};
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::url::{
     LoginContinuationOptions, SafeReturnToOptions, login_continuation, safe_return_to,
 };
@@ -1070,8 +1070,12 @@ impl Bff {
             *recorded_session = None;
         }
         let cookie_value = match &existing {
-            Some(existing) => inner.store.update(existing, data).await?,
-            None => inner.store.create(data).await?,
+            Some(existing) => inner
+                .store
+                .update(existing, data)
+                .await
+                .map_err(OAuth2Error::from)?,
+            None => inner.store.create(data).await.map_err(OAuth2Error::from)?,
         };
         if existing.as_deref() != Some(cookie_value.as_str()) {
             if let Some(too_large) = inner.session_cookie_too_large(&cookie_value) {
@@ -1767,7 +1771,7 @@ impl Inner {
         if let Some(memo) = &self.rotated {
             memo.forget(cookie_value);
         }
-        self.store.destroy(cookie_value).await
+        Ok(self.store.destroy(cookie_value).await?)
     }
 
     fn is_beyond_session_max_age(&self, data: &SessionData) -> bool {
@@ -2033,11 +2037,11 @@ struct Recording {
 
 #[async_trait]
 impl AuthRequestStorage for Recording {
-    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error> {
+    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         self.storage.get(state).await
     }
 
-    async fn set(&self, state: &str, mut value: AuthRequestRecord) -> Result<(), OAuth2Error> {
+    async fn set(&self, state: &str, mut value: AuthRequestRecord) -> Result<(), ServiceError> {
         value.max_age = self.max_age;
         value.scope_forwarded = Some(self.scope_forwarded);
         if let Some(replaces) = &self.replaces_session {
@@ -2046,15 +2050,15 @@ impl AuthRequestStorage for Recording {
         self.storage.set(state, value).await
     }
 
-    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error> {
+    async fn take(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         self.storage.take(state).await
     }
 
-    async fn delete(&self, state: &str) -> Result<(), OAuth2Error> {
+    async fn delete(&self, state: &str) -> Result<(), ServiceError> {
         self.storage.delete(state).await
     }
 
-    async fn clear(&self) -> Result<(), OAuth2Error> {
+    async fn clear(&self) -> Result<(), ServiceError> {
         self.storage.clear().await
     }
 }
