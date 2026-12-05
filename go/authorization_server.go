@@ -36,14 +36,14 @@ type GrantRequest struct {
 	Confirmation *Confirmation
 }
 type ServerGrant interface {
-	GrantType() string
+	GrantType() GrantType
 	Exchange(context.Context, ServerServices, *AuthenticatedClient, GrantRequest) (*Token, error)
 }
 
 // ClientCredentialsGrant issues access tokens to confidential clients.
 type ClientCredentialsGrant struct{}
 
-func (ClientCredentialsGrant) GrantType() string { return "client_credentials" }
+func (ClientCredentialsGrant) GrantType() GrantType { return ClientCredentialsGrantType }
 func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, client *AuthenticatedClient, request GrantRequest) (*Token, error) {
 	if client.Method == AuthNone {
 		return nil, oauthFailure("invalid_client")
@@ -119,8 +119,8 @@ type AuthorizationServerOptions struct {
 type AuthorizationServer struct {
 	userInfoHandler http.Handler
 	options         AuthorizationServerOptions
-	grants          map[string]ServerGrant
-	order           []string
+	grants          map[GrantType]ServerGrant
+	order           []GrantType
 }
 
 func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer, error) {
@@ -165,7 +165,7 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 			return nil, errors.New("invalid supported scope")
 		}
 	}
-	server := &AuthorizationServer{options: o, grants: make(map[string]ServerGrant)}
+	server := &AuthorizationServer{options: o, grants: make(map[GrantType]ServerGrant)}
 	if g := o.AuthorizationCode; g != nil {
 		if s.AuthorizationCodes == nil || g.Approve == nil {
 			return nil, errors.New("authorization code grant requires an atomic code store and approval handler")
@@ -223,9 +223,8 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 			return nil, errors.New("nil extra grant")
 		}
 		typ := g.GrantType()
-		switch typ {
-		case "", "authorization_code", "urn:ietf:params:oauth:grant-type:device_code", "refresh_token", "client_credentials", "password", "urn:ietf:params:oauth:grant-type:token-exchange":
-			return nil, errors.New("extra grant uses reserved grant type")
+		if !typ.IsExtension() {
+			return nil, errors.New("extra grant requires a valid extension name")
 		}
 		if server.grants[typ] != nil {
 			return nil, errors.New("duplicate grant type")
@@ -291,7 +290,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		base := strings.TrimSuffix(s.options.Issuer, "/")
-		doc := map[string]any{"issuer": s.options.Issuer, "authorization_endpoint": base + "/authorize", "token_endpoint": base + "/token", "introspection_endpoint": base + "/introspect", "revocation_endpoint": base + "/revoke", "grant_types_supported": append([]string{}, s.order...), "token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post", "none"}, "response_types_supported": []string{}}
+		doc := map[string]any{"issuer": s.options.Issuer, "authorization_endpoint": base + "/authorize", "token_endpoint": base + "/token", "introspection_endpoint": base + "/introspect", "revocation_endpoint": base + "/revoke", "grant_types_supported": append([]GrantType{}, s.order...), "token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post", "none"}, "response_types_supported": []string{}}
 		if s.options.DeviceCode != nil {
 			doc["device_authorization_endpoint"] = base + "/device_authorization"
 		}
@@ -370,7 +369,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 		return nil, oauthFailure("invalid_request")
 	}
 	for name, values := range form {
-		if len(values) != 1 && name != "resource" && !(name == "audience" && form.Get("grant_type") == TokenExchangeGrantType) {
+		if len(values) != 1 && name != "resource" && !(name == "audience" && form.Get("grant_type") == string(TokenExchangeGrantType)) {
 			return nil, oauthFailure("invalid_request")
 		}
 	}
@@ -384,9 +383,12 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 		return s.startDevice(ctx, client, form)
 	}
 	if r.URL.Path == "/token" {
-		typ := form.Get("grant_type")
-		if typ == "" {
+		if !form.Has("grant_type") {
 			return nil, oauthFailure("invalid_request")
+		}
+		typ, err := ParseGrantType(form.Get("grant_type"))
+		if err != nil {
+			return nil, oauthFailure("unsupported_grant_type")
 		}
 		grant := s.grants[typ]
 		if grant == nil {

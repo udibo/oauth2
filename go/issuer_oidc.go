@@ -83,7 +83,7 @@ func (s *AuthorizationServer) logout(w http.ResponseWriter, r *http.Request) err
 	if JWTExpired(now, fields["exp"], 0, true) || subject == "" || id == "" || q.Has("client_id") && q.Get("client_id") != id {
 		return oauthFailure("invalid_request")
 	}
-	reg, err := s.options.Services.Clients.LookupClient(r.Context(), id)
+	reg, err := lookupRegistration(r.Context(), s.options.Services.Clients, id)
 	if err != nil {
 		return err
 	}

@@ -301,3 +301,13 @@ can use it from its client-aware `Authenticate` hook. The `oauthtest` package
 provides an immutable directory for both services. It validates their shared ID
 namespace at construction, keeps salted credential hashes and preserves the
 application models for policy hooks and stored-token lookups.
+
+### Grant names
+
+`GrantType` is a comparable Go string type with six named constants.
+`ParseGrantType` accepts a nonempty sequence of visible ASCII bytes. An
+extension retains its exact spelling and can be compared directly with a
+parsed value. Client registration, grant dispatch, metadata and resource
+policy use this type. Invalid stored names fail the registration load. A
+missing token request parameter yields `invalid_request`, while a present
+malformed or unsupported name yields `unsupported_grant_type`.
