@@ -18,7 +18,11 @@ use super::grants::{
     RefreshTokenGrant, TokenBinding, TokenRequest,
 };
 use super::redirect_uri::IsPublicSuffix;
-use super::{Form, authenticate_client_credentials, extract_client_credentials};
+use super::signing_keys::SigningKeyProvider;
+use super::{
+    DEFAULT_PROMPT_VALUES_SUPPORTED, Form, authenticate_client_credentials,
+    extract_client_credentials,
+};
 use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::dpop::{DPOP_SIGNING_ALGORITHMS, DpopOptions, DpopProofTarget, verify_with_clock};
 use crate::error::{ERROR_RESPONSE_CONTENT_TYPE, ErrorCode, OAuth2Error, error_response};
@@ -148,6 +152,9 @@ where
     can_introspect: Option<Box<dyn CanIntrospect<T, R::Context>>>,
     introspection_claims: Option<Box<dyn IntrospectionClaims<T, R::Context>>>,
     dpop: Option<DpopOptions<T>>,
+    signing_keys: Option<Arc<dyn SigningKeyProvider>>,
+    prompt_values_supported: Vec<String>,
+    acr_values_supported: Option<Vec<String>>,
 }
 
 impl<T: OAuth2Types, R: Resolver<T>> fmt::Debug for AuthorizationServer<T, R>
@@ -186,6 +193,10 @@ where
     can_introspect: Option<Box<dyn CanIntrospect<T, R::Context>>>,
     introspection_claims: Option<Box<dyn IntrospectionClaims<T, R::Context>>>,
     dpop: Option<DpopOptions<T>>,
+    signing_keys: Option<Arc<dyn SigningKeyProvider>>,
+    require_oidc: bool,
+    prompt_values_supported: Vec<String>,
+    acr_values_supported: Option<Vec<String>>,
     types: PhantomData<fn() -> T>,
 }
 
@@ -353,6 +364,45 @@ where
         self
     }
 
+    /// Turns on OpenID Connect: the token endpoint issues ID tokens for
+    /// user-bound grants with the `openid` scope, and the JWKS, UserInfo and
+    /// OpenID configuration endpoints answer. Without signing keys they
+    /// answer 404 `not_found` and metadata advertises no OpenID Connect
+    /// fields.
+    #[must_use]
+    pub fn signing_keys(mut self, signing_keys: Arc<dyn SigningKeyProvider>) -> Self {
+        self.signing_keys = Some(signing_keys);
+        self
+    }
+
+    /// Makes [`build`](Self::build) refuse a server without
+    /// [`signing_keys`](Self::signing_keys), so a deployment that must issue
+    /// ID tokens cannot start without its key.
+    #[must_use]
+    pub fn require_oidc(mut self) -> Self {
+        self.require_oidc = true;
+        self
+    }
+
+    /// Sets the `prompt` values the authorization endpoint accepts and
+    /// metadata advertises. Defaults to
+    /// [`DEFAULT_PROMPT_VALUES_SUPPORTED`]. A request naming another value
+    /// is refused with `invalid_request`.
+    #[must_use]
+    pub fn prompt_values_supported(mut self, values: Vec<String>) -> Self {
+        self.prompt_values_supported = values;
+        self
+    }
+
+    /// Sets the authentication context class references the sign-in hook
+    /// can achieve, advertised as `acr_values_supported` when OpenID Connect
+    /// and the authorization code grant are on.
+    #[must_use]
+    pub fn acr_values_supported(mut self, values: Vec<String>) -> Self {
+        self.acr_values_supported = Some(values);
+        self
+    }
+
     /// Builds the server.
     ///
     /// # Errors
@@ -360,7 +410,10 @@ where
     /// `server_error` when a grant registered with [`grant`](Self::grant)
     /// uses a built-in grant type, two grants share a grant type, the realm holds
     /// anything but printable ASCII, `max_body_bytes` is 0, or the discovery
-    /// `Cache-Control` is not a valid header value.
+    /// `Cache-Control` is not a valid header value, a `prompt_values_supported`
+    /// or `acr_values_supported` entry is empty or holds anything but visible
+    /// ASCII, or [`require_oidc`](Self::require_oidc) is set without signing
+    /// keys.
     pub fn build(self) -> Result<AuthorizationServer<T, R>, OAuth2Error> {
         let mut grants: Vec<Box<dyn Grant<T, R::Context>>> = self
             .authorization_code
@@ -392,6 +445,17 @@ where
             .map_err(|_| {
                 config_error("discovery_cache_control must be a valid header value".to_owned())
             })?;
+        if self.require_oidc && self.signing_keys.is_none() {
+            return Err(config_error(
+                "require_oidc is set but no signing keys were configured, so OpenID Connect is off: this server would issue no ID tokens and answer 404 from the OpenID configuration, JWKS and UserInfo endpoints. Load the signing key (SigningKey::from_jwk) and pass a provider to signing_keys, or drop require_oidc if this server is OAuth only".to_owned(),
+            ));
+        }
+        let prompt_values_supported =
+            supported_values("prompt_values_supported", self.prompt_values_supported)?;
+        let acr_values_supported = self
+            .acr_values_supported
+            .map(|values| supported_values("acr_values_supported", values))
+            .transpose()?;
         Ok(AuthorizationServer {
             resolver: self.resolver,
             grants,
@@ -407,8 +471,29 @@ where
             can_introspect: self.can_introspect,
             introspection_claims: self.introspection_claims,
             dpop: self.dpop,
+            signing_keys: self.signing_keys,
+            prompt_values_supported,
+            acr_values_supported,
         })
     }
+}
+
+fn supported_values(name: &str, values: Vec<String>) -> Result<Vec<String>, OAuth2Error> {
+    if values
+        .iter()
+        .any(|value| value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_graphic()))
+    {
+        return Err(config_error(format!(
+            "{name} entries must be non-empty strings of visible ASCII without spaces"
+        )));
+    }
+    let mut unique: Vec<String> = Vec::with_capacity(values.len());
+    for value in values {
+        if !unique.contains(&value) {
+            unique.push(value);
+        }
+    }
+    Ok(unique)
 }
 
 fn grant_type_order(grant_type: &str) -> usize {
@@ -451,8 +536,26 @@ where
             can_introspect: None,
             introspection_claims: None,
             dpop: None,
+            signing_keys: None,
+            require_oidc: false,
+            prompt_values_supported: DEFAULT_PROMPT_VALUES_SUPPORTED
+                .iter()
+                .map(|&value| value.to_owned())
+                .collect(),
+            acr_values_supported: None,
             types: PhantomData,
         }
+    }
+
+    /// Whether OpenID Connect is on: whether signing keys are configured.
+    pub fn is_oidc_enabled(&self) -> bool {
+        self.signing_keys.is_some()
+    }
+
+    /// The signing keys ID tokens and the JWKS endpoint use, when OpenID
+    /// Connect is on.
+    pub fn signing_keys(&self) -> Option<&dyn SigningKeyProvider> {
+        self.signing_keys.as_deref()
     }
 
     /// The resolver each request's context comes from.
@@ -916,17 +1019,32 @@ where
         {
             metadata.device_authorization_endpoint = url(Endpoint::DeviceAuthorization);
         }
+        metadata.grant_types_supported = Some(grant_types);
         metadata.token_endpoint_auth_methods_supported = Some(
             ["client_secret_basic", "client_secret_post", "none"]
                 .map(str::to_owned)
                 .to_vec(),
         );
+        let challenge_methods: Vec<String> = self
+            .authorization_code
+            .iter()
+            .flat_map(|grant| grant.challenge_methods().names())
+            .map(str::to_owned)
+            .collect();
+        if !challenge_methods.is_empty() {
+            metadata.code_challenge_methods_supported = Some(challenge_methods);
+        }
         metadata.response_types_supported = Some(if has_code_grant {
             vec!["code".to_owned()]
         } else {
             Vec::new()
         });
-        metadata.grant_types_supported = Some(grant_types);
+        if has_code_grant {
+            metadata.authorization_response_iss_parameter_supported = Some(true);
+            metadata.prompt_values_supported = Some(self.prompt_values_supported.clone());
+            metadata.request_parameter_supported = Some(false);
+            metadata.request_uri_parameter_supported = Some(false);
+        }
         metadata.scopes_supported = context
             .scopes_supported()
             .map(<[String]>::to_vec)
@@ -942,6 +1060,24 @@ where
                     .map(|&algorithm| algorithm.to_owned())
                     .collect(),
             );
+        }
+        if let Some(signing_keys) = &self.signing_keys {
+            metadata.jwks_uri = url(Endpoint::Jwks);
+            metadata.userinfo_endpoint = url(Endpoint::Userinfo);
+            metadata.id_token_signing_alg_values_supported = Some(
+                signing_keys
+                    .signing_algorithms()
+                    .iter()
+                    .map(|alg| alg.as_str().to_owned())
+                    .collect(),
+            );
+            metadata.subject_types_supported = Some(vec!["public".to_owned()]);
+            if has_code_grant {
+                metadata.acr_values_supported = self
+                    .acr_values_supported
+                    .clone()
+                    .filter(|values| !values.is_empty());
+            }
         }
         Ok(metadata)
     }
@@ -973,6 +1109,68 @@ where
             .headers_mut()
             .insert(CACHE_CONTROL, self.discovery_cache_control.clone());
         Ok(response)
+    }
+
+    /// Handles an OpenID Connect discovery request
+    /// (`GET /.well-known/openid-configuration`): the same document as
+    /// [`handle_metadata_request`](Self::handle_metadata_request), answered
+    /// 404 `not_found` when OpenID Connect is off, so a relying party fails
+    /// fast instead of reading a document missing its required members.
+    pub async fn handle_oidc_metadata_request(&self, request: &Request) -> Response {
+        self.try_handle_oidc_metadata_request(request)
+            .await
+            .unwrap_or_else(|error| error_response(&error))
+    }
+
+    /// [`handle_oidc_metadata_request`](Self::handle_oidc_metadata_request),
+    /// returning a failure as the error.
+    ///
+    /// # Errors
+    ///
+    /// `not_found` when OpenID Connect is off, and the errors of
+    /// [`try_handle_metadata_request`](Self::try_handle_metadata_request).
+    pub async fn try_handle_oidc_metadata_request(
+        &self,
+        request: &Request,
+    ) -> Result<Response, OAuth2Error> {
+        self.assert_oidc_enabled()?;
+        self.try_handle_metadata_request(request).await
+    }
+
+    /// Handles a JWKS request (`GET /jwks`): the public keys ID tokens and
+    /// JWT access tokens verify against, cacheable for five minutes.
+    /// Answers 404 `not_found` when OpenID Connect is off.
+    pub async fn handle_jwks_request(&self, request: &Request) -> Response {
+        self.try_handle_jwks_request(request)
+            .await
+            .unwrap_or_else(|error| error_response(&error))
+    }
+
+    /// [`handle_jwks_request`](Self::handle_jwks_request), returning a failure
+    /// as the error.
+    ///
+    /// # Errors
+    ///
+    /// `not_found` when OpenID Connect is off, and any error the signing key
+    /// provider returns.
+    pub async fn try_handle_jwks_request(
+        &self,
+        _request: &Request,
+    ) -> Result<Response, OAuth2Error> {
+        let signing_keys = self.assert_oidc_enabled()?;
+        let jwks = signing_keys.public_jwks().await?;
+        let mut response = json_response(StatusCode::OK, &jwks)?;
+        response.headers_mut().insert(
+            CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=300"),
+        );
+        Ok(response)
+    }
+
+    fn assert_oidc_enabled(&self) -> Result<&dyn SigningKeyProvider, OAuth2Error> {
+        self.signing_keys
+            .as_deref()
+            .ok_or_else(|| OAuth2Error::new(ErrorCode::NotFound, "OIDC issuance is not enabled"))
     }
 
     fn read_form(&self, request: &Request) -> Result<Form, OAuth2Error> {

@@ -92,7 +92,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `AuthorizationServerGrants` | `udibo_oauth2::authorization::AuthorizationServerGrants` | authorization |  |
 | `AuthorizationServerServices` | `udibo_oauth2::authorization::AuthorizationServerServices` | authorization |  |
 | `AuthorizationServerContext` | `udibo_oauth2::authorization::AuthorizationServerContext` | authorization |  |
-| `AuthorizationServerOptions` | `udibo_oauth2::authorization::AuthorizationServerOptions` | authorization |  |
+| `AuthorizationServerOptions` | `udibo_oauth2::authorization::AuthorizationServerBuilder` | authorization | Each option is a builder method, such as `signing_keys`, `require_oidc`, `prompt_values_supported`, `acr_values_supported`, `dpop` and `max_body_bytes`; grants register through their typed slots. |
 | `RotatedOutRevocationEvent` | `udibo_oauth2::authorization::RotatedOutRevocationEvent` | authorization |  |
 | `AuthorizeAuthenticationRequest` | `udibo_oauth2::authorization::AuthorizeAuthentication` | authorization | Dereferences to `AuthenticationRequest`. |
 | `AuthenticateUserFn` | `udibo_oauth2::authorization::AuthenticateUser` | authorization | Trait answering `Authentication` (`Authenticated`, `Respond` or `Denied`). |

@@ -323,6 +323,7 @@ struct Options {
     empty_issuer: bool,
     public_suffix: bool,
     max_body_bytes: Option<usize>,
+    prompt_values: Option<Vec<String>>,
 }
 
 fn fixture_with(options: Options) -> Fixture {
@@ -371,6 +372,9 @@ fn fixture_with(options: Options) -> Fixture {
     }
     if options.public_suffix {
         builder = builder.is_public_suffix(|domain| domain == "example.com");
+    }
+    if let Some(values) = options.prompt_values {
+        builder = builder.prompt_values_supported(values);
     }
     if let Some(max) = options.max_body_bytes {
         builder = builder.max_body_bytes(max);
@@ -945,6 +949,18 @@ mod reported_to_the_redirect {
             "invalid_request",
             "prompt value not supported",
         );
+    }
+
+    #[test]
+    fn accepts_only_the_configured_prompt_values() {
+        let fixture = fixture_with(Options {
+            prompt_values: Some(vec!["none".to_owned(), "select_account".to_owned()]),
+            ..Options::default()
+        });
+        let response = authorize(&fixture, &get(&query("&prompt=login")), &user());
+        assert_error_redirect(&response, "invalid_request", "prompt value not supported");
+        let response = authorize(&fixture, &get(&query("&prompt=select_account")), &user());
+        assert!(param(&location(&response), "code").is_some());
     }
 
     #[test]

@@ -1058,6 +1058,10 @@
       "name": "ServerContext",
       "module": "authorization"
     },
+    "server/authorization-server.ts#AuthorizationServerOptions": {
+      "name": "AuthorizationServerBuilder",
+      "note": "Each option is a builder method, such as `signing_keys`, `require_oidc`, `prompt_values_supported`, `acr_values_supported`, `dpop` and `max_body_bytes`; grants register through their typed slots."
+    },
     "server/authorization-server.ts#AuthorizeAuthenticationRequest": {
       "name": "AuthorizeAuthentication",
       "note": "Dereferences to `AuthenticationRequest`."

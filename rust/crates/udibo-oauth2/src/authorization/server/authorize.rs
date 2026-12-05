@@ -20,8 +20,8 @@ use crate::authorization::grants::{
 use crate::authorization::redirect_uri::{is_redirect_uri_pattern, match_redirect_uri};
 use crate::authorization::{
     AuthenticateUser, Authentication, AuthenticationOutcome, AuthorizationCodeContext,
-    AuthorizeAuthentication, Consent, DEFAULT_PROMPT_VALUES_SUPPORTED, Form, HandleConsent,
-    ServerContext, parse_authentication_request, parse_authorize_parameters,
+    AuthorizeAuthentication, Consent, Form, HandleConsent, ServerContext,
+    parse_authentication_request, parse_authorize_parameters,
 };
 use crate::error::{ErrorCode, OAuth2Error, error_response};
 use crate::models::{AuthorizeParameters, Client as _};
@@ -162,7 +162,7 @@ where
             Some(_) => resource_indicator_of(&query)?,
             None => None,
         };
-        let mut requested = parse_authentication_request(&query, DEFAULT_PROMPT_VALUES_SUPPORTED)?;
+        let mut requested = parse_authentication_request(&query, &self.prompt_values_supported)?;
         requested.resource.clone_from(&resource);
         let authentication = AuthorizeAuthentication {
             request: requested,

@@ -1,6 +1,6 @@
 //! PKCE, Proof Key for Code Exchange (RFC 7636).
 
-use std::collections::HashMap;
+use indexmap::IndexMap;
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -37,14 +37,14 @@ impl ChallengeMethod for S256 {
 /// another method to allow it.
 #[derive(Clone)]
 pub struct ChallengeMethods {
-    methods: HashMap<String, Arc<dyn ChallengeMethod>>,
+    methods: IndexMap<String, Arc<dyn ChallengeMethod>>,
 }
 
 impl ChallengeMethods {
     /// A map that allows no method.
     pub fn empty() -> Self {
         Self {
-            methods: HashMap::new(),
+            methods: IndexMap::new(),
         }
     }
 
@@ -62,6 +62,11 @@ impl ChallengeMethods {
         self.methods
             .get(method.unwrap_or("S256"))
             .map(|method| method.as_ref())
+    }
+
+    /// The allowed method names, in the order they were inserted.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.methods.keys().map(String::as_str)
     }
 }
 
