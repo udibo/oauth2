@@ -4,7 +4,8 @@
 //! Implement [`Fixture`] and the suite's fixture trait ([`ServicesFixture`],
 //! and [`AuthorizationCodeFixture`], [`DeviceAuthorizationFixture`],
 //! [`TokenStoreFixture`] or [`ClaimFixture`] for those suites;
-//! [`TokenPolicyFixture`] and [`TokenGeneratorFixture`] stand alone) on a
+//! [`TokenPolicyFixture`], [`TokenGeneratorFixture`] and
+//! [`TokenReaderFixture`] stand alone) on a
 //! type that builds fresh stores, then expand a suite's macro in a test file. Each case
 //! becomes a test named after its id:
 //!
@@ -42,6 +43,7 @@ pub mod dpop_token_storage;
 pub mod token_exchange;
 pub mod token_generator;
 pub mod token_policy;
+pub mod token_reader;
 pub mod token_rotation;
 pub mod token_store;
 pub mod user;
@@ -59,7 +61,7 @@ use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::services::{
     AuthorizationCodeService, AuthorizationCodeTokenStore, ClientService,
     DeviceAuthorizationService, DeviceCodeTokenStore, RefreshTokenStore, TokenGenerator,
-    TokenPolicy, UserService, async_trait,
+    TokenPolicy, TokenReader, UserService, async_trait,
 };
 
 /// How many callers a race case runs at once.
@@ -402,6 +404,57 @@ pub(crate) fn barrier_or_skip<'a, F: ClaimFixture>(
     barrier
 }
 
+/// What the `token-reader` suite reads: one token the reader should resolve,
+/// what it should resolve to, and values it should refuse.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct TokenReaderCase {
+    /// An access token the reader resolves.
+    pub valid_access_token: String,
+    /// The id of the client it was issued to.
+    pub client_id: String,
+    /// The id of the user it was issued for, or `None` for a machine token.
+    pub user_id: Option<String>,
+    /// The scope it grants, as a space-delimited string.
+    pub scope: Option<String>,
+    /// When it expires, if it expires.
+    pub expires_at: Option<std::time::SystemTime>,
+    /// Values the reader must resolve to `None`: unknown, malformed, expired
+    /// or signed by another key, as the reader can tell.
+    pub invalid_access_tokens: Vec<String>,
+}
+
+impl TokenReaderCase {
+    /// A case for `valid_access_token`, issued to `client_id`, with no user,
+    /// scope, expiry or invalid tokens.
+    pub fn new(valid_access_token: impl Into<String>, client_id: impl Into<String>) -> Self {
+        Self {
+            valid_access_token: valid_access_token.into(),
+            client_id: client_id.into(),
+            user_id: None,
+            scope: None,
+            expires_at: None,
+            invalid_access_tokens: Vec::new(),
+        }
+    }
+}
+
+/// Builds the token reader under test for the `token-reader` suite.
+#[async_trait]
+pub trait TokenReaderFixture: Fixture {
+    /// The application's types.
+    type Types: OAuth2Types;
+
+    /// The reader under test.
+    fn token_reader(&self) -> &dyn TokenReader<Self::Types>;
+
+    /// Issues the token the cases read, and says what it should resolve to.
+    async fn setup(&self) -> TokenReaderCase;
+
+    /// The id of `user`.
+    fn user_id(&self, user: &<Self::Types as OAuth2Types>::User) -> String;
+}
+
 /// Builds the token policy under test for the `token-policy` suite.
 pub trait TokenPolicyFixture: Fixture {
     /// The application's types.
@@ -553,6 +606,7 @@ pub use crate::{
     run_code_exchange_contract_tests, run_device_authorization_service_contract_tests,
     run_device_code_exchange_contract_tests, run_dpop_token_storage_contract_tests,
     run_token_exchange_contract_tests, run_token_generator_contract_tests,
-    run_token_policy_contract_tests, run_token_rotation_contract_tests,
-    run_token_store_contract_tests, run_user_service_contract_tests,
+    run_token_policy_contract_tests, run_token_reader_contract_tests,
+    run_token_rotation_contract_tests, run_token_store_contract_tests,
+    run_user_service_contract_tests,
 };

@@ -858,6 +858,37 @@
     "testing/contract/token-rotation.ts#RotationTokenStore": {
       "name": "ContractTokenStore",
       "note": "The rotation suite takes the `ContractTokenStore` every token suite uses."
+    },
+    "server/resource-server.ts#BEARER_TOKEN": {
+      "skip": "`ResourceServer::presented_token` reads the bearer token; the pattern is private."
+    },
+    "server/resource-server.ts#ResourceServerServices": {
+      "name": "ResourceContext",
+      "module": "services",
+      "note": "A trait the resolved context implements; `token_reader` returns the reader for the request."
+    },
+    "server/resource-server.ts#ResourceServerContext": {
+      "name": "ResourceContext",
+      "module": "services",
+      "note": "A `Resolver` resolves each request's context from its head; `StaticResolver` serves one context to every request."
+    },
+    "server/resource-server.ts#ResourceServerOptions": {
+      "skip": "`ResourceServer::new(resolver)` then `with_realm`, `with_clock_skew`, `with_clock` and `with_max_token_body_bytes`."
+    },
+    "server/resource-server.ts#AuthenticatedContext": {
+      "name": "Authenticated",
+      "note": "Holds the token and its authorization; `client`, `user`, `scope` and `actor` read from the token."
+    },
+    "testing/contract/token-reader.ts#runTokenReaderContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/token-reader.ts#TokenReaderContractFixture": {
+      "name": "TokenReaderCase",
+      "note": "What `TokenReaderFixture::setup` returns."
+    },
+    "testing/contract/token-reader.ts#TokenReaderContractOptions": {
+      "name": "TokenReaderFixture",
+      "note": "A trait the fixture type implements; `new` builds a fresh reader per case."
     }
   }
 }

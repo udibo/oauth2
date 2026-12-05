@@ -2,8 +2,9 @@
 //! users, authorization codes, device authorizations and tokens, plus the
 //! token policy and generator the grants issue tokens with.
 //!
-//! [`TokenReader`] is available with the `resource` feature; everything else
-//! needs `authorization`.
+//! [`TokenReader`], and the [`Resolver`] and [`ResourceContext`] the servers
+//! resolve each request's stores through, are available with the `resource`
+//! feature; everything else needs `authorization`.
 //!
 //! Each is an `async` trait usable as `Arc<dyn Trait<T>>`. Implement them
 //! with [`async_trait`](macro@async_trait), the attribute this module's traits are declared
@@ -24,6 +25,7 @@ mod authorization_code;
 mod client;
 #[cfg(feature = "authorization")]
 mod device_authorization;
+mod resolve;
 mod token;
 #[cfg(feature = "authorization")]
 mod token_policy;
@@ -37,6 +39,7 @@ pub use authorization_code::{AuthorizationCodeService, DEFAULT_AUTHORIZATION_COD
 pub use client::ClientService;
 #[cfg(feature = "authorization")]
 pub use device_authorization::{DeviceAuthorizationKey, DeviceAuthorizationService};
+pub use resolve::{Resolver, ResourceContext, StaticResolver};
 pub use token::TokenReader;
 #[cfg(feature = "authorization")]
 pub use token::{
