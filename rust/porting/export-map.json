@@ -332,7 +332,7 @@
     },
     "identity/service.ts": {
       "crate": "udibo-oauth2-identity",
-      "module": ""
+      "module": "service"
     },
     "identity/errors.ts": {
       "crate": "udibo-oauth2-identity",
@@ -1219,6 +1219,18 @@
     },
     "identity/migration.ts#PhcHash": {
       "note": "`version` is `Option<u32>`; `parse_phc` refuses a `v=` field that is not a whole number, where TypeScript keeps `NaN`."
+    },
+    "identity/service.ts#IdentityServiceOptions": {
+      "skip": "`IdentityService::builder(users, sleep)` returns an `IdentityServiceBuilder` with one method per option; `build()` refuses contradictory options. `IdentityTtls`, `SignInCodes` and `IdentityRateLimiters` group the nested ones."
+    },
+    "identity/service.ts#VerifyEmailInput": {
+      "skip": "`IdentityService::verify_email(token, session_user_id)` takes the fields as arguments."
+    },
+    "identity/service.ts#IdentityUser": {
+      "skip": "`IdentityUserStore::User` is an associated type bounded by `udibo_oauth2::models::User`."
+    },
+    "identity/service.ts#ConsumeSignInLinkOptions": {
+      "note": "Built with `ConsumeSignInLinkOptions::default()`, `with_nonce` and `requiring_binding`."
     }
   }
 }

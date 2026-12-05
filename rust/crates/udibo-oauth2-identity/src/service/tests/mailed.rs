@@ -1,8 +1,8 @@
 //! `describe("IdentityService resetPassword voids other credentials")` and
 //! `describe("IdentityService mailed links bind to the address they were
 //! sent to")`. The TypeScript store-offline case also counts one
-//! `console.error` line; the Rust service writes it to stderr, which the
-//! test does not capture.
+//! `console.error` line; the Rust service logs it as a `tracing` event,
+//! which the test does not capture.
 
 use std::sync::Weak;
 use std::sync::atomic::{AtomicBool, Ordering};

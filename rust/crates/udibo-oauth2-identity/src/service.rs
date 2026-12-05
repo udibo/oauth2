@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use async_trait::async_trait;
 use serde_json::{Map, Value};
-use udibo_oauth2::client::Sleep;
+pub use udibo_oauth2::client::Sleep;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::models::User;
 use udibo_oauth2::secret::SecretString;
@@ -962,7 +962,10 @@ fn unparsable_url(error: url::ParseError) -> IdentityError {
 impl<S: IdentityUserStore> IdentityService<S> {
     /// A builder over `users`. `sleep` waits out the failed-sign-in floor:
     /// the crate has no runtime of its own, so pass your runtime's timer
-    /// (`Arc::new(|d| Box::pin(tokio::time::sleep(d)))`).
+    /// (`Arc::new(|d| Box::pin(tokio::time::sleep(d)))`). A `sleep` that
+    /// returns at once turns the floor off, so a failed sign-in answers
+    /// faster than a successful one; keep that to tests
+    /// (`udibo_oauth2_testing::identity::instant_sleep`).
     pub fn builder(users: Arc<S>, sleep: Sleep) -> IdentityServiceBuilder<S> {
         IdentityServiceBuilder {
             users,

@@ -2,8 +2,8 @@
 //!
 //! Not ported: "reports a hash failure before the store call as
 //! credential_write_failed". [`PasswordHasherLike::hash`] cannot fail in
-//! Rust. The `console.error` counts are not checked; the service writes
-//! those lines to stderr.
+//! Rust. The `console.error` counts are not checked; the service logs
+//! those lines as `tracing` events.
 
 use std::collections::HashSet;
 use std::time::SystemTime;

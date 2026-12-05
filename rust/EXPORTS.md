@@ -375,18 +375,18 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `RevocableSessionService` | `udibo_oauth2_identity::session::RevocableSessionService` |  |  |
 | `SessionSummary` | `udibo_oauth2_identity::session::SessionSummary` |  |  |
 | `supportsSessionListing` |  |  | Not ported: A store offers listing by implementing `ListableSessionService`, checked at compile time. |
-| `ConsumeSignInLinkOptions` | `udibo_oauth2_identity::ConsumeSignInLinkOptions` |  |  |
-| `ConsumeSignInLinkResult` | `udibo_oauth2_identity::ConsumeSignInLinkResult` |  |  |
-| `IdentityRateLimiters` | `udibo_oauth2_identity::IdentityRateLimiters` |  |  |
-| `IdentityService` | `udibo_oauth2_identity::IdentityService` |  |  |
-| `IdentityServiceOptions` | `udibo_oauth2_identity::IdentityServiceOptions` |  |  |
-| `IdentityUser` | `udibo_oauth2_identity::IdentityUser` |  |  |
-| `IdentityUserStore` | `udibo_oauth2_identity::IdentityUserStore` |  |  |
-| `ReplaceCredentialBinding` | `udibo_oauth2_identity::ReplaceCredentialBinding` |  |  |
-| `UnlockAccountResult` | `udibo_oauth2_identity::UnlockAccountResult` |  |  |
-| `VerifyEmailInput` | `udibo_oauth2_identity::VerifyEmailInput` |  |  |
-| `VerifyEmailResult` | `udibo_oauth2_identity::VerifyEmailResult` |  |  |
-| `VerifySignInCodeResult` | `udibo_oauth2_identity::VerifySignInCodeResult` |  |  |
+| `ConsumeSignInLinkOptions` | `udibo_oauth2_identity::service::ConsumeSignInLinkOptions` |  | Built with `ConsumeSignInLinkOptions::default()`, `with_nonce` and `requiring_binding`. |
+| `ConsumeSignInLinkResult` | `udibo_oauth2_identity::service::ConsumeSignInLinkResult` |  |  |
+| `IdentityRateLimiters` | `udibo_oauth2_identity::service::IdentityRateLimiters` |  |  |
+| `IdentityService` | `udibo_oauth2_identity::service::IdentityService` |  |  |
+| `IdentityServiceOptions` |  |  | Not ported: `IdentityService::builder(users, sleep)` returns an `IdentityServiceBuilder` with one method per option; `build()` refuses contradictory options. `IdentityTtls`, `SignInCodes` and `IdentityRateLimiters` group the nested ones. |
+| `IdentityUser` |  |  | Not ported: `IdentityUserStore::User` is an associated type bounded by `udibo_oauth2::models::User`. |
+| `IdentityUserStore` | `udibo_oauth2_identity::service::IdentityUserStore` |  |  |
+| `ReplaceCredentialBinding` | `udibo_oauth2_identity::service::ReplaceCredentialBinding` |  |  |
+| `UnlockAccountResult` | `udibo_oauth2_identity::service::UnlockAccountResult` |  |  |
+| `VerifyEmailInput` |  |  | Not ported: `IdentityService::verify_email(token, session_user_id)` takes the fields as arguments. |
+| `VerifyEmailResult` | `udibo_oauth2_identity::service::VerifyEmailResult` |  |  |
+| `VerifySignInCodeResult` | `udibo_oauth2_identity::service::VerifySignInCodeResult` |  |  |
 | `EmailOtpService` | `udibo_oauth2_identity::otp::EmailOtpService` |  |  |
 | `EmailOtpServiceOptions` |  |  | Not ported: `EmailOtpService::new(store)` with `with_digits`, `with_ttl`, `with_max_attempts`, `with_rate_limiter`, `with_protection_mode` and `with_clock`. |
 | `MemoryOtpStore` | `udibo_oauth2_identity::otp::MemoryOtpStore` |  |  |
