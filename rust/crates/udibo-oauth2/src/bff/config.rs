@@ -341,6 +341,16 @@ pub enum BffConfigError {
         /// The value.
         value: String,
     },
+    /// A proxy target that is not an absolute URL.
+    ProxyTarget {
+        /// The target as given.
+        target: String,
+    },
+    /// A proxy `forward_headers` entry that is not a header name.
+    ProxyHeader {
+        /// The entry as given.
+        name: String,
+    },
 }
 
 /// Why an authorize parameter name was refused.
@@ -433,6 +443,15 @@ impl fmt::Display for BffConfigError {
                  EncryptedCookieSessionStore cannot enumerate sessions",
             ),
             Self::Zero { field } => write!(f, "{field} must be at least 1"),
+            Self::ProxyTarget { target } => {
+                write!(f, "the proxy target {target:?} is not an absolute URL")
+            }
+            Self::ProxyHeader { name } => {
+                write!(
+                    f,
+                    "the proxy forward_headers entry {name:?} is not a header name"
+                )
+            }
             Self::AuthorizeParam {
                 option,
                 name,

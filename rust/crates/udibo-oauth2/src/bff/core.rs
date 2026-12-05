@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -10,8 +10,8 @@ use futures_channel::oneshot;
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 use http::header::{
-    AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, HOST, HeaderName, HeaderValue, LOCATION,
-    SET_COOKIE, VARY, WWW_AUTHENTICATE,
+    AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, HOST, HeaderValue, LOCATION, SET_COOKIE, VARY,
+    WWW_AUTHENTICATE,
 };
 use http::request::Parts;
 use http::{Method, StatusCode};
@@ -45,6 +45,10 @@ use crate::url::{
     LoginContinuationOptions, SafeReturnToOptions, login_continuation, safe_return_to,
 };
 use crate::{Request, Response};
+
+#[cfg(feature = "resource")]
+pub(super) mod protect;
+pub(super) mod proxy;
 
 const MAX_SESSION_COOKIE_NAME_VALUE_BYTES: usize = 3900;
 const DEFAULT_LOGIN_STATE_TTL: Duration = Duration::from_secs(10 * 60);
@@ -2073,20 +2077,6 @@ fn temporarily_unavailable() -> Response {
         )
         .with_status(StatusCode::BAD_GATEWAY),
     )
-}
-
-#[allow(dead_code, reason = "used by the proxy steps")]
-fn header_name(name: &str) -> Option<HeaderName> {
-    HeaderName::from_bytes(name.as_bytes()).ok()
-}
-
-#[allow(dead_code, reason = "used by the proxy steps")]
-fn distinct(values: impl IntoIterator<Item = String>) -> Vec<String> {
-    let mut seen = HashSet::new();
-    values
-        .into_iter()
-        .filter(|value| seen.insert(value.clone()))
-        .collect()
 }
 
 #[allow(dead_code, reason = "kept for the session probe body")]

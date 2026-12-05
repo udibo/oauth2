@@ -21,6 +21,14 @@ mod memory_session;
 mod rotated;
 mod session_store;
 
+#[cfg(feature = "resource")]
+#[cfg_attr(docsrs, doc(cfg(feature = "resource")))]
+pub use self::core::protect::Protected;
+pub use self::core::proxy::{
+    BffProxy, DEFAULT_PROXY_FORWARD_HEADERS, ProxyAnswer, ProxyOptions, ProxyPathError,
+    ProxyRequest, ProxyStep, build_downstream_headers, build_upstream_headers,
+    is_invalid_token_challenge, resolve_forward_headers, resolve_proxy_url,
+};
 pub use self::core::{AttachToken, Bff, BffBuilder, SessionRead};
 pub use auth_request_store::{
     AUTH_REQUEST_COOKIE_KEY_INFO, AuthRequestStorageFactory, DEFAULT_AUTH_REQUEST_COOKIE_TTL,
