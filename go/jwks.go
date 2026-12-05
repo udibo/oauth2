@@ -1,0 +1,219 @@
+package oauth2
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/rsa"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	jose "github.com/go-jose/go-jose/v4"
+)
+
+type JWKSOptions struct {
+	Issuer, Audience, JWKSURL string
+	Lookup                    ModelLookup
+	Clock                     Clock
+	HTTPClient                *http.Client
+	AllowLoopbackHTTP         bool
+	// Algorithms defaults to ES256 and RS256. Only asymmetric algorithms are supported.
+	Algorithms []string
+}
+
+type JWKSTokenReader struct {
+	options JWKSOptions
+	http    *DirectClient
+	keys    *MemoryDiscoveryCache
+}
+
+func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
+	if o.Clock == nil || o.Lookup.Client == nil || o.Audience == "" {
+		return nil, errors.New("JWKS reader requires clock, client lookup and audience")
+	}
+	if err := safeEndpoint(o.Issuer, o.AllowLoopbackHTTP); err != nil {
+		return nil, err
+	}
+	u, _ := url.Parse(o.Issuer)
+	if u.RawQuery != "" || u.ForceQuery {
+		return nil, errors.New("issuer cannot contain a query")
+	}
+	if o.JWKSURL != "" {
+		if err := safeEndpoint(o.JWKSURL, o.AllowLoopbackHTTP); err != nil {
+			return nil, err
+		}
+	}
+	o.Algorithms = slices.Clone(o.Algorithms)
+	if o.Algorithms == nil {
+		o.Algorithms = []string{"ES256", "RS256"}
+	}
+	if len(o.Algorithms) == 0 {
+		return nil, errors.New("at least one signing algorithm required")
+	}
+	for _, alg := range o.Algorithms {
+		switch alg {
+		case "ES256", "ES384", "ES512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "EdDSA":
+		default:
+			return nil, errors.New("unsupported JWKS signing algorithm")
+		}
+	}
+	return &JWKSTokenReader{options: o, http: &DirectClient{http: protocolHTTPClient(o.HTTPClient)}, keys: NewMemoryDiscoveryCache(o.Clock, 30*time.Second, 1)}, nil
+}
+
+func (r *JWKSTokenReader) load(ctx context.Context) (json.RawMessage, error) {
+	endpoint := r.options.JWKSURL
+	if endpoint == "" {
+		u, _ := url.Parse(r.options.Issuer)
+		origin := u.Scheme + "://" + u.Host
+		path := strings.TrimSuffix(u.EscapedPath(), "/")
+		for _, candidate := range []string{origin + "/.well-known/oauth-authorization-server" + path, origin + "/.well-known/openid-configuration" + path, origin + path + "/.well-known/openid-configuration"} {
+			doc, err := r.http.request(ctx, candidate, nil, 262144)
+			if err != nil || memberString(doc, "issuer") != r.options.Issuer {
+				continue
+			}
+			target := memberString(doc, "jwks_uri")
+			if safeEndpoint(target, r.options.AllowLoopbackHTTP) == nil {
+				endpoint = target
+				break
+			}
+		}
+		if endpoint == "" {
+			return nil, errors.New("no usable issuer JWKS endpoint")
+		}
+	}
+	fields, err := r.http.request(ctx, endpoint, nil, 262144)
+	if err != nil {
+		return nil, err
+	}
+	raw := fields["keys"]
+	var keys []json.RawMessage
+	if json.Unmarshal(raw, &keys) != nil || len(keys) == 0 || len(keys) > 128 {
+		return nil, errors.New("invalid issuer JWKS")
+	}
+	return raw, nil
+}
+
+func matchesJWK(key *jose.JSONWebKey, alg string) bool {
+	if !key.IsPublic() || !key.Valid() || (key.Algorithm != "" && key.Algorithm != alg) || (key.Use != "" && key.Use != "sig") {
+		return false
+	}
+	switch k := key.Key.(type) {
+	case *ecdsa.PublicKey:
+		return alg == "ES256" && k.Curve.Params().BitSize == 256 || alg == "ES384" && k.Curve.Params().BitSize == 384 || alg == "ES512" && k.Curve.Params().BitSize == 521
+	case *rsa.PublicKey:
+		return (strings.HasPrefix(alg, "RS") || strings.HasPrefix(alg, "PS")) && k.N.BitLen() >= 2048
+	case ed25519.PublicKey:
+		return alg == "EdDSA"
+	}
+	return false
+}
+
+// GetToken verifies an RFC 9068 access token before resolving its application models.
+func (r *JWKSTokenReader) GetToken(ctx context.Context, compact string) (*Token, error) {
+	header, _, ok := strings.Cut(compact, ".")
+	if !ok || len(compact) > 65536 || strings.Count(compact, ".") != 2 {
+		return nil, nil
+	}
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(header)
+	if err != nil {
+		return nil, nil
+	}
+	fields, err := readMembers(raw)
+	if err != nil || fields["crit"] != nil || fields["b64"] != nil {
+		return nil, nil
+	}
+	typ := strings.ToLower(memberString(fields, "typ"))
+	if typ != "at+jwt" && typ != "application/at+jwt" {
+		return nil, nil
+	}
+	alg := memberString(fields, "alg")
+	if !slices.Contains(r.options.Algorithms, alg) {
+		return nil, nil
+	}
+	kid := memberString(fields, "kid")
+	if fields["kid"] != nil && kid == "" {
+		return nil, nil
+	}
+	jws, err := jose.ParseSignedCompact(compact, []jose.SignatureAlgorithm{jose.SignatureAlgorithm(alg)})
+	if err != nil {
+		return nil, nil
+	}
+	entry, err := r.keys.Resolve(ctx, r.options.Issuer, r.load)
+	if err != nil {
+		e, _ := NewError(ErrorOptions{Code: "temporarily_unavailable", Cause: err})
+		return nil, e
+	}
+	var keys []json.RawMessage
+	if err = json.Unmarshal(entry.Metadata, &keys); err != nil {
+		return nil, err
+	}
+	for _, rawKey := range keys {
+		members, err := readMembers(rawKey)
+		if err != nil {
+			continue
+		}
+		if kid != "" && memberString(members, "kid") != kid {
+			continue
+		}
+		if ops := members["key_ops"]; ops != nil {
+			var values []string
+			if json.Unmarshal(ops, &values) != nil || !slices.Contains(values, "verify") {
+				continue
+			}
+		}
+		var key jose.JSONWebKey
+		if err = json.Unmarshal(rawKey, &key); err != nil || !matchesJWK(&key, alg) {
+			continue
+		}
+		payload, err := jws.Verify(key.Key)
+		if err != nil {
+			continue
+		}
+		return r.token(ctx, compact, payload)
+	}
+	return nil, nil
+}
+
+func (r *JWKSTokenReader) token(ctx context.Context, compact string, payload []byte) (*Token, error) {
+	data, err := readMembers(payload)
+	if err != nil || memberString(data, "iss") != r.options.Issuer || !hasAudience(data["aud"], r.options.Audience) {
+		return nil, nil
+	}
+	for _, key := range []string{"client_id", "jti", "sub"} {
+		if memberString(data, key) == "" {
+			return nil, nil
+		}
+	}
+	for _, key := range []string{"nonce", "at_hash", "c_hash", "s_hash"} {
+		if data[key] != nil {
+			return nil, nil
+		}
+	}
+	now := r.options.Clock()
+	if _, ok := numericDate(data["iat"]); !ok || JWTExpired(now, data["exp"], 0, true) {
+		return nil, nil
+	}
+	exp, ok := numericDate(data["exp"])
+	if !ok {
+		return nil, nil
+	}
+	if raw := data["nbf"]; raw != nil {
+		nbf, ok := numericDate(raw)
+		if !ok || time.Unix(now.Unix(), 0).Before(nbf) {
+			return nil, nil
+		}
+	}
+	// A fractional exp remains valid throughout its containing whole second.
+	if exp.Nanosecond() != 0 {
+		exp = time.Unix(exp.Unix()+1, 0)
+	}
+	token := &Token{AccessToken: compact, Claims: data}
+	token.ExpiresAt = &exp
+	return tokenFromClaims(ctx, token, r.options.Lookup, "")
+}

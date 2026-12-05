@@ -195,7 +195,16 @@ func (c *DirectClient) Revoke(ctx context.Context, token, hint string) error {
 // DoBearer sends req to the caller's trusted resource origin, attaches a
 // bearer access token and refuses redirects. The caller closes the response.
 func (c *DirectClient) DoBearer(ctx context.Context, req *http.Request, resourceOrigin string, token *ClientToken) (*http.Response, error) {
-	if req == nil || req.URL == nil || token == nil || token.AccessToken == "" || !strings.EqualFold(token.TokenType, "Bearer") || StoredExpired(c.options.Clock(), token.ExpiresAt, 0) {
+	if token == nil || !strings.EqualFold(token.TokenType, "Bearer") {
+		return nil, errors.New("bearer token required")
+	}
+	return c.DoResource(ctx, req, resourceOrigin, token)
+}
+
+// DoResource sends a bearer or DPoP credential only to the trusted resource
+// origin. Each sender-constrained request receives a fresh proof.
+func (c *DirectClient) DoResource(ctx context.Context, req *http.Request, resourceOrigin string, token *ClientToken) (*http.Response, error) {
+	if req == nil || req.URL == nil || token == nil || token.AccessToken == "" || StoredExpired(c.options.Clock(), token.ExpiresAt, 0) {
 		return nil, errors.New("missing or expired bearer credential")
 	}
 	if err := safeEndpoint(resourceOrigin, c.options.AllowLoopbackHTTP); err != nil {
@@ -210,6 +219,107 @@ func (c *DirectClient) DoBearer(ctx context.Context, req *http.Request, resource
 	if out.Header == nil {
 		out.Header = make(http.Header)
 	}
-	out.Header.Set("Authorization", "Bearer "+token.AccessToken)
+	switch {
+	case strings.EqualFold(token.TokenType, "DPoP") && c.options.DPoPKey != nil:
+		proof, err := c.options.DPoPKey.Proof(c.options.Clock, out.Method, out.URL.String(), token.AccessToken, "")
+		if err != nil {
+			return nil, err
+		}
+		out.Header.Set("DPoP", proof)
+		out.Header.Set("Authorization", "DPoP "+token.AccessToken)
+	case strings.EqualFold(token.TokenType, "Bearer") && c.options.DPoPKey == nil:
+		out.Header.Del("DPoP")
+		out.Header.Set("Authorization", "Bearer "+token.AccessToken)
+	default:
+		return nil, errors.New("token binding mismatch")
+	}
 	return c.http.Do(out)
+}
+
+// DoResourceWithRefresh retries once after the resource answers 401 with an
+// invalid_token challenge. A request body must be replayable for a retry.
+// Persist the returned credential even when sending the retried request fails.
+// Callers serialize refreshes for each session.
+func (c *DirectClient) DoResourceWithRefresh(ctx context.Context, req *http.Request, origin string, token *ClientToken) (*http.Response, *ClientToken, error) {
+	res, err := c.DoResource(ctx, req, origin, token)
+	if err != nil {
+		return nil, token, err
+	}
+	if res.StatusCode != 401 || token.RefreshToken == "" || !reportsInvalidToken(res.Header.Values("WWW-Authenticate"), token.TokenType) || (req.Body != nil && req.Body != http.NoBody && req.GetBody == nil) {
+		return res, token, nil
+	}
+	res.Body.Close()
+	retry := req.Clone(ctx)
+	if req.GetBody != nil {
+		retry.Body, err = req.GetBody()
+		if err != nil {
+			return nil, token, err
+		}
+	}
+	rotated, err := c.Refresh(ctx, token.RefreshToken)
+	if err != nil {
+		if retry.Body != nil {
+			retry.Body.Close()
+		}
+		return nil, token, err
+	}
+	res, err = c.DoResource(ctx, retry, origin, rotated)
+	return res, rotated, err
+}
+
+// Split only outside quoted strings, so challenge descriptions cannot be
+// mistaken for authentication parameters or new challenges.
+func reportsInvalidToken(headers []string, scheme string) bool {
+	for _, line := range headers {
+		active := false
+		for len(line) > 0 {
+			n := 0
+			quoted, escaped := false, false
+			for ; n < len(line); n++ {
+				b := line[n]
+				if escaped {
+					escaped = false
+					continue
+				}
+				if quoted && b == '\\' {
+					escaped = true
+					continue
+				}
+				if b == '"' {
+					quoted = !quoted
+				}
+				if b == ',' && !quoted {
+					break
+				}
+			}
+			if quoted {
+				break
+			}
+			field := strings.TrimSpace(line[:n])
+			if n == len(line) {
+				line = ""
+			} else {
+				line = line[n+1:]
+			}
+			i := strings.IndexAny(field, " \t=")
+			if i < 0 {
+				active = false
+				continue
+			}
+			name := field[:i]
+			rest := strings.TrimSpace(field[i:])
+			if !strings.HasPrefix(rest, "=") {
+				active = strings.EqualFold(name, scheme)
+				field = rest
+			}
+			k, v, ok := strings.Cut(field, "=")
+			if ok && active && strings.EqualFold(strings.TrimSpace(k), "error") {
+				v = strings.TrimSpace(v)
+				if v == "invalid_token" || v == `"invalid_token"` {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }

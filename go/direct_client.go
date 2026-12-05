@@ -18,6 +18,8 @@ import (
 // DirectClientOptions configures a confidential or public client for a trusted
 // issuer. Explicit endpoints are useful when discovery is unavailable.
 type DirectClientOptions struct {
+	// DPoPKey binds token and resource requests to an ES256 key.
+	DPoPKey                              *DPoPKey
 	Issuer, ClientID, ClientSecret       string
 	TokenEndpoint, IntrospectionEndpoint string
 	TokenEndpointAuthMethod              ClientAuthMethod
@@ -26,6 +28,8 @@ type DirectClientOptions struct {
 	HTTPClient                           *http.Client
 	// AllowLoopbackHTTP permits HTTP only for a literal loopback IP.
 	AllowLoopbackHTTP bool
+	// DisallowPrivateNetwork restricts every connection to public Internet peers.
+	DisallowPrivateNetwork bool
 }
 
 type DirectClient struct {
@@ -75,18 +79,29 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 			return nil, errors.New("issuer must not contain a query")
 		}
 	}
+	cache := o.DiscoveryCache
+	if cache == nil {
+		cache = NewMemoryDiscoveryCache(o.Clock, time.Hour, 100)
+	}
+	client := protocolHTTPClient(o.HTTPClient)
+	if o.DisallowPrivateNetwork {
+		if client.Transport != nil {
+			return nil, errors.New("private network restrictions require the built-in transport")
+		}
+		client.Transport = publicTransport()
+	}
+	return &DirectClient{options: o, http: client, cache: cache}, nil
+}
+
+func protocolHTTPClient(source *http.Client) *http.Client {
 	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if source := o.HTTPClient; source != nil {
+	if source != nil {
 		client.Transport = source.Transport
 		if source.Timeout > 0 {
 			client.Timeout = source.Timeout
 		}
 	}
-	cache := o.DiscoveryCache
-	if cache == nil {
-		cache = NewMemoryDiscoveryCache(o.Clock, time.Hour, 100)
-	}
-	return &DirectClient{options: o, http: client, cache: cache}, nil
+	return client
 }
 
 func safeEndpoint(raw string, allowLoopback bool) error {
@@ -171,19 +186,50 @@ func (c *DirectClient) postOrGet(ctx context.Context, target string, form url.Va
 			req.Header.Set("Authorization", BasicAuth(c.options.ClientID, c.options.ClientSecret))
 		}
 	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, 0, err
+	bind := form != nil && form.Has("grant_type") && c.options.DPoPKey != nil
+	nonce := ""
+	for attempt := 0; ; attempt++ {
+		if bind {
+			proof, err := c.options.DPoPKey.Proof(c.options.Clock, method, target, "", nonce)
+			if err != nil {
+				return nil, 0, err
+			}
+			req.Header.Set("DPoP", proof)
+		}
+		resp, err := c.http.Do(req)
+		if err != nil {
+			return nil, 0, err
+		}
+		body, err := readLimitedResponse(resp, limit)
+		if err != nil {
+			return nil, 0, err
+		}
+		if bind && attempt == 0 && (resp.StatusCode == 400 || resp.StatusCode == 401) {
+			fields, _ := readMembers(body)
+			nonces := resp.Header.Values("DPoP-Nonce")
+			if len(nonces) == 1 && nonces[0] != "" && memberString(fields, "error") == "use_dpop_nonce" {
+				nonce = nonces[0]
+				req.Body, err = req.GetBody()
+				if err != nil {
+					return nil, 0, err
+				}
+				continue
+			}
+		}
+		return body, resp.StatusCode, nil
 	}
+}
+
+func readLimitedResponse(resp *http.Response, limit int64) ([]byte, error) {
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	if int64(len(body)) > limit {
-		return nil, 0, errors.New("protocol response exceeded size limit")
+		return nil, errors.New("protocol response exceeded size limit")
 	}
-	return body, resp.StatusCode, nil
+	return body, nil
 }
 
 func (c *DirectClient) request(ctx context.Context, target string, form url.Values, limit int64) (map[string]json.RawMessage, error) {
@@ -317,8 +363,12 @@ func (c *DirectClient) exchange(ctx context.Context, target string, form url.Val
 		return nil, errors.New("error member in successful token response")
 	}
 	t := &ClientToken{AccessToken: memberString(fields, "access_token"), TokenType: memberString(fields, "token_type"), Scope: memberString(fields, "scope")}
-	if t.AccessToken == "" || !strings.EqualFold(t.TokenType, "Bearer") {
-		return nil, errors.New("invalid bearer token response")
+	wantType := "Bearer"
+	if c.options.DPoPKey != nil {
+		wantType = "DPoP"
+	}
+	if t.AccessToken == "" || !strings.EqualFold(t.TokenType, wantType) {
+		return nil, errors.New("unexpected access token type")
 	}
 	if raw, ok := fields["refresh_token"]; ok {
 		if err := json.Unmarshal(raw, &t.RefreshToken); err != nil || t.RefreshToken == "" {

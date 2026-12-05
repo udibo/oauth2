@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -107,6 +108,12 @@ func (r *IntrospectionTokenReader) GetToken(ctx context.Context, access string) 
 			return nil, nil
 		}
 	}
+	return tokenFromClaims(ctx, t, r.Lookup, typ)
+}
+
+func tokenFromClaims(ctx context.Context, t *Token, lookup ModelLookup, typ string) (*Token, error) {
+	data := t.Claims
+	var err error
 	if v := data["cnf"]; v != nil {
 		cnf, err := readMembers(v)
 		if err != nil {
@@ -140,7 +147,7 @@ func (r *IntrospectionTokenReader) GetToken(ctx context.Context, access string) 
 	if id == "" {
 		return nil, nil
 	}
-	t.Client, err = r.Lookup.Client(ctx, id)
+	t.Client, err = lookup.Client(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -153,10 +160,10 @@ func (r *IntrospectionTokenReader) GetToken(ctx context.Context, access string) 
 			return nil, nil
 		}
 		if sub != id {
-			if r.Lookup.User == nil {
+			if lookup.User == nil {
 				return nil, nil
 			}
-			t.User, err = r.Lookup.User(ctx, sub)
+			t.User, err = lookup.User(ctx, sub)
 			if err != nil {
 				return nil, err
 			}
@@ -168,6 +175,7 @@ func (r *IntrospectionTokenReader) GetToken(ctx context.Context, access string) 
 	return t, nil
 }
 
+var dpopHeader = regexp.MustCompile(`^ *[Dd][Pp][Oo][Pp] +([A-Za-z0-9._~+/-]+=*) *$`)
 var bearerHeader = regexp.MustCompile(`^ *[Bb][Ee][Aa][Rr][Ee][Rr] +([A-Za-z0-9._~+/-]+=*) *$`)
 
 type tokenContextKey struct{}
@@ -182,6 +190,21 @@ func RequestToken(ctx context.Context) (*Token, bool) {
 // Sender-constrained credentials always require their proof and are refused by
 // this bearer-only handler.
 func BearerHandler(reader TokenReader, clock Clock, required []string, next http.Handler) http.Handler {
+	return protectedHandler(reader, clock, required, next, "", nil)
+}
+
+// DPoPHandler accepts bearer credentials and verifies sender-constrained ones
+// against the configured public origin. Inbound Host and forwarded headers
+// cannot change the expected proof target.
+func DPoPHandler(reader TokenReader, clock Clock, required []string, next http.Handler, origin string, replay DPoPReplayStore) (http.Handler, error) {
+	u, err := url.Parse(origin)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") || replay == nil {
+		return nil, errors.New("public DPoP origin and replay store required")
+	}
+	return protectedHandler(reader, clock, required, next, u.Scheme+"://"+u.Host, &DPoPVerifier{Clock: clock, Replay: replay}), nil
+}
+
+func protectedHandler(reader TokenReader, clock Clock, required []string, next http.Handler, origin string, verifier *DPoPVerifier) http.Handler {
 	if reader == nil || clock == nil || next == nil {
 		panic("oauth2: missing bearer handler dependency")
 	}
@@ -193,6 +216,12 @@ func BearerHandler(reader TokenReader, clock Clock, required []string, next http
 				challenge := `Bearer realm="resource"`
 				if !bare {
 					challenge += `, error="` + e.Code() + `"`
+				}
+				if verifier != nil {
+					challenge += `, DPoP algs="ES256"`
+					if !bare {
+						challenge += `, error="` + e.Code() + `"`
+					}
 				}
 				w.Header().Set("WWW-Authenticate", challenge)
 			}
@@ -208,6 +237,11 @@ func BearerHandler(reader TokenReader, clock Clock, required []string, next http
 			return
 		}
 		match := bearerHeader.FindStringSubmatch(headers[0])
+		bound := false
+		if match == nil && verifier != nil {
+			match = dpopHeader.FindStringSubmatch(headers[0])
+			bound = match != nil
+		}
 		if match == nil {
 			fail("invalid_token", false)
 			return
@@ -217,9 +251,26 @@ func BearerHandler(reader TokenReader, clock Clock, required []string, next http
 			_ = ProtocolError(err).Write(w, OAuthFormat)
 			return
 		}
-		if t == nil || t.Confirmation != nil || t.Client == nil || StoredExpired(clock(), t.ExpiresAt, 0) {
+		if t == nil || bound != (t.Confirmation != nil) || t.Client == nil || StoredExpired(clock(), t.ExpiresAt, 0) {
 			fail("invalid_token", false)
 			return
+		}
+		if bound {
+			proofs := r.Header.Values("DPoP")
+			if len(proofs) != 1 || t.Confirmation.Thumbprint == "" {
+				fail("invalid_token", false)
+				return
+			}
+			_, err := verifier.Verify(r.Context(), proofs[0], r.Method, origin+r.URL.EscapedPath(), match[1], t.Confirmation.Thumbprint)
+			if err != nil {
+				var refusal *Error
+				if errors.As(err, &refusal) && refusal.Code() == "invalid_dpop_proof" {
+					fail("invalid_token", false)
+				} else {
+					_ = ProtocolError(err).Write(w, OAuthFormat)
+				}
+				return
+			}
 		}
 		if _, err = t.Subject(); err != nil {
 			fail("invalid_token", false)
