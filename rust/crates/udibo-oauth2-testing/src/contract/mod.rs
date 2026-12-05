@@ -45,6 +45,10 @@ pub mod device_code_exchange;
 pub mod discovery_cache;
 pub mod dpop_replay_store;
 pub mod dpop_token_storage;
+#[cfg(feature = "identity")]
+pub mod otp_store;
+#[cfg(feature = "identity")]
+pub mod rate_limit_store;
 pub mod token_exchange;
 #[cfg(feature = "identity")]
 pub mod token_flow_store;
@@ -733,8 +737,6 @@ macro_rules! __contract_suite {
     };
 }
 
-#[cfg(feature = "identity")]
-pub use crate::run_token_flow_store_contract_tests;
 #[cfg(feature = "client")]
 pub use crate::{run_auth_request_storage_contract_tests, run_discovery_cache_contract_tests};
 pub use crate::{
@@ -746,5 +748,14 @@ pub use crate::{
     run_token_reader_contract_tests, run_token_rotation_contract_tests,
     run_token_store_contract_tests, run_user_service_contract_tests,
 };
+#[cfg(feature = "identity")]
+pub use crate::{
+    run_otp_store_contract_tests, run_rate_limit_store_contract_tests,
+    run_token_flow_store_contract_tests,
+};
+#[cfg(feature = "identity")]
+pub use otp_store::OtpStoreFixture;
+#[cfg(feature = "identity")]
+pub use rate_limit_store::RateLimitStoreFixture;
 #[cfg(feature = "identity")]
 pub use token_flow_store::TokenFlowStoreFixture;
