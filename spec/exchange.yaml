@@ -1,0 +1,52 @@
+# What the authorization code and device code grants do with each outcome of
+# the token store's exchange (exchangeCode, exchangeDeviceCode). The store
+# keys the claim on the code the client presented, never on the stored
+# record's copy of it. Every implementation replays these rows through both
+# grants.
+#
+# consume: the grant spends the presented code in its code store.
+# replay_check: the authorization code grant checks the presentation for
+#   replay and revokes the code's tokens when it qualifies (RFC 6749 4.1.2).
+# error: the error code the token endpoint answers, or null when it issues
+#   the token. "store" means the error the store returned or threw.
+outcomes:
+  - outcome: exchanged
+    description: The store claimed the code and saved the token.
+    grants:
+      authorization_code: { consume: false, replay_check: false, error: null }
+      device_code: { consume: false, replay_check: false, error: null }
+  - outcome: claimed
+    description: >-
+      The code was already claimed or never stored; the store saved nothing.
+    grants:
+      authorization_code:
+        consume: false
+        replay_check: true
+        error: invalid_grant
+        description: code already used
+      device_code:
+        consume: false
+        replay_check: false
+        error: invalid_grant
+        description: device_code already used
+  - outcome: refused
+    description: >-
+      The store will not issue this token and saved nothing, returning the
+      OAuth2 error to answer with.
+    grants:
+      authorization_code: { consume: true, replay_check: false, error: store }
+      device_code: { consume: true, replay_check: false, error: store }
+  - outcome: thrown_client_error
+    description: >-
+      The store threw an OAuth2 error with a 4xx status. It is read as
+      refused, so a store that refuses by throwing still has the code spent.
+    grants:
+      authorization_code: { consume: true, replay_check: false, error: store }
+      device_code: { consume: true, replay_check: false, error: store }
+  - outcome: thrown_failure
+    description: >-
+      The store threw anything else, a 5xx OAuth2 error included. It failed,
+      so it saved nothing and left the code claimable for a retry.
+    grants:
+      authorization_code: { consume: false, replay_check: false, error: server_error }
+      device_code: { consume: false, replay_check: false, error: server_error }

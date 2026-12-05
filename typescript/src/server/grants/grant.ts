@@ -25,11 +25,12 @@ import type { AuthenticationContext } from "../../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../../utils/authentication-context.ts";
 import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
 import { BasicScope } from "../../models/scope.ts";
-import { InvalidScopeError } from "../../errors.ts";
+import { InvalidScopeError, isOAuth2Error } from "../../errors.ts";
 import type { AuthenticatedClient } from "../client-authentication.ts";
 import type { ClientServiceInterface } from "../services/client.ts";
 import type {
   AccessTokenExtensions,
+  CodeExchange,
   TokenGenerator,
   TokenPolicy,
   TokenStore,
@@ -557,4 +558,23 @@ export function bindingExtensions(
   return binding?.confirmation
     ? { confirmation: binding.confirmation }
     : undefined;
+}
+
+/**
+ * Runs a store's code or device-code exchange and reads a thrown OAuth2 error
+ * with a client-error status as `refused`, so a store that refuses by
+ * throwing still has the code consumed. Any other thrown value is a store
+ * failure and is rethrown, leaving the code claimable.
+ */
+export async function settleCodeExchange<T>(
+  exchange: () => Promise<CodeExchange<T>>,
+): Promise<CodeExchange<T>> {
+  try {
+    return await exchange();
+  } catch (error) {
+    if (isOAuth2Error(error) && error.status < 500) {
+      return { kind: "refused", error };
+    }
+    throw error;
+  }
 }

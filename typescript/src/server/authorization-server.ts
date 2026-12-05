@@ -3294,6 +3294,7 @@ export {
   type AccessTokenExtensions,
   type AccessTokenRequest,
   type AuthorizationCodeTokenStore,
+  type CodeExchange,
   defaultTokenPolicy,
   type DefaultTokenPolicyOptions,
   type DeviceCodeTokenStore,

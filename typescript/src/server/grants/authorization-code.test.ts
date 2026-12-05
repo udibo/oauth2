@@ -8,6 +8,7 @@ import {
   InvalidClientError,
   InvalidGrantError,
   InvalidRequestError,
+  InvalidTargetError,
   ServerError,
 } from "../../errors.ts";
 import {
@@ -1705,7 +1706,7 @@ describe("AuthorizationCodeGrant", () => {
           tokenService: passThrough(tokenService, {
             exchangeCode: async (...args: Parameters<typeof exchangeCode>) => {
               const saved = await exchangeCode(...args);
-              if (saved) await holdOnce();
+              if (saved.kind === "exchanged") await holdOnce();
               return saved;
             },
           }),
@@ -1860,6 +1861,46 @@ describe("AuthorizationCodeGrant", () => {
       expect(await authorizationCodeService.get("replayed-code")).toBe(
         undefined,
       );
+    });
+
+    it("consumes the presented code and answers the store's error when the exchange is refused", async () => {
+      const { grant, tokenService, authorizationCodeService } =
+        await createReplayGrant();
+      using _refused = vi
+        .spyOn(tokenService, "exchangeCode")
+        .mockResolvedValue({
+          kind: "refused",
+          error: new InvalidTargetError("resource not allowed"),
+        });
+
+      await rejection(
+        () => exchange(grant, testClient),
+        InvalidTargetError,
+        "resource not allowed",
+      );
+
+      expect(await authorizationCodeService.get("replayed-code")).toBe(
+        undefined,
+      );
+    });
+
+    it("leaves the code claimable when the token store throws a ServerError", async () => {
+      const { grant, tokenService, authorizationCodeService } =
+        await createReplayGrant();
+      using _storeDown = vi
+        .spyOn(tokenService, "exchangeCode")
+        .mockRejectedValueOnce(new ServerError("database unavailable"));
+
+      await rejection(
+        () => exchange(grant, testClient),
+        ServerError,
+        "database unavailable",
+      );
+
+      expect(
+        await authorizationCodeService.get("replayed-code"),
+        "a store failure must not spend the user's code",
+      ).not.toBe(undefined);
     });
 
     it("leaves the code claimable when the token store fails for another reason", async () => {

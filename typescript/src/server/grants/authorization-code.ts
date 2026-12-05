@@ -20,7 +20,6 @@ import {
   InvalidGrantError,
   InvalidRequestError,
   InvalidTargetError,
-  isOAuth2Error,
   type OAuth2Error,
   ServerError,
 } from "../../errors.ts";
@@ -49,6 +48,7 @@ import {
   generateToken,
   type GrantServiceRequirements,
   grantServiceRequirements,
+  settleCodeExchange,
   type Grant,
   type GrantOptions,
   type GrantServices,
@@ -579,7 +579,6 @@ export class AuthorizationCodeGrant<
       await this.#consumeFailedExchange(
         authorizationCodeService,
         tokenService,
-        authorizationCode,
         replay,
       );
       throw error;
@@ -589,23 +588,21 @@ export class AuthorizationCodeGrant<
       token.codeVerifierHash = await sha256Hash(replay.codeVerifier);
     }
 
-    let saved: Token<Client, User, S> | undefined;
-    try {
-      saved = await tokenService.exchangeCode(authorizationCode, token);
-    } catch (error) {
-      if (isOAuth2Error(error)) {
-        await this.#consumeFailedExchange(
-          authorizationCodeService,
-          tokenService,
-          authorizationCode,
-          replay,
-        );
-      }
-      throw error;
-    }
-    if (!saved) {
+    const exchange = await settleCodeExchange(() =>
+      tokenService.exchangeCode(code, authorizationCode, token),
+    );
+    if (exchange.kind === "claimed") {
       throw await this.#refuseClaimedCode(tokenService, replay);
     }
+    if (exchange.kind === "refused") {
+      await this.#consumeFailedExchange(
+        authorizationCodeService,
+        tokenService,
+        replay,
+      );
+      throw exchange.error;
+    }
+    const saved = exchange.token;
     if (resource !== undefined || this.resourcePolicy) {
       await assertStoredResource(tokenService, saved, resource);
     }
@@ -672,11 +669,10 @@ export class AuthorizationCodeGrant<
       User,
       S
     >["tokenService"],
-    authorizationCode: AuthorizationCode<Client, User, S>,
     replay: CodeReplay<Client>,
   ): Promise<void> {
     try {
-      if (!(await authorizationCodeService.revoke(authorizationCode.code))) {
+      if (!(await authorizationCodeService.revoke(replay.code))) {
         await this.#refuseClaimedCode(tokenService, replay);
       }
     } catch (error) {

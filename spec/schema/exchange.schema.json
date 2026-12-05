@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udibo/oauth2/spec/schema/exchange.schema.json",
+  "title": "Code exchange outcomes",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["outcomes"],
+  "properties": {
+    "outcomes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["outcome", "description", "grants"],
+        "properties": {
+          "outcome": {
+            "enum": [
+              "exchanged",
+              "claimed",
+              "refused",
+              "thrown_client_error",
+              "thrown_failure"
+            ]
+          },
+          "description": { "type": "string", "minLength": 1 },
+          "grants": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["authorization_code", "device_code"],
+            "properties": {
+              "authorization_code": { "$ref": "#/$defs/action" },
+              "device_code": { "$ref": "#/$defs/action" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["consume", "replay_check", "error"],
+      "properties": {
+        "consume": { "type": "boolean" },
+        "replay_check": { "type": "boolean" },
+        "error": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^[a-z_]+$" }
+          ]
+        },
+        "description": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

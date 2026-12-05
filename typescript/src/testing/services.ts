@@ -47,6 +47,7 @@ import type {
 } from "../server/services/device-authorization.ts";
 import type {
   AuthorizationCodeTokenStore,
+  CodeExchange,
   DeviceCodeTokenStore,
   RefreshTokenStore,
   TokenTypeHint,
@@ -359,57 +360,58 @@ export class MemoryTokenStore<
   }
 
   /**
-   * Claims an approved authorization from the paired
+   * Claims the approved authorization for `deviceCode` from the paired
    * `deviceAuthorizationService` and saves the token issued from it in one
-   * step, or does neither, resolving `undefined` when the authorization was
-   * already claimed.
+   * step, or does neither, resolving `claimed` when the authorization was
+   * already claimed or never stored.
    *
    * @throws {ServerError} When the service was constructed without
    * `deviceAuthorizationService`.
    */
   async exchangeDeviceCode(
-    authorization: DeviceAuthorization<C, U, S>,
+    deviceCode: string,
+    _authorization: DeviceAuthorization<C, U, S>,
     token: Token<C, U, S>,
-  ): Promise<Token<C, U, S> | undefined> {
+  ): Promise<CodeExchange<Token<C, U, S>>> {
     const devices = this.#devices;
     if (!devices) {
       throw new ServerError(
         "MemoryTokenStore needs deviceAuthorizationService to exchange device codes",
       );
     }
-    const deviceCodeHash = await sha256Hash(authorization.deviceCode);
+    const deviceCodeHash = await sha256Hash(deviceCode);
     const stored = await this.#prepare(token);
-    if (!claimStoredDeviceCode(devices, deviceCodeHash)) return undefined;
+    if (!claimStoredDeviceCode(devices, deviceCodeHash)) {
+      return { kind: "claimed" };
+    }
     this.#store(stored);
-    return token;
+    return { kind: "exchanged", token };
   }
 
   /**
-   * Claims a code from the paired `authorizationCodeService` and saves the
-   * token issued from it in one step, or does neither, resolving `undefined`
-   * when the code was already claimed.
+   * Claims `code` from the paired `authorizationCodeService` and saves the
+   * token issued from it in one step, or does neither, resolving `claimed`
+   * when the code was already claimed or never stored.
    *
    * @throws {ServerError} When the service was constructed without
    * `authorizationCodeService`.
    */
   async exchangeCode(
-    authorizationCode: AuthorizationCode<C, U, S>,
+    code: string,
+    _authorizationCode: AuthorizationCode<C, U, S>,
     token: Token<C, U, S>,
-  ): Promise<Token<C, U, S> | undefined> {
+  ): Promise<CodeExchange<Token<C, U, S>>> {
     const codes = this.#codes;
     if (!codes) {
       throw new ServerError(
         "MemoryTokenStore needs authorizationCodeService to exchange codes",
       );
     }
-    const codeHash = await sha256Hash(authorizationCode.code);
-    const stored = await this.#prepare({
-      ...token,
-      code: authorizationCode.code,
-    });
-    if (!claimStoredCode(codes, codeHash)) return undefined;
+    const codeHash = await sha256Hash(code);
+    const stored = await this.#prepare({ ...token, code });
+    if (!claimStoredCode(codes, codeHash)) return { kind: "claimed" };
     this.#store(stored);
-    return token;
+    return { kind: "exchanged", token };
   }
 
   async #hydrate(

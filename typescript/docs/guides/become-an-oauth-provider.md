@@ -925,12 +925,20 @@ const codeGrant = new AuthorizationCodeGrant<AppClient, AppUser>({
 });
 ```
 
-Implement `exchangeCode(authorizationCode, token)` on your token service so
-the grant claims the code and saves its token as one step, as a database
-transaction does. It resolves the saved token, or `undefined` with nothing
-saved when the code was already claimed. Make `revokeCode` see the token, with
-its `codeVerifierHash`, from the moment the code's claim is visible; committing
-both together does that.
+Implement `exchangeCode(code, authorizationCode, token)` on your token
+service so the grant claims the presented `code` and saves its token as one
+step, as a database transaction does. Key both on `code`, not on
+`authorizationCode.code`. It resolves `{ kind: "exchanged", token }`,
+`{ kind: "claimed" }` with nothing saved when the code was already claimed or
+never stored, or `{ kind: "refused", error }` with nothing saved when the store
+will not issue the token; the grant then spends the code and answers with
+`error`. Throw only when the store fails, leaving the code claimable;
+a thrown OAuth2 error with a 4xx status is read as `refused`.
+[`spec/exchange.yaml`](https://github.com/udibo/oauth2/blob/main/spec/exchange.yaml)
+lists what the grant does for each outcome. `exchangeDeviceCode(deviceCode,
+authorization, token)` works the same way for the device grant. Make
+`revokeCode` see the token, with its `codeVerifierHash`, from the moment the
+code's claim is visible; committing both together does that.
 `runCodeExchangeContractTests` checks it (see
 [testing](testing.md#persistent-storage-contracts)). `MemoryTokenStore`
 implements it when you pass it the `authorizationCodeService` the grant uses,

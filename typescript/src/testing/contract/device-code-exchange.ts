@@ -217,11 +217,22 @@ export function runDeviceCodeExchangeContractTests<
         await options.addClient(services.clientService, client);
       });
 
-      function exchange(
+      async function exchange(
         authorization: DeviceAuthorization<C, U, S>,
         token: Token<C, U, S>,
       ): Promise<Token<C, U, S> | undefined> {
-        return tokenService.exchangeDeviceCode(authorization, token);
+        const result = await tokenService.exchangeDeviceCode(
+          authorization.deviceCode,
+          authorization,
+          token,
+        );
+        assert(
+          result.kind !== "refused",
+          `exchangeDeviceCode refused a token the suite expects it to save: ${
+            result.kind === "refused" ? result.error.message : ""
+          }`,
+        );
+        return result.kind === "exchanged" ? result.token : undefined;
       }
 
       async function approved(): Promise<DeviceAuthorization<C, U, S>> {
@@ -326,8 +337,36 @@ export function runDeviceCodeExchangeContractTests<
         ).toBe(true);
         const token = await tokenFor();
 
-        expect(await exchange(authorization, token)).toBe(undefined);
+        expect(
+          await tokenService.exchangeDeviceCode(
+            authorization.deviceCode,
+            authorization,
+            token,
+          ),
+        ).toStrictEqual({ kind: "claimed" });
         expect(await live([token])).toStrictEqual([]);
+      });
+
+      it("keys the claim on the presented device code, not the record's [contract:device-code-exchange/keys-claim-presented-device-code]", async () => {
+        const presented = await approved();
+        const other = await approved();
+        const token = await tokenFor();
+
+        const result = await tokenService.exchangeDeviceCode(
+          presented.deviceCode,
+          { ...presented, deviceCode: other.deviceCode },
+          token,
+        );
+
+        expect(result.kind).toBe("exchanged");
+        expect(
+          await deviceService.getByDeviceCode(presented.deviceCode),
+          "the presented device code is spent",
+        ).toBe(undefined);
+        expect(
+          await deviceService.getByDeviceCode(other.deviceCode),
+          "a device code the record names but nobody presented stays claimable",
+        ).not.toBe(undefined);
       });
 
       it(`persists exactly one token for ${CONCURRENT_CALLERS} concurrent exchanges of one device code [contract:device-code-exchange/persists-exactly-token-n-concurrent]`, async () => {

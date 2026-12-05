@@ -1,3 +1,4 @@
+import type { CodeExchange } from "../../server/services/token.ts";
 import { saveIssuedToken } from "../../server/grants/grant.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { BasicScope } from "../../models/scope.ts";
@@ -98,15 +99,16 @@ class LockingCodeExchangeTokenService extends MemoryTokenStore<
   }
 
   override readonly exchangeCode = (
-    authorizationCode: TestCode,
+    code: string,
+    _authorizationCode: TestCode,
     token: TestToken,
-  ): Promise<TestToken | undefined> =>
-    this.#locked(authorizationCode.code, async () => {
+  ): Promise<CodeExchange<TestToken>> =>
+    this.#locked(code, async () => {
       const pending = { ...token };
       if (this.#claimsAtCommit) {
-        if (!(await this.#codes.get(authorizationCode.code))) return undefined;
-      } else if (!(await this.#codes.revokeHeld(authorizationCode.code))) {
-        return undefined;
+        if (!(await this.#codes.get(code))) return { kind: "claimed" };
+      } else if (!(await this.#codes.revokeHeld(code))) {
+        return { kind: "claimed" };
       }
       if (this.#awaitsBarrier) {
         await this.#barriers.afterClaim();
@@ -117,9 +119,8 @@ class LockingCodeExchangeTokenService extends MemoryTokenStore<
         );
       }
       await saveIssuedToken(this, pending);
-      if (this.#claimsAtCommit)
-        await this.#codes.revokeHeld(authorizationCode.code);
-      return token;
+      if (this.#claimsAtCommit) await this.#codes.revokeHeld(code);
+      return { kind: "exchanged", token };
     });
 
   override revokeCode(

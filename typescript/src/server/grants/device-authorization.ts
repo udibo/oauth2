@@ -36,6 +36,7 @@ import {
   generateToken,
   type GrantServiceRequirements,
   grantServiceRequirements,
+  settleCodeExchange,
   type Grant,
   type GrantOptions,
   type GrantServices,
@@ -330,9 +331,24 @@ export class DeviceAuthorizationGrant<
       });
       throw error;
     }
-    const saved = await tokenService.exchangeDeviceCode(authorization, token);
-    if (!saved) throw new InvalidGrantError("device_code already used");
-    return saved;
+    const exchange = await settleCodeExchange(() =>
+      tokenService.exchangeDeviceCode(deviceCode, authorization, token),
+    );
+    if (exchange.kind === "claimed") {
+      throw new InvalidGrantError("device_code already used");
+    }
+    if (exchange.kind === "refused") {
+      await deviceAuthorizationService
+        .revoke({ kind: "deviceCode", deviceCode })
+        .catch((error: unknown) => {
+          console.error(
+            "[@udibo/oauth2] could not consume the device code of a refused exchange:",
+            error instanceof Error ? error.message : error,
+          );
+        });
+      throw exchange.error;
+    }
+    return exchange.token;
   }
 
   async #acceptedScopeOrSpend(

@@ -37,10 +37,11 @@ function makeServices() {
     get(target, prop) {
       if (prop === "exchangeCode") {
         return async (
+          code: string,
           authorizationCode: AuthorizationCode<TestClient, TestUser>,
           token: TestToken,
         ) =>
-          exchangeCode(authorizationCode, {
+          exchangeCode(code, authorizationCode, {
             ...token,
             codeVerifierHash: undefined,
           });

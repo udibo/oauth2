@@ -26,6 +26,8 @@ function validAuthority(authority: string): boolean {
       return false;
     const literal = hostPort.slice(1, end);
     if (IP_FUTURE.test(literal)) return true;
+    // The URL parser strips tab, LF and CR before parsing; refuse them here.
+    if (/[\t\n\r]/.test(literal)) return false;
     try {
       // Native parsing validates an IPv6 literal; no lookup or request occurs.
       return new URL(`http://[${literal}]`).hostname.startsWith("[");

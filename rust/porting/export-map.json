@@ -496,6 +496,9 @@
     }
   },
   "symbols": {
+    "server/services/token.ts#CodeExchange": {
+      "feature": "authorization"
+    },
     "server/client-authentication.ts#ClientAuthenticationMethod": {
       "name": "ClientAuthMethod"
     },

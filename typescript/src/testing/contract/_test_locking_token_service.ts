@@ -1,3 +1,4 @@
+import type { CodeExchange } from "../../server/services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { BasicScope } from "../../models/scope.ts";
 import type { RefreshToken, Token } from "../../models/token.ts";
@@ -176,7 +177,7 @@ export class LockingTokenService<
     );
   }
 
-  exchangeCode(): Promise<Token<C, U, BasicScope> | undefined> {
+  exchangeCode(): Promise<CodeExchange<Token<C, U, BasicScope>>> {
     return Promise.reject(
       new Error("LockingTokenService does not exchange authorization codes"),
     );
