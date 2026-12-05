@@ -1653,14 +1653,10 @@ mod exchange_table {
     #[test]
     fn follows_every_row() {
         let rows = rows();
-        let outcomes: Vec<_> = rows.iter().map(|row| row.outcome.as_str()).collect();
-        let without_other: Vec<_> = outcomes
-            .iter()
-            .copied()
-            .filter(|outcome| *outcome != "failed_other")
-            .collect();
         assert_eq!(
-            without_other,
+            rows.iter()
+                .map(|row| row.outcome.as_str())
+                .collect::<Vec<_>>(),
             [
                 "exchanged",
                 "claimed",
@@ -1668,6 +1664,7 @@ mod exchange_table {
                 "refused_server_error",
                 "failed_client_error",
                 "failed_server_error",
+                "failed_other",
             ]
         );
         assert_eq!(
