@@ -3,7 +3,6 @@ package oauth2
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 )
 
@@ -23,15 +22,14 @@ func snapshotSubject(s GrantSubject) (GrantSubject, error) {
 	if s.User != nil {
 		s.User = userID(s.User.UserID())
 	}
-	s.Scope = slices.Clone(s.Scope)
 	return s, nil
 }
-func (s *MemoryTokenStore) hydrateSubject(ctx context.Context, cid, uid string, scope []string) (GrantSubject, bool, error) {
+func (s *MemoryTokenStore) hydrateSubject(ctx context.Context, cid, uid string, scope Scope) (GrantSubject, bool, error) {
 	c, err := s.lookup.Client(ctx, cid)
 	if err != nil || c == nil || c.ClientID() != cid {
 		return GrantSubject{}, false, err
 	}
-	result := GrantSubject{Client: c, Scope: slices.Clone(scope)}
+	result := GrantSubject{Client: c, Scope: scope}
 	if uid != "" {
 		u, err := s.lookup.User(ctx, uid)
 		if err != nil || u == nil || u.UserID() != uid {
@@ -186,16 +184,16 @@ func (s *MemoryTokenStore) ConsumeDeviceAuthorization(ctx context.Context, key D
 	}
 	return ok, nil
 }
-func (s *MemoryTokenStore) ApproveDevice(ctx context.Context, key DeviceKey, user User, scope []string) error {
+func (s *MemoryTokenStore) ApproveDevice(ctx context.Context, key DeviceKey, user User, scope Scope) error {
 	if user == nil || user.UserID() == "" {
 		return errors.New("device approval requires a user")
 	}
 	return s.decideDevice(ctx, key, userID(user.UserID()), scope)
 }
 func (s *MemoryTokenStore) DenyDevice(ctx context.Context, key DeviceKey) error {
-	return s.decideDevice(ctx, key, nil, nil)
+	return s.decideDevice(ctx, key, nil, Scope{})
 }
-func (s *MemoryTokenStore) decideDevice(ctx context.Context, key DeviceKey, user User, scope []string) error {
+func (s *MemoryTokenStore) decideDevice(ctx context.Context, key DeviceKey, user User, scope Scope) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -211,13 +209,13 @@ func (s *MemoryTokenStore) decideDevice(ctx context.Context, key DeviceKey, user
 		if user.UserID() == d.Client.ClientID() {
 			return errors.New("user and client IDs collide")
 		}
-		if scope != nil && !validSubset(scope, d.Scope) {
+		if scope.Present() && !d.Scope.Contains(scope) {
 			return oauthFailure("invalid_scope")
 		}
 		d.Authorized = true
 		d.User = user
-		if scope != nil {
-			d.Scope = slices.Clone(scope)
+		if scope.Present() {
+			d.Scope = scope
 		}
 	}
 	s.devices[d.DeviceCode] = d

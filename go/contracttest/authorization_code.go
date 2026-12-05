@@ -1,7 +1,6 @@
 package contracttest
 
 import (
-	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -49,7 +48,7 @@ func AuthorizationCodes(t *testing.T, factory func(*testing.T) (oauth2.Authoriza
 			switch id {
 			case "save-get-round-trips-authorization":
 				got := get()
-				if got == nil || got.Code != code.Code || !got.ExpiresAt.Equal(code.ExpiresAt) || got.RedirectURI != code.RedirectURI || got.Challenge != code.Challenge || got.ChallengeMethod != code.ChallengeMethod || got.Resource != code.Resource || got.Nonce != code.Nonce || !slices.Equal(got.Scope, sub.Scope) || got.Client == nil || got.Client.ClientID() != sub.Client.ClientID() || got.User == nil || got.User.UserID() != sub.User.UserID() {
+				if got == nil || got.Code != code.Code || !got.ExpiresAt.Equal(code.ExpiresAt) || got.RedirectURI != code.RedirectURI || got.Challenge != code.Challenge || got.ChallengeMethod != code.ChallengeMethod || got.Resource != code.Resource || got.Nonce != code.Nonce || !got.Scope.Equal(sub.Scope) || got.Client == nil || got.Client.ClientID() != sub.Client.ClientID() || got.User == nil || got.User.UserID() != sub.User.UserID() {
 					t.Fatal("changed or missing authorization code fields")
 				}
 			case "revoke-deletes-code-string":

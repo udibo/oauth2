@@ -32,9 +32,20 @@ type ServerServices struct {
 // ServerGrant handles already authenticated requests for registered clients.
 // The handler owns any grant-specific validation and atomic store operation.
 type GrantRequest struct {
+	parsedScope  *Scope
 	Form         url.Values
 	Confirmation *Confirmation
 }
+
+// RequestedScope returns the validated token request scope. A direct grant
+// caller can supply the form without going through the HTTP handler.
+func (r GrantRequest) RequestedScope() (Scope, error) {
+	if r.parsedScope != nil {
+		return *r.parsedScope, nil
+	}
+	return scopeParameter(r.Form)
+}
+
 type ServerGrant interface {
 	GrantType() GrantType
 	Exchange(context.Context, ServerServices, *AuthenticatedClient, GrantRequest) (*Token, error)
@@ -48,7 +59,7 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 	if client.Method == AuthNone {
 		return nil, oauthFailure("invalid_client")
 	}
-	scope, err := ParseScope(request.Form.Get("scope"))
+	scope, err := request.RequestedScope()
 	if err != nil {
 		return nil, err
 	}
@@ -117,6 +128,7 @@ type AuthorizationServerOptions struct {
 }
 
 type AuthorizationServer struct {
+	scopes          Scope
 	userInfoHandler http.Handler
 	options         AuthorizationServerOptions
 	grants          map[GrantType]ServerGrant
@@ -159,13 +171,15 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	o.Scopes = slices.Clone(o.Scopes)
 	o.ClaimsSupported = slices.Clone(o.ClaimsSupported)
 	o.ACRValues = slices.Clone(o.ACRValues)
-	for _, v := range o.Scopes {
-		parsed, err := ParseScope(v)
-		if err != nil || len(parsed) != 1 {
+	var supported Scope
+	if o.Scopes != nil {
+		var err error
+		supported, err = NewScope(o.Scopes...)
+		if err != nil {
 			return nil, errors.New("invalid supported scope")
 		}
 	}
-	server := &AuthorizationServer{options: o, grants: make(map[GrantType]ServerGrant)}
+	server := &AuthorizationServer{options: o, scopes: supported, grants: make(map[GrantType]ServerGrant)}
 	if g := o.AuthorizationCode; g != nil {
 		if s.AuthorizationCodes == nil || g.Approve == nil {
 			return nil, errors.New("authorization code grant requires an atomic code store and approval handler")
@@ -237,7 +251,11 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		if o.Replay == nil {
 			server.userInfoHandler = BearerHandler(s.Tokens, s.Clock, []string{"openid"}, next)
 		} else {
-			server.userInfoHandler = protectedHandler(s.Tokens, s.Clock, []string{"openid"}, next, issuer.Scheme+"://"+issuer.Host, &DPoPVerifier{Clock: s.Clock, Replay: o.Replay})
+			handler, err := DPoPHandler(s.Tokens, s.Clock, []string{"openid"}, next, issuer.Scheme+"://"+issuer.Host, o.Replay)
+			if err != nil {
+				return nil, err
+			}
+			server.userInfoHandler = handler
 		}
 	} else if o.EndSession != nil || o.UserInfoClaims != nil {
 		return nil, errors.New("OpenID endpoints require signing keys")
@@ -320,8 +338,8 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		if s.options.SigningKeys != nil && s.options.AuthorizationCode != nil && len(s.options.ACRValues) != 0 {
 			doc["acr_values_supported"] = s.options.ACRValues
 		}
-		if s.options.Scopes != nil {
-			doc["scopes_supported"] = s.options.Scopes
+		if s.scopes.Present() {
+			doc["scopes_supported"] = s.scopes.Tokens()
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(doc)
@@ -397,22 +415,18 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 		if !slices.Contains(client.Registration.GrantTypes, typ) {
 			return nil, oauthFailure("unauthorized_client")
 		}
-		if s.options.Scopes != nil {
-			scopes, err := ParseScope(form.Get("scope"))
-			if err != nil {
-				return nil, err
-			}
-			for _, scope := range scopes {
-				if !slices.Contains(s.options.Scopes, scope) {
-					return nil, oauthFailure("invalid_scope")
-				}
-			}
+		requested, err := scopeParameter(form)
+		if err != nil {
+			return nil, err
+		}
+		if s.scopes.Present() && !s.scopes.Contains(requested) {
+			return nil, oauthFailure("invalid_scope")
 		}
 		if form.Has("dpop_jkt") || form.Has("resource") && typ != "client_credentials" && typ != "authorization_code" && typ != "refresh_token" && typ != TokenExchangeGrantType {
 			return nil, oauthFailure("invalid_request")
 		}
 		proofs := r.Header.Values("DPoP")
-		req := GrantRequest{Form: form}
+		req := GrantRequest{Form: form, parsedScope: &requested}
 		if len(proofs) > 0 {
 			if len(proofs) != 1 || s.options.Replay == nil {
 				return nil, oauthFailure("invalid_dpop_proof")
@@ -443,8 +457,8 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 		if tok.Confirmation != nil {
 			result["token_type"] = "DPoP"
 		}
-		if tok.Scope != nil {
-			result["scope"] = strings.Join(tok.Scope, " ")
+		if tok.Scope.Present() {
+			result["scope"] = tok.Scope.String()
 		}
 		if tok.ExpiresAt != nil {
 			result["expires_in"] = max(int64(0), tok.ExpiresAt.Unix()-services.Clock().Unix())
@@ -452,7 +466,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 		if tok.Refresh != nil {
 			result["refresh_token"] = tok.Refresh.Value
 		}
-		if typ != TokenExchangeGrantType && s.options.SigningKeys != nil && tok.User != nil && slices.Contains(tok.Scope, "openid") {
+		if typ != TokenExchangeGrantType && s.options.SigningKeys != nil && tok.User != nil && tok.Scope.Has("openid") {
 			id, err := s.idToken(tok, client.Registration)
 			if err != nil {
 				return nil, err
@@ -528,8 +542,8 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 	if tok.User != nil {
 		result["sub"] = tok.User.UserID()
 	}
-	if tok.Scope != nil {
-		result["scope"] = strings.Join(tok.Scope, " ")
+	if tok.Scope.Present() {
+		result["scope"] = tok.Scope.String()
 	}
 	if tok.Resource != "" {
 		result["aud"] = tok.Resource

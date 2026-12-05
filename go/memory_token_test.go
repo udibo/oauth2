@@ -38,7 +38,7 @@ func memoryFixtureAt(t *testing.T, now oauth2.Clock) (*oauth2.MemoryTokenStore, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, oauth2.GrantSubject{Client: c, User: u, Scope: []string{"read"}}, now
+	return s, oauth2.GrantSubject{Client: c, User: u, Scope: testScope(t, "read")}, now
 }
 func TestStoreContracts(t *testing.T) {
 	contracttest.DPoPTokenStorage(t, func(t *testing.T) (oauth2.TokenStore, oauth2.GrantSubject, oauth2.Clock) {
@@ -124,8 +124,8 @@ func TestTransactionalStore(t *testing.T) {
 			if err != nil || got == nil || got.User.(applicationUser).displayName != "Ada" {
 				t.Fatal("host model was lost", err)
 			}
-			token.Scope[0] = "changed"
-			if got.Scope[0] != "read" {
+			token.Scope.Tokens()[0] = "changed"
+			if got.Scope.Tokens()[0] != "read" {
 				t.Fatal("store retained caller's scope")
 			}
 			again, err := exchange()

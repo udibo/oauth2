@@ -22,7 +22,7 @@ func TestTokenServices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := oauth2.GrantSubject{Client: registeredClient("web"), User: applicationUser{"user-1", "Ada"}, Scope: []string{"read"}}
+	s := oauth2.GrantSubject{Client: registeredClient("web"), User: applicationUser{"user-1", "Ada"}, Scope: testScope(t, "read")}
 	contracttest.TokenPolicy(t, p, s, now)
 	contracttest.TokenGenerator(t, oauth2.OpaqueTokenGenerator{}, s)
 }
@@ -49,4 +49,13 @@ func TestTokenPolicyLimits(t *testing.T) {
 			t.Fatal("accepted invalid user subject")
 		}
 	}
+}
+
+func testScope(t *testing.T, raw string) oauth2.Scope {
+	t.Helper()
+	s, err := oauth2.ParseScope(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

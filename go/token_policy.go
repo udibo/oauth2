@@ -17,7 +17,7 @@ type User interface{ UserID() string }
 type GrantSubject struct {
 	Client Client
 	User   User
-	Scope  []string
+	Scope  Scope
 }
 
 // Subject returns the sub for this grant. Client and user identifiers must be
@@ -106,7 +106,7 @@ func (OpaqueTokenGenerator) GenerateRefreshToken(ctx context.Context, request Gr
 // The zero value refuses the request.
 type ScopeDecision struct {
 	Kind  ScopeDecisionKind
-	Scope []string
+	Scope Scope
 }
 type ScopeDecisionKind int
 

@@ -43,7 +43,7 @@ func TestClientCredentialBoundary(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(respond)
 			defer srv.Close()
-			if _, err := directFor(t, srv.URL).ClientCredentialsToken(t.Context(), "read"); err == nil {
+			if _, err := directFor(t, srv.URL).ClientCredentialsToken(t.Context(), testScope(t, "read")); err == nil {
 				t.Fatal("unexpected token")
 			}
 		})

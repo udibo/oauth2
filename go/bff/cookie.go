@@ -57,11 +57,11 @@ func CookieValue(header, name string) (string, bool) {
 }
 
 type TokenBundle struct {
-	AccessToken          string `json:"accessToken"`
-	AccessTokenExpiresAt *int64 `json:"accessTokenExpiresAt,omitempty"`
-	Scope                string `json:"scope,omitempty"`
-	TokenType            string `json:"tokenType"`
-	IDToken              string `json:"idToken,omitempty"`
+	AccessToken          string       `json:"accessToken"`
+	AccessTokenExpiresAt *int64       `json:"accessTokenExpiresAt,omitempty"`
+	Scope                oauth2.Scope `json:"scope,omitzero"`
+	TokenType            string       `json:"tokenType"`
+	IDToken              string       `json:"idToken,omitempty"`
 }
 type Session struct {
 	Tokens       TokenBundle                `json:"tokens"`

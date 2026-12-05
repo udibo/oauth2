@@ -31,7 +31,8 @@ type Options struct {
 	AuthRequests oauth2.AuthRequestStorage
 	Clock        func() time.Time
 	// Origin is the public HTTPS origin. ProxyBase optionally mounts /api/.
-	Origin, Scope, ProxyBase string
+	Origin, ProxyBase string
+	Scope             oauth2.Scope
 	// DefaultReturnTo is a path on Origin after sign-in or logout. It defaults to /.
 	DefaultReturnTo string
 	// RPInitiatedLogout redirects a signed-out browser to the issuer's advertised end-session endpoint.

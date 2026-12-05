@@ -2,7 +2,6 @@ package contracttest
 
 import (
 	"github.com/udibo/oauth2/go"
-	"slices"
 	"testing"
 )
 
@@ -10,7 +9,7 @@ import (
 // expiry and scope. bad is a different credential the reader must reject.
 func TokenReader(t *testing.T, r oauth2.TokenReader, want oauth2.Token, bad string) {
 	t.Helper()
-	if want.User == nil || want.Client == nil || want.ExpiresAt == nil || len(want.Scope) == 0 || want.AccessToken == "" || bad == want.AccessToken {
+	if want.User == nil || want.Client == nil || want.ExpiresAt == nil || want.Scope.Len() == 0 || want.AccessToken == "" || bad == want.AccessToken {
 		t.Fatal("invalid reader contract fixture")
 	}
 	get := func(t *testing.T) *oauth2.Token {
@@ -39,7 +38,7 @@ func TokenReader(t *testing.T, r oauth2.TokenReader, want oauth2.Token, bad stri
 		}
 	})
 	t.Run("[contract:token-reader/exposes-granted-scope]", func(t *testing.T) {
-		if !slices.Equal(get(t).Scope, want.Scope) {
+		if !get(t).Scope.Equal(want.Scope) {
 			t.Fatal("incorrect granted scope")
 		}
 	})

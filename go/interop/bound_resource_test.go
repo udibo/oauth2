@@ -12,7 +12,6 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -97,7 +96,7 @@ func TestSignedTokenFromTypeScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tok, err := c.ClientCredentialsToken(t.Context(), "read")
+	tok, err := c.ClientCredentialsToken(t.Context(), testScope(t, "read"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +105,7 @@ func TestSignedTokenFromTypeScript(t *testing.T) {
 		t.Fatal(err)
 	}
 	accepted, err := verifier.GetToken(t.Context(), tok.AccessToken)
-	if err != nil || accepted == nil || accepted.Client.ClientID() != "service" || strings.Join(accepted.Scope, " ") != "read" {
+	if err != nil || accepted == nil || accepted.Client.ClientID() != "service" || accepted.Scope.String() != "read" {
 		t.Fatalf("reference JWT rejected: %v", err)
 	}
 }

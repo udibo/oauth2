@@ -90,7 +90,7 @@ func TestMachineTokenAgainstTypeScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := client.ClientCredentialsToken(t.Context(), "read")
+	token, err := client.ClientCredentialsToken(t.Context(), testScope(t, "read"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestMachineTokenAgainstTypeScript(t *testing.T) {
 			t.Error("missing authenticated request token")
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]string{"client_id": tok.Client.ClientID(), "scope": strings.Join(tok.Scope, " ")})
+		_ = json.NewEncoder(w).Encode(map[string]string{"client_id": tok.Client.ClientID(), "scope": tok.Scope.String()})
 	})))
 	defer local.Close()
 	for _, endpoint := range []string{origin + "/__resource", local.URL} {
@@ -143,4 +143,13 @@ func TestMachineTokenAgainstTypeScript(t *testing.T) {
 	if res.StatusCode != 401 {
 		t.Fatalf("invalid token status %d", res.StatusCode)
 	}
+}
+
+func testScope(t *testing.T, value string) oauth2.Scope {
+	t.Helper()
+	scope, err := oauth2.ParseScope(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return scope
 }

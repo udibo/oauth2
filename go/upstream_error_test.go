@@ -33,7 +33,7 @@ func TestUpstreamFailureBoundaries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = client.ClientCredentialsToken(t.Context(), "")
+	_, err = client.ClientCredentialsToken(t.Context(), oauth2.Scope{})
 	var remote *oauth2.Error
 	if !errors.As(err, &remote) || !remote.IsUpstream() || remote.Code() != "invalid_grant" {
 		t.Fatal("client lost upstream error")
@@ -42,8 +42,8 @@ func TestUpstreamFailureBoundaries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, scopeErr := client.ClientCredentialsToken(t.Context(), "bad  scope")
-	for name, cause := range map[string]error{"remote": remote, "locally detected client failure": scopeErr, "wrapped remote": fmt.Errorf("service: %w", remote), "wrapped local": fmt.Errorf("service: %w", local)} {
+	_, localFailure := client.VerifyIDToken(t.Context(), nil, "")
+	for name, cause := range map[string]error{"remote": remote, "locally detected client failure": localFailure, "wrapped remote": fmt.Errorf("service: %w", remote), "wrapped local": fmt.Errorf("service: %w", local)} {
 		t.Run(name, func(t *testing.T) {
 			e := oauth2.ProtocolError(cause)
 			if e.Code() != "server_error" || !errors.Is(e, cause) {
@@ -112,7 +112,7 @@ func TestClientOperationsMarkUpstreamFailures(t *testing.T) {
 	defer close(release)
 	mux.HandleFunc("/timeout", func(http.ResponseWriter, *http.Request) { <-release })
 	const redirect = "https://app.example/callback"
-	pending, err := c.Authorize(ctx, redirect, "")
+	pending, err := c.Authorize(ctx, redirect, oauth2.Scope{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,21 +128,21 @@ func TestClientOperationsMarkUpstreamFailures(t *testing.T) {
 		run  func() error
 	}{
 		{"discovery connection refused", func() error { _, err := refused.Discover(ctx); return err }},
-		{"authorize", func() error { _, err := c.Authorize(ctx, "http://app.example/callback", ""); return err }},
+		{"authorize", func() error { _, err := c.Authorize(ctx, "http://app.example/callback", oauth2.Scope{}); return err }},
 		{"authorize with parameters", func() error {
-			_, err := c.AuthorizeWithParams(ctx, redirect, "", map[string]string{"state": "new"})
+			_, err := c.AuthorizeWithParams(ctx, redirect, oauth2.Scope{}, map[string]string{"state": "new"})
 			return err
 		}},
-		{"stored authorize", func() error { _, err := c.AuthorizeStored(ctx, store, "", redirect, ""); return err }},
+		{"stored authorize", func() error { _, err := c.AuthorizeStored(ctx, store, "", redirect, oauth2.Scope{}); return err }},
 		{"callback state mismatch", func() error { _, err := pending.Callback(ctx, redirect+"?code=code&state=wrong"); return err }},
 		{"callback issuer mismatch", func() error {
 			_, err := pending.Callback(ctx, redirect+"?code=code&iss=wrong&state="+authorization.Query().Get("state"))
 			return err
 		}},
 		{"stored callback", func() error { _, err := c.CallbackStored(ctx, store, "binding", redirect, redirect); return err }},
-		{"client credentials malformed token", func() error { _, err := c.ClientCredentialsToken(ctx, ""); return err }},
+		{"client credentials malformed token", func() error { _, err := c.ClientCredentialsToken(ctx, oauth2.Scope{}); return err }},
 		{"refresh", func() error { _, err := c.Refresh(ctx, "refresh"); return err }},
-		{"refresh with scope", func() error { _, err := c.RefreshWithScope(ctx, "refresh", "read"); return err }},
+		{"refresh with scope", func() error { _, err := c.RefreshWithScope(ctx, "refresh", testScope(t, "read")); return err }},
 		{"public introspection", func() error { _, err := public.Introspect(ctx, "token"); return err }},
 		{"revocation", func() error { return c.Revoke(ctx, "token", "") }},
 		{"bearer request", func() error { _, err := c.DoBearer(ctx, req, srv.URL, token); return err }},
@@ -150,7 +150,7 @@ func TestClientOperationsMarkUpstreamFailures(t *testing.T) {
 		{"resource with refresh", func() error { _, _, err := c.DoResourceWithRefresh(ctx, req, srv.URL, token); return err }},
 		{"ID token verification", func() error { _, err := c.VerifyIDToken(ctx, token, ""); return err }},
 		{"logout", func() error { _, err := c.EndSessionURL(ctx, "http://app.example/bye", ""); return err }},
-		{"transport timeout", func() error { _, err := timeout.ClientCredentialsToken(ctx, ""); return err }},
+		{"transport timeout", func() error { _, err := timeout.ClientCredentialsToken(ctx, oauth2.Scope{}); return err }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := tc.run()
@@ -165,7 +165,7 @@ func TestClientOperationsMarkUpstreamFailures(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := c.ClientCredentialsToken(cancelled, ""); err != context.Canceled {
+	if _, err := c.ClientCredentialsToken(cancelled, oauth2.Scope{}); err != context.Canceled {
 		t.Fatalf("cancellation became %T", err)
 	}
 }
@@ -192,7 +192,7 @@ func TestPasswordHookCannotRelayUpstreamError(t *testing.T) {
 	store, _, clock := memoryFixture(t)
 	for _, format := range []oauth2.ErrorFormat{oauth2.OAuthFormat, oauth2.ProblemDetailsFormat} {
 		server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.test", ErrorFormat: format, Services: oauth2.ServerServices{Clock: clock, Clients: &passwordClients{}, Tokens: store}, Password: &oauth2.PasswordGrant{Authenticate: func(ctx context.Context, _ oauth2.Client, _, _ string) (oauth2.User, error) {
-			_, err := client.ClientCredentialsToken(ctx, "")
+			_, err := client.ClientCredentialsToken(ctx, oauth2.Scope{})
 			return nil, err
 		}}})
 		if err != nil {

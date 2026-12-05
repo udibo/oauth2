@@ -198,7 +198,7 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 		if json.Unmarshal(l.Approve, &mode) == nil {
 			switch mode {
 			case "requested":
-				approval.Scope = slices.Clone(p.Scope)
+				approval.Scope = p.Scope
 			case "deny":
 				if slices.Contains(p.Prompt, "none") {
 					return approval, fixtureError("consent_required")
@@ -207,8 +207,16 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 			default:
 				return approval, fixtureError("access_denied")
 			}
-		} else if err := json.Unmarshal(l.Approve, &approval.Scope); err != nil {
-			return approval, err
+		} else {
+			var values []string
+			if err := json.Unmarshal(l.Approve, &values); err != nil {
+				return approval, err
+			}
+			var err error
+			approval.Scope, err = oauth2.NewScope(values...)
+			if err != nil {
+				return approval, err
+			}
 		}
 		authTime := now()
 		if l.AuthTime != nil {
@@ -255,11 +263,11 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 			}
 			return nil
 		},
-		UserInfoClaims: func(_ context.Context, u oauth2.User, scope []string) (map[string]any, error) {
+		UserInfoClaims: func(_ context.Context, u oauth2.User, scope oauth2.Scope) (map[string]any, error) {
 			profile := users[u.UserID()].(fixtureUser)
 			out := map[string]any{}
 			for key, required := range map[string]string{"name": "profile", "email": "email", "email_verified": "email"} {
-				if v, ok := profile.Claims[key]; ok && slices.Contains(scope, required) {
+				if v, ok := profile.Claims[key]; ok && scope.Has(required) {
 					out[key] = v
 				}
 			}
@@ -311,10 +319,16 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 		if json.Unmarshal(in.Approve, &mode) == nil && mode == "deny" {
 			err = tokens.DenyDevice(r.Context(), key)
 		} else {
-			var scope []string
+			var scope oauth2.Scope
 			if mode != "requested" {
-				if json.Unmarshal(in.Approve, &scope) != nil || scope == nil {
+				var values []string
+				if json.Unmarshal(in.Approve, &values) != nil || values == nil {
 					http.Error(w, "invalid device approval", 400)
+					return
+				}
+				scope, err = oauth2.NewScope(values...)
+				if err != nil {
+					http.Error(w, "invalid device scope", 400)
 					return
 				}
 			}
@@ -333,7 +347,7 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 			sub = token.User.UserID()
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"client_id": token.Client.ClientID(), "sub": sub, "scope": strings.Join(token.Scope, " ")})
+		_ = json.NewEncoder(w).Encode(map[string]any{"client_id": token.Client.ClientID(), "sub": sub, "scope": token.Scope.String()})
 	})
 	var resource http.Handler
 	if replay != nil {

@@ -39,7 +39,7 @@ func (g PasswordGrant) Exchange(ctx context.Context, s ServerServices, c *Authen
 	if err := validateUserID(ctx, s.Clients, user); err != nil {
 		return nil, err
 	}
-	scope, err := ParseScope(r.Form.Get("scope"))
+	scope, err := r.RequestedScope()
 	if err != nil {
 		return nil, err
 	}

@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 )
@@ -186,29 +185,58 @@ func RequestToken(ctx context.Context) (*Token, bool) {
 	return t, ok
 }
 
+// ScopeRequirement decides which authenticated tokens may use a resource.
+// Satisfies defaults to exact set containment and runs after token and DPoP
+// verification. Applications may supply their own permission hierarchy here.
+type ScopeRequirement struct {
+	Required  Scope
+	Satisfies func(granted, required Scope) bool
+}
+
+func (s ScopeRequirement) allows(granted Scope) bool {
+	if s.Satisfies != nil {
+		return s.Satisfies(granted, s.Required)
+	}
+	return granted.Contains(s.Required)
+}
+
 // BearerHandler protects next with an Authorization-header bearer credential.
-// Sender-constrained credentials always require their proof and are refused by
-// this bearer-only handler.
 func BearerHandler(reader TokenReader, clock Clock, required []string, next http.Handler) http.Handler {
-	return protectedHandler(reader, clock, required, next, "", nil)
+	scopes, err := NewScope(required...)
+	requirement := ScopeRequirement{Required: scopes}
+	if err != nil {
+		requirement.Satisfies = func(Scope, Scope) bool { return false }
+	}
+	return requirement.BearerHandler(reader, clock, next)
+}
+
+func (s ScopeRequirement) BearerHandler(reader TokenReader, clock Clock, next http.Handler) http.Handler {
+	return protectedHandler(reader, clock, s, next, "", nil)
 }
 
 // DPoPHandler accepts bearer credentials and verifies sender-constrained ones
 // against the configured public origin. Inbound Host and forwarded headers
 // cannot change the expected proof target.
 func DPoPHandler(reader TokenReader, clock Clock, required []string, next http.Handler, origin string, replay DPoPReplayStore) (http.Handler, error) {
+	scopes, err := NewScope(required...)
+	if err != nil {
+		return nil, err
+	}
+	return (ScopeRequirement{Required: scopes}).DPoPHandler(reader, clock, next, origin, replay)
+}
+
+func (s ScopeRequirement) DPoPHandler(reader TokenReader, clock Clock, next http.Handler, origin string, replay DPoPReplayStore) (http.Handler, error) {
 	u, err := url.Parse(origin)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") || replay == nil {
 		return nil, errors.New("public DPoP origin and replay store required")
 	}
-	return protectedHandler(reader, clock, required, next, u.Scheme+"://"+u.Host, &DPoPVerifier{Clock: clock, Replay: replay}), nil
+	return protectedHandler(reader, clock, s, next, u.Scheme+"://"+u.Host, &DPoPVerifier{Clock: clock, Replay: replay}), nil
 }
 
-func protectedHandler(reader TokenReader, clock Clock, required []string, next http.Handler, origin string, verifier *DPoPVerifier) http.Handler {
+func protectedHandler(reader TokenReader, clock Clock, required ScopeRequirement, next http.Handler, origin string, verifier *DPoPVerifier) http.Handler {
 	if reader == nil || clock == nil || next == nil {
 		panic("oauth2: missing bearer handler dependency")
 	}
-	scopes := slices.Clone(required)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fail := func(code string, bare bool) {
 			e, _ := NewError(ErrorOptions{Code: code})
@@ -276,11 +304,9 @@ func protectedHandler(reader TokenReader, clock Clock, required []string, next h
 			fail("invalid_token", false)
 			return
 		}
-		for _, scope := range scopes {
-			if !slices.Contains(t.Scope, scope) {
-				fail("insufficient_scope", false)
-				return
-			}
+		if !required.allows(t.Scope) {
+			fail("insufficient_scope", false)
+			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), tokenContextKey{}, t)))
 	})

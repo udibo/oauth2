@@ -24,17 +24,18 @@ type AuthorizationCodeStore interface {
 
 // AuthorizationPrompt contains the request after client, redirect and protocol validation.
 type AuthorizationPrompt struct {
-	Resource                 string
-	Client                   Client
-	Scope, Prompt, ACRValues []string
-	MaxAgeSeconds            *int64
+	Resource          string
+	Client            Client
+	Scope             Scope
+	Prompt, ACRValues []string
+	MaxAgeSeconds     *int64
 }
 
 // AuthorizationApproval is returned by an application's login and consent handler.
 // Scope is the approved subset. An empty scope grants no permissions.
 type AuthorizationApproval struct {
 	User           User
-	Scope          []string
+	Scope          Scope
 	Authentication *AuthenticationContext
 }
 
@@ -55,22 +56,28 @@ func validSubset(subset, superset []string) bool {
 	return true
 }
 
-func approvedScope(ctx context.Context, p TokenPolicy, sub GrantSubject) ([]string, error) {
+func approvedScope(ctx context.Context, p TokenPolicy, sub GrantSubject) (Scope, error) {
 	d, err := p.AcceptedScope(ctx, sub)
 	if err != nil {
-		return nil, err
+		return Scope{}, err
 	}
 	switch d.Kind {
 	case AcceptScope:
-		return slices.Clone(sub.Scope), nil
+		return sub.Scope, nil
 	case GrantScope:
-		if !validSubset(d.Scope, sub.Scope) {
-			return nil, errors.New("token policy expanded scope")
-		}
-		return slices.Clone(d.Scope), nil
+		return d.Scope, nil
 	default:
-		return nil, oauthFailure("invalid_scope")
+		return Scope{}, oauthFailure("invalid_scope")
 	}
+}
+
+// A grant derived from previously approved permissions may only narrow them.
+func approvedBoundScope(ctx context.Context, policy TokenPolicy, subject GrantSubject) (Scope, error) {
+	granted, err := approvedScope(ctx, policy, subject)
+	if err == nil && !subject.Scope.Contains(granted) {
+		return Scope{}, oauthFailure("invalid_scope")
+	}
+	return granted, err
 }
 
 // authorizationParameters reads the query and bounded POST form together so
@@ -176,11 +183,11 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	}) >= 0 {
 		return "", oauthFailure("invalid_request")
 	}
-	scope, err := ParseScope(q.Get("scope"))
+	scope, err := scopeParameter(q)
 	if err != nil {
 		return "", err
 	}
-	if s.options.Scopes != nil && !validSubset(scope, s.options.Scopes) {
+	if s.scopes.Present() && !s.scopes.Contains(scope) {
 		return "", oauthFailure("invalid_scope")
 	}
 	prompt := strings.Fields(q.Get("prompt"))
@@ -191,7 +198,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if err != nil {
 		return "", err
 	}
-	authPrompt := AuthorizationPrompt{Resource: requestedResource, Client: reg.Client, Scope: slices.Clone(scope), Prompt: prompt, ACRValues: strings.Fields(q.Get("acr_values"))}
+	authPrompt := AuthorizationPrompt{Resource: requestedResource, Client: reg.Client, Scope: scope, Prompt: prompt, ACRValues: strings.Fields(q.Get("acr_values"))}
 	if q.Has("max_age") {
 		age, err := strconv.ParseUint(q.Get("max_age"), 10, 63)
 		if err != nil {
@@ -199,7 +206,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 		}
 		authPrompt.MaxAgeSeconds = new(int64(age))
 	}
-	if slices.Contains(scope, "openid") && (s.options.SigningKeys == nil || reg.IDTokenAlgorithm != "" && !slices.Contains(s.options.SigningKeys.algorithms, reg.IDTokenAlgorithm)) {
+	if scope.Has("openid") && (s.options.SigningKeys == nil || reg.IDTokenAlgorithm != "" && !slices.Contains(s.options.SigningKeys.algorithms, reg.IDTokenAlgorithm)) {
 		return "", oauthFailure("invalid_scope")
 	}
 	approval, err := s.options.AuthorizationCode.Approve(r.Context(), r, authPrompt)
@@ -228,10 +235,10 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if other != nil {
 		return "", errors.New("user ID collides with a registered client")
 	}
-	if !validSubset(sub.Scope, scope) {
+	if !scope.Contains(sub.Scope) {
 		return "", errors.New("approval expanded scope")
 	}
-	sub.Scope, err = approvedScope(r.Context(), s.options.Services.Policy, sub)
+	sub.Scope, err = approvedBoundScope(r.Context(), s.options.Services.Policy, sub)
 	if err != nil {
 		return "", err
 	}
@@ -333,7 +340,7 @@ func (AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, c 
 		return refused(outcome.Refusal)
 	default:
 		saved := outcome.Token
-		if saved.User == nil || saved.Client == nil || saved.User.UserID() != code.User.UserID() || saved.Client.ClientID() != c.Registration.Client.ClientID() || !validSubset(saved.Scope, code.Scope) || saved.Resource != code.Resource || r.Confirmation != nil && (saved.Confirmation == nil || *saved.Confirmation != *r.Confirmation) {
+		if saved.User == nil || saved.Client == nil || saved.User.UserID() != code.User.UserID() || saved.Client.ClientID() != c.Registration.Client.ClientID() || !code.Scope.Contains(saved.Scope) || saved.Resource != code.Resource || r.Confirmation != nil && (saved.Confirmation == nil || *saved.Confirmation != *r.Confirmation) {
 			id := c.Registration.Client.ClientID()
 			_, err := store.RevokeCode(ctx, value, &id, nil)
 			return nil, errors.Join(errors.New("exchange did not preserve the approved grant"), err)

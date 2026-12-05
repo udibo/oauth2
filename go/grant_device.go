@@ -36,11 +36,11 @@ func (s *AuthorizationServer) startDevice(ctx context.Context, c *AuthenticatedC
 	if form.Has("resource") || form.Has("authorization_details") {
 		return nil, oauthFailure("invalid_request")
 	}
-	scope, err := ParseScope(form.Get("scope"))
+	scope, err := scopeParameter(form)
 	if err != nil {
 		return nil, err
 	}
-	if s.options.Scopes != nil && !validSubset(scope, s.options.Scopes) {
+	if s.scopes.Present() && !s.scopes.Contains(scope) {
 		return nil, oauthFailure("invalid_scope")
 	}
 	grant := s.options.DeviceCode
@@ -89,7 +89,7 @@ func (DeviceCodeGrant) Exchange(ctx context.Context, s ServerServices, c *Authen
 		return nil, cause
 	}
 	sub := d.GrantSubject
-	sub.Scope, err = approvedScope(ctx, s.Policy, sub)
+	sub.Scope, err = approvedBoundScope(ctx, s.Policy, sub)
 	if err != nil {
 		if ProtocolError(err).Code() == "invalid_scope" {
 			return consume(err)
@@ -111,7 +111,7 @@ func (DeviceCodeGrant) Exchange(ctx context.Context, s ServerServices, c *Authen
 		return consume(result.Refusal)
 	}
 	saved := result.Token
-	if saved.User == nil || saved.User.UserID() != d.User.UserID() || saved.Client == nil || saved.Client.ClientID() != id || !validSubset(saved.Scope, sub.Scope) || saved.Resource != "" || r.Confirmation != nil && (saved.Confirmation == nil || *r.Confirmation != *saved.Confirmation) {
+	if saved.User == nil || saved.User.UserID() != d.User.UserID() || saved.Client == nil || saved.Client.ClientID() != id || !sub.Scope.Contains(saved.Scope) || saved.Resource != "" || r.Confirmation != nil && (saved.Confirmation == nil || *r.Confirmation != *saved.Confirmation) {
 		if saved.Refresh != nil && saved.Refresh.FamilyID != "" {
 			_, err = store.RevokeFamily(ctx, saved.Refresh.FamilyID)
 		} else {

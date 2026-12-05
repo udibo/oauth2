@@ -35,7 +35,7 @@ func TestCallbackBindsRedirectAndClaimsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	redirect := "https://client.example/callback?tenant=a"
-	pending, err := client.Authorize(t.Context(), redirect, "read")
+	pending, err := client.Authorize(t.Context(), redirect, testScope(t, "read"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestCallbackBindsRedirectAndClaimsOnce(t *testing.T) {
 	if _, err := pending.Callback(t.Context(), callback); err == nil {
 		t.Fatal("replayed copied request")
 	}
-	pending, err = client.Authorize(t.Context(), redirect, "read")
+	pending, err = client.Authorize(t.Context(), redirect, testScope(t, "read"))
 	if err != nil {
 		t.Fatal(err)
 	}

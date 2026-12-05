@@ -75,23 +75,3 @@ func S256Challenge(verifier string) string {
 	h := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(h[:])
 }
-
-// ParseScope parses RFC 6749 scope tokens in first-seen order.
-func ParseScope(s string) ([]string, error) {
-	tokens := []string{}
-	if s == "" {
-		return tokens, nil
-	}
-	seen := make(map[string]bool)
-	for _, token := range strings.Split(s, " ") {
-		if token == "" || strings.IndexFunc(token, func(c rune) bool { return c < 0x21 || c > 0x7e || c == '"' || c == '\\' }) >= 0 {
-			e, _ := NewError(ErrorOptions{Code: "invalid_scope", Message: "invalid scope token"})
-			return nil, e
-		}
-		if !seen[token] {
-			seen[token] = true
-			tokens = append(tokens, token)
-		}
-	}
-	return tokens, nil
-}
