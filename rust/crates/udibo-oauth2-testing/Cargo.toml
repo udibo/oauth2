@@ -20,8 +20,12 @@ udibo-oauth2 = { workspace = true, features = ["authorization"] }
 udibo-oauth2-identity = { workspace = true, optional = true }
 
 [dev-dependencies]
+axum.workspace = true
 bytes.workspace = true
 http.workspace = true
+http-body-util.workspace = true
+tower = { workspace = true, features = ["util"] }
+udibo-oauth2-axum = { path = "../udibo-oauth2-axum", default-features = false, features = ["bff", "resource", "rust-crypto"] }
 p256.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

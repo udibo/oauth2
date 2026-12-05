@@ -1,7 +1,7 @@
 //! `describe("logout handler")`, `describe("routes mounting")` and
-//! `describe("path validation")`. Rust has no `routes()`: an adapter mounts
-//! each handler at [`Bff::paths`], so the mounting cases check the resolved
-//! paths and route through [`App`], which mounts them as an adapter does.
+//! `describe("path validation")`. [`App`] mounts the routes with the axum
+//! adapter's `BffRoutes::mount`, in place of `app.route(basePath,
+//! bff.routes())`.
 
 use http::StatusCode;
 use http::header::{LOCATION, SET_COOKIE};

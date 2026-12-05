@@ -1,8 +1,8 @@
 //! `Bff` against an embedded `AuthorizationServer`: the cases of
-//! `typescript/src/adapters/hono/bff/bff.test.ts`. The routes are mounted
-//! by [`App`], a stand-in for the adapter that will mount them; cases that
-//! test Hono's own router or TypeScript-only option checks are left out,
-//! as `rust/PORTING.md` records.
+//! `typescript/src/adapters/hono/bff/bff.test.ts`. [`App`] mounts the
+//! routes and `attach_token` with the axum adapter
+//! (`udibo_oauth2_axum::bff::BffRoutes`); cases that test TypeScript-only
+//! option checks are left out, as `rust/PORTING.md` records.
 #![cfg(feature = "bff")]
 #![allow(
     clippy::unwrap_used,
@@ -14,6 +14,7 @@
     reason = "test helpers fail by panicking; each module uses part of the harness"
 )]
 
+mod adapter;
 mod attach_token;
 mod auth_time;
 mod backchannel;
@@ -53,7 +54,7 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::bff::BffCookieOptions;
 use udibo_oauth2::bff::{
-    AttachToken, AuthRequestStorageFactory, BackchannelLogoutStore, Bff, BffBuilder, CsrfOptions,
+    AuthRequestStorageFactory, BackchannelLogoutStore, Bff, BffBuilder, CsrfOptions,
     MemoryAuthRequestStorageFactory, MemorySessionStore, RefreshLockStore, SessionData,
     SessionStore, Spawn,
 };
@@ -65,6 +66,7 @@ use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{DefaultTokenPolicy, Resolver, StaticResolver, async_trait};
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 use udibo_oauth2::{OAuth2Types, Request, Response};
+use udibo_oauth2_axum::bff::BffRoutes;
 use udibo_oauth2_testing::{
     MemoryAuthorizationCodeService, MemoryClientService, MemoryContext, MemoryTokenStore,
     MemoryUserService,
@@ -604,17 +606,49 @@ pub(crate) fn insecure_cookie() -> BffCookieOptions {
 pub(crate) struct App {
     pub(crate) bff: Bff,
     /// Errors the handlers returned, as the adapter's error hook sees them.
-    pub(crate) errors: Mutex<Vec<OAuth2Error>>,
+    pub(crate) errors: Arc<Mutex<Vec<OAuth2Error>>>,
     /// Requests the `/api/*` route received after `attach_token`.
-    pub(crate) api_calls: AtomicUsize,
+    pub(crate) api_calls: Arc<AtomicUsize>,
+    router: axum::Router,
 }
 
 impl App {
+    /// `bff`'s routes mounted by the axum adapter, with an `/api/*` route
+    /// behind its `attach_token` middleware that echoes the
+    /// `Authorization` header it received.
     pub(crate) fn new(bff: Bff) -> Self {
+        let errors = Arc::new(Mutex::new(Vec::new()));
+        let api_calls = Arc::new(AtomicUsize::new(0));
+        let seen = errors.clone();
+        let routes = BffRoutes::new(bff.clone()).on_error(move |error| {
+            seen.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(error.clone());
+        });
+        let calls = api_calls.clone();
+        let api = axum::Router::new()
+            .route(
+                "/api/{*rest}",
+                axum::routing::any(move |request: axum::extract::Request| {
+                    let calls = calls.clone();
+                    async move {
+                        calls.fetch_add(1, Ordering::SeqCst);
+                        request
+                            .headers()
+                            .get(AUTHORIZATION)
+                            .and_then(|value| value.to_str().ok())
+                            .unwrap_or("")
+                            .to_owned()
+                    }
+                }),
+            )
+            .layer(axum::middleware::from_fn(routes.attach_token()));
+        let router = routes.mount(api);
         Self {
             bff,
-            errors: Mutex::new(Vec::new()),
-            api_calls: AtomicUsize::new(0),
+            errors,
+            api_calls,
+            router,
         }
     }
 
@@ -638,56 +672,17 @@ impl App {
     }
 
     pub(crate) async fn handle(&self, request: Request) -> Response {
-        let paths = self.bff.paths().clone();
-        let path = request.uri().path().to_owned();
-        let method = request.method().clone();
-        let result = if path == paths.login && (method == Method::GET || method == Method::POST) {
-            self.bff.handle_login(&request).await
-        } else if path == paths.callback && method == Method::GET {
-            Ok(self.bff.handle_callback(&request).await)
-        } else if path == paths.logout && (method == Method::GET || method == Method::POST) {
-            self.bff.handle_logout(&request).await
-        } else if path == paths.session && method == Method::GET {
-            self.bff.handle_session(&request).await
-        } else if path == paths.backchannel
-            && method == Method::POST
-            && self.bff.has_backchannel_logout()
-        {
-            self.bff.handle_backchannel(&request).await
-        } else if path.starts_with("/api/") {
-            self.api(request).await
-        } else {
-            Ok(text(StatusCode::NOT_FOUND, "404 Not Found"))
-        };
-        result.unwrap_or_else(|error| {
-            self.errors
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(error);
-            text(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
-        })
-    }
-
-    async fn api(&self, request: Request) -> Result<Response, OAuth2Error> {
-        let (mut parts, _) = request.into_parts();
-        match self.bff.attach_token(&mut parts).await? {
-            AttachToken::Respond(response) => Ok(response),
-            AttachToken::Continue { set_cookies } => {
-                self.api_calls.fetch_add(1, Ordering::SeqCst);
-                let authorization = parts
-                    .headers
-                    .get(AUTHORIZATION)
-                    .and_then(|value| value.to_str().ok())
-                    .unwrap_or("")
-                    .to_owned();
-                let mut response = text(StatusCode::OK, &authorization);
-                for cookie in set_cookies {
-                    response.headers_mut().append(SET_COOKIE, cookie);
-                }
-                Ok(response)
-            }
-            _ => panic!("unknown AttachToken outcome"),
-        }
+        use http_body_util::BodyExt as _;
+        use tower::ServiceExt as _;
+        let response = self
+            .router
+            .clone()
+            .oneshot(request.map(axum::body::Body::from))
+            .await
+            .unwrap_or_else(|never| match never {});
+        let (parts, body) = response.into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        Response::from_parts(parts, body)
     }
 }
 

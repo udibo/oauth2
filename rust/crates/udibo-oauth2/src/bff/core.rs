@@ -739,6 +739,16 @@ impl Bff {
         self.inner.backchannel.is_some()
     }
 
+    /// The largest back-channel logout body the receiver reads
+    /// ([`BackchannelLogout::max_body_bytes`]), so an adapter stops
+    /// reading one byte past it; `None` without back-channel logout.
+    pub fn backchannel_max_body_bytes(&self) -> Option<usize> {
+        self.inner
+            .backchannel
+            .as_ref()
+            .map(|backchannel| backchannel.max_body_bytes)
+    }
+
     /// The URL that (re)starts sign-in toward `return_to`, for an app that
     /// owns its login page: an in-flight authorize URL is returned so the
     /// flow resumes, anything else becomes `{login}?return_to=...`. Always

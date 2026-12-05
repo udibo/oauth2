@@ -1,13 +1,10 @@
-//! `describe("HonoBff.proxy")` from `proxy.test.ts`. [`Proxied`] stands
-//! in for the adapter: it drives [`BffProxy`]'s steps against an upstream
-//! stub the way the axum adapter will, sending the request, retrying once
-//! when told to, and delivering the answer with the downstream headers.
+//! `describe("HonoBff.proxy")` from `proxy.test.ts`. [`Proxied`] mounts the
+//! axum adapter's proxy handler in front of an upstream stub.
 //!
-//! Not ported, as adapter work the axum tests cover: "forwards the request
-//! body as a stream" (ported as the body reaching the upstream), "streams
-//! the response body back without buffering it", and the redirect mode
-//! half of "does not follow upstream redirects" (`ProxyRequest::to_request`
-//! documents it; the delivered 302 is checked here).
+//! "forwards the request body as a stream", "streams the response body
+//! back without buffering it" and the redirect mode half of "does not
+//! follow upstream redirects" are in `udibo-oauth2-axum/tests/bff_proxy.rs`,
+//! which needs a real body stream and HTTP client.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -19,8 +16,8 @@ use http::{HeaderMap, HeaderValue, Method, StatusCode};
 use serde_json::{Value, json};
 use udibo_oauth2::bff::{
     BackchannelLogoutStore, Bff, BffProxy, CsrfOptions, DEFAULT_PROXY_FORWARD_HEADERS,
-    EncryptedCookieSessionStore, LogoutCriteria, MemorySessionStore, ProxyAnswer, ProxyOptions,
-    ProxyStep, SessionData, SessionStore,
+    EncryptedCookieSessionStore, LogoutCriteria, MemorySessionStore, ProxyOptions, SessionData,
+    SessionStore,
 };
 use udibo_oauth2::client::{
     AuthorizationServerEndpoints, DirectClient, DirectClientOptions, TokenBundle,
@@ -28,6 +25,7 @@ use udibo_oauth2::client::{
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 use udibo_oauth2::{Request, Response};
+use udibo_oauth2_axum::bff::{BffRoutes, BoxError};
 
 use crate::{
     AUTHORIZE_URL, CLIENT_ID, CLIENT_SECRET, REDIRECT_URI, REVOKE_URL, Req, SESSION, Setup,
@@ -255,14 +253,34 @@ fn make_bff(idp: &Arc<Idp>, store: Arc<dyn SessionStore>, csrf: Option<CsrfOptio
 /// The adapter stand-in.
 struct Proxied {
     proxy: BffProxy,
-    upstream: Upstream,
+    router: axum::Router,
 }
 
 impl Proxied {
     fn new(bff: &Bff, target: &str, options: ProxyOptions, upstream: &Upstream) -> Self {
+        let upstream = upstream.clone();
+        let client = move |request: http::Request<axum::body::Body>| {
+            let upstream = upstream.clone();
+            async move {
+                use http_body_util::BodyExt as _;
+                let (parts, body) = request.into_parts();
+                let body = body.collect().await?.to_bytes();
+                match upstream.send(http::Request::from_parts(parts, body)) {
+                    Ok(answer) => Ok(answer.map(|body| match body {
+                        Some(body) => axum::body::Body::from(body),
+                        None => axum::body::Body::empty(),
+                    })),
+                    Err(()) => Err(BoxError::from("unreachable")),
+                }
+            }
+        };
+        let routes = BffRoutes::new(bff.clone()).on_error(|error| panic!("proxy failed: {error}"));
+        let handler = routes
+            .proxy(target, options.clone(), Arc::new(client))
+            .unwrap();
         Self {
             proxy: bff.proxy(target, options).unwrap(),
-            upstream: upstream.clone(),
+            router: axum::Router::new().fallback_service(handler),
         }
     }
 
@@ -280,48 +298,16 @@ impl Proxied {
     }
 
     async fn handle(&self, request: Request) -> Response {
-        let (parts, body) = request.into_parts();
-        let has_body = !body.is_empty();
-        let mut forward = match self.proxy.begin(&parts, has_body).await.unwrap() {
-            ProxyStep::Forward(forward) => forward,
-            ProxyStep::Respond(response) => return response,
-            _ => panic!("unknown ProxyStep"),
-        };
-        let mut body = body;
-        loop {
-            let upstream = match self
-                .upstream
-                .send(forward.to_request(body.clone()).unwrap())
-            {
-                Ok(upstream) => upstream,
-                Err(()) => return self.proxy.unreachable(&forward),
-            };
-            let (head, upstream_body) = upstream.into_parts();
-            match self
-                .proxy
-                .answered(forward, head.status, &head.headers)
-                .await
-                .unwrap()
-            {
-                ProxyAnswer::Deliver(delivered) => {
-                    let headers = self.proxy.downstream_headers(
-                        &delivered,
-                        &head.headers,
-                        upstream_body.is_some(),
-                    );
-                    let mut response = Response::new(upstream_body.unwrap_or_default());
-                    *response.status_mut() = head.status;
-                    *response.headers_mut() = headers;
-                    return response;
-                }
-                ProxyAnswer::Retry(retry) => {
-                    forward = retry;
-                    body = Bytes::new();
-                }
-                ProxyAnswer::Respond(response) => return response,
-                _ => panic!("unknown ProxyAnswer"),
-            }
-        }
+        use http_body_util::BodyExt as _;
+        use tower::ServiceExt as _;
+        let response = self
+            .router
+            .clone()
+            .oneshot(request.map(axum::body::Body::from))
+            .await
+            .unwrap_or_else(|never| match never {});
+        let (parts, body) = response.into_parts();
+        Response::from_parts(parts, body.collect().await.unwrap().to_bytes())
     }
 }
 
@@ -692,7 +678,7 @@ fn passes_upstream_headers_through_but_drops_set_cookie_hop_by_hop_and_content_c
             ("connection", "keep-alive"),
             ("transfer-encoding", "chunked"),
             ("content-encoding", "gzip"),
-            ("content-length", "11"),
+            ("content-length", "4"),
         ],
         Some(r#"{"ok":true}"#),
     );
@@ -709,7 +695,12 @@ fn passes_upstream_headers_through_but_drops_set_cookie_hop_by_hop_and_content_c
     assert_eq!(response_header(&response, "connection"), None);
     assert_eq!(response_header(&response, "transfer-encoding"), None);
     assert_eq!(response_header(&response, "content-encoding"), None);
-    assert_eq!(response_header(&response, "content-length"), None);
+    // The upstream's length is of the coded body; axum sets the length of
+    // the body it delivers when that is known.
+    assert!(matches!(
+        response_header(&response, "content-length").as_deref(),
+        None | Some("11")
+    ));
     assert_eq!(crate::body_text(&response), r#"{"ok":true}"#);
 }
 
