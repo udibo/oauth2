@@ -132,7 +132,7 @@ func (h *Handler) configure(r *http.Request) error {
 	if c.Origin == "" {
 		c.Origin = h.origin
 	}
-	if c.SessionStore != "" && c.SessionStore != "memory" || c.Prefix != "" && c.Prefix != "/api" || c.Cookie.Secure != nil && !*c.Cookie.Secure {
+	if c.SessionStore != "" && c.SessionStore != "memory" || c.Prefix != "" && c.Prefix != "/api" {
 		return errors.New("unsupported BFF configuration")
 	}
 	allowed := bffTransport{}
@@ -160,6 +160,7 @@ func (h *Handler) configure(r *http.Request) error {
 		return err
 	}
 	o := bff.Options{Client: client, Clock: now, Sessions: sessions, DefaultReturnTo: c.DefaultReturnTo, RPInitiatedLogout: c.RPInitiatedLogout, Origin: c.Origin, Scope: c.Scope, ProxyBase: c.Upstream, AllowLoopbackHTTP: true}
+	o.InsecureLoopbackCookies = c.Cookie.Secure != nil && !*c.Cookie.Secure
 	switch c.Cookie.SameSite {
 	case "", "Lax":
 	case "None":

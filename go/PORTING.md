@@ -233,9 +233,17 @@ expiry, issued-at and optional not-before and access-token hash. The default
 profile accepts ES256 and RS256 for this client as the sole audience. A host
 may supply `ResolveUser` to obtain verified claims through UserInfo instead.
 
+An explicit `InsecureLoopbackCookies` configuration uses unprefixed session
+and login cookies on a loopback HTTP origin. Browser redirect URIs may name
+localhost with the development option. Every outbound HTTP connection still
+requires a literal loopback IP.
+
 The optional `/api` proxy attaches credentials only to a configured HTTPS
 upstream and strips browser cookies and caller authorization headers.
-The pinned upstream query wins over inbound values. The stateful session
+The pinned upstream query wins over inbound values. The response preserves
+repeated resource headers and rewrites Location and Content-Location under
+the upstream base to the proxy mount. The handler strips hop-by-hop fields,
+cookies and origin policy headers and keeps its no-store policy. The stateful session
 adapter serializes refresh per session, gives the callback a temporary lease,
 and enforces a maximum age against the original creation time. Public session
 IDs used for account management are independent of the browser secret.

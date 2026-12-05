@@ -1,10 +1,5 @@
 [
   {
-    "id": "bff.callback.insecure-cookie-unprefixed",
-    "reason": "The Go handler issues Secure cookies and has no plaintext session-cookie profile.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
     "id": "bff.cookie-store.refresh-rewrites-cookie",
     "reason": "The Go handler commits refreshes in its server-side session store. Rewriting a sealed session cookie is pending.",
     "issue": "https://github.com/udibo/oauth2/issues/432"
@@ -17,16 +12,6 @@
   {
     "id": "bff.cookie-store.tampered-signed-out",
     "reason": "Go does not mount the encrypted-cookie session adapter in the handler.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.hardening.proxy-response-headers",
-    "reason": "The Go proxy currently returns only selected resource headers. Mount-relative rewriting of Location and safe forwarding of upstream extension headers are pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.origin.configured-redirect-uri",
-    "reason": "The test origin is http://localhost. The Go loopback HTTP opt-in allows literal loopback IPs, and refuses hostnames.",
     "issue": "https://github.com/udibo/oauth2/issues/432"
   }
 ]
