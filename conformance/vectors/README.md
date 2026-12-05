@@ -15,6 +15,7 @@ no loader.
 | `legacy-password-hashes.json` | bcrypt, argon2 and scrypt hashes an account import may carry, for languages that ship those verifiers. |
 | `totp.json` | TOTP codes, including every RFC 6238 appendix B vector. |
 | `recovery-codes.json` | Recovery code format, normalization and stored hash. |
+| `bff-session-cookie.json` | BFF session cookies sealed by TypeScript and by Rust, which each language must open, including one with members neither writes yet. |
 | `seal.json` | Values sealed with AES-256-GCM under an HKDF-derived key, plus values that must fail to open. |
 | `redirect-uri.json` | Redirect URI matching: exact, loopback IP literals with any port, and wildcard host patterns with Public Suffix List rules. |
 | `scope.json` | Scope string parsing. |

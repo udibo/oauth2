@@ -1,0 +1,44 @@
+{
+  "description": "BFF session cookies sealed by EncryptedCookieSessionStore (HKDF-SHA-256 label udibo:oauth2:bff:session-cookie:v1 plus ':context:' and the key context, AES-256-GCM as seal.json). The sealed JSON is {issuedAt, data}, with epoch-millisecond times and camelCase members. Each language must open every sealed value here at `now_ms` and read back `session` (the minimal one reads back `minimal`). `typescript_with_unknown_members` carries members neither language writes yet; they must be ignored. Values were sealed once by TypeScript and once by Rust and are fixed.",
+  "secret": "bff-session-cookie-vector-secret-32b",
+  "key_context": "https://app.example",
+  "now_ms": 1800000000000,
+  "session": {
+    "tokens": {
+      "accessToken": "access-1",
+      "accessTokenExpiresAt": 1800003600000,
+      "scope": "openid profile",
+      "tokenType": "DPoP",
+      "idToken": "id-token-1"
+    },
+    "refreshToken": "refresh-1",
+    "user": {
+      "sub": "u1",
+      "name": "Ada",
+      "nested": {
+        "roles": [
+          "admin"
+        ]
+      }
+    },
+    "sid": "op-session-1",
+    "createdAt": 1799999940000,
+    "updatedAt": 1800000000000
+  },
+  "minimal": {
+    "tokens": {
+      "accessToken": "a",
+      "tokenType": "Bearer"
+    },
+    "createdAt": 1800000000000,
+    "updatedAt": 1800000000000
+  },
+  "sealed": {
+    "typescript": "VZ6_IgGcu2HO07X9QHYUq9WgVyA7P0S_J9yZZWaZjFwHecXsO5oJrrxR2rJ48wXqwV3rf24D7druygHN_Kl95DMkpetRQklvhzkxNElBmAH3ZMvhAH00HrTLZBCbNMFwLsNJx3k6sUCyw8T1ANgsf8KTj494URmaZVqCiK29-4bS-B4KYcieQSfhX_G1oHsYHrFCMKhK6KG7-z93q0iem4F2XpXuAjanhMeD1u4XlkFJMms27ntS24kEhHn3koDOjIqyILkE4j2EsgPJVZhCifuEkpPlJTBHG4vV0vpCutbooKYty_UkC0qKGYq3zRBtZd0vRnh4DzatHL8IknW9QJRnMw2wCvg4ot3l8ztJ15x2WtrBjtJ_52U01vcPsLBlWRg9vbzIAZG1AHHj-I-x91oEZYW38I1rgqegsf0XPVJyNlpqV9UmDkeoTawRHO9mjs9r_vcOGtKtdMF43EdH7CTiHhTYnEXahetFaT8",
+    "typescript_with_unknown_members": "wLPW_H7yUU1__xZ6EHxmaw2K9r407HSu8zNYRIs2ajgF_w7hkCYzdXHgzG8TT5fEh-hxtOcFYwHiv5tCrhDi6b8C6m4fW5Xazx-uJjA5LEUL8Td3KbX3Z3vnOeAicZC0yXWQz9q0mvgl4feR3D1sc5E6M3fVJHpSE6EruWtwF3jb0rY7vcrZUlEz_5MVJ9ci9M1ILVvHVPwoadQqhFzSXDJ_oQoBvASBzzagbyEProMQmEw9gI0DFJVl_tNahHcxCt1O9ANFmZXm6_kO8b2EERtzu4gsn-sV5_lH5AlOVYRnNW3IP6bAUT576nu1Ocgh-53Wqhr6XhEc_pwS8iTqKzte--jioAzHvhAhVBR96_N5U2D-BSvWOsdk-Wbaym7BLgo7SHko3eVEnFOi9TOXBpJFXfGl1kapwXEsYe2bWo38J-wMQIBpvHaOWms8B8wWsIWZv9aF6wCL0oFxC6sG4a9u8xsmlzjfhPWmT-_opl0r7hgDP6GnHGhzH2H65-EA2FMyXbt5_p8l1ootVmcBnnYBX8OoWtAKusWoc_0",
+    "rust": "cdR8L3BnLKB7bdzWTw4M8C8mzIiWAiwSiAj_GfLuGnszTAzpKgvP0KFiJPmVFJ8unJN482vEk17S1hP8oIDu6bb3lv3r4pDWjpt_eLBr0OvOX3EkFR5lE36Qx22D99cS8hjVHpJLEaEyWiVxVQsXM6vyGLMAjImNPD8AxZ0X7T3PESUJHYB6agvGdK3OkBydvA3SrrkGTtgML_XKzGFXIErBtt36FXDd85-GMl_SHlKbHfTL-MRjZY6cITPmnELtSOuxZX8DRy_v2_7-MmBDUubqa8fqCGo5ANgGLWvTeyt1yVi2_TPZeIvOq3ohAsbJtuTdqG-d2QC3LSY5xq2dh2mIcfgmyS6zKJSduxWWqHVxWWFcUxGghXtGGlQVWWyKLDiTGidU5AtWzNWAcLdMcMRkQQdeRos3WR8XuGAFgUEwpWQL-KN9zcLgNwUjb-0R_s84lvFYOIbVuKz4xjPdGuVZJPP67yWlbccZGow"
+  },
+  "sealed_minimal": {
+    "typescript": "zWXgN_5plcenrn8hpCkuATf2c4Ugo0SgoXpPSCcjiXA-TO7YDLsnnQeeZHP9Bv9dAtqWSnmy7DvksfuG849qp6DUHBW58EJDPA77zri03uXmaO3XGMi1Ba8yQjjIEdkru4-rmyTympul2At1oVD7O6oTY6BpE59oZCr0mghV6qLHMjC8qWBo23QtUh5LrI9j9o9wb61CKZzldfDj189sT2fsGuYYwdsJIHy6e9pLAZJx"
+  }
+}
