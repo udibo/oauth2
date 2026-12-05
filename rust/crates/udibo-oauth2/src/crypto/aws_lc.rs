@@ -12,6 +12,7 @@ pub(crate) struct AwsLc;
 pub(crate) enum SigningKey {
     Es256(signature::EcdsaKeyPair),
     Rs256(rsa::KeyPair),
+    EdDsa(signature::Ed25519KeyPair),
     MlDsa {
         algorithm: SignatureAlgorithm,
         seed: [u8; 32],
@@ -257,8 +258,10 @@ impl Provider for AwsLc {
             SignatureAlgorithm::Rs256 => rsa::KeyPair::generate(rsa::KeySize::Rsa2048)
                 .map(SigningKey::Rs256)
                 .map_err(|_| CryptoError::InvalidKey),
-            SignatureAlgorithm::EdDsa
-            | SignatureAlgorithm::Es384
+            SignatureAlgorithm::EdDsa => signature::Ed25519KeyPair::generate()
+                .map(SigningKey::EdDsa)
+                .map_err(|_| CryptoError::InvalidKey),
+            SignatureAlgorithm::Es384
             | SignatureAlgorithm::Es512
             | SignatureAlgorithm::Rs384
             | SignatureAlgorithm::Rs512
@@ -307,8 +310,19 @@ impl Provider for AwsLc {
                     .map(SigningKey::Rs256)
                     .map_err(|_| CryptoError::InvalidKey)
             }
-            SignatureAlgorithm::EdDsa
-            | SignatureAlgorithm::Es384
+            SignatureAlgorithm::EdDsa => {
+                jwk.expect_type("OKP", Some("Ed25519"))?;
+                let seed = jwk::fixed::<32>(jwk.d.as_ref())?;
+                let pair = signature::Ed25519KeyPair::from_seed_unchecked(&seed)
+                    .map_err(|_| CryptoError::InvalidKey)?;
+                if let Some(x) = &jwk.x
+                    && *x != jwk::encode(pair.public_key().as_ref())
+                {
+                    return Err(CryptoError::InvalidKey);
+                }
+                Ok(SigningKey::EdDsa(pair))
+            }
+            SignatureAlgorithm::Es384
             | SignatureAlgorithm::Es512
             | SignatureAlgorithm::Rs384
             | SignatureAlgorithm::Rs512
@@ -343,6 +357,14 @@ impl Provider for AwsLc {
                 })
             }
             SigningKey::Rs256(pair) => rsa_private_jwk(pair),
+            SigningKey::EdDsa(pair) => {
+                let seed = pair.seed().map_err(|_| CryptoError::Unsupported)?;
+                let seed = seed.as_be_bytes().map_err(|_| CryptoError::Unsupported)?;
+                Ok(Jwk {
+                    d: Some(jwk::encode(seed.as_ref())),
+                    ..Self::public_jwk(key)
+                })
+            }
             SigningKey::MlDsa { seed, .. } => Ok(Jwk {
                 private: Some(jwk::encode(seed)),
                 ..Self::public_jwk(key)
@@ -376,6 +398,12 @@ impl Provider for AwsLc {
                 )),
                 ..Jwk::default()
             },
+            SigningKey::EdDsa(pair) => Jwk {
+                kty: "OKP".into(),
+                crv: Some("Ed25519".into()),
+                x: Some(jwk::encode(pair.public_key().as_ref())),
+                ..Jwk::default()
+            },
             SigningKey::MlDsa { algorithm, .. } => Jwk {
                 kty: "AKP".into(),
                 alg: Some(algorithm.as_str().into()),
@@ -389,6 +417,7 @@ impl Provider for AwsLc {
         match key {
             SigningKey::Es256(_) => SignatureAlgorithm::Es256,
             SigningKey::Rs256(_) => SignatureAlgorithm::Rs256,
+            SigningKey::EdDsa(_) => SignatureAlgorithm::EdDsa,
             SigningKey::MlDsa { algorithm, .. } => *algorithm,
         }
     }
@@ -406,6 +435,7 @@ impl Provider for AwsLc {
                     .map_err(|_| CryptoError::InvalidKey)?;
                 Ok(signature)
             }
+            SigningKey::EdDsa(pair) => Ok(pair.sign(data).as_ref().to_vec()),
             SigningKey::MlDsa { key_pair, .. } => {
                 let mut signature = vec![0; key_pair.algorithm().signature_len()];
                 let len = key_pair
@@ -503,6 +533,7 @@ impl AwsLc {
         match key {
             SigningKey::Es256(pair) => pair.public_key().as_ref(),
             SigningKey::Rs256(_) => &[],
+            SigningKey::EdDsa(pair) => pair.public_key().as_ref(),
             SigningKey::MlDsa { key_pair, .. } => key_pair.public_key().as_ref(),
         }
     }

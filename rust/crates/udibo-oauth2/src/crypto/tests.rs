@@ -185,7 +185,7 @@ macro_rules! backend_tests {
                     let alg = case["alg"].as_str().unwrap();
                     let algorithm = SignatureAlgorithm::from_jose(alg).unwrap();
                     assert_eq!(algorithm.as_str(), alg);
-                    assert!(algorithm.verify_only(), "{alg}");
+                    assert_eq!(algorithm.verify_only(), alg != "EdDSA", "{alg}");
                     let jwk: Jwk = serde_json::from_value(case["jwk"].clone()).unwrap();
                     let signature = b64(case["signature"].as_str().unwrap());
                     let key = <$backend>::verifying_key_from_jwk(algorithm, &jwk).unwrap();
@@ -194,11 +194,13 @@ macro_rules! backend_tests {
                     let mut flipped = signature.clone();
                     flipped[0] ^= 1;
                     assert!(!<$backend>::verify(&key, message, &flipped), "{alg}");
-                    assert_eq!(
-                        <$backend>::generate_signing_key(algorithm).err(),
-                        Some(CryptoError::Unsupported),
-                        "{alg}"
-                    );
+                    if algorithm.verify_only() {
+                        assert_eq!(
+                            <$backend>::generate_signing_key(algorithm).err(),
+                            Some(CryptoError::Unsupported),
+                            "{alg}"
+                        );
+                    }
                     let mut labelled = jwk.clone();
                     labelled.alg = Some("RS256".to_owned());
                     assert!(<$backend>::verifying_key_from_jwk(algorithm, &labelled).is_err(), "{alg}");
@@ -279,6 +281,37 @@ macro_rules! backend_tests {
                 assert!(<$backend>::verify(&key, b"", &signature));
                 assert!(!<$backend>::verify(&key, b"x", &signature));
             }
+
+            #[test]
+            fn eddsa_signs_rfc_8032_test_1_and_round_trips_its_jwk() {
+                let private = Jwk {
+                    kty: "OKP".into(),
+                    crv: Some("Ed25519".into()),
+                    x: Some("11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo".into()),
+                    d: Some("nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A".into()),
+                    ..Jwk::default()
+                };
+                let key = <$backend>::signing_key_from_jwk(SignatureAlgorithm::EdDsa, &private).unwrap();
+                assert_eq!(<$backend>::signing_algorithm(&key), SignatureAlgorithm::EdDsa);
+                assert_eq!(
+                    <$backend>::sign(&key, b"").unwrap(),
+                    b64("5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc-bRr0lv18FlbviRlUUFDjnoQCw")
+                );
+                assert_eq!(<$backend>::signing_key_to_jwk(&key).unwrap(), private);
+                let mut wrong = private.clone();
+                wrong.x = Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into());
+                assert!(<$backend>::signing_key_from_jwk(SignatureAlgorithm::EdDsa, &wrong).is_err());
+
+                let generated = <$backend>::generate_signing_key(SignatureAlgorithm::EdDsa).unwrap();
+                let public = <$backend>::verifying_key_from_jwk(
+                    SignatureAlgorithm::EdDsa,
+                    &<$backend>::public_jwk(&generated),
+                )
+                .unwrap();
+                let signature = <$backend>::sign(&generated, b"data").unwrap();
+                assert!(<$backend>::verify(&public, b"data", &signature));
+                assert!(!<$backend>::verify(&public, b"other", &signature));
+            }
         }
     };
 }
@@ -332,14 +365,6 @@ mod aws_lc_only {
             &AwsLc::sign(&imported, b"data").unwrap()
         ));
         assert_eq!(b64(private.n.as_deref().unwrap()).len(), 256);
-    }
-
-    #[test]
-    fn eddsa_signing_is_unsupported() {
-        assert_eq!(
-            AwsLc::generate_signing_key(SignatureAlgorithm::EdDsa).err(),
-            Some(CryptoError::Unsupported)
-        );
     }
 }
 
