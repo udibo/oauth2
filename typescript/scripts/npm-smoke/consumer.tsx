@@ -72,8 +72,8 @@ import {
 } from "@udibo/oauth2/server";
 import {
   AuthorizationServer,
-  createJwtAccessTokenGenerator,
-  type TokenStore,
+  jwtTokenGenerator,
+  type ResourcePolicy as PackedResourcePolicy,
 } from "@udibo/oauth2/server/authorization";
 import { isPublicSuffix } from "@udibo/oauth2/server/public-suffix";
 import { BEARER_TOKEN, ResourceServer } from "@udibo/oauth2/server/resource";
@@ -182,9 +182,10 @@ export const lockoutContract: typeof runLockoutStoreContractTests =
 export const invalidTargetErrorCtor: typeof InvalidTargetError =
   InvalidTargetError;
 export type StoredResource = Token<{ id: string }, unknown>["resource"];
-export type ResourcePolicy = NonNullable<
-  TokenStore<{ id: string }, unknown>["acceptedResource"]
->;
+export type ResourcePolicy = PackedResourcePolicy<
+  { id: string },
+  unknown
+>["acceptedResource"];
 export type SignedResourceArgument = Parameters<
-  ReturnType<typeof createJwtAccessTokenGenerator>
->[5];
+  ReturnType<typeof jwtTokenGenerator>["generateAccessToken"]
+>[0]["resource"];

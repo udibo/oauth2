@@ -106,6 +106,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `bindingExtensions` | `udibo_oauth2::authorization::grants::binding_extensions` | authorization |  |
 | `capAtFamilyExpiry` | `udibo_oauth2::authorization::grants::cap_at_family_expiry` | authorization |  |
 | `generateToken` | `udibo_oauth2::authorization::grants::generate_token` | authorization |  |
+| `GenerateTokenRequest` | `udibo_oauth2::authorization::grants::GenerateTokenRequest` | authorization |  |
 | `Grant` | `udibo_oauth2::authorization::grants::Grant` | authorization |  |
 | `GrantOptions` | `udibo_oauth2::authorization::grants::GrantOptions` | authorization |  |
 | `GrantServices` | `udibo_oauth2::authorization::grants::GrantServices` | authorization |  |
