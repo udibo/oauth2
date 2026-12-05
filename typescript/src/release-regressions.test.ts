@@ -27,7 +27,7 @@ import {
   MemorySessionStore,
   type SessionData,
 } from "./adapters/hono/bff/session-store.ts";
-import { generateToken } from "./server/grants/grant.ts";
+import { generateToken, saveIssuedToken } from "./server/grants/grant.ts";
 import { RefreshTokenGrant } from "./server/grants/refresh-token.ts";
 import {
   exchangeToken,
@@ -62,7 +62,8 @@ async function refreshFixture() {
       tokenGenerator,
     }),
   });
-  const token = await tokenService.save(
+  const token = await saveIssuedToken(
+    tokenService,
     await generateToken(
       grant,
       { tokenPolicy, tokenGenerator },

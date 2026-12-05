@@ -38,6 +38,7 @@ import {
   type GrantServices,
   grantSettings,
   parseScope,
+  saveIssuedToken,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -176,7 +177,7 @@ export class PasswordGrant<
       scope,
       extensions: bindingExtensions(binding),
     });
-    return await tokenService.save(token);
+    return await saveIssuedToken(tokenService, token);
   }
 
   /** The services this grant needs for `request`, from its `resolve` option. */

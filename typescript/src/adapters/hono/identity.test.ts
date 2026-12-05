@@ -645,14 +645,8 @@ describe("honoIdentityRoutes cross-site protection", () => {
     await res.body?.cancel();
   });
 
-  it("keeps the guard when an untyped caller passes a bare false", async () => {
-    const { app } = build(true, undefined, false as never);
-    const res = await postForm(app, "/auth/signup", credentials, {
-      origin: "https://evil.example",
-      "sec-fetch-site": "cross-site",
-    });
-    expect(res.status).toStrictEqual(403);
-    await res.body?.cancel();
+  it("refuses a bare false from an untyped caller", () => {
+    expect(() => build(true, undefined, false as never)).toThrow(TypeError);
   });
 
   it("mounts no guard at all when csrf is disabled", async () => {

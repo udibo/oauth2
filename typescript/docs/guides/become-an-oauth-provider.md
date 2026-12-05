@@ -60,7 +60,7 @@ Three services back the server:
   `invalid_client`. `runClientServiceContractTests` from
   `@udibo/oauth2/testing/contract` pins all three rules.
 - **`TokenStore<Client, User, Scope>`** — token storage and revocation:
-  `getToken`, `getRefreshToken`, `save`, `revoke`, `getRevokedRefreshToken`,
+  `getToken`, `getRefreshToken`, `save`, `saveRefreshToken`, `revoke`, `getRevokedRefreshToken`,
   `revokeFamily` and `revokeByUser`. `getRevokedRefreshToken` and
   `revokeFamily` drive refresh-token reuse detection (covered below), and
   `revokeByUser(userId)` ends every token issued to a user, refresh-token
@@ -1114,7 +1114,7 @@ and saves its replacement, carrying the original `familyId` **and**
 `familyCreatedAt` forward so an entire rotation chain shares one family and one
 anchor.
 
-Your token service has to round-trip both fields — persist them on `save` and
+Your token service has to round-trip both fields — persist them on `saveRefreshToken` and
 return them from `getRefreshToken` / `getRevokedRefreshToken`. Dropping
 `familyId` disables reuse detection; dropping `familyCreatedAt` disables the
 absolute family cap below, and neither failure announces itself: rotation keeps
@@ -1127,7 +1127,7 @@ lookups, so a store that keeps only digests returns `""` there, as
 `rotate` unchanged. A refresh token presented for
 introspection reaches your `canIntrospectToken` and `introspectionClaims` hooks
 as that same record, so those hooks may see an empty `accessToken` and must not
-rely on it. `save`, `rotate` and the exchange methods return the
+rely on it. `save`, `saveRefreshToken`, `rotate` and the exchange methods return the
 record they were given, access token included: that value becomes the
 response's `access_token`.
 

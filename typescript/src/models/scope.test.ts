@@ -308,6 +308,27 @@ describe("BasicScope", () => {
     });
   });
 
+  describe("untyped callers", () => {
+    it("refuses a string where a scope object is expected", () => {
+      const scope = new BasicScope("read admin");
+      const text = "admin" as never;
+      for (const call of [
+        () => scope.add(text),
+        () => scope.remove(text),
+        () => scope.has(text),
+        () => scope.equals(text),
+        () => BasicScope.from(text),
+        () => BasicScope.union(text, scope),
+        () => BasicScope.union(scope, text),
+        () => BasicScope.intersection(text, scope),
+        () => BasicScope.intersection(scope, text),
+      ]) {
+        expect(call).toThrow(TypeError);
+      }
+      expect(scope.toString()).toBe("read admin");
+    });
+  });
+
   describe("size", () => {
     it("should return the number of unique tokens", () => {
       expect(new BasicScope().size).toBe(0);

@@ -380,7 +380,7 @@ describe("DPoP at the token endpoint", () => {
       tokenService: (service) => {
         const getToken = service.getToken.bind(service);
         readStored = getToken;
-        saved = vi.spyOn(service, "save");
+        saved = vi.spyOn(service, "saveRefreshToken");
         service.getToken = async (accessToken) => {
           const token = await getToken(accessToken);
           if (token) delete token.confirmation;
@@ -409,7 +409,7 @@ describe("DPoP at the token endpoint", () => {
     const { post } = await setup({
       tokenService: (service) => {
         readStored = service.getToken.bind(service);
-        saved = vi.spyOn(service, "save");
+        saved = vi.spyOn(service, "saveRefreshToken");
         const getRefreshToken = service.getRefreshToken.bind(service);
         service.getRefreshToken = async (refreshToken) => {
           const token = await getRefreshToken(refreshToken);

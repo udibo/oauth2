@@ -153,7 +153,7 @@ describe("forceTokenExpiry", () => {
         client,
         user,
       });
-    await oauth.services.tokenService.save({
+    await oauth.services.tokenService.saveRefreshToken({
       accessToken,
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
       refreshToken,

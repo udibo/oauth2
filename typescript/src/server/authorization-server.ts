@@ -3054,6 +3054,7 @@ export {
   type GrantSettings,
   grantSettings,
   parseScope,
+  saveIssuedToken,
   type TokenRequestBinding,
 } from "./grants/grant.ts";
 export { AuthorizationCodeGrant } from "./grants/authorization-code.ts";

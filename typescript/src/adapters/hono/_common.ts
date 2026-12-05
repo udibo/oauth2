@@ -11,7 +11,10 @@
 import type { Context, MiddlewareHandler } from "hono";
 
 import type { ClientInterface } from "../../models/client.ts";
-import type { RequireConditions } from "../../models/authorization.ts";
+import {
+  assertRequireConditions,
+  type RequireConditions,
+} from "../../models/authorization.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
 import { ResourceServer } from "../../server/resource-server.ts";
@@ -113,6 +116,7 @@ export function createRequireMiddleware<
   adapterName: string,
   conditions: RequireConditions,
 ): MiddlewareHandler {
+  assertRequireConditions(conditions);
   return async (c, next) => {
     const context = readContext<Client, User, S>(c, adapterName);
     try {

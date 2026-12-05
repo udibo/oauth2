@@ -95,16 +95,18 @@ export function OAuth2Callback(props: OAuth2CallbackProps): ReactNode {
       return;
     }
     let cancelled = false;
-    client.handleAuthorizationCallback(window.location.href).then(
-      (result) => {
-        if (cancelled) return;
-        onNavigateRef.current(safeReturnTo(result.returnTo));
-      },
-      (err: unknown) => {
-        if (cancelled) return;
-        setError(toOAuth2Error(err));
-      },
-    );
+    client
+      .handleAuthorizationCallback(new URL(window.location.href).searchParams)
+      .then(
+        (result) => {
+          if (cancelled) return;
+          onNavigateRef.current(safeReturnTo(result.returnTo));
+        },
+        (err: unknown) => {
+          if (cancelled) return;
+          setError(toOAuth2Error(err));
+        },
+      );
     return () => {
       cancelled = true;
     };

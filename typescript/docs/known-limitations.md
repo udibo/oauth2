@@ -206,7 +206,7 @@ has these limits:
 - **A login retargeted at another origin accepts two issuers, once the
   callback is told the origin.** The BFF passes its `resolveOrigin` to the
   check. A `DirectClient` that calls `login({ origin })` passes the same origin
-  to `handleAuthorizationCallback(url, { origin })`; without it, only the
+  to `handleAuthorizationCallback(params, { origin })`; without it, only the
   discovered issuer is accepted. With the origin, the client accepts the
   discovered issuer and the same issuer moved to that origin, with its path
   unchanged. That covers servers with one issuer for every host and servers

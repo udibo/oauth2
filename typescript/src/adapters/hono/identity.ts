@@ -313,6 +313,7 @@ function sameOriginGuard(options: HonoIdentityCsrfOptions): MiddlewareHandler {
  * doc for why and where to hand-wire each.
  *
  * @throws {RangeError} If `maxBodyBytes` is not a positive integer.
+ * @throws {TypeError} If `csrf` is given and is not an options object.
  */
 export function honoIdentityRoutes<User extends IdentityUser>(
   service: IdentityService<User>,
@@ -330,6 +331,12 @@ export function honoIdentityRoutes<User extends IdentityUser>(
     ...options.paths,
   };
   const { onAuthenticated, sessionUserId } = options;
+  const csrf: unknown = options.csrf;
+  if (csrf !== undefined && (typeof csrf !== "object" || csrf === null)) {
+    throw new TypeError(
+      "csrf must be an options object; pass { enabled: false } to turn it off",
+    );
+  }
   if (options.csrf?.enabled !== false) {
     app.use("*", sameOriginGuard(options.csrf ?? {}));
   }

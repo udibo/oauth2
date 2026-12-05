@@ -178,7 +178,9 @@ async function setup(
       new Request(url),
       () => Promise.resolve({ user }),
     );
-    await client.handleAuthorizationCallback(response.headers.get("Location")!);
+    await client.handleAuthorizationCallback(
+      new URL(response.headers.get("Location")!).searchParams,
+    );
   }
 
   function publicClient(

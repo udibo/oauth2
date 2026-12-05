@@ -133,7 +133,9 @@ async function run(
       return { result: { url: redirect.url } };
     }
     case "callback":
-      await client.handleAuthorizationCallback(String(body.url));
+      await client.handleAuthorizationCallback(
+        new URL(String(body.url)).searchParams,
+      );
       return { result: await tokenResponse(session) };
     case "refresh":
       await client.refresh();

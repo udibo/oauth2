@@ -278,3 +278,48 @@ export function authorizationFromClaims(
         : null,
   });
 }
+
+/**
+ * Throws a `TypeError` when `conditions` is not well formed: a list that is
+ * not an array of non-empty strings, or an `organization` without a known
+ * `kind`. Catches the pre-array string form from untyped callers.
+ */
+export function assertRequireConditions(conditions: RequireConditions): void {
+  if (typeof conditions !== "object" || conditions === null) {
+    throw new TypeError("require conditions must be an object");
+  }
+  for (const key of ["scope", "permission", "role", "orgRole"] as const) {
+    const list: unknown = conditions[key];
+    if (list === undefined) continue;
+    if (
+      !Array.isArray(list) ||
+      !list.every((item) => typeof item === "string" && item !== "")
+    ) {
+      throw new TypeError(`${key} must be an array of non-empty strings`);
+    }
+  }
+  const organization: unknown = conditions.organization;
+  if (organization !== undefined && !isOrganizationRequirement(organization)) {
+    throw new TypeError(
+      'organization must be { kind: "any" } or { kind: "is", organization }',
+    );
+  }
+}
+
+function isOrganizationRequirement(
+  value: unknown,
+): value is OrganizationRequirement {
+  if (typeof value !== "object" || value === null || !("kind" in value)) {
+    return false;
+  }
+  if (value.kind === "any") return true;
+  if (value.kind !== "is" || !("organization" in value)) return false;
+  const match: unknown = value.organization;
+  if (typeof match !== "object" || match === null || !("kind" in match)) {
+    return false;
+  }
+  return (
+    (match.kind === "id" && "id" in match && typeof match.id === "string") ||
+    (match.kind === "slug" && "slug" in match && typeof match.slug === "string")
+  );
+}

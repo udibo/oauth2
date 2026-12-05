@@ -957,6 +957,7 @@ function rotatedCookies(
   grace: HonoBffOptions["rotatedCookieGrace"],
   clock: Clock,
 ): RotatedCookies | undefined {
+  assertOptionsObject(grace, "rotatedCookieGrace");
   if (grace?.enabled === false) return undefined;
   const ttlMs = grace?.ttlMs ?? DEFAULT_ROTATED_COOKIE_GRACE_MS;
   const maxEntries = grace?.maxEntries ?? DEFAULT_ROTATED_COOKIE_MAX_ENTRIES;
@@ -1051,6 +1052,7 @@ interface ResolvedCsrf {
 }
 
 function resolveCsrf(opt: HonoBffCsrfOptions | undefined): ResolvedCsrf | null {
+  assertOptionsObject(opt, "csrf");
   if (opt?.enabled === false) return null;
   return {
     headerName: (opt?.headerName ?? "x-csrf").toLowerCase(),
@@ -1444,8 +1446,9 @@ export class HonoBff {
    *
    * @throws {TypeError} When {@linkcode HonoBffOptions.sessionStore} or
    * {@linkcode HonoBffOptions.authRequestStorage} is missing, when
-   * `authRequestStorage` has no `forRequest` method, or when the client was
-   * built with the `dpop` option.
+   * `authRequestStorage` has no `forRequest` method, when the client was
+   * built with the `dpop` option, or when `csrf` or `rotatedCookieGrace` is
+   * given and is not an options object.
    * @throws {Error} When {@linkcode HonoBffOptions.backchannelLogout} is
    * configured against a store that cannot enumerate sessions (e.g.
    * {@linkcode EncryptedCookieSessionStore}), when an explicit
@@ -2945,5 +2948,13 @@ export class HonoBff {
             status: response.status as ContentfulStatusCode,
           });
     };
+  }
+}
+
+function assertOptionsObject(value: unknown, name: string): void {
+  if (value !== undefined && (typeof value !== "object" || value === null)) {
+    throw new TypeError(
+      `${name} must be an options object; pass { enabled: false } to turn it off`,
+    );
   }
 }

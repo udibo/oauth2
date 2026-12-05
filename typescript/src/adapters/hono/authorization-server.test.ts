@@ -428,7 +428,7 @@ describe("HonoAuthorizationServer", () => {
       client: TestClient,
       prefix: string,
     ) {
-      await tokenService.save({
+      await tokenService.saveRefreshToken({
         accessToken: `${prefix}-access`,
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
         refreshToken: `${prefix}-refresh`,
@@ -517,7 +517,7 @@ describe("HonoAuthorizationServer", () => {
       );
 
       const refreshTokenExpiresAt = new Date(Date.now() + 86_400_000);
-      await result.tokenService.save({
+      await result.tokenService.saveRefreshToken({
         accessToken: "expired-access",
         accessTokenExpiresAt: new Date(Date.now() - 1000),
         refreshToken: "live-refresh",

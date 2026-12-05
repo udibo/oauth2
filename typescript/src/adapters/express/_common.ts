@@ -11,7 +11,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 
-import type { RequireConditions } from "../../models/authorization.ts";
+import {
+  assertRequireConditions,
+  type RequireConditions,
+} from "../../models/authorization.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { AbstractScope } from "../../models/scope.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
@@ -288,6 +291,7 @@ export function createRequireMiddleware<
   adapterName: string,
   conditions: RequireConditions,
 ): ExpressMiddleware {
+  assertRequireConditions(conditions);
   return assertingMiddleware(server, adapterName, (context) =>
     server.assertAuthorized(context, conditions),
   );

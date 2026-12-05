@@ -1330,12 +1330,11 @@ describe("HonoBff", () => {
       await ok.body?.cancel();
     });
 
-    it("keeps the check when an untyped caller passes a bare false", async () => {
-      const { bff, app } = csrfApp({ csrf: false as never });
-      const cookie = await seedSession(bff);
-      const res = await app.request("/auth/session", { headers: { cookie } });
-      expect(res.status).toBe(403);
-      await res.body?.cancel();
+    it("refuses a bare false for csrf or rotatedCookieGrace", () => {
+      expect(() => csrfApp({ csrf: false as never })).toThrow(TypeError);
+      expect(() => makeBff({ rotatedCookieGrace: false as never })).toThrow(
+        TypeError,
+      );
     });
 
     it("csrf: { enabled: false } disables the check entirely", async () => {

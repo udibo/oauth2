@@ -1,3 +1,4 @@
+import { saveIssuedToken } from "../../server/grants/grant.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import { deviceAuthorizationKey } from "../../server/services/device-authorization.ts";
 import type { BasicScope } from "../../models/scope.ts";
@@ -75,7 +76,7 @@ class SaveThenRevokeTokenService extends MemoryTokenStore<
         return undefined;
       }
       if (this.#awaitsBarrier) await this.#barriers.afterClaim();
-      await this.save(token);
+      await saveIssuedToken(this, token);
       if (
         !(await this.#devices.revoke(deviceAuthorizationKey(authorization)))
       ) {

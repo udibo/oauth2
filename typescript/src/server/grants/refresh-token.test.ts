@@ -119,7 +119,9 @@ class CountingTokenService extends MemoryTokenStore<
     | RefreshToken<TestClient, TestUser, BasicScope>
   > {
     this.calls.push("save");
-    return super.save(token as RefreshToken<TestClient, TestUser, BasicScope>);
+    return super.saveRefreshToken(
+      token as RefreshToken<TestClient, TestUser, BasicScope>,
+    );
   }
 }
 
@@ -177,7 +179,7 @@ describe("RefreshTokenGrant", () => {
         client: testClient,
         user: testUser,
       };
-      await tokenService.save(expiredToken);
+      await tokenService.saveRefreshToken(expiredToken);
 
       const request = tokenRequest({
         grant_type: "refresh_token",
@@ -205,7 +207,7 @@ describe("RefreshTokenGrant", () => {
         client: otherClient,
         user: testUser,
       };
-      await tokenService.save(existingToken);
+      await tokenService.saveRefreshToken(existingToken);
 
       const request = tokenRequest({
         grant_type: "refresh_token",
@@ -234,7 +236,7 @@ describe("RefreshTokenGrant", () => {
         client: testClient,
         user: testUser,
       };
-      await tokenService.save(existingToken);
+      await tokenService.saveRefreshToken(existingToken);
 
       const request = tokenRequest({
         grant_type: "refresh_token",
@@ -250,7 +252,7 @@ describe("RefreshTokenGrant", () => {
 
     it("refreshes from a stored record that carries no access token", async () => {
       const { grant, tokenService } = await createTestGrant();
-      await tokenService.save({
+      await tokenService.saveRefreshToken({
         accessToken: "old-access",
         refreshToken: "refresh-123",
         client: testClient,
@@ -289,7 +291,7 @@ describe("RefreshTokenGrant", () => {
         user: testUser,
         scope,
       };
-      await tokenService.save(existingToken);
+      await tokenService.saveRefreshToken(existingToken);
 
       const request = tokenRequest({
         grant_type: "refresh_token",
@@ -313,7 +315,7 @@ describe("RefreshTokenGrant", () => {
         user: testUser,
         scope: new BasicScope("read write delete"),
       };
-      await tokenService.save(existingToken);
+      await tokenService.saveRefreshToken(existingToken);
 
       const request = tokenRequest({
         grant_type: "refresh_token",
@@ -338,7 +340,7 @@ describe("RefreshTokenGrant", () => {
         user: testUser,
         scope: new BasicScope("read"),
       };
-      await tokenService.save(existingToken);
+      await tokenService.saveRefreshToken(existingToken);
 
       const request = tokenRequest({
         grant_type: "refresh_token",
@@ -365,7 +367,7 @@ describe("RefreshTokenGrant", () => {
         user: testUser,
         scope: new BasicScope("read write"),
       };
-      await tokenService.save(existingToken);
+      await tokenService.saveRefreshToken(existingToken);
 
       const request = tokenRequest({
         grant_type: "refresh_token",
@@ -388,7 +390,7 @@ describe("RefreshTokenGrant", () => {
         client: testClient,
         user: testUser,
       };
-      await tokenService.save(existingToken);
+      await tokenService.saveRefreshToken(existingToken);
 
       const request = tokenRequest({
         grant_type: "refresh_token",
@@ -412,7 +414,7 @@ describe("RefreshTokenGrant", () => {
         client: testClient,
         user: testUser,
       };
-      await tokenService.save(existingToken);
+      await tokenService.saveRefreshToken(existingToken);
 
       const request = tokenRequest({
         grant_type: "refresh_token",
@@ -435,7 +437,7 @@ describe("RefreshTokenGrant", () => {
         client: testClient,
         user: testUser,
       };
-      await tokenService.save(existingToken);
+      await tokenService.saveRefreshToken(existingToken);
 
       const request = tokenRequest({
         grant_type: "refresh_token",
@@ -539,7 +541,7 @@ describe("RefreshTokenGrant", () => {
         user: testUser,
         familyId: crypto.randomUUID(),
       };
-      await tokenService.save(token);
+      await tokenService.saveRefreshToken(token);
       return token;
     }
 
@@ -680,7 +682,7 @@ describe("RefreshTokenGrant", () => {
           user: testUser,
           familyId: crypto.randomUUID(),
         };
-        await tokenService.save(original);
+        await tokenService.saveRefreshToken(original);
         const rotated = await exchangeToken(
           grant,
           refreshRequest(original.refreshToken),
@@ -777,7 +779,7 @@ describe("RefreshTokenGrant", () => {
           accessToken: crypto.randomUUID(),
           refreshToken: crypto.randomUUID(),
         };
-        await tokenService.save(sibling);
+        await tokenService.saveRefreshToken(sibling);
         await tokenService.revoke(sibling.refreshToken, "refresh_token");
 
         await rejection(
@@ -866,7 +868,7 @@ describe("RefreshTokenGrant", () => {
           user: testUser,
           familyId: crypto.randomUUID(),
         };
-        await tokenService.save(original);
+        await tokenService.saveRefreshToken(original);
         const rotated = await exchangeToken(
           grant,
           refreshRequest(original.refreshToken),
@@ -988,7 +990,7 @@ describe("RefreshTokenGrant", () => {
           accessToken: crypto.randomUUID(),
           refreshToken: crypto.randomUUID(),
         };
-        await tokenService.save(sibling);
+        await tokenService.saveRefreshToken(sibling);
         await tokenService.revoke(sibling.refreshToken, "refresh_token");
 
         await rejection(
@@ -1087,7 +1089,7 @@ describe("RefreshTokenGrant", () => {
         familyId: crypto.randomUUID(),
         familyCreatedAt,
       };
-      await tokenService.save(token);
+      await tokenService.saveRefreshToken(token);
       return token;
     }
 

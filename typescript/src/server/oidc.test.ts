@@ -1389,7 +1389,7 @@ describe("JWT access token expiry", () => {
       familyId: crypto.randomUUID(),
       familyCreatedAt,
     };
-    await tokenService.save(original);
+    await tokenService.saveRefreshToken(original);
 
     const rotated = await exchangeToken(
       grant,

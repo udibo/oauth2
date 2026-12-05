@@ -100,13 +100,19 @@ async function fixture(
         user?.id === ALICE.id &&
         (resource === undefined || resource === RESOURCE)),
   );
+  const savedTokens = vi.fn(
+    (token: Bound | BoundRefresh): Promise<Bound | BoundRefresh> =>
+      "refreshToken" in token && token.refreshToken !== undefined
+        ? tokenService.saveRefreshToken(token)
+        : tokenService.save({ ...token, refreshToken: undefined }),
+  );
   Object.assign(tokenService, {
     exchangeCode: async (
       code: AuthorizationCode<TestClient, TestUser>,
       token: Bound,
     ) =>
       (await authorizationCodeService.revoke(code.code))
-        ? await tokenService.save(token)
+        ? await savedTokens(token)
         : undefined,
   });
   const signingKey = await generateSigningKey();
@@ -142,7 +148,6 @@ async function fixture(
     introspectionClaims: () => ({ aud: OTHER }),
   });
   const generated = vi.spyOn(tokenGenerator, "generateAccessToken");
-  const savedTokens = vi.spyOn(tokenService, "save");
   const savedCodes = vi.spyOn(authorizationCodeService, "save");
   const rotate = vi.spyOn(tokenService, "rotate");
   const revokeFamily = vi.spyOn(tokenService, "revokeFamily");
@@ -959,10 +964,13 @@ describe("additional resource binding cases", () => {
   it("refuses a token store that invents a binding on an unbound issuance", async () => {
     const f = await fixture();
     const code = await f.issueCode([]);
-    f.savedTokens.mockImplementation((async (token: Bound) => ({
-      ...(await MemoryTokenStore.prototype.save.call(f.tokenService, token)),
+    f.savedTokens.mockImplementation(async (token) => ({
+      ...(await MemoryTokenStore.prototype.save.call(f.tokenService, {
+        ...token,
+        refreshToken: undefined,
+      })),
       resource: OTHER,
-    })) as typeof f.tokenService.save);
+    }));
     const response = await f.exchange(code);
     expect(response.status).toBe(500);
     expect((await response.json()).access_token).toBeUndefined();

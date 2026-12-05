@@ -522,24 +522,26 @@ describe("HonoResourceServer require middleware", () => {
     );
   });
 
-  it("refuses a malformed organization condition with a 403", async () => {
-    for (const organization of [
+  it("refuses malformed conditions when the middleware is built", () => {
+    for (const conditions of [
+      { organization: null },
+      { organization: {} },
+      { organization: { id: "org-1" } },
+      { organization: true },
+      { organization: "org-1" },
+      { organization: { kind: "is" } },
+      { organization: { kind: "is", organization: { slug: "acme" } } },
+      { permission: "posts:write" },
+      { permission: [""] },
+      { role: "" },
+      { orgRole: [1] },
+      { scope: "read" },
       null,
-      {},
-      { id: "org-1" },
-      true,
-      "org-1",
-      { kind: "is" },
     ]) {
-      const res = await appRequiring({
-        organization: organization as never,
-      }).request("/api/guarded", {
-        headers: { Authorization: "Bearer claimed" },
-      });
-      expect(res.status, JSON.stringify(organization)).toBe(403);
-      expect((await res.json()).error).toStrictEqual(
-        "insufficient_permissions",
-      );
+      expect(
+        () => appRequiring(conditions as never),
+        JSON.stringify(conditions),
+      ).toThrow(TypeError);
     }
   });
 

@@ -497,7 +497,23 @@ export class MemoryTokenStore<
    * token, plus authorization-code hash when a `code` is present so
    * {@linkcode revokeCode} can find it). Returns the input unchanged.
    */
-  async save<T extends Token<C, U, S>>(token: T): Promise<T> {
+  async save(
+    token: Token<C, U, S> & { refreshToken?: undefined },
+  ): Promise<Token<C, U, S>> {
+    if (typeof token.refreshToken === "string") {
+      throw new TypeError("save takes no refresh token; use saveRefreshToken");
+    }
+    this.#store(await this.#prepare(token));
+    return token;
+  }
+
+  /**
+   * Persists a token with its refresh token, indexing both hashes like
+   * {@linkcode save}. Returns the input unchanged.
+   */
+  async saveRefreshToken(
+    token: RefreshToken<C, U, S>,
+  ): Promise<RefreshToken<C, U, S>> {
     this.#store(await this.#prepare(token));
     return token;
   }

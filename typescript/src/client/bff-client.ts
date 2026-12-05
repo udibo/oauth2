@@ -131,6 +131,7 @@ export class BffClient implements OAuth2ClientBase {
    * @param options Endpoint overrides, the CSRF header to send, and the
    * `fetch` to use. Every field is optional; the defaults match `HonoBff`
    * mounted at `/auth` on the same origin.
+   * @throws {TypeError} If `csrfHeader` is given and is not an options object.
    */
   constructor(options: BffClientOptions = {}) {
     this.fetchImpl = clientFetch(options.fetch);
@@ -142,6 +143,15 @@ export class BffClient implements OAuth2ClientBase {
       session: endpoints.session ?? "/auth/session",
     };
     this.#authorizePath = options.authorizePath;
+    const csrfHeader: unknown = options.csrfHeader;
+    if (
+      csrfHeader !== undefined &&
+      (typeof csrfHeader !== "object" || csrfHeader === null)
+    ) {
+      throw new TypeError(
+        "csrfHeader must be an options object; pass { enabled: false } to send none",
+      );
+    }
     this.#csrfHeader =
       options.csrfHeader?.enabled === false
         ? {}

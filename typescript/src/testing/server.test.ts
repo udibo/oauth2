@@ -220,7 +220,9 @@ describe("createMemoryAuthorizationServer", () => {
     const callbackUrl = redirect.headers.get("Location")!;
     expect(new URL(callbackUrl).searchParams.has("code")).toStrictEqual(true);
 
-    const result = await client.handleAuthorizationCallback(callbackUrl);
+    const result = await client.handleAuthorizationCallback(
+      new URL(callbackUrl).searchParams,
+    );
     expect(typeof result.tokens.accessToken).toBe("string");
   });
 

@@ -91,6 +91,7 @@ export class BasicScope implements AbstractScope {
 
   /** Creates a new scope with all scope tokens that are present in both scopes. */
   static intersection(a: AbstractScope, b: AbstractScope): BasicScope {
+    assertScopeObject(a);
     const result = new BasicScope();
     const other = BasicScope.from(b);
     for (const token of a) {
@@ -108,6 +109,7 @@ export class BasicScope implements AbstractScope {
 
   /** Adds all scope tokens in the passed in scope to this scope. */
   add(scope: AbstractScope): this {
+    assertScopeObject(scope);
     for (const token of scope) {
       this.tokens.add(token);
     }
@@ -117,6 +119,7 @@ export class BasicScope implements AbstractScope {
 
   /** Removes all scope tokens in the passed in scope from this scope. */
   remove(scope: AbstractScope): this {
+    assertScopeObject(scope);
     for (const token of scope) {
       this.tokens.delete(token);
     }
@@ -126,6 +129,7 @@ export class BasicScope implements AbstractScope {
 
   /** Checks that this scope has all scope tokens in the passed in scope. */
   has(scope: AbstractScope): boolean {
+    assertScopeObject(scope);
     for (const token of scope) {
       if (!this.tokens.has(token)) return false;
     }
@@ -134,6 +138,7 @@ export class BasicScope implements AbstractScope {
 
   /** Checks that this scope is equal to the passed in scope. */
   equals(scope: AbstractScope): boolean {
+    assertScopeObject(scope);
     if (this.tokens.size !== scope.size) return false;
     for (const token of scope) {
       if (!this.tokens.has(token)) return false;
@@ -162,5 +167,13 @@ export class BasicScope implements AbstractScope {
   /** Iterates the scope's tokens in insertion order. */
   *[Symbol.iterator](): IterableIterator<string> {
     yield* this.tokens.values();
+  }
+}
+
+function assertScopeObject(scope: AbstractScope): void {
+  if (typeof scope !== "object" || scope === null) {
+    throw new TypeError(
+      "expected a scope object; wrap a string in new BasicScope(...)",
+    );
   }
 }

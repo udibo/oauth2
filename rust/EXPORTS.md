@@ -114,6 +114,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `GrantSettings` | `udibo_oauth2::authorization::grants::GrantSettings` | authorization |  |
 | `grantSettings` | `udibo_oauth2::authorization::grants::grant_settings` | authorization |  |
 | `parseScope` | `udibo_oauth2::authorization::grants::parse_scope` | authorization |  |
+| `saveIssuedToken` | `udibo_oauth2::authorization::grants::save_issued_token` | authorization |  |
 | `TokenRequestBinding` | `udibo_oauth2::authorization::grants::TokenRequestBinding` | authorization |  |
 | `AuthorizationCodeGrant` | `udibo_oauth2::authorization::grants::AuthorizationCodeGrant` | authorization |  |
 | `PKCEClientCredentials` | `udibo_oauth2::authorization::grants::PKCEClientCredentials` | authorization |  |
@@ -786,7 +787,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `MemoryAuthorizationCodeService` | `udibo_oauth2_testing::MemoryAuthorizationCodeService` |  |  |
 | `MemoryAuthorizationCodeServiceOptions` |  |  | Not ported: `MemoryAuthorizationCodeService::new` takes the client and user services, then `with_lifetime` and `with_clock`. |
 | `MemoryClientService` | `udibo_oauth2_testing::MemoryClientService` |  |  |
-| `MemoryClientServiceOptions` | `udibo_oauth2_testing::MemoryClientServiceOptions` |  |  |
+| `MemoryClientServiceOptions` |  |  | Not ported: `MemoryClientService::new` takes the user service. |
 | `MemoryDeviceAuthorizationService` | `udibo_oauth2_testing::MemoryDeviceAuthorizationService` |  |  |
 | `MemoryDeviceAuthorizationServiceOptions` |  |  | Not ported: `MemoryDeviceAuthorizationService::new` takes the client and user services, then `with_lifetime`, `with_interval` and `with_clock`. |
 | `MemoryTokenStore` | `udibo_oauth2_testing::MemoryTokenStore` |  |  |

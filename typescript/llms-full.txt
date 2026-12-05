@@ -971,7 +971,7 @@ Three services back the server:
   `invalid_client`. `runClientServiceContractTests` from
   `@udibo/oauth2/testing/contract` pins all three rules.
 - **`TokenStore<Client, User, Scope>`** — token storage and revocation:
-  `getToken`, `getRefreshToken`, `save`, `revoke`, `getRevokedRefreshToken`,
+  `getToken`, `getRefreshToken`, `save`, `saveRefreshToken`, `revoke`, `getRevokedRefreshToken`,
   `revokeFamily` and `revokeByUser`. `getRevokedRefreshToken` and
   `revokeFamily` drive refresh-token reuse detection (covered below), and
   `revokeByUser(userId)` ends every token issued to a user, refresh-token
@@ -2025,7 +2025,7 @@ and saves its replacement, carrying the original `familyId` **and**
 `familyCreatedAt` forward so an entire rotation chain shares one family and one
 anchor.
 
-Your token service has to round-trip both fields — persist them on `save` and
+Your token service has to round-trip both fields — persist them on `saveRefreshToken` and
 return them from `getRefreshToken` / `getRevokedRefreshToken`. Dropping
 `familyId` disables reuse detection; dropping `familyCreatedAt` disables the
 absolute family cap below, and neither failure announces itself: rotation keeps
@@ -2038,7 +2038,7 @@ lookups, so a store that keeps only digests returns `""` there, as
 `rotate` unchanged. A refresh token presented for
 introspection reaches your `canIntrospectToken` and `introspectionClaims` hooks
 as that same record, so those hooks may see an empty `accessToken` and must not
-rely on it. `save`, `rotate` and the exchange methods return the
+rely on it. `save`, `saveRefreshToken`, `rotate` and the exchange methods return the
 record they were given, access token included: that value becomes the
 response's `access_token`.
 
@@ -7983,7 +7983,7 @@ How a model written for those libraries maps onto the package's services:
 | `getAccessToken`                                | `getToken` on the token service, which is all a resource server needs                              |
 | `getRefreshToken`                               | `getRefreshToken` on the token service                                                             |
 | `getClient(id, secret)`                         | `ClientServiceInterface.get(id)` and `getAuthenticated(id, secret)`                                |
-| `saveToken`                                     | `save`, `exchangeCode` for the code grant, and `rotate` for a refresh                              |
+| `saveToken`                                     | `save` and `saveRefreshToken`, `exchangeCode` for the code grant, and `rotate` for a refresh       |
 | `revokeToken`                                   | `revoke` for the revocation endpoint; `rotate` claims the old token on a refresh                   |
 | `saveAuthorizationCode`, `getAuthorizationCode` | `save` and `get` on the authorization code service                                                 |
 | `revokeAuthorizationCode`                       | `revoke` on the authorization code service; `exchangeCode` on the token service claims it          |
@@ -10873,7 +10873,7 @@ has these limits:
 - **A login retargeted at another origin accepts two issuers, once the
   callback is told the origin.** The BFF passes its `resolveOrigin` to the
   check. A `DirectClient` that calls `login({ origin })` passes the same origin
-  to `handleAuthorizationCallback(url, { origin })`; without it, only the
+  to `handleAuthorizationCallback(params, { origin })`; without it, only the
   discovered issuer is accepted. With the origin, the client accepts the
   discovered issuer and the same issuer moved to that origin, with its path
   unchanged. That covers servers with one issuer for every host and servers

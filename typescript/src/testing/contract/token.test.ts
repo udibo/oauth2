@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
-import type { BasicScope } from "../../models/scope.ts";
-import type { RefreshToken } from "../../models/token.ts";
 import {
   MemoryClientService,
   MemoryTokenStore,
@@ -14,8 +12,6 @@ import { defaultTokenPolicy } from "../../server/services/token.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SERIAL_FAMILY = /^fam_[0-9]+$/;
-
-type TestRefreshToken = RefreshToken<TestClient, TestUser, BasicScope>;
 
 /**
  * Wraps the memory store in the checks a typed database column would apply:
@@ -31,10 +27,10 @@ function typedStore(
     }
   };
   const typed: Partial<MemoryTokenStore<TestClient, TestUser>> = {
-    save: ((token: TestRefreshToken) => {
+    saveRefreshToken: (token) => {
       checkFamily(token.familyId);
-      return tokenService.save(token);
-    }) as MemoryTokenStore<TestClient, TestUser>["save"],
+      return tokenService.saveRefreshToken(token);
+    },
     rotate: (current, next) => {
       checkFamily(current.familyId);
       checkFamily(next.familyId);

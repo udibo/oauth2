@@ -249,7 +249,7 @@ export function runTokenRotationContractTests<
       familyId: string,
     ): Promise<RefreshToken<C, U, S>> {
       const token = await member(familyId);
-      await tokenService.save(token);
+      await tokenService.saveRefreshToken(token);
       return token;
     }
 
@@ -441,7 +441,7 @@ export function runTokenRotationContractTests<
     it("leaves no live member when the code that issued the family is replayed while a rotation is in flight [contract:token-rotation/leaves-no-live-member-code]", async () => {
       const code = "replayed-while-rotating";
       const parent = { ...(await member(family)), code };
-      await tokenService.save(parent);
+      await tokenService.saveRefreshToken(parent);
       const next = await member(family);
 
       const [rotated, revoked] = await whileRotating(parent, next, () =>

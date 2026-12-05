@@ -82,7 +82,7 @@ describe("MemoryTokenStore.isWithinReplayGrace", () => {
       client,
       user,
     };
-    await tokenService.save(token);
+    await tokenService.saveRefreshToken(token);
     return { tokenService, token };
   }
 

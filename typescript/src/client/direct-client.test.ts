@@ -323,7 +323,7 @@ describe("DirectClient", () => {
             returnTo: stored,
           } as Awaited<ReturnType<DirectClient["exchangeAuthorizationCode"]>>);
         const result = await client.handleAuthorizationCallback(
-          `${REDIRECT_URI}?code=c&state=s`,
+          new URL(`${REDIRECT_URI}?code=c&state=s`).searchParams,
         );
         expect(result.returnTo).toBe(expected);
       },
@@ -527,7 +527,9 @@ describe("DirectClient", () => {
       const events: OAuth2ClientEvent[] = [];
       const unsubscribe = client.subscribe((e) => events.push(e));
 
-      const result = await client.handleAuthorizationCallback(callback);
+      const result = await client.handleAuthorizationCallback(
+        new URL(callback).searchParams,
+      );
       unsubscribe();
 
       expect(result.returnTo).toBe("/dashboard");
@@ -551,8 +553,8 @@ describe("DirectClient", () => {
       );
 
       const [a, b] = await Promise.all([
-        client.handleAuthorizationCallback(callback),
-        client.handleAuthorizationCallback(callback),
+        client.handleAuthorizationCallback(new URL(callback).searchParams),
+        client.handleAuthorizationCallback(new URL(callback).searchParams),
       ]);
       expect(a.tokens.accessToken).toBe(b.tokens.accessToken);
     });
@@ -566,7 +568,9 @@ describe("DirectClient", () => {
       await rejection(
         () =>
           client.handleAuthorizationCallback(
-            `${REDIRECT_URI}?error=access_denied&error_description=nope`,
+            new URL(
+              `${REDIRECT_URI}?error=access_denied&error_description=nope`,
+            ).searchParams,
           ),
         Error,
         "nope",
@@ -589,7 +593,7 @@ describe("DirectClient", () => {
         fixture.authServer,
         begin.url,
       );
-      await client.handleAuthorizationCallback(callback);
+      await client.handleAuthorizationCallback(new URL(callback).searchParams);
 
       const events: OAuth2ClientEvent[] = [];
       client.subscribe((e) => events.push(e));
@@ -868,7 +872,7 @@ describe("DirectClient", () => {
     });
 
     it("authenticates a confidential client via Basic only, never duplicating client_id (RFC 6749 §2.3.1)", async () => {
-      await fixture.tokenService.save({
+      await fixture.tokenService.saveRefreshToken({
         accessToken: "at-conf",
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
         refreshToken: "rt-conf",
@@ -1281,7 +1285,7 @@ describe("DirectClient", () => {
         fixture.authServer,
         begin.url,
       );
-      await client.handleAuthorizationCallback(callback);
+      await client.handleAuthorizationCallback(new URL(callback).searchParams);
 
       const res = await client.fetch(`${ISSUER}/api/me`);
       expect(res.status).toBe(200);
@@ -1349,7 +1353,8 @@ describe("DirectClient", () => {
 
       const begin = await client.login();
       await client.handleAuthorizationCallback(
-        await performAuthorizeRedirect(fixture.authServer, begin.url),
+        new URL(await performAuthorizeRedirect(fixture.authServer, begin.url))
+          .searchParams,
       );
 
       await client.fetch(
@@ -1388,7 +1393,8 @@ describe("DirectClient", () => {
 
       const begin = await client.login();
       await client.handleAuthorizationCallback(
-        await performAuthorizeRedirect(fixture.authServer, begin.url),
+        new URL(await performAuthorizeRedirect(fixture.authServer, begin.url))
+          .searchParams,
       );
 
       const res = await client.fetch(
@@ -1435,7 +1441,8 @@ describe("DirectClient", () => {
 
       const begin = await client.login();
       await client.handleAuthorizationCallback(
-        await performAuthorizeRedirect(fixture.authServer, begin.url),
+        new URL(await performAuthorizeRedirect(fixture.authServer, begin.url))
+          .searchParams,
       );
 
       await rejection(
@@ -1510,7 +1517,9 @@ describe("DirectClient", () => {
         fixture.authServer,
         begin.url,
       );
-      const { tokens } = await client.handleAuthorizationCallback(callback);
+      const { tokens } = await client.handleAuthorizationCallback(
+        new URL(callback).searchParams,
+      );
 
       const session = await client.renewSession();
       expect(session.isAuthenticated).toBe(true);
@@ -1569,7 +1578,8 @@ describe("DirectClient", () => {
       });
       const begin = await beforeReload.login();
       const { tokens } = await beforeReload.handleAuthorizationCallback(
-        await performAuthorizeRedirect(fixture.authServer, begin.url),
+        new URL(await performAuthorizeRedirect(fixture.authServer, begin.url))
+          .searchParams,
       );
 
       const afterReload = new DirectClient({
@@ -1818,8 +1828,9 @@ describe("DirectClient", () => {
       expect(entries.size).toBe(1);
 
       const afterNavigation = new DirectClient(options);
-      const result =
-        await afterNavigation.handleAuthorizationCallback(callback);
+      const result = await afterNavigation.handleAuthorizationCallback(
+        new URL(callback).searchParams,
+      );
       expect(result.returnTo).toBe("/dashboard");
     });
 
@@ -1835,7 +1846,8 @@ describe("DirectClient", () => {
 
       const begin = await client.login();
       const { tokens } = await client.handleAuthorizationCallback(
-        await performAuthorizeRedirect(fixture.authServer, begin.url),
+        new URL(await performAuthorizeRedirect(fixture.authServer, begin.url))
+          .searchParams,
       );
 
       const refreshed = await client.refresh();
@@ -1976,7 +1988,7 @@ describe("DirectClient", () => {
       });
 
       await expect(
-        client.handleAuthorizationCallback(callback),
+        client.handleAuthorizationCallback(new URL(callback).searchParams),
       ).rejects.toThrow(MISSING_REFRESH_TOKEN_STORAGE);
       expect(urls).toStrictEqual([]);
       expect(authRequestStorage.get(begin.state)).not.toBe(null);
@@ -2011,7 +2023,8 @@ describe("DirectClient", () => {
 
       const begin = await client.login({ returnTo: "/dashboard" });
       const result = await client.handleAuthorizationCallback(
-        await performAuthorizeRedirect(fixture.authServer, begin.url),
+        new URL(await performAuthorizeRedirect(fixture.authServer, begin.url))
+          .searchParams,
       );
 
       expect(result.returnTo).toBe("/dashboard");
@@ -2220,7 +2233,7 @@ describe("DirectClient", () => {
       const begin = await client.login();
       const state = new URL(begin.url).searchParams.get("state")!;
       await client.handleAuthorizationCallback(
-        `${REDIRECT_URI}?code=abc&state=${state}`,
+        new URL(`${REDIRECT_URI}?code=abc&state=${state}`).searchParams,
       );
 
       const user = await client.getUser();
@@ -3377,7 +3390,9 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
     expect(
       (await client.discover()).authorization_response_iss_parameter_supported,
     ).toBe(true);
-    const result = await client.handleAuthorizationCallback(callback);
+    const result = await client.handleAuthorizationCallback(
+      new URL(callback).searchParams,
+    );
     expect(result.returnTo).toBe("/home");
     expect(typeof result.tokens.accessToken).toBe("string");
   });
@@ -3390,7 +3405,7 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
 
     const error = await rejection(
       client.handleAuthorizationCallback(
-        await callbackFor(client, { iss: OTHER_ISSUER }),
+        new URL(await callbackFor(client, { iss: OTHER_ISSUER })).searchParams,
       ),
       InvalidRequestError,
       "does not match",
@@ -3407,7 +3422,7 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
 
     await rejection(
       client.handleAuthorizationCallback(
-        await callbackFor(client, { iss: `${ISSUER}/` }),
+        new URL(await callbackFor(client, { iss: `${ISSUER}/` })).searchParams,
       ),
       InvalidRequestError,
       "does not match",
@@ -3422,7 +3437,7 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
     callback.searchParams.append("iss", OTHER_ISSUER);
 
     await rejection(
-      client.handleAuthorizationCallback(callback),
+      client.handleAuthorizationCallback(callback.searchParams),
       InvalidRequestError,
       "more than one `iss`",
     );
@@ -3436,7 +3451,9 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
     const client = issuerClient(provider.fetch);
 
     await rejection(
-      client.handleAuthorizationCallback(await callbackFor(client, {})),
+      client.handleAuthorizationCallback(
+        new URL(await callbackFor(client, {})).searchParams,
+      ),
       InvalidRequestError,
       "missing `iss`",
     );
@@ -3451,7 +3468,7 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
       const client = issuerClient(provider.fetch);
 
       const { tokens } = await client.handleAuthorizationCallback(
-        await callbackFor(client, {}),
+        new URL(await callbackFor(client, {})).searchParams,
       );
 
       expect(tokens.accessToken).toBe("at-issuer");
@@ -3465,7 +3482,7 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
 
     await rejection(
       client.handleAuthorizationCallback(
-        await callbackFor(client, { iss: OTHER_ISSUER }),
+        new URL(await callbackFor(client, { iss: OTHER_ISSUER })).searchParams,
       ),
       InvalidRequestError,
       "does not match",
@@ -3478,7 +3495,9 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
 
     await rejection(
       client.handleAuthorizationCallback(
-        `${REDIRECT_URI}?error=access_denied&iss=${encodeURIComponent(OTHER_ISSUER)}`,
+        new URL(
+          `${REDIRECT_URI}?error=access_denied&iss=${encodeURIComponent(OTHER_ISSUER)}`,
+        ).searchParams,
       ),
       InvalidRequestError,
       "does not match",
@@ -3492,7 +3511,9 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
     );
 
     await rejection(
-      client.handleAuthorizationCallback(`${REDIRECT_URI}?error=access_denied`),
+      client.handleAuthorizationCallback(
+        new URL(`${REDIRECT_URI}?error=access_denied`).searchParams,
+      ),
       InvalidRequestError,
       "missing `iss`",
     );
@@ -3506,7 +3527,9 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
 
     const error = await rejection(
       client.handleAuthorizationCallback(
-        `${REDIRECT_URI}?error=access_denied&error_description=nope&iss=${encodeURIComponent(ISSUER)}`,
+        new URL(
+          `${REDIRECT_URI}?error=access_denied&error_description=nope&iss=${encodeURIComponent(ISSUER)}`,
+        ).searchParams,
       ),
       Error,
       "nope",
@@ -3524,7 +3547,7 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
     callback.searchParams.set("iss", ISSUER);
 
     const error = await rejection(
-      client.handleAuthorizationCallback(callback),
+      client.handleAuthorizationCallback(callback.searchParams),
       Error,
       "authorization error",
     );
@@ -3546,7 +3569,7 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
     });
 
     const { tokens } = await client.handleAuthorizationCallback(
-      await callbackFor(client, { iss: OTHER_ISSUER }),
+      new URL(await callbackFor(client, { iss: OTHER_ISSUER })).searchParams,
     );
     expect(tokens.accessToken).toBe("at-issuer");
   });
@@ -3562,14 +3585,17 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
       iss: preview,
     })}`;
 
-    const { tokens } = await client.handleAuthorizationCallback(callback, {
-      origin: preview,
-    });
+    const { tokens } = await client.handleAuthorizationCallback(
+      new URL(callback).searchParams,
+      {
+        origin: preview,
+      },
+    );
 
     expect(tokens.accessToken).toBe("at-issuer");
     await rejection(
       client.handleAuthorizationCallback(
-        await callbackFor(client, { iss: preview }),
+        new URL(await callbackFor(client, { iss: preview })).searchParams,
       ),
       InvalidRequestError,
       "does not match",
@@ -3582,7 +3608,9 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
 
     const error = await rejection(
       client.handleAuthorizationCallback(
-        `${REDIRECT_URI}?error=access_denied&iss=${encodeURIComponent(preview)}`,
+        new URL(
+          `${REDIRECT_URI}?error=access_denied&iss=${encodeURIComponent(preview)}`,
+        ).searchParams,
         { origin: preview },
       ),
     );
@@ -3592,29 +3620,36 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
   });
 
   describe("verifyAuthorizationResponseIssuer", () => {
+    it("refuses a callback URL string from an untyped caller", async () => {
+      const client = issuerClient(issuerProvider().fetch);
+      const url = `${REDIRECT_URI}?code=abc&iss=${ISSUER}` as never;
+      await rejection(client.verifyAuthorizationResponseIssuer(url), TypeError);
+      await rejection(client.handleAuthorizationCallback(url), TypeError);
+    });
+
     it("accepts the issuer retargeted at the origin the request was sent to", async () => {
       const client = issuerClient(issuerProvider().fetch);
 
       await client.verifyAuthorizationResponseIssuer(
-        "?code=abc&iss=https%3A%2F%2Fpreview.example",
+        new URLSearchParams("?code=abc&iss=https%3A%2F%2Fpreview.example"),
         { origin: "https://preview.example" },
       );
       await client.verifyAuthorizationResponseIssuer(
-        `?code=abc&iss=${ISSUER}`,
+        new URLSearchParams(`?code=abc&iss=${ISSUER}`),
         {
           origin: "https://preview.example",
         },
       );
       await rejection(
         client.verifyAuthorizationResponseIssuer(
-          "?code=abc&iss=https%3A%2F%2Fpreview.example",
+          new URLSearchParams("?code=abc&iss=https%3A%2F%2Fpreview.example"),
         ),
         InvalidRequestError,
         "does not match",
       );
       await rejection(
         client.verifyAuthorizationResponseIssuer(
-          "?code=abc&iss=https%3A%2F%2Fother.example",
+          new URLSearchParams("?code=abc&iss=https%3A%2F%2Fother.example"),
           { origin: "https://preview.example" },
         ),
         InvalidRequestError,
@@ -3636,12 +3671,12 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
       });
 
       await client.verifyAuthorizationResponseIssuer(
-        "?iss=https%3A%2F%2Fpreview.example%2Ftenants%2Fa",
+        new URLSearchParams("?iss=https%3A%2F%2Fpreview.example%2Ftenants%2Fa"),
         { origin: "https://preview.example" },
       );
       await rejection(
         client.verifyAuthorizationResponseIssuer(
-          "?iss=https%3A%2F%2Fpreview.example",
+          new URLSearchParams("?iss=https%3A%2F%2Fpreview.example"),
           { origin: "https://preview.example" },
         ),
         InvalidRequestError,
@@ -3681,7 +3716,9 @@ describe("DirectClient OpenID Connect authentication errors", () => {
 
       const error = await rejection(
         client.handleAuthorizationCallback(
-          `${REDIRECT_URI}?error=${code}&error_description=sign%20in%20again`,
+          new URL(
+            `${REDIRECT_URI}?error=${code}&error_description=sign%20in%20again`,
+          ).searchParams,
         ),
         ErrorClass,
         "sign in again",
@@ -3699,7 +3736,9 @@ describe("DirectClient OpenID Connect authentication errors", () => {
       );
 
       const error = await rejection(
-        client.handleAuthorizationCallback(`${REDIRECT_URI}?error=${code}`),
+        client.handleAuthorizationCallback(
+          new URL(`${REDIRECT_URI}?error=${code}`).searchParams,
+        ),
         Error,
       );
       expect(isOAuth2Error(error)).toBe(true);
@@ -3719,7 +3758,7 @@ describe("DirectClient OpenID Connect authentication errors", () => {
 
       const error = await rejection(
         client.handleAuthorizationCallback(
-          `${REDIRECT_URI}?code=a-code&state=${state}`,
+          new URL(`${REDIRECT_URI}?code=a-code&state=${state}`).searchParams,
         ),
         ErrorClass,
       );

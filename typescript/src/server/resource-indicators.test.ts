@@ -429,7 +429,7 @@ describe("resource policy and persisted authority", () => {
       scope: new BasicScope("read"),
       resource: RESOURCE,
     };
-    await f.tokenService.save(parent);
+    await f.tokenService.saveRefreshToken(parent);
     const realGet = f.tokenService.getRefreshToken.bind(f.tokenService);
     expect((await realGet(parent.refreshToken))?.resource).toBe(RESOURCE);
     f.saved.mockClear();

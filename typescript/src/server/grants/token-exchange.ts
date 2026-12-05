@@ -37,6 +37,7 @@ import {
   type GrantServices,
   grantSettings,
   parseScope,
+  saveIssuedToken,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -593,7 +594,7 @@ export class TokenExchangeGrant<
           : undefined,
     });
     token.exchangedFrom = record.exchangedFrom;
-    const saved = await tokenService.save(token);
+    const saved = await saveIssuedToken(tokenService, token);
     await this.#assertStored(tokenService, saved, token, resource);
     return saved;
   }

@@ -30,6 +30,7 @@ import {
   verifyDpopProof,
 } from "./dpop.ts";
 import {
+  assertRequireConditions,
   type Authorization,
   authorizationFromClaims,
   type OrganizationRequirement,
@@ -738,6 +739,7 @@ export class ResourceServer<
     context: AuthenticatedContext<Client, User, S>,
     conditions: RequireConditions,
   ): void {
+    assertRequireConditions(conditions);
     if (conditions.scope !== undefined) {
       this.assertScope(
         context.scope,

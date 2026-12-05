@@ -433,6 +433,49 @@ export async function generateToken<
 }
 
 /**
+ * Saves a token from {@linkcode generateToken} with the store method for its
+ * kind: {@linkcode TokenStore.saveRefreshToken} when it carries a refresh
+ * token, {@linkcode TokenStore.save} otherwise. Use it in a custom grant so a
+ * refresh token is never saved as an access-only token.
+ *
+ * @example
+ * ```ts
+ * import type { ClientInterface, Token } from "@udibo/oauth2/server";
+ * import { saveIssuedToken, type TokenStore } from "@udibo/oauth2/server/authorization";
+ *
+ * declare const tokenService: TokenStore<ClientInterface, { id: string }>;
+ * declare const token: Token<ClientInterface, { id: string }>;
+ *
+ * const saved = await saveIssuedToken(tokenService, token);
+ * ```
+ */
+export function saveIssuedToken<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope,
+>(
+  tokenService: Pick<
+    TokenStore<Client, User, Scope>,
+    "save" | "saveRefreshToken"
+  >,
+  token: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
+): Promise<Token<Client, User, Scope>> {
+  return isRefreshToken(token)
+    ? tokenService.saveRefreshToken(token)
+    : tokenService.save(token);
+}
+
+function isRefreshToken<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope,
+>(
+  token: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
+): token is RefreshToken<Client, User, Scope> {
+  return "refreshToken" in token && typeof token.refreshToken === "string";
+}
+
+/**
  * Authenticates the client presenting a token request against
  * `clientService`, from the credentials the request presents by one method:
  * HTTP Basic, or the `client_id`/`client_secret` of the parsed `body`.

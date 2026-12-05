@@ -233,6 +233,16 @@ describe("BffClient", () => {
       await client.getSession();
       expect(new Headers(captures[0].init?.headers).get("x-csrf")).toBe(null);
     });
+
+    it("refuses a bare false from an untyped caller", () => {
+      expect(
+        () =>
+          new BffClient({
+            endpoints: { baseUrl: BASE_URL },
+            csrfHeader: false as never,
+          }),
+      ).toThrow(TypeError);
+    });
   });
 
   describe("getUser", () => {

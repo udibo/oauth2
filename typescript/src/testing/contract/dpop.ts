@@ -183,7 +183,7 @@ export function runDpopTokenStorageContractTests<
         user,
         ...(jkt ? { confirmation: { jkt } } : {}),
       };
-      await tokenService.save(token);
+      await tokenService.saveRefreshToken(token);
       return token;
     }
 
