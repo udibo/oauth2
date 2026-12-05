@@ -372,7 +372,7 @@ impl BffRoutes {
     ) -> axum::response::Response {
         let request = match self.read(route, request).await {
             Ok(request) => request,
-            Err(response) => return response,
+            Err(response) => return *response,
         };
         let bff = &self.bff;
         let answered = match route {
@@ -395,14 +395,14 @@ impl BffRoutes {
         &self,
         route: Route,
         request: axum::extract::Request,
-    ) -> Result<udibo_oauth2::Request, axum::response::Response> {
+    ) -> Result<udibo_oauth2::Request, Box<axum::response::Response>> {
         let (mut parts, body) = request.into_parts();
-        restore_target(&mut parts).map_err(|response| *response)?;
+        restore_target(&mut parts)?;
         let bytes = match (route, self.bff.backchannel_max_body_bytes()) {
             (Route::Backchannel, Some(max)) if !declares_more_than(&parts, max) => {
                 read_capped(body, max.saturating_add(1))
                     .await
-                    .map_err(|()| into_axum(error_response(&unreadable_body())))?
+                    .map_err(|()| Box::new(into_axum(error_response(&unreadable_body()))))?
             }
             _ => Bytes::new(),
         };
