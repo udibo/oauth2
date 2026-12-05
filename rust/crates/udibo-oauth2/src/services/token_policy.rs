@@ -22,8 +22,8 @@ pub const DEFAULT_REFRESH_TOKEN_LIFETIME: Duration = Duration::from_secs(1_209_6
 pub enum ScopeDecision<S> {
     /// Issue the requested scope unchanged.
     Accept,
-    /// Issue this scope instead. The grant checks that it does not widen
-    /// the request.
+    /// Issue this scope in place of the requested one (RFC 6749 section
+    /// 3.3).
     Grant(S),
     /// Refuse the request with `invalid_scope`.
     Reject,

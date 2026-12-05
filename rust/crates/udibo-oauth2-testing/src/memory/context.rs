@@ -44,10 +44,11 @@ pub struct MemoryContext<T: OAuth2Types> {
     pub devices: Arc<MemoryDeviceAuthorizationService<T>>,
     /// The tokens, redeeming codes and device codes from the stores above.
     pub tokens: Arc<MemoryTokenStore<T>>,
-    /// The token policy.
-    pub policy: DefaultTokenPolicy,
-    /// The token generator.
-    pub generator: OpaqueTokenGenerator,
+    /// The token policy; a [`DefaultTokenPolicy`] on the context's clock
+    /// unless replaced.
+    pub policy: Arc<dyn TokenPolicy<T>>,
+    /// The token generator; an [`OpaqueTokenGenerator`] unless replaced.
+    pub generator: Arc<dyn TokenGenerator<T>>,
     /// The scopes metadata advertises, overriding the server's.
     pub scopes_supported: Option<Vec<String>>,
     /// The claims metadata advertises, overriding the server's.
@@ -98,8 +99,8 @@ where
             codes,
             devices,
             tokens,
-            policy: DefaultTokenPolicy::new().with_clock(clock),
-            generator: OpaqueTokenGenerator,
+            policy: Arc::new(DefaultTokenPolicy::new().with_clock(clock)),
+            generator: Arc::new(OpaqueTokenGenerator),
             scopes_supported: None,
             claims_supported: None,
         }
@@ -140,11 +141,11 @@ where
     }
 
     fn token_policy(&self) -> &dyn TokenPolicy<T> {
-        &self.policy
+        &*self.policy
     }
 
     fn token_generator(&self) -> &dyn TokenGenerator<T> {
-        &self.generator
+        &*self.generator
     }
 
     fn scopes_supported(&self) -> Option<&[String]> {

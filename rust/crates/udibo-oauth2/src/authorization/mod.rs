@@ -5,7 +5,7 @@ mod authorize;
 mod client_authentication;
 mod context;
 mod form;
-mod grant;
+pub mod grants;
 pub mod redirect_uri;
 mod server;
 
@@ -20,7 +20,7 @@ pub use client_authentication::{
 };
 pub use context::{Endpoint, Endpoints, ServerContext, endpoint_url};
 pub use form::Form;
-pub use grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
+pub use grants::{Grant, IssuedToken, TokenBinding, TokenRequest};
 pub use server::{
     AuthorizationServer, AuthorizationServerBuilder, CanIntrospect,
     DEFAULT_DISCOVERY_CACHE_CONTROL, DEFAULT_MAX_BODY_BYTES, IntrospectionClaims,

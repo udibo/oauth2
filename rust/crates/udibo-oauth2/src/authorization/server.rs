@@ -13,7 +13,7 @@ use http::{HeaderValue, Method, StatusCode};
 
 use super::client_authentication::header_text;
 use super::context::{Endpoint, ServerContext, endpoint_url};
-use super::grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
+use super::grants::{Grant, IssuedToken, TokenBinding, TokenRequest};
 use super::{Form, authenticate_client_credentials, extract_client_credentials};
 use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::error::{ERROR_RESPONSE_CONTENT_TYPE, ErrorCode, OAuth2Error, error_response};

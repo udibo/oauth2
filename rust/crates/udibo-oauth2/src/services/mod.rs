@@ -34,6 +34,8 @@ mod user;
 
 pub use async_trait::async_trait;
 #[cfg(feature = "authorization")]
+pub(crate) use authorization_code::random_uuid;
+#[cfg(feature = "authorization")]
 pub use authorization_code::{AuthorizationCodeService, DEFAULT_AUTHORIZATION_CODE_LIFETIME};
 #[cfg(feature = "authorization")]
 pub use client::ClientService;
