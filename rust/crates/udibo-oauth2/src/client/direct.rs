@@ -1303,6 +1303,17 @@ impl DirectClient {
         }
     }
 
+    /// The refusal of the response's `iss`, or `None`; `Err` when the
+    /// check itself could not run, such as a failed discovery.
+    pub(crate) async fn issuer_refusal_of(
+        &self,
+        params: &str,
+        origin: Option<&str>,
+    ) -> Result<Option<OAuth2Error>, OAuth2Error> {
+        self.issuer_refusal(&CallbackParams::parse(params), origin)
+            .await
+    }
+
     async fn issuer_refusal(
         &self,
         params: &CallbackParams,
@@ -2577,7 +2588,7 @@ fn trim_slash(url: &str) -> &str {
     url.strip_suffix('/').unwrap_or(url)
 }
 
-fn authorize_param_name_refusal(name: &str) -> Option<&'static str> {
+pub(crate) fn authorize_param_name_refusal(name: &str) -> Option<&'static str> {
     let well_formed = !name.is_empty()
         && name
             .bytes()

@@ -402,6 +402,10 @@ impl SessionStore for EncryptedCookieSessionStore {
         Ok(())
     }
 
+    fn keeps_session_in_cookie(&self) -> bool {
+        true
+    }
+
     fn max_age(&self) -> Option<Duration> {
         Some(self.max_age)
     }

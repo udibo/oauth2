@@ -133,6 +133,7 @@ pub(crate) struct CookieAttributes {
     pub(crate) path: String,
     pub(crate) domain: Option<String>,
     pub(crate) same_site: SameSite,
+    pub(crate) http_only: bool,
 }
 
 impl CookieAttributes {
@@ -142,6 +143,7 @@ impl CookieAttributes {
             path: options.path.clone().unwrap_or_else(|| "/".to_owned()),
             domain: options.domain.clone().filter(|domain| !domain.is_empty()),
             same_site: options.same_site.unwrap_or(default_same_site),
+            http_only: true,
         }
     }
 
@@ -286,8 +288,8 @@ impl CookieJar {
         None
     }
 
-    /// Appends a `Set-Cookie` for `name=value` with `attributes`, `HttpOnly`
-    /// and `max_age` (rounded up to whole seconds, capped at
+    /// Appends a `Set-Cookie` for `name=value` with `attributes` and
+    /// `max_age` (rounded up to whole seconds, capped at
     /// [`MAX_COOKIE_AGE`]); the
     /// value is percent-encoded as JavaScript's `encodeURIComponent` does.
     pub(crate) fn set(
@@ -307,7 +309,9 @@ impl CookieJar {
             cookie.push_str(&format!("; Domain={domain}"));
         }
         cookie.push_str(&format!("; Path={}", attributes.path));
-        cookie.push_str("; HttpOnly");
+        if attributes.http_only {
+            cookie.push_str("; HttpOnly");
+        }
         if attributes.secure {
             cookie.push_str("; Secure");
         }
@@ -335,7 +339,7 @@ impl CookieJar {
     }
 }
 
-fn encode_uri_component(value: &str) -> String {
+pub(crate) fn encode_uri_component(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
         if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {

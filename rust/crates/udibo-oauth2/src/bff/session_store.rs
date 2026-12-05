@@ -101,6 +101,15 @@ pub trait SessionStore: Send + Sync {
     fn backchannel_logout(&self) -> Option<&dyn BackchannelLogoutStore> {
         None
     }
+
+    /// Whether the cookie value is the sealed session itself, as
+    /// [`EncryptedCookieSessionStore`](super::EncryptedCookieSessionStore)'s
+    /// is, rather than an id. The BFF then never records the cookie value in
+    /// a pending sign-in or the login-state cookie. A wrapper must forward
+    /// it.
+    fn keeps_session_in_cookie(&self) -> bool {
+        false
+    }
 }
 
 /// Which sessions a validated logout token targets.
