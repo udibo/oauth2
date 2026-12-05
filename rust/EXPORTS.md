@@ -285,23 +285,23 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `createDpopProof` | `udibo_oauth2::client::dpop::create_dpop_proof` | client |  |
 | `DpopKey` | `udibo_oauth2::client::dpop::DpopKey` | client |  |
 | `DpopProofClaims` | `udibo_oauth2::client::dpop::DpopProofClaims` | client |  |
-| `generateDpopKey` | `udibo_oauth2::client::dpop::generate_dpop_key` | client |  |
+| `generateDpopKey` | `udibo_oauth2::client::dpop::DpopKey::generate` | client | Returns the key; the private half has no accessor. |
 | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | `udibo_oauth2::client::DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | client |  |
-| `DEFAULT_DISCOVERY_TTL_MS` | `udibo_oauth2::client::DEFAULT_DISCOVERY_TTL_MS` | client |  |
+| `DEFAULT_DISCOVERY_TTL_MS` | `udibo_oauth2::client::DEFAULT_DISCOVERY_TTL` | client | A `Duration`. |
 | `DiscoveryCache` | `udibo_oauth2::client::DiscoveryCache` | client |  |
 | `DiscoveryCacheEntry` | `udibo_oauth2::client::DiscoveryCacheEntry` | client |  |
 | `MemoryDiscoveryCache` | `udibo_oauth2::client::MemoryDiscoveryCache` | client |  |
-| `MemoryDiscoveryCacheOptions` | `udibo_oauth2::client::MemoryDiscoveryCacheOptions` | client |  |
-| `AuthenticatedEvent` | `udibo_oauth2::client::AuthenticatedEvent` | client |  |
-| `ErrorEvent` | `udibo_oauth2::client::ErrorEvent` | client |  |
-| `LoggedOutEvent` | `udibo_oauth2::client::LoggedOutEvent` | client |  |
-| `OAuth2ClientEvent` | `udibo_oauth2::client::OAuth2ClientEvent` | client |  |
-| `OAuth2ClientEventListener` | `udibo_oauth2::client::OAuth2ClientEventListener` | client |  |
-| `TokenRefreshedEvent` | `udibo_oauth2::client::TokenRefreshedEvent` | client |  |
+| `MemoryDiscoveryCacheOptions` |  |  | Not ported: `MemoryDiscoveryCache` is configured with `with_ttl`, `with_max_entries` and `with_clock`. |
+| `AuthenticatedEvent` | `udibo_oauth2::client::ClientEvent::Authenticated` | client | A variant of `ClientEvent`. |
+| `ErrorEvent` | `udibo_oauth2::client::ClientEvent::Error` | client | A variant of `ClientEvent`. |
+| `LoggedOutEvent` | `udibo_oauth2::client::ClientEvent::LoggedOut` | client | A variant of `ClientEvent`; its reason is `LogoutReason`. |
+| `OAuth2ClientEvent` | `udibo_oauth2::client::ClientEvent` | client |  |
+| `OAuth2ClientEventListener` |  |  | Not ported: A listener is any `Fn(&ClientEvent)` closure passed to `EventBus::subscribe`. |
+| `TokenRefreshedEvent` | `udibo_oauth2::client::ClientEvent::TokenRefreshed` | client | A variant of `ClientEvent`. |
 | `AuthRequestRecord` | `udibo_oauth2::client::AuthRequestRecord` | client |  |
 | `AuthRequestStorage` | `udibo_oauth2::client::AuthRequestStorage` | client |  |
 | `MemoryAuthRequestStorage` | `udibo_oauth2::client::MemoryAuthRequestStorage` | client |  |
-| `MemoryAuthRequestStorageOptions` | `udibo_oauth2::client::MemoryAuthRequestStorageOptions` | client |  |
+| `MemoryAuthRequestStorageOptions` |  |  | Not ported: `MemoryAuthRequestStorage` is configured with `with_ttl`, `with_max_entries` and `with_clock`. |
 | `MemoryRefreshTokenStorage` | `udibo_oauth2::client::MemoryRefreshTokenStorage` | client |  |
 | `MemoryTokenStorage` | `udibo_oauth2::client::MemoryTokenStorage` | client |  |
 | `RefreshTokenStorage` | `udibo_oauth2::client::RefreshTokenStorage` | client |  |
@@ -452,11 +452,11 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `OidcProviderOptions` | `udibo_oauth2_identity::external::OidcProviderOptions` |  |  |
 | `AzpPolicy` | `udibo_oauth2_identity::external::AzpPolicy` |  |  |
 | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | `udibo_oauth2::client::DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | client |  |
-| `DEFAULT_DISCOVERY_TTL_MS` | `udibo_oauth2::client::DEFAULT_DISCOVERY_TTL_MS` | client |  |
+| `DEFAULT_DISCOVERY_TTL_MS` | `udibo_oauth2::client::DEFAULT_DISCOVERY_TTL` | client | A `Duration`. |
 | `DiscoveryCache` | `udibo_oauth2::client::DiscoveryCache` | client |  |
 | `DiscoveryCacheEntry` | `udibo_oauth2::client::DiscoveryCacheEntry` | client |  |
 | `MemoryDiscoveryCache` | `udibo_oauth2::client::MemoryDiscoveryCache` | client |  |
-| `MemoryDiscoveryCacheOptions` | `udibo_oauth2::client::MemoryDiscoveryCacheOptions` | client |  |
+| `MemoryDiscoveryCacheOptions` |  |  | Not ported: `MemoryDiscoveryCache` is configured with `with_ttl`, `with_max_entries` and `with_clock`. |
 | `googleProvider` | `udibo_oauth2_identity::external::google::google_provider` |  |  |
 | `GoogleProviderOptions` | `udibo_oauth2_identity::external::google::GoogleProviderOptions` |  |  |
 | `githubProvider` | `udibo_oauth2_identity::external::github::github_provider` |  |  |

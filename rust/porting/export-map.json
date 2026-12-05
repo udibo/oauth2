@@ -917,6 +917,42 @@
     "testing/contract/token-reader.ts#TokenReaderContractOptions": {
       "name": "TokenReaderFixture",
       "note": "A trait the fixture type implements; `new` builds a fresh reader per case."
+    },
+    "client/dpop.ts#generateDpopKey": {
+      "name": "DpopKey::generate",
+      "note": "Returns the key; the private half has no accessor."
+    },
+    "client/discovery-cache.ts#DEFAULT_DISCOVERY_TTL_MS": {
+      "name": "DEFAULT_DISCOVERY_TTL",
+      "note": "A `Duration`."
+    },
+    "client/discovery-cache.ts#MemoryDiscoveryCacheOptions": {
+      "skip": "`MemoryDiscoveryCache` is configured with `with_ttl`, `with_max_entries` and `with_clock`."
+    },
+    "client/events.ts#OAuth2ClientEvent": {
+      "name": "ClientEvent"
+    },
+    "client/events.ts#AuthenticatedEvent": {
+      "name": "ClientEvent::Authenticated",
+      "note": "A variant of `ClientEvent`."
+    },
+    "client/events.ts#LoggedOutEvent": {
+      "name": "ClientEvent::LoggedOut",
+      "note": "A variant of `ClientEvent`; its reason is `LogoutReason`."
+    },
+    "client/events.ts#TokenRefreshedEvent": {
+      "name": "ClientEvent::TokenRefreshed",
+      "note": "A variant of `ClientEvent`."
+    },
+    "client/events.ts#ErrorEvent": {
+      "name": "ClientEvent::Error",
+      "note": "A variant of `ClientEvent`."
+    },
+    "client/events.ts#OAuth2ClientEventListener": {
+      "skip": "A listener is any `Fn(&ClientEvent)` closure passed to `EventBus::subscribe`."
+    },
+    "client/storage.ts#MemoryAuthRequestStorageOptions": {
+      "skip": "`MemoryAuthRequestStorage` is configured with `with_ttl`, `with_max_entries` and `with_clock`."
     }
   }
 }
