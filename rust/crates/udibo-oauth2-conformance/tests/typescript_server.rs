@@ -13,6 +13,7 @@
 )]
 
 use std::borrow::Cow;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
@@ -209,7 +210,11 @@ impl Server {
     }
 }
 
+/// Every test resets the one TypeScript server, so they take turns.
+static SERVER_TURN: Mutex<()> = Mutex::new(());
+
 fn block_on<F: Future>(future: F) -> F::Output {
+    let _turn = SERVER_TURN.lock().unwrap_or_else(PoisonError::into_inner);
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
