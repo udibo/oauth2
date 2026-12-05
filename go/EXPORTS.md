@@ -33,8 +33,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `TokenConfirmation` | Confirmation | Available |
 | `TokenResponse` | ClientToken | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
 | `UserInterface` | User | Available |
-| `ScopeInterface` | []string | Partial · [#421](https://github.com/udibo/oauth2/issues/421) |
-| `BasicScope` | ParseScope and []string | Partial · [#421](https://github.com/udibo/oauth2/issues/421) |
+| `ScopeInterface` | Scope | Available |
+| `BasicScope` | Scope | Available |
 | `ScopeConstructor` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `Authorization` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `authorizationFromClaims` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
@@ -133,7 +133,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `GrantServices` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `GrantSettings` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `grantSettings` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `parseScope` | ParseScope | Partial · [#421](https://github.com/udibo/oauth2/issues/421) |
+| `parseScope` | ParseScope | Available |
 | `saveIssuedToken` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `TokenRequest` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `TokenRequestBinding` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |

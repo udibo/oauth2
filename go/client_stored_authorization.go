@@ -26,7 +26,7 @@ func (c *DirectClient) authRequestKey(browserBinding, redirect, state string) st
 // AuthorizeStored persists the verifier before returning the authorization URL.
 // The caller supplies a high-entropy binding from the initiating browser and
 // supplies the same binding on callback. Keep it out of URLs and logs.
-func (c *DirectClient) AuthorizeStored(ctx context.Context, store AuthRequestStorage, browserBinding, redirectURI, scope string) (result string, failure error) {
+func (c *DirectClient) AuthorizeStored(ctx context.Context, store AuthRequestStorage, browserBinding, redirectURI string, scope Scope) (result string, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if store == nil || browserBinding == "" {
 		return "", errors.New("authorization storage and browser binding required")
@@ -37,7 +37,7 @@ func (c *DirectClient) AuthorizeStored(ctx context.Context, store AuthRequestSto
 	}
 	p := r.pending
 	key := c.authRequestKey(browserBinding, redirectURI, p.state)
-	row := AuthRequestRecord{Binding: key, Issuer: p.issuer, RequireIssuer: new(p.requireIssuer), CodeVerifier: p.verifier, Scope: scope, CreatedAt: p.expires.Add(-authRequestLifetime).UnixMilli()}
+	row := AuthRequestRecord{Binding: key, Issuer: p.issuer, RequireIssuer: new(p.requireIssuer), CodeVerifier: p.verifier, Scope: scope.String(), CreatedAt: p.expires.Add(-authRequestLifetime).UnixMilli()}
 	if err = store.Set(ctx, key, row); err != nil {
 		return "", err
 	}

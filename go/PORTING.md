@@ -311,3 +311,18 @@ parsed value. Client registration, grant dispatch, metadata and resource
 policy use this type. Invalid stored names fail the registration load. A
 missing token request parameter yields `invalid_request`, while a present
 malformed or unsupported name yields `unsupported_grant_type`.
+
+### OAuth scopes
+
+`Scope` is an immutable, ordered set. Use `ParseScope` for an OAuth scope
+string or `NewScope` for individual tokens. Its zero value represents omission.
+An explicitly empty scope is present and serializes as the empty string.
+`Contains` and `Equal` compare membership, and `Tokens` returns a copy in
+first-seen order. Union and intersection preserve that order.
+
+The direct client, grant subjects, policy hooks, token readers and consent
+use this value. An issuer policy can expand a machine or password grant at
+issuance. Consent, device approval, refresh and delegated exchange remain
+bounded by the permissions already approved. Resource handlers default to
+exact containment. A resource with a permission hierarchy can supply
+`ScopeRequirement.Satisfies`, which runs after credential verification.

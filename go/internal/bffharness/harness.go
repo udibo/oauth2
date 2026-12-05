@@ -108,16 +108,17 @@ func (t bffTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func (h *Handler) configure(r *http.Request) error {
 	var c struct {
-		Issuer, Scope, Origin string
-		RPInitiatedLogout     bool   `json:"rp_initiated_logout"`
-		DefaultReturnTo       string `json:"default_return_to"`
-		ClientID              string `json:"client_id"`
-		ClientSecret          string `json:"client_secret"`
-		Upstream              string `json:"api_upstream"`
-		Prefix                string `json:"api_prefix"`
-		RefreshSkew           *int64 `json:"refresh_skew_seconds"`
-		SessionStore          string `json:"session_store"`
-		Cookie                struct {
+		Issuer, Origin    string
+		Scope             oauth2.Scope
+		RPInitiatedLogout bool   `json:"rp_initiated_logout"`
+		DefaultReturnTo   string `json:"default_return_to"`
+		ClientID          string `json:"client_id"`
+		ClientSecret      string `json:"client_secret"`
+		Upstream          string `json:"api_upstream"`
+		Prefix            string `json:"api_prefix"`
+		RefreshSkew       *int64 `json:"refresh_skew_seconds"`
+		SessionStore      string `json:"session_store"`
+		Cookie            struct {
 			SameSite string `json:"same_site"`
 			Secure   *bool
 		}

@@ -40,11 +40,11 @@ func (RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Auth
 	}
 	sub := old.GrantSubject
 	if r.Form.Has("scope") {
-		subset, err := ParseScope(r.Form.Get("scope"))
+		subset, err := r.RequestedScope()
 		if err != nil {
 			return nil, err
 		}
-		if !validSubset(subset, sub.Scope) {
+		if !sub.Scope.Contains(subset) {
 			return nil, oauthFailure("invalid_scope")
 		}
 		sub.Scope = subset

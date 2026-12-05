@@ -36,18 +36,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	var input struct {
-		Set, Advance               *int64
-		Body                       json.RawMessage
-		Extra                      map[string]string
-		Issuer, Scope, URL, Method string
-		ClientID                   string                  `json:"client_id"`
-		ClientSecret               string                  `json:"client_secret"`
-		Redirect                   string                  `json:"redirect_uri"`
-		AuthMethod                 oauth2.ClientAuthMethod `json:"token_endpoint_auth_method"`
-		Hint                       string                  `json:"token_type_hint"`
-		AllowPrivateNetwork        *bool                   `json:"allow_private_network"`
-		DPoP                       bool                    `json:"dpop"`
-		TimeoutMS                  int                     `json:"timeout_ms"`
+		Set, Advance        *int64
+		Body                json.RawMessage
+		Extra               map[string]string
+		Issuer, URL, Method string
+		Scope               oauth2.Scope
+		ClientID            string                  `json:"client_id"`
+		ClientSecret        string                  `json:"client_secret"`
+		Redirect            string                  `json:"redirect_uri"`
+		AuthMethod          oauth2.ClientAuthMethod `json:"token_endpoint_auth_method"`
+		Hint                string                  `json:"token_type_hint"`
+		AllowPrivateNetwork *bool                   `json:"allow_private_network"`
+		DPoP                bool                    `json:"dpop"`
+		TimeoutMS           int                     `json:"timeout_ms"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&input); err != nil {
 		http.Error(w, "invalid harness input", 400)

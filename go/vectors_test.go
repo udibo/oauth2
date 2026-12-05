@@ -118,7 +118,7 @@ func TestEncoding(t *testing.T) {
 	fixture(t, "scope", &scope)
 	for _, v := range scope.Cases {
 		got, err := oauth2.ParseScope(v.Input)
-		if (err != nil) != (v.Tokens == nil) || !reflect.DeepEqual(got, v.Tokens) {
+		if (err != nil) != (v.Tokens == nil) || !reflect.DeepEqual(got.Tokens(), v.Tokens) {
 			t.Error(v.Name)
 		}
 	}

@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
-	"strings"
 	"testing"
 	"time"
 
@@ -57,7 +56,7 @@ func sharedBearerScenarios(t *testing.T, run scenarioRun) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"sub": sub, "client_id": token.Client.ClientID(), "scope": strings.Join(token.Scope, " ")})
+		_ = json.NewEncoder(w).Encode(map[string]string{"sub": sub, "client_id": token.Client.ClientID(), "scope": token.Scope.String()})
 	})))
 	proxy := &httputil.ReverseProxy{Rewrite: func(req *httputil.ProxyRequest) { req.SetURL(target) }}
 	for _, path := range []string{"/__conformance/reset", "/authorize", "/token"} {

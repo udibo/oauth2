@@ -65,7 +65,7 @@ func TestBFFWithTypeScriptIssuer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		h, err := bff.New(bff.Options{Client: client, AuthRequests: requests, Clock: clock, Sessions: sessions, Origin: browser, Scope: "openid email offline_access", ProxyBase: upstream.URL + "/v1?tenant=pinned",
+		h, err := bff.New(bff.Options{Client: client, AuthRequests: requests, Clock: clock, Sessions: sessions, Origin: browser, Scope: testScope(t, "openid email offline_access"), ProxyBase: upstream.URL + "/v1?tenant=pinned",
 			ResolveUser: func(ctx context.Context, token *oauth2.ClientToken) (map[string]json.RawMessage, error) {
 				req, _ := http.NewRequestWithContext(ctx, "GET", issuer+"/userinfo", nil)
 				res, err := client.DoResource(ctx, req, issuer, token)

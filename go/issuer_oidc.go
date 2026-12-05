@@ -13,7 +13,7 @@ import (
 
 // UserInfoClaims returns the claims the application allows for the granted
 // scopes. The issuer always supplies sub from the authenticated user's ID.
-type UserInfoClaims func(context.Context, User, []string) (map[string]any, error)
+type UserInfoClaims func(context.Context, User, Scope) (map[string]any, error)
 
 // EndSession ends the current browser session only if it belongs to subject.
 // The subject comes from an ID token verified by this issuer.
@@ -28,7 +28,7 @@ func (s *AuthorizationServer) userInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	claims := map[string]any{}
 	if f := s.options.UserInfoClaims; f != nil {
-		extra, err := f(r.Context(), t.User, slices.Clone(t.Scope))
+		extra, err := f(r.Context(), t.User, t.Scope)
 		if err != nil {
 			_ = ProtocolError(err).Write(w, s.options.ErrorFormat)
 			return

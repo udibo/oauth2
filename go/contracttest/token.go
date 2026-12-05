@@ -1,7 +1,6 @@
 package contracttest
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -16,7 +15,7 @@ func TokenPolicy(t *testing.T, p oauth2.TokenPolicy, s oauth2.GrantSubject, cloc
 	public.User = nil
 	t.Run("[contract:token-policy/grants-supported-scope-client-user]", func(t *testing.T) {
 		d, err := p.AcceptedScope(t.Context(), s)
-		if err != nil || (d.Kind != oauth2.AcceptScope && !(d.Kind == oauth2.GrantScope && slices.Equal(d.Scope, s.Scope))) {
+		if err != nil || (d.Kind != oauth2.AcceptScope && !(d.Kind == oauth2.GrantScope && d.Scope.Equal(s.Scope))) {
 			t.Fatalf("unexpected scope decision: %v, %v", d, err)
 		}
 	})

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/url"
 	"reflect"
-	"slices"
 	"strings"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -163,18 +162,18 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 	if err := validateSubjectJWT(s, value, subject, actor); err != nil {
 		return nil, err
 	}
-	scope := slices.Clone(subject.Scope)
+	scope := subject.Scope
 	if f.Has("scope") {
-		scope, err = ParseScope(f.Get("scope"))
+		scope, err = r.RequestedScope()
 		if err != nil {
 			return nil, err
 		}
 	}
-	if !validSubset(scope, subject.Scope) || actorToken != nil && !validSubset(scope, actorToken.Scope) {
+	if !subject.Scope.Contains(scope) || actorToken != nil && !actorToken.Scope.Contains(scope) {
 		return nil, oauthFailure("invalid_scope")
 	}
 	sub := GrantSubject{Client: c.Registration.Client, User: subject.User, Scope: scope}
-	sub.Scope, err = approvedScope(ctx, s.Policy, sub)
+	sub.Scope, err = approvedBoundScope(ctx, s.Policy, sub)
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +230,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 	if got == nil {
 		return nil, oauthFailure("invalid_grant")
 	}
-	if got.Client == nil || got.Client.ClientID() != id || got.User == nil || got.User.UserID() != subject.User.UserID() || !slices.Equal(got.Scope, sub.Scope) || !reflect.DeepEqual(got.Actor, t.Actor) || !reflect.DeepEqual(got.Confirmation, t.Confirmation) || got.Resource != t.Resource || got.ExchangedFrom != t.ExchangedFrom || got.Refresh != nil || expiry != nil && (got.ExpiresAt == nil || got.ExpiresAt.After(*expiry)) {
+	if got.Client == nil || got.Client.ClientID() != id || got.User == nil || got.User.UserID() != subject.User.UserID() || !got.Scope.Equal(sub.Scope) || !reflect.DeepEqual(got.Actor, t.Actor) || !reflect.DeepEqual(got.Confirmation, t.Confirmation) || got.Resource != t.Resource || got.ExchangedFrom != t.ExchangedFrom || got.Refresh != nil || expiry != nil && (got.ExpiresAt == nil || got.ExpiresAt.After(*expiry)) {
 		_, err = s.Tokens.Revoke(ctx, token, AccessTokenHint)
 		return nil, errors.Join(errors.New("store changed the delegated grant"), err)
 	}

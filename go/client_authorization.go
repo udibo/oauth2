@@ -38,12 +38,12 @@ type pendingAuthorization struct {
 
 // Authorize creates a single-use authorization request for the supplied
 // registered redirect URI. Each call creates new state and verifier values.
-func (c *DirectClient) Authorize(ctx context.Context, redirectURI, scope string) (*AuthorizationRequest, error) {
+func (c *DirectClient) Authorize(ctx context.Context, redirectURI string, scope Scope) (*AuthorizationRequest, error) {
 	return c.AuthorizeWithParams(ctx, redirectURI, scope, nil)
 }
 
 // AuthorizeWithParams adds non-reserved provider parameters to the request.
-func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI, scope string, extra map[string]string) (result *AuthorizationRequest, failure error) {
+func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI string, scope Scope, extra map[string]string) (result *AuthorizationRequest, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if err := safeEndpoint(redirectURI, c.options.AllowLoopbackHTTP); err != nil {
 		return nil, err
@@ -57,9 +57,6 @@ func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI, sco
 		if fixed.Has(key) {
 			return nil, errors.New("redirect URI includes a response parameter")
 		}
-	}
-	if err := validateClientScope(scope); err != nil {
-		return nil, err
 	}
 	fields, err := c.Discover(ctx)
 	if err != nil {
@@ -95,8 +92,8 @@ func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI, sco
 	query.Set("state", p.state)
 	query.Set("code_challenge_method", "S256")
 	query.Set("code_challenge", S256Challenge(p.verifier))
-	if scope != "" {
-		query.Set("scope", scope)
+	if scope.Present() {
+		query.Set("scope", scope.String())
 	} else {
 		query.Del("scope")
 	}
@@ -180,15 +177,12 @@ func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.V
 // Refresh exchanges a refresh token, retaining it if the endpoint does not
 // rotate it. The caller commits the returned credential to its session.
 func (c *DirectClient) Refresh(ctx context.Context, refresh string) (*ClientToken, error) {
-	return c.RefreshWithScope(ctx, refresh, "")
+	return c.RefreshWithScope(ctx, refresh, Scope{})
 }
 
 // RefreshWithScope requests narrowed access on a refresh exchange.
-func (c *DirectClient) RefreshWithScope(ctx context.Context, refresh, scope string) (result *ClientToken, failure error) {
+func (c *DirectClient) RefreshWithScope(ctx context.Context, refresh string, scope Scope) (result *ClientToken, failure error) {
 	defer finishClientExchange(ctx, &failure)
-	if err := validateClientScope(scope); err != nil {
-		return nil, err
-	}
 	if refresh == "" {
 		return nil, errors.New("missing refresh token")
 	}
@@ -197,8 +191,8 @@ func (c *DirectClient) RefreshWithScope(ctx context.Context, refresh, scope stri
 		return nil, err
 	}
 	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}}
-	if scope != "" {
-		form.Set("scope", scope)
+	if scope.Present() {
+		form.Set("scope", scope.String())
 	}
 	t, err := c.exchange(ctx, target, form)
 	if err != nil {

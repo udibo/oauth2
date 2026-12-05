@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -119,8 +118,8 @@ func (g issuerTokenGenerator) GenerateAccessToken(ctx context.Context, r AccessT
 		aud = r.Client.ClientID()
 	}
 	claims := map[string]any{"iss": g.issuer, "aud": aud, "client_id": r.Client.ClientID(), "sub": sub, "iat": g.clock().Unix(), "exp": r.ExpiresAt.Unix(), "jti": randomCredential()}
-	if len(r.Scope) > 0 {
-		claims["scope"] = strings.Join(r.Scope, " ")
+	if r.Scope.Present() {
+		claims["scope"] = r.Scope.String()
 	}
 	if r.Actor != nil {
 		claims["act"] = r.Actor

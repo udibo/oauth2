@@ -298,35 +298,26 @@ func validateEndpoints(fields map[string]json.RawMessage, allowLoopback bool) er
 
 // ClientToken is the credential and metadata returned by a machine grant.
 type ClientToken struct {
-	AccessToken, TokenType, Scope, RefreshToken, IDToken string
-	ExpiresAt                                            *time.Time
-}
-
-func validateClientScope(scope string) error {
-	if _, err := ParseScope(scope); err != nil {
-		return upstreamError("invalid_scope", "invalid scope token", nil)
-	}
-	return nil
+	AccessToken, TokenType, RefreshToken, IDToken string
+	Scope                                         Scope
+	ExpiresAt                                     *time.Time
 }
 
 // ClientCredentialsToken exchanges confidential-client credentials. An
 // endpoint returning a sender-constrained token is refused until the client
 // can present the corresponding proof.
-func (c *DirectClient) ClientCredentialsToken(ctx context.Context, scope string) (result *ClientToken, failure error) {
+func (c *DirectClient) ClientCredentialsToken(ctx context.Context, scope Scope) (result *ClientToken, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if c.options.ClientSecret == "" {
 		return nil, upstreamError("invalid_client", "client credentials grant requires a confidential client", nil)
-	}
-	if err := validateClientScope(scope); err != nil {
-		return nil, err
 	}
 	target, err := c.endpoint(ctx, "token_endpoint", c.options.TokenEndpoint)
 	if err != nil {
 		return nil, err
 	}
 	form := url.Values{"grant_type": {"client_credentials"}}
-	if scope != "" {
-		form.Set("scope", scope)
+	if scope.Present() {
+		form.Set("scope", scope.String())
 	}
 	return c.exchange(ctx, target, form)
 }
@@ -339,7 +330,7 @@ func (c *DirectClient) exchange(ctx context.Context, target string, form url.Val
 	if _, ok := fields["error"]; ok {
 		return nil, errors.New("error member in successful token response")
 	}
-	t := &ClientToken{AccessToken: memberString(fields, "access_token"), TokenType: memberString(fields, "token_type"), Scope: memberString(fields, "scope")}
+	t := &ClientToken{AccessToken: memberString(fields, "access_token"), TokenType: memberString(fields, "token_type")}
 	wantType := "Bearer"
 	if c.options.DPoPKey != nil {
 		wantType = "DPoP"
@@ -362,8 +353,9 @@ func (c *DirectClient) exchange(ctx context.Context, target string, form url.Val
 		if len(val) == 0 || val[0] != '"' || json.Unmarshal(val, &scope) != nil {
 			return nil, errors.New("invalid token scope")
 		}
-		if err = validateClientScope(scope); err != nil {
-			return nil, err
+		t.Scope, err = ParseScope(scope)
+		if err != nil {
+			return nil, upstreamError("invalid_scope", "invalid token scope", err)
 		}
 	}
 	if v, ok := fields["expires_in"]; ok {

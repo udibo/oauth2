@@ -17,7 +17,7 @@ type DeviceStore interface {
 	SaveDeviceAuthorization(context.Context, oauth2.DeviceAuthorization) error
 	GetDeviceAuthorization(context.Context, oauth2.DeviceKey) (*oauth2.DeviceAuthorization, error)
 	ConsumeDeviceAuthorization(context.Context, oauth2.DeviceKey) (bool, error)
-	ApproveDevice(context.Context, oauth2.DeviceKey, oauth2.User, []string) error
+	ApproveDevice(context.Context, oauth2.DeviceKey, oauth2.User, oauth2.Scope) error
 	DenyDevice(context.Context, oauth2.DeviceKey) error
 	RecordDevicePoll(context.Context, oauth2.DeviceKey, time.Duration) error
 }
@@ -32,7 +32,7 @@ type deviceCase struct {
 func (f deviceCase) save(t *testing.T, expiry time.Time) {
 	t.Helper()
 	err := f.store.SaveDeviceAuthorization(t.Context(), oauth2.DeviceAuthorization{
-		GrantSubject: oauth2.GrantSubject{Client: f.sub.Client, Scope: []string{"read", "write"}},
+		GrantSubject: oauth2.GrantSubject{Client: f.sub.Client, Scope: fixtureScope("read write")},
 		DeviceCode:   "device-secret", UserCode: "user-code", Interval: 5 * time.Second, ExpiresAt: expiry,
 	})
 	if err != nil {
@@ -48,7 +48,7 @@ func (f deviceCase) get(t *testing.T, k oauth2.DeviceKey) *oauth2.DeviceAuthoriz
 	return d
 }
 func (f deviceCase) approve(ctx context.Context, k oauth2.DeviceKey) error {
-	return f.store.ApproveDevice(ctx, k, f.sub.User, []string{"read"})
+	return f.store.ApproveDevice(ctx, k, f.sub.User, fixtureScope("read"))
 }
 func (f deviceCase) checkAbsent(t *testing.T) {
 	t.Helper()
@@ -78,7 +78,7 @@ func DeviceAuthorizations(t *testing.T, factory func(*testing.T) (DeviceStore, o
 				key = f.user
 			}
 			d := f.get(t, key)
-			if d == nil || d.Client.ClientID() != f.sub.Client.ClientID() || !slices.Equal(d.Scope, []string{"read", "write"}) || d.Authorized || d.Denied || !d.ExpiresAt.Equal(expiry) || d.Interval != 5*time.Second {
+			if d == nil || d.Client.ClientID() != f.sub.Client.ClientID() || !slices.Equal(d.Scope.Tokens(), []string{"read", "write"}) || d.Authorized || d.Denied || !d.ExpiresAt.Equal(expiry) || d.Interval != 5*time.Second {
 				t.Fatal("device authorization did not round-trip")
 			}
 			if tc.byUser && d.UserCode != "user-code" || !tc.byUser && d.DeviceCode != "device-secret" {
@@ -113,7 +113,7 @@ func DeviceAuthorizations(t *testing.T, factory func(*testing.T) (DeviceStore, o
 				if d == nil || d.Denied != tc.deny || d.Authorized == tc.deny {
 					t.Fatal("decision did not reach both indexes")
 				}
-				if !tc.deny && (d.User == nil || d.User.UserID() != f.sub.User.UserID() || !slices.Equal(d.Scope, []string{"read"})) {
+				if !tc.deny && (d.User == nil || d.User.UserID() != f.sub.User.UserID() || !slices.Equal(d.Scope.Tokens(), []string{"read"})) {
 					t.Fatal("stored wrong resource owner or consent")
 				}
 			}
@@ -186,7 +186,7 @@ func DeviceAuthorizations(t *testing.T, factory func(*testing.T) (DeviceStore, o
 			if tc.deny {
 				err = f.store.DenyDevice(ctx, f.user)
 			} else {
-				err = f.store.ApproveDevice(ctx, f.user, f.sub.User, []string{"write"})
+				err = f.store.ApproveDevice(ctx, f.user, f.sub.User, fixtureScope("write"))
 			}
 			if err == nil {
 				t.Fatal("accepted decision for a closed authorization")
@@ -196,7 +196,7 @@ func DeviceAuthorizations(t *testing.T, factory func(*testing.T) (DeviceStore, o
 				return
 			}
 			d := f.get(t, f.device)
-			if tc.state == "approved" && (d == nil || !d.Authorized || d.Denied || !slices.Equal(d.Scope, []string{"read"})) || tc.state == "denied" && (d == nil || !d.Denied || d.Authorized) {
+			if tc.state == "approved" && (d == nil || !d.Authorized || d.Denied || !slices.Equal(d.Scope.Tokens(), []string{"read"})) || tc.state == "denied" && (d == nil || !d.Denied || d.Authorized) {
 				t.Fatal("changed an earlier decision")
 			}
 		})
@@ -265,4 +265,12 @@ func DeviceAuthorizations(t *testing.T, factory func(*testing.T) (DeviceStore, o
 		wg.Wait()
 		f.checkAbsent(t)
 	})
+}
+
+func fixtureScope(raw string) oauth2.Scope {
+	s, err := oauth2.ParseScope(raw)
+	if err != nil {
+		panic(err)
+	}
+	return s
 }

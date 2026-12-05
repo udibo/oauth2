@@ -68,7 +68,6 @@ func copyAuth(v *AuthenticationContext) *AuthenticationContext {
 	return &AuthenticationContext{AuthTime: copyPtr(v.AuthTime), ACR: v.ACR, AMR: slices.Clone(v.AMR)}
 }
 func cloneToken(t Token) (Token, error) {
-	t.Scope = slices.Clone(t.Scope)
 	t.ExpiresAt = copyPtr(t.ExpiresAt)
 	t.Authentication = copyAuth(t.Authentication)
 	t.Confirmation = copyPtr(t.Confirmation)
