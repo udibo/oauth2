@@ -186,8 +186,15 @@ its authenticated session only after successful verification.
 `bff.Handler` serves login, callback, session and logout under `/auth`.
 The browser receives an opaque Secure, HttpOnly, SameSite=Lax cookie. The
 callback is bound to the browser's pending cookie, PKCE state and original
-session. The pending request table is process-local in this implementation.
-Mounting it across replicas requires sticky routing. `ResolveUser` can fetch
+session. By default the handler keeps up to 10,000 live requests in memory.
+Replicas can share `bff.Options.AuthRequests` and `Sessions`. The request
+store's `Take` must claim and remove a record in one operation across workers.
+The client derives the storage key from the issuer, client ID, token endpoint,
+redirect, browser binding and state. It verifies the stored binding, the
+initiating issuer policy and the ten-minute expiry before exchange. The PKCE
+verifier is a credential: protect persisted records and keep them out of logs.
+`DirectClient.AuthorizeStored` and `CallbackStored` expose the same flow
+to applications that manage their own browser sessions. `ResolveUser` can fetch
 trusted UserInfo before the session is created. Raw ID tokens are available
 on `ClientToken` for a host verifier. The session probe returns the resolved
 user and expiry information.

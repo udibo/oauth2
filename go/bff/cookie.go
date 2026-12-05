@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/udibo/oauth2/go"
 	"github.com/udibo/oauth2/go/oauthcrypto"
 )
 
@@ -72,67 +73,7 @@ type Session struct {
 }
 
 // Pending is the authorization record carried in a sealed browser cookie.
-type Pending struct {
-	CodeVerifier    string `json:"codeVerifier"`
-	ReturnTo        string `json:"returnTo,omitempty"`
-	Scope           string `json:"scope,omitempty"`
-	MaxAge          *int64 `json:"maxAge"`
-	ScopeForwarded  bool   `json:"scopeForwarded,omitempty"`
-	ReplacesSession string `json:"replacesSession,omitempty"`
-	CreatedAt       int64  `json:"createdAt"`
-	// MaxAgeAbsent distinguishes a legacy record that omitted maxAge from a
-	// record that explicitly carried null. A numeric MaxAge takes precedence.
-	MaxAgeAbsent bool `json:"-"`
-	// ScopeForwardedSet preserves an explicit false. A true ScopeForwarded
-	// is always encoded, including for records constructed by older callers.
-	ScopeForwardedSet bool `json:"-"`
-}
-
-// pendingWire overrides just the fields whose absence changes callback policy.
-type pendingFields Pending
-
-type pendingWire struct {
-	pendingFields
-	MaxAge         json.RawMessage `json:"maxAge,omitempty"`
-	ScopeForwarded json.RawMessage `json:"scopeForwarded,omitempty"`
-}
-
-func (p Pending) MarshalJSON() ([]byte, error) {
-	w := pendingWire{pendingFields: pendingFields(p)}
-	if p.MaxAge != nil || !p.MaxAgeAbsent {
-		w.MaxAge, _ = json.Marshal(p.MaxAge)
-	}
-	if p.ScopeForwarded || p.ScopeForwardedSet {
-		w.ScopeForwarded, _ = json.Marshal(p.ScopeForwarded)
-	}
-	return json.Marshal(w)
-}
-
-func (p *Pending) UnmarshalJSON(data []byte) error {
-	var w pendingWire
-	if err := json.Unmarshal(data, &w); err != nil {
-		return err
-	}
-	row := Pending(w.pendingFields)
-	row.MaxAgeAbsent = w.MaxAge == nil
-	if !row.MaxAgeAbsent {
-		if err := json.Unmarshal(w.MaxAge, &row.MaxAge); err != nil {
-			return err
-		}
-	}
-	if w.ScopeForwarded != nil {
-		switch string(w.ScopeForwarded) {
-		case "true":
-			row.ScopeForwarded = true
-		case "false":
-		default:
-			return errors.New("invalid scopeForwarded")
-		}
-		row.ScopeForwardedSet = true
-	}
-	*p = row
-	return nil
-}
+type Pending = oauth2.AuthRequestRecord
 
 type CookieKeys struct {
 	session, requests []*oauthcrypto.SealKey

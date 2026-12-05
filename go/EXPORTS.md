@@ -312,10 +312,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OAuth2ClientEvent` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `OAuth2ClientEventListener` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `TokenRefreshedEvent` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `AuthRequestRecord` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `AuthRequestStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `MemoryAuthRequestStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `MemoryAuthRequestStorageOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `AuthRequestRecord` | AuthRequestRecord | Available |
+| `AuthRequestStorage` | AuthRequestStorage | Available |
+| `MemoryAuthRequestStorage` | MemoryAuthRequestStorage | Available |
+| `MemoryAuthRequestStorageOptions` | NewMemoryAuthRequestStorage parameters | Available |
 | `MemoryRefreshTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `MemoryTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `RefreshTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
@@ -897,7 +897,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `LockoutStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runLockoutStoreContractTests` | contracttest.Lockouts | Available |
 | `AuthRequestStorageContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runAuthRequestStorageContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runAuthRequestStorageContractTests` | contracttest.AuthRequests (scoped clear and atomic take) | Available |
 | `DiscoveryCacheContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runDiscoveryCacheContractTests` | contracttest.DiscoveryCache | Available |
 | `runTenantContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |

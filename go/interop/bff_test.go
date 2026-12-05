@@ -52,29 +52,37 @@ func TestBFFWithTypeScriptIssuer(t *testing.T) {
 	}))
 	defer upstream.Close()
 	clock := func() time.Time { return time.Unix(1767225600, 0) }
-	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: issuer, ClientID: "web-app", ClientSecret: "web-app-secret", Clock: clock, HTTPClient: upstream.Client(), AllowLoopbackHTTP: true})
-	if err != nil {
-		t.Fatal(err)
-	}
 	sessions, err := bff.NewMemorySessionStore(clock, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := bff.New(bff.Options{Client: client, Clock: clock, Sessions: sessions, Origin: browser, Scope: "openid email offline_access", ProxyBase: upstream.URL + "/v1?tenant=pinned",
-		ResolveUser: func(ctx context.Context, token *oauth2.ClientToken) (map[string]json.RawMessage, error) {
-			req, _ := http.NewRequestWithContext(ctx, "GET", issuer+"/userinfo", nil)
-			res, err := client.DoResource(ctx, req, issuer, token)
-			if err != nil {
-				return nil, err
-			}
-			defer res.Body.Close()
-			var user map[string]json.RawMessage
-			err = json.NewDecoder(res.Body).Decode(&user)
-			return user, err
-		}})
+	requests, err := oauth2.NewMemoryAuthRequestStorage(clock, 128)
 	if err != nil {
 		t.Fatal(err)
 	}
+	newReplica := func() *bff.Handler {
+		client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: issuer, ClientID: "web-app", ClientSecret: "web-app-secret", Clock: clock, HTTPClient: upstream.Client(), AllowLoopbackHTTP: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := bff.New(bff.Options{Client: client, AuthRequests: requests, Clock: clock, Sessions: sessions, Origin: browser, Scope: "openid email offline_access", ProxyBase: upstream.URL + "/v1?tenant=pinned",
+			ResolveUser: func(ctx context.Context, token *oauth2.ClientToken) (map[string]json.RawMessage, error) {
+				req, _ := http.NewRequestWithContext(ctx, "GET", issuer+"/userinfo", nil)
+				res, err := client.DoResource(ctx, req, issuer, token)
+				if err != nil {
+					return nil, err
+				}
+				defer res.Body.Close()
+				var user map[string]json.RawMessage
+				err = json.NewDecoder(res.Body).Decode(&user)
+				return user, err
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	h := newReplica()
 	cookies := map[string]*http.Cookie{}
 	send := func(method, path, site string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -114,6 +122,20 @@ func TestBFFWithTypeScriptIssuer(t *testing.T) {
 	if res.StatusCode != 302 || err != nil || cb.Host != "bff.example" {
 		t.Fatal("issuer refused login")
 	}
+	// Finish on another handler, with a separate direct client and discovery
+	// cache. Neither a foreign browser nor a changed session can burn the row.
+	h = newReplica()
+	browserCookies := cookies
+	cookies = map[string]*http.Cookie{"__Host-udibo-pending": {Name: "__Host-udibo-pending", Value: "foreign"}}
+	if w = send("GET", cb.RequestURI(), ""); w.Code != 400 {
+		t.Fatal("foreign browser claimed pending login", w.Code)
+	}
+	cookies = browserCookies
+	cookies["__Host-udibo-session"] = &http.Cookie{Name: "__Host-udibo-session", Value: "changed"}
+	if w = send("GET", cb.RequestURI(), ""); w.Code != 400 {
+		t.Fatal("changed session claimed pending login", w.Code)
+	}
+	delete(cookies, "__Host-udibo-session")
 	if w = send("GET", cb.RequestURI(), ""); w.Code != 303 {
 		t.Fatal("callback", w.Code, w.Body.String())
 	}
