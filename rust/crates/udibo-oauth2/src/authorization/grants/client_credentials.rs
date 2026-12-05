@@ -50,7 +50,7 @@ const GRANT_TYPE: &str = "client_credentials";
 ///     R::Context: udibo_oauth2::authorization::ServerContext<T>,
 /// {
 ///     AuthorizationServer::builder(resolver)
-///         .grant(ClientCredentialsGrant::new())
+///         .client_credentials(ClientCredentialsGrant::new())
 ///         .build()
 ///         .unwrap()
 /// }

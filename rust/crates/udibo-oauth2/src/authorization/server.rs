@@ -13,7 +13,9 @@ use http::{HeaderValue, Method, StatusCode};
 
 use super::client_authentication::header_text;
 use super::context::{Endpoint, ServerContext, endpoint_url};
-use super::grants::{Grant, IssuedToken, TokenBinding, TokenRequest};
+use super::grants::{
+    BUILT_IN_GRANT_TYPES, ClientCredentialsGrant, Grant, IssuedToken, TokenBinding, TokenRequest,
+};
 use super::{Form, authenticate_client_credentials, extract_client_credentials};
 use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::dpop::{DPOP_SIGNING_ALGORITHMS, DpopOptions, DpopProofTarget, verify_with_clock};
@@ -161,6 +163,7 @@ where
     R::Context: ServerContext<T>,
 {
     resolver: R,
+    client_credentials: Option<Box<dyn Grant<T, R::Context>>>,
     grants: Vec<Box<dyn Grant<T, R::Context>>>,
     realm: String,
     clock: Arc<dyn Clock>,
@@ -191,8 +194,17 @@ impl<T: OAuth2Types, R: Resolver<T>> AuthorizationServerBuilder<T, R>
 where
     R::Context: ServerContext<T>,
 {
-    /// Registers a grant. Its [`grant_type`](Grant::grant_type) is the
-    /// `grant_type` it answers.
+    /// Serves `client_credentials` with `grant`.
+    #[must_use]
+    pub fn client_credentials(mut self, grant: ClientCredentialsGrant<T>) -> Self {
+        self.client_credentials = Some(Box::new(grant));
+        self
+    }
+
+    /// Registers a grant of a type no built-in slot serves. Its
+    /// [`grant_type`](Grant::grant_type) is the `grant_type` it answers;
+    /// [`build`](Self::build) refuses one of the [`BUILT_IN_GRANT_TYPES`],
+    /// which register through their own builder methods.
     #[must_use]
     pub fn grant(mut self, grant: impl Grant<T, R::Context> + 'static) -> Self {
         self.grants.push(Box::new(grant));
@@ -293,23 +305,28 @@ where
     ///
     /// # Errors
     ///
-    /// `server_error` when two grants share a grant type, the realm holds
+    /// `server_error` when a grant registered with [`grant`](Self::grant)
+    /// uses a built-in grant type, two grants share a grant type, the realm holds
     /// anything but printable ASCII, `max_body_bytes` is 0, or the discovery
     /// `Cache-Control` is not a valid header value.
     pub fn build(self) -> Result<AuthorizationServer<T, R>, OAuth2Error> {
-        for (index, grant) in self.grants.iter().enumerate() {
+        let mut grants: Vec<Box<dyn Grant<T, R::Context>>> =
+            self.client_credentials.into_iter().collect();
+        for grant in self.grants {
             let grant_type = grant.grant_type();
-            if self
-                .grants
-                .iter()
-                .skip(index + 1)
-                .any(|other| other.grant_type() == grant_type)
-            {
+            if BUILT_IN_GRANT_TYPES.contains(&grant_type) {
                 return Err(config_error(format!(
-                    "two grants are registered for the grant type \"{grant_type}\""
+                    "the extra grant \"{grant_type}\" uses a built-in grant type; register it in its own slot"
                 )));
             }
+            if grants.iter().any(|other| other.grant_type() == grant_type) {
+                return Err(config_error(format!(
+                    "two grants use the grant type \"{grant_type}\"; register one"
+                )));
+            }
+            grants.push(grant);
         }
+        grants.sort_by_key(|grant| grant_type_order(grant.grant_type()));
         if self.max_body_bytes == 0 {
             return Err(config_error(
                 "max_body_bytes must be a positive integer, got 0".to_owned(),
@@ -321,7 +338,7 @@ where
             })?;
         Ok(AuthorizationServer {
             resolver: self.resolver,
-            grants: self.grants,
+            grants,
             realm: checked_realm(self.realm)?,
             clock: self.clock,
             max_body_bytes: self.max_body_bytes,
@@ -334,6 +351,13 @@ where
             dpop: self.dpop,
         })
     }
+}
+
+fn grant_type_order(grant_type: &str) -> usize {
+    BUILT_IN_GRANT_TYPES
+        .iter()
+        .position(|&built_in| built_in == grant_type)
+        .unwrap_or(BUILT_IN_GRANT_TYPES.len())
 }
 
 fn config_error(description: String) -> OAuth2Error {
@@ -353,6 +377,7 @@ where
     pub fn builder(resolver: R) -> AuthorizationServerBuilder<T, R> {
         AuthorizationServerBuilder {
             resolver,
+            client_credentials: None,
             grants: Vec::new(),
             realm: DEFAULT_REALM.to_owned(),
             clock: Arc::new(SystemClock),

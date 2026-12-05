@@ -334,7 +334,7 @@ fn fixture_with(
     .unwrap();
     let server = AuthorizationServer::builder(resolver)
         .clock(Arc::new(At(now())))
-        .grant(grant)
+        .client_credentials(grant)
         .build()
         .unwrap();
     Fixture {

@@ -247,7 +247,7 @@ fn fixture_with(
     .unwrap();
     let mut builder = AuthorizationServer::builder(resolver)
         .clock(Arc::new(At))
-        .grant(ClientCredentialsGrant::new())
+        .client_credentials(ClientCredentialsGrant::new())
         .grant(NoBind);
     if let Some(dpop) = dpop {
         builder = builder.dpop(dpop);

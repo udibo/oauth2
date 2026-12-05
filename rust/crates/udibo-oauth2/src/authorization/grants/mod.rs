@@ -6,6 +6,19 @@ mod grant;
 mod issue;
 mod resource_indicator;
 
+/// The grant types the authorization server's built-in slots serve, in the
+/// order `grant_types_supported` lists them. A grant registered with
+/// [`AuthorizationServerBuilder::grant`](crate::authorization::AuthorizationServerBuilder::grant)
+/// may not use one.
+pub const BUILT_IN_GRANT_TYPES: [&str; 6] = [
+    "authorization_code",
+    "urn:ietf:params:oauth:grant-type:device_code",
+    "refresh_token",
+    "client_credentials",
+    "password",
+    "urn:ietf:params:oauth:grant-type:token-exchange",
+];
+
 pub use client_credentials::ClientCredentialsGrant;
 pub use grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
 pub use issue::{
