@@ -1,6 +1,8 @@
 # Shared contracts awaiting Go coverage, grouped by the issue implementing the suite.
 ids:
-  # The Go contract kit has not ported the auth-request-storage suite. See #423.
+  # The cookie codec preserves the pending record, including absent and null
+  # maxAge and explicit scopeForwarded. Go has no standalone authorization
+  # request store exposing set/get/delete/clear to the contract kit. See #423, #432.
   - auth-request-storage/set-get-delete/returns-null-unknown-state
   - auth-request-storage/set-get-delete/round-trips-every-field-stored
   - auth-request-storage/set-get-delete/returns-recorded-maxage-null-null
@@ -9,12 +11,16 @@ ids:
   - auth-request-storage/set-get-delete/clears-every-record
   - auth-request-storage/set-get-delete/leaves-every-progress-record-place
   - auth-request-storage/set-get-delete/removes-record-past-any-lifetime
+  # The BFF claims in-process requests atomically. The reusable store suite is pending. See #423.
   - auth-request-storage/take/implemented
   - auth-request-storage/take/returns-record-removes
   - auth-request-storage/take/returns-null-unknown-state
   - auth-request-storage/take/hands-record-exactly-n-concurrent
   - auth-request-storage/take/hands-each-record-own-taker
+  # This alternative describes non-atomic take. Go requires atomic claims. See #423.
   - auth-request-storage/take-not-implemented-two-callbacks
+  # The BFF keeps PKCE requests in one process. Multi-handle persistence and the
+  # shared suite's alternative skip marker remain ledgered. See #423, #432.
   - auth-request-storage/independent-handles/keeps-record-after-writer-closes
   - auth-request-storage/independent-handles/hands-record-exactly-n-handles
   - auth-request-storage/independent-handles-not-covered

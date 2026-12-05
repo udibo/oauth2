@@ -201,6 +201,11 @@ IDs used for account management are independent of the browser secret.
 Logout locally destroys the session and requests revocation at the issuer.
 GET serves a confirmation form and POST requires the configured browser Origin.
 
+The pending cookie preserves an omitted `maxAge`, explicit JSON null, and a
+numeric value including zero. `bff.Pending.MaxAgeAbsent` identifies older
+records that omitted the field. `ScopeForwardedSet` records the difference
+between a stored false and an absent scope-forwarding flag.
+
 `bff.CookieKeys` opens and seals the TypeScript and Rust session and pending
 request payloads. Supply older keys after the current one during rotation.
 The handler's authoritative session store carries the atomic refresh and
