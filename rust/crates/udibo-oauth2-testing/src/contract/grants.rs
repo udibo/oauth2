@@ -1,25 +1,31 @@
-//! Drives [`RefreshTokenGrant`] over a fixture's token store, for the
-//! `token-rotation` cases that check the grant's answer to a refresh racing
-//! a rotation.
+//! Drives the built-in grants over a fixture's stores: [`RefreshTokenGrant`]
+//! for the `token-rotation` cases that check the grant's answer to a refresh
+//! racing a rotation, and [`AuthorizationCodeGrant`] for the `code-exchange`
+//! cases that replay a code through the grant.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use udibo_oauth2::authorization::grants::{OnTokenReuse, RefreshTokenGrant, TokenReuseEvent};
+use udibo_oauth2::authorization::grants::{
+    AuthorizationCodeGrant, CodeReuseEvent, OnCodeReuse, OnTokenReuse, RefreshTokenGrant,
+    TokenReuseEvent,
+};
 use udibo_oauth2::authorization::{
-    AuthenticatedClient, ClientAuthMethod, Form, Grant, ServerContext, TokenRequest,
+    AuthenticatedClient, AuthorizationCodeContext, ClientAuthMethod, Form, Grant, IssuedToken,
+    ServerContext, TokenRequest,
 };
 use udibo_oauth2::error::OAuth2Error;
-use udibo_oauth2::models::{RefreshToken, Token};
+use udibo_oauth2::models::{AuthorizationCode, RefreshToken, Token};
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::services::{
-    AccessTokenRequest, ClientService, DefaultTokenPolicy, OpaqueTokenGenerator,
-    RefreshTokenRequest, RefreshTokenStore, ResourceContext, TokenGenerator, TokenPolicy,
-    TokenReader, TokenStore, TokenTypeHint, async_trait,
+    AccessTokenRequest, AuthorizationCodeService, AuthorizationCodeTokenStore, ClientService,
+    CodeExchange, DefaultTokenPolicy, OpaqueTokenGenerator, RefreshTokenRequest, RefreshTokenStore,
+    ResourceContext, TokenGenerator, TokenPolicy, TokenReader, TokenStore, TokenTypeHint,
+    async_trait,
 };
 use udibo_oauth2::{OAuth2Types, Request};
 
-use super::{ClaimBarrier, ContractTokenStore, TokenStoreFixture, guard};
+use super::{AuthorizationCodeFixture, ClaimBarrier, ContractTokenStore, TokenStoreFixture, guard};
 
 /// The fixture's token store, with an optional barrier every
 /// [`rotate`](RefreshTokenStore::rotate) awaits before it reaches the store.
@@ -98,6 +104,31 @@ impl<T: OAuth2Types> RefreshTokenStore<T> for Observed<'_, T> {
         grace: Duration,
     ) -> Result<bool, OAuth2Error> {
         self.inner.is_within_replay_grace(tombstone, grace).await
+    }
+}
+
+#[async_trait]
+impl<T: OAuth2Types> AuthorizationCodeTokenStore<T> for Observed<'_, T> {
+    async fn exchange_code(
+        &self,
+        code: &str,
+        authorization_code: &AuthorizationCode<T>,
+        token: IssuedToken<T>,
+    ) -> Result<CodeExchange<T>, OAuth2Error> {
+        self.inner
+            .exchange_code(code, authorization_code, token)
+            .await
+    }
+
+    async fn revoke_code(
+        &self,
+        code: &str,
+        client: Option<&T::Client>,
+        code_verifier_hash: Option<&str>,
+    ) -> Result<bool, OAuth2Error> {
+        self.inner
+            .revoke_code(code, client, code_verifier_hash)
+            .await
     }
 }
 
@@ -186,6 +217,14 @@ impl<'a, F: TokenStoreFixture> ServerContext<F::Types> for GrantContext<'a, F> {
     }
 }
 
+impl<'a, F: TokenStoreFixture + AuthorizationCodeFixture> AuthorizationCodeContext<F::Types>
+    for GrantContext<'a, F>
+{
+    fn authorization_code_service(&self) -> &dyn AuthorizationCodeService<F::Types> {
+        self.fixture.authorization_code_service()
+    }
+}
+
 /// The family ids the grant reported reuse in.
 #[derive(Clone, Default)]
 pub(crate) struct Reuses(Arc<Mutex<Vec<String>>>);
@@ -238,4 +277,61 @@ pub(crate) async fn refresh<'a, F: TokenStoreFixture>(
         .refresh_token()
         .cloned()
         .ok_or_else(|| OAuth2Error::new(udibo_oauth2::error::ErrorCode::Server, "no refresh token"))
+}
+
+/// How many code replays the grant reported.
+#[derive(Clone, Default)]
+pub(crate) struct CodeReuses(Arc<Mutex<usize>>);
+
+impl CodeReuses {
+    pub(crate) fn count(&self) -> usize {
+        *guard(&self.0)
+    }
+}
+
+#[async_trait]
+impl<T: OAuth2Types, C: Sync> OnCodeReuse<T, C> for CodeReuses {
+    async fn on_code_reuse(
+        &self,
+        _event: &CodeReuseEvent<T>,
+        _context: &C,
+    ) -> Result<(), OAuth2Error> {
+        *guard(&self.0) += 1;
+        Ok(())
+    }
+}
+
+/// The authorization code grant without required PKCE, reporting replays
+/// to `reuses`.
+pub(crate) fn code_grant<'a, F: TokenStoreFixture + AuthorizationCodeFixture>(
+    reuses: &CodeReuses,
+) -> AuthorizationCodeGrant<F::Types, GrantContext<'a, F>> {
+    AuthorizationCodeGrant::new()
+        .with_require_pkce(false)
+        .on_code_reuse(reuses.clone())
+}
+
+/// Presents `code` with `code_verifier` to `grant` for `client`,
+/// authenticated with no secret.
+pub(crate) async fn redeem<'a, F: TokenStoreFixture + AuthorizationCodeFixture>(
+    grant: &AuthorizationCodeGrant<F::Types, GrantContext<'a, F>>,
+    context: &GrantContext<'a, F>,
+    client: &<F::Types as OAuth2Types>::Client,
+    code: &str,
+    code_verifier: &str,
+) -> Result<Token<F::Types>, OAuth2Error> {
+    let request = Request::default();
+    let form = Form::parse(
+        format!("grant_type=authorization_code&code={code}&code_verifier={code_verifier}")
+            .as_bytes(),
+    );
+    let issued = grant
+        .token(
+            &TokenRequest::new(&request, &form),
+            context,
+            &AuthenticatedClient::new(client.clone(), ClientAuthMethod::None),
+            None,
+        )
+        .await?;
+    Ok(issued.into_token())
 }

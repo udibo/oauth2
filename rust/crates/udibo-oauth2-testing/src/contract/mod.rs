@@ -51,7 +51,7 @@ pub mod token_rotation;
 pub mod token_store;
 pub mod user;
 
-mod refresh_grant;
+mod grants;
 
 use std::fmt;
 use std::future::Future;
