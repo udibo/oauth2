@@ -2,9 +2,10 @@
 //! introspection, and the client's calls to an authorization server.
 //!
 //! Everything that calls out takes an [`HttpClient`], so an application
-//! chooses the transport: the `reqwest` feature provides one, and any other
-//! client (a Cloudflare Workers `fetch`, a client with mTLS or retries, a
-//! test double) works by implementing the trait.
+//! chooses the transport: the `reqwest` feature provides one
+//! ([`ReqwestHttpClient`]), and any other client (a Cloudflare Workers
+//! `fetch`, a client with mTLS or retries, a test double) works by
+//! implementing the trait.
 //!
 //! An implementation must:
 //!
@@ -29,6 +30,12 @@ use async_trait::async_trait;
 use bytes::Bytes;
 
 use crate::error::{ErrorCode, OAuth2Error};
+
+#[cfg(feature = "reqwest")]
+mod reqwest;
+#[cfg(feature = "reqwest")]
+#[cfg_attr(docsrs, doc(cfg(feature = "reqwest")))]
+pub use self::reqwest::{ReqwestHttpClient, ReqwestHttpClientBuilder};
 
 /// The deadline and response size one request is sent with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
