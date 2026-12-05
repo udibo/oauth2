@@ -275,3 +275,306 @@ fn verify_legacy_password_passes_on_a_password_that_was_not_checked() {
         "password not checked"
     );
 }
+
+#[cfg(any(feature = "argon2", feature = "bcrypt", feature = "scrypt"))]
+fn legacy_vectors(format: &str) -> Vec<(String, String, String, bool)> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../conformance/vectors/legacy-password-hashes.json"
+    );
+    let vectors: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    vectors[format]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|case| {
+            (
+                case["name"].as_str().unwrap().to_owned(),
+                case["password"].as_str().unwrap().to_owned(),
+                case["hash"].as_str().unwrap().to_owned(),
+                case["matches"].as_bool().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[cfg(any(feature = "argon2", feature = "bcrypt", feature = "scrypt"))]
+fn passes_legacy_vectors(verifier: &dyn LegacyPasswordVerifier, format: &str) {
+    let cases = legacy_vectors(format);
+    assert!(!cases.is_empty());
+    for (name, password, hash, matches) in cases {
+        assert!(verifier.can_verify(&hash), "{format} {name}: recognized");
+        assert_eq!(
+            verify(verifier, &password, &hash),
+            matches,
+            "{format} {name}"
+        );
+    }
+}
+
+#[cfg(feature = "bcrypt")]
+mod bcrypt {
+    use super::*;
+
+    const HASH: &str = "$2b$04$abcdefghijklmnopqrstuughE8Ev8uGFaUgY2cNEySvxngrb/Jzdm";
+
+    #[test]
+    fn passes_the_shared_vectors() {
+        passes_legacy_vectors(&BcryptVerifier::new(), "bcrypt");
+    }
+
+    #[test]
+    fn has_a_default_id() {
+        assert_eq!(BcryptVerifier::new().id(), "bcrypt");
+        assert_eq!(BcryptVerifier::new().with_id("devise").id(), "devise");
+    }
+
+    #[test]
+    fn declines_2x_malformed_and_out_of_range_hashes() {
+        let verifier = BcryptVerifier::new();
+        for hash in [
+            HASH.replacen("$2b$", "$2x$", 1),
+            HASH.replacen("$2b$", "$2c$", 1),
+            HASH.replacen("$04$", "$03$", 1),
+            HASH.replacen("$04$", "$16$", 1),
+            HASH.replacen("$04$", "$4a$", 1),
+            HASH.replacen("$04$", "$+4$", 1),
+            HASH[..59].to_owned(),
+            format!("{HASH}a"),
+            HASH.replacen('h', "!", 1),
+            HASH.replacen('h', "é", 1),
+            format!("pbkdf2_sha256${HASH}"),
+            String::new(),
+        ] {
+            assert!(!verifier.can_verify(&hash), "{hash}");
+            assert!(!verify(&verifier, "password", &hash), "{hash}");
+        }
+    }
+
+    #[test]
+    fn caps_the_cost() {
+        let cost_15 = HASH.replacen("$04$", "$15$", 1);
+        let cost_16 = HASH.replacen("$04$", "$16$", 1);
+        assert!(BcryptVerifier::new().can_verify(&cost_15));
+        assert!(!BcryptVerifier::new().can_verify(&cost_16));
+        assert!(BcryptVerifier::new().with_max_cost(16).can_verify(&cost_16));
+        assert!(
+            !BcryptVerifier::new()
+                .with_max_cost(4)
+                .can_verify(&HASH.replacen("$04$", "$05$", 1))
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "bcrypt max cost must be from 4 to 31")]
+    fn refuses_a_max_cost_over_31() {
+        let _ = BcryptVerifier::new().with_max_cost(32);
+    }
+
+    #[test]
+    fn declines_a_salt_whose_spare_bits_are_set() {
+        let hash = "$2b$04$abcdefghijklmnopqrstuvghE8Ev8uGFaUgY2cNEySvxngrb/Jzdm";
+        assert!(!verify(&BcryptVerifier::new(), "password", hash));
+    }
+}
+
+#[cfg(feature = "argon2")]
+mod argon2 {
+    use super::*;
+
+    const HASH: &str =
+        "$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc";
+
+    #[test]
+    fn passes_the_shared_vectors() {
+        passes_legacy_vectors(&Argon2Verifier::new(), "argon2");
+    }
+
+    #[test]
+    fn has_a_default_id() {
+        assert_eq!(Argon2Verifier::new().id(), "argon2");
+        assert_eq!(Argon2Verifier::new().with_id("argon2id").id(), "argon2id");
+    }
+
+    #[test]
+    fn declines_unknown_ids_versions_and_parameters() {
+        let verifier = Argon2Verifier::new();
+        for hash in [
+            HASH.replacen("argon2id", "argon2x", 1),
+            HASH.replacen("v=19", "v=18", 1),
+            HASH.replacen("m=65536,t=2,p=1", "m=65536,t=2", 1),
+            HASH.replacen("m=65536,t=2,p=1", "m=65536,t=2,p=1,keyid=8PDw8A", 1),
+            HASH.replacen("m=65536,t=2,p=1", "m=65536,t=2,p=1,data=Dw8PDw8P", 1),
+            HASH.replacen("m=65536,t=2,p=1", "m=65536,t=2,q=1", 1),
+            HASH.replacen("m=65536", "m=+65536", 1),
+            HASH.replacen("m=65536", "m=", 1),
+            HASH.replacen("t=2", "t=0", 1),
+            HASH.replacen("p=1", "p=0", 1),
+            HASH.replacen("m=65536", "m=7", 1),
+            HASH.replacen("m=65536", "m=99999999999", 1),
+            HASH.replacen("$c29tZXNhbHQ$", "$c2FsdA$", 1),
+            HASH.replacen("$c29tZXNhbHQ$", "$$", 1),
+            HASH.replacen(
+                "$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc",
+                "$CTFhFdXPJO1aFaMaO6Mm",
+                1,
+            ),
+            HASH.replacen("$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc", "", 1),
+            format!("{HASH}{}", "A".repeat(2048)),
+        ] {
+            assert!(!verifier.can_verify(&hash), "{hash}");
+            assert!(!verify(&verifier, "password", &hash), "{hash}");
+        }
+    }
+
+    #[test]
+    fn declines_lenient_phc_forms() {
+        let verifier = Argon2Verifier::new();
+        assert!(verifier.can_verify(HASH));
+        assert!(verifier.can_verify(&HASH.replacen("m=65536,t=2,p=1", "t=2,p=1,m=65536", 1)));
+        for hash in [
+            format!("{HASH}$extra"),
+            HASH.replacen("m=65536,t=2,p=1", "m=1,t=2,p=1,m=65536", 1),
+            HASH.replacen("m=65536,t=2,p=1", "m=65536,t=2,p=1,junk", 1),
+            HASH.replacen("v=19", "v=+19", 1),
+            HASH.replacen("v=19", "v=019", 1),
+            HASH.replacen("m=65536", "m=065536", 1),
+            HASH.replacen("c29tZXNhbHQ", "c29tZXNhbHQ=", 1),
+            HASH.replacen("c29tZXNhbHQ", &phc_salt(1100), 1),
+        ] {
+            assert!(!verifier.can_verify(&hash), "{hash}");
+        }
+    }
+
+    #[test]
+    fn caps_memory_passes_and_lanes() {
+        let verifier = Argon2Verifier::new();
+        assert!(verifier.can_verify(&HASH.replacen("m=65536", "m=262144", 1)));
+        assert!(!verifier.can_verify(&HASH.replacen("m=65536", "m=262145", 1)));
+        assert!(verifier.can_verify(&HASH.replacen("t=2", "t=10", 1)));
+        assert!(!verifier.can_verify(&HASH.replacen("t=2", "t=11", 1)));
+        assert!(verifier.can_verify(&HASH.replacen("p=1", "p=16", 1)));
+        assert!(!verifier.can_verify(&HASH.replacen("p=1", "p=17", 1)));
+        assert!(
+            !Argon2Verifier::new()
+                .with_max_memory_kib(65535)
+                .can_verify(HASH)
+        );
+        assert!(
+            !Argon2Verifier::new()
+                .with_max_iterations(1)
+                .can_verify(HASH)
+        );
+        let lanes = HASH.replacen("p=1", "p=2", 1);
+        assert!(
+            !Argon2Verifier::new()
+                .with_max_parallelism(1)
+                .can_verify(&lanes)
+        );
+    }
+}
+
+#[cfg(feature = "scrypt")]
+mod scrypt {
+    use super::*;
+
+    const HASH: &str =
+        "$scrypt$ln=10,r=8,p=1$TmFDbC1zYWx0LTE2Ynl0ZQ$mY+0WQT2BY9S6u9B7FUL4OzBDML77wSrkQ0E4kT87Qk";
+
+    #[test]
+    fn passes_the_shared_vectors() {
+        passes_legacy_vectors(&ScryptVerifier::new(), "scrypt");
+    }
+
+    #[test]
+    fn has_a_default_id() {
+        assert_eq!(ScryptVerifier::new().id(), "scrypt");
+        assert_eq!(ScryptVerifier::new().with_id("firebase").id(), "firebase");
+    }
+
+    #[test]
+    fn declines_unknown_ids_versions_and_parameters() {
+        let verifier = ScryptVerifier::new();
+        for hash in [
+            HASH.replacen("$scrypt$", "$scrypt2$", 1),
+            HASH.replacen("$scrypt$", "$scrypt$v=1$", 1),
+            HASH.replacen("ln=10,r=8,p=1", "ln=10,r=8", 1),
+            HASH.replacen("ln=10,r=8,p=1", "ln=10,r=8,p=1,x=1", 1),
+            HASH.replacen("ln=10,r=8,p=1", "n=1024,r=8,p=1", 1),
+            HASH.replacen("ln=10", "ln=0", 1),
+            HASH.replacen("ln=10", "ln=64", 1),
+            HASH.replacen("r=8", "r=0", 1),
+            HASH.replacen("p=1", "p=0", 1),
+            HASH.replacen("r=8", "r=-8", 1),
+            HASH.replacen(
+                "$mY+0WQT2BY9S6u9B7FUL4OzBDML77wSrkQ0E4kT87Qk",
+                "$mY+0WQT2BY9S6u9B7FUL",
+                1,
+            ),
+            HASH.replacen("$mY+0WQT2BY9S6u9B7FUL4OzBDML77wSrkQ0E4kT87Qk", "", 1),
+            format!("{HASH}{}", "A".repeat(2048)),
+        ] {
+            assert!(!verifier.can_verify(&hash), "{hash}");
+            assert!(!verify(&verifier, "password", &hash), "{hash}");
+        }
+    }
+
+    #[test]
+    fn declines_block_size_times_parallelism_of_2_pow_30_without_panicking() {
+        let verifier = ScryptVerifier::new()
+            .with_max_memory_bytes(u64::MAX)
+            .with_max_parallelism(u32::MAX);
+        let hash = HASH.replacen("ln=10,r=8,p=1", "ln=1,r=2147483648,p=2", 1);
+        assert!(!verifier.can_verify(&hash));
+        assert!(!verify(&verifier, "password", &hash));
+        let hash = HASH.replacen("ln=10,r=8,p=1", "ln=1,r=536870912,p=2", 1);
+        assert!(!verifier.can_verify(&hash));
+    }
+
+    #[test]
+    fn declines_lenient_phc_forms() {
+        let verifier = ScryptVerifier::new();
+        assert!(verifier.can_verify(HASH));
+        for hash in [
+            format!("{HASH}$extra"),
+            HASH.replacen("ln=10,r=8,p=1", "ln=10,r=8,p=1,ln=10", 1),
+            HASH.replacen("ln=10,r=8,p=1", "ln=10,r=8,p=1,junk", 1),
+            HASH.replacen("ln=10", "ln=010", 1),
+            HASH.replacen("TmFDbC1zYWx0LTE2Ynl0ZQ", "TmFDbC1zYWx0LTE2Ynl0ZQ==", 1),
+            HASH.replacen("TmFDbC1zYWx0LTE2Ynl0ZQ", &phc_salt(1100), 1),
+        ] {
+            assert!(!verifier.can_verify(&hash), "{hash}");
+        }
+    }
+
+    #[test]
+    fn caps_memory_and_parallelism() {
+        let verifier = ScryptVerifier::new();
+        assert!(verifier.can_verify(&HASH.replacen("ln=10", "ln=17", 1)));
+        assert!(!verifier.can_verify(&HASH.replacen("ln=10", "ln=18", 1)));
+        assert!(!verifier.can_verify(&HASH.replacen("ln=10,r=8,p=1", "ln=1,r=1048576,p=4", 1)));
+        assert!(!verifier.can_verify(&HASH.replacen("ln=10,r=8,p=1", "ln=1,r=524289,p=1", 1)));
+        assert!(verifier.can_verify(&HASH.replacen("ln=10,r=8,p=1", "ln=1,r=524288,p=1", 1)));
+        assert!(
+            !verifier.can_verify(
+                &HASH
+                    .replacen("r=8", "r=4294967295", 1)
+                    .replacen("ln=10", "ln=63", 1)
+            )
+        );
+        assert!(verifier.can_verify(&HASH.replacen("p=1", "p=4", 1)));
+        assert!(!verifier.can_verify(&HASH.replacen("p=1", "p=5", 1)));
+        assert!(
+            !ScryptVerifier::new()
+                .with_max_memory_bytes(1024 * 1024 - 1)
+                .can_verify(HASH)
+        );
+        let parallel = HASH.replacen("p=1", "p=2", 1);
+        assert!(
+            !ScryptVerifier::new()
+                .with_max_parallelism(1)
+                .can_verify(&parallel)
+        );
+    }
+}

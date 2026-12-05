@@ -404,3 +404,52 @@ fn treats_an_empty_imported_hash_as_no_password_and_counts_no_failure() {
     );
     assert!(lockout.failures().is_empty());
 }
+
+#[cfg(all(feature = "argon2", feature = "bcrypt", feature = "scrypt"))]
+#[test]
+fn upgrades_bcrypt_argon2_and_scrypt_hashes_with_the_built_in_verifiers() {
+    use crate::migration::{Argon2Verifier, BcryptVerifier, ScryptVerifier};
+
+    let imported = [
+        (
+            "bcrypt",
+            "$2b$04$abcdefghijklmnopqrstuughE8Ev8uGFaUgY2cNEySvxngrb/Jzdm",
+        ),
+        (
+            "argon2",
+            "$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc",
+        ),
+        (
+            "scrypt",
+            "$scrypt$ln=10,r=8,p=1$TmFDbC1zYWx0LTE2Ynl0ZQ$mY+0WQT2BY9S6u9B7FUL4OzBDML77wSrkQ0E4kT87Qk",
+        ),
+    ];
+    for (format, hash) in imported {
+        let store = Store::new();
+        let email = format!("{format}@b.co");
+        let user_id = store.import_user(&email, hash);
+        let events = Events::default();
+        let service = builder(&store)
+            .legacy_verifiers(vec![
+                Arc::new(BcryptVerifier::new()),
+                Arc::new(Argon2Verifier::new()),
+                Arc::new(ScryptVerifier::new()),
+            ])
+            .event_hook(events.hook())
+            .build()
+            .unwrap();
+        assert_eq!(sign_in(&service, &email, "wrong"), None, "{format}");
+        assert_eq!(store.legacy(&user_id).as_deref(), Some(hash), "{format}");
+        assert_eq!(
+            sign_in(&service, &email, "password"),
+            Some(user_id.clone()),
+            "{format}"
+        );
+        assert_eq!(store.legacy(&user_id), None, "{format}");
+        assert_eq!(sign_in(&service, &email, "password"), Some(user_id.clone()));
+        assert!(matches!(
+            events.last("password.upgraded"),
+            IdentityEvent::PasswordUpgraded { verifier_id, .. } if verifier_id == format
+        ));
+    }
+}

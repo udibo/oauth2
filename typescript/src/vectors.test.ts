@@ -1,3 +1,4 @@
+import { scryptSync } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -216,6 +217,47 @@ describe("phc.json", () => {
         ...(salt_hex !== undefined ? { salt: fromHex(salt_hex) } : {}),
         ...(hash_hex !== undefined ? { hash: fromHex(hash_hex) } : {}),
       });
+    });
+  }
+});
+
+describe("legacy-password-hashes.json", () => {
+  type Case = {
+    name: string;
+    password: string;
+    hash: string;
+    matches: boolean;
+  };
+  const file = vectors<{ bcrypt: Case[]; argon2: Case[]; scrypt: Case[] }>(
+    "legacy-password-hashes.json",
+  );
+
+  for (const c of file.scrypt) {
+    it(`scrypt: ${c.name}`, () => {
+      const parsed = parsePhc(c.hash);
+      expect(parsed?.id).toBe("scrypt");
+      const { ln, r, p } = parsed!.params;
+      const derived = scryptSync(
+        c.password,
+        parsed!.salt!,
+        parsed!.hash!.length,
+        {
+          N: 2 ** Number(ln),
+          r: Number(r),
+          p: Number(p),
+        },
+      );
+      expect(derived.equals(Buffer.from(parsed!.hash!))).toBe(c.matches);
+    });
+  }
+  for (const c of file.argon2) {
+    it(`argon2 parses: ${c.name}`, () => {
+      expect(parsePhc(c.hash)?.id).toMatch(/^argon2(?:i|d|id)$/);
+    });
+  }
+  for (const c of file.bcrypt) {
+    it(`bcrypt is 60 characters: ${c.name}`, () => {
+      expect(c.hash).toMatch(/^\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}$/);
     });
   }
 });

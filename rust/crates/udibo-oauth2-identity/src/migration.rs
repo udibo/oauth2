@@ -4,9 +4,10 @@
 //! The model is upgrade-on-login: keep each imported user's foreign hash,
 //! verify it on their first sign-in, and on a match rehash the password into
 //! the native format and clear the foreign hash, one login at a time.
-//! [`Pbkdf2Verifier`] is built in; bcrypt, argon2 and scrypt plug in through
-//! [`LegacyPasswordVerifier`], with [`parse_phc`] to read the strings they
-//! store.
+//! [`Pbkdf2Verifier`] is built in; `BcryptVerifier`, `Argon2Verifier` and
+//! `ScryptVerifier` come with the `bcrypt`, `argon2` and `scrypt` features.
+//! Any other format plugs in through [`LegacyPasswordVerifier`], with
+//! [`parse_phc`] to read the strings it stores.
 
 use std::error::Error as StdError;
 use std::fmt;
@@ -18,6 +19,20 @@ use indexmap::IndexMap;
 use udibo_oauth2::crypto::{HashAlgorithm, constant_time_eq, pbkdf2};
 
 use crate::encoding::{decode_base64, js_length, js_number};
+
+#[cfg(feature = "argon2")]
+mod argon2_verifier;
+#[cfg(feature = "bcrypt")]
+mod bcrypt_verifier;
+#[cfg(feature = "scrypt")]
+mod scrypt_verifier;
+
+#[cfg(feature = "argon2")]
+pub use self::argon2_verifier::Argon2Verifier;
+#[cfg(feature = "bcrypt")]
+pub use self::bcrypt_verifier::BcryptVerifier;
+#[cfg(feature = "scrypt")]
+pub use self::scrypt_verifier::ScryptVerifier;
 
 /// The verifier did not check the password at all, as distinct from finding
 /// it wrong: a call budget is spent, a circuit breaker is open, or remote
@@ -199,6 +214,48 @@ const MAX_HASH_BYTES: usize = 64;
 const MAX_SALT_BYTES: usize = 1024;
 const MAX_ENCODED_LENGTH: usize = 2048;
 const MAX_PBKDF2_ITERATIONS: u64 = 1_000_000;
+
+#[cfg(any(feature = "argon2", feature = "scrypt"))]
+fn decimal(raw: &str) -> Option<u32> {
+    if raw.is_empty()
+        || raw.len() > 10
+        || (raw.len() > 1 && raw.starts_with('0'))
+        || !raw.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    raw.parse().ok()
+}
+
+#[cfg(any(feature = "argon2", feature = "scrypt"))]
+fn is_strict_phc(phc: &str, keys: &[&str]) -> bool {
+    let mut fields: Vec<&str> = phc.split('$').collect();
+    if fields.len() == 6 {
+        match fields.get(2).and_then(|field| field.strip_prefix("v=")) {
+            Some(version) if decimal(version).is_some() => {
+                fields.remove(2);
+            }
+            _ => return false,
+        }
+    }
+    let [prefix, _id, params, salt, hash] = fields.as_slice() else {
+        return false;
+    };
+    if !prefix.is_empty() || salt.contains('=') || hash.contains('=') {
+        return false;
+    }
+    let mut seen = Vec::with_capacity(keys.len());
+    for pair in params.split(',') {
+        let Some((key, value)) = pair.split_once('=') else {
+            return false;
+        };
+        if !keys.contains(&key) || seen.contains(&key) || decimal(value).is_none() {
+            return false;
+        }
+        seen.push(key);
+    }
+    seen.len() == keys.len()
+}
 
 struct Pbkdf2Parsed {
     algorithm: HashAlgorithm,
