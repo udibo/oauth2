@@ -45,7 +45,7 @@ fn destroys_the_session_clears_the_cookie_and_redirects() {
     let cookie = signed_in(&app.bff);
 
     let response = app.send(Req::post("/auth/logout").cookie(&cookie));
-    assert_eq!(response.status(), StatusCode::FOUND);
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
     assert_eq!(header(&response, LOCATION).as_deref(), Some("/home"));
     assert!(clears_the_session_cookie(&response));
     expect_signed_out(&app, &cookie);

@@ -18,15 +18,5 @@
     "id": "bff.callback.return-to-request-carries-session",
     "reason": "The session cookie defaults to SameSite=Strict, as in TypeScript, so a browser withholds it on the redirect that follows the cross-site callback navigation (the sign-in loop).",
     "issue": "https://github.com/udibo/oauth2/issues/273"
-  },
-  {
-    "id": "bff.logout.post-answers-303",
-    "reason": "POST /auth/logout answers 302 Found, as in TypeScript.",
-    "issue": "https://github.com/udibo/oauth2/issues/501"
-  },
-  {
-    "id": "bff.sign-in.discovery-failure",
-    "reason": "The axum BFF answers an unexpected error with a plain-text 500, not the Problem Details server_error body.",
-    "issue": "https://github.com/udibo/oauth2/issues/502"
   }
 ]

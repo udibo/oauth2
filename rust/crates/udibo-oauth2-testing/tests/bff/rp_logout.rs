@@ -67,7 +67,7 @@ fn redirects_to_the_end_session_endpoint_with_id_token_hint_and_post_logout_redi
     let value = seed(&app.bff, Some("the-id-token"));
     let response = logout(&app, "http://localhost/auth/logout?return_to=/done", &value);
 
-    assert_eq!(response.status(), StatusCode::FOUND);
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
     let location = header(&response, LOCATION).unwrap();
     assert_eq!(end_session_of(&location), format!("{ISSUER}/end_session"));
     assert_eq!(
@@ -104,7 +104,7 @@ fn post_logout_redirect_uri(bff: Bff, target: &str) -> Option<String> {
     let app = App::new(bff);
     let value = seed(&app.bff, Some("x"));
     let response = logout(&app, target, &value);
-    assert_eq!(response.status(), StatusCode::FOUND);
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
     query_param(
         &header(&response, LOCATION).unwrap(),
         "post_logout_redirect_uri",
@@ -187,7 +187,7 @@ fn falls_back_to_a_local_redirect_when_no_end_session_endpoint_is_known_and_says
                 .create(SessionData::new(TokenBundle::new("at"), SystemTime::now())))
             .unwrap();
             let response = logout(&app, "/auth/logout?return_to=/done", &value);
-            assert_eq!(response.status(), StatusCode::FOUND);
+            assert_eq!(response.status(), StatusCode::SEE_OTHER);
             assert_eq!(header(&response, LOCATION).as_deref(), Some("/done"));
         }
     });
@@ -214,6 +214,6 @@ fn off_by_default_does_a_plain_local_redirect_even_with_an_end_session_endpoint(
     );
     let value = seed(&app.bff, Some("x"));
     let response = logout(&app, "/auth/logout?return_to=/done", &value);
-    assert_eq!(response.status(), StatusCode::FOUND);
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
     assert_eq!(header(&response, LOCATION).as_deref(), Some("/done"));
 }

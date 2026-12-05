@@ -28,10 +28,5 @@
     "id": "bff.callback.return-to-request-carries-session",
     "reason": "The session cookie defaults to SameSite=Strict, so a browser withholds it on the redirect that follows the cross-site callback navigation (the sign-in loop).",
     "issue": "https://github.com/udibo/oauth2/issues/273"
-  },
-  {
-    "id": "bff.logout.post-answers-303",
-    "reason": "POST /auth/logout answers 302 Found.",
-    "issue": "https://github.com/udibo/oauth2/issues/501"
   }
 ]

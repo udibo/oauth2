@@ -1095,7 +1095,8 @@ impl Bff {
     /// The logout endpoint: revokes the session's refresh token (best
     /// effort), destroys the session, clears the cookie, and redirects to
     /// `return_to`, or to the authorization server's end-session endpoint
-    /// with RP-initiated logout.
+    /// with RP-initiated logout. A `GET` answers `302 Found`; any other
+    /// method answers `303 See Other`, so the browser follows with a `GET`.
     ///
     /// # Errors
     ///
@@ -1137,6 +1138,11 @@ impl Bff {
         }
         let requested = query_first(&url, "return_to");
         let return_to = inner.safe_return_to(requested.as_deref());
+        let status = if parts.method == Method::GET {
+            StatusCode::FOUND
+        } else {
+            StatusCode::SEE_OTHER
+        };
         if inner.rp_initiated_logout {
             if let Some(end_session) = inner.client.end_session_endpoint() {
                 let origin = inner.app_origin(&parts, &url);
@@ -1147,12 +1153,12 @@ impl Bff {
                     inner.client.client_id(),
                     return_to,
                 ) {
-                    return Ok(finish(&jar, no_store(redirect_to(&target))));
+                    return Ok(finish(&jar, no_store(redirect_with(&target, status))));
                 }
             }
             inner.warn_logout_is_local_only();
         }
-        Ok(finish(&jar, no_store(redirect_to(return_to))))
+        Ok(finish(&jar, no_store(redirect_with(return_to, status))))
     }
 
     /// The session probe: `{ isAuthenticated, user }`, plus
@@ -2129,8 +2135,12 @@ fn json_response(status: StatusCode, body: &Value) -> Response {
 }
 
 fn redirect_to(location: &str) -> Response {
+    redirect_with(location, StatusCode::FOUND)
+}
+
+fn redirect_with(location: &str, status: StatusCode) -> Response {
     let mut response = Response::new(Bytes::new());
-    *response.status_mut() = StatusCode::FOUND;
+    *response.status_mut() = status;
     if let Ok(value) = HeaderValue::from_str(location) {
         response.headers_mut().insert(LOCATION, value);
     }

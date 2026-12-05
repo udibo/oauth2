@@ -140,7 +140,7 @@ fn accepts_post_logout_with_the_header() {
             .cookie(&cookie)
             .header("x-csrf", "1"),
     );
-    assert_eq!(response.status(), StatusCode::FOUND);
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
     assert!(!live(&app.bff, &cookie));
 }
 

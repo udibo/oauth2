@@ -39,7 +39,7 @@ use axum::middleware::Next;
 use axum::routing::{MethodRouter, any, get, post};
 use bytes::Bytes;
 use http::header::SET_COOKIE;
-use http::{HeaderValue, StatusCode};
+use http::HeaderValue;
 #[cfg(feature = "resource")]
 use udibo_oauth2::OAuth2Types;
 #[cfg(feature = "resource")]
@@ -47,7 +47,7 @@ use udibo_oauth2::bff::Protected as Outcome;
 use udibo_oauth2::bff::{
     AttachToken, Bff, BffConfigError, BffProxy, ProxyAnswer, ProxyOptions, ProxyRequest, ProxyStep,
 };
-use udibo_oauth2::error::{OAuth2Error, error_response};
+use udibo_oauth2::error::{OAuth2Error, error_response, problem_details_response};
 #[cfg(feature = "resource")]
 use udibo_oauth2::resource::ResourceServer;
 
@@ -423,15 +423,11 @@ impl BffRoutes {
         }
     }
 
+    /// Reports `error` and answers it as RFC 9457 problem details, as
+    /// TypeScript's BFF answers an `OAuth2Error` it throws.
     fn failed(&self, error: &OAuth2Error) -> axum::response::Response {
         self.report(error);
-        let mut response = axum::response::Response::new(Body::from("Internal Server Error"));
-        *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
-        response.headers_mut().insert(
-            http::header::CONTENT_TYPE,
-            HeaderValue::from_static("text/plain; charset=UTF-8"),
-        );
-        response
+        into_axum(problem_details_response(error))
     }
 }
 
