@@ -381,9 +381,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `SignInLinkBinding` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `verifySignInLinkBinding` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `isRecentlyAuthenticated` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ListableSessionService` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `RevocableSessionService` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `SessionSummary` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `ListableSessionService` | identity.ListableSessions | Available |
+| `RevocableSessionService` | identity.RevocableSessions | Available |
+| `SessionSummary` | identity.SessionSummary | Available |
 | `supportsSessionListing` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `ConsumeSignInLinkOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `ConsumeSignInLinkResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -600,17 +600,17 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | --- | --- | --- |
 | `BackchannelLogoutSubject` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `BffCallbackError` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `HonoBff` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `HonoBff` | bff.Handler | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffBackchannelOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffCookieOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffCsrfOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `HonoBffOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `HonoBffOptions` | bff.Options | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffPaths` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffResourceServer` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `SessionCookieTooLargeError` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `AuthRequestCookieOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `AuthRequestStorageFactory` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `EncryptedCookieAuthRequestStorage` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `EncryptedCookieAuthRequestStorage` | bff.CookieKeys.OpenPending and SealPending | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `encryptedCookieAuthRequestStorage` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `EncryptedCookieAuthRequestStorageOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `MemoryAuthRequestStorageFactory` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
@@ -619,14 +619,14 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `BackchannelLogoutStore` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `BoundedSessionStore` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `DEFAULT_SESSION_MAX_AGE_MS` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `EncryptedCookieSessionStore` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `EncryptedCookieSessionStore` | bff.CookieKeys.OpenSession and SealSession | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `EncryptedCookieSessionStoreOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `MemorySessionStore` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `MemorySessionStore` | bff.MemorySessionStore | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `MemorySessionStoreOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `RefreshLease` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `RefreshLockStore` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `SessionData` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `SessionStore` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `SessionData` | bff.Session | Available |
+| `SessionStore` | bff.SessionStore | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `sessionStoreMaxAgeMs` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `supportsBackchannelLogout` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 
@@ -641,7 +641,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `forceTokenExpiry` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `readTestSession` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `SessionStoreContractOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `runSessionStoreContractTests` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `runSessionStoreContractTests` | contracttest.BFFSessions | Available |
 
 ## `@udibo/oauth2/hono/identity`
 
@@ -918,8 +918,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ListableSessionServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `RevocableSessionServiceContractFixture` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `RevocableSessionServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runListableSessionServiceContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runRevocableSessionServiceContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runListableSessionServiceContractTests` | contracttest.BFFSessions | Available |
+| `runRevocableSessionServiceContractTests` | contracttest.BFFSessions | Available |
 
 ## `@udibo/oauth2/crypto`
 

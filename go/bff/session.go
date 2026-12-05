@@ -1,0 +1,258 @@
+package bff
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/udibo/oauth2/go/identity"
+)
+
+var ErrSession = errors.New("session expired or revoked")
+
+type SessionLease interface {
+	Read(context.Context) (*Session, error)
+	Update(context.Context, Session) error
+	Destroy(context.Context) error
+}
+type SessionStore interface {
+	Create(context.Context, Session) (string, error)
+	Read(context.Context, string) (*Session, error)
+	Update(context.Context, string, Session) error
+	Destroy(context.Context, string) error
+	WithRefreshLock(ctx context.Context, cookie string, fn func(SessionLease) error) error
+}
+type sessionRow struct {
+	data     []byte
+	created  time.Time
+	id, user string
+	lock     chan struct{}
+}
+type MemorySessionStore struct {
+	mu     sync.Mutex
+	rows   map[[32]byte]*sessionRow
+	clock  func() time.Time
+	maxAge time.Duration
+}
+
+func NewMemorySessionStore(clock func() time.Time, maxAge time.Duration) (*MemorySessionStore, error) {
+	if clock == nil || maxAge <= 0 {
+		return nil, errors.New("session store requires a clock and positive maximum age")
+	}
+	return &MemorySessionStore{rows: map[[32]byte]*sessionRow{}, clock: clock, maxAge: maxAge}, nil
+}
+func (s *MemorySessionStore) MaxAge() time.Duration { return s.maxAge }
+func cookieID() string {
+	var b [32]byte
+	rand.Read(b[:])
+	return base64.RawURLEncoding.EncodeToString(b[:])
+}
+func sessionSubject(s Session) string {
+	var sub string
+	_ = json.Unmarshal(s.User["sub"], &sub)
+	return sub
+}
+func (s *MemorySessionStore) live(key [32]byte) *sessionRow {
+	r := s.rows[key]
+	if r != nil && s.clock().UnixMilli() >= r.created.Add(s.maxAge).UnixMilli() {
+		delete(s.rows, key)
+		return nil
+	}
+	return r
+}
+func (s *MemorySessionStore) Create(ctx context.Context, value Session) (string, error) {
+	if value.Tokens.AccessToken == "" {
+		return "", ErrSession
+	}
+	b, err := json.Marshal(value)
+	if err != nil {
+		return "", err
+	}
+	created := time.UnixMilli(value.CreatedAt)
+	now := s.clock()
+	if created.After(now) || now.UnixMilli() >= created.Add(s.maxAge).UnixMilli() {
+		return "", ErrSession
+	}
+	cookie := cookieID()
+	row := &sessionRow{data: b, created: created, id: cookieID(), user: sessionSubject(value), lock: make(chan struct{}, 1)}
+	key := sha256.Sum256([]byte(cookie))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	for k := range s.rows {
+		s.live(k)
+	}
+	if s.rows[key] != nil {
+		return "", errors.New("session ID collision")
+	}
+	s.rows[key] = row
+	return cookie, nil
+}
+func (s *MemorySessionStore) Read(ctx context.Context, cookie string) (*Session, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	row := s.live(sha256.Sum256([]byte(cookie)))
+	if row == nil {
+		return nil, nil
+	}
+	var v Session
+	if err := json.Unmarshal(row.data, &v); err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+func (s *MemorySessionStore) update(row *sessionRow, value Session) error {
+	if row == nil || value.Tokens.AccessToken == "" || sessionSubject(value) != row.user {
+		return ErrSession
+	}
+	value.CreatedAt = row.created.UnixMilli()
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	row.data = data
+	return nil
+}
+func (s *MemorySessionStore) Update(ctx context.Context, cookie string, value Session) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return s.update(s.live(sha256.Sum256([]byte(cookie))), value)
+}
+func (s *MemorySessionStore) Destroy(ctx context.Context, cookie string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	delete(s.rows, sha256.Sum256([]byte(cookie)))
+	return nil
+}
+
+type memoryLease struct {
+	s      *MemorySessionStore
+	key    [32]byte
+	r      *sessionRow
+	active bool
+}
+
+func (l *memoryLease) valid(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !l.active || l.s.live(l.key) != l.r {
+		return ErrSession
+	}
+	return nil
+}
+func (l *memoryLease) Read(ctx context.Context) (*Session, error) {
+	l.s.mu.Lock()
+	defer l.s.mu.Unlock()
+	if err := l.valid(ctx); err != nil {
+		return nil, err
+	}
+	var v Session
+	if err := json.Unmarshal(l.r.data, &v); err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+func (l *memoryLease) Update(ctx context.Context, value Session) error {
+	l.s.mu.Lock()
+	defer l.s.mu.Unlock()
+	if err := l.valid(ctx); err != nil {
+		return err
+	}
+	return l.s.update(l.r, value)
+}
+func (l *memoryLease) Destroy(ctx context.Context) error {
+	l.s.mu.Lock()
+	defer l.s.mu.Unlock()
+	if err := l.valid(ctx); err != nil {
+		return err
+	}
+	delete(l.s.rows, l.key)
+	return nil
+}
+func (s *MemorySessionStore) WithRefreshLock(ctx context.Context, cookie string, fn func(SessionLease) error) error {
+	key := sha256.Sum256([]byte(cookie))
+	s.mu.Lock()
+	row := s.live(key)
+	s.mu.Unlock()
+	if row == nil {
+		return ErrSession
+	}
+	select {
+	case row.lock <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	lease := &memoryLease{s: s, key: key, r: row, active: true}
+	defer func() { s.mu.Lock(); lease.active = false; s.mu.Unlock(); <-row.lock }()
+	s.mu.Lock()
+	err := lease.valid(ctx)
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return fn(lease)
+}
+func (s *MemorySessionStore) RevokeAllByUser(ctx context.Context, user string) (int, error) {
+	return s.RevokeOthers(ctx, user, "")
+}
+func (s *MemorySessionStore) RevokeOthers(ctx context.Context, user, keep string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	n := 0
+	if user == "" {
+		return 0, nil
+	}
+	for k := range s.rows {
+		r := s.live(k)
+		if r != nil && r.user == user && r.id != keep {
+			delete(s.rows, k)
+			n++
+		}
+	}
+	return n, nil
+}
+func (s *MemorySessionStore) ListSessions(ctx context.Context, user string) ([]identity.SessionSummary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var out []identity.SessionSummary
+	if user == "" {
+		return out, nil
+	}
+	for k := range s.rows {
+		r := s.live(k)
+		if r == nil || r.user != user {
+			continue
+		}
+		var v Session
+		if err := json.Unmarshal(r.data, &v); err != nil {
+			return nil, err
+		}
+		out = append(out, identity.SessionSummary{ID: r.id, CreatedAt: r.created, LastSeenAt: time.UnixMilli(v.UpdatedAt)})
+	}
+	slices.SortFunc(out, func(a, b identity.SessionSummary) int { return b.LastSeenAt.Compare(a.LastSeenAt) })
+	return out, nil
+}
