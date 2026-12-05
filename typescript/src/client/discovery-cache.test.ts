@@ -94,6 +94,12 @@ runDiscoveryCacheContractTests({
   makeCache: () => new MemoryDiscoveryCache(),
 });
 
+runDiscoveryCacheContractTests({
+  describeName: "MemoryDiscoveryCache with coalescesLoads: false",
+  makeCache: () => new MemoryDiscoveryCache(),
+  coalescesLoads: false,
+});
+
 describe("MemoryDiscoveryCache", () => {
   it("serves a cached entry without loading again", async () => {
     const cache = new MemoryDiscoveryCache();

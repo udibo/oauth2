@@ -169,12 +169,10 @@ export function runDiscoveryCacheContractTests(
 
         expect(held.calls()).toBe(1);
         for (const result of results) {
-          expect(result.status).toBe("rejected");
-          expect(
-            result.status === "rejected" && result.reason instanceof Error
-              ? result.reason.message
-              : undefined,
-          ).toBe("issuer unreachable");
+          expect(result).toMatchObject({
+            status: "rejected",
+            reason: { message: "issuer unreachable" },
+          });
         }
 
         let laterCalls = 0;

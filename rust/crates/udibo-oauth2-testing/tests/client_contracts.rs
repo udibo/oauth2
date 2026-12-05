@@ -187,3 +187,29 @@ fn the_overlap_case_passes_a_cache_whose_waiters_load_again_after_a_success() {
         discovery_cache::gives_overlapping_caller_the_loads_metadata(&fixture).await;
     });
 }
+
+/// A cache that declares it does not coalesce loads runs the other cases.
+struct Uncoalesced(LoadPerCaller);
+
+#[async_trait]
+impl Fixture for Uncoalesced {
+    async fn new() -> Self {
+        Self(LoadPerCaller::default())
+    }
+}
+
+impl DiscoveryCacheFixture for Uncoalesced {
+    fn discovery_cache(&self) -> &dyn DiscoveryCache {
+        &self.0
+    }
+
+    fn coalesces_loads(&self) -> bool {
+        false
+    }
+}
+
+mod uncoalesced {
+    use super::*;
+
+    run_discovery_cache_contract_tests!(Uncoalesced);
+}
