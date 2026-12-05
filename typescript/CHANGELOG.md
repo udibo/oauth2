@@ -1,3 +1,108 @@
+## [0.96.0](https://github.com/udibo/oauth2/compare/0.95.0...0.96.0) (2026-12-05)
+
+### ⚠ BREAKING CHANGES
+
+* **typescript:** to the TypeScript package (the udibo app is its only
+user and will move in one adoption PR).
+
+## Changes
+
+Public API inventory: every export that accepted more than one argument
+shape, and what it takes now.
+
+| Export | Before | After |
+| --- | --- | --- |
+| `AbstractScope.add` / `remove` / `has` / `equals` | `string \|
+AbstractScope` | `AbstractScope` |
+| `BasicScope.from` / `union` / `intersection` | `string \|
+AbstractScope` | `AbstractScope` |
+| `ResourceServer.authenticate`, `assertScope` (core and adapters) |
+`string \| S` | `S` |
+| `protect` / `requireScope` (Hono and Express resource and
+authorization servers, BFF) | `string \| S` | `string`, parsed once when
+the middleware is built |
+| `RequireConditions.scope` / `permission` / `role` / `orgRole` |
+`string \| string[]` | `readonly string[]` |
+| `RequireConditions.organization` | `true \| string \| { slug }` |
+`OrganizationRequirement`: `{ kind: "any" } \| { kind: "is",
+organization: OrganizationMatch }` |
+| `Authorization.inOrganization` | `string \| { slug }` |
+`OrganizationMatch`: `{ kind: "id", id } \| { kind: "slug", slug }` |
+| `Authorization` failure result | untagged | `AuthorizationFailure`,
+tagged by `kind` |
+| `TokenStore.save` | three overloads | `save(token: Token)` for
+access-only tokens, plus `saveRefreshToken(token: RefreshToken)`,
+matching the Rust trait. Grants use the new `saveIssuedToken` |
+| `StaticSigningKeyProvider` constructor | `SigningKey \| SigningKey[]`
+| `readonly SigningKey[]` |
+| `RotatingSigningKeyProviderOptions.current` | `SigningKey \|
+SigningKey[]` | `readonly SigningKey[]` |
+| `startDevIdentityProvider` `signingKey` | `SigningKey \| SigningKey[]`
+| `signingKeys: readonly SigningKey[]` |
+| `ManualClock` constructor, `set` | `number \| Date` | `number` |
+| `HonoBffOptions.csrf`, `HonoIdentityOptions.csrf` | `options \| false`
+| options with `enabled?: boolean` |
+| `HonoBffOptions.rotatedCookieGrace`, `BffClientOptions.csrfHeader` |
+`options \| false` | options with `enabled?: boolean` |
+| `DirectClientOptions.dpop` | `true \| { key }` | `{ key? }` |
+| `HonoBff.proxy`, `redactedRequestTarget`, harness `authorize`,
+`AuthorizedRequest.url` | `string \| URL` | `string` |
+| `DirectClient.handleAuthorizationCallback`,
+`verifyAuthorizationResponseIssuer` | `URL \| URLSearchParams \| string`
+| `URLSearchParams` (also covers a `form_post` body) |
+| `TokenFlowService` constructor | `(store, { clock })` | `({ store,
+clock })`, new `TokenFlowServiceOptions` |
+| `MemoryClientService` constructor | `(userService)` | `({ userService
+})`, new `MemoryClientServiceOptions` |
+
+Kept on purpose:
+
+- The Hono `authenticate(c: Context | Request)` and Express
+`authenticate(req: ExpressRequestLike | Request)` overrides, which must
+stay compatible with the base `ResourceServer.authenticate(request)`.
+- `DirectClient.fetch(input: RequestInfo | URL, init)`, which keeps the
+`fetch` signature.
+- `DirectClientOptions.dpop: { key? }` turns DPoP on by presence, as
+Rust's `Option<DpopOptions>` does.
+- Middleware `protect`/`requireScope` take a scope string, conditions
+take string lists, and the core `authenticate`/`assertScope` take a
+scope object. The Rust axum adapter should take `&str` the same way.
+- Internal `string | Uint8Array` helpers, which are not exported.
+- Error constructors keep `(message, options)`, the standard `Error`
+shape.
+- `MemoryClientService.add(client, secret?, ownerUserId?)`: positional
+optional arguments, each with one type.
+
+Safety for untyped callers, each with a test: a string passed to a scope
+method throws, malformed `require` conditions (a string instead of a
+list, an empty entry, an unknown organization shape) throw when the
+middleware is built, a bare key where a key list is expected throws, a
+`Date` passed to `ManualClock` throws, a bare `false` for `csrf`,
+`rotatedCookieGrace` or `csrfHeader` throws, a callback URL string
+throws, and `MemoryTokenStore.save` refuses a refresh token.
+
+A Mythos 5.2 design review (verdict: merge) asked for the follow-ups in
+the second commit: the `save`/`saveRefreshToken` split, the string
+guards, the callback parameters and the switches that refuse a
+non-object.
+
+Docs, examples, templates, `llms-full.txt`, `rust/EXPORTS.md` and the
+export map are updated.
+
+## Testing
+
+- `pnpm check` (build, example and template typecheck, lint, format,
+tsc, doc lint, doc snippet compile, links, llms, contracts)
+- `pnpm test`: 191 files, 6187 passed, 29 skipped
+- `pnpm build && pnpm smoke`
+- `node scripts/export-map.ts --check` in `rust/`
+
+## Related Issues
+
+### Code Refactoring
+
+* **typescript:** give each public method one argument type and each constructor one options object ([#371](https://github.com/udibo/oauth2/issues/371)) ([3718769](https://github.com/udibo/oauth2/commit/37187695c71f8eadf6e67b9faf5c75a8bb9cb837)), closes [#293](https://github.com/udibo/oauth2/issues/293)
+
 ## [0.95.0](https://github.com/udibo/oauth2/compare/0.94.0...0.95.0) (2026-12-05)
 
 ### ⚠ BREAKING CHANGES
