@@ -27,6 +27,7 @@ mod login_callback;
 mod login_continuation;
 mod login_state;
 mod logout_and_paths;
+mod protect;
 mod refresh_failures;
 mod rp_logout;
 mod session_cookie_size;

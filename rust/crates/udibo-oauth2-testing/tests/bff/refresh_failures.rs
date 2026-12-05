@@ -1,7 +1,5 @@
 //! `describe("transient refresh failures")` and `describe("a refused
-//! refresh whose fenced destroy loses a race")`. The `protect()` cases and
-//! `describe("auth errors keep the session cookie a refresh set")`, which
-//! need the resource server behind `attach_token`, come with slice C.
+//! refresh whose fenced destroy loses a race")`.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
@@ -57,10 +55,8 @@ fn cookie_value_of(cookie: &str) -> &str {
     cookie.split_once('=').unwrap().1
 }
 
-#[test]
-fn answers_502_from_attach_token_instead_of_signing_the_user_out() {
-    let fixture = fixture();
-    let client = Arc::new(
+fn unreachable_client() -> Arc<DirectClient> {
+    Arc::new(
         DirectClient::new(
             DirectClientOptions::new(CLIENT_ID, Arc::new(Unreachable))
                 .with_client_secret(CLIENT_SECRET)
@@ -73,19 +69,27 @@ fn answers_502_from_attach_token_instead_of_signing_the_user_out() {
                 ),
         )
         .unwrap(),
-    );
-    let store = Arc::new(MemorySessionStore::new());
-    let app = App::new(
-        fixture
+    )
+}
+
+fn unavailable_app(store: Arc<MemorySessionStore>) -> App {
+    App::new(
+        fixture()
             .setup(Setup {
-                client: Some(client),
-                store: Some(store.clone()),
+                client: Some(unreachable_client()),
+                store: Some(store),
                 ..Setup::default()
             })
             .refresh_skew(Duration::from_secs(60))
             .build()
             .unwrap(),
-    );
+    )
+}
+
+#[test]
+fn answers_502_from_attach_token_instead_of_signing_the_user_out() {
+    let store = Arc::new(MemorySessionStore::new());
+    let app = unavailable_app(store.clone());
     let cookie = expiring_session(&app.bff, "refresh-1");
 
     let response = app.send(Req::get("/api/me").cookie(&cookie));
@@ -98,6 +102,26 @@ fn answers_502_from_attach_token_instead_of_signing_the_user_out() {
         "one bad minute at the IdP must not end the session"
     );
     assert_eq!(app.api_calls(), 0);
+}
+
+#[test]
+fn answers_502_from_protect_instead_of_signing_the_user_out() {
+    let fixture = fixture();
+    let store = Arc::new(MemorySessionStore::new());
+    let app = unavailable_app(store.clone());
+    let resource = crate::protect::resource_server(&fixture);
+    let cookie = expiring_session(&app.bff, "refresh-1");
+
+    let response = run(crate::protect::guard(
+        &app.bff,
+        &resource,
+        Req::get("/api/me").cookie(&cookie).build(),
+        None,
+    ));
+
+    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+    assert_eq!(json(&response)["error"], "temporarily_unavailable");
+    assert!(run(store.read(cookie_value_of(&cookie))).unwrap().is_some());
 }
 
 /// What changes the session between the BFF's re-read and its refused
