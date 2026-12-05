@@ -14,6 +14,7 @@ use crate::authorization::{AuthenticatedClient, PasswordContext};
 use crate::clock::{Clock, SystemClock};
 use crate::error::{ErrorCode, OAuth2Error};
 use crate::models::GrantType;
+use crate::scope::Scope;
 
 /// The resource owner password credentials grant (RFC 6749 section 4.3): a
 /// client exchanges the user's username and password for tokens.
@@ -121,7 +122,7 @@ impl<T: OAuth2Types, C: PasswordContext<T>> Grant<T, C> for PasswordGrant<T> {
         binding: Option<&TokenBinding>,
     ) -> Result<IssuedToken<T>, OAuth2Error> {
         let client = &client.client;
-        let requested = parse_scope::<T::Scope>(request.form.get("scope"))?;
+        let requested = parse_scope(request.form.get("scope"))?;
         let required = |name: &str| {
             request
                 .form

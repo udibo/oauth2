@@ -36,7 +36,7 @@ use udibo_oauth2::models::{
     TokenConfirmation, User,
 };
 use udibo_oauth2::pkce::{ChallengeMethod, ChallengeMethods, generate_code_challenge};
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::services::{
     AccessTokenRequest, AuthorizationCodeService, AuthorizationCodeTokenStore, ClientService,
@@ -89,7 +89,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-    type Scope = BasicScope;
 }
 
 #[derive(Debug)]
@@ -367,7 +366,7 @@ impl ResourcePolicy<App> for AnyResource {
         _client: &TestClient,
         _user: Option<&TestUser>,
         _resource: Option<&str>,
-        _scope: Option<&BasicScope>,
+        _scope: Option<&Scope>,
         _context: &ResourcePolicyContext,
     ) -> Result<bool, ServiceError> {
         Ok(true)

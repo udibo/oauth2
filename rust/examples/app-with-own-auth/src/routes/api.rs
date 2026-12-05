@@ -11,7 +11,7 @@ use axum::routing::get;
 use http::HeaderValue;
 use http::header::CONTENT_TYPE;
 use serde_json::{Value, json};
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2_axum::resource::Protected;
 
 use crate::App;
@@ -29,7 +29,7 @@ fn json_response(value: &Value) -> Response {
 
 pub(crate) fn router(app: &Arc<App>) -> Result<axum::Router, BoxError> {
     let protect = |scope: Option<&str>| -> Result<_, BoxError> {
-        let scope = scope.map(str::parse::<BasicScope>).transpose()?;
+        let scope = scope.map(str::parse::<Scope>).transpose()?;
         Ok(middleware::from_fn(
             app.bff.protect(app.resource.clone(), scope),
         ))

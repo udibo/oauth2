@@ -24,7 +24,7 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::{Client, RequireConditions, Token};
 use udibo_oauth2::resource::ResourceServer;
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{Resolver, ResourceContext, TokenReader, async_trait};
 use udibo_oauth2_axum::resource::{Protect, Protected, Require};
 use udibo_oauth2_testing as _;
@@ -44,7 +44,6 @@ impl Client for TestClient {
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = String;
-    type Scope = BasicScope;
 }
 
 const STORE_MARKER: &str = "db-host-7 password=hunter2";

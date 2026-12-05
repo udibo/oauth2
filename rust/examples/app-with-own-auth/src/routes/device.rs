@@ -7,7 +7,7 @@ use axum::extract::Request;
 use axum::response::Response;
 use axum::routing::get;
 use http::StatusCode;
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{DeviceAuthorizationKey, DeviceAuthorizationService as _};
 
 use super::{field, form, page, query, redirect};
@@ -79,11 +79,11 @@ async fn submit(app: Arc<App>, request: Request) -> Response {
     let key = DeviceAuthorizationKey::of(&authorization);
     let approved = decision == "approve";
     let decided = if approved {
-        let granted = match user.max_scope.parse::<BasicScope>() {
+        let granted = match user.max_scope.parse::<Scope>() {
             Ok(max_scope) => authorization
                 .scope
                 .as_ref()
-                .map(|requested| BasicScope::intersection(requested, &max_scope)),
+                .map(|requested| Scope::intersection(requested, &max_scope)),
             Err(_) => return page(StatusCode::INTERNAL_SERVER_ERROR, "Server error".to_owned()),
         };
         devices.approve(key, user, granted).await.map(drop)

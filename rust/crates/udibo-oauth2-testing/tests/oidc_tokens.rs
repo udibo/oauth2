@@ -40,7 +40,7 @@ use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
     AuthenticationContext, Client, RefreshToken, SigningAlgorithm, Token, TokenConfirmation, User,
 };
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{Resolver, TokenStore, async_trait};
 use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_testing::MemoryContext;
@@ -103,7 +103,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-    type Scope = BasicScope;
 }
 
 type Context = Arc<MemoryContext<App>>;
@@ -183,7 +182,7 @@ impl Grant<App, Context> for SignIn {
         token.scope = request
             .form
             .get("scope")
-            .map(str::parse::<BasicScope>)
+            .map(str::parse::<Scope>)
             .transpose()?;
         token.user = self.user.then_some(TestUser);
         token.nonce = self.nonce.map(str::to_owned);
@@ -304,7 +303,7 @@ impl UserClaims<App> for Arc<Claims> {
     async fn user_claims(
         &self,
         _user: &TestUser,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
         client: &TestClient,
         authentication_context: Option<&AuthenticationContext>,
     ) -> Result<Map<String, Value>, ServiceError> {

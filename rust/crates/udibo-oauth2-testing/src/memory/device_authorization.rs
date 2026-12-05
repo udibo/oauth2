@@ -9,6 +9,7 @@ use udibo_oauth2::crypto::{base64url_decode, random_token, sha256_hash};
 use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::User as _;
 use udibo_oauth2::models::{Client as _, DeviceAuthorization};
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{
     ClientService, DeviceAuthorizationKey, DeviceAuthorizationService, UserService, async_trait,
 };
@@ -71,7 +72,7 @@ impl<S> Records<S> {
 /// An in-memory [`DeviceAuthorizationService`]. Both codes are kept by their
 /// SHA-256, and every decision and revocation is one step under one lock.
 pub struct MemoryDeviceAuthorizationService<T: OAuth2Types> {
-    records: Mutex<Records<T::Scope>>,
+    records: Mutex<Records<Scope>>,
     client_service: Arc<dyn ClientService<T>>,
     user_service: Arc<dyn UserService<T>>,
     lifetime: Duration,
@@ -170,7 +171,7 @@ impl<T: OAuth2Types> MemoryDeviceAuthorizationService<T> {
         &self,
         key: DeviceAuthorizationKey<'_>,
         method: Decision,
-        apply: impl FnOnce(&mut Stored<T::Scope>),
+        apply: impl FnOnce(&mut Stored<Scope>),
     ) -> Result<String, OAuth2Error> {
         let mut records = lock(&self.records);
         let hash = records
@@ -261,7 +262,7 @@ where
     async fn generate_device_code(
         &self,
         _client: &T::Client,
-        _scope: Option<&T::Scope>,
+        _scope: Option<&Scope>,
     ) -> Result<String, ServiceError> {
         Ok(random_token(32))
     }
@@ -269,7 +270,7 @@ where
     async fn generate_user_code(
         &self,
         _client: &T::Client,
-        _scope: Option<&T::Scope>,
+        _scope: Option<&Scope>,
     ) -> Result<String, ServiceError> {
         let bytes = base64url_decode(&random_token(8)).unwrap_or_default();
         let mut code = String::with_capacity(9);
@@ -286,7 +287,7 @@ where
     async fn expires_at(
         &self,
         _client: &T::Client,
-        _scope: Option<&T::Scope>,
+        _scope: Option<&Scope>,
     ) -> Result<SystemTime, ServiceError> {
         self.clock.now().checked_add(self.lifetime).ok_or_else(|| {
             OAuth2Error::new(ErrorCode::Server, "the device lifetime overflows the clock").into()
@@ -348,7 +349,7 @@ where
         &self,
         key: DeviceAuthorizationKey<'_>,
         user: T::User,
-        scope: Option<T::Scope>,
+        scope: Option<Scope>,
     ) -> Result<DeviceAuthorization<T>, ServiceError> {
         let hash = self.decide(key, Decision::Approve, |stored| {
             stored.authorized = true;

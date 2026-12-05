@@ -15,7 +15,7 @@ use serde_json::json;
 use super::*;
 use crate::crypto::base64url_encode;
 use crate::models::{Client, TokenConfirmation};
-use crate::scope::BasicScope;
+use crate::scope::Scope;
 use crate::transport::HttpError;
 
 const ISSUER: &str = "https://auth.example.com";
@@ -38,7 +38,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = String;
-    type Scope = BasicScope;
 }
 
 struct Mapper;

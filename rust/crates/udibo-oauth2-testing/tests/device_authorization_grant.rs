@@ -31,7 +31,7 @@ use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
     Client, DeviceAuthorization, RefreshToken, Token, TokenConfirmation, User,
 };
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::services::{
     AccessTokenRequest, ClientService, CodeExchange, DefaultTokenPolicy, DeviceAuthorizationKey,
@@ -83,7 +83,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-    type Scope = BasicScope;
 }
 
 #[derive(Debug)]
@@ -105,7 +104,7 @@ fn start() -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(START)
 }
 
-fn scope(text: &str) -> BasicScope {
+fn scope(text: &str) -> Scope {
     text.parse().unwrap()
 }
 
@@ -230,7 +229,7 @@ impl DeviceAuthorizationService<App> for Devices {
     async fn generate_device_code(
         &self,
         client: &TestClient,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<String, ServiceError> {
         self.inner.generate_device_code(client, scope).await
     }
@@ -238,7 +237,7 @@ impl DeviceAuthorizationService<App> for Devices {
     async fn generate_user_code(
         &self,
         client: &TestClient,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<String, ServiceError> {
         self.inner.generate_user_code(client, scope).await
     }
@@ -246,7 +245,7 @@ impl DeviceAuthorizationService<App> for Devices {
     async fn expires_at(
         &self,
         client: &TestClient,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<SystemTime, ServiceError> {
         self.inner.expires_at(client, scope).await
     }
@@ -279,7 +278,7 @@ impl DeviceAuthorizationService<App> for Devices {
         &self,
         key: DeviceAuthorizationKey<'_>,
         user: TestUser,
-        scope: Option<BasicScope>,
+        scope: Option<Scope>,
     ) -> Result<DeviceAuthorization<App>, ServiceError> {
         self.inner.approve(key, user, scope).await
     }
@@ -343,8 +342,8 @@ impl TokenPolicy<App> for Policy {
         &self,
         _client: &TestClient,
         user: Option<&TestUser>,
-        scope: Option<&BasicScope>,
-    ) -> Result<ScopeDecision<BasicScope>, ServiceError> {
+        scope: Option<&Scope>,
+    ) -> Result<ScopeDecision<Scope>, ServiceError> {
         self.asked
             .lock()
             .unwrap()
@@ -361,7 +360,7 @@ impl TokenPolicy<App> for Policy {
         &self,
         client: &TestClient,
         user: Option<&TestUser>,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::access_token_expires_at(&self.inner, client, user, scope).await
     }
@@ -370,7 +369,7 @@ impl TokenPolicy<App> for Policy {
         &self,
         client: &TestClient,
         user: &TestUser,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::refresh_token_expires_at(&self.inner, client, user, scope).await
     }
@@ -380,7 +379,7 @@ impl TokenPolicy<App> for Policy {
         client: &TestClient,
         user: Option<&TestUser>,
         family_created_at: SystemTime,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::refresh_token_family_expires_at(
             &self.inner,
@@ -393,7 +392,7 @@ impl TokenPolicy<App> for Policy {
     }
 }
 
-fn scope_of(text: &str) -> BasicScope {
+fn scope_of(text: &str) -> Scope {
     scope(text)
 }
 

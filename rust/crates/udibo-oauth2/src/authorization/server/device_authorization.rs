@@ -14,6 +14,7 @@ use crate::authorization::{
 };
 use crate::error::{ErrorCode, OAuth2Error, error_response};
 use crate::models::{DeviceAuthorizationResponse, GrantType};
+use crate::scope::Scope;
 use crate::services::Resolver;
 use crate::{OAuth2Types, Request, Response};
 
@@ -79,7 +80,7 @@ where
                 "device authorization grant not configured",
             )
         })?;
-        let scope = parse_scope::<T::Scope>(form.get("scope"))?;
+        let scope = parse_scope(form.get("scope"))?;
         let verification_uri = context
             .verification_uri()
             .filter(|uri| !uri.is_empty())

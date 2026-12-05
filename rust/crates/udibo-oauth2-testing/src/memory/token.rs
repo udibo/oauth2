@@ -13,6 +13,7 @@ use udibo_oauth2::models::{
     ActorClaim, AuthenticationContext, AuthorizationCode, Client as _, DeviceAuthorization,
     RefreshToken, Token, TokenConfirmation,
 };
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{
     AuthorizationCodeTokenStore, ClientService, CodeExchange, DeviceCodeTokenStore,
     RefreshTokenStore, TokenReader, TokenStore, TokenTypeHint, UserService, async_trait,
@@ -156,7 +157,7 @@ impl<S: Clone> State<S> {
 /// from the [`MemoryDeviceAuthorizationService`] given to
 /// [`with_device_authorization_service`](Self::with_device_authorization_service).
 pub struct MemoryTokenStore<T: OAuth2Types> {
-    state: Mutex<State<T::Scope>>,
+    state: Mutex<State<Scope>>,
     client_service: Arc<dyn ClientService<T>>,
     user_service: Arc<dyn UserService<T>>,
     codes: Option<Arc<MemoryAuthorizationCodeService<T>>>,
@@ -230,7 +231,7 @@ impl<T: OAuth2Types> MemoryTokenStore<T>
 where
     T::User: MemoryUserShape,
 {
-    fn prepare(token: &Token<T>, refresh: Option<&RefreshToken<T>>) -> Stored<T::Scope> {
+    fn prepare(token: &Token<T>, refresh: Option<&RefreshToken<T>>) -> Stored<Scope> {
         Stored {
             access_token_hash: sha256_hash(token.access_token.expose_secret()),
             access_token_expires_at: token.access_token_expires_at,
@@ -259,7 +260,7 @@ where
 
     async fn hydrate(
         &self,
-        stored: Stored<T::Scope>,
+        stored: Stored<Scope>,
         access_token: &str,
     ) -> Result<Option<Token<T>>, OAuth2Error> {
         let Some(client) = self.client_service.get(&stored.client_id).await? else {
@@ -286,7 +287,7 @@ where
 
     async fn hydrate_refresh(
         &self,
-        stored: Stored<T::Scope>,
+        stored: Stored<Scope>,
         refresh_token: &str,
     ) -> Result<Option<RefreshToken<T>>, OAuth2Error> {
         let refresh = stored.refresh.clone();
@@ -406,7 +407,7 @@ where
         for family_id in &families {
             revoked |= state.revoke_family(family_id);
         }
-        let owned: Vec<Stored<T::Scope>> = state
+        let owned: Vec<Stored<Scope>> = state
             .by_refresh
             .values()
             .filter(|stored| stored.user_id.as_deref() == Some(user_id))

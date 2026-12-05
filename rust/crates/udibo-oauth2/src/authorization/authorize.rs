@@ -8,6 +8,7 @@ use async_trait::async_trait;
 use super::Form;
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{AuthenticationContext, AuthenticationRequest, AuthorizeParameters};
+use crate::scope::Scope;
 use crate::{OAuth2Types, Request, Response};
 
 const SINGLE_VALUED_AUTHORIZE_PARAMETERS: [&str; 8] = [
@@ -88,7 +89,7 @@ pub struct AuthorizeAuthentication<'a, T: OAuth2Types> {
     /// The scope the request asked for, parsed; `None` when it named none.
     /// The code may be issued for another scope: the token policy and the
     /// consent hook can replace it.
-    pub requested_scope: Option<&'a T::Scope>,
+    pub requested_scope: Option<&'a Scope>,
     /// The redirect URI the response goes to: the requested one, or the
     /// client's single registered one.
     pub redirect_uri: &'a str,
@@ -110,7 +111,7 @@ pub struct Authenticated<T: OAuth2Types> {
     pub user: T::User,
     /// The scope the user already consented to for this client. `None`
     /// sends every request through the consent hook, when there is one.
-    pub authorized_scope: Option<T::Scope>,
+    pub authorized_scope: Option<Scope>,
     /// The verified authentication event; report the `acr` the sign-in
     /// achieved, never the requested one.
     pub authentication_context: Option<AuthenticationContext>,
@@ -173,12 +174,12 @@ pub trait AuthenticateUser<T: OAuth2Types, C>: Send + Sync {
 /// The answer of the [`HandleConsent`] hook.
 #[derive(Debug)]
 #[non_exhaustive]
-pub enum Consent<T: OAuth2Types> {
+pub enum Consent {
     /// The user approved. `scope` replaces the scope the code grants, when
     /// given.
     Approved {
         /// The scope the user approved, when it differs.
-        scope: Option<T::Scope>,
+        scope: Option<Scope>,
     },
     /// The user refused: the server answers `access_denied`.
     Denied,
@@ -202,10 +203,10 @@ pub trait HandleConsent<T: OAuth2Types, C>: Send + Sync {
         &self,
         request: &Request,
         context: &C,
-        scope: Option<&T::Scope>,
+        scope: Option<&Scope>,
         user: &T::User,
         authentication: &AuthorizeAuthentication<'_, T>,
-    ) -> Result<Consent<T>, ServiceError>;
+    ) -> Result<Consent, ServiceError>;
 }
 
 #[cfg(test)]

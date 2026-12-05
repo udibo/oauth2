@@ -9,6 +9,7 @@ use crate::OAuth2Types;
 use crate::clock::{Clock, SystemClock};
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{ActorClaim, AuthenticationContext, GrantType, TokenConfirmation};
+use crate::scope::Scope;
 use crate::secret::SecretString;
 
 /// [`DefaultTokenPolicy`]'s access token lifetime unless set: 1 hour.
@@ -49,7 +50,7 @@ pub struct AccessTokenRequest<'a, T: OAuth2Types> {
     /// The user the token is issued for; `None` for a machine token.
     pub user: Option<&'a T::User>,
     /// The scope being issued.
-    pub scope: Option<&'a T::Scope>,
+    pub scope: Option<&'a Scope>,
     /// The authentication event the token inherits.
     pub authentication_context: Option<&'a AuthenticationContext>,
     /// When the token expires, already capped at the refresh family's end.
@@ -84,7 +85,7 @@ pub struct RefreshTokenRequest<'a, T: OAuth2Types> {
     /// The user the token is issued for.
     pub user: &'a T::User,
     /// The scope being issued.
-    pub scope: Option<&'a T::Scope>,
+    pub scope: Option<&'a Scope>,
 }
 
 impl<'a, T: OAuth2Types> RefreshTokenRequest<'a, T> {
@@ -147,15 +148,15 @@ pub trait TokenPolicy<T: OAuth2Types>: Send + Sync {
         &self,
         client: &T::Client,
         user: Option<&T::User>,
-        scope: Option<&T::Scope>,
-    ) -> Result<ScopeDecision<T::Scope>, ServiceError>;
+        scope: Option<&Scope>,
+    ) -> Result<ScopeDecision<Scope>, ServiceError>;
 
     /// When a new access token expires; `None` for one that never does.
     async fn access_token_expires_at(
         &self,
         client: &T::Client,
         user: Option<&T::User>,
-        scope: Option<&T::Scope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError>;
 
     /// When a new refresh token expires; `None` for one that never does.
@@ -163,7 +164,7 @@ pub trait TokenPolicy<T: OAuth2Types>: Send + Sync {
         &self,
         client: &T::Client,
         user: &T::User,
-        scope: Option<&T::Scope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError>;
 
     /// When the rotation family first issued at `family_created_at` ends,
@@ -174,7 +175,7 @@ pub trait TokenPolicy<T: OAuth2Types>: Send + Sync {
         client: &T::Client,
         user: Option<&T::User>,
         family_created_at: SystemTime,
-        scope: Option<&T::Scope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError>;
 }
 
@@ -271,8 +272,8 @@ impl<T: OAuth2Types> TokenPolicy<T> for DefaultTokenPolicy {
         &self,
         _client: &T::Client,
         _user: Option<&T::User>,
-        _scope: Option<&T::Scope>,
-    ) -> Result<ScopeDecision<T::Scope>, ServiceError> {
+        _scope: Option<&Scope>,
+    ) -> Result<ScopeDecision<Scope>, ServiceError> {
         Ok(ScopeDecision::Accept)
     }
 
@@ -280,7 +281,7 @@ impl<T: OAuth2Types> TokenPolicy<T> for DefaultTokenPolicy {
         &self,
         _client: &T::Client,
         _user: Option<&T::User>,
-        _scope: Option<&T::Scope>,
+        _scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         Ok(Self::after(self.clock.now(), self.access_token_lifetime).map(Some)?)
     }
@@ -289,7 +290,7 @@ impl<T: OAuth2Types> TokenPolicy<T> for DefaultTokenPolicy {
         &self,
         _client: &T::Client,
         _user: &T::User,
-        _scope: Option<&T::Scope>,
+        _scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         Ok(Self::after(self.clock.now(), self.refresh_token_lifetime).map(Some)?)
     }
@@ -299,7 +300,7 @@ impl<T: OAuth2Types> TokenPolicy<T> for DefaultTokenPolicy {
         _client: &T::Client,
         _user: Option<&T::User>,
         family_created_at: SystemTime,
-        _scope: Option<&T::Scope>,
+        _scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         Ok(self
             .refresh_token_max_lifetime
@@ -336,7 +337,7 @@ pub trait ResourcePolicy<T: OAuth2Types>: Send + Sync {
         client: &T::Client,
         user: Option<&T::User>,
         resource: Option<&str>,
-        scope: Option<&T::Scope>,
+        scope: Option<&Scope>,
         context: &ResourcePolicyContext,
     ) -> Result<bool, ServiceError>;
 }

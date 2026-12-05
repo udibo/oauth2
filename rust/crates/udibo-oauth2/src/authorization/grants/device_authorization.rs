@@ -15,6 +15,7 @@ use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::error::{ErrorCode, OAuth2Error};
 use crate::models::GrantType;
 use crate::models::{Client as _, DeviceAuthorization};
+use crate::scope::Scope;
 use crate::scope::Scope as _;
 use crate::services::{
     CodeExchange, DeviceAuthorizationKey, DeviceAuthorizationService, DeviceCodeTokenStore,
@@ -111,7 +112,7 @@ impl<T: OAuth2Types> DeviceAuthorizationGrant<T> {
         &self,
         client: &T::Client,
         context: &C,
-        scope: Option<T::Scope>,
+        scope: Option<Scope>,
     ) -> Result<DeviceAuthorization<T>, OAuth2Error> {
         let service = context.device_authorization_service();
         let device_code = service.generate_device_code(client, scope.as_ref()).await?;
@@ -135,7 +136,7 @@ impl<T: OAuth2Types> DeviceAuthorizationGrant<T> {
         authorization: &DeviceAuthorization<T>,
         user: &T::User,
         device_code: &str,
-    ) -> Result<Option<T::Scope>, OAuth2Error> {
+    ) -> Result<Option<Scope>, OAuth2Error> {
         let accepted = match accept_scope(
             policy,
             &authorization.client,
@@ -159,7 +160,7 @@ impl<T: OAuth2Types> DeviceAuthorizationGrant<T> {
         let within = match (&accepted, &authorization.scope) {
             (None, _) => true,
             (Some(accepted), _) if accepted.is_empty() => true,
-            (Some(accepted), Some(approved)) => approved.has(accepted),
+            (Some(accepted), Some(approved)) => approved.contains_all(accepted),
             (Some(_), None) => false,
         };
         if !within {

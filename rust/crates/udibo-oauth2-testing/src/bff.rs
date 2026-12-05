@@ -11,6 +11,7 @@ use udibo_oauth2::client::{TokenBundle, UserInfoClaims};
 use udibo_oauth2::crypto::fill_random;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::models::Token;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::services::TokenStore;
 
@@ -110,7 +111,7 @@ pub struct AuthenticatedTestSession<T: OAuth2Types> {
     /// The user the token is issued for.
     pub user: Option<T::User>,
     /// The scope granted to the token.
-    pub scope: Option<T::Scope>,
+    pub scope: Option<Scope>,
     /// The access token's lifetime; an hour by default.
     pub access_token_lifetime: Duration,
     /// The user claims the session endpoint shows.
@@ -138,7 +139,7 @@ impl<T: OAuth2Types> AuthenticatedTestSession<T> {
 
     /// Grants `scope`.
     #[must_use]
-    pub fn with_scope(mut self, scope: T::Scope) -> Self {
+    pub fn with_scope(mut self, scope: Scope) -> Self {
         self.scope = Some(scope);
         self
     }

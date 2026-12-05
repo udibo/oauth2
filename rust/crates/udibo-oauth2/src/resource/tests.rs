@@ -19,7 +19,7 @@ use serde_json::json;
 
 use super::*;
 use crate::models::Client;
-use crate::scope::BasicScope;
+use crate::scope::Scope;
 use crate::services::StaticResolver;
 
 mod dpop;
@@ -39,7 +39,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = String;
-    type Scope = BasicScope;
 }
 
 #[derive(Debug)]
@@ -118,7 +117,7 @@ fn challenge(error: &OAuth2Error) -> Option<&str> {
         .and_then(|value| value.to_str().ok())
 }
 
-fn scope(value: &str) -> BasicScope {
+fn scope(value: &str) -> Scope {
     value.parse().unwrap()
 }
 

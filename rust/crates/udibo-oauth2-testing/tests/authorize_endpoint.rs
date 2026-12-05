@@ -27,7 +27,7 @@ use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{AuthenticationContext, Client, User};
 use udibo_oauth2::pkce::generate_code_challenge;
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{
     AuthorizationCodeService, ResourcePolicy, ResourcePolicyContext, StaticResolver, async_trait,
 };
@@ -91,7 +91,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-    type Scope = BasicScope;
 }
 
 #[derive(Debug)]
@@ -260,10 +259,10 @@ impl HandleConsent<App, Context> for ConsentHook {
         &self,
         _request: &Request,
         _context: &Context,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
         _user: &TestUser,
         _authentication: &AuthorizeAuthentication<'_, App>,
-    ) -> Result<Consent<App>, ServiceError> {
+    ) -> Result<Consent, ServiceError> {
         self.asked
             .lock()
             .unwrap()
@@ -300,7 +299,7 @@ impl ResourcePolicy<App> for Policy {
         _client: &TestClient,
         _user: Option<&TestUser>,
         resource: Option<&str>,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
         context: &ResourcePolicyContext,
     ) -> Result<bool, ServiceError> {
         self.0.lock().unwrap().push((

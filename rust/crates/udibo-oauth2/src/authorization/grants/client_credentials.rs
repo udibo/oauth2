@@ -15,6 +15,7 @@ use crate::authorization::{
 };
 use crate::error::{ErrorCode, OAuth2Error};
 use crate::models::GrantType;
+use crate::scope::Scope;
 use crate::secret::SecretString;
 use crate::services::{ResourcePolicy, ResourcePolicyContext};
 
@@ -136,7 +137,7 @@ impl<T: OAuth2Types, C: ServerContext<T>> Grant<T, C> for ClientCredentialsGrant
         binding: Option<&TokenBinding>,
     ) -> Result<IssuedToken<T>, OAuth2Error> {
         let client = &client.client;
-        let requested = parse_scope::<T::Scope>(request.form.get("scope"))?;
+        let requested = parse_scope(request.form.get("scope"))?;
         let user = context.client_service().get_user(client).await?;
         let scope = accept_scope(context.token_policy(), client, user.as_ref(), requested).await?;
 

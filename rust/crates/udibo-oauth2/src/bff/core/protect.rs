@@ -15,6 +15,7 @@ use super::{
 use crate::authority::check_request_authority;
 use crate::error::{ErrorCode, OAuth2Error, error_response};
 use crate::resource::{Authenticated, ResourceServer};
+use crate::scope::Scope;
 use crate::services::{Resolver, ResourceContext};
 use crate::{OAuth2Types, Request, Response};
 
@@ -60,7 +61,7 @@ impl Bff {
         &self,
         resource: &ResourceServer<T, R>,
         request: &Parts,
-        required_scope: Option<&T::Scope>,
+        required_scope: Option<&Scope>,
     ) -> Result<Protected<T>, OAuth2Error>
     where
         T: OAuth2Types,

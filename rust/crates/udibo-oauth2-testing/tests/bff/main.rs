@@ -63,7 +63,7 @@ use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{AuthenticationContext, Client, User};
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{DefaultTokenPolicy, Resolver, StaticResolver, async_trait};
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 use udibo_oauth2::{OAuth2Types, Request, Response};
@@ -166,7 +166,6 @@ pub(crate) struct TestApp;
 impl OAuth2Types for TestApp {
     type Client = TestClient;
     type User = TestUser;
-    type Scope = BasicScope;
 }
 
 pub(crate) type Context = Arc<MemoryContext<TestApp>>;

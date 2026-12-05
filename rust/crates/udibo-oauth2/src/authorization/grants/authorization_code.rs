@@ -21,6 +21,7 @@ use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::GrantType;
 use crate::models::{AuthenticationContext, AuthorizationCode, Client};
 use crate::pkce::{ChallengeMethods, validate_code_verifier};
+use crate::scope::Scope;
 use crate::services::{
     AuthorizationCodeService, AuthorizationCodeTokenStore, CodeExchange, ResourcePolicy,
 };
@@ -65,7 +66,7 @@ pub struct GenerateAuthorizationCode<'a, T: OAuth2Types> {
     /// The resource owner the code authorizes.
     pub user: &'a T::User,
     /// The scope the code grants.
-    pub scope: Option<T::Scope>,
+    pub scope: Option<Scope>,
     /// The redirect URI the token request must repeat.
     pub redirect_uri: Option<&'a str>,
     /// The PKCE `code_challenge` (RFC 7636).
@@ -286,9 +287,9 @@ where
         &self,
         client: &T::Client,
         user: &T::User,
-        scope: Option<T::Scope>,
+        scope: Option<Scope>,
         context: &C,
-    ) -> Result<Option<T::Scope>, OAuth2Error> {
+    ) -> Result<Option<Scope>, OAuth2Error> {
         accept_scope(context.token_policy(), client, Some(user), scope).await
     }
 

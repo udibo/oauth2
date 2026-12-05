@@ -27,7 +27,7 @@ use udibo_oauth2::authorization::{
 use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{AuthenticationContext, Client, SigningAlgorithm, User};
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{StaticResolver, async_trait};
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 use udibo_oauth2::{OAuth2Types, Request};
@@ -80,7 +80,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-    type Scope = BasicScope;
 }
 
 type Context = Arc<MemoryContext<App>>;
@@ -107,7 +106,7 @@ impl UserClaims<App> for Claims {
     async fn user_claims(
         &self,
         _user: &TestUser,
-        _scope: Option<&BasicScope>,
+        _scope: Option<&Scope>,
         _client: &TestClient,
         _authentication_context: Option<&AuthenticationContext>,
     ) -> Result<Map<String, Value>, ServiceError> {

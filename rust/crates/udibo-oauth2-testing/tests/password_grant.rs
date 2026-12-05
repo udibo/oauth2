@@ -25,7 +25,7 @@ use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, SigningAlgorithm, User};
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{
     ClientService, DefaultTokenPolicy, Resolver, ResourceContext, ScopeDecision, StaticResolver,
     TokenGenerator, TokenPolicy, UserService, async_trait,
@@ -68,7 +68,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-    type Scope = BasicScope;
 }
 
 fn context() -> Arc<MemoryContext<App>> {
@@ -339,8 +338,8 @@ impl TokenPolicy<App> for UsersOnly {
         &self,
         _client: &TestClient,
         user: Option<&TestUser>,
-        scope: Option<&BasicScope>,
-    ) -> Result<ScopeDecision<BasicScope>, ServiceError> {
+        scope: Option<&Scope>,
+    ) -> Result<ScopeDecision<Scope>, ServiceError> {
         let scope = scope.map(ToString::to_string);
         if scope.as_deref() == Some("audit") {
             std::fs::read("/nonexistent/policy-database-secret")?;
@@ -355,7 +354,7 @@ impl TokenPolicy<App> for UsersOnly {
         &self,
         client: &TestClient,
         user: Option<&TestUser>,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::access_token_expires_at(&self.0, client, user, scope).await
     }
@@ -364,7 +363,7 @@ impl TokenPolicy<App> for UsersOnly {
         &self,
         client: &TestClient,
         user: &TestUser,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::refresh_token_expires_at(&self.0, client, user, scope).await
     }
@@ -374,7 +373,7 @@ impl TokenPolicy<App> for UsersOnly {
         client: &TestClient,
         user: Option<&TestUser>,
         family_created_at: SystemTime,
-        scope: Option<&BasicScope>,
+        scope: Option<&Scope>,
     ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::refresh_token_family_expires_at(
             &self.0,

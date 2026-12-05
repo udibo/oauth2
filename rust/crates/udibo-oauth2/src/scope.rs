@@ -7,53 +7,32 @@ use indexmap::IndexSet;
 
 use crate::error::{ErrorCode, OAuth2Error};
 
-/// The contract the authorization server, grants and adapters rely on for a
-/// scope type.
+/// A scope: an immutable, ordered set of RFC 6749 scope tokens.
 ///
-/// [`BasicScope`] is the default. Implement this for a custom scope type, for
-/// example one that enforces a fixed vocabulary or encodes hierarchical
-/// scopes. A scope parses from its space-delimited string form with
-/// [`FromStr`] and prints back to it with [`Display`](fmt::Display); equality
-/// ignores token order.
-pub trait Scope: FromStr<Err = OAuth2Error> + fmt::Display + Clone + Default + PartialEq {
-    /// Removes every token.
-    fn clear(&mut self);
-
-    /// Adds every token in `other` that this scope lacks.
-    fn add(&mut self, other: &Self);
-
-    /// Removes every token in `other`.
-    fn remove(&mut self, other: &Self);
-
-    /// Whether this scope holds every token in `other`.
-    fn has(&self, other: &Self) -> bool;
-
-    /// The number of tokens.
-    fn len(&self) -> usize;
-
-    /// Whether the scope has no tokens.
-    fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
-    /// The tokens in insertion order.
-    fn tokens(&self) -> impl Iterator<Item = &str>;
-}
-
-/// The default [`Scope`]: a set of RFC 6749 scope tokens that keeps insertion
-/// order.
+/// Parse it once from the space-delimited string with [`FromStr`], check it
+/// as a set, and print it back with [`Display`](fmt::Display) only for JSON
+/// or a form field. Tokens compare exactly; parsing drops duplicates and
+/// keeps first-seen order; equality ignores order. Every operation returns a
+/// new scope (root `PORTING.md` rule 10).
+///
+/// A fixed vocabulary belongs in the
+/// [`TokenPolicy`](crate::services::TokenPolicy)'s accepted-scope decision,
+/// and a hierarchy (`repo` implies `repo:read`) is expanded there at
+/// issuance.
 ///
 /// ```
-/// use udibo_oauth2::scope::{BasicScope, Scope};
+/// use udibo_oauth2::scope::Scope;
 ///
-/// let granted: BasicScope = "read write".parse()?;
-/// let requested: BasicScope = "read".parse()?;
-/// assert!(granted.has(&requested));
-/// assert_eq!(BasicScope::union(&granted, &"admin".parse()?).to_string(), "read write admin");
+/// let granted: Scope = "read write".parse()?;
+/// let requested: Scope = "read".parse()?;
+/// assert!(granted.contains_all(&requested));
+/// assert!(granted.contains("write"));
+/// assert_eq!(granted.union(&"admin".parse()?).to_string(), "read write admin");
+/// assert_eq!(granted.difference(&requested).to_string(), "write");
 /// # Ok::<(), udibo_oauth2::error::OAuth2Error>(())
 /// ```
 #[derive(Clone, Debug, Default)]
-pub struct BasicScope {
+pub struct Scope {
     tokens: IndexSet<String>,
 }
 
@@ -61,28 +40,73 @@ fn is_nqchar(byte: u8) -> bool {
     matches!(byte, 0x21 | 0x23..=0x5b | 0x5d..=0x7e)
 }
 
-impl BasicScope {
-    /// A scope with every token from `a`, then every token from `b` that `a` lacks.
-    pub fn union(a: &Self, b: &Self) -> Self {
-        let mut result = a.clone();
-        result.add(b);
-        result
+impl Scope {
+    /// The empty scope, which is a value distinct from an absent scope.
+    pub fn empty() -> Self {
+        Self::default()
     }
 
-    /// A scope with the tokens of `a` that `b` also holds, in `a`'s order.
-    pub fn intersection(a: &Self, b: &Self) -> Self {
+    /// Whether the scope holds `token`, compared exactly.
+    pub fn contains(&self, token: &str) -> bool {
+        self.tokens.contains(token)
+    }
+
+    /// Whether the scope holds every token in `other` (set containment).
+    /// Refresh and token-exchange narrowing and the reuse of stored consent
+    /// use this and nothing else.
+    pub fn contains_all(&self, other: &Self) -> bool {
+        other.tokens.iter().all(|token| self.tokens.contains(token))
+    }
+
+    /// Every token of this scope, then every token of `other` it lacks.
+    #[must_use]
+    pub fn union(&self, other: &Self) -> Self {
+        let mut tokens = self.tokens.clone();
+        tokens.extend(other.tokens.iter().cloned());
+        Self { tokens }
+    }
+
+    /// The tokens of this scope that `other` also holds, in this scope's
+    /// order.
+    #[must_use]
+    pub fn intersection(&self, other: &Self) -> Self {
+        self.filtered(|token| other.tokens.contains(token))
+    }
+
+    /// The tokens of this scope that `other` lacks, in this scope's order.
+    #[must_use]
+    pub fn difference(&self, other: &Self) -> Self {
+        self.filtered(|token| !other.tokens.contains(token))
+    }
+
+    /// The number of tokens.
+    pub fn len(&self) -> usize {
+        self.tokens.len()
+    }
+
+    /// Whether the scope has no tokens.
+    pub fn is_empty(&self) -> bool {
+        self.tokens.is_empty()
+    }
+
+    /// The tokens in first-seen order.
+    pub fn tokens(&self) -> impl Iterator<Item = &str> {
+        self.tokens.iter().map(String::as_str)
+    }
+
+    fn filtered(&self, keep: impl Fn(&String) -> bool) -> Self {
         Self {
-            tokens: a
+            tokens: self
                 .tokens
                 .iter()
-                .filter(|token| b.tokens.contains(*token))
+                .filter(|token| keep(token))
                 .cloned()
                 .collect(),
         }
     }
 }
 
-impl FromStr for BasicScope {
+impl FromStr for Scope {
     type Err = OAuth2Error;
 
     /// Parses a space-delimited scope string. The empty string is the empty
@@ -107,7 +131,7 @@ impl FromStr for BasicScope {
     }
 }
 
-impl fmt::Display for BasicScope {
+impl fmt::Display for Scope {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut tokens = self.tokens.iter();
         if let Some(first) = tokens.next() {
@@ -120,47 +144,19 @@ impl fmt::Display for BasicScope {
     }
 }
 
-impl PartialEq for BasicScope {
+impl PartialEq for Scope {
     fn eq(&self, other: &Self) -> bool {
-        self.tokens.len() == other.tokens.len() && self.has(other)
+        self.tokens.len() == other.tokens.len() && self.contains_all(other)
     }
 }
 
-impl Eq for BasicScope {}
-
-impl Scope for BasicScope {
-    fn clear(&mut self) {
-        self.tokens.clear();
-    }
-
-    fn add(&mut self, other: &Self) {
-        self.tokens.extend(other.tokens.iter().cloned());
-    }
-
-    fn remove(&mut self, other: &Self) {
-        for token in &other.tokens {
-            self.tokens.shift_remove(token);
-        }
-    }
-
-    fn has(&self, other: &Self) -> bool {
-        other.tokens.iter().all(|token| self.tokens.contains(token))
-    }
-
-    fn len(&self) -> usize {
-        self.tokens.len()
-    }
-
-    fn tokens(&self) -> impl Iterator<Item = &str> {
-        self.tokens.iter().map(String::as_str)
-    }
-}
+impl Eq for Scope {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn scope(text: &str) -> BasicScope {
+    fn scope(text: &str) -> Scope {
         text.parse().unwrap()
     }
 
@@ -184,7 +180,7 @@ mod tests {
         for invalid in [
             " a", "a ", "a  b", " ", "a\"b", "a\\b", "a\tb", "a\nb", "café", "a\u{7f}",
         ] {
-            let error = invalid.parse::<BasicScope>().unwrap_err();
+            let error = invalid.parse::<Scope>().unwrap_err();
             assert_eq!(error.code(), ErrorCode::InvalidScope, "{invalid:?}");
             assert_eq!(error.exposed_description(), "invalid scope");
         }
@@ -200,21 +196,21 @@ mod tests {
     }
 
     #[test]
-    fn adds_removes_and_clears_tokens() {
-        let mut s = scope("a b");
-        s.add(&scope("b c"));
-        assert_eq!(s.to_string(), "a b c");
-        s.remove(&scope("a"));
-        assert_eq!(s.to_string(), "b c");
-        s.clear();
-        assert!(s.is_empty());
+    fn operations_return_new_scopes_and_leave_the_original_alone() {
+        let s = scope("a b");
+        assert_eq!(s.union(&scope("b c")).to_string(), "a b c");
+        assert_eq!(s.difference(&scope("a")).to_string(), "b");
+        assert_eq!(s.to_string(), "a b");
+        assert!(s.contains("a"));
+        assert!(!s.contains("A"));
+        assert!(Scope::empty().is_empty());
     }
 
     #[test]
-    fn has_every_token_of_the_other_scope() {
-        assert!(scope("a b c").has(&scope("c a")));
-        assert!(scope("a").has(&scope("")));
-        assert!(!scope("a b").has(&scope("a d")));
+    fn contains_all_is_set_containment() {
+        assert!(scope("a b c").contains_all(&scope("c a")));
+        assert!(scope("a").contains_all(&scope("")));
+        assert!(!scope("a b").contains_all(&scope("a d")));
     }
 
     #[test]
@@ -226,12 +222,9 @@ mod tests {
 
     #[test]
     fn union_and_intersection_keep_the_first_scopes_order() {
+        assert_eq!(scope("b a").union(&scope("c a")).to_string(), "b a c");
         assert_eq!(
-            BasicScope::union(&scope("b a"), &scope("c a")).to_string(),
-            "b a c"
-        );
-        assert_eq!(
-            BasicScope::intersection(&scope("c b a"), &scope("a c")).to_string(),
+            scope("c b a").intersection(&scope("a c")).to_string(),
             "c a"
         );
     }

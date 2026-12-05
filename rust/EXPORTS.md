@@ -21,8 +21,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `TokenConfirmation` | `udibo_oauth2::models::TokenConfirmation` |  |  |
 | `TokenResponse` | `udibo_oauth2::models::TokenResponse` |  |  |
 | `UserInterface` | `udibo_oauth2::models::User` |  |  |
-| `ScopeInterface` | `udibo_oauth2::scope::Scope` |  | Trait; `BasicScope` is the default implementation. |
-| `BasicScope` | `udibo_oauth2::scope::BasicScope` |  |  |
+| `ScopeInterface` | `udibo_oauth2::scope::Scope` |  | Trait; `Scope` is the default implementation. |
+| `Scope` | `udibo_oauth2::scope::Scope` |  |  |
 | `ScopeConstructor` |  |  | Not ported: A scope type parses with `FromStr`, which the `Scope` trait requires. |
 | `Authorization` | `udibo_oauth2::models::Authorization` |  |  |
 | `authorizationFromClaims` | `udibo_oauth2::models::authorization_from_claims` |  |  |

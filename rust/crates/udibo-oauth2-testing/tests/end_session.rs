@@ -24,7 +24,7 @@ use udibo_oauth2::authorization::{
 use udibo_oauth2::crypto::base64url_encode;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::{Client, SigningAlgorithm, User};
-use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{Resolver, async_trait};
 use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_testing::MemoryContext;
@@ -67,7 +67,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-    type Scope = BasicScope;
 }
 
 type Context = Arc<MemoryContext<App>>;

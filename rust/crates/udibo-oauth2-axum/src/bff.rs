@@ -40,7 +40,6 @@ use axum::routing::{MethodRouter, any, get, post};
 use bytes::Bytes;
 use http::HeaderValue;
 use http::header::SET_COOKIE;
-#[cfg(feature = "resource")]
 use udibo_oauth2::OAuth2Types;
 #[cfg(feature = "resource")]
 use udibo_oauth2::bff::Protected as Outcome;
@@ -50,6 +49,8 @@ use udibo_oauth2::bff::{
 use udibo_oauth2::error::{OAuth2Error, error_response, problem_details_response};
 #[cfg(feature = "resource")]
 use udibo_oauth2::resource::ResourceServer;
+#[cfg(feature = "resource")]
+use udibo_oauth2::scope::Scope;
 
 #[cfg(feature = "resource")]
 use crate::resource::Protected;
@@ -255,7 +256,7 @@ impl BffRoutes {
     pub fn protect<T, R>(
         &self,
         resource: Arc<ResourceServer<T, R>>,
-        required_scope: Option<T::Scope>,
+        required_scope: Option<Scope>,
     ) -> impl Fn(axum::extract::Request, Next) -> BoxResponse + Clone + Send + Sync + 'static
     where
         T: OAuth2Types,

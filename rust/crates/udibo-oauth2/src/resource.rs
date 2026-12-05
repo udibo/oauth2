@@ -109,7 +109,7 @@ pub struct Authenticated<T: OAuth2Types> {
     /// The token, as its reader resolved it.
     pub token: Token<T>,
     /// The scope, roles, permissions and organization the token grants.
-    pub authorization: Authorization<T::Scope>,
+    pub authorization: Authorization,
 }
 
 impl<T: OAuth2Types> Authenticated<T> {
@@ -124,7 +124,7 @@ impl<T: OAuth2Types> Authenticated<T> {
     }
 
     /// The scope the token grants.
-    pub fn scope(&self) -> Option<&T::Scope> {
+    pub fn scope(&self) -> Option<&Scope> {
         self.token.scope.as_ref()
     }
 
@@ -351,10 +351,10 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
     /// `insufficient_scope`, challenging for `required`, when it does not.
     pub fn assert_scope(
         &self,
-        granted: Option<&T::Scope>,
-        required: &T::Scope,
+        granted: Option<&Scope>,
+        required: &Scope,
     ) -> Result<(), OAuth2Error> {
-        if granted.is_some_and(|granted| granted.has(required)) {
+        if granted.is_some_and(|granted| granted.contains_all(required)) {
             return Ok(());
         }
         let error = OAuth2Error::new(ErrorCode::InsufficientScope, "insufficient scope");
@@ -375,7 +375,7 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
         conditions: &RequireConditions,
     ) -> Result<(), OAuth2Error> {
         if !conditions.scope.is_empty() {
-            let required: T::Scope = conditions.scope.join(" ").parse()?;
+            let required: Scope = conditions.scope.join(" ").parse()?;
             self.assert_scope(authenticated.scope(), &required)?;
         }
         match authenticated.authorization.unmet(conditions) {
@@ -464,7 +464,7 @@ where
     pub async fn authenticate(
         &self,
         request: &Request,
-        required_scope: Option<&T::Scope>,
+        required_scope: Option<&Scope>,
     ) -> Result<Authenticated<T>, OAuth2Error> {
         self.authenticated(request, required_scope)
             .await
@@ -474,7 +474,7 @@ where
     async fn authenticated(
         &self,
         request: &Request,
-        required_scope: Option<&T::Scope>,
+        required_scope: Option<&Scope>,
     ) -> Result<Authenticated<T>, OAuth2Error> {
         let context = self.resolver.resolve(&head_of(request)).await?;
         let authenticated = self
