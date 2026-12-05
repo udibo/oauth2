@@ -2,6 +2,7 @@
 #![allow(dead_code, unreachable_pub, reason = "each test file uses part of it")]
 #![allow(clippy::unwrap_used, reason = "test fixture")]
 
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 use udibo_oauth2::OAuth2Types;
@@ -12,8 +13,9 @@ use udibo_oauth2::services::{
     OpaqueTokenGenerator, TokenGenerator, TokenPolicy, UserService, async_trait,
 };
 use udibo_oauth2_testing::contract::{
-    AuthorizationCodeFixture, ContractTokenStore, DeviceAuthorizationFixture, Fixture,
-    ServicesFixture, TokenGeneratorFixture, TokenPolicyFixture, TokenStoreFixture,
+    AuthorizationCodeFixture, ClaimBarrier, ClaimFixture, ContractTokenStore,
+    DeviceAuthorizationFixture, Fixture, ServicesFixture, TokenGeneratorFixture,
+    TokenPolicyFixture, TokenStoreFixture,
 };
 use udibo_oauth2_testing::{
     MemoryAuthorizationCodeService, MemoryClientService, MemoryDeviceAuthorizationService,
@@ -61,7 +63,31 @@ impl OAuth2Types for App {
     type Scope = BasicScope;
 }
 
-pub struct Memory {
+/// How [`Memory`] builds the token store under test from the in-memory one.
+pub trait TokenShape: Send + Sync + Sized + 'static {
+    /// The token store under test, and the barrier it awaits after its
+    /// claims, if any.
+    fn build(
+        tokens: Arc<MemoryTokenStore<App>>,
+        codes: Arc<MemoryAuthorizationCodeService<App>>,
+        devices: Arc<MemoryDeviceAuthorizationService<App>>,
+    ) -> (Arc<dyn ContractTokenStore<App>>, Option<ClaimBarrier>);
+}
+
+/// The in-memory token store as it is.
+pub struct Plain;
+
+impl TokenShape for Plain {
+    fn build(
+        tokens: Arc<MemoryTokenStore<App>>,
+        _codes: Arc<MemoryAuthorizationCodeService<App>>,
+        _devices: Arc<MemoryDeviceAuthorizationService<App>>,
+    ) -> (Arc<dyn ContractTokenStore<App>>, Option<ClaimBarrier>) {
+        (tokens, None)
+    }
+}
+
+pub struct Memory<S: TokenShape = Plain> {
     pub users: Arc<MemoryUserService<App>>,
     pub clients: Arc<MemoryClientService<App>>,
     pub codes: Arc<MemoryAuthorizationCodeService<App>>,
@@ -70,10 +96,12 @@ pub struct Memory {
     pub device_service: Arc<dyn DeviceAuthorizationService<App>>,
     pub tokens: Arc<dyn ContractTokenStore<App>>,
     pub policy: DefaultTokenPolicy,
+    pub barrier: Option<ClaimBarrier>,
+    shape: PhantomData<S>,
 }
 
 #[async_trait]
-impl Fixture for Memory {
+impl<S: TokenShape> Fixture for Memory<S> {
     async fn new() -> Self {
         let users = Arc::new(MemoryUserService::new());
         let clients = Arc::new(MemoryClientService::new(users.clone()));
@@ -85,10 +113,14 @@ impl Fixture for Memory {
             clients.clone(),
             users.clone(),
         ));
-        let tokens: Arc<dyn ContractTokenStore<App>> = Arc::new(
-            MemoryTokenStore::new(clients.clone(), users.clone())
-                .with_authorization_code_service(codes.clone())
-                .with_device_authorization_service(devices.clone()),
+        let (tokens, barrier) = S::build(
+            Arc::new(
+                MemoryTokenStore::new(clients.clone(), users.clone())
+                    .with_authorization_code_service(codes.clone())
+                    .with_device_authorization_service(devices.clone()),
+            ),
+            codes.clone(),
+            devices.clone(),
         );
         Self {
             code_service: codes.clone(),
@@ -97,6 +129,8 @@ impl Fixture for Memory {
             devices,
             tokens,
             policy: DefaultTokenPolicy::new(),
+            barrier,
+            shape: PhantomData,
             users,
             clients,
         }
@@ -104,7 +138,7 @@ impl Fixture for Memory {
 }
 
 #[async_trait]
-impl ServicesFixture for Memory {
+impl<S: TokenShape> ServicesFixture for Memory<S> {
     type Types = App;
 
     fn user_service(&self) -> &dyn UserService<App> {
@@ -153,7 +187,7 @@ impl ServicesFixture for Memory {
     }
 }
 
-impl AuthorizationCodeFixture for Memory {
+impl<S: TokenShape> AuthorizationCodeFixture for Memory<S> {
     fn authorization_code_service(&self) -> &dyn AuthorizationCodeService<App> {
         &*self.code_service
     }
@@ -163,13 +197,13 @@ impl AuthorizationCodeFixture for Memory {
     }
 }
 
-impl DeviceAuthorizationFixture for Memory {
+impl<S: TokenShape> DeviceAuthorizationFixture for Memory<S> {
     fn device_authorization_service(&self) -> &dyn DeviceAuthorizationService<App> {
         &*self.device_service
     }
 }
 
-impl TokenStoreFixture for Memory {
+impl<S: TokenShape> TokenStoreFixture for Memory<S> {
     fn token_store(&self) -> &dyn ContractTokenStore<App> {
         &*self.tokens
     }
@@ -183,7 +217,13 @@ impl TokenStoreFixture for Memory {
     }
 }
 
-impl TokenPolicyFixture for Memory {
+impl<S: TokenShape> ClaimFixture for Memory<S> {
+    fn claim_barrier(&self) -> Option<&ClaimBarrier> {
+        self.barrier.as_ref()
+    }
+}
+
+impl<S: TokenShape> TokenPolicyFixture for Memory<S> {
     type Types = App;
 
     fn token_policy(&self) -> &dyn TokenPolicy<App> {
@@ -199,7 +239,7 @@ impl TokenPolicyFixture for Memory {
     }
 }
 
-impl TokenGeneratorFixture for Memory {
+impl<S: TokenShape> TokenGeneratorFixture for Memory<S> {
     type Types = App;
 
     fn token_generator(&self) -> &dyn TokenGenerator<App> {

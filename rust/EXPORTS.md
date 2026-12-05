@@ -838,19 +838,19 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `DpopTokenStorageContractOptions` | `udibo_oauth2_testing::contract::TokenStoreFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
 | `runDpopReplayStoreContractTests` | `udibo_oauth2_testing::contract::run_dpop_replay_store_contract_tests` |  |  |
 | `runDpopTokenStorageContractTests` | `udibo_oauth2_testing::contract::run_dpop_token_storage_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
-| `RotationTokenStore` | `udibo_oauth2_testing::contract::RotationTokenStore` |  |  |
-| `runTokenRotationContractTests` | `udibo_oauth2_testing::contract::run_token_rotation_contract_tests` |  |  |
-| `TokenRotationBarriers` | `udibo_oauth2_testing::contract::TokenRotationBarriers` |  |  |
-| `TokenRotationContractOptions` | `udibo_oauth2_testing::contract::TokenRotationContractOptions` |  |  |
-| `TokenRotationContractServices` | `udibo_oauth2_testing::contract::TokenRotationContractServices` |  |  |
-| `CodeExchangeBarriers` | `udibo_oauth2_testing::contract::CodeExchangeBarriers` |  |  |
-| `CodeExchangeContractOptions` | `udibo_oauth2_testing::contract::CodeExchangeContractOptions` |  |  |
-| `CodeExchangeContractServices` | `udibo_oauth2_testing::contract::CodeExchangeContractServices` |  |  |
-| `runCodeExchangeContractTests` | `udibo_oauth2_testing::contract::run_code_exchange_contract_tests` |  |  |
-| `DeviceCodeExchangeBarriers` | `udibo_oauth2_testing::contract::DeviceCodeExchangeBarriers` |  |  |
-| `DeviceCodeExchangeContractOptions` | `udibo_oauth2_testing::contract::DeviceCodeExchangeContractOptions` |  |  |
-| `DeviceCodeExchangeContractServices` | `udibo_oauth2_testing::contract::DeviceCodeExchangeContractServices` |  |  |
-| `runDeviceCodeExchangeContractTests` | `udibo_oauth2_testing::contract::run_device_code_exchange_contract_tests` |  |  |
+| `RotationTokenStore` | `udibo_oauth2_testing::contract::ContractTokenStore` |  | The rotation suite takes the `ContractTokenStore` every token suite uses. |
+| `runTokenRotationContractTests` | `udibo_oauth2_testing::contract::run_token_rotation_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
+| `TokenRotationBarriers` | `udibo_oauth2_testing::contract::ClaimBarrier` |  | One `ClaimBarrier` serves the code, device code and rotation suites; the store awaits `after_claim` in all three. |
+| `TokenRotationContractOptions` | `udibo_oauth2_testing::contract::ClaimFixture` |  | A trait the fixture type implements; `claim_barrier` returns the store's barrier, or `None` when it never awaits between claim and insert. |
+| `TokenRotationContractServices` |  |  | Not ported: The fixture builds the stores; `ClaimFixture` and the code or device fixture trait hand them to the cases. |
+| `CodeExchangeBarriers` | `udibo_oauth2_testing::contract::ClaimBarrier` |  | One `ClaimBarrier` serves the code, device code and rotation suites; the store awaits `after_claim` in all three. |
+| `CodeExchangeContractOptions` | `udibo_oauth2_testing::contract::ClaimFixture` |  | A trait the fixture type implements; `claim_barrier` returns the store's barrier, or `None` when it never awaits between claim and insert. |
+| `CodeExchangeContractServices` |  |  | Not ported: The fixture builds the stores; `ClaimFixture` and the code or device fixture trait hand them to the cases. |
+| `runCodeExchangeContractTests` | `udibo_oauth2_testing::contract::run_code_exchange_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
+| `DeviceCodeExchangeBarriers` | `udibo_oauth2_testing::contract::ClaimBarrier` |  | One `ClaimBarrier` serves the code, device code and rotation suites; the store awaits `after_claim` in all three. |
+| `DeviceCodeExchangeContractOptions` | `udibo_oauth2_testing::contract::ClaimFixture` |  | A trait the fixture type implements; `claim_barrier` returns the store's barrier, or `None` when it never awaits between claim and insert. |
+| `DeviceCodeExchangeContractServices` |  |  | Not ported: The fixture builds the stores; `ClaimFixture` and the code or device fixture trait hand them to the cases. |
+| `runDeviceCodeExchangeContractTests` | `udibo_oauth2_testing::contract::run_device_code_exchange_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
 | `runTokenReaderContractTests` | `udibo_oauth2_testing::contract::run_token_reader_contract_tests` |  |  |
 | `TokenReaderContractFixture` | `udibo_oauth2_testing::contract::TokenReaderContractFixture` |  |  |
 | `TokenReaderContractOptions` | `udibo_oauth2_testing::contract::TokenReaderContractOptions` |  |  |

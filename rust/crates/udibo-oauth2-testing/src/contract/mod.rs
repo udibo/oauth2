@@ -2,10 +2,10 @@
 //! trait must pass, each tagged with its id from `conformance/contracts/`.
 //!
 //! Implement [`Fixture`] and the suite's fixture trait ([`ServicesFixture`],
-//! and [`AuthorizationCodeFixture`], [`DeviceAuthorizationFixture`] or
-//! [`TokenStoreFixture`] for those suites; [`TokenPolicyFixture`] and
-//! [`TokenGeneratorFixture`] stand alone) on a type that builds fresh
-//! stores, then expand a suite's macro in a test file. Each case
+//! and [`AuthorizationCodeFixture`], [`DeviceAuthorizationFixture`],
+//! [`TokenStoreFixture`] or [`ClaimFixture`] for those suites;
+//! [`TokenPolicyFixture`] and [`TokenGeneratorFixture`] stand alone) on a
+//! type that builds fresh stores, then expand a suite's macro in a test file. Each case
 //! becomes a test named after its id:
 //!
 //! ```ignore
@@ -35,21 +35,27 @@
 
 pub mod authorization_code;
 pub mod client;
+pub mod code_exchange;
 pub mod device_authorization;
+pub mod device_code_exchange;
 pub mod dpop_token_storage;
 pub mod token_exchange;
 pub mod token_generator;
 pub mod token_policy;
+pub mod token_rotation;
 pub mod token_store;
 pub mod user;
 
+use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
-use std::task::{Context, Poll};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::clock::{Clock, SystemClock};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::services::{
     AuthorizationCodeService, AuthorizationCodeTokenStore, ClientService,
     DeviceAuthorizationService, DeviceCodeTokenStore, RefreshTokenStore, TokenGenerator,
@@ -195,6 +201,205 @@ pub trait TokenStoreFixture: ServicesFixture {
     fn revoke_code_checks_verifier(&self) -> bool {
         true
     }
+}
+
+/// The point inside a store's atomic claim-and-insert step where the
+/// `code-exchange`, `device-code-exchange` and `token-rotation` suites hold
+/// it or fail it.
+///
+/// Wire a clone into a test build of the store and await
+/// [`after_claim`](Self::after_claim) in
+/// [`exchange_code`](AuthorizationCodeTokenStore::exchange_code),
+/// [`exchange_device_code`](DeviceCodeTokenStore::exchange_device_code) and
+/// [`rotate`](RefreshTokenStore::rotate), after the claim and before the
+/// insert, still inside the atomic step: within the transaction and holding
+/// the claimed key's lock. It returns at once unless a case is holding the
+/// store there.
+#[derive(Clone, Default)]
+pub struct ClaimBarrier {
+    armed: Arc<Mutex<Option<Hold>>>,
+}
+
+impl fmt::Debug for ClaimBarrier {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ClaimBarrier").finish_non_exhaustive()
+    }
+}
+
+impl ClaimBarrier {
+    /// A barrier that holds nothing until a case arms it.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Await this after the claim and before the insert. When it returns an
+    /// error, fail the step as a failed insert would: put the claim back,
+    /// persist nothing, and return the error or `None`.
+    pub async fn after_claim(&self) -> Result<(), OAuth2Error> {
+        let hold = guard(&self.armed).take();
+        let Some(hold) = hold else {
+            return Ok(());
+        };
+        hold.reached.set(true);
+        if hold.release.wait().await {
+            Ok(())
+        } else {
+            Err(OAuth2Error::new(ErrorCode::Server, "forced insert failure"))
+        }
+    }
+
+    /// Holds the next call that reaches the barrier.
+    pub(crate) fn arm(&self) -> Hold {
+        let hold = Hold::default();
+        *guard(&self.armed) = Some(hold.clone());
+        hold
+    }
+}
+
+fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One armed hold: `reached` fires when a call arrives at the barrier, and
+/// `release` lets it go on, or fails it.
+#[derive(Clone, Default)]
+pub(crate) struct Hold {
+    reached: Arc<Signal>,
+    release: Arc<Signal>,
+}
+
+impl Hold {
+    pub(crate) fn release(&self) {
+        self.release.set(true);
+    }
+
+    pub(crate) fn fail(&self) {
+        self.release.set(false);
+    }
+
+    /// Drives `call` until it reaches the barrier, panicking with `unheld`
+    /// when it settles first.
+    pub(crate) async fn until_held<F: Future<Output = ()>>(&self, call: Pin<&mut F>, unheld: &str) {
+        let reached = std::pin::pin!(self.reached.wait());
+        assert!(first_of(reached, call).await, "{unheld}");
+    }
+}
+
+#[derive(Default)]
+struct Signal {
+    state: Mutex<SignalState>,
+}
+
+#[derive(Default)]
+struct SignalState {
+    outcome: Option<bool>,
+    wakers: Vec<Waker>,
+}
+
+impl Signal {
+    fn set(&self, outcome: bool) {
+        let wakers = {
+            let mut state = guard(&self.state);
+            state.outcome.get_or_insert(outcome);
+            std::mem::take(&mut state.wakers)
+        };
+        for waker in wakers {
+            waker.wake();
+        }
+    }
+
+    fn wait(&self) -> impl Future<Output = bool> + '_ {
+        std::future::poll_fn(|cx| {
+            let mut state = guard(&self.state);
+            match state.outcome {
+                Some(outcome) => Poll::Ready(outcome),
+                None => {
+                    state.wakers.push(cx.waker().clone());
+                    Poll::Pending
+                }
+            }
+        })
+    }
+}
+
+/// Polls both until one finishes, answering `true` when `a` finished first.
+async fn first_of<A: Future, B: Future>(mut a: Pin<&mut A>, mut b: Pin<&mut B>) -> bool {
+    std::future::poll_fn(|cx| {
+        if a.as_mut().poll(cx).is_ready() {
+            Poll::Ready(true)
+        } else if b.as_mut().poll(cx).is_ready() {
+            Poll::Ready(false)
+        } else {
+            Poll::Pending
+        }
+    })
+    .await
+}
+
+/// Lets `call` run for up to `duration`, answering whether it settled. A
+/// call still running is taken to be waiting on a held one.
+pub(crate) async fn settled_within<F: Future<Output = ()>>(
+    call: Pin<&mut F>,
+    duration: Duration,
+) -> bool {
+    let timeout = std::pin::pin!(sleep(duration));
+    first_of(call, timeout).await
+}
+
+/// Drives both to completion.
+pub(crate) async fn finish<A, B>(mut a: Pin<&mut A>, mut b: Pin<&mut B>)
+where
+    A: Future<Output = ()>,
+    B: Future<Output = ()>,
+{
+    let (mut a_done, mut b_done) = (false, false);
+    std::future::poll_fn(|cx| {
+        a_done = a_done || a.as_mut().poll(cx).is_ready();
+        b_done = b_done || b.as_mut().poll(cx).is_ready();
+        if a_done && b_done {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    })
+    .await;
+}
+
+/// A [`TokenStoreFixture`] whose store can be held between its claim and its
+/// insert, for the `code-exchange`, `device-code-exchange` and
+/// `token-rotation` suites.
+pub trait ClaimFixture: TokenStoreFixture {
+    /// The barrier the token store awaits between its claim and its insert,
+    /// or `None` when its exchanges and rotation never await between the
+    /// two, as in [`MemoryTokenStore`](crate::MemoryTokenStore). With `None`
+    /// the cases that hold or fail a call there pass without running and say
+    /// so on stderr, and the rest run as overlapping calls.
+    fn claim_barrier(&self) -> Option<&ClaimBarrier>;
+
+    /// How long a case lets a call run against a held one before releasing
+    /// it; a call that has not settled by then is taken to be waiting on the
+    /// held one. Defaults to 100 ms. A store whose call takes longer than
+    /// this to reach its lock or its read is released before the call lands
+    /// and passes without a lock, so raise it well above that latency for a
+    /// remote database.
+    fn blocked_after(&self) -> Duration {
+        Duration::from_millis(100)
+    }
+}
+
+/// The fixture's barrier, or `None` after naming on stderr the case that
+/// cannot run without one.
+pub(crate) fn barrier_or_skip<'a, F: ClaimFixture>(
+    fixture: &'a F,
+    case: &str,
+) -> Option<&'a ClaimBarrier> {
+    let barrier = fixture.claim_barrier();
+    if barrier.is_none() {
+        eprintln!(
+            "not covered: {case}, since the store cannot be held between its claim and its insert"
+        );
+    }
+    barrier
 }
 
 /// Builds the token policy under test for the `token-policy` suite.
@@ -345,8 +550,9 @@ macro_rules! __contract_suite {
 
 pub use crate::{
     run_authorization_code_service_contract_tests, run_client_service_contract_tests,
-    run_device_authorization_service_contract_tests, run_dpop_token_storage_contract_tests,
+    run_code_exchange_contract_tests, run_device_authorization_service_contract_tests,
+    run_device_code_exchange_contract_tests, run_dpop_token_storage_contract_tests,
     run_token_exchange_contract_tests, run_token_generator_contract_tests,
-    run_token_policy_contract_tests, run_token_store_contract_tests,
-    run_user_service_contract_tests,
+    run_token_policy_contract_tests, run_token_rotation_contract_tests,
+    run_token_store_contract_tests, run_user_service_contract_tests,
 };
