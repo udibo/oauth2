@@ -537,26 +537,26 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DEFAULT_PASSKEY_ALGORITHMS` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
 | `FinishPasskeyAuthenticationOptions` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
 | `FinishPasskeyRegistrationOptions` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `MemoryPasskeyChallengeStore` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `MemoryPasskeyStore` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `Passkey` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
+| `MemoryPasskeyChallengeStore` | identity/passkey.MemoryStore | Available |
+| `MemoryPasskeyStore` | identity/passkey.MemoryStore | Available |
+| `Passkey` | identity/passkey.Credential | Available |
 | `PASSKEY_AMR` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyAddResult` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
+| `PasskeyAddResult` | identity/passkey.AddResult | Available |
 | `PasskeyAlgorithm` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
 | `PasskeyAuthenticationOptions` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
 | `PasskeyAuthenticationResponse` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
 | `PasskeyCeremony` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyChallenge` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyChallengeStore` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
+| `PasskeyChallenge` | identity/passkey.Challenge | Available |
+| `PasskeyChallengeStore` | identity/passkey.ChallengeStore | Available |
 | `PasskeyRegistration` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
 | `PasskeyRegistrationFailureReason` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
 | `PasskeyRegistrationOptions` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
 | `PasskeyRegistrationResponse` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
 | `PasskeyRelyingParty` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyService` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyServiceOptions` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyStore` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyUse` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
+| `PasskeyService` | identity/passkey.Service | Partial · [#431](https://github.com/udibo/oauth2/issues/431) |
+| `PasskeyServiceOptions` | identity/passkey.Options | Partial · [#431](https://github.com/udibo/oauth2/issues/431) |
+| `PasskeyStore` | identity/passkey.Store | Available |
+| `PasskeyUse` | identity/passkey.Use | Available |
 | `PasskeyUser` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
 | `PasskeyVerification` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
 | `PasskeyVerifyFailureReason` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
@@ -886,8 +886,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `runMfaStoreContractTests` | contracttest.MFA | Available |
 | `PasskeyChallengeStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `PasskeyStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runPasskeyChallengeStoreContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runPasskeyStoreContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runPasskeyChallengeStoreContractTests` | contracttest.Passkeys | Available |
+| `runPasskeyStoreContractTests` | contracttest.Passkeys | Available |
 | `runTokenFlowStoreContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `TokenFlowStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `OtpStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |

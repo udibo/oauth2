@@ -154,3 +154,20 @@ atomically. Verification advances the step only if the active secret still
 matches, including across concurrent reenrollment. Recovery code redemption
 consumes the stored hash atomically. Applications own authenticated routes and
 rate limits for these second-factor operations.
+
+## Passkeys
+
+The `identity/passkey` package uses go-webauthn to parse authenticator
+data, validate COSE keys and verify signed assertions. The service checks
+the injected clock, consumes a ceremony once, and binds it to the configured
+RP, host browser session, ceremony kind and expected user. It offers Ed25519,
+P-256 and RSA-SHA-256 credentials. The shared authenticator-data vector's
+strict Rust expectations describe Go's handling of the malformed Firefox
+117 key. ML-DSA verification remains tracked in #431.
+
+Registration asks for discoverable credentials with attestation set to none.
+It validates the attestation object's structure and ignores the statement.
+A signed assertion can change backup state while preserving backup eligibility.
+The optional HTTP handler requires an allowed browser Origin. The application
+authorizes enrollment, resolves the browser session and starts or rotates
+its authenticated session only after successful verification.
