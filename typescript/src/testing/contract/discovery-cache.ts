@@ -183,6 +183,35 @@ export function runDiscoveryCacheContractTests(
         expect(laterCalls).toBe(1);
         expect(later.metadata).toStrictEqual(metadata());
       });
+
+      it("keeps the shared load for its first caller when a follower stops waiting [contract:discovery-cache/cancelling-follower-preserves-load]", async () => {
+        const held = heldLoad(metadata);
+
+        const first = cache.resolve(ISSUER, held.load);
+        await held.started;
+        const follower = cache.resolve(ISSUER, held.load);
+        follower.catch(() => {});
+        const withdraw = Promise.withResolvers<"withdrawn">();
+        const followerWait = Promise.race([follower, withdraw.promise]);
+        await settle();
+        expect(
+          held.calls(),
+          "the follower must join the held load, not start its own",
+        ).toBe(1);
+        withdraw.resolve("withdrawn");
+        expect(await followerWait).toBe("withdrawn");
+        held.release();
+
+        expect((await first).metadata).toStrictEqual(metadata());
+        let laterCalls = 0;
+        const later = await cache.resolve(ISSUER, () => {
+          laterCalls++;
+          return Promise.resolve(metadata());
+        });
+        expect(laterCalls, "a later lookup must hit the cache").toBe(0);
+        expect(later.metadata).toStrictEqual(metadata());
+        expect(held.calls()).toBe(1);
+      });
     } else {
       it.skip("loads are not coalesced: callers overlapping one cold issuer each load, and can get different results (coalescesLoads: false) [contract:discovery-cache/loads-not-coalesced-overlapping-callers]", () => {});
     }
