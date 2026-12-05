@@ -1,9 +1,10 @@
 //! [`AuthorizationServer`]: the token, revocation and metadata endpoints.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::marker::PhantomData;
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -14,9 +15,12 @@ use super::client_authentication::header_text;
 use super::context::{Endpoint, ServerContext, endpoint_url};
 use super::grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
 use super::{Form, authenticate_client_credentials, extract_client_credentials};
-use crate::clock::{Clock, SystemClock};
+use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::error::{ERROR_RESPONSE_CONTENT_TYPE, ErrorCode, OAuth2Error, error_response};
-use crate::models::{AuthorizationServerMetadata, Client, Token, TokenResponse, TokenType};
+use crate::models::{
+    Audience, AuthorizationServerMetadata, Client, IntrospectionResponse, RefreshToken, Token,
+    TokenConfirmation, TokenResponse, TokenType, User,
+};
 use crate::resource::{DEFAULT_REALM, checked_realm, head_of, quote_realm};
 use crate::services::{Resolver, TokenReader, TokenStore, TokenTypeHint};
 use crate::{OAuth2Types, Request, Response};
@@ -60,6 +64,60 @@ pub trait OnRotatedOutRevocation<T: OAuth2Types, C>: Send + Sync {
     ) -> Result<(), OAuth2Error>;
 }
 
+/// Decides whether an authenticated client may introspect a resolved,
+/// unexpired token. `false` answers only `{"active": false}`, without asking
+/// [`IntrospectionClaims`]; an error fails the request. `token_type` is the
+/// kind the token resolved as, whatever the request's hint said. A refresh
+/// token is the record [`TokenStore::get_refresh_token`] returned, whose
+/// access token may be empty.
+///
+/// Without one, every client admitted to the endpoint may introspect any
+/// token, as a separately authorized resource server needs. A closure
+/// `Fn(&T::Client, &Token<T>, TokenTypeHint) -> bool` is one.
+#[async_trait]
+pub trait CanIntrospect<T: OAuth2Types, C>: Send + Sync {
+    /// Whether `client` may introspect `token`.
+    async fn can_introspect(
+        &self,
+        client: &T::Client,
+        token: &Token<T>,
+        token_type: TokenTypeHint,
+        context: &C,
+    ) -> Result<bool, OAuth2Error>;
+}
+
+#[async_trait]
+impl<T, C, F> CanIntrospect<T, C> for F
+where
+    T: OAuth2Types,
+    C: Sync,
+    F: Fn(&T::Client, &Token<T>, TokenTypeHint) -> bool + Send + Sync,
+{
+    async fn can_introspect(
+        &self,
+        client: &T::Client,
+        token: &Token<T>,
+        token_type: TokenTypeHint,
+        _context: &C,
+    ) -> Result<bool, OAuth2Error> {
+        Ok(self(client, token, token_type))
+    }
+}
+
+/// Extra members for an active introspection response (RFC 7662 section
+/// 2.2). The protocol members the server sets win over any it returns, and
+/// `act` and `cnf` are always the token's own. A token with no user never
+/// gets `sub` or `username` from here.
+#[async_trait]
+pub trait IntrospectionClaims<T: OAuth2Types, C>: Send + Sync {
+    /// The members to add for `token`.
+    async fn introspection_claims(
+        &self,
+        token: &Token<T>,
+        context: &C,
+    ) -> Result<serde_json::Map<String, serde_json::Value>, OAuth2Error>;
+}
+
 /// The authorization server: answers token, revocation and metadata
 /// requests for the contexts its resolver returns. Build one with
 /// [`AuthorizationServer::builder`].
@@ -76,6 +134,8 @@ where
     scopes_supported: Option<Vec<String>>,
     claims_supported: Option<Vec<String>>,
     on_rotated_out_revocation: Option<Box<dyn OnRotatedOutRevocation<T, R::Context>>>,
+    can_introspect: Option<Box<dyn CanIntrospect<T, R::Context>>>,
+    introspection_claims: Option<Box<dyn IntrospectionClaims<T, R::Context>>>,
 }
 
 impl<T: OAuth2Types, R: Resolver<T>> fmt::Debug for AuthorizationServer<T, R>
@@ -105,6 +165,8 @@ where
     scopes_supported: Option<Vec<String>>,
     claims_supported: Option<Vec<String>>,
     on_rotated_out_revocation: Option<Box<dyn OnRotatedOutRevocation<T, R::Context>>>,
+    can_introspect: Option<Box<dyn CanIntrospect<T, R::Context>>>,
+    introspection_claims: Option<Box<dyn IntrospectionClaims<T, R::Context>>>,
     types: PhantomData<fn() -> T>,
 }
 
@@ -190,6 +252,23 @@ where
         self
     }
 
+    /// Sets the policy deciding which tokens a client may introspect.
+    #[must_use]
+    pub fn can_introspect(mut self, policy: impl CanIntrospect<T, R::Context> + 'static) -> Self {
+        self.can_introspect = Some(Box::new(policy));
+        self
+    }
+
+    /// Sets the hook adding members to active introspection responses.
+    #[must_use]
+    pub fn introspection_claims(
+        mut self,
+        claims: impl IntrospectionClaims<T, R::Context> + 'static,
+    ) -> Self {
+        self.introspection_claims = Some(Box::new(claims));
+        self
+    }
+
     /// Builds the server.
     ///
     /// # Errors
@@ -230,6 +309,8 @@ where
             scopes_supported: self.scopes_supported,
             claims_supported: self.claims_supported,
             on_rotated_out_revocation: self.on_rotated_out_revocation,
+            can_introspect: self.can_introspect,
+            introspection_claims: self.introspection_claims,
         })
     }
 }
@@ -259,6 +340,8 @@ where
             scopes_supported: None,
             claims_supported: None,
             on_rotated_out_revocation: None,
+            can_introspect: None,
+            introspection_claims: None,
             types: PhantomData,
         }
     }
@@ -443,7 +526,8 @@ where
                 self.revoke_rotated_out_family(&context, token, &client)
                     .await?
             }
-            Some((token_type, owner)) if owner.id() == client.id() => {
+            Some(resolved) if resolved.token().client.id() == client.id() => {
+                let token_type = resolved.token_type();
                 let revoked = store.revoke(token, token_type).await?;
                 if !revoked && token_type == TokenTypeHint::RefreshToken {
                     self.revoke_rotated_out_family(&context, token, &client)
@@ -490,6 +574,151 @@ where
             }
         }
         Ok(())
+    }
+
+    /// Handles an introspection request (`POST /introspect`, RFC 7662),
+    /// answering any failure as an error response.
+    ///
+    /// The client must authenticate; the
+    /// [`can_introspect`](AuthorizationServerBuilder::can_introspect) policy
+    /// decides which tokens it may inspect. Access and refresh tokens both
+    /// introspect, with `token_type_hint` ordering the lookup. An unknown,
+    /// expired (`spec/expiry.yaml`) or refused token answers only
+    /// `{"active": false}`. An active access token states `token_type`
+    /// (`Bearer` or `DPoP`); a refresh token states none, and its `exp` is
+    /// the refresh token's own. A token with a user states its
+    /// [`subject`](User::subject) as `sub` and its username; one without
+    /// states neither, and `client_id` identifies it.
+    pub async fn handle_introspection_request(&self, request: &Request) -> Response {
+        self.try_handle_introspection_request(request)
+            .await
+            .unwrap_or_else(|error| error_response(&error))
+    }
+
+    /// [`handle_introspection_request`](Self::handle_introspection_request),
+    /// returning a failure as the error, with the headers its response
+    /// needs.
+    ///
+    /// # Errors
+    ///
+    /// The OAuth 2.0 error the request is answered with.
+    pub async fn try_handle_introspection_request(
+        &self,
+        request: &Request,
+    ) -> Result<Response, OAuth2Error> {
+        self.introspection_request(request)
+            .await
+            .map_err(|error| self.prepare_client_auth_error(request, error))
+    }
+
+    async fn introspection_request(&self, request: &Request) -> Result<Response, OAuth2Error> {
+        let form = self.read_form(request)?;
+        assert_singletons(
+            &form,
+            &["client_id", "client_secret", "token", "token_type_hint"],
+        )?;
+        let context = self.context(request).await?;
+        let presented = extract_client_credentials(request.headers(), &form)?;
+        let client = authenticate_client_credentials(&presented, context.client_service())
+            .await?
+            .client;
+        let value = form
+            .get("token")
+            .ok_or_else(|| invalid_request("token parameter required"))?;
+        let refresh_first = form.get("token_type_hint") == Some("refresh_token");
+        let resolved = resolve_token(context.token_store(), value, refresh_first).await?;
+        let body = match resolved {
+            Some(resolved) if self.is_active(&client, &resolved, &context).await? => {
+                self.introspection(&resolved, &context).await?
+            }
+            _ => serde_json::json!({ "active": false }),
+        };
+        Ok(no_store(json_response(StatusCode::OK, &body)?))
+    }
+
+    async fn is_active(
+        &self,
+        client: &T::Client,
+        resolved: &Resolved<T>,
+        context: &R::Context,
+    ) -> Result<bool, OAuth2Error> {
+        let expired = resolved.expires_at().is_some_and(|expires_at| {
+            is_stored_expired(self.clock.now(), expires_at, Duration::ZERO)
+        });
+        if expired {
+            return Ok(false);
+        }
+        match &self.can_introspect {
+            Some(policy) => {
+                policy
+                    .can_introspect(client, resolved.token(), resolved.token_type(), context)
+                    .await
+            }
+            None => Ok(true),
+        }
+    }
+
+    async fn introspection(
+        &self,
+        resolved: &Resolved<T>,
+        context: &R::Context,
+    ) -> Result<serde_json::Value, OAuth2Error> {
+        let token = resolved.token();
+        let mut response = IntrospectionResponse {
+            active: true,
+            client_id: Some(token.client.id().to_owned()),
+            ..IntrospectionResponse::default()
+        };
+        if resolved.token_type() == TokenTypeHint::AccessToken {
+            response.token_type = Some(
+                if token.confirmation.is_some() {
+                    "DPoP"
+                } else {
+                    "Bearer"
+                }
+                .to_owned(),
+            );
+        }
+        response.aud = token.resource.clone().map(Audience::One);
+        response.act = token.actor.clone();
+        response.cnf = token
+            .confirmation
+            .as_ref()
+            .map(|confirmation| TokenConfirmation {
+                jkt: confirmation.jkt.clone(),
+            });
+        response.scope = token.scope.as_ref().map(ToString::to_string);
+        response.iss = context
+            .issuer()
+            .filter(|issuer| !issuer.is_empty())
+            .map(str::to_owned);
+        if let Some(user) = &token.user {
+            response.sub = Some(user.subject().into_owned());
+            response.username = user
+                .username()
+                .filter(|username| !username.is_empty())
+                .map(Cow::into_owned);
+        }
+        let mut body = match serde_json::to_value(&response).map_err(OAuth2Error::unexpected)? {
+            serde_json::Value::Object(body) => body,
+            _ => serde_json::Map::new(),
+        };
+        if let Some(expires_at) = resolved.expires_at() {
+            body.insert("exp".to_owned(), epoch_seconds_of(expires_at).into());
+        }
+        if let Some(claims) = &self.introspection_claims {
+            let reserved: &[&str] = if token.user.is_some() {
+                &["act", "cnf"]
+            } else {
+                &["sub", "username", "act", "cnf"]
+            };
+            for (name, value) in claims.introspection_claims(token, context).await? {
+                if !reserved.contains(&name.as_str()) {
+                    body.entry(name).or_insert(value);
+                }
+            }
+        }
+        Ok(serde_json::Value::Object(body))
     }
 
     /// The authorization server metadata (RFC 8414) for `context`: its
@@ -770,24 +999,57 @@ async fn revoke_unbound<T: OAuth2Types, C: ServerContext<T>>(token: &Token<T>, c
     }
 }
 
+enum Resolved<T: OAuth2Types> {
+    Access(Token<T>),
+    Refresh(RefreshToken<T>),
+}
+
+impl<T: OAuth2Types> Resolved<T> {
+    fn token(&self) -> &Token<T> {
+        match self {
+            Self::Access(token) => token,
+            Self::Refresh(refresh) => &refresh.token,
+        }
+    }
+
+    fn token_type(&self) -> TokenTypeHint {
+        match self {
+            Self::Access(_) => TokenTypeHint::AccessToken,
+            Self::Refresh(_) => TokenTypeHint::RefreshToken,
+        }
+    }
+
+    fn expires_at(&self) -> Option<SystemTime> {
+        match self {
+            Self::Access(token) => token.access_token_expires_at,
+            Self::Refresh(refresh) => refresh.refresh_token_expires_at,
+        }
+    }
+}
+
 async fn resolve_token<T: OAuth2Types, S: TokenStore<T> + ?Sized>(
     store: &S,
     value: &str,
     refresh_first: bool,
-) -> Result<Option<(TokenTypeHint, T::Client)>, OAuth2Error> {
+) -> Result<Option<Resolved<T>>, OAuth2Error> {
     if refresh_first && let Some(refresh) = store.get_refresh_token(value).await? {
-        return Ok(Some((TokenTypeHint::RefreshToken, refresh.token.client)));
+        return Ok(Some(Resolved::Refresh(refresh)));
     }
     if let Some(token) = store.get_token(value).await? {
-        return Ok(Some((TokenTypeHint::AccessToken, token.client)));
+        return Ok(Some(Resolved::Access(token)));
     }
     if refresh_first {
         return Ok(None);
     }
-    Ok(store
-        .get_refresh_token(value)
-        .await?
-        .map(|refresh| (TokenTypeHint::RefreshToken, refresh.token.client)))
+    Ok(store.get_refresh_token(value).await?.map(Resolved::Refresh))
+}
+
+fn epoch_seconds_of(time: SystemTime) -> i64 {
+    let millis = match time.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(since) => i128::try_from(since.as_millis()).unwrap_or(i128::MAX),
+        Err(before) => -i128::try_from(before.duration().as_millis()).unwrap_or(i128::MAX),
+    };
+    i64::try_from(millis.div_euclid(1000)).unwrap_or(i64::MAX)
 }
 
 fn seconds_until(now: SystemTime, expires_at: SystemTime) -> u64 {

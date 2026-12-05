@@ -20,7 +20,7 @@ use udibo_oauth2_testing::contract::{
 };
 use udibo_oauth2_testing::{
     MemoryAuthorizationCodeService, MemoryClientService, MemoryDeviceAuthorizationService,
-    MemoryTokenStore, MemoryUserService, MemoryUserShape,
+    MemoryTokenStore, MemoryUserService,
 };
 
 #[derive(Clone, Debug)]
@@ -49,11 +49,9 @@ impl udibo_oauth2::models::User for TestUser {
     fn id(&self) -> std::borrow::Cow<'_, str> {
         std::borrow::Cow::Borrowed(&self.id)
     }
-}
 
-impl MemoryUserShape for TestUser {
-    fn username(&self) -> &str {
-        &self.username
+    fn username(&self) -> Option<std::borrow::Cow<'_, str>> {
+        Some(std::borrow::Cow::Borrowed(&self.username))
     }
 }
 

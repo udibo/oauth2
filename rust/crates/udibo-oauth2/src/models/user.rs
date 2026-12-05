@@ -42,6 +42,13 @@ pub trait User {
     fn subject(&self) -> Cow<'_, str> {
         self.id()
     }
+
+    /// The user's login name, stated as `username` in introspection
+    /// responses (RFC 7662 section 2.2) and looked up by the password grant's
+    /// in-memory store. Defaults to `None`; an empty name counts as none.
+    fn username(&self) -> Option<Cow<'_, str>> {
+        None
+    }
 }
 
 /// A user that is its own id.
