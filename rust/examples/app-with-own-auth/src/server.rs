@@ -18,7 +18,7 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{OAuth2Error, StoreError};
-use udibo_oauth2::models::{AuthorizationCode, Client, DeviceAuthorization, User};
+use udibo_oauth2::models::{AuthorizationCode, Client, DeviceAuthorization, GrantType, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
     AuthorizationCodeService, ClientService, DefaultTokenPolicy, DeviceAuthorizationKey,
@@ -66,7 +66,7 @@ pub struct DemoClient {
     /// The client id.
     pub id: String,
     /// The grant types it may use.
-    pub grants: Vec<String>,
+    pub grants: Vec<GrantType>,
     /// Its registered redirect URIs.
     pub redirect_uris: Vec<String>,
     /// The name the consent page shows.
@@ -78,7 +78,7 @@ impl Client for DemoClient {
         &self.id
     }
 
-    fn grants(&self) -> &[String] {
+    fn grants(&self) -> &[GrantType] {
         &self.grants
     }
 
@@ -123,8 +123,6 @@ pub fn standard_user() -> DemoUser {
 pub const DEMO_CLIENT_ID: &str = "spa";
 /// The page's client secret, which the BFF holds.
 pub const DEMO_CLIENT_SECRET: &str = "spa-secret";
-/// The device grant's type identifier.
-pub const DEVICE_CODE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 /// The client the BFF signs in as, with the redirect URIs of this app and
 /// its two companion examples.
@@ -135,14 +133,12 @@ pub fn demo_client(
 ) -> DemoClient {
     DemoClient {
         id: DEMO_CLIENT_ID.to_owned(),
-        grants: [
-            "authorization_code",
-            "refresh_token",
-            "client_credentials",
-            DEVICE_CODE_GRANT_TYPE,
-        ]
-        .map(str::to_owned)
-        .to_vec(),
+        grants: vec![
+            GrantType::AuthorizationCode,
+            GrantType::RefreshToken,
+            GrantType::ClientCredentials,
+            GrantType::DeviceCode,
+        ],
         redirect_uris: vec![
             format!("{issuer}/auth/callback"),
             format!("{api_service_origin}/dev/callback"),

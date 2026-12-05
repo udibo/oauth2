@@ -101,7 +101,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `HandleConsentFn` | `udibo_oauth2::authorization::HandleConsent` | authorization | Trait answering `Consent` (`Approved`, `Denied` or `Respond`). |
 | `ResolvedEndpoints` | `udibo_oauth2::authorization::ResolvedEndpoints` | authorization |  |
 | `EndpointKey` | `udibo_oauth2::authorization::EndpointKey` | authorization |  |
-| `BUILT_IN_GRANT_TYPES` | `udibo_oauth2::authorization::BUILT_IN_GRANT_TYPES` | authorization |  |
+| `BUILT_IN_GRANT_TYPES` | `udibo_oauth2::models::GrantType::KNOWN` |  | Grant types are the `GrantType` enum (PORTING.md rule 11); `KNOWN` lists the named variants in `grant_types_supported` order, and an extra grant must be a `GrantType::Extension`. |
 | `ENDPOINT_PATHS` | `udibo_oauth2::authorization::ENDPOINT_PATHS` | authorization |  |
 | `ENDPOINT_METHODS` | `udibo_oauth2::authorization::ENDPOINT_METHODS` | authorization |  |
 | `AuthorizationServer` | `udibo_oauth2::authorization::AuthorizationServer` | authorization |  |
@@ -398,7 +398,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `VerifyOtpResult` | `udibo_oauth2_identity::otp::VerifyOtpResult` |  |  |
 | `AccountLockout` | `udibo_oauth2_identity::lockout::DefaultAccountLockout` |  | The store-backed implementation of the `AccountLockout` trait. |
 | `AccountLockoutLike` | `udibo_oauth2_identity::lockout::AccountLockout` |  | Trait; the `Like` suffix is dropped (PORTING.md rule 1). |
-| `AccountLockoutOptions` |  |  | Not ported: `AccountLockout::new(store)` takes the required store; `with_max_attempts`, `with_lock_duration` and `with_clock` set the rest. |
+| `AccountLockoutOptions` |  |  | Not ported: `DefaultAccountLockout::new(store)` takes the required store; `with_max_attempts`, `with_lock_duration` and `with_clock` set the rest. |
 | `LockoutFailureResult` | `udibo_oauth2_identity::lockout::LockoutFailureResult` |  |  |
 | `LockoutRecord` | `udibo_oauth2_identity::lockout::LockoutRecord` |  |  |
 | `LockoutStatus` | `udibo_oauth2_identity::lockout::LockoutStatus` |  |  |
@@ -418,7 +418,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `MemoryRateLimitStore` | `udibo_oauth2_identity::rate_limit::MemoryRateLimitStore` |  |  |
 | `RateLimiter` | `udibo_oauth2_identity::rate_limit::DefaultRateLimiter` |  | The store-backed implementation of the `RateLimiter` trait. |
 | `RateLimiterLike` | `udibo_oauth2_identity::rate_limit::RateLimiter` |  | Trait; the `Like` suffix is dropped (PORTING.md rule 1). |
-| `RateLimiterOptions` |  |  | Not ported: `RateLimiter::new(store)` with `with_limit`, `with_window` and `with_clock`. |
+| `RateLimiterOptions` |  |  | Not ported: `DefaultRateLimiter::new(store)` with `with_limit`, `with_window` and `with_clock`. |
 | `RateLimitResult` | `udibo_oauth2_identity::rate_limit::RateLimitResult` |  |  |
 | `RateLimitStore` | `udibo_oauth2_identity::rate_limit::RateLimitStore` |  |  |
 | `CaptchaOutcome` | `udibo_oauth2_identity::captcha::CaptchaOutcome` |  | `decision` is a `CaptchaDecision` enum (`Pass`, `Fail`). |

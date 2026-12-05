@@ -16,7 +16,7 @@ use http::{HeaderValue, StatusCode};
 use serde_json::{Map, Value, json};
 use udibo_oauth2::authorization::grants::{
     AuthorizationCodeGrant, ClientCredentialsGrant, DeviceAuthorizationGrant, PasswordGrant,
-    RefreshTokenGrant, TOKEN_EXCHANGE_GRANT_TYPE, TokenExchangeGrant,
+    RefreshTokenGrant, TokenExchangeGrant,
 };
 use udibo_oauth2::authorization::signing_keys::{
     JwtTokenGenerator, SigningKey, SigningKeyProvider, StaticSigningKeyProvider, UserClaims,
@@ -30,7 +30,7 @@ use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::dpop::{DpopNonceOptions, DpopOptions, MemoryDpopReplayStore};
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::models::{
-    AccessTokenFormat, AuthenticationContext, Client, SigningAlgorithm, User,
+    AccessTokenFormat, AuthenticationContext, Client, GrantType, SigningAlgorithm, User,
 };
 use udibo_oauth2::resource::ResourceServer;
 use udibo_oauth2::scope::{BasicScope, Scope as _};
@@ -49,8 +49,6 @@ use url::Url;
 use super::seed::{Approve, DeviceDecision, Login, Seed, SeedClient};
 use crate::clock::{DEFAULT_CLOCK_SECONDS, HarnessClock};
 
-const DEVICE_CODE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
-
 const SUPPORTED_OPTIONS: [&str; 7] = [
     "resource_indicators",
     "device_code_lifetime",
@@ -59,15 +57,6 @@ const SUPPORTED_OPTIONS: [&str; 7] = [
     "require_pkce",
     "access_token_lifetime",
     "refresh_token_lifetime",
-];
-
-const TYPED_GRANTS: [&str; 6] = [
-    "authorization_code",
-    "refresh_token",
-    "client_credentials",
-    "password",
-    TOKEN_EXCHANGE_GRANT_TYPE,
-    DEVICE_CODE_GRANT_TYPE,
 ];
 
 /// A seeded user and the claims its tokens may carry.
@@ -92,7 +81,7 @@ impl User for HarnessUser {
 #[derive(Clone, Debug)]
 pub(crate) struct HarnessClient {
     id: String,
-    grants: Vec<String>,
+    grants: Vec<GrantType>,
     redirect_uris: Vec<String>,
     post_logout_redirect_uris: Vec<String>,
     access_token_format: AccessTokenFormat,
@@ -106,7 +95,7 @@ impl Client for HarnessClient {
         &self.id
     }
 
-    fn grants(&self) -> &[String] {
+    fn grants(&self) -> &[GrantType] {
         &self.grants
     }
 
@@ -231,11 +220,11 @@ fn check_supported(seed: &Seed) -> Result<(), String> {
         return Err(format!("option {key} is not supported by this harness yet"));
     }
     for client in &seed.clients {
-        if let Some(grant) = client
-            .grant_types
-            .iter()
-            .find(|grant| !TYPED_GRANTS.contains(&grant.as_str()))
-        {
+        if let Some(grant) = client.grant_types.iter().find(|grant| {
+            grant
+                .parse::<GrantType>()
+                .is_ok_and(|grant| grant.is_extension())
+        }) {
             return Err(format!(
                 "grant {grant} is not supported by this harness yet"
             ));
@@ -296,7 +285,15 @@ fn harness_client(client: &SeedClient) -> Result<HarnessClient, String> {
     };
     Ok(HarnessClient {
         id: client.id.clone(),
-        grants: client.grant_types.clone(),
+        grants: client
+            .grant_types
+            .iter()
+            .map(|grant| {
+                grant
+                    .parse()
+                    .map_err(|_| format!("invalid grant type {grant:?}"))
+            })
+            .collect::<Result<_, _>>()?,
         redirect_uris: client.redirect_uris.clone(),
         post_logout_redirect_uris: client.post_logout_redirect_uris.clone(),
         access_token_format,
@@ -667,7 +664,7 @@ pub(crate) fn build(seed: Seed, origin: &str) -> Result<Built, String> {
         }
         builder = builder.client_credentials(grant);
     }
-    if has(DEVICE_CODE_GRANT_TYPE) {
+    if has(GrantType::DeviceCode.as_str()) {
         builder = builder.device_code(
             DeviceAuthorizationGrant::new()
                 .with_refresh_token(has("refresh_token"))
@@ -677,7 +674,7 @@ pub(crate) fn build(seed: Seed, origin: &str) -> Result<Built, String> {
     if has("password") {
         builder = builder.password(PasswordGrant::new().with_clock(shared_clock.clone()));
     }
-    if has(TOKEN_EXCHANGE_GRANT_TYPE) {
+    if has(GrantType::TokenExchange.as_str()) {
         let mut grant = TokenExchangeGrant::new()
             .with_issuer(issuer.clone())
             .with_clock(shared_clock.clone());

@@ -98,5 +98,6 @@ fn built_in_grant_types_follow_the_spec_order() {
         .lines()
         .map_while(|line| line.strip_prefix("  - "))
         .collect();
-    assert_eq!(order, BUILT_IN_GRANT_TYPES);
+    let known: Vec<&str> = GrantType::KNOWN.iter().map(GrantType::as_str).collect();
+    assert_eq!(order, known);
 }

@@ -14,10 +14,9 @@ use crate::authorization::{
     AuthenticatedClient, ServerContext, authenticate_client_credentials, extract_client_credentials,
 };
 use crate::error::{ErrorCode, OAuth2Error};
+use crate::models::GrantType;
 use crate::secret::SecretString;
 use crate::services::{ResourcePolicy, ResourcePolicyContext};
-
-const GRANT_TYPE: &str = "client_credentials";
 
 /// The client credentials grant (RFC 6749 section 4.4): a confidential
 /// client acting as its own resource owner gets an access token, never a
@@ -93,8 +92,8 @@ impl<T: OAuth2Types> ClientCredentialsGrant<T> {
 
 #[async_trait]
 impl<T: OAuth2Types, C: ServerContext<T>> Grant<T, C> for ClientCredentialsGrant<T> {
-    fn grant_type(&self) -> &str {
-        GRANT_TYPE
+    fn grant_type(&self) -> &GrantType {
+        &GrantType::ClientCredentials
     }
 
     fn issues_id_token(&self) -> bool {
@@ -150,7 +149,7 @@ impl<T: OAuth2Types, C: ServerContext<T>> Grant<T, C> for ClientCredentialsGrant
                     user.as_ref(),
                     resource.as_deref(),
                     scope.as_ref(),
-                    &ResourcePolicyContext::new(GRANT_TYPE),
+                    &ResourcePolicyContext::new(GrantType::ClientCredentials),
                 )
                 .await?;
             if !accepted {

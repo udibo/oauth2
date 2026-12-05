@@ -21,8 +21,8 @@ use http::StatusCode;
 use http::header::{AUTHORIZATION, CONTENT_TYPE};
 use serde_json::{Map, Value, json};
 use udibo_oauth2::authorization::grants::{
-    ACCESS_TOKEN_TYPE, OnTokenExchange, TOKEN_EXCHANGE_GRANT_TYPE, TokenExchangeContext,
-    TokenExchangeEvent, TokenExchangeGrant, TokenExchangeOutcome, TokenExchangePolicy,
+    ACCESS_TOKEN_TYPE, OnTokenExchange, TokenExchangeContext, TokenExchangeEvent,
+    TokenExchangeGrant, TokenExchangeOutcome, TokenExchangePolicy,
 };
 use udibo_oauth2::authorization::signing_keys::{
     JwtTokenGenerator, SigningKey, StaticSigningKeyProvider, UserClaims,
@@ -34,6 +34,7 @@ use udibo_oauth2::authorization::{
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::crypto::sha256_hash;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, StoreError};
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
     ActorClaim, AuthenticationContext, Client, RefreshToken, SigningAlgorithm, Token,
     TokenConfirmation, User,
@@ -50,6 +51,7 @@ use udibo_oauth2_testing::{MemoryContext, MemoryTokenStore};
 
 const ISSUER: &str = "https://auth.example.com";
 const API: &str = "https://api.example.com/";
+const TOKEN_EXCHANGE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
 
 #[derive(Clone, Debug, PartialEq)]
 struct TestClient(String);
@@ -59,9 +61,9 @@ impl Client for TestClient {
         &self.0
     }
 
-    fn grants(&self) -> &[String] {
-        static GRANTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-        GRANTS.get_or_init(|| vec![TOKEN_EXCHANGE_GRANT_TYPE.to_owned()])
+    fn grants(&self) -> &[GrantType] {
+        static GRANTS: std::sync::OnceLock<Vec<GrantType>> = std::sync::OnceLock::new();
+        GRANTS.get_or_init(|| vec![GrantType::TokenExchange])
     }
 }
 
@@ -355,7 +357,7 @@ impl ResourcePolicy<App> for Resources {
         self.asked
             .lock()
             .unwrap()
-            .push((resource.map(str::to_owned), context.grant_type.clone()));
+            .push((resource.map(str::to_owned), context.grant_type.to_string()));
         Ok((self.accept)(resource))
     }
 }

@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::dpop::{DpopReplayStore, MemoryDpopReplayStore};
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, Token};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
@@ -28,7 +29,7 @@ use udibo_oauth2_testing::{
 #[derive(Clone, Debug)]
 pub struct TestClient {
     pub id: String,
-    pub grants: Vec<String>,
+    pub grants: Vec<GrantType>,
 }
 
 impl Client for TestClient {
@@ -36,7 +37,7 @@ impl Client for TestClient {
         &self.id
     }
 
-    fn grants(&self) -> &[String] {
+    fn grants(&self) -> &[GrantType] {
         &self.grants
     }
 }
@@ -187,7 +188,7 @@ impl<S: TokenShape> ServicesFixture for Memory<S> {
     fn make_client(&self, seq: u32, grant: &str) -> TestClient {
         TestClient {
             id: format!("client-{seq}"),
-            grants: vec![grant.to_owned()],
+            grants: vec![grant.parse::<GrantType>().unwrap()],
         }
     }
 }

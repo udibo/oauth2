@@ -8,7 +8,7 @@ use crate::authorization::{
     AuthenticatedClient, Form, authenticate_client_credentials, extract_client_credentials,
 };
 use crate::error::OAuth2Error;
-use crate::models::{RefreshToken, Token, TokenConfirmation};
+use crate::models::{GrantType, RefreshToken, Token, TokenConfirmation};
 use crate::{OAuth2Types, Request};
 
 /// A token request as a grant reads it: the request, and its form body
@@ -108,9 +108,9 @@ impl<T: OAuth2Types> IssuedToken<T> {
 /// its bounds on `C`.
 #[async_trait]
 pub trait Grant<T: OAuth2Types, C: ServerContext<T>>: Send + Sync {
-    /// The `grant_type` value this grant handles, such as
-    /// `client_credentials`.
-    fn grant_type(&self) -> &str;
+    /// The grant type this grant handles. A custom grant returns a
+    /// [`GrantType::Extension`] it parsed when it was built.
+    fn grant_type(&self) -> &GrantType;
 
     /// Whether this grant's tokens stand for an end-user authentication,
     /// which makes them eligible for an ID token. `false` for grants with no
@@ -167,7 +167,7 @@ pub trait Grant<T: OAuth2Types, C: ServerContext<T>>: Send + Sync {
 impl<T: OAuth2Types, C: ServerContext<T>, G: Grant<T, C> + ?Sized> Grant<T, C>
     for std::sync::Arc<G>
 {
-    fn grant_type(&self) -> &str {
+    fn grant_type(&self) -> &GrantType {
         (**self).grant_type()
     }
 

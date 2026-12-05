@@ -30,6 +30,7 @@ use udibo_oauth2::clock::Clock;
 use udibo_oauth2::crypto::base64url_encode;
 use udibo_oauth2::dpop::{DPOP_NONCE, DpopNonceOptions, DpopOptions, MemoryDpopReplayStore};
 use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, Token, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{Resolver, StaticResolver, TokenReader, TokenStore, async_trait};
@@ -52,12 +53,16 @@ impl Client for TestClient {
         &self.id
     }
 
-    fn grants(&self) -> &[String] {
+    fn grants(&self) -> &[GrantType] {
         if self.id == "no-grants" {
             return &[];
         }
-        static GRANTS: std::sync::LazyLock<Vec<String>> =
-            std::sync::LazyLock::new(|| vec!["client_credentials".to_owned(), NO_BIND.to_owned()]);
+        static GRANTS: std::sync::LazyLock<Vec<GrantType>> = std::sync::LazyLock::new(|| {
+            vec![
+                GrantType::ClientCredentials,
+                NO_BIND.parse::<GrantType>().unwrap(),
+            ]
+        });
         &GRANTS
     }
 
@@ -105,8 +110,10 @@ struct NoBind;
 
 #[async_trait]
 impl Grant<App, Context> for NoBind {
-    fn grant_type(&self) -> &str {
-        NO_BIND
+    fn grant_type(&self) -> &GrantType {
+        static GRANT_TYPE: std::sync::LazyLock<GrantType> =
+            std::sync::LazyLock::new(|| NO_BIND.parse().unwrap());
+        &GRANT_TYPE
     }
 
     fn issues_id_token(&self) -> bool {

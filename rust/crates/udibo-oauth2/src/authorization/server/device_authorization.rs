@@ -5,8 +5,7 @@ use std::time::Duration;
 use http::StatusCode;
 
 use super::{
-    AuthorizationServer, DEVICE_CODE_GRANT_TYPE, assert_grant_authorized, assert_singletons,
-    json_response, no_store,
+    AuthorizationServer, assert_grant_authorized, assert_singletons, json_response, no_store,
 };
 use crate::authorization::ServerContext as _;
 use crate::authorization::grants::parse_scope;
@@ -14,7 +13,7 @@ use crate::authorization::{
     DeviceAuthorizationContext, authenticate_client_credentials, extract_client_credentials,
 };
 use crate::error::{ErrorCode, OAuth2Error, error_response};
-use crate::models::DeviceAuthorizationResponse;
+use crate::models::{DeviceAuthorizationResponse, GrantType};
 use crate::services::Resolver;
 use crate::{OAuth2Types, Request, Response};
 
@@ -73,7 +72,7 @@ where
         let client = authenticate_client_credentials(&presented, context.client_service())
             .await?
             .client;
-        assert_grant_authorized(&client, DEVICE_CODE_GRANT_TYPE)?;
+        assert_grant_authorized(&client, &GrantType::DeviceCode)?;
         let grant = self.device_authorization.as_deref().ok_or_else(|| {
             OAuth2Error::new(
                 ErrorCode::Server,

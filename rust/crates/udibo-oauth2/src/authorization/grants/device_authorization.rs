@@ -13,13 +13,13 @@ use crate::OAuth2Types;
 use crate::authorization::{AuthenticatedClient, DeviceAuthorizationContext};
 use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::error::{ErrorCode, OAuth2Error};
+use crate::models::GrantType;
 use crate::models::{Client as _, DeviceAuthorization};
 use crate::scope::Scope as _;
 use crate::services::{
     CodeExchange, DeviceAuthorizationKey, DeviceAuthorizationService, DeviceCodeTokenStore,
 };
 
-const GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const SLOW_DOWN_STEP: Duration = Duration::from_secs(5);
 const DEVICE_CODE_ALREADY_USED: &str = "device_code already used";
 
@@ -206,8 +206,8 @@ impl<T: OAuth2Types, C: DeviceAuthorizationContext<T>> Grant<T, C> for DeviceAut
 where
     C::TokenStore: DeviceCodeTokenStore<T>,
 {
-    fn grant_type(&self) -> &str {
-        GRANT_TYPE
+    fn grant_type(&self) -> &GrantType {
+        &GrantType::DeviceCode
     }
 
     fn issues_id_token(&self) -> bool {

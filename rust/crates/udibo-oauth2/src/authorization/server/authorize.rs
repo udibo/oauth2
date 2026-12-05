@@ -7,10 +7,7 @@ use http::{HeaderValue, Method, StatusCode, Uri};
 use url::Url;
 use url::form_urlencoded;
 
-use super::{
-    AUTHORIZATION_CODE_GRANT_TYPE, AuthorizationServer, CONTENT_TYPE, assert_grant_authorized,
-    invalid_request,
-};
+use super::{AuthorizationServer, CONTENT_TYPE, assert_grant_authorized, invalid_request};
 use crate::authorization::authentication_request::authentication_shortfall;
 use crate::authorization::client_authentication::header_text;
 use crate::authorization::grants::resource_indicator::resource_indicator_of;
@@ -24,7 +21,7 @@ use crate::authorization::{
     parse_authentication_request, parse_authorize_parameters,
 };
 use crate::error::{ErrorCode, OAuth2Error, error_response};
-use crate::models::{AuthorizeParameters, Client as _};
+use crate::models::{AuthorizeParameters, Client as _, GrantType};
 use crate::pkce::validate_code_challenge;
 use crate::scope::Scope as _;
 use crate::services::{AuthorizationCodeTokenStore, Resolver, ResourcePolicyContext};
@@ -224,7 +221,7 @@ where
                     Some(user),
                     resource.as_deref(),
                     scope.as_ref(),
-                    &ResourcePolicyContext::new(AUTHORIZATION_CODE_GRANT_TYPE),
+                    &ResourcePolicyContext::new(GrantType::AuthorizationCode),
                 )
                 .await?;
             if !accepted {
@@ -390,7 +387,7 @@ async fn authorize_client<T: OAuth2Types>(
         .get(client_id)
         .await?
         .ok_or_else(|| OAuth2Error::new(ErrorCode::InvalidClient, "client not found"))?;
-    assert_grant_authorized(&client, AUTHORIZATION_CODE_GRANT_TYPE)?;
+    assert_grant_authorized(&client, &GrantType::AuthorizationCode)?;
     Ok(client)
 }
 
