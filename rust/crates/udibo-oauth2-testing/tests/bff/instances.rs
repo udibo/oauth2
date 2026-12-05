@@ -38,14 +38,14 @@ use crate::{
 /// A point that, once set, stays set; threads wait on it blocking, tasks
 /// with [`Latch::reached`].
 #[derive(Default)]
-struct Latch {
+pub(crate) struct Latch {
     set: Mutex<bool>,
     changed: Condvar,
     wakers: Mutex<Vec<Waker>>,
 }
 
 impl Latch {
-    fn set(&self) {
+    pub(crate) fn set(&self) {
         *self.set.lock().unwrap_or_else(PoisonError::into_inner) = true;
         self.changed.notify_all();
         let wakers =
@@ -61,7 +61,7 @@ impl Latch {
         *self.set.lock().unwrap_or_else(PoisonError::into_inner) = false;
     }
 
-    fn wait(&self) {
+    pub(crate) fn wait(&self) {
         let mut set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
         while !*set {
             set = self
@@ -113,7 +113,7 @@ struct World {
     exchanges: Arc<AtomicUsize>,
 }
 
-struct CountReuse(Arc<AtomicUsize>);
+pub(crate) struct CountReuse(pub(crate) Arc<AtomicUsize>);
 
 #[async_trait]
 impl OnTokenReuse<TestApp, Context> for CountReuse {

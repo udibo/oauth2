@@ -32,6 +32,7 @@ mod rp_logout;
 mod session_cookie_size;
 mod session_lifetime;
 mod session_reads;
+mod stale_cookie;
 mod store_configuration;
 
 use std::borrow::Cow;
