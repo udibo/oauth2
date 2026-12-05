@@ -27,6 +27,7 @@ use udibo_oauth2::authorization::{
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
     AuthenticationContext, Client, RefreshToken, Token, TokenConfirmation, User,
 };
@@ -52,9 +53,9 @@ impl Client for TestClient {
         &self.0
     }
 
-    fn grants(&self) -> &[String] {
-        static GRANTS: std::sync::LazyLock<Vec<String>> =
-            std::sync::LazyLock::new(|| vec!["refresh_token".to_owned()]);
+    fn grants(&self) -> &[GrantType] {
+        static GRANTS: std::sync::LazyLock<Vec<GrantType>> =
+            std::sync::LazyLock::new(|| vec![GrantType::RefreshToken]);
         &GRANTS
     }
 }

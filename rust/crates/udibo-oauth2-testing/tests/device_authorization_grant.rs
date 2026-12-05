@@ -27,6 +27,7 @@ use udibo_oauth2::authorization::{
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
     Client, DeviceAuthorization, RefreshToken, Token, TokenConfirmation, User,
 };
@@ -54,12 +55,12 @@ impl Client for TestClient {
         &self.0
     }
 
-    fn grants(&self) -> &[String] {
-        static GRANTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    fn grants(&self) -> &[GrantType] {
+        static GRANTS: std::sync::OnceLock<Vec<GrantType>> = std::sync::OnceLock::new();
         if self.0 == "web" {
             return &[];
         }
-        GRANTS.get_or_init(|| vec![DEVICE_GRANT.to_owned()])
+        GRANTS.get_or_init(|| vec![GrantType::DeviceCode])
     }
 }
 

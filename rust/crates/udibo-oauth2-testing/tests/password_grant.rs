@@ -23,6 +23,7 @@ use udibo_oauth2::authorization::signing_keys::{SigningKey, StaticSigningKeyProv
 use udibo_oauth2::authorization::{AuthorizationServer, Endpoints, PasswordContext, ServerContext};
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, SigningAlgorithm, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
@@ -42,9 +43,9 @@ impl Client for TestClient {
         "app"
     }
 
-    fn grants(&self) -> &[String] {
-        static GRANTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-        GRANTS.get_or_init(|| vec!["password".to_owned()])
+    fn grants(&self) -> &[GrantType] {
+        static GRANTS: std::sync::OnceLock<Vec<GrantType>> = std::sync::OnceLock::new();
+        GRANTS.get_or_init(|| vec![GrantType::Password])
     }
 }
 

@@ -25,6 +25,7 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{StaticResolver, async_trait};
@@ -45,15 +46,15 @@ impl Client for TestClient {
         "app"
     }
 
-    fn grants(&self) -> &[String] {
-        static GRANTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    fn grants(&self) -> &[GrantType] {
+        static GRANTS: std::sync::OnceLock<Vec<GrantType>> = std::sync::OnceLock::new();
         GRANTS.get_or_init(|| {
             [
                 "authorization_code",
                 "client_credentials",
                 "urn:ietf:params:oauth:grant-type:device_code",
             ]
-            .map(str::to_owned)
+            .map(|grant| grant.parse::<GrantType>().unwrap())
             .to_vec()
         })
     }

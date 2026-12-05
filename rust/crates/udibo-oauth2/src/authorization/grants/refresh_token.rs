@@ -14,11 +14,10 @@ use crate::OAuth2Types;
 use crate::authorization::{AuthenticatedClient, ClientAuthMethod, ServerContext};
 use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::error::{ErrorCode, OAuth2Error};
+use crate::models::GrantType;
 use crate::models::{Client, RefreshToken};
 use crate::scope::Scope;
 use crate::services::{RefreshTokenStore, TokenStore};
-
-const GRANT_TYPE: &str = "refresh_token";
 
 /// How far the store's clock may disagree with the grant's when judging the
 /// replay grace period.
@@ -223,8 +222,8 @@ impl<T: OAuth2Types, C: ServerContext<T>> Grant<T, C> for RefreshTokenGrant<T, C
 where
     C::TokenStore: RefreshTokenStore<T>,
 {
-    fn grant_type(&self) -> &str {
-        GRANT_TYPE
+    fn grant_type(&self) -> &GrantType {
+        &GrantType::RefreshToken
     }
 
     fn issues_id_token(&self) -> bool {

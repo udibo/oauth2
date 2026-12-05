@@ -20,7 +20,7 @@ use http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, PRAGMA, WWW_AUTHE
 use http::request::Parts;
 use http::{Method, StatusCode};
 use serde_json::{Value, json};
-use udibo_oauth2::authorization::grants::{BUILT_IN_GRANT_TYPES, ClientCredentialsGrant};
+use udibo_oauth2::authorization::grants::ClientCredentialsGrant;
 use udibo_oauth2::authorization::{
     AuthenticatedClient, AuthorizationServer, Grant, IssuedToken, OnRotatedOutRevocation,
     RotatedOutRevocation, ServerContext, TokenBinding, TokenRequest,
@@ -28,6 +28,7 @@ use udibo_oauth2::authorization::{
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, RefreshToken, Token, TokenConfirmation, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
@@ -42,7 +43,7 @@ const GRANT: &str = "urn:example:issue";
 #[derive(Clone, Debug)]
 struct TestClient {
     id: String,
-    grants: Vec<String>,
+    grants: Vec<GrantType>,
     dpop: bool,
 }
 
@@ -51,7 +52,7 @@ impl Client for TestClient {
         &self.id
     }
 
-    fn grants(&self) -> &[String] {
+    fn grants(&self) -> &[GrantType] {
         &self.grants
     }
 
@@ -102,7 +103,7 @@ fn now() -> SystemTime {
 /// Issues a token to the authenticated client: with a refresh token and a
 /// user when `refresh` is set, bound to `confirmation` when set.
 struct IssueGrant {
-    grant_type: &'static str,
+    grant_type: GrantType,
     refresh: bool,
     expires: bool,
     confirmation: Option<TokenConfirmation>,
@@ -112,9 +113,9 @@ struct IssueGrant {
 }
 
 impl IssueGrant {
-    fn new(grant_type: &'static str) -> Self {
+    fn new(grant_type: &str) -> Self {
         Self {
-            grant_type,
+            grant_type: grant_type.parse().unwrap(),
             refresh: false,
             expires: true,
             confirmation: None,
@@ -127,8 +128,8 @@ impl IssueGrant {
 
 #[async_trait]
 impl Grant<App, Context> for IssueGrant {
-    fn grant_type(&self) -> &str {
-        self.grant_type
+    fn grant_type(&self) -> &GrantType {
+        &self.grant_type
     }
 
     fn issues_id_token(&self) -> bool {
@@ -185,7 +186,10 @@ fn user() -> TestUser {
 fn client(id: &str, grants: &[&str]) -> TestClient {
     TestClient {
         id: id.to_owned(),
-        grants: grants.iter().map(|grant| (*grant).to_owned()).collect(),
+        grants: grants
+            .iter()
+            .map(|grant| (*grant).parse::<GrantType>().unwrap())
+            .collect(),
         dpop: false,
     }
 }
@@ -370,10 +374,10 @@ mod build {
 
     #[test]
     fn refuses_an_extra_grant_of_a_built_in_type() {
-        for grant_type in BUILT_IN_GRANT_TYPES {
+        for grant_type in GrantType::KNOWN {
             let inner = StaticResolver::new(context_with(Some(ISSUER)));
             let error = AuthorizationServer::<App, _>::builder(inner)
-                .grant(IssueGrant::new(grant_type))
+                .grant(IssueGrant::new(grant_type.as_str()))
                 .build()
                 .unwrap_err();
             assert_eq!(error.code(), ErrorCode::Server);
@@ -638,6 +642,21 @@ mod token_endpoint {
             "unsupported_grant_type",
             "invalid grant_type",
         );
+    }
+
+    #[test]
+    fn answers_unsupported_grant_type_for_a_grant_type_that_does_not_parse() {
+        let (server, _) = default_server();
+        for grant_type in ["urn%3Aexample%3Aissue%0A", "caf%C3%A9", "%20", "a%20b"] {
+            let response =
+                block_on(server.handle_token_request(&form(&format!("grant_type={grant_type}"))));
+            assert_error(
+                &response,
+                StatusCode::BAD_REQUEST,
+                "unsupported_grant_type",
+                "invalid grant_type",
+            );
+        }
     }
 
     #[test]
