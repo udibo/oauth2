@@ -14,7 +14,9 @@ keywords.workspace = true
 [dependencies]
 futures-executor.workspace = true
 futures-util.workspace = true
+serde_json = { workspace = true, optional = true }
 udibo-oauth2 = { workspace = true, features = ["authorization"] }
+udibo-oauth2-identity = { workspace = true, optional = true }
 
 [dev-dependencies]
 bytes.workspace = true
@@ -32,6 +34,8 @@ aws-lc-rs = ["udibo-oauth2/aws-lc-rs"]
 rust-crypto = ["udibo-oauth2/rust-crypto"]
 # The contract suites for the client's storage.
 client = ["udibo-oauth2/client"]
+# The contract suites for the identity stores in udibo-oauth2-identity.
+identity = ["dep:udibo-oauth2-identity", "dep:serde_json", "aws-lc-rs"]
 
 [package.metadata.docs.rs]
 all-features = true
