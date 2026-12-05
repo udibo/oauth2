@@ -178,6 +178,48 @@ macro_rules! backend_tests {
             }
 
             #[test]
+            fn verify_only_algorithms_verify_and_refuse_to_sign() {
+                let file: Value = serde_json::from_str(include_str!("testdata/verify-only.json")).unwrap();
+                let message = file["message"].as_str().unwrap().as_bytes();
+                for case in file["cases"].as_array().unwrap() {
+                    let alg = case["alg"].as_str().unwrap();
+                    let algorithm = SignatureAlgorithm::from_jose(alg).unwrap();
+                    assert_eq!(algorithm.as_str(), alg);
+                    assert!(algorithm.verify_only(), "{alg}");
+                    let jwk: Jwk = serde_json::from_value(case["jwk"].clone()).unwrap();
+                    let signature = b64(case["signature"].as_str().unwrap());
+                    let key = <$backend>::verifying_key_from_jwk(algorithm, &jwk).unwrap();
+                    assert!(<$backend>::verify(&key, message, &signature), "{alg}");
+                    assert!(!<$backend>::verify(&key, b"tampered", &signature), "{alg}");
+                    let mut flipped = signature.clone();
+                    flipped[0] ^= 1;
+                    assert!(!<$backend>::verify(&key, message, &flipped), "{alg}");
+                    assert_eq!(
+                        <$backend>::generate_signing_key(algorithm).err(),
+                        Some(CryptoError::Unsupported),
+                        "{alg}"
+                    );
+                    let mut labelled = jwk.clone();
+                    labelled.alg = Some("RS256".to_owned());
+                    assert!(<$backend>::verifying_key_from_jwk(algorithm, &labelled).is_err(), "{alg}");
+                }
+                let cases = file["cases"].as_array().unwrap();
+                let by_alg = |alg: &str| cases.iter().find(|case| case["alg"] == alg).unwrap();
+                let rsa: Jwk = serde_json::from_value(by_alg("PS256")["jwk"].clone()).unwrap();
+                for (signed, claimed) in [("PS256", "RS256"), ("RS384", "PS384"), ("PS512", "PS256"), ("RS512", "RS384")] {
+                    let key = <$backend>::verifying_key_from_jwk(SignatureAlgorithm::from_jose(claimed).unwrap(), &rsa).unwrap();
+                    let signature = b64(by_alg(signed)["signature"].as_str().unwrap());
+                    assert!(!<$backend>::verify(&key, message, &signature), "{signed} as {claimed}");
+                }
+                let p384: Jwk = serde_json::from_value(by_alg("ES384")["jwk"].clone()).unwrap();
+                assert!(<$backend>::verifying_key_from_jwk(SignatureAlgorithm::Es512, &p384).is_err());
+                assert!(<$backend>::verifying_key_from_jwk(SignatureAlgorithm::Es256, &p384).is_err());
+                let p521: Jwk = serde_json::from_value(by_alg("ES512")["jwk"].clone()).unwrap();
+                assert!(<$backend>::verifying_key_from_jwk(SignatureAlgorithm::Es384, &p521).is_err());
+                assert!(<$backend>::verifying_key_from_jwk(SignatureAlgorithm::Ps256, &p521).is_err());
+            }
+
+            #[test]
             fn es256_and_ml_dsa_keys_round_trip_through_jwk() {
                 for algorithm in [
                     SignatureAlgorithm::Es256,

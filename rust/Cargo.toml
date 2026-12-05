@@ -29,6 +29,8 @@ indexmap = "2.14"
 js-sys = "0.3"
 ml-dsa = "0.1"
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
+p521 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 rsa = { version = "0.10", default-features = false, features = ["std", "pkcs1v15"] }
 sha1 = "0.11"

@@ -26,7 +26,9 @@ pub(crate) enum SigningKey {
 
 pub(crate) enum VerifyingKey {
     Es256(Box<ecdsa::VerifyingKey>),
-    Rs256(Box<rsa::pkcs1v15::VerifyingKey<Sha256>>),
+    Es384(Box<p384::ecdsa::VerifyingKey>),
+    Es512(Box<p521::ecdsa::VerifyingKey>),
+    Rsa(Box<rsa::PublicKey>, SignatureAlgorithm),
     EdDsa(Box<ed25519_dalek::VerifyingKey>),
     MlDsa44(Box<ml_dsa::VerifyingKey<MlDsa44>>),
     MlDsa65(Box<ml_dsa::VerifyingKey<MlDsa65>>),
@@ -52,14 +54,42 @@ fn biguint(bytes: &[u8]) -> Result<BoxedUint, CryptoError> {
 }
 
 fn ec_verifying_key(jwk: &Jwk) -> Result<ecdsa::VerifyingKey, CryptoError> {
-    jwk.expect_type("EC", Some("P-256"))?;
-    let x = jwk::fixed::<32>(jwk.x.as_ref())?;
-    let y = jwk::fixed::<32>(jwk.y.as_ref())?;
-    let mut point = Vec::with_capacity(65);
+    let point = sec1_point::<32>(jwk, "P-256")?;
+    ecdsa::VerifyingKey::from_sec1_bytes(&point).map_err(|_| CryptoError::InvalidKey)
+}
+
+fn sec1_point<const N: usize>(jwk: &Jwk, curve: &str) -> Result<Vec<u8>, CryptoError> {
+    jwk.expect_type("EC", Some(curve))?;
+    let x = jwk::fixed::<N>(jwk.x.as_ref())?;
+    let y = jwk::fixed::<N>(jwk.y.as_ref())?;
+    let mut point = Vec::with_capacity(1 + 2 * N);
     point.push(0x04);
     point.extend_from_slice(&x);
     point.extend_from_slice(&y);
-    ecdsa::VerifyingKey::from_sec1_bytes(&point).map_err(|_| CryptoError::InvalidKey)
+    Ok(point)
+}
+
+fn rsa_verify(
+    key: &rsa::PublicKey,
+    algorithm: SignatureAlgorithm,
+    data: &[u8],
+    signature: &[u8],
+) -> bool {
+    macro_rules! verify_with {
+        ($scheme:ident, $digest:ty) => {{
+            let key = rsa::$scheme::VerifyingKey::<$digest>::new(key.clone());
+            rsa::$scheme::Signature::try_from(signature)
+                .is_ok_and(|signature| signature::Verifier::verify(&key, data, &signature).is_ok())
+        }};
+    }
+    match algorithm {
+        SignatureAlgorithm::Rs384 => verify_with!(pkcs1v15, Sha384),
+        SignatureAlgorithm::Rs512 => verify_with!(pkcs1v15, Sha512),
+        SignatureAlgorithm::Ps256 => verify_with!(pss, Sha256),
+        SignatureAlgorithm::Ps384 => verify_with!(pss, Sha384),
+        SignatureAlgorithm::Ps512 => verify_with!(pss, Sha512),
+        _ => verify_with!(pkcs1v15, Sha256),
+    }
 }
 
 fn ml_dsa_jwk(algorithm: SignatureAlgorithm, jwk: &Jwk) -> Result<(), CryptoError> {
@@ -204,7 +234,15 @@ impl Provider for RustCrypto {
                     return Ok(SigningKey::Es256(Box::new(key)));
                 }
             },
-            SignatureAlgorithm::Rs256 | SignatureAlgorithm::EdDsa => Err(CryptoError::Unsupported),
+            SignatureAlgorithm::Rs256
+            | SignatureAlgorithm::EdDsa
+            | SignatureAlgorithm::Es384
+            | SignatureAlgorithm::Es512
+            | SignatureAlgorithm::Rs384
+            | SignatureAlgorithm::Rs512
+            | SignatureAlgorithm::Ps256
+            | SignatureAlgorithm::Ps384
+            | SignatureAlgorithm::Ps512 => Err(CryptoError::Unsupported),
             SignatureAlgorithm::MlDsa44
             | SignatureAlgorithm::MlDsa65
             | SignatureAlgorithm::MlDsa87 => {
@@ -230,7 +268,15 @@ impl Provider for RustCrypto {
                 }
                 Ok(SigningKey::Es256(Box::new(key)))
             }
-            SignatureAlgorithm::Rs256 | SignatureAlgorithm::EdDsa => Err(CryptoError::Unsupported),
+            SignatureAlgorithm::Rs256
+            | SignatureAlgorithm::EdDsa
+            | SignatureAlgorithm::Es384
+            | SignatureAlgorithm::Es512
+            | SignatureAlgorithm::Rs384
+            | SignatureAlgorithm::Rs512
+            | SignatureAlgorithm::Ps256
+            | SignatureAlgorithm::Ps384
+            | SignatureAlgorithm::Ps512 => Err(CryptoError::Unsupported),
             SignatureAlgorithm::MlDsa44
             | SignatureAlgorithm::MlDsa65
             | SignatureAlgorithm::MlDsa87 => {
@@ -320,7 +366,24 @@ impl Provider for RustCrypto {
         jwk.expect_alg(algorithm.as_str())?;
         match algorithm {
             SignatureAlgorithm::Es256 => Ok(VerifyingKey::Es256(Box::new(ec_verifying_key(jwk)?))),
-            SignatureAlgorithm::Rs256 => {
+            SignatureAlgorithm::Es384 => {
+                let point = sec1_point::<48>(jwk, "P-384")?;
+                p384::ecdsa::VerifyingKey::from_sec1_bytes(&point)
+                    .map(|key| VerifyingKey::Es384(Box::new(key)))
+                    .map_err(|_| CryptoError::InvalidKey)
+            }
+            SignatureAlgorithm::Es512 => {
+                let point = sec1_point::<66>(jwk, "P-521")?;
+                p521::ecdsa::VerifyingKey::from_sec1_bytes(&point)
+                    .map(|key| VerifyingKey::Es512(Box::new(key)))
+                    .map_err(|_| CryptoError::InvalidKey)
+            }
+            SignatureAlgorithm::Rs256
+            | SignatureAlgorithm::Rs384
+            | SignatureAlgorithm::Rs512
+            | SignatureAlgorithm::Ps256
+            | SignatureAlgorithm::Ps384
+            | SignatureAlgorithm::Ps512 => {
                 jwk.expect_type("RSA", None)?;
                 let n = jwk::member(jwk.n.as_ref())?;
                 let e = jwk::member(jwk.e.as_ref())?;
@@ -333,9 +396,7 @@ impl Provider for RustCrypto {
                     RSA_MIN_BITS..=RSA_MAX_BITS,
                 )
                 .map_err(|_| CryptoError::InvalidKey)?;
-                Ok(VerifyingKey::Rs256(Box::new(
-                    rsa::pkcs1v15::VerifyingKey::new(key),
-                )))
+                Ok(VerifyingKey::Rsa(Box::new(key), algorithm))
             }
             SignatureAlgorithm::EdDsa => {
                 jwk.expect_type("OKP", Some("Ed25519"))?;
@@ -369,11 +430,17 @@ impl Provider for RustCrypto {
                     signature::Verifier::verify(key.as_ref(), data, &signature).is_ok()
                 })
             }
-            VerifyingKey::Rs256(key) => {
-                rsa::pkcs1v15::Signature::try_from(signature).is_ok_and(|signature| {
+            VerifyingKey::Es384(key) => {
+                p384::ecdsa::Signature::from_slice(signature).is_ok_and(|signature| {
                     signature::Verifier::verify(key.as_ref(), data, &signature).is_ok()
                 })
             }
+            VerifyingKey::Es512(key) => {
+                p521::ecdsa::Signature::from_slice(signature).is_ok_and(|signature| {
+                    signature::Verifier::verify(key.as_ref(), data, &signature).is_ok()
+                })
+            }
+            VerifyingKey::Rsa(key, algorithm) => rsa_verify(key, *algorithm, data, signature),
             VerifyingKey::EdDsa(key) => {
                 ed25519_dalek::Signature::from_slice(signature).is_ok_and(|signature| {
                     signature::Verifier::verify(key.as_ref(), data, &signature).is_ok()

@@ -20,8 +20,12 @@ pub(crate) enum SigningKey {
 }
 
 pub(crate) enum VerifyingKey {
-    Es256(Vec<u8>),
-    Rs256 {
+    Ecdsa {
+        algorithm: &'static signature::EcdsaVerificationAlgorithm,
+        point: Vec<u8>,
+    },
+    Rsa {
+        algorithm: &'static signature::RsaParameters,
         n: Vec<u8>,
         e: Vec<u8>,
     },
@@ -82,10 +86,14 @@ fn pbkdf2_algorithm(algorithm: HashAlgorithm) -> pbkdf2::Algorithm {
 }
 
 fn ec_point(jwk: &Jwk) -> Result<Vec<u8>, CryptoError> {
-    jwk.expect_type("EC", Some("P-256"))?;
-    let x = jwk::fixed::<32>(jwk.x.as_ref())?;
-    let y = jwk::fixed::<32>(jwk.y.as_ref())?;
-    let mut point = Vec::with_capacity(65);
+    ec_point_of::<32>(jwk, "P-256")
+}
+
+fn ec_point_of<const N: usize>(jwk: &Jwk, curve: &str) -> Result<Vec<u8>, CryptoError> {
+    jwk.expect_type("EC", Some(curve))?;
+    let x = jwk::fixed::<N>(jwk.x.as_ref())?;
+    let y = jwk::fixed::<N>(jwk.y.as_ref())?;
+    let mut point = Vec::with_capacity(1 + 2 * N);
     point.push(0x04);
     point.extend_from_slice(&x);
     point.extend_from_slice(&y);
@@ -249,7 +257,14 @@ impl Provider for AwsLc {
             SignatureAlgorithm::Rs256 => rsa::KeyPair::generate(rsa::KeySize::Rsa2048)
                 .map(SigningKey::Rs256)
                 .map_err(|_| CryptoError::InvalidKey),
-            SignatureAlgorithm::EdDsa => Err(CryptoError::Unsupported),
+            SignatureAlgorithm::EdDsa
+            | SignatureAlgorithm::Es384
+            | SignatureAlgorithm::Es512
+            | SignatureAlgorithm::Rs384
+            | SignatureAlgorithm::Rs512
+            | SignatureAlgorithm::Ps256
+            | SignatureAlgorithm::Ps384
+            | SignatureAlgorithm::Ps512 => Err(CryptoError::Unsupported),
             SignatureAlgorithm::MlDsa44
             | SignatureAlgorithm::MlDsa65
             | SignatureAlgorithm::MlDsa87 => {
@@ -292,7 +307,14 @@ impl Provider for AwsLc {
                     .map(SigningKey::Rs256)
                     .map_err(|_| CryptoError::InvalidKey)
             }
-            SignatureAlgorithm::EdDsa => Err(CryptoError::Unsupported),
+            SignatureAlgorithm::EdDsa
+            | SignatureAlgorithm::Es384
+            | SignatureAlgorithm::Es512
+            | SignatureAlgorithm::Rs384
+            | SignatureAlgorithm::Rs512
+            | SignatureAlgorithm::Ps256
+            | SignatureAlgorithm::Ps384
+            | SignatureAlgorithm::Ps512 => Err(CryptoError::Unsupported),
             SignatureAlgorithm::MlDsa44
             | SignatureAlgorithm::MlDsa65
             | SignatureAlgorithm::MlDsa87 => {
@@ -401,16 +423,39 @@ impl Provider for AwsLc {
     ) -> Result<VerifyingKey, CryptoError> {
         jwk.expect_alg(algorithm.as_str())?;
         match algorithm {
-            SignatureAlgorithm::Es256 => {
-                let point = ec_point(jwk)?;
-                signature::UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, &point)
+            SignatureAlgorithm::Es256 | SignatureAlgorithm::Es384 | SignatureAlgorithm::Es512 => {
+                let (point, algorithm) = match algorithm {
+                    SignatureAlgorithm::Es384 => (
+                        ec_point_of::<48>(jwk, "P-384")?,
+                        &signature::ECDSA_P384_SHA384_FIXED,
+                    ),
+                    SignatureAlgorithm::Es512 => (
+                        ec_point_of::<66>(jwk, "P-521")?,
+                        &signature::ECDSA_P521_SHA512_FIXED,
+                    ),
+                    _ => (ec_point(jwk)?, &signature::ECDSA_P256_SHA256_FIXED),
+                };
+                signature::UnparsedPublicKey::new(algorithm, &point)
                     .parse()
                     .map_err(|_| CryptoError::InvalidKey)?;
-                Ok(VerifyingKey::Es256(point))
+                Ok(VerifyingKey::Ecdsa { algorithm, point })
             }
-            SignatureAlgorithm::Rs256 => {
+            SignatureAlgorithm::Rs256
+            | SignatureAlgorithm::Rs384
+            | SignatureAlgorithm::Rs512
+            | SignatureAlgorithm::Ps256
+            | SignatureAlgorithm::Ps384
+            | SignatureAlgorithm::Ps512 => {
                 let (n, e) = rsa_public(jwk)?;
-                Ok(VerifyingKey::Rs256 { n, e })
+                let algorithm: &'static signature::RsaParameters = match algorithm {
+                    SignatureAlgorithm::Rs384 => &signature::RSA_PKCS1_2048_8192_SHA384,
+                    SignatureAlgorithm::Rs512 => &signature::RSA_PKCS1_2048_8192_SHA512,
+                    SignatureAlgorithm::Ps256 => &signature::RSA_PSS_2048_8192_SHA256,
+                    SignatureAlgorithm::Ps384 => &signature::RSA_PSS_2048_8192_SHA384,
+                    SignatureAlgorithm::Ps512 => &signature::RSA_PSS_2048_8192_SHA512,
+                    _ => &signature::RSA_PKCS1_2048_8192_SHA256,
+                };
+                Ok(VerifyingKey::Rsa { algorithm, n, e })
             }
             SignatureAlgorithm::EdDsa => {
                 jwk.expect_type("OKP", Some("Ed25519"))?;
@@ -432,17 +477,13 @@ impl Provider for AwsLc {
 
     fn verify(key: &VerifyingKey, data: &[u8], signature_bytes: &[u8]) -> bool {
         match key {
-            VerifyingKey::Es256(point) => {
-                signature::UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, point)
+            VerifyingKey::Ecdsa { algorithm, point } => {
+                signature::UnparsedPublicKey::new(*algorithm, point)
                     .verify(data, signature_bytes)
                     .is_ok()
             }
-            VerifyingKey::Rs256 { n, e } => rsa::PublicKeyComponents { n, e }
-                .verify(
-                    &signature::RSA_PKCS1_2048_8192_SHA256,
-                    data,
-                    signature_bytes,
-                )
+            VerifyingKey::Rsa { algorithm, n, e } => rsa::PublicKeyComponents { n, e }
+                .verify(algorithm, data, signature_bytes)
                 .is_ok(),
             VerifyingKey::EdDsa(x) => signature::UnparsedPublicKey::new(&signature::ED25519, x)
                 .verify(data, signature_bytes)
