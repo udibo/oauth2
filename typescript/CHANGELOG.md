@@ -1,3 +1,9 @@
+## [0.100.1](https://github.com/udibo/oauth2/compare/0.100.0...0.100.1) (2026-12-05)
+
+### Bug Fixes
+
+* **typescript:** state where each language converts a store's operational error ([#408](https://github.com/udibo/oauth2/issues/408)) ([b3324ce](https://github.com/udibo/oauth2/commit/b3324cebce0b98c37116e9ac493cdb4f5325183b)), closes [#406](https://github.com/udibo/oauth2/issues/406)
+
 ## [0.100.0](https://github.com/udibo/oauth2/compare/0.99.2...0.100.0) (2026-12-05)
 
 ### Features
