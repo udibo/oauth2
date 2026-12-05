@@ -5503,6 +5503,48 @@ describe("HonoBff", () => {
       expect(afterRefresh.tokens.idToken).toBe("earlier-id-token");
     });
 
+    it("refreshes at the origin resolveOrigin gives, so the issuer at that origin may sign the ID token", async () => {
+      const { tokenService } = fixture;
+      fixture.lifetimes.accessTokenLifetime = 1;
+      const store = new MemorySessionStore();
+      const options = {
+        ...memoryStores(),
+        client: fixture.oauthClient,
+        cookie: { secure: false },
+        defaultReturnTo: "/",
+        csrf: { enabled: false },
+        refreshSkewSeconds: 60,
+        sessionStore: store,
+      };
+      const resourceServer = new HonoResourceServer({
+        resolve: () => ({ services: { tokenService } }),
+      });
+      const signingIn = new Hono();
+      signingIn.route("/auth", new HonoBff(options).routes());
+      const sess = cookieValue(
+        await completeLogin(signingIn),
+        "oauth2_session",
+      )!;
+
+      const preview = new HonoBff({
+        ...options,
+        resolveOrigin: () => "https://preview.example",
+      });
+      const app = new Hono();
+      app.use("/api/*", preview.attachToken(), resourceServer.protect());
+      app.get("/api/me", (c) => c.json({ ok: true }));
+      using exchange = vi.spyOn(fixture.oauthClient, "exchangeRefreshToken");
+
+      const apiRes = await app.request("/api/me", {
+        headers: { cookie: `oauth2_session=${sess}` },
+      });
+      expect(apiRes.status).toBe(200);
+      await apiRes.body?.cancel();
+      expect(exchange).toHaveBeenCalledWith(expect.any(String), {
+        origin: "https://preview.example",
+      });
+    });
+
     it("replaces the session's ID token with the one a refresh response carries", async () => {
       const { tokenService } = fixture;
       fixture.lifetimes.accessTokenLifetime = 1;
