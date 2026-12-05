@@ -1,3 +1,15 @@
+## [0.103.3](https://github.com/udibo/oauth2/compare/0.103.2...0.103.3) (2026-12-05)
+
+### Bug Fixes
+
+* **client:** refuse ID tokens with the wrong iss, aud or an expired exp ([#515](https://github.com/udibo/oauth2/issues/515)) ([a578b97](https://github.com/udibo/oauth2/commit/a578b97fd3abd3817921622dc2e565e0bd6c3171)), closes [#273](https://github.com/udibo/oauth2/issues/273) [#273](https://github.com/udibo/oauth2/issues/273)
+
+## [0.103.2](https://github.com/udibo/oauth2/compare/0.103.1...0.103.2) (2026-12-05)
+
+### Bug Fixes
+
+* **bff:** answer POST logout with 303 and Rust BFF errors with Problem Details ([#510](https://github.com/udibo/oauth2/issues/510)) ([7c300fd](https://github.com/udibo/oauth2/commit/7c300fd610461f6b4feff31bb74da7964434b30a)), closes [#507](https://github.com/udibo/oauth2/issues/507) [#317](https://github.com/udibo/oauth2/issues/317) [#501](https://github.com/udibo/oauth2/issues/501) [#502](https://github.com/udibo/oauth2/issues/502) [501/#502](https://github.com/501/oauth2/issues/502) [#273](https://github.com/udibo/oauth2/issues/273) [#509](https://github.com/udibo/oauth2/issues/509) [#501](https://github.com/udibo/oauth2/issues/501)
+
 ## [0.103.1](https://github.com/udibo/oauth2/compare/0.103.0...0.103.1) (2026-12-05)
 
 ### Bug Fixes

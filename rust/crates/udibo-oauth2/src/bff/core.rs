@@ -36,7 +36,8 @@ use super::session_store::{
 };
 use crate::client::{
     AuthRequestRecord, AuthRequestStorage, DirectClient, ExchangeOptions, LoginOptions,
-    RecordedMaxAge, SessionState, UserInfoClaims, authorize_param_name_refusal,
+    RecordedMaxAge, RefreshExchangeOptions, SessionState, UserInfoClaims,
+    authorize_param_name_refusal,
 };
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::{base64url_decode, base64url_encode, sha256_hash, timing_safe_equal_string};
@@ -1328,7 +1329,8 @@ impl Bff {
         {
             return Ok(AttachToken::Respond(finish(&jar, csrf_reject())));
         }
-        match self.resolve_session_entry(&jar).await? {
+        let origin = self.inner.origin_override(request);
+        match self.resolve_session_entry(&jar, origin).await? {
             Err(too_large) => Ok(AttachToken::Respond(finish(
                 &jar,
                 error_json(&OAuth2Error::new(ErrorCode::Server, too_large.to_string())),
@@ -1354,6 +1356,7 @@ impl Bff {
     async fn resolve_session_entry(
         &self,
         jar: &CookieJar,
+        origin: Option<String>,
     ) -> Result<Result<Resolution, SessionCookieTooLarge>, OAuth2Error> {
         let inner = &self.inner;
         let Some(cookie_value) = jar.get(&inner.cookie_name) else {
@@ -1378,7 +1381,7 @@ impl Bff {
         }
         let entry = SessionEntry { cookie_value, data };
         Ok(self
-            .refresh_session_entry(jar, entry)
+            .refresh_session_entry(jar, entry, origin)
             .await
             .map(|outcome| match outcome {
                 RefreshOutcome::Refreshed(entry) => Resolution::Active(entry),
@@ -1391,10 +1394,11 @@ impl Bff {
         &self,
         jar: &CookieJar,
         entry: SessionEntry,
+        origin: Option<String>,
     ) -> Result<RefreshOutcome, SessionCookieTooLarge> {
         let inner = &self.inner;
         let previous = entry.cookie_value.clone();
-        let outcome = self.shared_refresh(entry).await;
+        let outcome = self.shared_refresh(entry, origin).await;
         match &outcome {
             RefreshOutcome::Refreshed(refreshed) if refreshed.cookie_value != previous => {
                 if let Some(too_large) = inner.session_cookie_too_large(&refreshed.cookie_value) {
@@ -1410,7 +1414,7 @@ impl Bff {
         Ok(outcome)
     }
 
-    async fn shared_refresh(&self, entry: SessionEntry) -> RefreshOutcome {
+    async fn shared_refresh(&self, entry: SessionEntry, origin: Option<String>) -> RefreshOutcome {
         let key = entry.cookie_value.clone();
         let (shared, task) = {
             let mut refreshes = self.inner.refreshes();
@@ -1431,7 +1435,7 @@ impl Bff {
                         key,
                         mine,
                     };
-                    let outcome = refresh_unless_replaced(&inner, entry).await;
+                    let outcome = refresh_unless_replaced(&inner, entry, origin).await;
                     drop(slot);
                     let _ = sender.send(outcome);
                 });
@@ -1490,9 +1494,13 @@ impl Drop for PendingRotation<'_> {
     }
 }
 
-async fn refresh_unless_replaced(inner: &Arc<Inner>, entry: SessionEntry) -> RefreshOutcome {
+async fn refresh_unless_replaced(
+    inner: &Arc<Inner>,
+    entry: SessionEntry,
+    origin: Option<String>,
+) -> RefreshOutcome {
     let Some(memo) = &inner.rotated else {
-        return locked_refresh(inner, entry).await;
+        return locked_refresh(inner, entry, origin).await;
     };
     let mut latest = entry.cookie_value.clone();
     for _ in 0..MAX_ROTATED_COOKIE_HOPS {
@@ -1516,7 +1524,7 @@ async fn refresh_unless_replaced(inner: &Arc<Inner>, entry: SessionEntry) -> Ref
         pending: Some(memo.start(&entry.cookie_value)),
     };
     let previous = entry.cookie_value.clone();
-    let outcome = locked_refresh(inner, entry).await;
+    let outcome = locked_refresh(inner, entry, origin).await;
     let successor = match &outcome {
         RefreshOutcome::Refreshed(refreshed) if refreshed.cookie_value != previous => {
             Some(refreshed.cookie_value.as_str())
@@ -1527,7 +1535,11 @@ async fn refresh_unless_replaced(inner: &Arc<Inner>, entry: SessionEntry) -> Ref
     outcome
 }
 
-async fn locked_refresh(inner: &Arc<Inner>, entry: SessionEntry) -> RefreshOutcome {
+async fn locked_refresh(
+    inner: &Arc<Inner>,
+    entry: SessionEntry,
+    origin: Option<String>,
+) -> RefreshOutcome {
     let Some(lock) = inner.store.refresh_lock() else {
         if !inner.warned_no_refresh_lock.swap(true, Ordering::Relaxed) {
             tracing::warn!(
@@ -1536,7 +1548,7 @@ async fn locked_refresh(inner: &Arc<Inner>, entry: SessionEntry) -> RefreshOutco
                  RefreshLockStore on a shared store"
             );
         }
-        return exchange_refresh(inner, entry, None).await;
+        return exchange_refresh(inner, entry, origin, None).await;
     };
     let task_inner = inner.clone();
     let seen = entry.data.clone();
@@ -1559,6 +1571,7 @@ async fn locked_refresh(inner: &Arc<Inner>, entry: SessionEntry) -> RefreshOutco
                 cookie_value,
                 data: current,
             },
+            origin,
             Some(lease),
         )
         .await
@@ -1579,9 +1592,17 @@ fn refreshed_since(seen: &SessionData, current: &SessionData) -> bool {
         || current.tokens.access_token.expose_secret() != seen.tokens.access_token.expose_secret()
 }
 
+fn refresh_options(origin: Option<String>) -> RefreshExchangeOptions {
+    match origin {
+        Some(origin) => RefreshExchangeOptions::new().with_origin(origin),
+        None => RefreshExchangeOptions::new(),
+    }
+}
+
 async fn exchange_refresh(
     inner: &Arc<Inner>,
     entry: SessionEntry,
+    origin: Option<String>,
     lease: Option<Arc<dyn RefreshLease>>,
 ) -> RefreshOutcome {
     let SessionEntry { cookie_value, data } = entry;
@@ -1591,7 +1612,7 @@ async fn exchange_refresh(
     let attempt: Result<RefreshOutcome, OAuth2Error> = async {
         let result = inner
             .client
-            .exchange_refresh_token(refresh_token.expose_secret())
+            .exchange_refresh_token(refresh_token.expose_secret(), &refresh_options(origin))
             .await?;
         let mut tokens = result.tokens;
         if tokens.id_token.is_none() {

@@ -538,6 +538,7 @@ pub struct ProxyRequest {
     headers: HeaderMap,
     entry: Box<SessionEntry>,
     jar: Arc<CookieJar>,
+    origin: Option<String>,
     can_retry: bool,
 }
 
@@ -666,7 +667,8 @@ impl BffProxy {
                 )),
             )));
         };
-        let entry = match bff.resolve_session_entry(&jar).await? {
+        let origin = inner.origin_override(request);
+        let entry = match bff.resolve_session_entry(&jar, origin.clone()).await? {
             Err(too_large) => {
                 return Ok(ProxyStep::Respond(finish(
                     &jar,
@@ -696,6 +698,7 @@ impl BffProxy {
             headers,
             entry,
             jar,
+            origin,
             can_retry,
         }))
     }
@@ -722,9 +725,14 @@ impl BffProxy {
             headers: upstream_headers,
             entry,
             jar,
+            origin,
             ..
         } = request;
-        let outcome = match self.bff.refresh_session_entry(&jar, *entry).await {
+        let outcome = match self
+            .bff
+            .refresh_session_entry(&jar, *entry, origin.clone())
+            .await
+        {
             Ok(outcome) => outcome,
             Err(too_large) => {
                 return Ok(ProxyAnswer::Respond(finish(
@@ -760,6 +768,7 @@ impl BffProxy {
             headers,
             entry,
             jar,
+            origin,
             can_retry: false,
         }))
     }

@@ -826,7 +826,9 @@ fn a_confidential_client_authenticates_with_basic_and_gets_client_credentials() 
 fn maps_token_endpoint_failures() {
     let setup = Setup::new();
     let client = setup.endpoints();
-    let exchange = || block_on(client.exchange_refresh_token("r")).unwrap_err();
+    let exchange = || {
+        block_on(client.exchange_refresh_token("r", &RefreshExchangeOptions::new())).unwrap_err()
+    };
     setup.http.json(
         TOKEN,
         400,
@@ -868,7 +870,7 @@ fn maps_token_endpoint_failures() {
     assert_eq!(setup.http.sent().len(), 5);
     let missing = DirectClient::new(setup.options()).unwrap();
     assert!(
-        block_on(missing.exchange_refresh_token("r"))
+        block_on(missing.exchange_refresh_token("r", &RefreshExchangeOptions::new()))
             .unwrap_err()
             .description()
             .unwrap()
@@ -1391,7 +1393,8 @@ fn logout_revokes_clears_and_returns_the_end_session_url() {
     let client = DirectClient::new(setup.options().with_endpoints(full_endpoints())).unwrap();
     let state = sign_in(&client, "/");
     let mut body = token("access", Some("refresh"));
-    body["id_token"] = json!("id.token.value");
+    let hint = id_token(&json!({"aud": "app", "exp": 1_700_000_060}));
+    body["id_token"] = json!(hint);
     setup.http.json(TOKEN, 200, body);
     block_on(client.handle_authorization_callback(
         &format!("code=c&state={state}"),
@@ -1408,7 +1411,7 @@ fn logout_revokes_clears_and_returns_the_end_session_url() {
         query(&url),
         [
             ("ui".to_owned(), "compact".to_owned()),
-            ("id_token_hint".to_owned(), "id.token.value".to_owned()),
+            ("id_token_hint".to_owned(), hint),
             (
                 "post_logout_redirect_uri".to_owned(),
                 "https://app.example/bye".to_owned()
@@ -1626,12 +1629,12 @@ fn every_error_the_client_returns_is_marked_upstream() {
     upstream_says_no(&setup, TOKEN);
     errors.push((
         "refresh token exchange",
-        block_on(client.exchange_refresh_token("r")).unwrap_err(),
+        block_on(client.exchange_refresh_token("r", &RefreshExchangeOptions::new())).unwrap_err(),
     ));
     setup.http.json(TOKEN, 200, json!({"token_type": "Bearer"}));
     errors.push((
         "malformed token response",
-        block_on(client.exchange_refresh_token("r")).unwrap_err(),
+        block_on(client.exchange_refresh_token("r", &RefreshExchangeOptions::new())).unwrap_err(),
     ));
     setup.http.reply(
         TOKEN,
@@ -1641,12 +1644,12 @@ fn every_error_the_client_returns_is_marked_upstream() {
     );
     errors.push((
         "refused address",
-        block_on(client.exchange_refresh_token("r")).unwrap_err(),
+        block_on(client.exchange_refresh_token("r", &RefreshExchangeOptions::new())).unwrap_err(),
     ));
     setup.http.reply(TOKEN, Err(HttpError::Timeout));
     errors.push((
         "timeout",
-        block_on(client.exchange_refresh_token("r")).unwrap_err(),
+        block_on(client.exchange_refresh_token("r", &RefreshExchangeOptions::new())).unwrap_err(),
     ));
     errors.push((
         "malformed id token",
@@ -1709,5 +1712,177 @@ fn every_error_the_client_returns_is_marked_upstream() {
             .iter()
             .any(|(_, error)| error.code() != ErrorCode::Server),
         "the table covers codes other than server_error"
+    );
+}
+
+fn exchanging(
+    setup: &Setup,
+    client: &DirectClient,
+    claims: &Value,
+    origin: Option<&str>,
+) -> Result<ExchangeResult, OAuth2Error> {
+    let state = sign_in(client, "/");
+    let mut body = token("access", None);
+    body["id_token"] = json!(id_token(claims));
+    setup.http.json(TOKEN, 200, body);
+    let mut options = ExchangeOptions::new();
+    if let Some(origin) = origin {
+        options = options.with_origin(origin);
+    }
+    block_on(client.exchange_authorization_code("c", &state, &options))
+}
+
+fn valid_id_token() -> Value {
+    json!({"iss": ISSUER, "aud": "app", "sub": "user-1", "exp": 1_700_000_060})
+}
+
+fn with_claim(name: &str, value: Value) -> Value {
+    let mut claims = valid_id_token();
+    claims[name] = value;
+    claims
+}
+
+fn issuer_client(setup: &Setup) -> DirectClient {
+    setup.discovers(json!({
+        "issuer": ISSUER,
+        "authorization_endpoint": AUTHORIZE,
+        "token_endpoint": TOKEN,
+    }));
+    setup.issuer()
+}
+
+fn refused_id_token(result: Result<ExchangeResult, OAuth2Error>, problem: &str) {
+    let error = result.unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Server);
+    let description = error.description().unwrap_or_default();
+    assert!(description.contains(problem), "{description}");
+}
+
+#[test]
+fn an_id_token_for_this_client_from_the_issuer_that_has_not_expired_is_accepted() {
+    let setup = Setup::new();
+    let client = issuer_client(&setup);
+    let exchanged = exchanging(&setup, &client, &valid_id_token(), None).unwrap();
+    assert!(exchanged.tokens.id_token.is_some());
+    exchanging(
+        &setup,
+        &client,
+        &with_claim("aud", json!(["api", "app"])),
+        None,
+    )
+    .unwrap();
+}
+
+#[test]
+fn an_id_token_whose_aud_does_not_include_this_client_is_refused() {
+    let setup = Setup::new();
+    let client = issuer_client(&setup);
+    refused_id_token(
+        exchanging(
+            &setup,
+            &client,
+            &with_claim("aud", json!(["api", "other"])),
+            None,
+        ),
+        "aud does not include this client",
+    );
+}
+
+#[test]
+fn an_id_token_from_another_issuer_is_refused() {
+    let setup = Setup::new();
+    let client = issuer_client(&setup);
+    refused_id_token(
+        exchanging(
+            &setup,
+            &client,
+            &with_claim("iss", json!("https://evil.example")),
+            None,
+        ),
+        "iss is not the issuer",
+    );
+}
+
+#[test]
+fn the_issuer_at_the_login_origin_is_accepted() {
+    let setup = Setup::new();
+    let client = issuer_client(&setup);
+    exchanging(
+        &setup,
+        &client,
+        &with_claim("iss", json!("https://preview.example")),
+        Some("https://preview.example"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn no_iss_is_checked_when_the_client_knows_no_issuer() {
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    exchanging(
+        &setup,
+        &client,
+        &with_claim("iss", json!("https://elsewhere.example")),
+        None,
+    )
+    .unwrap();
+}
+
+#[test]
+fn an_id_token_whose_exp_has_been_reached_or_is_missing_is_refused() {
+    let setup = Setup::new();
+    let client = issuer_client(&setup);
+    refused_id_token(
+        exchanging(
+            &setup,
+            &client,
+            &with_claim("exp", json!(1_700_000_000)),
+            None,
+        ),
+        "has expired",
+    );
+    let mut without_exp = valid_id_token();
+    without_exp.as_object_mut().unwrap().remove("exp");
+    refused_id_token(
+        exchanging(&setup, &client, &without_exp, None),
+        "has expired",
+    );
+}
+
+#[test]
+fn an_id_token_that_is_not_a_jwt_is_refused() {
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    let state = sign_in(&client, "/");
+    let mut body = token("access", None);
+    body["id_token"] = json!("not-a-jwt");
+    setup.http.json(TOKEN, 200, body);
+    refused_id_token(
+        block_on(client.exchange_authorization_code("c", &state, &ExchangeOptions::new())),
+        "not a JWT with a JSON object payload",
+    );
+}
+
+#[test]
+fn a_refreshed_id_token_from_another_issuer_is_refused_even_at_the_session_origin() {
+    let setup = Setup::new();
+    let client = issuer_client(&setup);
+    let mut body = token("access", None);
+    body["id_token"] = json!(id_token(&with_claim("iss", json!("https://evil.example"))));
+    setup.http.json(TOKEN, 200, body);
+    refused_id_token(
+        block_on(client.exchange_refresh_token(
+            "r",
+            &RefreshExchangeOptions::new().with_origin("https://preview.example"),
+        )),
+        "iss is not the issuer",
+    );
+    let mut body = token("access", None);
+    body["id_token"] = json!(id_token(&with_claim("aud", json!("other"))));
+    setup.http.json(TOKEN, 200, body);
+    refused_id_token(
+        block_on(client.exchange_refresh_token("r", &RefreshExchangeOptions::new())),
+        "aud does not include this client",
     );
 }

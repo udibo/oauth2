@@ -82,7 +82,10 @@ impl Bff {
             {
                 return Ok(Protected::Respond(finish(&jar, csrf_reject())));
             }
-            match self.resolve_session_entry(&jar).await? {
+            match self
+                .resolve_session_entry(&jar, inner.origin_override(request))
+                .await?
+            {
                 Err(too_large) => {
                     return Ok(Protected::Respond(finish(
                         &jar,

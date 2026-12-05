@@ -281,6 +281,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `DirectClient` | `udibo_oauth2::client::DirectClient` | client |  |
 | `DirectClientOptions` | `udibo_oauth2::client::DirectClientOptions` | client |  |
 | `ExchangeOptions` | `udibo_oauth2::client::ExchangeOptions` | client |  |
+| `RefreshExchangeOptions` | `udibo_oauth2::client::RefreshExchangeOptions` | client |  |
 | `ExchangeResult` | `udibo_oauth2::client::ExchangeResult` | client |  |
 | `IntrospectionResult` | `udibo_oauth2::client::IntrospectionResult` | client |  |
 | `LoginOptions` | `udibo_oauth2::client::LoginOptions` | client |  |

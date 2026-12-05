@@ -116,6 +116,14 @@ func matchesJWK(key *jose.JSONWebKey, alg string) bool {
 
 // GetToken verifies an RFC 9068 access token before resolving its application models.
 func (r *JWKSTokenReader) GetToken(ctx context.Context, compact string) (*Token, error) {
+	payload, err := r.verifyJWT(ctx, compact, "at+jwt", "application/at+jwt")
+	if err != nil || payload == nil {
+		return nil, err
+	}
+	return r.token(ctx, compact, payload)
+}
+
+func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types ...string) ([]byte, error) {
 	header, _, ok := strings.Cut(compact, ".")
 	if !ok || len(compact) > 65536 || strings.Count(compact, ".") != 2 {
 		return nil, nil
@@ -129,7 +137,7 @@ func (r *JWKSTokenReader) GetToken(ctx context.Context, compact string) (*Token,
 		return nil, nil
 	}
 	typ := strings.ToLower(memberString(fields, "typ"))
-	if typ != "at+jwt" && typ != "application/at+jwt" {
+	if fields["typ"] != nil && typ == "" || !slices.Contains(types, typ) {
 		return nil, nil
 	}
 	alg := memberString(fields, "alg")
@@ -175,7 +183,7 @@ func (r *JWKSTokenReader) GetToken(ctx context.Context, compact string) (*Token,
 		if err != nil {
 			continue
 		}
-		return r.token(ctx, compact, payload)
+		return payload, nil
 	}
 	return nil, nil
 }

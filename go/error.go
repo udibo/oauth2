@@ -3,7 +3,6 @@ package oauth2
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -34,6 +33,7 @@ type ErrorOptions struct {
 type Error struct {
 	problem   *httperror.Error
 	code, uri string
+	upstream  bool
 }
 
 // NewError creates a protocol error using the status and title in spec/errors.yaml.
@@ -77,14 +77,25 @@ func newError(o ErrorOptions, status int) (*Error, error) {
 	return &Error{problem: problem, code: o.Code, uri: o.URI}, nil
 }
 
-// ProtocolError returns a wrapped OAuth error or converts an operational
-// failure to a redacted server_error.
+// upstreamError is the constructor for protocol errors from client exchanges.
+// Only callers that have checked the code against errorCodes use it.
+func upstreamError(code, message string) *Error {
+	e, _ := NewError(ErrorOptions{Code: code, Message: message})
+	e.upstream = true
+	return e
+}
+
+// IsUpstream reports whether this error describes the client's own exchange.
+func (e *Error) IsUpstream() bool { return e.upstream }
+
+// ProtocolError converts a service failure into a public endpoint error.
+// Only a directly returned local OAuth error controls the response. Wrapped
+// and upstream errors remain available as the unexposed cause.
 func ProtocolError(err error) *Error {
-	var e *Error
-	if errors.As(err, &e) && e != nil {
+	if e, ok := err.(*Error); ok && e != nil && !e.upstream {
 		return e
 	}
-	e, _ = NewError(ErrorOptions{Code: "server_error", Message: "unexpected error", Cause: err})
+	e, _ := NewError(ErrorOptions{Code: "server_error", Message: "unexpected error", Cause: err})
 	return e
 }
 
@@ -99,6 +110,9 @@ func (e *Error) Code() string { return e.code }
 
 // Write writes either supported error format and preserves repeated response headers.
 func (e *Error) Write(w http.ResponseWriter, format ErrorFormat) error {
+	if e.upstream {
+		return ProtocolError(e).Write(w, format)
+	}
 	switch format {
 	case ProblemDetailsFormat:
 		return e.problem.Write(w)

@@ -27,6 +27,7 @@ use super::http::{
     ReportedError, assert_field, assert_token_response, build_error, client_error,
     error_from_response, receive_json, sanitize_provider_text, send, send_guarded, send_within,
 };
+use super::id_token::{IdTokenExpectations, check_id_token_claims};
 use super::storage::{
     AuthRequestRecord, AuthRequestStorage, DEFAULT_AUTH_REQUEST_TTL, MemoryTokenStorage,
     RecordedMaxAge, RefreshTokenStorage, TokenBundle, TokenStorage,
@@ -515,6 +516,28 @@ pub struct AuthorizationCallbackResult {
     /// The return-to path recorded at login, passed through
     /// [`safe_return_to`] so a value that is not an in-app path is `/`.
     pub return_to: Option<String>,
+}
+
+/// Options for [`DirectClient::exchange_refresh_token`].
+#[derive(Clone, Debug, Default)]
+#[must_use]
+pub struct RefreshExchangeOptions {
+    origin: Option<String>,
+}
+
+impl RefreshExchangeOptions {
+    /// No options.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The origin the session signed in at, when
+    /// [`LoginOptions::with_origin`] moved it: an `id_token` whose `iss` is
+    /// the issuer at that origin is accepted as well as the issuer.
+    pub fn with_origin(mut self, origin: impl Into<String>) -> Self {
+        self.origin = Some(origin.into());
+        self
+    }
 }
 
 /// Options for [`DirectClient::exchange_authorization_code`].
@@ -1354,6 +1377,9 @@ impl DirectClient {
     ///   auth-request TTL.
     /// - `temporarily_unavailable` when the token endpoint cannot be reached.
     /// - The error the token endpoint returned.
+    /// - `server_error` when the response carries an `id_token` that is not
+    ///   a JWT, or whose `iss` (the issuer, or the issuer at the options'
+    ///   origin), `aud` or `exp` fails OpenID Connect Core 1.0 §3.1.3.7.
     pub async fn exchange_authorization_code(
         &self,
         code: &str,
@@ -1394,7 +1420,7 @@ impl DirectClient {
         if let Some(redirect_uri) = redirect_uri.filter(|value| !value.is_empty()) {
             body.push(("redirect_uri", redirect_uri));
         }
-        let raw = self.post_token(body).await?;
+        let raw = self.post_token(body, options.origin.as_deref()).await?;
         Ok(ExchangeResult {
             tokens: response_to_bundle(&raw, self.clock.now()),
             refresh_token: string_field(&raw, "refresh_token").map(SecretString::from),
@@ -1412,17 +1438,24 @@ impl DirectClient {
     ///
     /// # Errors
     ///
-    /// `temporarily_unavailable` when the token endpoint cannot be reached,
-    /// or the error it returned.
+    /// - `temporarily_unavailable` when the token endpoint cannot be reached.
+    /// - The error the token endpoint returned.
+    /// - `server_error` when the response carries an `id_token` that is not
+    ///   a JWT, or whose `iss` (the issuer, or the issuer at the options'
+    ///   origin), `aud` or `exp` fails OpenID Connect Core 1.0 §3.1.3.7.
     pub async fn exchange_refresh_token(
         &self,
         refresh_token: &str,
+        options: &RefreshExchangeOptions,
     ) -> Result<ExchangeResult, OAuth2Error> {
         let raw = self
-            .post_token(vec![
-                ("grant_type", "refresh_token".to_owned()),
-                ("refresh_token", refresh_token.to_owned()),
-            ])
+            .post_token(
+                vec![
+                    ("grant_type", "refresh_token".to_owned()),
+                    ("refresh_token", refresh_token.to_owned()),
+                ],
+                options.origin.as_deref(),
+            )
             .await?;
         Ok(ExchangeResult {
             tokens: response_to_bundle(&raw, self.clock.now()),
@@ -1462,7 +1495,7 @@ impl DirectClient {
             body.push(("scope", scope.to_owned()));
         }
         let version = self.session_version.fetch_add(1, Ordering::SeqCst) + 1;
-        let raw = self.post_token(body).await?;
+        let raw = self.post_token(body, None).await?;
         let tokens = self.save_tokens(&raw, version, false).await?;
         self.events.emit(&ClientEvent::Authenticated {
             tokens: tokens.clone(),
@@ -1539,10 +1572,13 @@ impl DirectClient {
         loop {
             let attempt = async {
                 let raw = self
-                    .post_token(vec![
-                        ("grant_type", "refresh_token".to_owned()),
-                        ("refresh_token", presented.expose_secret().to_owned()),
-                    ])
+                    .post_token(
+                        vec![
+                            ("grant_type", "refresh_token".to_owned()),
+                            ("refresh_token", presented.expose_secret().to_owned()),
+                        ],
+                        None,
+                    )
                     .await?;
                 self.save_tokens(&raw, version, true).await
             };
@@ -1680,14 +1716,17 @@ impl DirectClient {
                 ));
             }
             let attempt = self
-                .post_token(vec![
-                    (
-                        "grant_type",
-                        "urn:ietf:params:oauth:grant-type:device_code".to_owned(),
-                    ),
-                    ("device_code", device_code.to_owned()),
-                    ("client_id", self.client_id.clone()),
-                ])
+                .post_token(
+                    vec![
+                        (
+                            "grant_type",
+                            "urn:ietf:params:oauth:grant-type:device_code".to_owned(),
+                        ),
+                        ("device_code", device_code.to_owned()),
+                        ("client_id", self.client_id.clone()),
+                    ],
+                    None,
+                )
                 .await;
             match attempt {
                 Ok(raw) => {
@@ -1818,8 +1857,12 @@ impl DirectClient {
     ///
     /// **It verifies nothing**: not the signature, `iss`, `aud`, `exp` or
     /// `nonce`. Use it only on an ID token this client received from its own
-    /// token endpoint, as [`get_user`](Self::get_user) does; verify any other
-    /// against the server's JWKS.
+    /// token endpoint, as [`get_user`](Self::get_user) does: every token
+    /// response is refused unless its `id_token`'s `iss` is the issuer, its
+    /// `aud` includes this client and it has not expired. The signature is
+    /// not checked there either, since the token came straight from the
+    /// token endpoint (OpenID Connect Core 1.0 §3.1.3.7 step 6). Verify any
+    /// other ID token against the server's JWKS.
     ///
     /// # Errors
     ///
@@ -2269,6 +2312,7 @@ impl DirectClient {
     async fn post_token(
         &self,
         mut body: Vec<(&'static str, String)>,
+        origin: Option<&str>,
     ) -> Result<Map<String, Value>, OAuth2Error> {
         const WHAT: &str = "token endpoint";
         let endpoint = self.require_endpoint(Endpoint::Token).await?;
@@ -2300,10 +2344,35 @@ impl DirectClient {
                 Err(error) => return Err(error),
                 Ok(response) => {
                     assert_token_response(&response, WHAT)?;
+                    if let Some(id_token) = response.get("id_token") {
+                        let issuers = self.id_token_issuers(origin);
+                        check_id_token_claims(
+                            id_token,
+                            &IdTokenExpectations {
+                                issuers: &issuers,
+                                client_id: &self.client_id,
+                                now: self.clock.now(),
+                            },
+                        )?;
+                    }
                     return Ok(response);
                 }
             }
         }
+    }
+
+    fn id_token_issuers(&self, origin: Option<&str>) -> Vec<String> {
+        let issuer = self
+            .lock()
+            .metadata
+            .as_ref()
+            .map(|metadata| metadata.issuer.clone())
+            .or_else(|| self.issuer.clone());
+        let Some(issuer) = issuer else {
+            return Vec::new();
+        };
+        let moved = origin.and_then(|origin| issuer_at_origin(&issuer, origin));
+        std::iter::once(issuer).chain(moved).collect()
     }
 
     async fn save_tokens(
