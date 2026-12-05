@@ -191,6 +191,25 @@ describe("spec files", () => {
     });
   }
 
+  it("has only the files and sections these tests check", () => {
+    const checked: Record<string, string[]> = {
+      "defaults.yaml": ["defaults"],
+      "endpoints.yaml": ["endpoints"],
+      "errors.yaml": ["errors", "responses"],
+      "expiry.yaml": ["cases", "rules", "scope"],
+      "metadata.yaml": ["conditions", "fields"],
+      "passkeys.yaml": ["algorithms", "defaults", "rules"],
+    };
+    expect(
+      Object.fromEntries(
+        specFiles.map((name) => [
+          name,
+          Object.keys(readSpec<object>(name)).toSorted(byText),
+        ]),
+      ),
+    ).toEqual(checked);
+  });
+
   it("lists each error code, endpoint, default and metadata field once", () => {
     const names = [
       errorsSpec.errors.map((entry) => entry.code),
