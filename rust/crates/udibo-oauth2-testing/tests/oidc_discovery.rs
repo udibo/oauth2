@@ -278,15 +278,16 @@ mod metadata_fields {
                 verifier.to_owned()
             }
         }
-        let mut methods = ChallengeMethods::default();
+        let mut methods = ChallengeMethods::empty();
         methods.insert("plain", Plain);
+        methods.insert("S256", udibo_oauth2::pkce::S256);
         let server = server(|builder| {
             builder
                 .authorization_code(AuthorizationCodeGrant::new().with_challenge_methods(methods))
         });
         assert_eq!(
             metadata(&server)["code_challenge_methods_supported"],
-            json!(["S256", "plain"])
+            json!(["plain", "S256"])
         );
     }
 
