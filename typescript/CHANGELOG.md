@@ -1,3 +1,9 @@
+## [0.103.1](https://github.com/udibo/oauth2/compare/0.103.0...0.103.1) (2026-12-05)
+
+### Bug Fixes
+
+* **typescript:** keep every Set-Cookie field in OAuth error responses ([#460](https://github.com/udibo/oauth2/issues/460)) ([51dd98c](https://github.com/udibo/oauth2/commit/51dd98cc7229745c5410ca43d19ee487ce068ff3))
+
 ## [0.103.0](https://github.com/udibo/oauth2/compare/0.102.1...0.103.0) (2026-12-05)
 
 ### Features
