@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use udibo_oauth2::OAuth2Types;
+use udibo_oauth2::dpop::{DpopReplayStore, MemoryDpopReplayStore};
 use udibo_oauth2::models::{Client, Token};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
@@ -15,8 +16,9 @@ use udibo_oauth2::services::{
 };
 use udibo_oauth2_testing::contract::{
     AuthorizationCodeFixture, ClaimBarrier, ClaimFixture, ContractTokenStore,
-    DeviceAuthorizationFixture, Fixture, ServicesFixture, TokenGeneratorFixture,
-    TokenPolicyFixture, TokenReaderCase, TokenReaderFixture, TokenStoreFixture,
+    DeviceAuthorizationFixture, DpopReplayStoreFixture, Fixture, ServicesFixture,
+    TokenGeneratorFixture, TokenPolicyFixture, TokenReaderCase, TokenReaderFixture,
+    TokenStoreFixture,
 };
 use udibo_oauth2_testing::{
     MemoryAuthorizationCodeService, MemoryClientService, MemoryDeviceAuthorizationService,
@@ -100,6 +102,7 @@ pub struct Memory<S: TokenShape = Plain> {
     pub tokens: Arc<dyn ContractTokenStore<App>>,
     pub policy: DefaultTokenPolicy,
     pub barrier: Option<ClaimBarrier>,
+    pub replay: MemoryDpopReplayStore,
     shape: PhantomData<S>,
 }
 
@@ -133,6 +136,7 @@ impl<S: TokenShape> Fixture for Memory<S> {
             tokens,
             policy: DefaultTokenPolicy::new(),
             barrier,
+            replay: MemoryDpopReplayStore::new(),
             shape: PhantomData,
             users,
             clients,
@@ -239,6 +243,12 @@ impl<S: TokenShape> TokenPolicyFixture for Memory<S> {
 
     fn make_client(&self) -> TestClient {
         ServicesFixture::make_client(self, 1, "authorization_code")
+    }
+}
+
+impl<S: TokenShape> DpopReplayStoreFixture for Memory<S> {
+    fn replay_store(&self) -> &dyn DpopReplayStore {
+        &self.replay
     }
 }
 

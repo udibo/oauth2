@@ -4,8 +4,8 @@
 //! Implement [`Fixture`] and the suite's fixture trait ([`ServicesFixture`],
 //! and [`AuthorizationCodeFixture`], [`DeviceAuthorizationFixture`],
 //! [`TokenStoreFixture`] or [`ClaimFixture`] for those suites;
-//! [`TokenPolicyFixture`], [`TokenGeneratorFixture`] and
-//! [`TokenReaderFixture`] stand alone) on a
+//! [`TokenPolicyFixture`], [`TokenGeneratorFixture`],
+//! [`TokenReaderFixture`] and [`DpopReplayStoreFixture`] stand alone) on a
 //! type that builds fresh stores, then expand a suite's macro in a test file. Each case
 //! becomes a test named after its id:
 //!
@@ -39,6 +39,7 @@ pub mod client;
 pub mod code_exchange;
 pub mod device_authorization;
 pub mod device_code_exchange;
+pub mod dpop_replay_store;
 pub mod dpop_token_storage;
 pub mod token_exchange;
 pub mod token_generator;
@@ -57,6 +58,7 @@ use std::time::Duration;
 
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::clock::{Clock, SystemClock};
+use udibo_oauth2::dpop::DpopReplayStore;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::services::{
     AuthorizationCodeService, AuthorizationCodeTokenStore, ClientService,
@@ -455,6 +457,18 @@ pub trait TokenReaderFixture: Fixture {
     fn user_id(&self, user: &<Self::Types as OAuth2Types>::User) -> String;
 }
 
+/// Builds the replay store under test for the `dpop-replay-store` suite.
+pub trait DpopReplayStoreFixture: Fixture {
+    /// The store under test.
+    fn replay_store(&self) -> &dyn DpopReplayStore;
+
+    /// The time the store's clock reads, which expiry times in the cases are
+    /// relative to. Defaults to the system clock.
+    fn now(&self) -> std::time::SystemTime {
+        SystemClock.now()
+    }
+}
+
 /// Builds the token policy under test for the `token-policy` suite.
 pub trait TokenPolicyFixture: Fixture {
     /// The application's types.
@@ -604,9 +618,9 @@ macro_rules! __contract_suite {
 pub use crate::{
     run_authorization_code_service_contract_tests, run_client_service_contract_tests,
     run_code_exchange_contract_tests, run_device_authorization_service_contract_tests,
-    run_device_code_exchange_contract_tests, run_dpop_token_storage_contract_tests,
-    run_token_exchange_contract_tests, run_token_generator_contract_tests,
-    run_token_policy_contract_tests, run_token_reader_contract_tests,
-    run_token_rotation_contract_tests, run_token_store_contract_tests,
-    run_user_service_contract_tests,
+    run_device_code_exchange_contract_tests, run_dpop_replay_store_contract_tests,
+    run_dpop_token_storage_contract_tests, run_token_exchange_contract_tests,
+    run_token_generator_contract_tests, run_token_policy_contract_tests,
+    run_token_reader_contract_tests, run_token_rotation_contract_tests,
+    run_token_store_contract_tests, run_user_service_contract_tests,
 };

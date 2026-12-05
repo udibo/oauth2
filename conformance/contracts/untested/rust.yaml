@@ -6,10 +6,6 @@ ids:
   - token-rotation/answers-refresh-loses-claim-concurrent
   - token-rotation/answers-replay-arrives-rotation-held
   # The resource server and client (#301 to #305).
-  - dpop-replay-store/spends-key-once
-  - dpop-replay-store/spends-distinct-keys-independently
-  - dpop-replay-store/lets-exactly-concurrent-spends-key
-  - dpop-replay-store/spends-key-again-once-record
   - token-flow-store/save-get/returns-null-unknown-token-hash
   - token-flow-store/save-get/round-trips-every-field-saved
   - token-flow-store/save-get/returns-expired-record-rather-than
