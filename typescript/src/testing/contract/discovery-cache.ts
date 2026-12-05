@@ -190,7 +190,6 @@ export function runDiscoveryCacheContractTests(
         const first = cache.resolve(ISSUER, held.load);
         await held.started;
         const follower = cache.resolve(ISSUER, held.load);
-        follower.catch(() => {});
         const withdraw = Promise.withResolvers<"withdrawn">();
         const followerWait = Promise.race([follower, withdraw.promise]);
         await settle();
@@ -202,15 +201,15 @@ export function runDiscoveryCacheContractTests(
         expect(await followerWait).toBe("withdrawn");
         held.release();
 
-        expect((await first).metadata).toStrictEqual(metadata());
-        let laterCalls = 0;
-        const later = await cache.resolve(ISSUER, () => {
-          laterCalls++;
-          return Promise.resolve(metadata());
-        });
-        expect(laterCalls, "a later lookup must hit the cache").toBe(0);
+        const [owner, abandoned] = await Promise.all([first, follower]);
+        expect(owner.metadata).toStrictEqual(metadata());
+        expect(abandoned.metadata).toStrictEqual(metadata());
+        const later = await cache.resolve(ISSUER, held.load);
+        expect(
+          held.calls(),
+          "a later lookup must hit the cache, leaving one load in total",
+        ).toBe(1);
         expect(later.metadata).toStrictEqual(metadata());
-        expect(held.calls()).toBe(1);
       });
     } else {
       it.skip("loads are not coalesced: callers overlapping one cold issuer each load, and can get different results (coalescesLoads: false) [contract:discovery-cache/loads-not-coalesced-overlapping-callers]", () => {});
