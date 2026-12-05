@@ -420,7 +420,8 @@ export interface TokenStore<
  *   grant checks the presentation for replay.
  * - `refused`: the store will not issue a token for this code, for example
  *   because the token conflicts with what the code allows; nothing was
- *   saved. The grant consumes the code and answers with `error`.
+ *   saved. The grant consumes the code and answers with `error`, which must
+ *   have a status below 500: one of 500 or more is read as a failure.
  *
  * `spec/exchange.yaml` states what the grant does for each outcome.
  */
@@ -452,9 +453,10 @@ export interface AuthorizationCodeTokenStore<
    * `claimed` with nothing persisted when the code was already claimed or
    * never stored, or `refused` with nothing persisted when the store will
    * not issue this token. Throw only when the store fails, and leave the
-   * code claimable then. A thrown {@linkcode OAuth2Error} other than a
-   * `ServerError` is read as `refused`, so a store that throws one to refuse
-   * still has the code consumed.
+   * code claimable then. A thrown {@linkcode OAuth2Error} with a status
+   * below 500 is read as `refused`, so a store that throws one to refuse
+   * still has the code consumed; a `refused` error with a status of 500 or
+   * more is read as a failure.
    *
    * The authorization code grant calls it for every exchange, so a replay
    * never arrives between a claim and a save: it finds the token
@@ -542,8 +544,9 @@ export interface DeviceCodeTokenStore<
    * store will not issue this token. Throw only when the store fails, and
    * leave the authorization claimable then, so the device's next poll can
    * still redeem it; committing the delete and the insert in one database
-   * transaction meets this. A thrown {@linkcode OAuth2Error} other than a
-   * `ServerError` is read as `refused`.
+   * transaction meets this. A thrown {@linkcode OAuth2Error} with a status
+   * below 500 is read as `refused`; a `refused` error with a status of 500 or
+   * more is read as a failure.
    */
   exchangeDeviceCode(
     deviceCode: string,

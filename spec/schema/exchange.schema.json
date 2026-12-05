@@ -4,7 +4,9 @@
   "title": "Code exchange outcomes",
   "type": "object",
   "additionalProperties": false,
-  "required": ["outcomes"],
+  "required": [
+    "outcomes"
+  ],
   "properties": {
     "outcomes": {
       "type": "array",
@@ -12,26 +14,47 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["outcome", "description", "grants"],
+        "required": [
+          "outcome",
+          "description",
+          "grants"
+        ],
         "properties": {
           "outcome": {
             "enum": [
               "exchanged",
               "claimed",
               "refused",
-              "thrown_client_error",
-              "thrown_failure"
+              "refused_server_error",
+              "failed_client_error",
+              "failed_server_error",
+              "failed_other"
             ]
           },
-          "description": { "type": "string", "minLength": 1 },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
           "grants": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["authorization_code", "device_code"],
+            "required": [
+              "authorization_code",
+              "device_code"
+            ],
             "properties": {
-              "authorization_code": { "$ref": "#/$defs/action" },
-              "device_code": { "$ref": "#/$defs/action" }
+              "authorization_code": {
+                "$ref": "#/$defs/action"
+              },
+              "device_code": {
+                "$ref": "#/$defs/action"
+              }
             }
+          },
+          "only": {
+            "enum": [
+              "typescript"
+            ]
           }
         }
       }
@@ -41,17 +64,40 @@
     "action": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["consume", "replay_check", "error"],
+      "required": [
+        "consume",
+        "replay_check",
+        "error"
+      ],
       "properties": {
-        "consume": { "type": "boolean" },
-        "replay_check": { "type": "boolean" },
-        "error": {
+        "consume": {
+          "type": "boolean"
+        },
+        "replay_check": {
           "oneOf": [
-            { "type": "null" },
-            { "type": "string", "pattern": "^[a-z_]+$" }
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "lost_consume"
+            }
           ]
         },
-        "description": { "type": "string", "minLength": 1 }
+        "error": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^[a-z_]+$"
+            }
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     }
   }

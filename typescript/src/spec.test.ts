@@ -147,7 +147,7 @@ const expirySpec = readSpec<{ cases: ExpiryCase[] }>("expiry.yaml");
 
 interface ExchangeAction {
   consume: boolean;
-  replay_check: boolean;
+  replay_check: boolean | "lost_consume";
   error: string | null;
   description?: string;
 }
@@ -155,11 +155,14 @@ type ExchangeOutcome =
   | "exchanged"
   | "claimed"
   | "refused"
-  | "thrown_client_error"
-  | "thrown_failure";
+  | "refused_server_error"
+  | "failed_client_error"
+  | "failed_server_error"
+  | "failed_other";
 const exchangeSpec = readSpec<{
   outcomes: {
     outcome: ExchangeOutcome;
+    only?: "typescript";
     grants: { authorization_code: ExchangeAction; device_code: ExchangeAction };
   }[];
 }>("exchange.yaml");
@@ -1001,7 +1004,17 @@ describe("TypeScript matches spec/passkeys.yaml", () => {
 });
 
 describe("TypeScript matches spec/exchange.yaml", () => {
-  const STORE_ERROR = "invalid_target";
+  const STORE_ERRORS: Record<ExchangeOutcome, () => unknown> = {
+    exchanged: () => undefined,
+    claimed: () => undefined,
+    refused: () => new errors.InvalidTargetError("refused by the store"),
+    refused_server_error: () => new errors.ServerError("store failed"),
+    failed_client_error: () =>
+      new errors.InvalidTargetError("refused by the store"),
+    failed_server_error: () =>
+      new errors.TemporarilyUnavailableError("store unavailable"),
+    failed_other: () => new Error("store connection lost"),
+  };
 
   function stubExchange<T>(
     outcome: ExchangeOutcome,
@@ -1013,16 +1026,15 @@ describe("TypeScript matches spec/exchange.yaml", () => {
       case "claimed":
         return Promise.resolve({ kind: "claimed" });
       case "refused":
+      case "refused_server_error":
         return Promise.resolve({
           kind: "refused",
-          error: new errors.InvalidTargetError("refused by the store"),
+          error: STORE_ERRORS[outcome]() as errors.OAuth2Error,
         });
-      case "thrown_client_error":
-        return Promise.reject(
-          new errors.InvalidTargetError("refused by the store"),
-        );
-      case "thrown_failure":
-        return Promise.reject(new errors.ServerError("store unavailable"));
+      case "failed_client_error":
+      case "failed_server_error":
+      case "failed_other":
+        return Promise.reject(STORE_ERRORS[outcome]());
     }
   }
 
@@ -1093,51 +1105,73 @@ describe("TypeScript matches spec/exchange.yaml", () => {
 
   async function expectAction(
     response: Response,
+    outcome: ExchangeOutcome,
     action: ExchangeAction,
-    consumed: boolean,
-    replayChecked: boolean,
+    observed: {
+      consumed: boolean;
+      replayChecked: boolean;
+      lostConsume: boolean;
+    },
   ): Promise<void> {
     const body = await response.json();
     if (action.error === null) {
       expect(response.status, JSON.stringify(body)).toBe(200);
     } else {
+      const storeError = STORE_ERRORS[outcome]();
       expect(body.error).toBe(
-        action.error === "store" ? STORE_ERROR : action.error,
+        action.error === "store" && errors.isOAuth2Error(storeError)
+          ? storeError.extensions.error
+          : action.error,
       );
       if (action.description) {
         expect(body.error_description).toBe(action.description);
       }
     }
-    expect(consumed, "consume").toBe(action.consume);
-    expect(replayChecked, "replay_check").toBe(action.replay_check);
+    expect(observed.consumed, "consume").toBe(action.consume);
+    expect(observed.replayChecked, "replay_check").toBe(
+      action.replay_check === "lost_consume"
+        ? observed.lostConsume
+        : action.replay_check,
+    );
   }
 
+  it("names only TypeScript as a language a row can be limited to", () => {
+    for (const { only } of exchangeSpec.outcomes) {
+      expect([undefined, "typescript"]).toContain(only);
+    }
+  });
+
   for (const { outcome, grants } of exchangeSpec.outcomes) {
-    it(`answers the authorization code grant's ${outcome} outcome as the spec says`, async () => {
-      const fixture = await exchangeServer();
-      const real = fixture.tokenService.exchangeCode.bind(fixture.tokenService);
-      using _exchange = vi
-        .spyOn(fixture.tokenService, "exchangeCode")
-        .mockImplementation((...args) =>
-          stubExchange(outcome, () => real(...args)),
+    it.each([false, true])(
+      `answers the authorization code grant's ${outcome} outcome as the spec says (consume finds the code gone: %s)`,
+      async (lostConsume) => {
+        const fixture = await exchangeServer();
+        const real = fixture.tokenService.exchangeCode.bind(
+          fixture.tokenService,
         );
-      using consume = vi.spyOn(fixture.authorizationCodeService, "revoke");
-      using replay = vi.spyOn(fixture.tokenService, "revokeCode");
+        using _exchange = vi
+          .spyOn(fixture.tokenService, "exchangeCode")
+          .mockImplementation((...args) =>
+            stubExchange(outcome, () => real(...args)),
+          );
+        using consume = vi.spyOn(fixture.authorizationCodeService, "revoke");
+        if (lostConsume) consume.mockResolvedValue(false);
+        using replay = vi.spyOn(fixture.tokenService, "revokeCode");
 
-      const response = await fixture.server.handleTokenRequest(
-        tokenRequest(
-          { grant_type: "authorization_code", code: "spec-code" },
-          basicAuthHeader("client-1", "secret"),
-        ),
-      );
+        const response = await fixture.server.handleTokenRequest(
+          tokenRequest(
+            { grant_type: "authorization_code", code: "spec-code" },
+            basicAuthHeader("client-1", "secret"),
+          ),
+        );
 
-      await expectAction(
-        response,
-        grants.authorization_code,
-        consume.mock.calls.some(([code]) => code === "spec-code"),
-        replay.mock.calls.length > 0,
-      );
-    });
+        await expectAction(response, outcome, grants.authorization_code, {
+          consumed: consume.mock.calls.some(([code]) => code === "spec-code"),
+          replayChecked: replay.mock.calls.length > 0,
+          lostConsume,
+        });
+      },
+    );
 
     it(`answers the device code grant's ${outcome} outcome as the spec says`, async () => {
       const fixture = await exchangeServer();
@@ -1159,12 +1193,11 @@ describe("TypeScript matches spec/exchange.yaml", () => {
         ),
       );
 
-      await expectAction(
-        response,
-        grants.device_code,
-        consume.mock.calls.length > 0,
-        replay.mock.calls.length > 0,
-      );
+      await expectAction(response, outcome, grants.device_code, {
+        consumed: consume.mock.calls.length > 0,
+        replayChecked: replay.mock.calls.length > 0,
+        lostConsume: false,
+      });
     });
   }
 });
