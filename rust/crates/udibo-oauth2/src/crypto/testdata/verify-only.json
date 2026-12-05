@@ -1,0 +1,71 @@
+{
+  "cases": [
+    {
+      "alg": "ES384",
+      "jwk": {
+        "crv": "P-384",
+        "kty": "EC",
+        "x": "M6tBmIJOi_czNt8Uq-4ah5HBJ32L83L3yXvNWZFliHBgK2QVmHpfdBOE0FrUJjqt",
+        "y": "6P9TQu5haeuIofjG5TJNbrOplEg8zJKR1_4Xhpbp7bxJiySjVfij-zispyVx5u6a"
+      },
+      "signature": "P38gW4N4SO9-TB1rQ0GEPlQShPiV0gRBoXu0LSgKkBYgyUY6kRX9v5SNOIlgtv5aTkcN8mUukCsbaKlkt_T0CPBqA0bUD4GCQnYRrwuW2-zZywAORNSRgnE1x-Zstaib"
+    },
+    {
+      "alg": "ES512",
+      "jwk": {
+        "crv": "P-521",
+        "kty": "EC",
+        "x": "ARaLjhmLEEQhLzolaGlLZfxrLbgYHNaay1JGGIn1A-5O52BBMbbwtdGkID8RqK22vPhG_rf5zr0ORND1MUiJ4xbT",
+        "y": "AbLQX7mn-IsQbG0yDG5NyznbYGvzc2PGGrqbEVU7RbmJx9wexkojhGzzpzeluZXet8braEk6DDl6f6L-tzE9l8Mo"
+      },
+      "signature": "AG_8wOSNc6ty8oRCMhHv9HgdCeYzO0digP2guau3XZlvV7YyT5sriAHy8xfQdF1mk0Wx5J21lkS5OVoDYqMiNF6fAfnER7AqyH3DfMIMNaOQNZ9aqECPhxV4Q-fG7hXoFi5a-iB6NPa5dUe9OZjKv4n9kxkLcLG8Ks4T7rPlmX3A_qz_"
+    },
+    {
+      "alg": "RS384",
+      "jwk": {
+        "e": "AQAB",
+        "kty": "RSA",
+        "n": "nnxY7d43audaAsm-5iTv3bsRFUg-j-_OlmNwMERtgSKeky-oqft7NgKlB_cd1PoK7RHw_kvl1czxCWg6AhvjjpPtZPIHOKIN_vxVWKvtLN6Tlb-3s0URxXvRz2pIxiODtaWl2RGs1QTPqzu_f_Dd6Pd8P0nxHxLUnpU_U3EZBqlOZxyA_q4rmnvPRiF6_FPg7LSpheyKH3U0w5zHD_vOp8a0VFXyh2sR8JOIVRcFPgUCoBIBZPa0ancNv19IW6jjlSb3bl8Bize1ki9bRsqDy0y21nMs1Pd_7TRrX7tclgc3K1ceo9fAxEanv5H9knVordqOw26ptGo3f0gBwj2cHw"
+      },
+      "signature": "IDzFJRnO_FtBVd8B5XfaQedUHNhZhJCbxJJfkzVlNuR1Ei1s-7ywtaxsFQFAmTppQin9VMqyQkUXsyASZlOOgKOTmnejqWtZI_dBGCimxG1RFwdGW1vY4Wa8uBSZUCMdhBGf3xHkl-GPKdC1yqli4f9Y18I0NOa-t_RTdgA-epVRN9HKHPRvqRhq55o6Dz8xgD0joya7eGD2gPgjclBVqERkzWyG2hT5XBNaUu8q7D513YP2KButq5ZGDKKzwCFTiQxCsq1w-fCHuGIHP50lIiw601y2Us0tjvDI8eS1G4ZxfHwv366ZF0CDdfKj32nKr8_IaeKb9EtnJ3IPn98SgQ"
+    },
+    {
+      "alg": "RS512",
+      "jwk": {
+        "e": "AQAB",
+        "kty": "RSA",
+        "n": "nnxY7d43audaAsm-5iTv3bsRFUg-j-_OlmNwMERtgSKeky-oqft7NgKlB_cd1PoK7RHw_kvl1czxCWg6AhvjjpPtZPIHOKIN_vxVWKvtLN6Tlb-3s0URxXvRz2pIxiODtaWl2RGs1QTPqzu_f_Dd6Pd8P0nxHxLUnpU_U3EZBqlOZxyA_q4rmnvPRiF6_FPg7LSpheyKH3U0w5zHD_vOp8a0VFXyh2sR8JOIVRcFPgUCoBIBZPa0ancNv19IW6jjlSb3bl8Bize1ki9bRsqDy0y21nMs1Pd_7TRrX7tclgc3K1ceo9fAxEanv5H9knVordqOw26ptGo3f0gBwj2cHw"
+      },
+      "signature": "iEcwc3YH-uTsPg84eMlx6js8CL2UXCJCBbXeVviWyjUgjLxad-tnh6XKTH0afL8moLWN9AruE4j6n-qohp9XIC29umQZ_l_xobGsARf99t9Hmkim-n7pUmYKjM5epXHGnNcIuOQFa2obbDmv7_e8Gb2GiiLRo9Ae8f1rVtPYR1j3VthkZCOF_42itE2i4fiikH9Batv9DsC_yjuB1-Rg7EO69cDZQ47VdnXcdmB1b3WwGMS5t5jzjmDeB_zO52sgiklhhxOUQm58ZHa2H-7bKA_xrGxQZUQLi5cCjMc_CHmI_0hm_1Bjt37KaJzIJ8aIrPXBfvpqv7xgUk2YY-0iCw"
+    },
+    {
+      "alg": "PS256",
+      "jwk": {
+        "e": "AQAB",
+        "kty": "RSA",
+        "n": "nnxY7d43audaAsm-5iTv3bsRFUg-j-_OlmNwMERtgSKeky-oqft7NgKlB_cd1PoK7RHw_kvl1czxCWg6AhvjjpPtZPIHOKIN_vxVWKvtLN6Tlb-3s0URxXvRz2pIxiODtaWl2RGs1QTPqzu_f_Dd6Pd8P0nxHxLUnpU_U3EZBqlOZxyA_q4rmnvPRiF6_FPg7LSpheyKH3U0w5zHD_vOp8a0VFXyh2sR8JOIVRcFPgUCoBIBZPa0ancNv19IW6jjlSb3bl8Bize1ki9bRsqDy0y21nMs1Pd_7TRrX7tclgc3K1ceo9fAxEanv5H9knVordqOw26ptGo3f0gBwj2cHw"
+      },
+      "signature": "fXAeFwe-cuRBC9oux7K9kLDY85rCbUYIDrXqIzOMjBBWifcCInJWrf0d7VKoAQFaHUV7r1iYatQYQY8F9ltmlosOfI3vI1QgYRwCNKDUm12e044MLZtgPmacG70s55OGo0bCVBB3G10pSdL_-vln39H3SvV_W-9xInxXRXY7mpeZQX3LkxDZ7v26unFXuZ15SyWn0WTeg1UQ-NRO23eMIDpQGIMe3t5zKarUqehMVB3YWpPRPf590-1mUm9KWWxyKwbRX9bOFevN_jRHfHIK4h6MEHGAjeylq_eicEHe8YzNBPIOYvBjPNy5xfqJO61TevkKPghieSbXoBKyppsc5A"
+    },
+    {
+      "alg": "PS384",
+      "jwk": {
+        "e": "AQAB",
+        "kty": "RSA",
+        "n": "nnxY7d43audaAsm-5iTv3bsRFUg-j-_OlmNwMERtgSKeky-oqft7NgKlB_cd1PoK7RHw_kvl1czxCWg6AhvjjpPtZPIHOKIN_vxVWKvtLN6Tlb-3s0URxXvRz2pIxiODtaWl2RGs1QTPqzu_f_Dd6Pd8P0nxHxLUnpU_U3EZBqlOZxyA_q4rmnvPRiF6_FPg7LSpheyKH3U0w5zHD_vOp8a0VFXyh2sR8JOIVRcFPgUCoBIBZPa0ancNv19IW6jjlSb3bl8Bize1ki9bRsqDy0y21nMs1Pd_7TRrX7tclgc3K1ceo9fAxEanv5H9knVordqOw26ptGo3f0gBwj2cHw"
+      },
+      "signature": "IQNeAkFt4xnVrutl3K-69-gnCytLaD1ZPJGerarXKR94LzSQhKXD1TxCB-C6vwrRwQCEDKYkw9Nb48bsB7AXVAII7Pscr_X3OJfEQd6wpJD21Laepo0HWc1TvoJSj5Ul2x-9HIMVprQJhtDvWAAh7PTm9N6zwFia3GKuAA5Vn65dDaThfBoDxuGN12ShAWfNR42fj1kPE7GjvWcC3fxGTnGnEh0z62aBiYLKoE3yUO_ri2FXOWBbklQ-Q6MjvBkQSPudShEatEh55rSlyFMuWsOlJjlozewCuIbEPWTJn34f_oaa6UhZHHCLEtDBXZV6ghTUJFo80O7Jn6Y8G6U_jQ"
+    },
+    {
+      "alg": "PS512",
+      "jwk": {
+        "e": "AQAB",
+        "kty": "RSA",
+        "n": "nnxY7d43audaAsm-5iTv3bsRFUg-j-_OlmNwMERtgSKeky-oqft7NgKlB_cd1PoK7RHw_kvl1czxCWg6AhvjjpPtZPIHOKIN_vxVWKvtLN6Tlb-3s0URxXvRz2pIxiODtaWl2RGs1QTPqzu_f_Dd6Pd8P0nxHxLUnpU_U3EZBqlOZxyA_q4rmnvPRiF6_FPg7LSpheyKH3U0w5zHD_vOp8a0VFXyh2sR8JOIVRcFPgUCoBIBZPa0ancNv19IW6jjlSb3bl8Bize1ki9bRsqDy0y21nMs1Pd_7TRrX7tclgc3K1ceo9fAxEanv5H9knVordqOw26ptGo3f0gBwj2cHw"
+      },
+      "signature": "Pxx8DbGZMwUwzaGUV1VZSd2NNMk4WGw0n2DFfowr5M8znWKMmqjolASg7X2UCZYpDce30BJLtRVs6wRsRJUfEYHBKyePGUhpd6RA1wqoowFirtfBBh1qcl5xLaUfFnqzwLixMaYGKQ71vvXslDUa8XoXOErwrgZlUYjU9X8MJleH8Op_tMIGhzmI8PPS9pFkwMxkuCD93RXkXrJrL1dKtXAWm8ZLMvqFDAnHFNPyhIvWQfrDOZQB7BEkZ2f_jyAr-75-7s411w2n6SmzkOKHSwd0I_oR6P8jvCY9xUG9hnVRZV4aQXYBY4ef9J0ODv2KkWlfFL99kiVkmoA55IQRFA"
+    }
+  ],
+  "description": "Signatures made once with aws-lc-rs over `message`, for the algorithms the provider verifies but never signs. Test keys only.",
+  "message": "eyJhbGciOiJ0ZXN0In0.eyJzdWIiOiJ1c2VyLTEifQ"
+}

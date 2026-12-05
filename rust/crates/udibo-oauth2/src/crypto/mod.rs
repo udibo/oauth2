@@ -67,6 +67,20 @@ pub(crate) enum SignatureAlgorithm {
     Es256,
     /// `RS256`: RSASSA-PKCS1-v1_5 with SHA-256. Signing needs aws-lc-rs.
     Rs256,
+    /// `ES384`: ECDSA on P-384 with SHA-384. Verification only.
+    Es384,
+    /// `ES512`: ECDSA on P-521 with SHA-512. Verification only.
+    Es512,
+    /// `RS384`: RSASSA-PKCS1-v1_5 with SHA-384. Verification only.
+    Rs384,
+    /// `RS512`: RSASSA-PKCS1-v1_5 with SHA-512. Verification only.
+    Rs512,
+    /// `PS256`: RSASSA-PSS with SHA-256 and a 32-byte salt. Verification only.
+    Ps256,
+    /// `PS384`: RSASSA-PSS with SHA-384 and a 48-byte salt. Verification only.
+    Ps384,
+    /// `PS512`: RSASSA-PSS with SHA-512 and a 64-byte salt. Verification only.
+    Ps512,
     /// `EdDSA` with Ed25519. Verification only.
     EdDsa,
     /// `ML-DSA-44` (FIPS 204).
@@ -83,6 +97,13 @@ impl SignatureAlgorithm {
         match self {
             Self::Es256 => "ES256",
             Self::Rs256 => "RS256",
+            Self::Es384 => "ES384",
+            Self::Es512 => "ES512",
+            Self::Rs384 => "RS384",
+            Self::Rs512 => "RS512",
+            Self::Ps256 => "PS256",
+            Self::Ps384 => "PS384",
+            Self::Ps512 => "PS512",
             Self::EdDsa => "EdDSA",
             Self::MlDsa44 => "ML-DSA-44",
             Self::MlDsa65 => "ML-DSA-65",
@@ -95,6 +116,13 @@ impl SignatureAlgorithm {
         Some(match alg {
             "ES256" => Self::Es256,
             "RS256" => Self::Rs256,
+            "ES384" => Self::Es384,
+            "ES512" => Self::Es512,
+            "RS384" => Self::Rs384,
+            "RS512" => Self::Rs512,
+            "PS256" => Self::Ps256,
+            "PS384" => Self::Ps384,
+            "PS512" => Self::Ps512,
             "EdDSA" | "Ed25519" => Self::EdDsa,
             "ML-DSA-44" => Self::MlDsa44,
             "ML-DSA-65" => Self::MlDsa65,
@@ -103,11 +131,38 @@ impl SignatureAlgorithm {
         })
     }
 
+    /// The JWK `crv` of an ECDSA algorithm's keys.
+    pub(crate) fn curve(self) -> Option<&'static str> {
+        match self {
+            Self::Es256 => Some("P-256"),
+            Self::Es384 => Some("P-384"),
+            Self::Es512 => Some("P-521"),
+            _ => None,
+        }
+    }
+
+    /// Whether the provider can only verify this algorithm, never sign with it.
+    pub(crate) fn verify_only(self) -> bool {
+        matches!(
+            self,
+            Self::EdDsa
+                | Self::Es384
+                | Self::Es512
+                | Self::Rs384
+                | Self::Rs512
+                | Self::Ps256
+                | Self::Ps384
+                | Self::Ps512
+        )
+    }
+
     /// The JWK `kty` keys for this algorithm carry.
     pub(crate) fn key_type(self) -> &'static str {
         match self {
-            Self::Es256 => "EC",
-            Self::Rs256 => "RSA",
+            Self::Es256 | Self::Es384 | Self::Es512 => "EC",
+            Self::Rs256 | Self::Rs384 | Self::Rs512 | Self::Ps256 | Self::Ps384 | Self::Ps512 => {
+                "RSA"
+            }
             Self::EdDsa => "OKP",
             Self::MlDsa44 | Self::MlDsa65 | Self::MlDsa87 => "AKP",
         }
