@@ -7,11 +7,32 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 )
 
 // ErrInvalidIDToken identifies a malformed or unverifiable ID token.
 var ErrInvalidIDToken = errors.New("invalid ID token")
+
+// validateIssuedIDToken checks the claims of a token received directly from
+// the configured token endpoint. VerifyIDToken separately verifies the
+// signature and user claims before the BFF derives an identity from them.
+func (c *DirectClient) validateIssuedIDToken(raw string) error {
+	parts := strings.SplitN(raw, ".", 4)
+	if len(parts) != 3 || strings.ContainsAny(raw, "\r\n") {
+		return ErrInvalidIDToken
+	}
+	payload, err := base64.RawURLEncoding.Strict().DecodeString(parts[1])
+	if err != nil {
+		return ErrInvalidIDToken
+	}
+	claims, err := readMembers(payload)
+	if err != nil || (c.options.Issuer != "" && memberString(claims, "iss") != c.options.Issuer) ||
+		!hasAudience(claims["aud"], c.options.ClientID) || JWTExpired(c.options.Clock(), claims["exp"], 0, true) {
+		return ErrInvalidIDToken
+	}
+	return nil
+}
 
 // VerifyIDToken verifies a code-flow ID token before its claims are used for
 // a session. It accepts issuer-signed ES256 and RS256 tokens addressed solely

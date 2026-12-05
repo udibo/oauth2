@@ -79,6 +79,12 @@ the embedded key against the token confirmation before spending the proof.
 The token client retries a nonce challenge once with a fresh proof.
 Proactive nonce caching remains open in #424.
 
+At the token endpoint, every grant and refresh verifies the issuer (when
+configured), audience membership and required expiry of any returned ID token
+before releasing credentials. A rejected response cannot replace a BFF
+session's tokens or reach a custom user resolver. `VerifyIDToken` adds the
+signature and identity checks used for the BFF's default user profile.
+
 With `DisallowPrivateNetwork`, the built-in transport checks the resolved
 peer during dialing and connects directly. Applications using a custom
 transport own its network policy. `DoResourceWithRefresh` makes one retry
