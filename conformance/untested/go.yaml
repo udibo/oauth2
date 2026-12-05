@@ -216,11 +216,6 @@ ids:
   - session-store/withrefreshlocks-lease-never-restores-destroyed
   - session-store/reports-max-age-was-built
   - session-store/stops-reading-session-older-than
-  # The Go contract kit has not ported the token-exchange suite. See #422.
-  - token-exchange/round-trips-nested-actor-chain
-  - token-exchange/leaves-token-saved-without-actor
-  - token-exchange/ends-exchanged-tokens-recursively-subject
-  - token-exchange/keeps-subject-exchanged-token-revoked
   # The Go contract kit has not ported the token-flow-store suite. See #423.
   - token-flow-store/save-get/returns-null-unknown-token-hash
   - token-flow-store/save-get/round-trips-every-field-saved

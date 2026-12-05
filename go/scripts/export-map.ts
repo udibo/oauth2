@@ -32,12 +32,16 @@ const implemented: Record<string, string> = {
   createDpopProof: "DPoPKey.Proof", deriveSealKey: "oauthcrypto.DeriveSealKey",
   seal: "oauthcrypto.SealKey.Seal", unseal: "oauthcrypto.SealKey.Open",
   ClientCredentialsGrant: "ClientCredentialsGrant",
+  runTokenExchangeContractTests:"contracttest.Delegation",
   runDeviceAuthorizationServiceContractTests: "contracttest.DeviceAuthorizations and issuer code generation test",
   runDiscoveryCacheContractTests: "contracttest.DiscoveryCache",
   runDpopReplayStoreContractTests: "contracttest.DPoPReplayStore",
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
+  PasswordGrant: ["PasswordGrant",428], PasswordGrantOptions:["PasswordGrant.Authenticate",428], PasswordGrantServices:["ServerServices and PasswordGrant.Authenticate",428],
+  TokenExchangeGrant:["TokenExchangeGrant",428],TokenExchangeGrantOptions:["TokenExchangeGrant.MayAct and ServerServices.ResourcePolicy",428],
+  TokenExchangeContext:["TokenExchangeContext",428],TokenExchangeGrantServices:["ServerServices",428],
   DeviceAuthorizationGrant: ["DeviceCodeGrant", 428], DeviceAuthorizationGrantOptions: ["DeviceCodeGrant fields", 428],
   DeviceAuthorizationGrantServices: ["ServerServices and DeviceAuthorizationStore", 428],
   AuthorizationCodeGrant: ["AuthorizationCodeGrant", 428],

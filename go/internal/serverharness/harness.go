@@ -43,8 +43,8 @@ func (m registrations) VerifyClientSecret(_ context.Context, c oauth2.Client, se
 }
 
 type fixtureUser struct {
-	ID     string
-	Claims map[string]any
+	ID, Username, Password string
+	Claims                 map[string]any
 }
 
 func (u fixtureUser) UserID() string { return u.ID }
@@ -240,8 +240,29 @@ func (h *Handler) build(s seed) (http.Handler, *atomic.Int64, error) {
 			return resource == "" || slices.Contains(s.Options.Resources, resource), nil
 		}
 	}
+	var password *oauth2.PasswordGrant
+	var exchange *oauth2.TokenExchangeGrant
+	for _, c := range s.Clients {
+		if slices.Contains(c.Grants, "password") {
+			password = &oauth2.PasswordGrant{Authenticate: func(_ context.Context, _ oauth2.Client, name, pw string) (oauth2.User, error) {
+				presented := sha256.Sum256([]byte(pw))
+				for _, u := range s.Users {
+					stored := sha256.Sum256([]byte(u.Password))
+					if subtle.ConstantTimeCompare(stored[:], presented[:]) == 1 && u.Username == name {
+						return users[u.ID], nil
+					}
+				}
+				return nil, nil
+			}}
+		}
+		if slices.Contains(c.Grants, oauth2.TokenExchangeGrantType) {
+			exchange = &oauth2.TokenExchangeGrant{MayAct: func(_ context.Context, e oauth2.TokenExchangeContext) (bool, error) {
+				return slices.Contains(clients[e.Client.ClientID()].registration.GrantTypes, oauth2.TokenExchangeGrantType), nil
+			}}
+		}
+	}
 	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{
-		SigningKeys: keys,
+		Password: password, TokenExchange: exchange, SigningKeys: keys,
 		EndSession: func(_ context.Context, _ *http.Request, subject string) error {
 			old := active.Load()
 			if old.User == subject {

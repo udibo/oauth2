@@ -16,6 +16,8 @@ import (
 // ServerServices supplies one resolved set of dependencies to every grant.
 // Grant types with atomic exchange operations also require their typed store.
 type ServerServices struct {
+	issuer             string
+	signingKeys        *SigningKeys
 	AuthorizationCodes AuthorizationCodeStore
 	DeviceCodes        DeviceAuthorizationStore
 	ResourcePolicy     ResourcePolicy
@@ -97,6 +99,8 @@ type AuthorizationServerOptions struct {
 	DeviceCode        *DeviceCodeGrant
 	RefreshToken      *RefreshTokenGrant
 	ClientCredentials *ClientCredentialsGrant
+	Password          *PasswordGrant
+	TokenExchange     *TokenExchangeGrant
 	Extras            []ServerGrant
 	Scopes            []string
 	ErrorFormat       ErrorFormat
@@ -137,6 +141,8 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	if o.RefreshToken == nil {
 		s.RefreshTokens = nil
 	}
+	s.issuer = o.Issuer
+	s.signingKeys = o.SigningKeys
 	o.Services = s
 	if o.ErrorFormat != OAuthFormat && o.ErrorFormat != ProblemDetailsFormat {
 		return nil, errors.New("invalid error format")
@@ -186,6 +192,20 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	if o.ClientCredentials != nil {
 		server.grants["client_credentials"] = *o.ClientCredentials
 		server.order = append(server.order, "client_credentials")
+	}
+	if g := o.Password; g != nil {
+		if g.Authenticate == nil {
+			return nil, errors.New("password grant requires a credential verifier")
+		}
+		server.grants[g.GrantType()] = *g
+		server.order = append(server.order, g.GrantType())
+	}
+	if g := o.TokenExchange; g != nil {
+		if g.MayAct == nil {
+			return nil, errors.New("token exchange requires a delegation policy")
+		}
+		server.grants[g.GrantType()] = *g
+		server.order = append(server.order, g.GrantType())
 	}
 	for _, g := range o.Extras {
 		if g == nil {
@@ -333,7 +353,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 		return nil, oauthFailure("invalid_request")
 	}
 	for name, values := range form {
-		if len(values) != 1 && name != "resource" {
+		if len(values) != 1 && name != "resource" && !(name == "audience" && form.Get("grant_type") == TokenExchangeGrantType) {
 			return nil, oauthFailure("invalid_request")
 		}
 	}
@@ -369,7 +389,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 				}
 			}
 		}
-		if form.Has("dpop_jkt") || form.Has("resource") && typ != "client_credentials" && typ != "authorization_code" && typ != "refresh_token" {
+		if form.Has("dpop_jkt") || form.Has("resource") && typ != "client_credentials" && typ != "authorization_code" && typ != "refresh_token" && typ != TokenExchangeGrantType {
 			return nil, oauthFailure("invalid_request")
 		}
 		proofs := r.Header.Values("DPoP")
@@ -398,6 +418,9 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 			return nil, errors.New("grant discarded requested DPoP binding")
 		}
 		result := map[string]any{"access_token": tok.AccessToken, "token_type": "Bearer"}
+		if typ == TokenExchangeGrantType {
+			result["issued_token_type"] = AccessTokenType
+		}
 		if tok.Confirmation != nil {
 			result["token_type"] = "DPoP"
 		}
@@ -410,7 +433,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 		if tok.Refresh != nil {
 			result["refresh_token"] = tok.Refresh.Value
 		}
-		if s.options.SigningKeys != nil && tok.User != nil && slices.Contains(tok.Scope, "openid") {
+		if typ != TokenExchangeGrantType && s.options.SigningKeys != nil && tok.User != nil && slices.Contains(tok.Scope, "openid") {
 			id, err := s.idToken(tok, client.Registration)
 			if err != nil {
 				return nil, err
