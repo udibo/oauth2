@@ -18,6 +18,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
 import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
@@ -34,6 +35,12 @@ export interface DpopReplayStoreContractOptions {
   makeStore(): Promise<DpopReplayStore> | DpopReplayStore;
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 /**
@@ -44,9 +51,10 @@ export interface DpopReplayStoreContractOptions {
 export function runDpopReplayStoreContractTests(
   options: DpopReplayStoreContractOptions,
 ): void {
+  const clock = options.clock ?? systemClock;
   describe(options.describeName ?? "DpopReplayStore contract", () => {
     let store: DpopReplayStore;
-    const later = (): Date => new Date(Date.now() + 60_000);
+    const later = (): Date => new Date(clock.now() + 60_000);
 
     beforeEach(async () => {
       store = await options.makeStore();
@@ -72,7 +80,7 @@ export function runDpopReplayStoreContractTests(
 
     it("spends a key again once its record has expired [contract:dpop-replay-store/spends-key-again-once-record]", async () => {
       expect(
-        await store.spend("jkt:expired", new Date(Date.now() - 1_000)),
+        await store.spend("jkt:expired", new Date(clock.now() - 1_000)),
       ).toBe(true);
       expect(await store.spend("jkt:expired", later())).toBe(true);
     });
@@ -111,6 +119,12 @@ export interface DpopTokenStorageContractOptions<
   makeClient?(): C;
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 /**
@@ -154,6 +168,7 @@ export function runDpopTokenStorageContractTests<
   U extends MemoryUserShape,
   S extends ScopeInterface = BasicScope,
 >(options: DpopTokenStorageContractOptions<C, U, S>): void {
+  const clock = options.clock ?? systemClock;
   const makeUser =
     options.makeUser ??
     (() => ({ id: "dpop-user", username: "dpop-user" }) as U);
@@ -176,9 +191,9 @@ export function runDpopTokenStorageContractTests<
     async function save(jkt?: string): Promise<RefreshToken<C, U, S>> {
       const token: RefreshToken<C, U, S> = {
         accessToken: crypto.randomUUID(),
-        accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
+        accessTokenExpiresAt: new Date(clock.now() + 3_600_000),
         refreshToken: crypto.randomUUID(),
-        refreshTokenExpiresAt: new Date(Date.now() + 3_600_000),
+        refreshTokenExpiresAt: new Date(clock.now() + 3_600_000),
         client,
         user,
         ...(jkt ? { confirmation: { jkt } } : {}),

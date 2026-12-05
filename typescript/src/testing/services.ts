@@ -27,6 +27,7 @@
 
 import { isPast } from "../utils/_expiry.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
+import { timingSafeEqualString } from "../utils/crypto.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { UserInterface } from "../models/user.ts";
 import type { AuthenticationContext } from "../models/authentication.ts";
@@ -245,7 +246,9 @@ export class MemoryClientService<
     const storedHash = this.#secretHashByClientId.get(id);
     if (!storedHash) return secret ? undefined : client;
     if (!secret) return undefined;
-    if ((await sha256Hash(secret)) !== storedHash) return undefined;
+    if (!timingSafeEqualString(await sha256Hash(secret), storedHash)) {
+      return undefined;
+    }
     return client;
   }
 

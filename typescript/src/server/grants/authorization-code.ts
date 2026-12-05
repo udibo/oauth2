@@ -631,7 +631,7 @@ export class AuthorizationCodeGrant<
       throw new InvalidRequestError("PKCE is required for this grant");
     }
 
-    if (client.id.toString() !== authorizationCode.client.id.toString()) {
+    if (client.id !== authorizationCode.client.id) {
       throw new InvalidGrantError("code was issued to another client");
     }
 

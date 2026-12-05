@@ -19,6 +19,7 @@ no loader.
 | `scope.json` | Scope string parsing. |
 | `basic-auth.json` | HTTP Basic client credential parsing and encoding. |
 | `error-responses.json` | Error bodies in the RFC 6749 and RFC 9457 problem details formats. |
+| `resource-indicator.json` | Resource indicator syntax: which single `resource` values are accepted and kept exactly, including IPv6, IPvFuture and zone-identifier hosts. |
 
 Each file has a `description` that states the rules a loader needs. The keys
 in `jws.json` are test keys; never use them anywhere else.

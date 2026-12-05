@@ -42,6 +42,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
@@ -137,6 +138,12 @@ export interface DeviceCodeExchangeContractOptions<
   blockedAfterMs?: number;
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 interface Hold {
@@ -182,6 +189,7 @@ export function runDeviceCodeExchangeContractTests<
   U extends MemoryUserShape,
   S extends ScopeInterface = BasicScope,
 >(options: DeviceCodeExchangeContractOptions<C, U, S>): void {
+  const clock = options.clock ?? systemClock;
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;
   const pausable = options.exchangeAwaitsBarrier ?? true;
@@ -259,7 +267,7 @@ export function runDeviceCodeExchangeContractTests<
       async function tokenFor(): Promise<Token<C, U, S>> {
         return {
           accessToken: crypto.randomUUID(),
-          accessTokenExpiresAt: new Date(Date.now() + 60_000),
+          accessTokenExpiresAt: new Date(clock.now() + 60_000),
           client,
           user,
         };

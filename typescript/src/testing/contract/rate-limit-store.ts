@@ -23,6 +23,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import type { RateLimitStore } from "../../identity/rate-limit.ts";
 
@@ -44,6 +45,12 @@ export interface RateLimitStoreContractOptions {
    * `"RateLimitStore contract"`.
    */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 const KEY = "signin:1.2.3.4";
@@ -60,6 +67,7 @@ const WINDOW_MS = 60_000;
 export function runRateLimitStoreContractTests(
   options: RateLimitStoreContractOptions,
 ): void {
+  const clock = options.clock ?? systemClock;
   const tolerance = options.resetAtToleranceMs ?? 1000;
 
   describe(options.describeName ?? "RateLimitStore contract", () => {
@@ -68,7 +76,7 @@ export function runRateLimitStoreContractTests(
 
     beforeEach(async () => {
       store = await options.makeStore();
-      now = Date.now();
+      now = clock.now();
     });
 
     describe("increment", () => {

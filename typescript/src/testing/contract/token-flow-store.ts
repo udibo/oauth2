@@ -22,6 +22,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import type {
   TokenFlowRecord,
@@ -54,6 +55,12 @@ export interface TokenFlowStoreContractOptions {
    * `"TokenFlowStore contract"`.
    */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 const PURPOSE = "password-reset";
@@ -78,6 +85,7 @@ function countTrue(results: boolean[]): number {
 export function runTokenFlowStoreContractTests(
   options: TokenFlowStoreContractOptions,
 ): void {
+  const clock = options.clock ?? systemClock;
   const SUBJECT = options.subject ?? "user-1";
   const OTHER_SUBJECT = options.otherSubject ?? "user-2";
 
@@ -92,7 +100,7 @@ export function runTokenFlowStoreContractTests(
     function record(
       overrides: Partial<TokenFlowRecord> & { tokenHash: string },
     ): TokenFlowRecord {
-      const now = Date.now();
+      const now = clock.now();
       return {
         purpose: PURPOSE,
         subject: SUBJECT,
@@ -134,7 +142,7 @@ export function runTokenFlowStoreContractTests(
 
       it("returns an expired record rather than hiding it [contract:token-flow-store/save-get/returns-expired-record-rather-than]", async () => {
         await store.save(
-          record({ tokenHash: hash("expired"), expiresAt: Date.now() - 1000 }),
+          record({ tokenHash: hash("expired"), expiresAt: clock.now() - 1000 }),
         );
         const fetched = await store.get(hash("expired"));
         assert(
@@ -155,14 +163,14 @@ export function runTokenFlowStoreContractTests(
     describe("markConsumed", () => {
       it("claims a live record and stamps it [contract:token-flow-store/markconsumed/claims-live-record-stamps]", async () => {
         await store.save(record({ tokenHash: hash("1") }));
-        const consumedAt = Date.now();
+        const consumedAt = clock.now();
         expect(await store.markConsumed(hash("1"), consumedAt)).toBe(true);
         expect((await store.get(hash("1")))?.consumedAt).toBe(consumedAt);
       });
 
       it("refuses a record already consumed, keeping the first stamp [contract:token-flow-store/markconsumed/refuses-record-already-consumed-keeping]", async () => {
         await store.save(record({ tokenHash: hash("1") }));
-        const first = Date.now();
+        const first = clock.now();
         await store.markConsumed(hash("1"), first);
         expect(await store.markConsumed(hash("1"), first + 5_000)).toBe(false);
         expect(
@@ -172,14 +180,14 @@ export function runTokenFlowStoreContractTests(
       });
 
       it("refuses an unknown token hash [contract:token-flow-store/markconsumed/refuses-unknown-token-hash]", async () => {
-        expect(await store.markConsumed(hash("unknown"), Date.now())).toBe(
+        expect(await store.markConsumed(hash("unknown"), clock.now())).toBe(
           false,
         );
       });
 
       it(`claims a token for exactly one of ${CONCURRENT_CALLERS} concurrent redemptions [contract:token-flow-store/markconsumed/claims-token-exactly-n-concurrent]`, async () => {
         await store.save(record({ tokenHash: hash("1") }));
-        const now = Date.now();
+        const now = clock.now();
         const results = await race((caller) =>
           store.markConsumed(hash("1"), now + caller),
         );
@@ -193,7 +201,7 @@ export function runTokenFlowStoreContractTests(
       it("claims both tokens when two different ones are redeemed concurrently [contract:token-flow-store/markconsumed/claims-both-tokens-two-different]", async () => {
         await store.save(record({ tokenHash: hash("1") }));
         await store.save(record({ tokenHash: hash("2") }));
-        const now = Date.now();
+        const now = clock.now();
         const results = await Promise.all([
           store.markConsumed(hash("1"), now),
           store.markConsumed(hash("2"), now),
@@ -217,7 +225,7 @@ export function runTokenFlowStoreContractTests(
 
       it("keeps consumed records, other subjects and other purposes [contract:token-flow-store/replacepending/keeps-consumed-records-other-subjects]", async () => {
         await store.save(record({ tokenHash: hash("used") }));
-        expect(await store.markConsumed(hash("used"), Date.now())).toBe(true);
+        expect(await store.markConsumed(hash("used"), clock.now())).toBe(true);
         await store.save(
           record({ tokenHash: hash("other-subject"), subject: OTHER_SUBJECT }),
         );
@@ -297,7 +305,7 @@ export function runTokenFlowStoreContractTests(
       it("keeps an already-consumed record so it still reads as consumed [contract:token-flow-store/deletebysubject/keeps-already-consumed-record-so]", async () => {
         await store.save(record({ tokenHash: hash("used") }));
         await store.save(record({ tokenHash: hash("pending") }));
-        expect(await store.markConsumed(hash("used"), Date.now())).toBe(true);
+        expect(await store.markConsumed(hash("used"), clock.now())).toBe(true);
 
         await store.deleteBySubject(PURPOSE, SUBJECT);
 

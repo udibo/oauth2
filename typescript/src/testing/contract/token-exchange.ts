@@ -8,6 +8,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
 import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
@@ -54,6 +55,12 @@ export interface TokenExchangeContractOptions<
   makeClient?(id: string): C;
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 /**
@@ -95,6 +102,7 @@ export function runTokenExchangeContractTests<
   U extends MemoryUserShape,
   S extends ScopeInterface = BasicScope,
 >(options: TokenExchangeContractOptions<C, U, S>): void {
+  const clock = options.clock ?? systemClock;
   const makeUser =
     options.makeUser ??
     (() => ({ id: "exchange-user", username: "exchange-user" }) as U);
@@ -132,7 +140,7 @@ export function runTokenExchangeContractTests<
       const accessToken = crypto.randomUUID();
       const token: Token<C, U, S> = {
         accessToken,
-        accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
+        accessTokenExpiresAt: new Date(clock.now() + 3_600_000),
         client,
         user,
         ...fields,

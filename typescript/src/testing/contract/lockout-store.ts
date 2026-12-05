@@ -24,6 +24,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { LockoutStore } from "../../identity/lockout.ts";
 
@@ -51,6 +52,12 @@ export interface LockoutStoreContractOptions {
    * `"LockoutStore contract"`.
    */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 /**
@@ -63,6 +70,7 @@ export interface LockoutStoreContractOptions {
 export function runLockoutStoreContractTests(
   options: LockoutStoreContractOptions,
 ): void {
+  const clock = options.clock ?? systemClock;
   const USER = options.userId ?? "user-1";
   const OTHER_USER = options.otherUserId ?? "user-2";
 
@@ -72,7 +80,7 @@ export function runLockoutStoreContractTests(
 
     beforeEach(async () => {
       store = await options.makeStore();
-      now = Date.now();
+      now = clock.now();
     });
 
     describe("get", () => {

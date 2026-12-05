@@ -4,6 +4,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 import type {
   ListableSessionService,
@@ -48,6 +49,12 @@ export interface RevocableSessionServiceContractOptions {
     | Promise<RevocableSessionServiceContractFixture>;
   /** Override the outer suite name. */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 /** Fixture for a store that exposes authoritative session display lists. */
@@ -64,12 +71,22 @@ export interface ListableSessionServiceContractOptions {
     | Promise<ListableSessionServiceContractFixture>;
   /** Override the outer suite name. */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
-function summary(id: string, lastSeenAt = Date.now() - 30_000): SessionSummary {
+function summary(
+  clock: Clock,
+  id: string,
+  lastSeenAt = clock.now() - 30_000,
+): SessionSummary {
   return {
     id,
-    createdAt: new Date(Date.now() - 60_000),
+    createdAt: new Date(clock.now() - 60_000),
     lastSeenAt: new Date(lastSeenAt),
   };
 }
@@ -84,6 +101,7 @@ function summary(id: string, lastSeenAt = Date.now() - 30_000): SessionSummary {
 export function runRevocableSessionServiceContractTests(
   options: RevocableSessionServiceContractOptions,
 ): void {
+  const clock = options.clock ?? systemClock;
   describe(options.describeName ?? "RevocableSessionService contract", () => {
     let fixture: RevocableSessionServiceContractFixture;
     beforeEach(async () => {
@@ -102,11 +120,11 @@ export function runRevocableSessionServiceContractTests(
         fixture.sessionId(2),
         fixture.sessionId(3),
       ]) {
-        await fixture.addSession(fixture.userId, summary(id), "live");
+        await fixture.addSession(fixture.userId, summary(clock, id), "live");
       }
       await fixture.addSession(
         fixture.otherUserId,
-        summary(fixture.sessionId(4)),
+        summary(clock, fixture.sessionId(4)),
         "live",
       );
     }
@@ -210,6 +228,7 @@ export function runRevocableSessionServiceContractTests(
 export function runListableSessionServiceContractTests(
   options: ListableSessionServiceContractOptions,
 ): void {
+  const clock = options.clock ?? systemClock;
   describe(options.describeName ?? "ListableSessionService contract", () => {
     let fixture: ListableSessionServiceContractFixture;
     beforeEach(async () => {
@@ -228,13 +247,13 @@ export function runListableSessionServiceContractTests(
       );
     });
     it("lists only the owner's live sessions in most-recently-active order [contract:listable-session-service/lists-only-owners-live-sessions]", async () => {
-      const oldest = summary(fixture.sessionId(1));
+      const oldest = summary(clock, fixture.sessionId(1));
       const newest = {
-        ...summary(fixture.sessionId(2), Date.now() - 1_000),
+        ...summary(clock, fixture.sessionId(2), clock.now() - 1_000),
         userAgent: "contract-browser",
         location: "Example City, US",
       };
-      const middle = summary(fixture.sessionId(3), Date.now() - 2_000);
+      const middle = summary(clock, fixture.sessionId(3), clock.now() - 2_000);
       for (const value of [oldest, newest, middle]) {
         await fixture.addSession(fixture.userId, value, "live");
       }
@@ -243,13 +262,13 @@ export function runListableSessionServiceContractTests(
       ).entries()) {
         await fixture.addSession(
           fixture.userId,
-          summary(fixture.sessionId(index + 5)),
+          summary(clock, fixture.sessionId(index + 5)),
           state,
         );
       }
       await fixture.addSession(
         fixture.otherUserId,
-        summary(fixture.sessionId(4)),
+        summary(clock, fixture.sessionId(4)),
         "live",
       );
       const rows = await fixture.service.listByUser(fixture.userId);
@@ -296,17 +315,17 @@ export function runListableSessionServiceContractTests(
     it("removes revoked sessions from the authoritative list immediately [contract:listable-session-service/removes-revoked-sessions-from-authoritative]", async () => {
       await fixture.addSession(
         fixture.userId,
-        summary(fixture.sessionId(1)),
+        summary(clock, fixture.sessionId(1)),
         "live",
       );
       await fixture.addSession(
         fixture.userId,
-        summary(fixture.sessionId(2)),
+        summary(clock, fixture.sessionId(2)),
         "live",
       );
       await fixture.addSession(
         fixture.otherUserId,
-        summary(fixture.sessionId(4)),
+        summary(clock, fixture.sessionId(4)),
         "live",
       );
       expect(

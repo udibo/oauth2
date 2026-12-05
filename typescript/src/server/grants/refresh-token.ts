@@ -279,7 +279,7 @@ export class RefreshTokenGrant<
         await tokenService.getRevokedRefreshToken(refreshTokenStr);
       if (
         replayed?.familyId &&
-        replayed.client.id.toString() === client.id.toString() &&
+        replayed.client.id === client.id &&
         !(await this.#withinReplayGrace(tokenService, replayed))
       ) {
         const familyRevoked = await tokenService.revokeFamily(
@@ -303,7 +303,7 @@ export class RefreshTokenGrant<
 
     const { client: tokenClient, user } = currentToken;
     const scope = currentToken.scope ?? undefined;
-    if (client.id.toString() !== tokenClient.id.toString()) {
+    if (client.id !== tokenClient.id) {
       throw new InvalidGrantError("refresh_token was issued to another client");
     }
 

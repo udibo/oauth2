@@ -356,8 +356,9 @@ export interface TokenStore<
    * refresh grant's reuse detection reads it, and so does the revocation
    * endpoint, to revoke the family of a token rotation replaced. Implement
    * this (with {@linkcode revokeFamily}) by keeping revoked refresh-token
-   * records findable instead of deleting them; when absent, reuse detection
-   * is silently disabled and `/revoke` cannot reach a successor.
+   * records findable instead of deleting them; a store that deletes them
+   * disables reuse detection and leaves `/revoke` unable to reach a
+   * successor.
    *
    * Return the tombstone unconditionally. Apply any replay grace through
    * `RefreshTokenGrantOptions.replayGraceSeconds`, judged on the store's clock
@@ -598,11 +599,9 @@ export interface RefreshTokenStore<
   /**
    * Whether `tombstone`, a record {@linkcode getRevokedRefreshToken} just
    * returned, was rotated out no more than `graceSeconds` ago, measured on the
-   * clock that stamped its rotation. Implement it when that clock is the
-   * store's own, such as a database's, so instances whose clocks drift
-   * apart agree on the refresh grant's `replayGraceSeconds` window. Without
-   * it, the grant compares {@linkcode RefreshToken.rotatedAt} with its own
-   * clock.
+   * clock that stamped its rotation. When that clock is the store's own,
+   * such as a database's, instances whose clocks drift apart still agree on
+   * the refresh grant's `replayGraceSeconds` window.
    *
    * The grant calls it only when `replayGraceSeconds` is above zero and the
    * tombstone carries `rotatedAt` and a `familyId`; `graceSeconds` may be

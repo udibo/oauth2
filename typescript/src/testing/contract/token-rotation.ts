@@ -20,6 +20,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import { InvalidGrantError } from "../../errors.ts";
 import type { ClientInterface } from "../../models/client.ts";
@@ -140,6 +141,12 @@ export interface TokenRotationContractOptions<
   makeFamilyId?(): string;
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 interface Hold {
@@ -190,6 +197,7 @@ export function runTokenRotationContractTests<
   U extends MemoryUserShape,
   S extends ScopeInterface = BasicScope,
 >(options: TokenRotationContractOptions<C, U, S>): void {
+  const clock = options.clock ?? systemClock;
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;
   const pausable = options.rotateAwaitsBarrier ?? true;
@@ -238,11 +246,11 @@ export function runTokenRotationContractTests<
     async function member(familyId: string): Promise<RefreshToken<C, U, S>> {
       return {
         accessToken: crypto.randomUUID(),
-        accessTokenExpiresAt: new Date(Date.now() + 60_000),
+        accessTokenExpiresAt: new Date(clock.now() + 60_000),
         refreshToken: crypto.randomUUID(),
-        refreshTokenExpiresAt: new Date(Date.now() + 600_000),
+        refreshTokenExpiresAt: new Date(clock.now() + 600_000),
         familyId,
-        familyCreatedAt: new Date(Date.now() - 60_000),
+        familyCreatedAt: new Date(clock.now() - 60_000),
         client,
         user,
       };

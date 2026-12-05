@@ -1,0 +1,190 @@
+{
+  "description": "Single resource indicator syntax (RFC 8707) for opted-in resource-bound issuance: one absolute URI without a fragment, kept exactly as spelled. A bracketed host is a valid IPv6 literal as the WHATWG URL parser reads it, with tab, LF and CR refused (the parser would strip them), or an RFC 3986 IPvFuture literal checked by syntax alone; an IPv6 zone identifier is refused. Ports must be digits but their range is not checked. A `valid: false` case is answered with invalid_target.",
+  "cases": [
+    {
+      "name": "empty",
+      "value": "",
+      "valid": false
+    },
+    {
+      "name": "relative",
+      "value": "/workspaces/one",
+      "valid": false
+    },
+    {
+      "name": "fragment",
+      "value": "https://api.example.com/workspaces/one#private",
+      "valid": false
+    },
+    {
+      "name": "empty fragment",
+      "value": "https://api.example.com/workspaces/one#",
+      "valid": false
+    },
+    {
+      "name": "leading space",
+      "value": " https://api.example.com/workspaces/one",
+      "valid": false
+    },
+    {
+      "name": "embedded newline",
+      "value": "https://api.example.com/workspaces/one\nother",
+      "valid": false
+    },
+    {
+      "name": "trailing newline",
+      "value": "https://api.example.com/workspaces/one\n",
+      "valid": false
+    },
+    {
+      "name": "trailing Unicode separator",
+      "value": "https://api.example.com/workspaces/one ",
+      "valid": false
+    },
+    {
+      "name": "malformed percent escape",
+      "value": "https://api.example.com/workspaces/one/%ZZ",
+      "valid": false
+    },
+    {
+      "name": "Unicode IRI",
+      "value": "https://api.example.com/workspaces/one/é",
+      "valid": false
+    },
+    {
+      "name": "raw brackets in path",
+      "value": "https://api.example.com/workspaces/one/[private]",
+      "valid": false
+    },
+    {
+      "name": "invalid IPv6",
+      "value": "https://[invalid]/inventory",
+      "valid": false
+    },
+    {
+      "name": "tab in IPv6 literal",
+      "value": "https://[::\t1]/inventory",
+      "valid": false
+    },
+    {
+      "name": "line feed in IPv6 literal",
+      "value": "https://[::\n1]/inventory",
+      "valid": false
+    },
+    {
+      "name": "carriage return in IPv6 literal",
+      "value": "https://[::\r1]/inventory",
+      "valid": false
+    },
+    {
+      "name": "unclosed IP literal",
+      "value": "https://[2001:db8::1/inventory",
+      "valid": false
+    },
+    {
+      "name": "non-numeric IP literal port",
+      "value": "https://[2001:db8::1]:https/inventory",
+      "valid": false
+    },
+    {
+      "name": "trailing IP literal text",
+      "value": "https://[2001:db8::1]suffix/inventory",
+      "valid": false
+    },
+    {
+      "name": "IPv6 zone identifier",
+      "value": "https://[fe80::1%25eth0]/inventory",
+      "valid": false
+    },
+    {
+      "name": "malformed userinfo escape",
+      "value": "https://user%ZZ@api.example.com/inventory",
+      "valid": false
+    },
+    {
+      "name": "raw userinfo bracket",
+      "value": "https://user[one]@api.example.com/inventory",
+      "valid": false
+    },
+    {
+      "name": "malformed host escape",
+      "value": "https://api%ZZ.example.com:8443/inventory",
+      "valid": false
+    },
+    {
+      "name": "non-numeric named-host port",
+      "value": "https://api.example.com:https/inventory",
+      "valid": false
+    },
+    {
+      "name": "malformed query escape",
+      "value": "https://api.example.com/workspaces/one?filter=%ZZ",
+      "valid": false
+    },
+    {
+      "name": "repeated userinfo separator",
+      "value": "https://one@two@api.example.com/inventory",
+      "valid": false
+    },
+    {
+      "name": "path and query with encoded slash",
+      "value": "https://api.example.com/a%2Fb?version=1&filter=a/b?c",
+      "valid": true
+    },
+    {
+      "name": "IPv6 literal with port",
+      "value": "https://[2001:db8::1]:8443/inventory",
+      "valid": true
+    },
+    {
+      "name": "IPvFuture literal",
+      "value": "https://[v1.fe80:inventory]:8443/inventory",
+      "valid": true
+    },
+    {
+      "name": "host only",
+      "value": "https://api.example.com",
+      "valid": true
+    },
+    {
+      "name": "host and query",
+      "value": "https://api.example.com?version=1",
+      "valid": true
+    },
+    {
+      "name": "named host with port",
+      "value": "https://api.example.com:8443/inventory",
+      "valid": true
+    },
+    {
+      "name": "empty port",
+      "value": "https://api.example.com:/inventory",
+      "valid": true
+    },
+    {
+      "name": "port out of range",
+      "value": "https://api.example.com:99999/inventory",
+      "valid": true
+    },
+    {
+      "name": "userinfo",
+      "value": "https://user:pass@api.example.com/inventory",
+      "valid": true
+    },
+    {
+      "name": "encoded at sign in userinfo",
+      "value": "https://user%40example.com@api.example.com/inventory",
+      "valid": true
+    },
+    {
+      "name": "percent-encoded UTF-8 path",
+      "value": "https://api.example.com/%C3%A9",
+      "valid": true
+    },
+    {
+      "name": "URN with query",
+      "value": "urn:example:inventory?version=1",
+      "valid": true
+    }
+  ]
+}

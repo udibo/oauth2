@@ -19,6 +19,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
@@ -28,7 +29,6 @@ import type { RefreshToken, Token } from "../../models/token.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
 import type {
   AuthorizationCodeTokenStore,
-  DeviceCodeTokenStore,
   RefreshTokenStore,
 } from "../../server/services/token.ts";
 import type { UserServiceInterface } from "../../server/services/user.ts";
@@ -36,16 +36,16 @@ import type { MemoryUserShape } from "../services.ts";
 import { CONCURRENT_CALLERS, race } from "./_race.ts";
 
 /**
- * A token store with every capability the grants call: the one
- * {@link runTokenStoreContractTests} checks.
+ * The token store {@link runTokenStoreContractTests} checks: the code
+ * grant's replay revocation and the refresh grant's rotation. The code and
+ * device-code exchanges have suites of their own, so a store without a
+ * device grant need not implement `exchangeDeviceCode` here.
  */
 export type ContractTokenStore<
   C extends ClientInterface,
   U,
   S extends ScopeInterface = BasicScope,
-> = AuthorizationCodeTokenStore<C, U, S> &
-  DeviceCodeTokenStore<C, U, S> &
-  RefreshTokenStore<C, U, S>;
+> = AuthorizationCodeTokenStore<C, U, S> & RefreshTokenStore<C, U, S>;
 
 /** Options for {@link runTokenStoreContractTests}. */
 export interface TokenStoreContractOptions<
@@ -139,6 +139,12 @@ export interface TokenStoreContractOptions<
   revokeCodeChecksVerifier?: boolean;
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 const defaultMakeUser = <U extends MemoryUserShape>(seq: number): U =>
@@ -162,6 +168,7 @@ export function runTokenStoreContractTests<
   U extends MemoryUserShape,
   S extends ScopeInterface = BasicScope,
 >(options: TokenStoreContractOptions<C, U, S>): void {
+  const clock = options.clock ?? systemClock;
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;
   const makeScope = options.makeScope ?? defaultMakeScope<S>;
@@ -190,17 +197,17 @@ export function runTokenStoreContractTests<
 
     async function familyMember(
       familyId: string,
-      refreshTokenExpiresAt = new Date(Date.now() + 600_000),
+      refreshTokenExpiresAt = new Date(clock.now() + 600_000),
     ): Promise<RefreshToken<C, U, S>> {
       const accessToken = crypto.randomUUID();
       const refreshToken = crypto.randomUUID();
       return {
         accessToken,
-        accessTokenExpiresAt: new Date(Date.now() + 60_000),
+        accessTokenExpiresAt: new Date(clock.now() + 60_000),
         refreshToken,
         refreshTokenExpiresAt,
         familyId,
-        familyCreatedAt: new Date(Date.now() - 60_000),
+        familyCreatedAt: new Date(clock.now() - 60_000),
         client,
         user,
       };
@@ -303,7 +310,7 @@ export function runTokenStoreContractTests<
     describe("save + getToken", () => {
       it("round-trips an access-only token [contract:token-store/save-gettoken/round-trips-access-only-token]", async () => {
         const accessToken = crypto.randomUUID();
-        const expiresAt = new Date(Date.now() + 60_000);
+        const expiresAt = new Date(clock.now() + 60_000);
         const token: Token<C, U, S> = {
           accessToken,
           accessTokenExpiresAt: expiresAt,
@@ -351,9 +358,9 @@ export function runTokenStoreContractTests<
         const refreshToken = crypto.randomUUID();
         const token: RefreshToken<C, U, S> = {
           accessToken,
-          accessTokenExpiresAt: new Date(Date.now() + 60_000),
+          accessTokenExpiresAt: new Date(clock.now() + 60_000),
           refreshToken,
-          refreshTokenExpiresAt: new Date(Date.now() + 600_000),
+          refreshTokenExpiresAt: new Date(clock.now() + 600_000),
           client,
           user,
         };
@@ -441,7 +448,7 @@ export function runTokenStoreContractTests<
         const second = await saveFamilyMember(makeFamilyId());
         const accessOnly: Token<C, U, S> = {
           accessToken: crypto.randomUUID(),
-          accessTokenExpiresAt: new Date(Date.now() + 60_000),
+          accessTokenExpiresAt: new Date(clock.now() + 60_000),
           client,
           user,
         };
@@ -810,7 +817,7 @@ export function runTokenStoreContractTests<
       it("rotates in one call: the parent is spent and stamped, the successor live [contract:token-store/refresh-token-rotation/rotates-call-parent-spent-stamped]", async () => {
         const parent = await saveFamilyMember(family);
         const next = await familyMember(family);
-        const before = Date.now();
+        const before = clock.now();
 
         const rotated = await tokenService.rotate(parent, next);
 
@@ -835,7 +842,7 @@ export function runTokenStoreContractTests<
         assert(
           tombstone?.rotatedAt instanceof Date &&
             tombstone.rotatedAt.getTime() >= before - 1000 &&
-            tombstone.rotatedAt.getTime() <= Date.now() + 1000,
+            tombstone.rotatedAt.getTime() <= clock.now() + 1000,
           "rotate must stamp rotatedAt, or the " +
             "refresh grant's replayGraceSeconds and the revocation " +
             "endpoint's family revocation stop applying",
@@ -964,7 +971,7 @@ export function runTokenStoreContractTests<
       });
 
       it("does not count an expired refresh token as live [contract:token-store/refresh-token-rotation/does-not-count-expired-refresh]", async () => {
-        await saveFamilyMember(family, new Date(Date.now() - 1000));
+        await saveFamilyMember(family, new Date(clock.now() - 1000));
         expect(
           await tokenService.hasLiveRefreshToken(family),
           "an expired successor cannot be used, so a replay of its " +

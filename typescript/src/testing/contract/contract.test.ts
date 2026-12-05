@@ -44,6 +44,7 @@ import {
   runDpopTokenStorageContractTests,
 } from "./dpop.ts";
 import { MemoryDpopReplayStore } from "../../server/dpop.ts";
+import { ManualClock } from "../clock.ts";
 import { runCodeExchangeContractTests } from "./code-exchange.ts";
 import { runTokenReaderContractTests } from "./token-reader.ts";
 import { runAuthorizationCodeServiceContractTests } from "./authorization-code.ts";
@@ -131,6 +132,14 @@ runTokenExchangeContractTests<TestClient, TestUser>({
 runDpopReplayStoreContractTests({
   describeName: "MemoryDpopReplayStore satisfies the DpopReplayStore contract",
   makeStore: () => new MemoryDpopReplayStore(),
+});
+
+const replayStoreClock = new ManualClock(Date.UTC(2040, 0, 1));
+runDpopReplayStoreContractTests({
+  describeName:
+    "MemoryDpopReplayStore on a manual clock satisfies the contract built from that clock",
+  clock: replayStoreClock,
+  makeStore: () => new MemoryDpopReplayStore({ clock: replayStoreClock }),
 });
 
 runDpopTokenStorageContractTests<TestClient, TestUser>({
