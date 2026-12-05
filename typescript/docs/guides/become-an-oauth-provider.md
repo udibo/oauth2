@@ -137,7 +137,7 @@ const services = {
   tokenGenerator: opaqueTokenGenerator<AppClient, AppUser>(),
 };
 
-const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
+const authServer = new HonoAuthorizationServer({
   resolve: () => ({
     services,
     issuer,
@@ -159,6 +159,16 @@ hold none. Each built-in grant has its own slot in `grants`, and a grant type
 outside them goes in `grants.extra`. A request whose `resolve` leaves out a
 service a slotted grant needs fails with a `server_error` naming it. For
 machine-to-machine callers, add `clientCredentials: new ClientCredentialsGrant()`.
+
+Leave out the server's type arguments, as above: the server takes its client,
+user and scope types from the services `resolve` returns, and each grant in a
+slot takes them from the server, so neither needs an annotation. The services
+are checked against the grants as well: a grant whose services `resolve` does
+not return, or returns without a method the grant calls, fails to compile with
+an error naming them. Writing the type arguments out, as in
+`new HonoAuthorizationServer<AppClient, AppUser>(…)`, turns that check off and
+leaves only the per-request `server_error`; pass `typeof services` as the
+fourth type argument to keep it.
 
 ### Restrict machine tokens to one resource
 
@@ -516,7 +526,7 @@ const server = new AuthorizationServer({
     issuer: "https://auth.example.com",
   }),
   grants: {
-    clientCredentials: new ClientCredentialsGrant<ClientInterface, User>(),
+    clientCredentials: new ClientCredentialsGrant(),
   },
   dpop: { replayStore: new MemoryDpopReplayStore() },
 });

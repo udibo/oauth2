@@ -223,7 +223,7 @@ export function getUser(id: string): Promise<AppUser | undefined> {
 }
 
 /** The embedded authorization server, mounted at `/oauth2/*`. */
-export const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
+export const authServer = new HonoAuthorizationServer({
   resolve: () => ({
     services: {
       clientService,

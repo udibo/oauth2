@@ -89,6 +89,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `EndSessionContext` | `udibo_oauth2::authorization::EndSessionRequest` | authorization | Renamed: it carries the logout request and what the endpoint read from it, while `Context` names the resolved per-request context in Rust. |
 | `EndSessionResult` | `udibo_oauth2::authorization::EndSessionResult` | authorization |  |
 | `EndSessionFn` | `udibo_oauth2::authorization::EndSession` | authorization | Trait set with the `end_session` builder method; answers `EndSessionResult`. |
+| `UncheckedServices` |  |  | Not ported: TypeScript type-level marker that turns off the grant-slot services check; Rust grant traits state their service bounds, so the compiler checks them for every server. |
+| `ServedBy` |  |  | Not ported: TypeScript type-level check that a slot's grant gets its services; Rust grant traits state their service bounds, so the compiler checks them for every server. |
 | `AuthorizationServerGrants` | `udibo_oauth2::authorization::AuthorizationServerGrants` | authorization |  |
 | `AuthorizationServerServices` | `udibo_oauth2::authorization::AuthorizationServerServices` | authorization |  |
 | `AuthorizationServerContext` | `udibo_oauth2::authorization::AuthorizationServerContext` | authorization |  |

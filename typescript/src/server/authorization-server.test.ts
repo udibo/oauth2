@@ -115,13 +115,18 @@ const testClient: TestClient = {
 };
 
 function createTestServices() {
-  const userService = new MemoryUserService();
-  const clientService = new MemoryClientService({ userService });
-  const authorizationCodeService = new MemoryAuthorizationCodeService({
+  const userService = new MemoryUserService<TestUser>();
+  const clientService = new MemoryClientService<TestClient, TestUser>({
+    userService,
+  });
+  const authorizationCodeService = new MemoryAuthorizationCodeService<
+    TestClient,
+    TestUser
+  >({
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenStore({
+  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
     clientService,
     userService,
     authorizationCodeService,

@@ -213,6 +213,58 @@ export type EndSessionFn<Client extends ClientInterface> = (
   context: EndSessionContext<Client>,
 ) => EndSessionResult | void | Promise<EndSessionResult | void>;
 
+type GrantNeeds<G> =
+  // oxlint-disable-next-line typescript/no-explicit-any
+  G extends Grant<any, any, any, infer Needs> ? Needs : never;
+
+type RequiredKeys<T> = {
+  // oxlint-disable-next-line typescript/no-empty-object-type
+  [K in keyof T]-?: {} extends Pick<T, K> ? never : K;
+}[keyof T];
+
+type UnmetServices<Needs, Services> = {
+  [K in RequiredKeys<Needs>]: K extends keyof Services
+    ? Services[K] extends Needs[K]
+      ? never
+      : K
+    : K;
+}[RequiredKeys<Needs>];
+
+declare const servicesUnchecked: unique symbol;
+
+/**
+ * The services type an {@linkcode AuthorizationServer} assumes when its type
+ * arguments are written out without a fourth: the server's own services,
+ * marked so the grant slots skip the compile-time services check, which needs
+ * the services `resolve` really returns. Let the arguments be inferred, or
+ * pass `typeof services` as the fourth, to keep the check.
+ */
+export type UncheckedServices<
+  Client extends ClientInterface,
+  User,
+  S extends ScopeInterface,
+> = AuthorizationServerServices<Client, User, S> & {
+  readonly [servicesUnchecked]?: true;
+};
+
+/**
+ * A grant slot's type: the grant itself when `resolve` returns every service
+ * it needs, otherwise an object naming the services that are missing or lack
+ * a method the grant calls, so the mistake fails to compile. With
+ * {@linkcode UncheckedServices} it is the grant, unchecked.
+ */
+export type ServedBy<G, Services> =
+  typeof servicesUnchecked extends keyof Services
+    ? G
+    : [UnmetServices<GrantNeeds<G>, Services>] extends [never]
+      ? G
+      : {
+          readonly "resolve does not return these services, or returns them without a method this grant calls": UnmetServices<
+            GrantNeeds<G>,
+            Services
+          >;
+        };
+
 /**
  * The grants an authorization server serves, one typed slot per built-in
  * grant plus `extra` for any other {@linkcode Grant}. The token endpoint
@@ -242,20 +294,26 @@ export interface AuthorizationServerGrants<
   Client extends ClientInterface,
   User extends UserInterface,
   S extends ScopeInterface,
-  Services = AuthorizationServerServices<Client, User, S>,
+  Services = UncheckedServices<Client, User, S>,
 > {
   /** Serves `authorization_code` and the authorization endpoint. */
-  authorizationCode?: AuthorizationCodeGrant<Client, User, S>;
+  authorizationCode?: ServedBy<
+    AuthorizationCodeGrant<Client, User, S>,
+    Services
+  >;
   /** Serves the device code grant and the device authorization endpoint. */
-  deviceCode?: DeviceAuthorizationGrant<Client, User, S>;
+  deviceCode?: ServedBy<DeviceAuthorizationGrant<Client, User, S>, Services>;
   /** Serves `refresh_token`. */
-  refreshToken?: RefreshTokenGrant<Client, User, S>;
+  refreshToken?: ServedBy<RefreshTokenGrant<Client, User, S>, Services>;
   /** Serves `client_credentials`. */
-  clientCredentials?: ClientCredentialsGrant<Client, User, S>;
+  clientCredentials?: ServedBy<
+    ClientCredentialsGrant<Client, User, S>,
+    Services
+  >;
   /** Serves `password`. */
-  password?: PasswordGrant<Client, User, S>;
+  password?: ServedBy<PasswordGrant<Client, User, S>, Services>;
   /** Serves token exchange (RFC 8693). */
-  tokenExchange?: TokenExchangeGrant<Client, User, S>;
+  tokenExchange?: ServedBy<TokenExchangeGrant<Client, User, S>, Services>;
   /**
    * Any other grants. Each must use a grant type no slot names, built-in or
    * not, and no other grant registered.
@@ -296,7 +354,7 @@ export interface AuthorizationServerContext<
   User,
   S extends ScopeInterface,
   Services extends AuthorizationServerServices<Client, User, S> =
-    AuthorizationServerServices<Client, User, S>,
+    UncheckedServices<Client, User, S>,
 > {
   /** The services for this request: the server's own and its grants'. */
   services: Services;
@@ -345,6 +403,15 @@ export interface AuthorizationServerContext<
   endSessionEndpoint?: string;
 }
 
+type ResolvedContext<
+  Client extends ClientInterface,
+  User,
+  S extends ScopeInterface,
+  Services extends AuthorizationServerServices<Client, User, S>,
+> = AuthorizationServerContext<Client, User, S, Services> & {
+  services: AuthorizationServerServices<Client, User, S>;
+};
+
 /**
  * Options for configuring the authorization server.
  */
@@ -353,7 +420,7 @@ export interface AuthorizationServerOptions<
   User extends UserInterface,
   S extends ScopeInterface,
   Services extends AuthorizationServerServices<Client, User, S> =
-    AuthorizationServerServices<Client, User, S>,
+    UncheckedServices<Client, User, S>,
 > extends Omit<ResourceServerOptions<Client, User, S>, "resolve"> {
   /**
    * Resolves the per-request configuration — the server's own services plus
@@ -378,13 +445,13 @@ export interface AuthorizationServerOptions<
   resolve: (
     request: Request,
   ) =>
-    | AuthorizationServerContext<Client, User, S, Services>
-    | Promise<AuthorizationServerContext<Client, User, S, Services>>;
+    | ResolvedContext<Client, User, S, Services>
+    | Promise<ResolvedContext<Client, User, S, Services>>;
   /**
    * The grants the server serves. A grant needing a service `resolve` does
    * not return fails to compile.
    */
-  grants: AuthorizationServerGrants<Client, User, S, NoInfer<Services>>;
+  grants: NoInfer<AuthorizationServerGrants<Client, User, S, Services>>;
   /**
    * Default scopes advertised in RFC 8414 metadata when the request context
    * does not supply scopesSupported.
@@ -1038,7 +1105,10 @@ function grantsByType<
     }
     byType.set(grant.grantType, grant);
   };
-  for (const [slot, grant] of Object.entries(slots)) {
+  for (const [slot, grant] of Object.entries(slots) as [
+    string,
+    Grant<Client, User, S, unknown> | undefined,
+  ][]) {
     if (!grant) continue;
     const expected = SLOT_GRANT_TYPES[slot];
     if (expected === undefined) {
@@ -1124,7 +1194,7 @@ export class AuthorizationServer<
   User extends UserInterface,
   S extends ScopeInterface = BasicScope,
   Services extends AuthorizationServerServices<Client, User, S> =
-    AuthorizationServerServices<Client, User, S>,
+    UncheckedServices<Client, User, S>,
 > {
   /**
    * Validates bearer tokens with this server's options: `authenticate`,
