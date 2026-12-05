@@ -29,3 +29,25 @@ go mod verify
 ```
 
 The parity inventory uses the shared scenario ledger in `conformance/expected-failures/go.json`, the Go contract ledger and the [vector inventory](VECTORS.md). The [Go tracker](https://github.com/udibo/oauth2/issues/419) records the work for each gap.
+
+## Direct client and protected resources
+
+`DirectClient` performs discovery, confidential client-credentials exchanges
+and introspection over an injected HTTP transport. Endpoints require HTTPS.
+An explicit option permits plain HTTP to literal loopback IPs for development.
+Credential requests refuse redirects. JSON responses have size limits and
+duplicate top-level members are errors.
+
+`IntrospectionTokenReader` resolves the client and optional resource owner
+through application callbacks. Its optional issuer and audience constrain the
+introspection result. `BearerHandler` authenticates an Authorization header
+and places the verified token in the downstream request context. It rejects
+sender-bound tokens and checks each required scope before invoking the handler.
+Form and query credential transport, browser flows, JWKS and DPoP are tracked
+in the Go plan.
+
+The interoperability tests run the shared resource bearer scenarios with Go
+serving the protected resource and TypeScript issuing and introspecting its
+tokens. They also use a fresh machine token at both implementations. Install
+the locked dependencies in `typescript/` and `conformance/runner/`, then run
+`go test -count=1 -race -tags=interop ./interop` from this directory.

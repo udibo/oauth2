@@ -1,0 +1,295 @@
+package oauth2
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// DirectClientOptions configures a confidential or public client for a trusted
+// issuer. Explicit endpoints are useful when discovery is unavailable.
+type DirectClientOptions struct {
+	Issuer, ClientID, ClientSecret       string
+	TokenEndpoint, IntrospectionEndpoint string
+	Clock                                Clock
+	DiscoveryCache                       DiscoveryCache
+	HTTPClient                           *http.Client
+	// AllowLoopbackHTTP permits HTTP only for a literal loopback IP.
+	AllowLoopbackHTTP bool
+}
+
+type DirectClient struct {
+	options DirectClientOptions
+	http    *http.Client
+	cache   DiscoveryCache
+}
+
+// NewDirectClient validates the configured destinations before credentials
+// can reach the network. Protocol requests do not follow redirects.
+func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
+	if o.ClientID == "" || o.Clock == nil {
+		return nil, errors.New("client ID and clock required")
+	}
+	if o.Issuer == "" && o.TokenEndpoint == "" && o.IntrospectionEndpoint == "" {
+		return nil, errors.New("issuer or explicit endpoint required")
+	}
+	for _, value := range []string{o.Issuer, o.TokenEndpoint, o.IntrospectionEndpoint} {
+		if value != "" {
+			if err := safeEndpoint(value, o.AllowLoopbackHTTP); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if o.Issuer != "" {
+		u, _ := url.Parse(o.Issuer)
+		if u.RawQuery != "" || u.ForceQuery {
+			return nil, errors.New("issuer must not contain a query")
+		}
+	}
+	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if source := o.HTTPClient; source != nil {
+		client.Transport = source.Transport
+		if source.Timeout > 0 {
+			client.Timeout = source.Timeout
+		}
+	}
+	cache := o.DiscoveryCache
+	if cache == nil {
+		cache = NewMemoryDiscoveryCache(o.Clock, time.Hour, 100)
+	}
+	return &DirectClient{options: o, http: client, cache: cache}, nil
+}
+
+func safeEndpoint(raw string, allowLoopback bool) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "#\\") || u.Opaque != "" {
+		return errors.New("invalid endpoint URL")
+	}
+	if u.Scheme == "https" {
+		return nil
+	}
+	ip, err := netip.ParseAddr(u.Hostname())
+	if allowLoopback && u.Scheme == "http" && err == nil && ip.IsLoopback() {
+		return nil
+	}
+	return errors.New("protocol endpoints require HTTPS")
+}
+
+func readMembers(body []byte) (map[string]json.RawMessage, error) {
+	if !utf8.Valid(body) {
+		return nil, errors.New("invalid UTF-8 in JSON response")
+	}
+	d := json.NewDecoder(bytes.NewReader(body))
+	open, err := d.Token()
+	if err != nil || open != json.Delim('{') {
+		return nil, errors.New("expected a JSON object")
+	}
+	fields := make(map[string]json.RawMessage)
+	for d.More() {
+		name, err := d.Token()
+		if err != nil {
+			return nil, err
+		}
+		key, ok := name.(string)
+		if !ok {
+			return nil, errors.New("invalid JSON member")
+		}
+		if _, exists := fields[key]; exists {
+			return nil, errors.New("repeated JSON member")
+		}
+		var value json.RawMessage
+		if err = d.Decode(&value); err != nil {
+			return nil, err
+		}
+		fields[key] = value
+	}
+	if _, err = d.Token(); err != nil {
+		return nil, err
+	}
+	if _, err = d.Token(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("trailing JSON data")
+	}
+	return fields, nil
+}
+
+func memberString(fields map[string]json.RawMessage, name string) string {
+	var value string
+	_ = json.Unmarshal(fields[name], &value)
+	return value
+}
+
+func (c *DirectClient) request(ctx context.Context, target string, form url.Values, limit int64) (map[string]json.RawMessage, error) {
+	method := http.MethodGet
+	var input io.Reader
+	if form != nil {
+		method = http.MethodPost
+		input = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, input)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if c.options.ClientSecret != "" {
+			req.Header.Set("Authorization", BasicAuth(c.options.ClientID, c.options.ClientSecret))
+		}
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > limit {
+		return nil, errors.New("protocol response exceeded size limit")
+	}
+	fields, parseErr := readMembers(body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if resp.StatusCode >= 400 && resp.StatusCode < 500 && parseErr == nil {
+			code := memberString(fields, "error")
+			if _, ok := errorCodes[code]; ok {
+				e, _ := NewError(ErrorOptions{Code: code, Message: memberString(fields, "error_description")})
+				return nil, e
+			}
+		}
+		return nil, fmt.Errorf("protocol endpoint returned HTTP %d", resp.StatusCode)
+	}
+	return fields, parseErr
+}
+
+func (c *DirectClient) endpoint(ctx context.Context, name, explicit string) (string, error) {
+	if explicit != "" {
+		return explicit, nil
+	}
+	issuer := strings.TrimSuffix(c.options.Issuer, "/")
+	if issuer == "" {
+		return "", errors.New("missing issuer for endpoint discovery")
+	}
+	entry, err := c.cache.Resolve(ctx, issuer, func(ctx context.Context) (json.RawMessage, error) {
+		var last error
+		for _, path := range []string{"/.well-known/oauth-authorization-server", "/.well-known/openid-configuration"} {
+			fields, err := c.request(ctx, issuer+path, nil, 262144)
+			if err != nil {
+				last = err
+				continue
+			}
+			if strings.TrimSuffix(memberString(fields, "issuer"), "/") != issuer {
+				last = errors.New("discovery issuer mismatch")
+				continue
+			}
+			for _, key := range []string{"authorization_endpoint", "token_endpoint", "introspection_endpoint", "revocation_endpoint", "userinfo_endpoint", "end_session_endpoint", "device_authorization_endpoint", "jwks_uri"} {
+				raw := fields[key]
+				if raw == nil || bytes.Equal(raw, []byte("null")) {
+					continue
+				}
+				var value string
+				if err = json.Unmarshal(raw, &value); err != nil {
+					return nil, errors.New("invalid discovery endpoint")
+				}
+				if value != "" {
+					if err = safeEndpoint(value, c.options.AllowLoopbackHTTP); err != nil {
+						return nil, err
+					}
+				}
+			}
+			return json.Marshal(fields)
+		}
+		return nil, last
+	})
+	if err != nil {
+		return "", err
+	}
+	fields, err := readMembers(entry.Metadata)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSuffix(memberString(fields, "issuer"), "/") != issuer {
+		return "", errors.New("cached discovery issuer mismatch")
+	}
+	target := memberString(fields, name)
+	if err := safeEndpoint(target, c.options.AllowLoopbackHTTP); err != nil {
+		return "", err
+	}
+	return target, nil
+}
+
+// ClientToken is the credential and metadata returned by a machine grant.
+type ClientToken struct {
+	AccessToken, TokenType, Scope string
+	ExpiresAt                     *time.Time
+}
+
+// ClientCredentialsToken exchanges confidential-client credentials. An
+// endpoint returning a sender-constrained token is refused until the client
+// can present the corresponding proof.
+func (c *DirectClient) ClientCredentialsToken(ctx context.Context, scope string) (*ClientToken, error) {
+	if c.options.ClientSecret == "" {
+		return nil, errors.New("client credentials grant requires a confidential client")
+	}
+	if _, err := ParseScope(scope); err != nil {
+		return nil, err
+	}
+	target, err := c.endpoint(ctx, "token_endpoint", c.options.TokenEndpoint)
+	if err != nil {
+		return nil, err
+	}
+	form := url.Values{"grant_type": {"client_credentials"}}
+	if scope != "" {
+		form.Set("scope", scope)
+	}
+	fields, err := c.request(ctx, target, form, 65536)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := fields["error"]; ok {
+		return nil, errors.New("error member in successful token response")
+	}
+	t := &ClientToken{AccessToken: memberString(fields, "access_token"), TokenType: memberString(fields, "token_type"), Scope: memberString(fields, "scope")}
+	if t.AccessToken == "" || !strings.EqualFold(t.TokenType, "Bearer") {
+		return nil, errors.New("invalid bearer token response")
+	}
+	if val, ok := fields["scope"]; ok {
+		var scope string
+		if len(val) == 0 || val[0] != '"' || json.Unmarshal(val, &scope) != nil {
+			return nil, errors.New("invalid token scope")
+		}
+		if _, err = ParseScope(scope); err != nil {
+			return nil, err
+		}
+	}
+	if v, ok := fields["expires_in"]; ok {
+		var seconds *int64
+		if err := json.Unmarshal(v, &seconds); err != nil || seconds == nil || *seconds < 0 || *seconds > int64((time.Duration(1<<63-1))/time.Second) {
+			return nil, errors.New("invalid expires_in")
+		}
+		t.ExpiresAt = new(c.options.Clock().Add(time.Duration(*seconds) * time.Second))
+	}
+	return t, nil
+}
+
+// Introspect requests an RFC 7662 response. Callers making authorization
+// decisions must check active, token type, time, resource and sender binding.
+func (c *DirectClient) Introspect(ctx context.Context, token string) (map[string]json.RawMessage, error) {
+	if c.options.ClientSecret == "" {
+		return nil, errors.New("introspection requires client authentication")
+	}
+	target, err := c.endpoint(ctx, "introspection_endpoint", c.options.IntrospectionEndpoint)
+	if err != nil {
+		return nil, err
+	}
+	return c.request(ctx, target, url.Values{"token": {token}}, 65536)
+}
