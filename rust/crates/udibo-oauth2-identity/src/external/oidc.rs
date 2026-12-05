@@ -1,0 +1,591 @@
+//! [`OidcProvider`]: a generic OpenID Connect connector over discovery,
+//! redeeming the code through `DirectClient` and trusting the ID token
+//! because it arrives directly from the token endpoint over TLS.
+
+use std::fmt;
+use std::sync::Arc;
+
+use bytes::Bytes;
+use serde_json::{Map, Value};
+use udibo_oauth2::client::{
+    AuthRequestRecord, AuthRequestStorage, DirectClient, DirectClientOptions, DiscoveryCache,
+    ExchangeOptions, MemoryAuthRequestStorage,
+};
+use udibo_oauth2::clock::{Clock, SystemClock};
+use udibo_oauth2::crypto::random_token;
+use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::models::AuthorizationServerMetadata;
+use udibo_oauth2::pkce::generate_code_challenge;
+use udibo_oauth2::secret::SecretString;
+use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
+
+use super::shared::{
+    AzpPolicy, ID_TOKEN_EXPIRY_LEEWAY, IdTokenClaims, assert_authorization_response_issuer,
+    assert_id_token_claims, describe, describe_oauth2_error, get, strip_trailing_slash,
+    with_query_params,
+};
+use super::{
+    ExternalAuthError, ExternalAuthErrorCode, ExternalAuthorizationUrlInput, ExternalProfile,
+    ExternalProfileInput, ExternalProvider,
+};
+
+/// Refuses any URL that is not `https` (or `http` on a loopback host), and
+/// any redirect, before the provider's answer reaches `DirectClient`.
+struct SecureOnly {
+    id: String,
+    inner: Arc<dyn HttpClient>,
+}
+
+#[async_trait::async_trait]
+impl HttpClient for SecureOnly {
+    async fn send(
+        &self,
+        request: http::Request<Bytes>,
+        limits: HttpLimits,
+    ) -> Result<http::Response<Bytes>, HttpError> {
+        if let Err(error) = assert_secure_url(&self.id, &request.uri().to_string()) {
+            return Err(HttpError::Refused {
+                reason: error.message().to_owned(),
+            });
+        }
+        let response = self.inner.send(request, limits).await?;
+        if response.status().is_redirection() {
+            return Err(HttpError::Refused {
+                reason: format!(
+                    "the provider answered with a redirect (HTTP {}), which this connector does \
+                     not follow",
+                    response.status().as_u16()
+                ),
+            });
+        }
+        Ok(response)
+    }
+}
+
+fn assert_secure_url(id: &str, url: &str) -> Result<(), ExternalAuthError> {
+    let parsed = url::Url::parse(url).map_err(|_| {
+        ExternalAuthError::new(
+            id,
+            ExternalAuthErrorCode::Configuration,
+            format!("issuer \"{url}\" is not a valid absolute URL."),
+        )
+    })?;
+    let loopback = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    if parsed.scheme() == "https" || (parsed.scheme() == "http" && loopback) {
+        return Ok(());
+    }
+    Err(ExternalAuthError::new(
+        id,
+        ExternalAuthErrorCode::Configuration,
+        format!(
+            "issuer \"{url}\" must use https — this connector trusts the id_token because it \
+             arrives directly from the token endpoint over TLS, so a non-TLS issuer removes that \
+             guarantee. Only localhost may use http, for development."
+        ),
+    ))
+}
+
+fn token_exchange_hint(error: &OAuth2Error) -> &'static str {
+    match error.code() {
+        ErrorCode::InvalidClient => {
+            "The provider rejected the client credentials — check clientId and clientSecret \
+             against the provider's app registration."
+        }
+        ErrorCode::InvalidGrant => {
+            "The provider rejected the code — most often the redirectUri does not exactly match \
+             the URI registered with the provider, or the code expired or was already used."
+        }
+        _ => {
+            "Check the provider's app registration (client credentials and redirect URI) if \
+             this persists."
+        }
+    }
+}
+
+/// A generic OpenID Connect connector (id `oidc`, scopes
+/// `openid email profile`, PKCE and nonce). The issuer must be `https`
+/// (`http` only on localhost); every request it sends must be too, and no
+/// redirect is followed. UserInfo claims are merged over the ID token's
+/// when their `sub` matches; a failed UserInfo read keeps the ID token's.
+pub struct OidcProvider {
+    id: String,
+    display_name: String,
+    issuer: String,
+    client_id: String,
+    default_scopes: Vec<String>,
+    azp: AzpPolicy,
+    clock: Arc<dyn Clock>,
+    http: Arc<dyn HttpClient>,
+    auth_requests: Arc<MemoryAuthRequestStorage>,
+    client: DirectClient,
+}
+
+impl fmt::Debug for OidcProvider {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OidcProvider")
+            .field("id", &self.id)
+            .field("issuer", &self.issuer)
+            .field("client_id", &self.client_id)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The optional settings of an [`OidcProvider`].
+#[derive(Clone, Default)]
+#[non_exhaustive]
+pub struct OidcProviderOptions {
+    /// The id used in profiles and errors; defaults to `oidc`.
+    pub id: Option<String>,
+    /// The name used in messages; defaults to `OpenID Connect`.
+    pub display_name: Option<String>,
+    /// The client secret; without one the client is public.
+    pub client_secret: Option<SecretString>,
+    /// The scopes requested when the caller names none.
+    pub scopes: Option<Vec<String>>,
+    /// How the ID token's `azp` is checked.
+    pub azp: AzpPolicy,
+    /// A discovery cache shared by connectors built per request.
+    pub discovery_cache: Option<Arc<dyn DiscoveryCache>>,
+    /// The time source for ID token expiry.
+    pub clock: Option<Arc<dyn Clock>>,
+}
+
+impl fmt::Debug for OidcProviderOptions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OidcProviderOptions")
+            .field("id", &self.id)
+            .field("scopes", &self.scopes)
+            .field("azp", &self.azp)
+            .finish_non_exhaustive()
+    }
+}
+
+impl OidcProviderOptions {
+    /// No optional settings.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The connector id.
+    #[must_use]
+    pub fn with_id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// The display name.
+    #[must_use]
+    pub fn with_display_name(mut self, name: impl Into<String>) -> Self {
+        self.display_name = Some(name.into());
+        self
+    }
+
+    /// The client secret.
+    #[must_use]
+    pub fn with_client_secret(mut self, secret: impl Into<SecretString>) -> Self {
+        self.client_secret = Some(secret.into());
+        self
+    }
+
+    /// The default scopes.
+    #[must_use]
+    pub fn with_scopes(mut self, scopes: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.scopes = Some(scopes.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// The `azp` policy.
+    #[must_use]
+    pub fn with_azp(mut self, azp: AzpPolicy) -> Self {
+        self.azp = azp;
+        self
+    }
+
+    /// A shared discovery cache.
+    #[must_use]
+    pub fn with_discovery_cache(mut self, cache: Arc<dyn DiscoveryCache>) -> Self {
+        self.discovery_cache = Some(cache);
+        self
+    }
+
+    /// The time source.
+    #[must_use]
+    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = Some(clock);
+        self
+    }
+}
+
+impl OidcProvider {
+    /// A connector for `issuer` as `client_id`.
+    ///
+    /// # Errors
+    ///
+    /// `configuration` when the issuer is not an absolute `https` URL
+    /// (`http` only on localhost).
+    pub fn new(
+        issuer: impl Into<String>,
+        client_id: impl Into<String>,
+        http: Arc<dyn HttpClient>,
+        options: OidcProviderOptions,
+    ) -> Result<Self, ExternalAuthError> {
+        let issuer = issuer.into();
+        let client_id = client_id.into();
+        let id = options.id.unwrap_or_else(|| "oidc".to_owned());
+        assert_secure_url(&id, &issuer)?;
+        let clock = options.clock.unwrap_or_else(|| Arc::new(SystemClock));
+        let secure: Arc<dyn HttpClient> = Arc::new(SecureOnly {
+            id: id.clone(),
+            inner: http,
+        });
+        let auth_requests =
+            Arc::new(MemoryAuthRequestStorage::new().with_clock(Arc::clone(&clock)));
+        let mut client_options = DirectClientOptions::new(client_id.clone(), Arc::clone(&secure))
+            .with_issuer(issuer.clone())
+            .with_auth_request_storage(auth_requests.clone())
+            .with_clock(Arc::clone(&clock));
+        if let Some(secret) = options.client_secret {
+            client_options = client_options.with_client_secret(secret);
+        }
+        if let Some(cache) = options.discovery_cache {
+            client_options = client_options.with_discovery_cache(cache);
+        }
+        let client = DirectClient::new(client_options).map_err(|error| {
+            ExternalAuthError::new(
+                &id,
+                ExternalAuthErrorCode::Configuration,
+                format!(
+                    "could not build the OpenID Connect client ({}).",
+                    describe_oauth2_error(&error)
+                ),
+            )
+            .with_source(error)
+        })?;
+        Ok(Self {
+            display_name: options
+                .display_name
+                .unwrap_or_else(|| "OpenID Connect".to_owned()),
+            default_scopes: options.scopes.unwrap_or_else(|| {
+                vec![
+                    "openid".to_owned(),
+                    "email".to_owned(),
+                    "profile".to_owned(),
+                ]
+            }),
+            azp: options.azp,
+            id,
+            issuer,
+            client_id,
+            clock,
+            http: secure,
+            auth_requests,
+            client,
+        })
+    }
+
+    fn fail(&self, code: ExternalAuthErrorCode, message: String) -> ExternalAuthError {
+        ExternalAuthError::new(&self.id, code, message)
+    }
+
+    async fn discover(&self) -> Result<Arc<AuthorizationServerMetadata>, ExternalAuthError> {
+        let metadata = self.client.discover().await.map_err(|error| {
+            self.fail(
+                ExternalAuthErrorCode::Configuration,
+                format!(
+                    "OIDC discovery failed for issuer \"{}\" ({}). Check that the issuer URL is \
+                     correct and serves \"{}/.well-known/openid-configuration\".",
+                    self.issuer,
+                    describe_oauth2_error(&error),
+                    strip_trailing_slash(&self.issuer)
+                ),
+            )
+            .with_source(error)
+        })?;
+        if strip_trailing_slash(&metadata.issuer) != strip_trailing_slash(&self.issuer) {
+            return Err(self.fail(
+                ExternalAuthErrorCode::Configuration,
+                format!(
+                    "discovery document \"issuer\" is \"{}\" but the configured issuer is \"{}\" \
+                     — OpenID Connect Discovery §4.3 / RFC 8414 §3.3 require them to be \
+                     identical. The configured issuer likely points at a proxy or the wrong \
+                     tenant.",
+                    metadata.issuer, self.issuer
+                ),
+            ));
+        }
+        for endpoint in [
+            &metadata.authorization_endpoint,
+            &metadata.token_endpoint,
+            &metadata.userinfo_endpoint,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            assert_secure_url(&self.id, endpoint)?;
+        }
+        Ok(metadata)
+    }
+
+    async fn exchange_code(
+        &self,
+        input: &ExternalProfileInput<'_>,
+    ) -> Result<Map<String, Value>, ExternalAuthError> {
+        let key = random_token(32);
+        let record = AuthRequestRecord::new(
+            input.code_verifier.unwrap_or_default().to_owned(),
+            self.clock.now(),
+        );
+        self.auth_requests
+            .set(&key, record)
+            .await
+            .map_err(|error| {
+                self.fail(
+                    ExternalAuthErrorCode::ProviderError,
+                    describe_oauth2_error(&error),
+                )
+            })?;
+        let result = self
+            .client
+            .exchange_authorization_code(
+                input.code,
+                &key,
+                &ExchangeOptions::new().with_redirect_uri(input.redirect_uri),
+            )
+            .await;
+        let _ = self.auth_requests.delete(&key).await;
+        result.map(|exchanged| exchanged.raw).map_err(|error| {
+            self.fail(
+                ExternalAuthErrorCode::ProviderError,
+                format!(
+                    "token exchange failed ({}). {}",
+                    describe_oauth2_error(&error),
+                    token_exchange_hint(&error)
+                ),
+            )
+            .with_source(error)
+        })
+    }
+
+    fn validate_id_token(
+        &self,
+        response: &Map<String, Value>,
+        metadata: &AuthorizationServerMetadata,
+        expected_nonce: Option<&str>,
+    ) -> Result<Map<String, Value>, ExternalAuthError> {
+        let Some(id_token) = response
+            .get("id_token")
+            .and_then(Value::as_str)
+            .filter(|token| !token.is_empty())
+        else {
+            return Err(self.fail(
+                ExternalAuthErrorCode::ProviderError,
+                format!(
+                    "token response contained no id_token. Ensure the \"openid\" scope is \
+                     requested and that issuer \"{}\" is an OpenID Connect provider (for plain \
+                     OAuth2 providers, implement ExternalProvider directly).",
+                    self.issuer
+                ),
+            ));
+        };
+        let claims = self.client.decode_id_token(id_token).map_err(|error| {
+            self.fail(
+                ExternalAuthErrorCode::ProviderError,
+                format!(
+                    "token endpoint returned a malformed id_token ({}).",
+                    describe_oauth2_error(&error)
+                ),
+            )
+            .with_source(error)
+        })?;
+        assert_id_token_claims(&IdTokenClaims {
+            provider: &self.id,
+            claims: &claims,
+            issuer: &metadata.issuer,
+            client_id: &self.client_id,
+            expected_nonce,
+            azp: self.azp,
+            leeway: ID_TOKEN_EXPIRY_LEEWAY,
+            now: self.clock.now(),
+        })?;
+        Ok(claims)
+    }
+
+    async fn user_info(
+        &self,
+        metadata: &AuthorizationServerMetadata,
+        access_token: Option<&str>,
+        id_token_sub: Option<&Value>,
+    ) -> Option<Map<String, Value>> {
+        let endpoint = metadata.userinfo_endpoint.as_deref()?;
+        let authorization = format!("Bearer {}", access_token.unwrap_or("undefined"));
+        let response = get(
+            self.http.as_ref(),
+            endpoint,
+            &[
+                ("authorization", &authorization),
+                ("accept", "application/json"),
+            ],
+        )
+        .await
+        .ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        let Ok(Value::Object(info)) = serde_json::from_slice::<Value>(response.body()) else {
+            return None;
+        };
+        (info.get("sub") == id_token_sub).then_some(info)
+    }
+
+    /// The connector's issuer.
+    pub fn issuer(&self) -> &str {
+        &self.issuer
+    }
+}
+
+fn string(claims: &Map<String, Value>, name: &str) -> Option<String> {
+    claims.get(name).and_then(Value::as_str).map(str::to_owned)
+}
+
+#[async_trait::async_trait]
+impl ExternalProvider for OidcProvider {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn display_name(&self) -> &str {
+        &self.display_name
+    }
+
+    fn default_scopes(&self) -> &[String] {
+        &self.default_scopes
+    }
+
+    fn uses_pkce(&self) -> bool {
+        true
+    }
+
+    fn uses_nonce(&self) -> bool {
+        true
+    }
+
+    async fn build_authorization_url(
+        &self,
+        input: ExternalAuthorizationUrlInput<'_>,
+    ) -> Result<String, ExternalAuthError> {
+        let metadata = self.discover().await?;
+        let Some(endpoint) = metadata.authorization_endpoint.as_deref() else {
+            return Err(self.fail(
+                ExternalAuthErrorCode::Configuration,
+                format!(
+                    "issuer \"{}\" metadata does not advertise an authorization_endpoint — it \
+                     cannot drive a browser sign-in.",
+                    self.issuer
+                ),
+            ));
+        };
+        let scope = input.scopes.join(" ");
+        let challenge = input
+            .code_verifier
+            .filter(|v| !v.is_empty())
+            .map(generate_code_challenge);
+        let mut params = vec![
+            ("response_type", "code"),
+            ("client_id", self.client_id.as_str()),
+            ("redirect_uri", input.redirect_uri),
+            ("scope", scope.as_str()),
+            ("state", input.state),
+        ];
+        if let Some(nonce) = input.nonce.filter(|nonce| !nonce.is_empty()) {
+            params.push(("nonce", nonce));
+        }
+        if let Some(challenge) = &challenge {
+            params.extend([
+                ("code_challenge", challenge.as_str()),
+                ("code_challenge_method", "S256"),
+            ]);
+        }
+        if let Some(prompt) = input.prompt.filter(|prompt| !prompt.is_empty()) {
+            params.push(("prompt", prompt));
+        }
+        with_query_params(endpoint, &params).map_err(|error| {
+            self.fail(
+                ExternalAuthErrorCode::Configuration,
+                format!(
+                    "authorization endpoint \"{endpoint}\" is not a valid URL ({}).",
+                    describe(&error)
+                ),
+            )
+        })
+    }
+
+    async fn fetch_profile(
+        &self,
+        input: ExternalProfileInput<'_>,
+    ) -> Result<ExternalProfile, ExternalAuthError> {
+        let metadata = self.discover().await?;
+        assert_authorization_response_issuer(
+            &self.id,
+            input.iss,
+            &metadata.issuer,
+            metadata.authorization_response_iss_parameter_supported == Some(true),
+        )?;
+        let response = self.exchange_code(&input).await?;
+        let mut claims = self.validate_id_token(&response, &metadata, input.nonce)?;
+        let user_info = self
+            .user_info(
+                &metadata,
+                response.get("access_token").and_then(Value::as_str),
+                claims.get("sub"),
+            )
+            .await;
+        if let Some(info) = user_info {
+            claims.extend(info);
+        }
+        let Some(subject) = string(&claims, "sub").filter(|sub| !sub.is_empty()) else {
+            return Err(self.fail(
+                ExternalAuthErrorCode::ProviderError,
+                "id_token is missing the required \"sub\" claim.".to_owned(),
+            ));
+        };
+        Ok(ExternalProfile {
+            provider: self.id.clone(),
+            subject,
+            email: string(&claims, "email"),
+            email_verified: claims.get("email_verified") == Some(&Value::Bool(true)),
+            name: string(&claims, "name"),
+            given_name: string(&claims, "given_name"),
+            family_name: string(&claims, "family_name"),
+            picture: string(&claims, "picture"),
+            raw: claims,
+        })
+    }
+}
+
+/// The Google connector: an [`OidcProvider`] for
+/// `https://accounts.google.com` with id `google`.
+///
+/// # Errors
+///
+/// None in practice; the issuer is fixed and valid.
+pub fn google_provider(
+    client_id: impl Into<String>,
+    client_secret: impl Into<SecretString>,
+    http: Arc<dyn HttpClient>,
+    options: OidcProviderOptions,
+) -> Result<OidcProvider, ExternalAuthError> {
+    OidcProvider::new(
+        "https://accounts.google.com",
+        client_id,
+        http,
+        OidcProviderOptions {
+            id: Some("google".to_owned()),
+            display_name: Some("Google".to_owned()),
+            client_secret: Some(client_secret.into()),
+            ..options
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests;

@@ -1399,6 +1399,7 @@ name = "udibo-oauth2-identity"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64",
  "bytes",
  "futures-executor",
  "futures-util",
