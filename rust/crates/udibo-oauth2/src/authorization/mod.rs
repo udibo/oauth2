@@ -27,6 +27,6 @@ pub use form::Form;
 pub use grants::{Grant, IssuedToken, TokenBinding, TokenRequest};
 pub use server::{
     AuthorizationServer, AuthorizationServerBuilder, CanIntrospect,
-    DEFAULT_DISCOVERY_CACHE_CONTROL, DEFAULT_MAX_BODY_BYTES, IntrospectionClaims,
-    OnRotatedOutRevocation, RotatedOutRevocation,
+    DEFAULT_DISCOVERY_CACHE_CONTROL, DEFAULT_MAX_BODY_BYTES, EndSession, EndSessionRequest,
+    EndSessionResult, IntrospectionClaims, OnRotatedOutRevocation, RotatedOutRevocation,
 };

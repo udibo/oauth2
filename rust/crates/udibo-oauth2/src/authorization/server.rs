@@ -164,6 +164,7 @@ where
     user_claims: Option<Box<dyn UserClaims<T>>>,
     max_id_token_bytes: NonZeroUsize,
     userinfo: ResourceServer<T, ()>,
+    end_session: Option<Box<dyn EndSession<T>>>,
 }
 
 impl<T: OAuth2Types, R: Resolver<T>> fmt::Debug for AuthorizationServer<T, R>
@@ -208,6 +209,7 @@ where
     acr_values_supported: Option<Vec<String>>,
     user_claims: Option<Box<dyn UserClaims<T>>>,
     max_id_token_bytes: NonZeroUsize,
+    end_session: Option<Box<dyn EndSession<T>>>,
     types: PhantomData<fn() -> T>,
 }
 
@@ -329,6 +331,15 @@ where
     #[must_use]
     pub fn claims_supported(mut self, claims: Vec<String>) -> Self {
         self.claims_supported = Some(claims);
+        self
+    }
+
+    /// Ends the application's session for an OpenID Connect RP-Initiated
+    /// Logout. Without it the end-session endpoint answers 404 and the
+    /// discovery documents leave `end_session_endpoint` out.
+    #[must_use]
+    pub fn end_session(mut self, hook: impl EndSession<T> + 'static) -> Self {
+        self.end_session = Some(Box::new(hook));
         self
     }
 
@@ -515,6 +526,7 @@ where
             user_claims: self.user_claims,
             max_id_token_bytes: self.max_id_token_bytes,
             userinfo,
+            end_session: self.end_session,
         })
     }
 }
@@ -587,6 +599,7 @@ where
             user_claims: None,
             max_id_token_bytes: NonZeroUsize::new(DEFAULT_MAX_ID_TOKEN_BYTES)
                 .unwrap_or(NonZeroUsize::MIN),
+            end_session: None,
             types: PhantomData,
         }
     }
@@ -1123,6 +1136,9 @@ where
                     .collect(),
             );
             metadata.subject_types_supported = Some(vec!["public".to_owned()]);
+            if self.end_session.is_some() {
+                metadata.end_session_endpoint = url(Endpoint::EndSession);
+            }
             if has_code_grant {
                 metadata.acr_values_supported = self
                     .acr_values_supported
@@ -1669,6 +1685,9 @@ fn no_store(mut response: Response) -> Response {
 }
 
 mod authorize;
+mod end_session;
+
+pub use end_session::{EndSession, EndSessionRequest, EndSessionResult};
 
 #[cfg(test)]
 mod tests;

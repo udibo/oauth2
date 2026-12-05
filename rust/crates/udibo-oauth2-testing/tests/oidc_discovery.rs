@@ -20,7 +20,10 @@ use udibo_oauth2::authorization::grants::AuthorizationCodeGrant;
 use udibo_oauth2::authorization::signing_keys::{
     Jwks, SigningKey, SigningKeyProvider, StaticSigningKeyProvider,
 };
-use udibo_oauth2::authorization::{AuthorizationServer, AuthorizationServerBuilder};
+use udibo_oauth2::authorization::{
+    AuthorizationServer, AuthorizationServerBuilder, EndSession, EndSessionRequest,
+    EndSessionResult,
+};
 use udibo_oauth2::dpop::{DpopOptions, MemoryDpopReplayStore};
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::models::{Client, SigningAlgorithm, User};
@@ -47,6 +50,19 @@ struct TestUser;
 impl User for TestUser {
     fn id(&self) -> Cow<'_, str> {
         Cow::Borrowed("user-1")
+    }
+}
+
+#[derive(Clone, Debug)]
+struct SignOut;
+
+#[async_trait]
+impl EndSession<App> for SignOut {
+    async fn end_session(
+        &self,
+        _request: &EndSessionRequest<'_, App>,
+    ) -> Result<EndSessionResult, OAuth2Error> {
+        Ok(EndSessionResult::new())
     }
 }
 
@@ -152,6 +168,7 @@ mod spec_fields {
         "dpop",
         "signing_keys",
         "acr_values",
+        "end_session",
     ];
 
     fn configured(on: &[&str]) -> Server {
@@ -185,6 +202,9 @@ mod spec_fields {
         if has("acr_values") {
             builder = builder.acr_values_supported(vec!["urn:example:mfa".to_owned()]);
         }
+        if has("end_session") {
+            builder = builder.end_session(SignOut);
+        }
         builder.build().unwrap()
     }
 
@@ -192,7 +212,6 @@ mod spec_fields {
         let has = |name: &str| on.contains(&name);
         match condition {
             "challenge_methods" => has("authorization_code_grant") && !has("no_challenge_methods"),
-            "end_session" => false,
             other => {
                 assert!(TOGGLES.contains(&other), "no toggle for {other}");
                 has(other)

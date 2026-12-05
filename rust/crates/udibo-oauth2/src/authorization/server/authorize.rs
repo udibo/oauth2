@@ -521,7 +521,7 @@ where
 
 /// Sets `name` to `value` in `url`'s query, replacing its first occurrence
 /// and dropping any others, as `URLSearchParams.set` does.
-fn set_query_parameter(url: &mut Url, name: &str, value: &str) {
+pub(super) fn set_query_parameter(url: &mut Url, name: &str, value: &str) {
     let mut pairs: Vec<(String, String)> = Vec::new();
     let mut replaced = false;
     for (key, current) in url.query_pairs().into_owned() {
