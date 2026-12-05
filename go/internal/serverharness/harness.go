@@ -70,8 +70,10 @@ type seed struct {
 	SigningKeys []jose.JSONWebKey `json:"signing_keys"`
 	Issuer      string
 	Options     struct {
-		DPoP  bool `json:"dpop"`
-		Nonce bool `json:"dpop_nonce"`
+		DeviceLifetime int64 `json:"device_code_lifetime"`
+		DeviceInterval int64 `json:"device_code_interval"`
+		DPoP           bool  `json:"dpop"`
+		Nonce          bool  `json:"dpop_nonce"`
 	}
 	Clock   *int64
 	Scopes  []string
@@ -250,7 +252,8 @@ func (h *Handler) build(s seed) (http.Handler, *atomic.Int64, error) {
 			}
 			return out, nil
 		}, Replay: replay, Nonce: nonce, Issuer: issuer, AllowLoopbackHTTP: true, Scopes: s.Scopes,
-		Services:          oauth2.ServerServices{Clock: now, Tokens: tokens, Clients: clients, AuthorizationCodes: tokens, RefreshTokens: tokens},
+		Services:          oauth2.ServerServices{Clock: now, Tokens: tokens, Clients: clients, AuthorizationCodes: tokens, DeviceCodes: tokens, RefreshTokens: tokens},
+		DeviceCode:        &oauth2.DeviceCodeGrant{VerificationURI: strings.TrimRight(issuer, "/") + "/verify", Lifetime: time.Duration(s.Options.DeviceLifetime) * time.Second, Interval: time.Duration(s.Options.DeviceInterval) * time.Second},
 		AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: approve}, RefreshToken: &oauth2.RefreshTokenGrant{}, ClientCredentials: &oauth2.ClientCredentialsGrant{},
 	})
 	if err != nil {
@@ -265,6 +268,45 @@ func (h *Handler) build(s seed) (http.Handler, *atomic.Int64, error) {
 			return
 		}
 		active.Store(&next)
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("POST /__conformance/device", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			UserCode string `json:"user_code"`
+			User     string
+			Approve  json.RawMessage
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&in) != nil || in.UserCode == "" {
+			http.Error(w, "invalid device decision", 400)
+			return
+		}
+		if in.User == "" {
+			in.User = active.Load().User
+		}
+		user := users[in.User]
+		if user == nil {
+			http.Error(w, "missing device user", 400)
+			return
+		}
+		key := oauth2.ByUserCode(in.UserCode)
+		var mode string
+		var err error
+		if json.Unmarshal(in.Approve, &mode) == nil && mode == "deny" {
+			err = tokens.DenyDevice(r.Context(), key)
+		} else {
+			var scope []string
+			if mode != "requested" {
+				if json.Unmarshal(in.Approve, &scope) != nil || scope == nil {
+					http.Error(w, "invalid device approval", 400)
+					return
+				}
+			}
+			err = tokens.ApproveDevice(r.Context(), key, user, scope)
+		}
+		if err != nil {
+			http.Error(w, "invalid device decision", 400)
+			return
+		}
 		w.WriteHeader(204)
 	})
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

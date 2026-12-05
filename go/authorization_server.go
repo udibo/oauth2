@@ -10,12 +10,14 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 )
 
 // ServerServices supplies one resolved set of dependencies to every grant.
 // Grant types with atomic exchange operations also require their typed store.
 type ServerServices struct {
 	AuthorizationCodes AuthorizationCodeStore
+	DeviceCodes        DeviceAuthorizationStore
 	RefreshTokens      RefreshTokenStore
 	Clients            ServerClients
 	Tokens             TokenStore
@@ -84,6 +86,7 @@ type AuthorizationServerOptions struct {
 	Issuer            string
 	Services          ServerServices
 	AuthorizationCode *AuthorizationCodeGrant
+	DeviceCode        *DeviceCodeGrant
 	RefreshToken      *RefreshTokenGrant
 	ClientCredentials *ClientCredentialsGrant
 	Extras            []ServerGrant
@@ -146,6 +149,24 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		server.options.AuthorizationCode = &copied
 		server.grants[g.GrantType()] = copied
 		server.order = append(server.order, g.GrantType())
+	}
+	if g := o.DeviceCode; g != nil {
+		v := *g
+		if s.DeviceCodes == nil || safeEndpoint(v.VerificationURI, o.AllowLoopbackHTTP) != nil {
+			return nil, errors.New("device grant requires an atomic store and a verification URI")
+		}
+		if v.Lifetime == 0 {
+			v.Lifetime = 30 * time.Minute
+		}
+		if v.Interval == 0 {
+			v.Interval = 5 * time.Second
+		}
+		if v.Lifetime < time.Second || v.Interval < time.Second || v.Lifetime%time.Second != 0 || v.Interval%time.Second != 0 {
+			return nil, errors.New("device lifetime and interval require positive whole seconds")
+		}
+		server.options.DeviceCode = &v
+		server.grants[v.GrantType()] = v
+		server.order = append(server.order, v.GrantType())
 	}
 	if g := o.RefreshToken; g != nil {
 		if s.RefreshTokens == nil {
@@ -232,6 +253,9 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		}
 		base := strings.TrimSuffix(s.options.Issuer, "/")
 		doc := map[string]any{"issuer": s.options.Issuer, "authorization_endpoint": base + "/authorize", "token_endpoint": base + "/token", "introspection_endpoint": base + "/introspect", "revocation_endpoint": base + "/revoke", "grant_types_supported": append([]string{}, s.order...), "token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post", "none"}, "response_types_supported": []string{}}
+		if s.options.DeviceCode != nil {
+			doc["device_authorization_endpoint"] = base + "/device_authorization"
+		}
 		if keys := s.options.SigningKeys; keys != nil {
 			doc["userinfo_endpoint"] = base + "/userinfo"
 			if s.options.EndSession != nil {
@@ -259,7 +283,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		_ = json.NewEncoder(w).Encode(doc)
 		return
 	}
-	if path != "/token" && path != "/introspect" && path != "/revoke" {
+	if (path != "/device_authorization" || s.options.DeviceCode == nil) && path != "/token" && path != "/introspect" && path != "/revoke" {
 		http.NotFound(w, r)
 		return
 	}
@@ -310,6 +334,9 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 	client, err := AuthenticateClient(ctx, services.Clients, r.Header, form)
 	if err != nil {
 		return nil, err
+	}
+	if r.URL.Path == "/device_authorization" {
+		return s.startDevice(ctx, client, form)
 	}
 	if r.URL.Path == "/token" {
 		typ := form.Get("grant_type")

@@ -38,9 +38,16 @@ type Error struct {
 
 // NewError creates a protocol error using the status and title in spec/errors.yaml.
 func NewError(o ErrorOptions) (*Error, error) {
+	return newError(o, 0)
+}
+
+func newError(o ErrorOptions, status int) (*Error, error) {
 	info, ok := errorCodes[o.Code]
 	if !ok {
 		return nil, fmt.Errorf("unknown OAuth error code %q", o.Code)
+	}
+	if status != 0 {
+		info.status = status
 	}
 	ext := make(map[string]json.RawMessage, len(o.Extensions)+2)
 	maps.Copy(ext, o.Extensions)

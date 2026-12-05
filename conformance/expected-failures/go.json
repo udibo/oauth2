@@ -1,55 +1,5 @@
 [
   {
-    "id": "device.authorization.response",
-    "reason": "The Go device authorization grant and verification endpoint are pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "device.discovery.endpoint",
-    "reason": "The Go device authorization grant and verification endpoint are pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "device.poll.pending",
-    "reason": "The Go device authorization grant and verification endpoint are pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "device.poll.slow-down",
-    "reason": "The Go device authorization grant and verification endpoint are pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "device.poll.approved",
-    "reason": "The Go device authorization grant and verification endpoint are pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "device.poll.approved-subset",
-    "reason": "The Go device authorization grant and verification endpoint are pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "device.poll.denied",
-    "reason": "The Go device authorization grant and verification endpoint are pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "device.poll.expired",
-    "reason": "The Go device authorization grant and verification endpoint are pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "device.poll.other-client",
-    "reason": "The Go device authorization grant and verification endpoint are pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "device.authorization.unregistered-client",
-    "reason": "The Go device authorization grant and verification endpoint are pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
     "id": "password.legacy.issues-tokens",
     "reason": "The opt-in legacy password grant is pending in Go.",
     "issue": "https://github.com/udibo/oauth2/issues/429"
