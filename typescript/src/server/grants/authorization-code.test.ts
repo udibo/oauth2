@@ -1,5 +1,6 @@
 import { assert, describe, expect, it, vi } from "vitest";
 import { rejection, thrown } from "../../_test_assert.ts";
+import { FakeTime } from "../../_test_fake-time.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { RefreshToken } from "../../models/token.ts";
@@ -766,6 +767,33 @@ describe("AuthorizationCodeGrant", () => {
 
       await rejection(
         () => exchangeToken(grant, request, testClient),
+        InvalidGrantError,
+        "invalid code",
+      );
+    });
+
+    it("refuses a code at the instant it expires (spec/expiry.yaml)", async () => {
+      using time = new FakeTime(Date.UTC(2030, 0, 1));
+      const { grant, clientService, authorizationCodeService } =
+        await createTestGrant();
+      await clientService.add(testClient, "secret");
+      await authorizationCodeService.save({
+        code: "boundary-code",
+        expiresAt: new Date(time.now),
+        client: testClient,
+        user: testUser,
+      });
+
+      await rejection(
+        () =>
+          exchangeToken(
+            grant,
+            tokenRequest({
+              grant_type: "authorization_code",
+              code: "boundary-code",
+            }),
+            testClient,
+          ),
         InvalidGrantError,
         "invalid code",
       );

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udibo/oauth2/spec/schema/expiry.schema.json",
+  "title": "Credential expiry rule",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rules", "scope", "cases"],
+  "properties": {
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "rule", "reference"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "rule": { "type": "string", "minLength": 1 },
+          "reference": { "type": "string", "pattern": "^https://" }
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["covers", "excludes"],
+      "properties": {
+        "covers": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "excludes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "exp", "now_ms", "expired"],
+            "properties": {
+              "kind": { "const": "jwt" },
+              "exp": { "type": "integer" },
+              "now_ms": { "type": "integer" },
+              "skew_seconds": { "type": "integer", "minimum": 0 },
+              "expired": { "type": "boolean" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "expires_at_ms", "now_ms", "expired"],
+            "properties": {
+              "kind": { "const": "stored" },
+              "expires_at_ms": { "type": "integer" },
+              "now_ms": { "type": "integer" },
+              "skew_seconds": { "type": "integer", "minimum": 0 },
+              "expired": { "type": "boolean" }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

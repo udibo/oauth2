@@ -25,6 +25,7 @@
  * @module
  */
 
+import { isPast } from "../utils/_expiry.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { AuthenticationContext } from "../models/authentication.ts";
@@ -631,7 +632,7 @@ export class MemoryTokenStore<
       if (
         stored.familyId === familyId &&
         (!stored.refreshTokenExpiresAt ||
-          stored.refreshTokenExpiresAt.getTime() > now)
+          !isPast(stored.refreshTokenExpiresAt, now))
       ) {
         return Promise.resolve(true);
       }
@@ -1143,7 +1144,7 @@ export class MemoryDeviceAuthorizationService<
     if (stored.authorized || stored.denied) {
       throw new Error(`${method}: device authorization already decided`);
     }
-    if (stored.expiresAt.getTime() <= this.#clock.now()) {
+    if (isPast(stored.expiresAt, this.#clock.now())) {
       throw new Error(`${method}: device authorization expired`);
     }
     return stored;

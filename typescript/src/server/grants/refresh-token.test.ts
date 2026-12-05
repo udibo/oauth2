@@ -193,6 +193,33 @@ describe("RefreshTokenGrant", () => {
       );
     });
 
+    it("refuses a refresh token at the instant it expires (spec/expiry.yaml)", async () => {
+      using time = new FakeTime(Date.UTC(2030, 0, 1));
+      const { grant, tokenService } = await createTestGrant();
+      await tokenService.saveRefreshToken({
+        accessToken: "boundary-access",
+        accessTokenExpiresAt: new Date(time.now + 60_000),
+        refreshToken: "boundary-refresh",
+        refreshTokenExpiresAt: new Date(time.now),
+        client: testClient,
+        user: testUser,
+      });
+
+      await rejection(
+        () =>
+          exchangeToken(
+            grant,
+            tokenRequest({
+              grant_type: "refresh_token",
+              refresh_token: "boundary-refresh",
+            }),
+            testClient,
+          ),
+        InvalidGrantError,
+        "invalid refresh_token",
+      );
+    });
+
     it("should throw InvalidGrantError when refresh token belongs to different client", async () => {
       const { grant, tokenService, clientService } = await createTestGrant();
 

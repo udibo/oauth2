@@ -9,6 +9,7 @@
  * @module
  */
 
+import { isPast } from "../../utils/_expiry.ts";
 import type { DeviceCodeTokenStore, TokenPolicy } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
@@ -251,7 +252,7 @@ export class DeviceAuthorizationGrant<
       throw new InvalidGrantError("device_code was issued to another client");
     }
 
-    if (authorization.expiresAt.getTime() < this.clock.now()) {
+    if (isPast(authorization.expiresAt, this.clock.now())) {
       await deviceAuthorizationService.revoke({
         kind: "deviceCode",
         deviceCode,

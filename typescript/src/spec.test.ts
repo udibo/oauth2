@@ -18,6 +18,7 @@ import {
   PasskeyService,
 } from "./identity/passkeys/service.ts";
 import type { BasicScope } from "./models/scope.ts";
+import { isJwtExpired, isPast } from "./utils/_expiry.ts";
 import type { ClientInterface } from "./models/client.ts";
 import type { MemoryUserShape } from "./testing/services.ts";
 import {
@@ -124,6 +125,22 @@ const passkeysSpec = readSpec<{
   defaults: DefaultSpec[];
   rules: { id: string }[];
 }>("passkeys.yaml");
+type ExpiryCase =
+  | {
+      kind: "jwt";
+      exp: number;
+      now_ms: number;
+      skew_seconds?: number;
+      expired: boolean;
+    }
+  | {
+      kind: "stored";
+      expires_at_ms: number;
+      now_ms: number;
+      skew_seconds?: number;
+      expired: boolean;
+    };
+const expirySpec = readSpec<{ cases: ExpiryCase[] }>("expiry.yaml");
 const passkeyDefaults = new Map(
   passkeysSpec.defaults.map((entry) => [entry.name, entry.value]),
 );
@@ -695,6 +712,24 @@ function handle(
       throw new Error(`no handler for ${endpoint}`);
   }
 }
+
+describe("TypeScript matches spec/expiry.yaml", () => {
+  for (const entry of expirySpec.cases) {
+    it(`answers ${JSON.stringify(entry)}`, () => {
+      const expired =
+        entry.kind === "jwt"
+          ? isJwtExpired(entry.exp, entry.now_ms, entry.skew_seconds)
+          : isPast(entry.expires_at_ms, entry.now_ms, entry.skew_seconds);
+      expect(expired).toBe(entry.expired);
+    });
+  }
+
+  it("treats an exp or expiry that is not a valid time as expired", () => {
+    expect(isJwtExpired(Number.NaN, 0)).toBe(true);
+    expect(isJwtExpired("1000", 0)).toBe(true);
+    expect(isPast(new Date(Number.NaN), 0)).toBe(true);
+  });
+});
 
 describe("TypeScript matches spec/passkeys.yaml", () => {
   const origin = "https://login.example.com";

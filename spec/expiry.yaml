@@ -1,0 +1,76 @@
+# When a credential has expired. Every implementation applies one rule at
+# every site that checks a credential's expiry, and its tests replay the cases
+# below through that check.
+rules:
+  - id: jwt-exp-whole-seconds
+    rule: >-
+      A JWT's exp claim is compared in whole seconds: the token has expired
+      when floor(now in milliseconds / 1000) >= exp + skew, where skew is the
+      reader's clock skew in seconds (0 unless the reader says otherwise). A
+      token whose exp is not a finite number is treated as expired.
+    reference: https://www.rfc-editor.org/rfc/rfc7519#section-4.1.4
+  - id: stored-expiry-inclusive
+    rule: >-
+      A stored expiry time (an access token's, refresh token's, refresh token
+      family's, authorization code's or device code's expiresAt) has passed
+      when now >= expiresAt + skew, compared in milliseconds. An expiry that
+      is not a valid time is treated as passed. A credential with no expiry
+      never expires by time.
+    reference: https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2
+scope:
+  covers:
+    - access token expiry, at the resource server, the token readers and introspection
+    - refresh token and refresh token family expiry
+    - authorization code expiry
+    - device code expiry
+  excludes:
+    - nbf
+    - max_age and auth_time
+    - the device polling interval
+    - refresh token replay grace
+    - the DPoP proof iat window
+cases:
+  - kind: jwt
+    exp: 1000
+    now_ms: 999999
+    expired: false
+  - kind: jwt
+    exp: 1000
+    now_ms: 1000000
+    expired: true
+  - kind: jwt
+    exp: 1000
+    now_ms: 1000999
+    expired: true
+  - kind: jwt
+    exp: 1000
+    now_ms: 1000999
+    skew_seconds: 1
+    expired: false
+  - kind: jwt
+    exp: 1000
+    now_ms: 1001000
+    skew_seconds: 1
+    expired: true
+  - kind: stored
+    expires_at_ms: 1000000
+    now_ms: 999999
+    expired: false
+  - kind: stored
+    expires_at_ms: 1000000
+    now_ms: 1000000
+    expired: true
+  - kind: stored
+    expires_at_ms: 1000000
+    now_ms: 1000001
+    expired: true
+  - kind: stored
+    expires_at_ms: 1000000
+    now_ms: 1000999
+    skew_seconds: 1
+    expired: false
+  - kind: stored
+    expires_at_ms: 1000000
+    now_ms: 1001000
+    skew_seconds: 1
+    expired: true

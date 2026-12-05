@@ -4,6 +4,7 @@
  * @module
  */
 
+import { isPast } from "../../utils/_expiry.ts";
 import type { RefreshTokenStore } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { RefreshToken } from "../../models/token.ts";
@@ -283,7 +284,7 @@ export class RefreshTokenGrant<
     }
     if (
       currentToken.refreshTokenExpiresAt &&
-      currentToken.refreshTokenExpiresAt.getTime() < this.clock.now()
+      isPast(currentToken.refreshTokenExpiresAt, this.clock.now())
     ) {
       throw new InvalidGrantError("invalid refresh_token");
     }
@@ -337,7 +338,7 @@ export class RefreshTokenGrant<
           nextScope,
         )
       : undefined;
-    if (familyExpiresAt && familyExpiresAt.getTime() <= this.clock.now()) {
+    if (familyExpiresAt && isPast(familyExpiresAt, this.clock.now())) {
       throw new InvalidGrantError("refresh_token family expired");
     }
 

@@ -7,6 +7,7 @@
  * @module
  */
 
+import { isPast } from "../utils/_expiry.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { ActorClaim, Token } from "../models/token.ts";
@@ -626,9 +627,13 @@ export class ResourceServer<
     }
 
     if (token.accessTokenExpiresAt) {
-      const deadline =
-        token.accessTokenExpiresAt.getTime() + this.clockSkewSeconds * 1000;
-      if (!Number.isFinite(deadline) || deadline < this.clock.now()) {
+      if (
+        isPast(
+          token.accessTokenExpiresAt,
+          this.clock.now(),
+          this.clockSkewSeconds,
+        )
+      ) {
         throw new InvalidTokenError("access token has expired");
       }
     }

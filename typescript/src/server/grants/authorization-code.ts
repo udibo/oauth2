@@ -4,6 +4,7 @@
  * @module
  */
 
+import { isPast } from "../../utils/_expiry.ts";
 import type {
   AuthorizationCodeTokenStore,
   ResourcePolicy,
@@ -573,7 +574,7 @@ export class AuthorizationCodeGrant<
     if (!authorizationCode) {
       throw await this.#refuseClaimedCode(tokenService, replay, "invalid code");
     }
-    if (authorizationCode.expiresAt.getTime() < this.clock.now()) {
+    if (isPast(authorizationCode.expiresAt, this.clock.now())) {
       throw new InvalidGrantError("invalid code");
     }
 
