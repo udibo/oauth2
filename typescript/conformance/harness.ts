@@ -312,14 +312,20 @@ export async function buildFromSeed(
   const grantTypes = new Set(
     seed.clients.flatMap((client) => client.grant_types),
   );
+  const services = {
+    ...issuing,
+    authorizationCodeService,
+    deviceAuthorizationService,
+    userService,
+  };
   const grants: AuthorizationServerOptions<
     ClientInterface,
     HarnessUser,
-    BasicScope
+    BasicScope,
+    typeof services
   >["grants"] = {};
   if (grantTypes.has("authorization_code")) {
-    grants.authorization_code = new AuthorizationCodeGrant({
-      resolve: () => ({ ...issuing, authorizationCodeService }),
+    grants.authorizationCode = new AuthorizationCodeGrant({
       allowRefreshToken: grantTypes.has("refresh_token"),
       requirePKCE: options.require_pkce !== false,
       resourceIndicators: resourcePolicy,
@@ -327,29 +333,25 @@ export async function buildFromSeed(
     });
   }
   if (grantTypes.has("refresh_token")) {
-    grants.refresh_token = new RefreshTokenGrant({
-      resolve: () => issuing,
+    grants.refreshToken = new RefreshTokenGrant({
       resourceIndicators: resources !== undefined,
       clock,
     });
   }
   if (grantTypes.has("client_credentials")) {
-    grants.client_credentials = new ClientCredentialsGrant({
-      resolve: () => issuing,
+    grants.clientCredentials = new ClientCredentialsGrant({
       resourceIndicators: resourcePolicy,
       clock,
     });
   }
   if (grantTypes.has(DEVICE_CODE_GRANT_TYPE)) {
-    grants[DEVICE_CODE_GRANT_TYPE] = new DeviceAuthorizationGrant({
-      resolve: () => ({ ...issuing, deviceAuthorizationService }),
+    grants.deviceCode = new DeviceAuthorizationGrant({
       allowRefreshToken: grantTypes.has("refresh_token"),
       clock,
     });
   }
   if (grantTypes.has("password")) {
     grants.password = new PasswordGrant({
-      resolve: () => ({ ...issuing, userService }),
       clock,
     });
   }
@@ -382,8 +384,7 @@ export async function buildFromSeed(
     },
   };
   if (grantTypes.has(TOKEN_EXCHANGE_GRANT_TYPE)) {
-    grants[TOKEN_EXCHANGE_GRANT_TYPE] = new TokenExchangeGrant({
-      resolve: () => issuing,
+    grants.tokenExchange = new TokenExchangeGrant({
       issuer,
       resourceIndicators: resourcePolicy,
       ...(signingKeys ? { signingKeys } : {}),
@@ -406,10 +407,11 @@ export async function buildFromSeed(
   const server = new HonoAuthorizationServer<
     ClientInterface,
     HarnessUser,
-    BasicScope
+    BasicScope,
+    typeof services
   >({
     resolve: () => ({
-      services: { clientService, tokenService },
+      services,
       issuer,
       verificationUri: `${issuer}/device`,
     }),

@@ -116,7 +116,7 @@ describe("createMemoryAuthorizationServer", () => {
   it("publishes server metadata that reflects the configured grants", async () => {
     const oauth = await createMemoryAuthorizationServer({
       issuer: "http://localhost",
-      grants: { authorization_code: true, client_credentials: false },
+      grants: { authorizationCode: true, clientCredentials: false },
     });
     const metaResponse = await oauth.fetch(
       "http://localhost/.well-known/oauth-authorization-server",
@@ -255,7 +255,7 @@ describe("createMemoryAuthorizationServer", () => {
   it("does not advertise the device authorization endpoint with the device grant disabled", async () => {
     const oauth = await createMemoryAuthorizationServer({
       issuer: "http://localhost",
-      grants: { device_code: false },
+      grants: { deviceCode: false },
     });
 
     const metadata = await (
@@ -270,7 +270,7 @@ describe("createMemoryAuthorizationServer", () => {
   it("advertises an explicitly configured device authorization endpoint with the device grant disabled", async () => {
     const oauth = await createMemoryAuthorizationServer({
       issuer: "http://localhost",
-      grants: { device_code: false },
+      grants: { deviceCode: false },
       endpoints: { deviceAuthorization: "http://localhost/custom/device" },
     });
 

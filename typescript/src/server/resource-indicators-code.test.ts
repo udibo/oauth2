@@ -10,6 +10,7 @@ import {
   MemoryUserService,
   type TestClient,
   type TestUser,
+  withServices,
 } from "../testing/_test_fixtures.ts";
 import { generateCodeChallenge, generateCodeVerifier } from "../utils/pkce.ts";
 import {
@@ -132,18 +133,22 @@ async function fixture(
     tokenGenerator,
     authorizationCodeService,
   };
-  const codeGrant = new AuthorizationCodeGrant({
-    resolve: () => services,
-    resourceIndicators:
-      options.code === false ? undefined : { acceptedResource: policy },
-  });
-  const refreshGrant = new RefreshTokenGrant({
-    resolve: () => services,
-    resourceIndicators: options.refresh ?? options.code ?? true,
-  });
+  const codeGrant = withServices(
+    new AuthorizationCodeGrant({
+      resourceIndicators:
+        options.code === false ? undefined : { acceptedResource: policy },
+    }),
+    services,
+  );
+  const refreshGrant = withServices(
+    new RefreshTokenGrant({
+      resourceIndicators: options.refresh ?? options.code ?? true,
+    }),
+    services,
+  );
   const server = new AuthorizationServer({
     resolve: () => ({ services, issuer: ISSUER }),
-    grants: { authorization_code: codeGrant, refresh_token: refreshGrant },
+    grants: { authorizationCode: codeGrant, refreshToken: refreshGrant },
     signingKeys: new StaticSigningKeyProvider([signingKey]),
     introspectionClaims: () => ({ aud: OTHER }),
   });
@@ -351,14 +356,17 @@ describe("without resourceIndicators on the code and refresh grants", () => {
 
   it("refuses to bind a code to a resource the grant was not opted into", async () => {
     const f = await fixture({ code: false });
-    const grant = f.server.grants.authorization_code as AuthorizationCodeGrant<
+    const grant = f.server.grants.authorizationCode as AuthorizationCodeGrant<
       TestClient,
       TestUser
     >;
+    const { services } = await f.server.authorizationContext(
+      new Request(`${ISSUER}/authorize`),
+    );
     await expect(
       grant.generateAuthorizationCode(
         { client: CLIENT, user: ALICE, resource: RESOURCE },
-        new Request(`${ISSUER}/authorize`),
+        services as never,
       ),
     ).rejects.toMatchObject({ extensions: { error: "server_error" } });
     expect(f.savedCodes).not.toHaveBeenCalled();

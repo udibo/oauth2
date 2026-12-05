@@ -22,6 +22,8 @@ import {
   type TestClient,
   type TestUser,
   tokenRequest,
+  withServices,
+  servicesOf,
 } from "../../testing/_test_fixtures.ts";
 import { DeviceAuthorizationGrant } from "./device-authorization.ts";
 import {
@@ -167,15 +169,16 @@ async function createTestGrant() {
 
   await userService.add(testUser, "password");
 
-  const grant = new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({
+  const grant = withServices(
+    new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>(),
+    {
       clientService,
       tokenService,
       deviceAuthorizationService,
       tokenPolicy,
       tokenGenerator,
-    }),
-  });
+    },
+  );
 
   return { grant, clientService, tokenService, deviceAuthorizationService };
 }
@@ -212,15 +215,16 @@ async function createGrantWithStore<
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
 
-  const grant = new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({
+  const grant = withServices(
+    new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>(),
+    {
       clientService,
       tokenService,
       deviceAuthorizationService,
       tokenPolicy,
       tokenGenerator,
-    }),
-  });
+    },
+  );
 
   return { grant, deviceAuthorizationService };
 }
@@ -242,15 +246,16 @@ async function createExchangingGrant() {
   });
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
-  const grant = new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({
+  const grant = withServices(
+    new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>(),
+    {
       clientService,
       tokenService,
       deviceAuthorizationService,
       tokenPolicy,
       tokenGenerator,
-    }),
-  });
+    },
+  );
   await deviceAuthorizationService.save({
     deviceCode: "exchanged-code",
     userCode: "EXCH-1234",
@@ -292,15 +297,16 @@ async function createApprovedGrant(options: {
   });
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
-  const grant = new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({
+  const grant = withServices(
+    new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>(),
+    {
       clientService,
       tokenService,
       deviceAuthorizationService,
       tokenPolicy,
       tokenGenerator,
-    }),
-  });
+    },
+  );
   await deviceAuthorizationService.save({
     deviceCode: "scoped-code",
     userCode: "SCOP-1234",
@@ -337,9 +343,9 @@ describe("DeviceAuthorizationGrant", () => {
       });
 
       const token = await grant.token(
-        request,
-        testClient,
-        await request.clone().formData(),
+        { request, body: await request.clone().formData() },
+        servicesOf(grant),
+        { client: testClient, method: "none" },
         { confirmation: { jkt: "proof-key" } },
       );
 
@@ -494,12 +500,9 @@ describe("DeviceAuthorizationGrant", () => {
       const { grant, clientService } = await createTestGrant();
       await clientService.add(testClient, "secret");
 
-      const request = new Request("http://localhost/device_authorization", {
-        method: "POST",
-      });
       const authorization = await grant.initiateDeviceAuthorization(
         testClient,
-        request,
+        servicesOf(grant),
       );
 
       expect(typeof authorization.deviceCode).toBe("string");
@@ -514,12 +517,9 @@ describe("DeviceAuthorizationGrant", () => {
       await clientService.add(testClient, "secret");
       const scope = new BasicScope("read write");
 
-      const request = new Request("http://localhost/device_authorization", {
-        method: "POST",
-      });
       const authorization = await grant.initiateDeviceAuthorization(
         testClient,
-        request,
+        servicesOf(grant),
         scope,
       );
 
@@ -530,12 +530,9 @@ describe("DeviceAuthorizationGrant", () => {
       const { grant, clientService } = await createTestGrant();
       await clientService.add(testClient, "secret");
 
-      const request = new Request("http://localhost/device_authorization", {
-        method: "POST",
-      });
       const authorization = await grant.initiateDeviceAuthorization(
         testClient,
-        request,
+        servicesOf(grant),
       );
 
       expect(authorization.scope).toBe(undefined);
@@ -546,12 +543,9 @@ describe("DeviceAuthorizationGrant", () => {
         await createTestGrant();
       await clientService.add(testClient, "secret");
 
-      const request = new Request("http://localhost/device_authorization", {
-        method: "POST",
-      });
       const authorization = await grant.initiateDeviceAuthorization(
         testClient,
-        request,
+        servicesOf(grant),
       );
 
       const saved = await deviceAuthorizationService.getByDeviceCode(
@@ -1405,20 +1399,18 @@ describe("DeviceAuthorizationGrant", () => {
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
 
-      const grant = new DeviceAuthorizationGrant<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({
-        resolve: () => ({
+      const grant = withServices(
+        new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>({
+          allowRefreshToken: false,
+        }),
+        {
           clientService,
           tokenService,
           deviceAuthorizationService,
           tokenPolicy,
           tokenGenerator,
-        }),
-        allowRefreshToken: false,
-      });
+        },
+      );
 
       const authorization = {
         deviceCode: "no-refresh-code",

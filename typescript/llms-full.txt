@@ -1005,10 +1005,10 @@ implementations and prove them with the contract test runners in
 `HonoAuthorizationServer` (from `@udibo/oauth2/hono/authorization-server`) takes
 the same options as the core `AuthorizationServer` and adds the Hono mounting
 helpers. Configuration flows through one seam: `resolve(request)` returns the
-services the server's own endpoints need plus the issuer and endpoint URLs. For
-an application server, return the configured issuer and persistent services.
-Each grant resolves its own services the same way. Keep issuer selection in
-trusted application configuration.
+services the server's endpoints and its grants need plus the issuer and
+endpoint URLs. For an application server, return the configured issuer and
+persistent services. Keep issuer selection in trusted application
+configuration.
 
 ```ts
 import { HonoAuthorizationServer } from "@udibo/oauth2/hono/authorization-server";
@@ -1040,9 +1040,13 @@ declare const authorizationCodeService: AuthorizationCodeServiceInterface<
 >;
 
 const issuer = "https://auth.example.com";
-const services = { clientService, tokenService };
-const tokenPolicy = defaultTokenPolicy<AppClient, AppUser>();
-const tokenGenerator = opaqueTokenGenerator<AppClient, AppUser>();
+const services = {
+  clientService,
+  tokenService,
+  authorizationCodeService,
+  tokenPolicy: defaultTokenPolicy<AppClient, AppUser>(),
+  tokenGenerator: opaqueTokenGenerator<AppClient, AppUser>(),
+};
 
 const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
   resolve: () => ({
@@ -1054,26 +1058,18 @@ const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
     introspectionEndpoint: `${issuer}/oauth2/introspect`,
   }),
   grants: {
-    authorization_code: new AuthorizationCodeGrant<AppClient, AppUser>({
-      resolve: () => ({
-        clientService,
-        tokenService,
-        tokenPolicy,
-        tokenGenerator,
-        authorizationCodeService,
-      }),
-      allowRefreshToken: true,
-    }),
-    refresh_token: new RefreshTokenGrant<AppClient, AppUser>({
-      resolve: () => ({ clientService, tokenService, tokenPolicy, tokenGenerator }),
-    }),
+    authorizationCode: new AuthorizationCodeGrant({ allowRefreshToken: true }),
+    refreshToken: new RefreshTokenGrant(),
   },
   scopesSupported: ["openid", "profile", "email", "read", "write"],
 });
 ```
 
-For machine-to-machine callers, add
-`client_credentials: new ClientCredentialsGrant({ resolve: () => ({ clientService, tokenService, tokenPolicy, tokenGenerator }) })`.
+`resolve` returns every service the server and its grants use; the grants
+hold none. Each built-in grant has its own slot in `grants`, and a grant type
+outside them goes in `grants.extra`. A request whose `resolve` leaves out a
+service a slotted grant needs fails with a `server_error` naming it. For
+machine-to-machine callers, add `clientCredentials: new ClientCredentialsGrant()`.
 
 ### Restrict machine tokens to one resource
 
@@ -1115,7 +1111,6 @@ const resourcePolicy: ResourcePolicy<InventoryClient, ServiceAccount> = {
 };
 
 const machine = new ClientCredentialsGrant<InventoryClient, ServiceAccount>({
-  resolve: () => services,
   resourceIndicators: resourcePolicy,
 });
 ```
@@ -1234,12 +1229,10 @@ const services = {
   authorizationCodeService,
 };
 const grants = {
-  authorization_code: new AuthorizationCodeGrant<McpClient, Person>({
-    resolve: () => services,
+  authorizationCode: new AuthorizationCodeGrant<McpClient, Person>({
     resourceIndicators: resourcePolicy,
   }),
-  refresh_token: new RefreshTokenGrant<McpClient, Person>({
-    resolve: () => services,
+  refreshToken: new RefreshTokenGrant<McpClient, Person>({
     resourceIndicators: true,
   }),
 };
@@ -1381,7 +1374,6 @@ declare const tokenPolicy: TokenPolicy<ClientInterface, User>;
 declare const tokenGenerator: TokenGenerator<ClientInterface, User>;
 
 const tokenExchange = new TokenExchangeGrant<ClientInterface, User>({
-  resolve: () => ({ clientService, tokenService, tokenPolicy, tokenGenerator }),
   issuer: "https://auth.example.com",
   signingKeys,
   onExchange: (event) => {
@@ -1389,9 +1381,8 @@ const tokenExchange = new TokenExchangeGrant<ClientInterface, User>({
   },
 });
 
-const grants = {
-  "urn:ietf:params:oauth:grant-type:token-exchange": tokenExchange,
-};
+const grants = { tokenExchange };
+const services = { clientService, tokenService, tokenPolicy, tokenGenerator };
 ```
 
 A client uses the grant only when its `grants` lists the grant type, and only
@@ -1432,13 +1423,11 @@ declare const tokenGenerator: TokenGenerator<ClientInterface, User>;
 
 const server = new AuthorizationServer({
   resolve: () => ({
-    services: { clientService, tokenService },
+    services: { clientService, tokenService, tokenPolicy, tokenGenerator },
     issuer: "https://auth.example.com",
   }),
   grants: {
-    client_credentials: new ClientCredentialsGrant<ClientInterface, User>({
-      resolve: () => ({ clientService, tokenService, tokenPolicy, tokenGenerator }),
-    }),
+    clientCredentials: new ClientCredentialsGrant<ClientInterface, User>(),
   },
   dpop: { replayStore: new MemoryDpopReplayStore() },
 });
@@ -1837,13 +1826,6 @@ declare const auditLog: {
 };
 
 const codeGrant = new AuthorizationCodeGrant<AppClient, AppUser>({
-  resolve: () => ({
-    clientService,
-    tokenService,
-    tokenPolicy,
-    tokenGenerator,
-    authorizationCodeService,
-  }),
   onCodeReuse: async (event) => {
     await auditLog.record({
       type: "authorization_code_reuse_detected",
@@ -2113,7 +2095,6 @@ declare const auditLog: {
 };
 
 const refreshGrant = new RefreshTokenGrant<AppClient, AppUser>({
-  resolve: () => ({ clientService, tokenService, tokenPolicy, tokenGenerator }),
   onTokenReuse: async (event) => {
     await auditLog.record({
       type: "refresh_token_reuse_detected",
@@ -2189,7 +2170,6 @@ declare function onTokenReuse(
 ): Promise<void>;
 
 const refreshGrant = new RefreshTokenGrant<AppClient, AppUser>({
-  resolve: () => ({ clientService, tokenService, tokenPolicy, tokenGenerator }),
   replayGraceSeconds: 10,
   onTokenReuse,
 });

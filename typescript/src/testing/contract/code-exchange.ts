@@ -324,13 +324,6 @@ export function runCodeExchangeContractTests<
       reuseEvents: CodeReuseEvent<C>[],
     ): AuthorizationCodeGrant<C, U, S> {
       return new AuthorizationCodeGrant<C, U, S>({
-        resolve: () => ({
-          clientService: services.clientService,
-          authorizationCodeService: codeService,
-          tokenService,
-          tokenPolicy: defaultTokenPolicy(),
-          tokenGenerator: opaqueTokenGenerator(),
-        }),
         requirePKCE: false,
         onCodeReuse: (event) => {
           reuseEvents.push(event);
@@ -348,9 +341,18 @@ export function runCodeExchangeContractTests<
       body.set("client_id", client.id.toString());
       body.set("code_verifier", verifierOf(authorizationCode));
       return grant.token(
-        new Request("https://as.test/token", { method: "POST" }),
-        client,
-        body,
+        {
+          request: new Request("https://as.test/token", { method: "POST" }),
+          body,
+        },
+        {
+          clientService: services.clientService,
+          authorizationCodeService: codeService,
+          tokenService,
+          tokenPolicy: defaultTokenPolicy(),
+          tokenGenerator: opaqueTokenGenerator(),
+        },
+        { client, method: "none" },
       );
     }
 

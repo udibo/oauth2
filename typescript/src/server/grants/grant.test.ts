@@ -8,7 +8,6 @@ import {
   InvalidRequestError,
   InvalidScopeError,
 } from "../../errors.ts";
-import type { ClientCredentials } from "../../models/client.ts";
 import { basicAuthHeader, tokenRequest } from "../../testing/_test_fixtures.ts";
 import type { ClientServiceInterface } from "../services/client.ts";
 import type {
@@ -19,15 +18,21 @@ import type {
 } from "../services/token.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { ScopeConstructor } from "../../models/scope.ts";
-import { extractClientCredentials } from "../client-authentication.ts";
+import {
+  type AuthenticatedClient,
+  authenticateRequestClient,
+  extractClientCredentials,
+  type PresentedClientCredentials,
+} from "../client-authentication.ts";
 import {
   acceptScope,
-  authenticateGrantClient,
   generateToken,
   type Grant,
   type GrantOptions,
+  type GrantServices,
   grantSettings,
   parseScope,
+  type TokenRequest,
 } from "./grant.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "../services/token.ts";
 
@@ -49,20 +54,22 @@ type Scope = BasicScope;
  */
 class TestGrant implements Grant<Client, User> {
   readonly grantType = "test";
+  readonly issuesIdToken = true;
   readonly Scope: ScopeConstructor<Scope>;
   readonly allowRefreshToken: boolean;
   readonly clock: Clock;
-  readonly #resolve: GrantOptions<Client, User>["resolve"];
 
-  constructor(options: GrantOptions<Client, User>) {
+  constructor(options: GrantOptions = {}) {
     const settings = grantSettings(options);
     this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
     this.clock = settings.clock;
-    this.#resolve = options.resolve;
   }
 
-  getClientCredentials(request: Request, body: FormData): ClientCredentials {
+  getClientCredentials(
+    request: Request,
+    body: FormData,
+  ): PresentedClientCredentials {
     return extractClientCredentials(request, body);
   }
 
@@ -90,18 +97,21 @@ class TestGrant implements Grant<Client, User> {
     return generateToken(this, ...args);
   }
 
-  async getAuthenticatedClient(
-    request: Request,
-    body: FormData,
-  ): Promise<Client> {
-    const { clientService } = await this.#resolve(request);
-    return await authenticateGrantClient(request, body, clientService);
+  async authenticateClient(
+    { request, body }: TokenRequest,
+    services: GrantServices<Client, User>,
+  ): Promise<AuthenticatedClient<Client>> {
+    return await authenticateRequestClient(
+      request,
+      body,
+      services.clientService,
+    );
   }
 
   token(
-    _request: Request,
-    _client: Client,
-    _body: FormData,
+    _tokenRequest: TokenRequest,
+    _services: GrantServices<Client, User>,
+    _client: AuthenticatedClient<Client>,
   ): Promise<Token<Client, User>> {
     throw new Error("Not implemented in test");
   }
@@ -199,11 +209,18 @@ function createTestGrant(options: CreateTestGrantOptions = {}) {
   const services = { tokenPolicy, tokenGenerator };
 
   const grant = new TestGrant({
-    resolve: () => ({ clientService, tokenService, ...services }),
     allowRefreshToken: options.allowRefreshToken,
   });
+  const grantServices = { clientService, tokenService, ...services };
 
-  return { grant, clientService, tokenService, tokenPolicy, services };
+  return {
+    grant,
+    clientService,
+    tokenService,
+    tokenPolicy,
+    services,
+    grantServices,
+  };
 }
 
 describe("a grant composed from the shared grant functions", () => {
@@ -342,6 +359,7 @@ describe("a grant composed from the shared grant functions", () => {
       expect(credentials).toStrictEqual({
         clientId: "client-1",
         clientSecret: "secret",
+        method: "client_secret_basic",
       });
     });
 
@@ -359,7 +377,24 @@ describe("a grant composed from the shared grant functions", () => {
       expect(credentials).toStrictEqual({
         clientId: "client-1",
         clientSecret: "secret",
+        method: "client_secret_post",
       });
+    });
+
+    it("names an empty secret's method none", async () => {
+      const { grant } = createTestGrant();
+      const basic = new Request("http://localhost/token", {
+        method: "POST",
+        headers: basicAuthHeader("client-1", ""),
+      });
+      const post = tokenRequest({ client_id: "client-1", client_secret: "" });
+
+      expect(grant.getClientCredentials(basic, new FormData()).method).toBe(
+        "none",
+      );
+      expect(
+        grant.getClientCredentials(post, await post.clone().formData()).method,
+      ).toBe("none");
     });
 
     it("should extract client_id only from POST body", async () => {
@@ -370,7 +405,10 @@ describe("a grant composed from the shared grant functions", () => {
         request,
         await request.clone().formData(),
       );
-      expect(credentials).toStrictEqual({ clientId: "public-client" });
+      expect(credentials).toStrictEqual({
+        clientId: "public-client",
+        method: "none",
+      });
     });
 
     it("should throw InvalidClientError when no credentials", () => {
@@ -403,9 +441,9 @@ describe("a grant composed from the shared grant functions", () => {
     });
   });
 
-  describe("getAuthenticatedClient", () => {
-    it("should return authenticated client", async () => {
-      const { grant, clientService } = createTestGrant();
+  describe("authenticateClient", () => {
+    it("returns the client and the method that authenticated it", async () => {
+      const { grant, clientService, grantServices } = createTestGrant();
       clientService.addClient(testClient);
 
       const request = new Request("http://localhost/token", {
@@ -413,15 +451,30 @@ describe("a grant composed from the shared grant functions", () => {
         headers: basicAuthHeader("client-1", "secret"),
       });
 
-      const client = await grant.getAuthenticatedClient(
-        request,
-        new FormData(),
-      );
-      expect(client.id).toBe("client-1");
+      expect(
+        await grant.authenticateClient(
+          { request, body: new FormData() },
+          grantServices,
+        ),
+      ).toStrictEqual({ client: testClient, method: "client_secret_basic" });
+    });
+
+    it("names a public client's method none", async () => {
+      const { grant, clientService, grantServices } = createTestGrant();
+      const publicClient: Client = { id: "public-client" };
+      clientService.addClient(publicClient);
+      const request = tokenRequest({ client_id: "public-client" });
+
+      expect(
+        await grant.authenticateClient(
+          { request, body: await request.clone().formData() },
+          grantServices,
+        ),
+      ).toStrictEqual({ client: publicClient, method: "none" });
     });
 
     it("should throw InvalidClientError for non-existent client", async () => {
-      const { grant } = createTestGrant();
+      const { grant, grantServices } = createTestGrant();
 
       const request = new Request("http://localhost/token", {
         method: "POST",
@@ -429,14 +482,18 @@ describe("a grant composed from the shared grant functions", () => {
       });
 
       await rejection(
-        () => grant.getAuthenticatedClient(request, new FormData()),
+        () =>
+          grant.authenticateClient(
+            { request, body: new FormData() },
+            grantServices,
+          ),
         InvalidClientError,
         "client authentication failed",
       );
     });
 
     it("should throw InvalidClientError for wrong secret", async () => {
-      const { grant, clientService } = createTestGrant();
+      const { grant, clientService, grantServices } = createTestGrant();
       clientService.addClient(testClient);
 
       const request = new Request("http://localhost/token", {
@@ -445,7 +502,11 @@ describe("a grant composed from the shared grant functions", () => {
       });
 
       await rejection(
-        () => grant.getAuthenticatedClient(request, new FormData()),
+        () =>
+          grant.authenticateClient(
+            { request, body: new FormData() },
+            grantServices,
+          ),
         InvalidClientError,
         "client authentication failed",
       );

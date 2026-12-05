@@ -12,16 +12,9 @@ import type {
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { AuthenticationContext } from "../../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../../utils/authentication-context.ts";
-import type {
-  ClientCredentials,
-  ClientInterface,
-} from "../../models/client.ts";
+import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type {
-  AbstractScope,
-  BasicScope,
-  ScopeConstructor,
-} from "../../models/scope.ts";
+import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
 import {
   InvalidClientError,
   InvalidGrantError,
@@ -42,6 +35,7 @@ import {
   resourceIndicatorOf,
 } from "../_resource-indicator.ts";
 import {
+  type AuthenticatedClient,
   authenticateClientCredentials,
   extractClientCredentials,
 } from "../client-authentication.ts";
@@ -57,6 +51,7 @@ import {
   type GrantOptions,
   type GrantServices,
   grantSettings,
+  type TokenRequest,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -106,12 +101,7 @@ export interface AuthorizationCodeGrantOptions<
   Client extends ClientInterface,
   User,
   S extends AbstractScope,
-> extends GrantOptions<
-  Client,
-  User,
-  S,
-  AuthorizationCodeGrantServices<Client, User, S>
-> {
+> extends GrantOptions<S> {
   /** Whether to issue a refresh token with the access token. Defaults to `true`. */
   allowRefreshToken?: boolean;
   /** Custom PKCE challenge methods. Defaults to S256 only. */
@@ -195,15 +185,8 @@ export interface AuthorizationCodeGrantOptions<
 
 interface CodeReplay<Client extends ClientInterface> {
   code: string;
-  client: Client;
-  request: Request;
-  body: FormData;
-}
-
-/** Client credentials extended with optional PKCE code_verifier. */
-export interface PKCEClientCredentials extends ClientCredentials {
-  /** The PKCE `code_verifier`, present when the client used PKCE (RFC 7636). */
-  codeVerifier?: string;
+  client: AuthenticatedClient<Client>;
+  codeVerifier: string | undefined;
 }
 
 /** Options for generating an authorization code. */
@@ -251,23 +234,34 @@ export interface GenerateAuthorizationCodeOptions<
  * @see https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics#section-2.1.1
  */
 export class AuthorizationCodeGrant<
-  Client extends ClientInterface,
+  // oxlint-disable-next-line typescript/no-explicit-any
+  Client extends ClientInterface = any,
+  // oxlint-disable-next-line typescript/no-explicit-any
+  User = any,
+  // oxlint-disable-next-line typescript/no-explicit-any
+  S extends AbstractScope = any,
+> implements Grant<
+  Client,
   User,
-  S extends AbstractScope = BasicScope,
-> implements Grant<Client, User, S> {
+  S,
+  AuthorizationCodeGrantServices<Client, User, S>
+> {
   /** Constructor used to parse scope strings into scope objects. */
   readonly Scope: ScopeConstructor<S>;
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
   readonly clock: Clock;
-  readonly #resolve: (
-    request: Request,
-  ) =>
-    | AuthorizationCodeGrantServices<Client, User, S>
-    | Promise<AuthorizationCodeGrantServices<Client, User, S>>;
   /** The OAuth2 grant type: `authorization_code`. */
   readonly grantType = "authorization_code";
+  /** The code records an end-user authentication, so an id_token may follow. */
+  readonly issuesIdToken = true;
+  /** The parameters this grant reads once. */
+  readonly singletonParameters: readonly string[] = [
+    "code",
+    "redirect_uri",
+    "code_verifier",
+  ];
   /** The PKCE challenge methods this grant accepts. Defaults to `S256` only. */
   challengeMethods: ChallengeMethods;
   /**
@@ -292,49 +286,17 @@ export class AuthorizationCodeGrant<
   ) => void | Promise<void>;
 
   /** Creates the grant from its {@linkcode AuthorizationCodeGrantOptions}. */
-  constructor(options: AuthorizationCodeGrantOptions<Client, User, S>) {
+  constructor(options: AuthorizationCodeGrantOptions<Client, User, S> = {}) {
     const settings = grantSettings(options, true);
     this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
     this.clock = settings.clock;
-    this.#resolve = options.resolve;
     this.challengeMethods = options.challengeMethods ?? defaultChallengeMethods;
     this.requirePKCE = options.requirePKCE ?? true;
     this.requireClientAuthentication =
       options.requireClientAuthentication ?? true;
     this.#onCodeReuse = options.onCodeReuse;
     this.resourcePolicy = options.resourceIndicators;
-  }
-
-  /** The services this grant needs for `request`, from its `resolve` option. */
-  protected resolveServices(
-    request: Request,
-  ): Promise<AuthorizationCodeGrantServices<Client, User, S>> {
-    return Promise.resolve(this.#resolve(request));
-  }
-
-  /**
-   * Extracts client credentials from a request, carrying the PKCE
-   * `code_verifier` alongside them when the client sent one.
-   *
-   * When {@linkcode requireClientAuthentication} is explicitly `false`, a
-   * `code_verifier` drops the `client_secret` from the returned credentials,
-   * so the client is looked up rather than authenticated.
-   */
-  protected getClientCredentials(
-    request: Request,
-    body: FormData,
-  ): PKCEClientCredentials {
-    const credentials = extractClientCredentials(request, body);
-
-    const codeVerifier = body.get("code_verifier");
-    if (typeof codeVerifier === "string") {
-      return this.requireClientAuthentication
-        ? { ...credentials, codeVerifier }
-        : { ...credentials, codeVerifier, clientSecret: undefined };
-    }
-
-    return credentials;
   }
 
   /** Gets a client by ID without authentication. */
@@ -359,28 +321,25 @@ export class AuthorizationCodeGrant<
    *
    * @throws {InvalidClientError} When the client is unknown or its credentials do not authenticate it.
    */
-  async getAuthenticatedClient(
-    request: Request,
-    body: FormData,
-  ): Promise<Client> {
-    const { clientService } = await this.resolveServices(request);
-    const { clientId, clientSecret, codeVerifier } = this.getClientCredentials(
-      request,
-      body,
-    );
+  async authenticateClient(
+    { request, body }: TokenRequest,
+    services: AuthorizationCodeGrantServices<Client, User, S>,
+  ): Promise<AuthenticatedClient<Client>> {
+    const { clientService } = services;
+    const credentials = extractClientCredentials(request, body);
 
-    if (codeVerifier && !this.requireClientAuthentication) {
-      const client = await clientService.get(clientId);
+    if (
+      typeof body.get("code_verifier") === "string" &&
+      !this.requireClientAuthentication
+    ) {
+      const client = await clientService.get(credentials.clientId);
       if (!client) {
         throw new InvalidClientError("client authentication failed");
       }
-      return client;
+      return { client, method: "none" };
     }
 
-    return await authenticateClientCredentials(
-      { clientId, clientSecret },
-      clientService,
-    );
+    return await authenticateClientCredentials(credentials, clientService);
   }
 
   /**
@@ -422,9 +381,9 @@ export class AuthorizationCodeGrant<
   }
 
   /**
-   * Decides the scope the authorization endpoint grants, by the
-   * `tokenPolicy` this grant resolves for `request`, so the authorization
-   * endpoint and the token request apply one policy.
+   * Decides the scope the authorization endpoint grants, by the request's
+   * `tokenPolicy`, so the authorization endpoint and the token request apply
+   * one policy.
    *
    * @throws {InvalidScopeError} If the policy rejects the scope.
    */
@@ -432,15 +391,17 @@ export class AuthorizationCodeGrant<
     client: Client,
     user: User,
     scope: S | undefined,
-    request: Request,
+    services: Pick<
+      AuthorizationCodeGrantServices<Client, User, S>,
+      "tokenPolicy"
+    >,
   ): Promise<S | undefined> {
-    const { tokenPolicy } = await this.resolveServices(request);
-    return await acceptScope(client, user, scope, tokenPolicy);
+    return await acceptScope(client, user, scope, services.tokenPolicy);
   }
 
   /**
-   * Generates and saves an authorization code. Resolves its own
-   * `authorizationCodeService` from the request.
+   * Generates and saves an authorization code with the request's
+   * `authorizationCodeService`.
    *
    * A code bound to a `resource` is read back after saving; when the store
    * did not keep the exact value, the code is revoked and never returned.
@@ -450,12 +411,15 @@ export class AuthorizationCodeGrant<
    */
   async generateAuthorizationCode(
     options: GenerateAuthorizationCodeOptions<Client, User, S>,
-    request: Request,
+    services: Pick<
+      AuthorizationCodeGrantServices<Client, User, S>,
+      "authorizationCodeService"
+    >,
   ): Promise<AuthorizationCode<Client, User, S>> {
     const authenticationContext = snapshotAuthenticationContext(
       options.authenticationContext,
     );
-    const { authorizationCodeService } = await this.resolveServices(request);
+    const { authorizationCodeService } = services;
     const {
       client,
       user,
@@ -537,8 +501,8 @@ export class AuthorizationCodeGrant<
    * `request` asks with the client alone, and any other client asks with the
    * SHA-256 hex digest of the `code_verifier` it presented, which `revokeCode`
    * matches against {@linkcode Token.codeVerifierHash}. Without a verifier,
-   * such a client's replay revokes nothing. Pass the `client` that
-   * {@linkcode getAuthenticatedClient} resolved from this same `request`.
+   * such a client's replay revokes nothing. Pass the client that
+   * {@linkcode authenticateClient} returned for this same request.
    * A code redeemed with PKCE issues its token with `codeVerifierHash` set.
    *
    * The tokens issued are bound to the code's
@@ -556,12 +520,11 @@ export class AuthorizationCodeGrant<
    * @see https://datatracker.ietf.org/doc/html/rfc7636#section-4.5
    */
   async token(
-    request: Request,
-    client: Client,
-    body: FormData,
+    { body }: TokenRequest,
+    services: AuthorizationCodeGrantServices<Client, User, S>,
+    { client, method }: AuthenticatedClient<Client>,
     binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, S>> {
-    const services = await this.resolveServices(request);
     const { authorizationCodeService, tokenService } = services;
 
     const code = body.get("code");
@@ -569,7 +532,12 @@ export class AuthorizationCodeGrant<
       throw new InvalidRequestError("code parameter required");
     }
 
-    const replay: CodeReplay<Client> = { code, client, request, body };
+    const codeVerifier = body.get("code_verifier");
+    const replay: CodeReplay<Client> = {
+      code,
+      client: { client, method },
+      codeVerifier: typeof codeVerifier === "string" ? codeVerifier : undefined,
+    };
     const authorizationCode = await authorizationCodeService.get(code);
     if (!authorizationCode) {
       throw await this.#refuseClaimedCode(tokenService, replay, "invalid code");
@@ -600,9 +568,8 @@ export class AuthorizationCodeGrant<
       throw error;
     }
     token.code = code;
-    const codeVerifier = body.get("code_verifier");
-    if (typeof codeVerifier === "string") {
-      token.codeVerifierHash = await sha256Hash(codeVerifier);
+    if (replay.codeVerifier !== undefined) {
+      token.codeVerifierHash = await sha256Hash(replay.codeVerifier);
     }
 
     let saved: Token<Client, User, S> | undefined;
@@ -709,14 +676,13 @@ export class AuthorizationCodeGrant<
       User,
       S
     >["tokenService"],
-    { code, client, request, body }: CodeReplay<Client>,
+    { code, client: { client, method }, codeVerifier }: CodeReplay<Client>,
     unrevokedMessage = "code already used",
   ): Promise<OAuth2Error> {
-    const codeVerifier = body.get("code_verifier");
     let revoked = false;
-    if (this.#authenticatedBySecret(request, body)) {
+    if (method !== "none") {
       revoked = await tokenService.revokeCode(code, client);
-    } else if (typeof codeVerifier === "string") {
+    } else if (codeVerifier !== undefined) {
       revoked = await tokenService.revokeCode(
         code,
         client,
@@ -726,14 +692,6 @@ export class AuthorizationCodeGrant<
     if (!revoked) return new InvalidGrantError(unrevokedMessage);
     await this.#notifyCodeReuse({ codeHash: await sha256Hash(code), client });
     return new InvalidGrantError("code already used");
-  }
-
-  #authenticatedBySecret(request: Request, body: FormData): boolean {
-    try {
-      return !!this.getClientCredentials(request, body).clientSecret;
-    } catch {
-      return false;
-    }
   }
 
   async #notifyCodeReuse(event: CodeReuseEvent<Client>): Promise<void> {

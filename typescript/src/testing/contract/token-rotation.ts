@@ -26,7 +26,10 @@ import type { ClientInterface } from "../../models/client.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import { RefreshTokenGrant } from "../../server/grants/refresh-token.ts";
-import type { TokenReuseEvent } from "../../server/grants/refresh-token.ts";
+import type {
+  RefreshTokenGrantServices,
+  TokenReuseEvent,
+} from "../../server/grants/refresh-token.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
 import {
   type AuthorizationCodeTokenStore,
@@ -372,22 +375,28 @@ export function runTokenRotationContractTests<
       return { observed, tokenGenerator, issued };
     }
 
+    const grantServices = new WeakMap<
+      RefreshTokenGrant<C, U, S>,
+      RefreshTokenGrantServices<C, U, S>
+    >();
+
     function refreshGrant(
       service: RotationTokenStore<C, U, S>,
       tokenGenerator: TokenGenerator<C, U, S>,
       reuseEvents: TokenReuseEvent<C, U>[],
     ): RefreshTokenGrant<C, U, S> {
-      return new RefreshTokenGrant<C, U, S>({
-        resolve: () => ({
-          clientService,
-          tokenService: service,
-          tokenPolicy: defaultTokenPolicy(),
-          tokenGenerator,
-        }),
+      const grant = new RefreshTokenGrant<C, U, S>({
         onTokenReuse: (event) => {
           reuseEvents.push(event);
         },
       });
+      grantServices.set(grant, {
+        clientService,
+        tokenService: service,
+        tokenPolicy: defaultTokenPolicy(),
+        tokenGenerator,
+      });
+      return grant;
     }
 
     function refresh(
@@ -398,9 +407,12 @@ export function runTokenRotationContractTests<
       body.set("grant_type", "refresh_token");
       body.set("refresh_token", refreshToken);
       return grant.token(
-        new Request("https://as.test/token", { method: "POST" }),
-        client,
-        body,
+        {
+          request: new Request("https://as.test/token", { method: "POST" }),
+          body,
+        },
+        grantServices.get(grant)!,
+        { client, method: "none" },
       );
     }
 

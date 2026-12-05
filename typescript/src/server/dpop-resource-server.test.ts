@@ -292,20 +292,16 @@ describe("DPoP at the authorization server", () => {
     await clientService.add({ ...client, grants: ["password"] }, "secret");
     const server = new AuthorizationServer({
       resolve: () => ({
-        services: { clientService, tokenService },
+        services: {
+          clientService,
+          tokenService,
+          userService,
+          tokenPolicy,
+          tokenGenerator,
+        },
         ...context,
       }),
-      grants: {
-        password: new PasswordGrant({
-          resolve: () => ({
-            clientService,
-            tokenService,
-            userService,
-            tokenPolicy,
-            tokenGenerator,
-          }),
-        }),
-      },
+      grants: { password: new PasswordGrant() },
       signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
       dpop: { replayStore: new MemoryDpopReplayStore() },
     });

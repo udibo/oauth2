@@ -13,6 +13,8 @@ import {
   type TestClient,
   type TestUser,
   tokenRequest,
+  withServices,
+  servicesOf,
 } from "../testing/_test_fixtures.ts";
 import {
   AuthorizationServer,
@@ -75,23 +77,31 @@ async function createOidcServer(
   await clientService.add(testClient, "secret", testUser.id);
 
   const signingKey = key ?? (await generateSigningKey());
-  const grant = new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({
+  const grant = withServices(
+    new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+      allowRefreshToken: true,
+      requirePKCE: false,
+    }),
+    {
       clientService,
       tokenService,
       authorizationCodeService,
       tokenPolicy,
       tokenGenerator,
-    }),
-    allowRefreshToken: true,
-    requirePKCE: false,
-  });
+    },
+  );
   const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
     resolve: () => ({
-      services: { clientService, tokenService },
+      services: {
+        clientService,
+        tokenService,
+        authorizationCodeService,
+        tokenPolicy,
+        tokenGenerator,
+      },
       issuer: "https://auth.example.com",
     }),
-    grants: { authorization_code: grant },
+    grants: { authorizationCode: grant },
     scopesSupported: ["openid", "profile", "read"],
     signingKeys: new StaticSigningKeyProvider([signingKey]),
     userClaims,
@@ -131,7 +141,7 @@ async function exchangeCodeWithNonce(
       redirectUri: "https://example.com/callback",
       nonce: nonce ?? null,
     },
-    new Request("http://localhost/authorize"),
+    servicesOf(grant),
   );
 
   const response = await server.handleTokenRequest(
@@ -403,22 +413,15 @@ describe("OIDC issuance", () => {
     await clientService.add(machineClient, "secret", testUser.id);
     const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
       resolve: () => ({
-        services: { clientService, tokenService },
+        services: { clientService, tokenService, tokenPolicy, tokenGenerator },
         issuer: "https://auth.example.com",
       }),
       grants: {
-        client_credentials: new ClientCredentialsGrant<
+        clientCredentials: new ClientCredentialsGrant<
           TestClient,
           TestUser,
           BasicScope
-        >({
-          resolve: () => ({
-            clientService,
-            tokenService,
-            tokenPolicy,
-            tokenGenerator,
-          }),
-        }),
+        >(),
       },
       signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
     });
@@ -493,22 +496,30 @@ describe("RS256 ID tokens", () => {
     });
     await userService.add(testUser, "password");
     await clientService.add(client, "secret", testUser.id);
-    const grant = new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
-      resolve: () => ({
+    const grant = withServices(
+      new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+        requirePKCE: false,
+      }),
+      {
         clientService,
         tokenService,
         authorizationCodeService,
         tokenPolicy,
         tokenGenerator,
-      }),
-      requirePKCE: false,
-    });
+      },
+    );
     const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
       resolve: () => ({
-        services: { clientService, tokenService },
+        services: {
+          clientService,
+          tokenService,
+          authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
+        },
         issuer: "https://auth.example.com",
       }),
-      grants: { authorization_code: grant },
+      grants: { authorizationCode: grant },
       signingKeys: keys,
     });
     const exchange = async (): Promise<Response> => {
@@ -519,7 +530,7 @@ describe("RS256 ID tokens", () => {
           scope: new BasicScope("openid"),
           redirectUri: "https://example.com/callback",
         },
-        new Request("http://localhost/authorize"),
+        servicesOf(grant),
       );
       return await server.handleTokenRequest(
         tokenRequest(
@@ -1296,14 +1307,15 @@ describe("JWT access token expiry", () => {
       tokenPolicy,
       tokenGenerator,
     } = await createJwtServices({ accessTokenLifetime: 60 });
-    const grant = new ClientCredentialsGrant<TestClient, TestUser, BasicScope>({
-      resolve: () => ({
+    const grant = withServices(
+      new ClientCredentialsGrant<TestClient, TestUser, BasicScope>(),
+      {
         clientService,
         tokenService,
         tokenPolicy,
         tokenGenerator,
-      }),
-    });
+      },
+    );
 
     const token = await generateToken(
       grant,
@@ -1332,14 +1344,15 @@ describe("JWT access token expiry", () => {
       refreshTokenLifetime: 30,
       refreshTokenMaxLifetime: 30,
     });
-    const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-      resolve: () => ({
+    const grant = withServices(
+      new RefreshTokenGrant<TestClient, TestUser, BasicScope>(),
+      {
         clientService,
         tokenService,
         tokenPolicy,
         tokenGenerator,
-      }),
-    });
+      },
+    );
 
     const token = await generateToken(
       grant,
@@ -1369,14 +1382,15 @@ describe("JWT access token expiry", () => {
       refreshTokenLifetime: 30,
       refreshTokenMaxLifetime: 30,
     });
-    const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-      resolve: () => ({
+    const grant = withServices(
+      new RefreshTokenGrant<TestClient, TestUser, BasicScope>(),
+      {
         clientService,
         tokenService,
         tokenPolicy,
         tokenGenerator,
-      }),
-    });
+      },
+    );
     const familyCreatedAt = new Date(Date.now() - 20_000);
     const original: RefreshToken<TestClient, TestUser, BasicScope> = {
       accessToken: crypto.randomUUID(),

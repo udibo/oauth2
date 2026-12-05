@@ -10,6 +10,8 @@ import {
   MemoryUserService,
   type TestClient,
   type TestUser,
+  withServices,
+  servicesOf,
 } from "../testing/_test_fixtures.ts";
 import { AuthorizationServer } from "./authorization-server.ts";
 import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
@@ -68,15 +70,17 @@ async function fixture(
   const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
   const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
   const services = { clientService, tokenService, tokenPolicy, tokenGenerator };
-  const machine = new ClientCredentialsGrant({
-    resolve: () => services,
-    resourceIndicators:
-      options.policy === false ? undefined : { acceptedResource: policy },
-  });
-  const refresh = new RefreshTokenGrant({ resolve: () => services });
+  const machine = withServices(
+    new ClientCredentialsGrant({
+      resourceIndicators:
+        options.policy === false ? undefined : { acceptedResource: policy },
+    }),
+    services,
+  );
+  const refresh = withServices(new RefreshTokenGrant(), services);
   const configuration = {
     resolve: () => ({ services, issuer: ISSUER }),
-    grants: { client_credentials: machine, refresh_token: refresh },
+    grants: { clientCredentials: machine, refreshToken: refresh },
     introspectionClaims: () => ({ aud: OTHER, active: false }),
   };
   const server =
@@ -217,7 +221,11 @@ for (const transport of ["core", "hono"] as const) {
       body.set("resource", new File([RESOURCE], "resource.txt"));
       body.set("scope", "read");
       await expect(
-        f.machine.token(new Request(`${ISSUER}/token`), CLIENT, body),
+        f.machine.token(
+          { request: new Request(`${ISSUER}/token`), body },
+          servicesOf(f.machine),
+          { client: CLIENT, method: "client_secret_basic" },
+        ),
       ).rejects.toMatchObject({
         extensions: { error: "invalid_target" },
       });

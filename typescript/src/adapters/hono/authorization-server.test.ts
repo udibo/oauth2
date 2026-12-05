@@ -23,6 +23,8 @@ import {
   MemoryUserService,
   type TestClient,
   type TestUser,
+  withServices,
+  servicesOf,
 } from "../../testing/_test_fixtures.ts";
 
 import {
@@ -71,39 +73,42 @@ function createTestServices() {
 function createTestServer() {
   const services = createTestServices();
 
-  const clientCredentialsGrant = new ClientCredentialsGrant({
-    resolve: () => ({
-      clientService: services.clientService,
-      tokenService: services.tokenService,
-      tokenPolicy,
-      tokenGenerator,
-    }),
+  const clientCredentialsGrant = withServices(new ClientCredentialsGrant(), {
+    clientService: services.clientService,
+    tokenService: services.tokenService,
+    tokenPolicy,
+    tokenGenerator,
   });
 
-  const authorizationCodeGrant = new AuthorizationCodeGrant({
-    resolve: () => ({
+  const authorizationCodeGrant = withServices(
+    new AuthorizationCodeGrant({
+      requirePKCE: false,
+    }),
+    {
       clientService: services.clientService,
       tokenService: services.tokenService,
       authorizationCodeService: services.authorizationCodeService,
       tokenPolicy,
       tokenGenerator,
-    }),
-    requirePKCE: false,
-  });
+    },
+  );
 
   const server = new HonoAuthorizationServer({
     resolve: () => ({
       services: {
         clientService: services.clientService,
         tokenService: services.tokenService,
+        tokenPolicy,
+        tokenGenerator,
+        authorizationCodeService: services.authorizationCodeService,
       },
       issuer: "https://auth.example.com",
       tokenEndpoint: "https://auth.example.com/oauth2/token",
       authorizationEndpoint: "https://auth.example.com/oauth2/authorize",
     }),
     grants: {
-      client_credentials: clientCredentialsGrant,
-      authorization_code: authorizationCodeGrant,
+      clientCredentials: clientCredentialsGrant,
+      authorizationCode: authorizationCodeGrant,
     },
     scopesSupported: ["read", "write"],
   });
@@ -672,18 +677,14 @@ describe("HonoAuthorizationServer", () => {
           services: {
             clientService: services.clientService,
             tokenService: services.tokenService,
+            authorizationCodeService: services.authorizationCodeService,
+            tokenPolicy,
+            tokenGenerator,
           },
           issuer: "https://auth.example.com",
         }),
         grants: {
-          authorization_code: new AuthorizationCodeGrant({
-            resolve: () => ({
-              clientService: services.clientService,
-              tokenService: services.tokenService,
-              authorizationCodeService: services.authorizationCodeService,
-              tokenPolicy,
-              tokenGenerator,
-            }),
+          authorizationCode: new AuthorizationCodeGrant({
             challengeMethods: {
               "first-8": (verifier) => Promise.resolve(verifier.slice(0, 8)),
             },
@@ -812,32 +813,27 @@ describe("HonoAuthorizationServer", () => {
       const plainOnPrototype = {
         plain: (verifier: string) => Promise.resolve(verifier),
       };
-      const grant = new AuthorizationCodeGrant<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({
-        resolve: () => ({
+      const grant = withServices(
+        new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+          challengeMethods: Object.assign(Object.create(plainOnPrototype), {
+            S256: challengeMethods.S256,
+            "S256-alt": challengeMethods.S256,
+          }),
+        }),
+        {
           clientService: services.clientService,
           tokenService: services.tokenService,
           authorizationCodeService: services.authorizationCodeService,
           tokenPolicy,
           tokenGenerator,
-        }),
-        challengeMethods: Object.assign(Object.create(plainOnPrototype), {
-          S256: challengeMethods.S256,
-          "S256-alt": challengeMethods.S256,
-        }),
-      });
+        },
+      );
       const metadataServer = new HonoAuthorizationServer({
         resolve: () => ({
-          services: {
-            clientService: services.clientService,
-            tokenService: services.tokenService,
-          },
+          services: servicesOf(grant),
           issuer: "https://auth.example.com",
         }),
-        grants: { authorization_code: grant },
+        grants: { authorizationCode: grant },
       });
 
       const res = await metadataServer.handleMetadataRequest(
@@ -858,18 +854,13 @@ describe("HonoAuthorizationServer", () => {
           services: {
             clientService: services.clientService,
             tokenService: services.tokenService,
+            tokenPolicy,
+            tokenGenerator,
           },
           issuer: "https://auth.example.com",
         }),
         grants: {
-          client_credentials: new ClientCredentialsGrant({
-            resolve: () => ({
-              clientService: services.clientService,
-              tokenService: services.tokenService,
-              tokenPolicy,
-              tokenGenerator,
-            }),
-          }),
+          clientCredentials: new ClientCredentialsGrant(),
         },
       });
 
@@ -1042,19 +1033,14 @@ describe("HonoAuthorizationServer request target authority", () => {
           services: {
             clientService: services.clientService,
             tokenService: services.tokenService,
+            tokenPolicy,
+            tokenGenerator,
           },
           issuer: new URL(request.url).origin,
         };
       },
       grants: {
-        client_credentials: new ClientCredentialsGrant({
-          resolve: () => ({
-            clientService: services.clientService,
-            tokenService: services.tokenService,
-            tokenPolicy,
-            tokenGenerator,
-          }),
-        }),
+        clientCredentials: new ClientCredentialsGrant(),
       },
     });
     const app = server.routes({

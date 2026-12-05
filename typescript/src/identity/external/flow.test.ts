@@ -69,21 +69,22 @@ async function createHarness(options: { maxTransientAgeMs?: number } = {}) {
   await userService.add(user, "password");
   await clientService.add(webClient, "web-secret");
   const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
-    resolve: () => ({ services: { clientService, tokenService }, issuer }),
+    resolve: () => ({
+      services: {
+        clientService,
+        tokenService,
+        authorizationCodeService,
+        tokenPolicy,
+        tokenGenerator,
+      },
+      issuer,
+    }),
     grants: {
-      authorization_code: new AuthorizationCodeGrant<
+      authorizationCode: new AuthorizationCodeGrant<
         TestClient,
         TestUser,
         BasicScope
-      >({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          authorizationCodeService,
-          tokenPolicy,
-          tokenGenerator,
-        }),
-      }),
+      >(),
     },
     scopesSupported: ["openid", "email", "profile"],
     signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),

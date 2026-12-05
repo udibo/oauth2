@@ -194,7 +194,13 @@ export function getUser(id: string): Promise<AppUser | undefined> {
 /** The embedded authorization server, mounted at `/oauth2/*`. */
 export const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
   resolve: () => ({
-    services: { clientService, tokenService },
+    services: {
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+      authorizationCodeService,
+    },
     issuer: config.origin,
     tokenEndpoint: `${config.origin}/oauth2/token`,
     authorizationEndpoint: `${config.origin}/oauth2/authorize`,
@@ -202,24 +208,8 @@ export const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
     introspectionEndpoint: `${config.origin}/oauth2/introspect`,
   }),
   grants: {
-    authorization_code: new AuthorizationCodeGrant<AppClient, AppUser>({
-      resolve: () => ({
-        clientService,
-        tokenService,
-        tokenPolicy,
-        tokenGenerator,
-        authorizationCodeService,
-      }),
-      allowRefreshToken: true,
-    }),
-    refresh_token: new RefreshTokenGrant<AppClient, AppUser>({
-      resolve: () => ({
-        clientService,
-        tokenService,
-        tokenPolicy,
-        tokenGenerator,
-      }),
-    }),
+    authorizationCode: new AuthorizationCodeGrant({ allowRefreshToken: true }),
+    refreshToken: new RefreshTokenGrant(),
   },
 });
 

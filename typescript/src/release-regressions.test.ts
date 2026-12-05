@@ -1,3 +1,4 @@
+import { withServices } from "./testing/_test_fixtures.ts";
 import { expect, it, vi } from "vitest";
 import { rejection } from "./_test_assert.ts";
 import { Hono } from "hono";
@@ -54,13 +55,11 @@ async function refreshFixture() {
   const user: TestUser = { id: "user-1", username: "user" };
   await userService.add(user, "password");
   await clientService.add(client, "secret");
-  const grant = new RefreshTokenGrant<TestClient, TestUser>({
-    resolve: () => ({
-      clientService,
-      tokenService,
-      tokenPolicy,
-      tokenGenerator,
-    }),
+  const grant = withServices(new RefreshTokenGrant<TestClient, TestUser>(), {
+    clientService,
+    tokenService,
+    tokenPolicy,
+    tokenGenerator,
   });
   const token = await saveIssuedToken(
     tokenService,

@@ -9,6 +9,7 @@ import {
   type TestClient,
   type TestUser,
   tokenRequest,
+  withServices,
 } from "../../testing/_test_fixtures.ts";
 import { encodeBasicAuth } from "../../utils/basic-auth.ts";
 import { AuthorizationServer } from "../authorization-server.ts";
@@ -29,14 +30,15 @@ async function createTestGrant() {
 
   await userService.add(testUser, "password");
 
-  const grant = new ClientCredentialsGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({
+  const grant = withServices(
+    new ClientCredentialsGrant<TestClient, TestUser, BasicScope>(),
+    {
       clientService,
       tokenService,
       tokenPolicy,
       tokenGenerator,
-    }),
-  });
+    },
+  );
 
   return { grant, clientService, tokenService };
 }
@@ -193,20 +195,20 @@ describe("ClientCredentialsGrant", () => {
         userService,
       });
       return new AuthorizationServer<TestClient, TestUser, BasicScope>({
-        resolve: () => ({ services: { clientService, tokenService } }),
+        resolve: () => ({
+          services: {
+            clientService,
+            tokenService,
+            tokenPolicy,
+            tokenGenerator,
+          },
+        }),
         grants: {
-          client_credentials: new ClientCredentialsGrant<
+          clientCredentials: new ClientCredentialsGrant<
             TestClient,
             TestUser,
             BasicScope
-          >({
-            resolve: () => ({
-              clientService,
-              tokenService,
-              tokenPolicy,
-              tokenGenerator,
-            }),
-          }),
+          >(),
         },
       });
     }

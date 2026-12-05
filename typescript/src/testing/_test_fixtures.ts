@@ -12,6 +12,12 @@
 
 import type { ClientInterface } from "../models/client.ts";
 import { encodeBasicAuth } from "../utils/basic-auth.ts";
+import {
+  type AuthenticatedClient,
+  type ClientAuthenticationMethod,
+  extractClientCredentials,
+} from "../server/client-authentication.ts";
+import type { TokenRequest } from "../server/grants/grant.ts";
 
 /** Minimal user fixture shape used in the library's own tests. */
 export interface TestUser {
@@ -37,14 +43,53 @@ export interface TestClient extends ClientInterface {
  * Runs a grant's token exchange the way the token endpoint does: the request
  * body parsed once, then handed to the grant.
  */
-export async function exchangeToken<Client, T>(
+export async function exchangeToken<Client extends ClientInterface, T>(
   grant: {
-    token(request: Request, client: Client, body: FormData): Promise<T>;
+    token(
+      tokenRequest: TokenRequest,
+      services: never,
+      client: AuthenticatedClient<Client>,
+    ): Promise<T>;
   },
   request: Request,
   client: Client,
 ): Promise<T> {
-  return await grant.token(request, client, await request.clone().formData());
+  const body = await request.clone().formData();
+  return await grant.token({ request, body }, servicesOf(grant), {
+    client,
+    method: presentedMethod(request, body),
+  });
+}
+
+const grantServices = new WeakMap<object, unknown>();
+
+/**
+ * Registers the services a grant under test runs with, for
+ * {@linkcode exchangeToken} and {@linkcode servicesOf}. Returns `grant`.
+ */
+export function withServices<G extends object>(grant: G, services: unknown): G {
+  grantServices.set(grant, services);
+  return grant;
+}
+
+/** The services {@linkcode withServices} registered for `grant`. */
+export function servicesOf(grant: object): never {
+  if (!grantServices.has(grant)) {
+    throw new Error("register the grant's services with withServices");
+  }
+  return grantServices.get(grant) as never;
+}
+
+/** The client authentication method `request` presents, or `none`. */
+export function presentedMethod(
+  request: Request,
+  body: FormData,
+): ClientAuthenticationMethod {
+  try {
+    return extractClientCredentials(request, body).method;
+  } catch {
+    return "none";
+  }
 }
 
 /** The token endpoint the library's own tests post to. */

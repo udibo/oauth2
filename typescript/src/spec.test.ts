@@ -19,8 +19,6 @@ import {
 } from "./identity/passkeys/service.ts";
 import type { BasicScope } from "./models/scope.ts";
 import { isJwtExpired, isPast } from "./utils/_expiry.ts";
-import type { ClientInterface } from "./models/client.ts";
-import type { MemoryUserShape } from "./testing/services.ts";
 import {
   AuthorizationServer,
   ENDPOINT_METHODS,
@@ -666,56 +664,33 @@ async function createServer(configuration: ServerConfiguration) {
   } as never);
   const tokenService = new MemoryTokenStore({ clientService, userService });
   const grants: Record<string, never> = {
-    client_credentials: new ClientCredentialsGrant({
-      resolve: () => ({
-        clientService,
-        tokenService,
-        tokenPolicy,
-        tokenGenerator,
-      }),
-    }) as never,
+    clientCredentials: new ClientCredentialsGrant() as never,
   };
   if (configuration.authorizationCodeGrant) {
-    grants.authorization_code = new AuthorizationCodeGrant<
-      ClientInterface,
-      MemoryUserShape,
-      BasicScope
-    >({
-      resolve: () => ({
-        clientService,
-        tokenService,
-        authorizationCodeService: new MemoryAuthorizationCodeService({
-          clientService,
-          userService,
-        }),
-        tokenPolicy,
-        tokenGenerator,
-      }),
+    grants.authorizationCode = new AuthorizationCodeGrant({
       ...(configuration.challengeMethods === false
         ? { challengeMethods: {}, requirePKCE: false }
         : {}),
     }) as never;
   }
   if (configuration.deviceGrant) {
-    grants[DEVICE_GRANT_TYPE] = new DeviceAuthorizationGrant<
-      ClientInterface,
-      MemoryUserShape,
-      BasicScope
-    >({
-      resolve: () => ({
-        clientService,
-        tokenService,
-        deviceAuthorizationService: new MemoryDeviceAuthorizationService({
-          clientService,
-          userService,
-        }),
-        tokenPolicy,
-        tokenGenerator,
-      }),
-    }) as never;
+    grants.deviceCode = new DeviceAuthorizationGrant() as never;
   }
   const context = {
-    services: { clientService, tokenService },
+    services: {
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+      authorizationCodeService: new MemoryAuthorizationCodeService({
+        clientService,
+        userService,
+      }),
+      deviceAuthorizationService: new MemoryDeviceAuthorizationService({
+        clientService,
+        userService,
+      }),
+    },
     issuer: ISSUER,
     verificationUri: `${ISSUER}/device`,
   };

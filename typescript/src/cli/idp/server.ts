@@ -256,41 +256,37 @@ async function createState(
     }),
   };
 
+  const services = { ...issuing, authorizationCodeService, userService };
   const grants: AuthorizationServerOptions<
     ClientInterface,
     DevIdpUser,
-    BasicScope
+    BasicScope,
+    typeof services
   >["grants"] = {};
   if (config.grants.authorization_code) {
-    grants.authorization_code = new AuthorizationCodeGrant({
-      resolve: () => ({ ...issuing, authorizationCodeService }),
+    grants.authorizationCode = new AuthorizationCodeGrant({
       allowRefreshToken: config.grants.refresh_token,
       requirePKCE: config.requirePKCE,
     });
   }
   if (config.grants.client_credentials) {
-    grants.client_credentials = new ClientCredentialsGrant({
-      resolve: () => issuing,
-    });
+    grants.clientCredentials = new ClientCredentialsGrant();
   }
   if (config.grants.refresh_token) {
-    grants.refresh_token = new RefreshTokenGrant({
-      resolve: () => issuing,
-    });
+    grants.refreshToken = new RefreshTokenGrant();
   }
   if (config.grants.password) {
-    grants.password = new PasswordGrant({
-      resolve: () => ({ ...issuing, userService }),
-    });
+    grants.password = new PasswordGrant();
   }
 
   const server = new AuthorizationServer<
     ClientInterface,
     DevIdpUser,
-    BasicScope
+    BasicScope,
+    typeof services
   >({
     resolve: () => ({
-      services: { clientService, tokenService },
+      services,
       issuer: issuer.value,
     }),
     grants,

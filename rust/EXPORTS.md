@@ -88,6 +88,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `EndSessionContext` | `udibo_oauth2::authorization::EndSessionContext` | authorization |  |
 | `EndSessionResult` | `udibo_oauth2::authorization::EndSessionResult` | authorization |  |
 | `EndSessionFn` | `udibo_oauth2::authorization::EndSessionFn` | authorization |  |
+| `GrantWithServices` |  |  | Not ported: TypeScript type-level check that a slotted grant's services are resolved; Rust grant traits state their service bounds. |
 | `AuthorizationServerGrants` | `udibo_oauth2::authorization::AuthorizationServerGrants` | authorization |  |
 | `AuthorizationServerServices` | `udibo_oauth2::authorization::AuthorizationServerServices` | authorization |  |
 | `AuthorizationServerContext` | `udibo_oauth2::authorization::AuthorizationServerContext` | authorization |  |
@@ -98,12 +99,15 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `HandleConsentFn` | `udibo_oauth2::authorization::HandleConsentFn` | authorization |  |
 | `ResolvedEndpoints` | `udibo_oauth2::authorization::ResolvedEndpoints` | authorization |  |
 | `EndpointKey` | `udibo_oauth2::authorization::EndpointKey` | authorization |  |
+| `BUILT_IN_GRANT_TYPES` | `udibo_oauth2::authorization::BUILT_IN_GRANT_TYPES` | authorization |  |
 | `ENDPOINT_PATHS` | `udibo_oauth2::authorization::ENDPOINT_PATHS` | authorization |  |
 | `ENDPOINT_METHODS` | `udibo_oauth2::authorization::ENDPOINT_METHODS` | authorization |  |
 | `AuthorizationServer` | `udibo_oauth2::authorization::AuthorizationServer` | authorization |  |
 | `localAuthServerFetch` | `udibo_oauth2::authorization::local_auth_server_fetch` | authorization |  |
+| `AuthenticatedClient` | `udibo_oauth2::authorization::AuthenticatedClient` | authorization |  |
+| `authenticateRequestClient` | `udibo_oauth2::authorization::authenticate_request_client` | authorization |  |
+| `ClientAuthenticationMethod` | `udibo_oauth2::authorization::ClientAuthMethod` | authorization |  |
 | `acceptScope` | `udibo_oauth2::authorization::grants::accept_scope` | authorization |  |
-| `authenticateGrantClient` | `udibo_oauth2::authorization::grants::authenticate_grant_client` | authorization |  |
 | `bindingExtensions` | `udibo_oauth2::authorization::grants::binding_extensions` | authorization |  |
 | `capAtFamilyExpiry` | `udibo_oauth2::authorization::grants::cap_at_family_expiry` | authorization |  |
 | `generateToken` | `udibo_oauth2::authorization::grants::generate_token` | authorization |  |
@@ -115,9 +119,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `grantSettings` | `udibo_oauth2::authorization::grants::grant_settings` | authorization |  |
 | `parseScope` | `udibo_oauth2::authorization::grants::parse_scope` | authorization |  |
 | `saveIssuedToken` | `udibo_oauth2::authorization::grants::save_issued_token` | authorization |  |
+| `TokenRequest` | `udibo_oauth2::authorization::grants::TokenRequest` | authorization |  |
 | `TokenRequestBinding` | `udibo_oauth2::authorization::grants::TokenRequestBinding` | authorization |  |
 | `AuthorizationCodeGrant` | `udibo_oauth2::authorization::grants::AuthorizationCodeGrant` | authorization |  |
-| `PKCEClientCredentials` | `udibo_oauth2::authorization::grants::PKCEClientCredentials` | authorization |  |
 | `AuthorizationCodeGrantOptions` | `udibo_oauth2::authorization::grants::AuthorizationCodeGrantOptions` | authorization |  |
 | `AuthorizationCodeGrantServices` | `udibo_oauth2::authorization::grants::AuthorizationCodeGrantServices` | authorization |  |
 | `CodeReuseEvent` | `udibo_oauth2::authorization::grants::CodeReuseEvent` | authorization |  |

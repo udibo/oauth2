@@ -88,36 +88,21 @@ async function setup(
 
   const authServer = new AuthorizationServer({
     resolve: () => ({
-      services: { clientService, tokenService },
+      services: {
+        clientService,
+        tokenService,
+        authorizationCodeService,
+        tokenPolicy,
+        tokenGenerator,
+      },
       issuer: ISSUER,
     }),
     grants: {
-      authorization_code: new AuthorizationCodeGrant({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          authorizationCodeService,
-          tokenPolicy,
-          tokenGenerator,
-        }),
+      authorizationCode: new AuthorizationCodeGrant({
         allowRefreshToken: true,
       }),
-      client_credentials: new ClientCredentialsGrant({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          tokenPolicy,
-          tokenGenerator,
-        }),
-      }),
-      refresh_token: new RefreshTokenGrant({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          tokenPolicy,
-          tokenGenerator,
-        }),
-      }),
+      clientCredentials: new ClientCredentialsGrant(),
+      refreshToken: new RefreshTokenGrant(),
     },
     signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
     ...(options.authorizationServerDpop === null

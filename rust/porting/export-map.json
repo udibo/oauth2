@@ -44,6 +44,11 @@
       "module": "authorization",
       "feature": "authorization"
     },
+    "server/client-authentication.ts": {
+      "crate": "udibo-oauth2",
+      "module": "authorization",
+      "feature": "authorization"
+    },
     "server/authentication-request.ts": {
       "crate": "udibo-oauth2",
       "module": "authorization",
@@ -491,6 +496,12 @@
     }
   },
   "symbols": {
+    "server/client-authentication.ts#ClientAuthenticationMethod": {
+      "name": "ClientAuthMethod"
+    },
+    "server/authorization-server.ts#GrantWithServices": {
+      "skip": "TypeScript type-level check that a slotted grant's services are resolved; Rust grant traits state their service bounds."
+    },
     "models/scope.ts#AbstractScope": {
       "name": "Scope",
       "note": "Trait; `BasicScope` is the default implementation."
