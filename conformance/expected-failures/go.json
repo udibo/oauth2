@@ -15,46 +15,6 @@
     "issue": "https://github.com/udibo/oauth2/issues/429"
   },
   {
-    "id": "resource-indicators.client-credentials.audience",
-    "reason": "The Go issuer has no resource indicator policy yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "resource-indicators.client-credentials.unknown-resource",
-    "reason": "The Go issuer has no resource indicator policy yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "resource-indicators.client-credentials.relative-uri",
-    "reason": "The Go issuer has no resource indicator policy yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "resource-indicators.client-credentials.fragment",
-    "reason": "The Go issuer has no resource indicator policy yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "resource-indicators.authorization-code.bound",
-    "reason": "The Go issuer has no resource indicator policy yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "resource-indicators.authorization-code.token-mismatch",
-    "reason": "The Go issuer has no resource indicator policy yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "resource-indicators.authorization-code.unknown-resource",
-    "reason": "The Go issuer has no resource indicator policy yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "resource-indicators.refresh.other-resource-refused",
-    "reason": "The Go issuer has no resource indicator policy yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
     "id": "token-exchange.delegation.client-as-actor",
     "reason": "The Go token exchange grant is pending.",
     "issue": "https://github.com/udibo/oauth2/issues/429"

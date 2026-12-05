@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"reflect"
 	"testing"
@@ -173,5 +174,26 @@ func TestExpirySpec(t *testing.T) {
 		if got != v.Expired {
 			t.Errorf("%s now=%d exp=%v got expired=%v", v.Kind, v.Now, v.Exp.Value, got)
 		}
+	}
+}
+
+func TestResourceIndicatorVectors(t *testing.T) {
+	var vectors struct {
+		Cases []struct {
+			Name, Value string
+			Valid       bool
+		}
+	}
+	fixture(t, "resource-indicator", &vectors)
+	for _, tc := range vectors.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			got, err := oauth2.ResourceIndicator(url.Values{"resource": {tc.Value}})
+			if (err == nil) != tc.Valid || tc.Valid && got != tc.Value || err != nil && oauth2.ProtocolError(err).Code() != "invalid_target" {
+				t.Fatalf("value %q produced %q, %v", tc.Value, got, err)
+			}
+		})
+	}
+	if _, err := oauth2.ResourceIndicator(url.Values{"resource": {"urn:test", "urn:test"}}); err == nil {
+		t.Fatal("accepted repeated resource")
 	}
 }

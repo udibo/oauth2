@@ -20,6 +20,7 @@ const implemented: Record<string, string> = {
   AuthorizationCodeTokenStore: "AuthorizationCodeTokenStore", DeviceCodeTokenStore: "DeviceCodeTokenStore",
   DeviceAuthorizationKey: "DeviceKey", deviceAuthorizationKey: "ByDeviceCode, ByUserCode",
   DeviceAuthorization: "DeviceAuthorization", RefreshTokenStore: "RefreshTokenStore", CodeExchange: "CodeExchange, SettleCodeExchange",
+  ResourcePolicy:"ResourcePolicy", ResourcePolicyContext:"grant type argument of ResourcePolicy",
   TokenStore: "TokenStore", TokenGenerator: "TokenGenerator", TokenPolicy: "TokenPolicy",
   opaqueTokenGenerator: "OpaqueTokenGenerator", defaultTokenPolicy: "NewDefaultTokenPolicy",
   DefaultTokenPolicyOptions: "TokenPolicyOptions", DiscoveryCache: "DiscoveryCache",

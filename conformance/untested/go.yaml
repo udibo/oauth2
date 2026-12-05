@@ -22,7 +22,6 @@ ids:
   - authorization-code-service/generatecode-returns-unique-strings
   - authorization-code-service/expiresat-returns-future-date
   - authorization-code-service/save-get-round-trips-authorization
-  - authorization-code-service/preserves-exact-resource-through-save
   - authorization-code-service/get-returns-undefined-unknown-code
   - authorization-code-service/revoke-deletes-code-string
   - authorization-code-service/revoke-returns-false-unknown-code
@@ -41,7 +40,6 @@ ids:
   - client-service/getuser/returns-associated-user-was-registered
   # The Go contract kit has not ported the code-exchange suite. See #422.
   - code-exchange/claims-code-saves-token-call
-  - code-exchange/keeps-codes-resource-token-saves
   - code-exchange/revokes-token-saved-codeverifierhash-was
   - code-exchange/keeps-tokens-codeverifierhash-so-revokecode
   - code-exchange/revokecode-ignores-presented-verifier-replay

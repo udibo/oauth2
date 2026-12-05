@@ -70,10 +70,11 @@ type seed struct {
 	SigningKeys []jose.JSONWebKey `json:"signing_keys"`
 	Issuer      string
 	Options     struct {
-		DeviceLifetime int64 `json:"device_code_lifetime"`
-		DeviceInterval int64 `json:"device_code_interval"`
-		DPoP           bool  `json:"dpop"`
-		Nonce          bool  `json:"dpop_nonce"`
+		Resources      []string `json:"resource_indicators"`
+		DeviceLifetime int64    `json:"device_code_lifetime"`
+		DeviceInterval int64    `json:"device_code_interval"`
+		DPoP           bool     `json:"dpop"`
+		Nonce          bool     `json:"dpop_nonce"`
 	}
 	Clock   *int64
 	Scopes  []string
@@ -233,6 +234,12 @@ func (h *Handler) build(s seed) (http.Handler, *atomic.Int64, error) {
 			return nil, nil, err
 		}
 	}
+	var resourcePolicy oauth2.ResourcePolicy
+	if s.Options.Resources != nil {
+		resourcePolicy = func(_ context.Context, _ oauth2.GrantSubject, resource, grant string) (bool, error) {
+			return resource == "" || slices.Contains(s.Options.Resources, resource), nil
+		}
+	}
 	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{
 		SigningKeys: keys,
 		EndSession: func(_ context.Context, _ *http.Request, subject string) error {
@@ -252,7 +259,7 @@ func (h *Handler) build(s seed) (http.Handler, *atomic.Int64, error) {
 			}
 			return out, nil
 		}, Replay: replay, Nonce: nonce, Issuer: issuer, AllowLoopbackHTTP: true, Scopes: s.Scopes,
-		Services:          oauth2.ServerServices{Clock: now, Tokens: tokens, Clients: clients, AuthorizationCodes: tokens, DeviceCodes: tokens, RefreshTokens: tokens},
+		Services:          oauth2.ServerServices{Clock: now, ResourcePolicy: resourcePolicy, Tokens: tokens, Clients: clients, AuthorizationCodes: tokens, DeviceCodes: tokens, RefreshTokens: tokens},
 		DeviceCode:        &oauth2.DeviceCodeGrant{VerificationURI: strings.TrimRight(issuer, "/") + "/verify", Lifetime: time.Duration(s.Options.DeviceLifetime) * time.Second, Interval: time.Duration(s.Options.DeviceInterval) * time.Second},
 		AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: approve}, RefreshToken: &oauth2.RefreshTokenGrant{}, ClientCredentials: &oauth2.ClientCredentialsGrant{},
 	})

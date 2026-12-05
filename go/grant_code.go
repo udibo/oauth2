@@ -24,6 +24,7 @@ type AuthorizationCodeStore interface {
 
 // AuthorizationPrompt contains the request after client, redirect and protocol validation.
 type AuthorizationPrompt struct {
+	Resource                 string
 	Client                   Client
 	Scope, Prompt, ACRValues []string
 	MaxAgeSeconds            *int64
@@ -120,8 +121,8 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	// Never echo a duplicate response parameter or pick between two values.
-	for _, v := range q {
-		if len(v) != 1 {
+	for name, v := range q {
+		if len(v) != 1 && name != "resource" {
 			_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
 			return
 		}
@@ -154,7 +155,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if q.Has("request_uri") {
 		return "", oauthFailure("request_uri_not_supported")
 	}
-	for _, name := range []string{"resource", "dpop_jkt", "claims", "authorization_details", "id_token_hint"} {
+	for _, name := range []string{"dpop_jkt", "claims", "authorization_details", "id_token_hint"} {
 		if q.Has(name) {
 			return "", oauthFailure("invalid_request")
 		}
@@ -179,7 +180,11 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if !validSubset(prompt, []string{"none", "login", "consent"}) || slices.Contains(prompt, "none") && len(prompt) != 1 {
 		return "", oauthFailure("invalid_request")
 	}
-	authPrompt := AuthorizationPrompt{Client: reg.Client, Scope: slices.Clone(scope), Prompt: prompt, ACRValues: strings.Fields(q.Get("acr_values"))}
+	requestedResource, err := ResourceIndicator(q)
+	if err != nil {
+		return "", err
+	}
+	authPrompt := AuthorizationPrompt{Resource: requestedResource, Client: reg.Client, Scope: slices.Clone(scope), Prompt: prompt, ACRValues: strings.Fields(q.Get("acr_values"))}
 	if q.Has("max_age") {
 		age, err := strconv.ParseUint(q.Get("max_age"), 10, 63)
 		if err != nil {
@@ -204,9 +209,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 			return "", oauthFailure("login_required")
 		}
 	}
-	if len(challenge) != 43 {
-		return "", oauthFailure("invalid_request")
-	}
+
 	sub := GrantSubject{Client: reg.Client, User: approval.User, Scope: approval.Scope}
 	if _, err = sub.Subject(); err != nil {
 		return "", err
@@ -225,9 +228,26 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if err != nil {
 		return "", err
 	}
-	code := AuthorizationCode{GrantSubject: sub, Code: randomCredential(), RedirectURI: q.Get("redirect_uri"), Challenge: challenge, ChallengeMethod: "S256", Nonce: q.Get("nonce"), Authentication: copyAuth(approval.Authentication), ExpiresAt: s.options.Services.Clock().Add(10 * time.Minute)}
+	resource, err := acceptedResource(r.Context(), s.options.Services.ResourcePolicy, sub, "authorization_code", q)
+	if err != nil {
+		return "", err
+	}
+	if len(challenge) != 43 {
+		return "", oauthFailure("invalid_request")
+	}
+	code := AuthorizationCode{Resource: resource, GrantSubject: sub, Code: randomCredential(), RedirectURI: q.Get("redirect_uri"), Challenge: challenge, ChallengeMethod: "S256", Nonce: q.Get("nonce"), Authentication: copyAuth(approval.Authentication), ExpiresAt: s.options.Services.Clock().Add(10 * time.Minute)}
 	if err = s.options.Services.AuthorizationCodes.SaveAuthorizationCode(r.Context(), code); err != nil {
 		return "", err
+	}
+	if resource != "" {
+		saved, err := s.options.Services.AuthorizationCodes.GetAuthorizationCode(r.Context(), code.Code)
+		if err != nil {
+			return "", err
+		}
+		if saved == nil || saved.Resource != resource {
+			_, err = s.options.Services.AuthorizationCodes.ConsumeAuthorizationCode(r.Context(), code.Code)
+			return "", errors.Join(errors.New("authorization store lost the requested resource"), err)
+		}
 	}
 	return code.Code, nil
 }
@@ -282,10 +302,10 @@ func (AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, c 
 	if code.User == nil || code.Client == nil || code.Client.ClientID() != c.Registration.Client.ClientID() || code.ChallengeMethod != "S256" || subtle.ConstantTimeCompare([]byte(code.Challenge), []byte(S256Challenge(verifier))) != 1 || code.RedirectURI == "" || code.RedirectURI != r.Form.Get("redirect_uri") {
 		return refused(oauthFailure("invalid_grant"))
 	}
-	if code.Resource != "" {
-		return refused(oauthFailure("invalid_target"))
+	if err := checkBoundResource(s.ResourcePolicy, r.Form, code.Resource); err != nil {
+		return refused(err)
 	}
-	t, err := mintUserToken(ctx, s, AccessTokenRequest{GrantSubject: code.GrantSubject, Authentication: copyAuth(code.Authentication), Confirmation: r.Confirmation}, nil, s.RefreshTokens != nil && slices.Contains(c.Registration.GrantTypes, "refresh_token"))
+	t, err := mintUserToken(ctx, s, AccessTokenRequest{GrantSubject: code.GrantSubject, Resource: code.Resource, Authentication: copyAuth(code.Authentication), Confirmation: r.Confirmation}, nil, s.RefreshTokens != nil && slices.Contains(c.Registration.GrantTypes, "refresh_token"))
 	if err != nil {
 		return refused(err)
 	}
@@ -310,6 +330,9 @@ func (AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, c 
 			id := c.Registration.Client.ClientID()
 			_, err := store.RevokeCode(ctx, value, &id, nil)
 			return nil, errors.Join(errors.New("exchange did not preserve the approved grant"), err)
+		}
+		if err := checkStoredResource(ctx, store, saved, code.Resource); err != nil {
+			return nil, err
 		}
 		saved.Nonce = code.Nonce
 		return saved, nil

@@ -118,3 +118,31 @@ func TestPublicCodeReplayAfterRotation(t *testing.T) {
 		}
 	}
 }
+
+type losingAudience struct {
+	*oauth2.MemoryTokenStore
+	last string
+}
+
+func (s *losingAudience) GetToken(ctx context.Context, key string) (*oauth2.Token, error) {
+	t, err := s.MemoryTokenStore.GetToken(ctx, key)
+	s.last = key
+	if t != nil {
+		t.Resource = ""
+	}
+	return t, err
+}
+func TestResourceBindingLostByAdapter(t *testing.T) {
+	mem, sub, now := memoryFixture(t)
+	store := &losingAudience{MemoryTokenStore: mem}
+	policy, _ := oauth2.NewDefaultTokenPolicy(oauth2.TokenPolicyOptions{Clock: now})
+	svc := oauth2.ServerServices{Clock: now, Tokens: store, Policy: policy, Generator: oauth2.OpaqueTokenGenerator{}, ResourcePolicy: func(context.Context, oauth2.GrantSubject, string, string) (bool, error) { return true, nil }}
+	c := &oauth2.AuthenticatedClient{Registration: &oauth2.RegisteredClient{Client: sub.Client}, Method: oauth2.AuthClientSecretBasic}
+	got, err := (oauth2.ClientCredentialsGrant{}).Exchange(t.Context(), svc, c, oauth2.GrantRequest{Form: url.Values{"resource": {"urn:api:test"}}})
+	if err == nil || got != nil || store.last == "" {
+		t.Fatal("released credential that lost resource binding")
+	}
+	if tkn, err := mem.GetToken(t.Context(), store.last); err != nil || tkn != nil {
+		t.Fatal("credential still active", err)
+	}
+}

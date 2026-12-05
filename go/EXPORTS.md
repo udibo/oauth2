@@ -191,8 +191,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `opaqueTokenGenerator` | OpaqueTokenGenerator | Available |
 | `RefreshTokenRequest` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
 | `RefreshTokenStore` | RefreshTokenStore | Available |
-| `ResourcePolicy` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
-| `ResourcePolicyContext` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
+| `ResourcePolicy` | ResourcePolicy | Available |
+| `ResourcePolicyContext` | grant type argument of ResourcePolicy | Available |
 | `ScopeDecision` | ScopeDecision | Available |
 | `TokenGenerator` | TokenGenerator | Available |
 | `TokenPolicy` | TokenPolicy | Available |

@@ -18,6 +18,7 @@ import (
 type ServerServices struct {
 	AuthorizationCodes AuthorizationCodeStore
 	DeviceCodes        DeviceAuthorizationStore
+	ResourcePolicy     ResourcePolicy
 	RefreshTokens      RefreshTokenStore
 	Clients            ServerClients
 	Tokens             TokenStore
@@ -54,11 +55,15 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 	if err != nil {
 		return nil, err
 	}
+	resource, err := acceptedResource(ctx, s.ResourcePolicy, subject, "client_credentials", request.Form)
+	if err != nil {
+		return nil, err
+	}
 	expires, err := s.Policy.AccessTokenExpiresAt(ctx, subject)
 	if err != nil {
 		return nil, err
 	}
-	req := AccessTokenRequest{GrantSubject: subject, ExpiresAt: expires, Confirmation: request.Confirmation}
+	req := AccessTokenRequest{GrantSubject: subject, Resource: resource, ExpiresAt: expires, Confirmation: request.Confirmation}
 	value, err := s.Generator.GenerateAccessToken(ctx, req)
 	if err != nil {
 		return nil, err
@@ -68,6 +73,9 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 	}
 	tok := &Token{AccessTokenRequest: req, AccessToken: value}
 	if err = s.Tokens.Save(ctx, *tok); err != nil {
+		return nil, err
+	}
+	if err := checkStoredResource(ctx, s.Tokens, tok, resource); err != nil {
 		return nil, err
 	}
 	return tok, nil
@@ -324,8 +332,8 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 	if err != nil {
 		return nil, oauthFailure("invalid_request")
 	}
-	for _, values := range form {
-		if len(values) != 1 {
+	for name, values := range form {
+		if len(values) != 1 && name != "resource" {
 			return nil, oauthFailure("invalid_request")
 		}
 	}
@@ -361,7 +369,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request) (ma
 				}
 			}
 		}
-		if form.Has("dpop_jkt") || form.Has("resource") {
+		if form.Has("dpop_jkt") || form.Has("resource") && typ != "client_credentials" && typ != "authorization_code" && typ != "refresh_token" {
 			return nil, oauthFailure("invalid_request")
 		}
 		proofs := r.Header.Values("DPoP")

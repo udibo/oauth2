@@ -103,6 +103,12 @@ original verifier to revoke a code's issued family through replay. Refresh
 always rotates and uses zero replay grace. Go requires the original key on
 every DPoP-bound refresh, including confidential clients.
 
+A server can set `ServerServices.ResourcePolicy` to authorize a single
+RFC 8707 resource for code and client credentials grants. The exact URI is
+the access token audience. Code exchange and refresh can omit it or repeat
+the original URI. The issuer reads back bound credentials before returning
+them to confirm the store retained the audience in each index.
+
 The device grant returns the host's verification URI and an eight-symbol user
 code. The host authenticates the user, rate-limits human code entry and records
 approval or denial using the tagged user-code key. An adapter reserves the
