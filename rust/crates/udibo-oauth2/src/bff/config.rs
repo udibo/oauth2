@@ -198,8 +198,12 @@ pub trait ResolveUser: Send + Sync {
 /// Why the callback could not complete a sign-in.
 #[derive(Clone, Debug)]
 pub struct BffCallbackError {
-    /// An OAuth 2.0 error code: the authorization server's `error`,
-    /// `invalid_request` (missing `code` or `state`, a `state` this browser
+    /// An OAuth 2.0 error code: the authorization server's `error` when an
+    /// authorization response may carry it (RFC 6749 §4.1.2.1, OpenID
+    /// Connect Core 1.0 §3.1.2.6, RFC 8707), described only as "the
+    /// authorization server refused the sign-in" since anyone can craft the
+    /// callback URL, `invalid_request` (any other `error`, missing `code` or
+    /// `state`, a `state` this browser
     /// never started, or a refused `iss`), `server_error` or
     /// `temporarily_unavailable` (the `iss` could not be checked, or the
     /// session is too large for a cookie), `invalid_grant` (the exchange or
