@@ -191,6 +191,25 @@ describe("spec files", () => {
     });
   }
 
+  it("has only the files and sections these tests check", () => {
+    const checked: Record<string, string[]> = {
+      "defaults.yaml": ["defaults"],
+      "endpoints.yaml": ["endpoints"],
+      "errors.yaml": ["errors", "responses"],
+      "expiry.yaml": ["cases", "rules", "scope"],
+      "metadata.yaml": ["conditions", "fields"],
+      "passkeys.yaml": ["algorithms", "defaults", "rules"],
+    };
+    expect(
+      Object.fromEntries(
+        specFiles.map((name) => [
+          name,
+          Object.keys(readSpec<object>(name)).toSorted(byText),
+        ]),
+      ),
+    ).toEqual(checked);
+  });
+
   it("lists each error code, endpoint, default and metadata field once", () => {
     const names = [
       errorsSpec.errors.map((entry) => entry.code),
@@ -390,6 +409,32 @@ describe("TypeScript matches spec/endpoints.yaml", () => {
 });
 
 describe("TypeScript matches spec/defaults.yaml", () => {
+  it("checks every default the spec declares", () => {
+    const checked = [
+      "authorization_code_lifetime",
+      "access_token_lifetime",
+      "refresh_token_lifetime",
+      "device_code_lifetime",
+      "device_code_interval",
+      "pbkdf2_iterations",
+      "pbkdf2_legacy_iterations",
+      "max_request_body_bytes",
+      "max_token_body_bytes",
+      "max_response_bytes",
+      "max_key_set_bytes",
+      "max_id_token_bytes",
+      "max_access_token_bytes",
+      "resource_server_clock_skew",
+      "jwks_token_reader_clock_skew",
+      "realm",
+      "discovery_cache_control",
+      "jwks_cache_control",
+    ];
+    expect(checked.toSorted(byText)).toEqual(
+      [...defaultsSpec.keys()].toSorted(byText),
+    );
+  });
+
   it("uses the token and code lifetimes", async () => {
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService({ userService });
@@ -778,6 +823,22 @@ describe("TypeScript matches spec/passkeys.yaml", () => {
       response: await authenticator.register(options, overrides),
     });
   }
+
+  it("checks every default the spec declares", () => {
+    const checked = [
+      "challenge_ttl",
+      "max_passkeys_per_user",
+      "max_user_handle_bytes",
+      "max_name_length",
+      "resident_key",
+      "registration_user_verification",
+      "authentication_user_verification",
+      "attestation",
+    ];
+    expect(checked.toSorted(byText)).toEqual(
+      [...passkeyDefaults.keys()].toSorted(byText),
+    );
+  });
 
   it("offers the default algorithms and accepts the opt-in ones", () => {
     expect([...DEFAULT_PASSKEY_ALGORITHMS]).toEqual(
