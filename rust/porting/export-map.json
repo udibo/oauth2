@@ -963,6 +963,27 @@
     },
     "client/direct-client.ts#AuthorizedRequest": {
       "skip": "`DirectClient::get_authorization_headers` takes the `&Method` and `&Url` directly."
+    },
+    "client/base.ts#BaseOptions": {
+      "skip": "`DirectClientOptions` holds these options; `fetch` is the `HttpClient` given to `DirectClientOptions::new`."
+    },
+    "client/base.ts#BaseLoginOptions": {
+      "skip": "`LoginOptions` holds these options; Rust has one client."
+    },
+    "client/base.ts#LoginRedirect": {
+      "skip": "`DirectClient::login` returns an `AuthorizationRedirect`."
+    },
+    "client/base.ts#OAuth2ClientInterface": {
+      "skip": "Rust has one client, `DirectClient`, so no shared interface."
+    },
+    "client/base.ts#SIGNED_OUT": {
+      "crate": "udibo-oauth2",
+      "name": "SessionState::signed_out",
+      "feature": "client",
+      "note": "A constructor returning the signed-out state."
+    },
+    "client/direct-client.ts#DeviceAuthorizationOptions": {
+      "skip": "`DirectClient::start_device_authorization` takes the scope as an `Option<&str>`."
     }
   }
 }

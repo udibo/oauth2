@@ -1102,3 +1102,473 @@ fn the_client_and_its_futures_are_send_and_sync() {
     assert_send(&client.handle_authorization_callback("", &VerifyIssuerOptions::new()));
     assert!(format!("{client:?}").contains("client_id: \"app\""));
 }
+
+const REVOKE: &str = "https://auth.example/revoke";
+const INTROSPECT: &str = "https://auth.example/introspect";
+const DEVICE: &str = "https://auth.example/device";
+const USERINFO: &str = "https://auth.example/userinfo";
+const END_SESSION: &str = "https://auth.example/logout?ui=compact";
+
+fn full_endpoints() -> AuthorizationServerEndpoints {
+    AuthorizationServerEndpoints::new()
+        .with_authorization(AUTHORIZE)
+        .with_token(TOKEN)
+        .with_revocation(REVOKE)
+        .with_introspection(INTROSPECT)
+        .with_device_authorization(DEVICE)
+        .with_user_info(USERINFO)
+        .with_end_session(END_SESSION)
+}
+
+fn full(setup: &Setup) -> DirectClient {
+    DirectClient::new(setup.options().with_endpoints(full_endpoints())).unwrap()
+}
+
+fn confidential(setup: &Setup) -> DirectClient {
+    DirectClient::new(
+        setup
+            .options()
+            .with_client_secret("s3cret")
+            .with_endpoints(full_endpoints()),
+    )
+    .unwrap()
+}
+
+fn no_sleep() -> (PollDeviceTokenOptions, Arc<Mutex<Vec<Duration>>>) {
+    let slept = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&slept);
+    let options = PollDeviceTokenOptions::new(move |delay| {
+        log.lock().unwrap().push(delay);
+        std::future::ready(())
+    });
+    (options, slept)
+}
+
+fn id_token(claims: &Value) -> String {
+    format!(
+        "e30.{}.sig",
+        crate::crypto::base64url_encode(claims.to_string().as_bytes())
+    )
+}
+
+#[test]
+fn the_device_flow_polls_until_approved() {
+    let setup = Setup::new();
+    let client = DirectClient::new(
+        setup
+            .options()
+            .with_scope("tv")
+            .with_endpoints(full_endpoints()),
+    )
+    .unwrap();
+    let (seen, _keep) = events(&client);
+    setup.http.json(
+        DEVICE,
+        200,
+        json!({
+            "device_code": "dc",
+            "user_code": "ABCD-EFGH",
+            "verification_uri": "https://auth.example/activate",
+            "expires_in": 600,
+            "interval": 2,
+        }),
+    );
+    let grant = block_on(client.start_device_authorization(None)).unwrap();
+    assert_eq!(grant.user_code.expose_secret(), "ABCD-EFGH");
+    assert_eq!(setup.http.sent()[0].field("scope").as_deref(), Some("tv"));
+    assert_eq!(
+        setup.http.sent()[0].field("client_id").as_deref(),
+        Some("app")
+    );
+
+    setup
+        .http
+        .json(TOKEN, 400, json!({"error": "authorization_pending"}));
+    setup.http.json(TOKEN, 400, json!({"error": "slow_down"}));
+    setup
+        .http
+        .json(TOKEN, 200, token("device-access", Some("device-refresh")));
+    let (options, slept) = no_sleep();
+    let tokens = block_on(client.poll_device_token(
+        grant.device_code.expose_secret(),
+        &options.with_interval(grant.interval.unwrap()),
+    ))
+    .unwrap();
+    assert_eq!(tokens.access_token.expose_secret(), "device-access");
+    assert_eq!(
+        *slept.lock().unwrap(),
+        [Duration::from_secs(2), Duration::from_secs(7)]
+    );
+    let poll = &setup.http.sent()[1];
+    assert_eq!(
+        poll.field("grant_type").as_deref(),
+        Some("urn:ietf:params:oauth:grant-type:device_code")
+    );
+    assert_eq!(poll.field("device_code").as_deref(), Some("dc"));
+    assert_eq!(*seen.lock().unwrap(), ["authenticated"]);
+}
+
+#[test]
+fn device_polling_stops_at_the_deadline_or_a_terminal_error() {
+    let setup = Setup::new();
+    let client = full(&setup);
+    let (options, _) = no_sleep();
+    let expired = options.clone().with_expires_at(setup.clock.now());
+    assert_eq!(
+        block_on(client.poll_device_token("dc", &expired))
+            .unwrap_err()
+            .description(),
+        Some("device code expired before authorization")
+    );
+    setup
+        .http
+        .json(TOKEN, 400, json!({"error": "access_denied"}));
+    assert_eq!(
+        block_on(client.poll_device_token("dc", &options))
+            .unwrap_err()
+            .code(),
+        ErrorCode::AccessDenied
+    );
+    setup.http.json(DEVICE, 200, json!({"user_code": "x"}));
+    assert!(
+        block_on(client.start_device_authorization(Some("a")))
+            .unwrap_err()
+            .description()
+            .unwrap()
+            .contains("\"device_code\"")
+    );
+}
+
+#[test]
+fn introspection_needs_a_confidential_client() {
+    let setup = Setup::new();
+    assert_eq!(
+        block_on(full(&setup).introspect("t", None))
+            .unwrap_err()
+            .code(),
+        ErrorCode::UnauthorizedClient
+    );
+    let client = confidential(&setup);
+    setup
+        .http
+        .json(INTROSPECT, 200, json!({"active": true, "scope": "read"}));
+    let result = block_on(client.introspect("t", Some("refresh_token"))).unwrap();
+    assert!(result.active);
+    let sent = &setup.http.sent()[0];
+    assert_eq!(
+        sent.form(),
+        [
+            ("token".to_owned(), "t".to_owned()),
+            ("token_type_hint".to_owned(), "refresh_token".to_owned()),
+        ]
+    );
+    assert!(sent.header("authorization").unwrap().starts_with("Basic "));
+}
+
+#[test]
+fn revocation_reports_the_servers_error() {
+    let setup = Setup::new();
+    let client = full(&setup);
+    setup.http.reply(
+        REVOKE,
+        Ok(Response::builder().status(200).body(Bytes::new()).unwrap()),
+    );
+    block_on(client.revoke("t", None)).unwrap();
+    assert_eq!(
+        setup.http.sent()[0].form(),
+        [
+            ("token".to_owned(), "t".to_owned()),
+            ("client_id".to_owned(), "app".to_owned()),
+        ]
+    );
+    setup
+        .http
+        .json(REVOKE, 400, json!({"error": "unsupported_token_type"}));
+    assert_eq!(
+        block_on(client.revoke("t", Some("access_token")))
+            .unwrap_err()
+            .code(),
+        ErrorCode::UnsupportedTokenType
+    );
+}
+
+#[test]
+fn user_info_sends_the_access_token() {
+    let setup = Setup::new();
+    let client = full(&setup);
+    block_on(setup.tokens.set(TokenBundle::new("access"))).unwrap();
+    setup
+        .http
+        .json(USERINFO, 200, json!({"sub": "user-1", "name": "Ada"}));
+    let claims = block_on(client.get_user_info()).unwrap();
+    assert_eq!(claims["sub"], "user-1");
+    let sent = &setup.http.sent()[0];
+    assert_eq!(sent.method, Method::GET);
+    assert_eq!(sent.header("authorization"), Some("Bearer access"));
+    setup.http.json(USERINFO, 200, json!({"sub": "user-1"}));
+    assert_eq!(
+        block_on(client.get_user()).unwrap().unwrap()["sub"],
+        "user-1"
+    );
+}
+
+#[test]
+fn get_user_prefers_the_id_token_and_is_none_when_signed_out() {
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    assert!(block_on(client.get_user()).unwrap().is_none());
+    let mut bundle = TokenBundle::new("access");
+    block_on(setup.tokens.set(bundle.clone())).unwrap();
+    assert!(block_on(client.get_user()).unwrap().is_none());
+    bundle.id_token = Some(id_token(&json!({"sub": "user-2"})).into());
+    block_on(setup.tokens.set(bundle)).unwrap();
+    assert_eq!(
+        block_on(client.get_user()).unwrap().unwrap()["sub"],
+        "user-2"
+    );
+    assert!(client.decode_id_token("nodot").is_err());
+    assert!(client.decode_id_token("a.!!!.c").is_err());
+    assert!(setup.http.sent().is_empty());
+}
+
+#[test]
+fn session_reflects_the_stored_tokens() {
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    assert_eq!(block_on(client.get_session()), SessionState::signed_out());
+
+    block_on(setup.refresh.set("refresh".into())).unwrap();
+    let revivable = block_on(client.get_session());
+    assert!(revivable.is_authenticated && revivable.user.is_none());
+    assert_eq!(revivable.session_expires_in, Some(0));
+
+    let mut bundle = TokenBundle::new("access");
+    bundle.id_token = Some(id_token(&json!({"sub": "user-3"})).into());
+    bundle.access_token_expires_at = Some(setup.clock.now() + Duration::from_millis(90_500));
+    block_on(setup.tokens.set(bundle)).unwrap();
+    let state = block_on(client.get_session());
+    assert_eq!(state.session_expires_in, Some(91));
+    assert_eq!(state.user.unwrap()["sub"], "user-3");
+    assert_eq!(state.logout_url, None);
+
+    setup.clock.advance(Duration::from_secs(120));
+    assert_eq!(block_on(client.get_session()).session_expires_in, Some(0));
+    block_on(setup.refresh.clear()).unwrap();
+    assert_eq!(block_on(client.get_session()), SessionState::signed_out());
+}
+
+#[test]
+fn a_session_error_reads_as_signed_out_and_is_reported() {
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    let (seen, _keep) = events(&client);
+    let mut bundle = TokenBundle::new("access");
+    bundle.id_token = Some("broken".into());
+    block_on(setup.tokens.set(bundle)).unwrap();
+    assert_eq!(block_on(client.get_session()), SessionState::signed_out());
+    assert_eq!(*seen.lock().unwrap(), ["error:server_error"]);
+}
+
+#[test]
+fn renew_session_refreshes_quietly() {
+    let setup = Setup::new();
+    let client = signed_in(&setup, 3600);
+    let (seen, _keep) = events(&client);
+    setup.http.reply(TOKEN, Err(HttpError::Timeout));
+    let state = block_on(client.renew_session());
+    assert!(state.is_authenticated);
+    assert!(seen.lock().unwrap().is_empty());
+    setup
+        .http
+        .json(TOKEN, 400, json!({"error": "invalid_grant"}));
+    assert_eq!(block_on(client.renew_session()), SessionState::signed_out());
+    assert_eq!(*seen.lock().unwrap(), ["logged_out:invalid_grant"]);
+}
+
+#[test]
+fn logout_revokes_clears_and_returns_the_end_session_url() {
+    let setup = Setup::new();
+    let client = DirectClient::new(setup.options().with_endpoints(full_endpoints())).unwrap();
+    let state = sign_in(&client, "/");
+    let mut body = token("access", Some("refresh"));
+    body["id_token"] = json!("id.token.value");
+    setup.http.json(TOKEN, 200, body);
+    block_on(client.handle_authorization_callback(
+        &format!("code=c&state={state}"),
+        &VerifyIssuerOptions::new(),
+    ))
+    .unwrap();
+    let (seen, _keep) = events(&client);
+    setup.http.reply(REVOKE, Err(HttpError::Timeout));
+    let redirect =
+        block_on(client.logout(&LogoutOptions::new().with_return_to("https://app.example/bye")))
+            .unwrap();
+    let url = redirect.url.unwrap();
+    assert_eq!(
+        query(&url),
+        [
+            ("ui".to_owned(), "compact".to_owned()),
+            ("id_token_hint".to_owned(), "id.token.value".to_owned()),
+            (
+                "post_logout_redirect_uri".to_owned(),
+                "https://app.example/bye".to_owned()
+            ),
+        ]
+    );
+    let revoked = setup.http.sent().last().unwrap().clone();
+    assert_eq!(revoked.field("token").as_deref(), Some("refresh"));
+    assert_eq!(
+        revoked.field("token_type_hint").as_deref(),
+        Some("refresh_token")
+    );
+    assert!(block_on(setup.tokens.get()).unwrap().is_none());
+    assert!(block_on(setup.refresh.get()).unwrap().is_none());
+    assert_eq!(*seen.lock().unwrap(), ["logged_out:user"]);
+
+    let local = setup.endpoints();
+    assert_eq!(
+        block_on(local.logout(&LogoutOptions::new())).unwrap(),
+        LogoutRedirect::default()
+    );
+}
+
+fn api_response(status: u16, challenge: Option<&str>, nonce: Option<&str>) -> Reply {
+    let mut response = Response::builder().status(status);
+    if let Some(challenge) = challenge {
+        response = response.header(http::header::WWW_AUTHENTICATE, challenge);
+    }
+    if let Some(nonce) = nonce {
+        response = response.header(DPOP_NONCE, nonce);
+    }
+    Ok(response.body(Bytes::from_static(b"{}")).unwrap())
+}
+
+fn api_request(authorization: Option<&str>) -> Request<Bytes> {
+    let mut request = Request::post("https://api.example/jobs");
+    if let Some(authorization) = authorization {
+        request = request.header(AUTHORIZATION, authorization);
+    }
+    request
+        .header("x-trace", "1")
+        .body(Bytes::from_static(b"payload"))
+        .unwrap()
+}
+
+const API: &str = "https://api.example/jobs";
+
+fn limits() -> HttpLimits {
+    HttpLimits::new(Duration::from_secs(30), 1 << 20)
+}
+
+#[test]
+fn fetch_retries_after_refreshing_an_invalid_token() {
+    let setup = Setup::new();
+    let client = signed_in(&setup, 3600);
+    setup.http.reply(
+        API,
+        api_response(401, Some(r#"Bearer error = "INVALID_TOKEN""#), None),
+    );
+    setup.http.json(TOKEN, 200, token("access-1", None));
+    setup.http.reply(API, api_response(200, None, None));
+    let response = block_on(client.fetch(api_request(None), limits())).unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let sent = setup.http.sent();
+    let calls: Vec<&Sent> = sent.iter().filter(|sent| sent.body == "payload").collect();
+    assert_eq!(calls[0].header("authorization"), Some("Bearer access-0"));
+    assert_eq!(calls[1].header("authorization"), Some("Bearer access-1"));
+    assert_eq!(calls[1].header("x-trace"), Some("1"));
+}
+
+#[test]
+fn fetch_returns_other_401s_and_leaves_set_authorization_alone() {
+    let setup = Setup::new();
+    let client = signed_in(&setup, 3600);
+    setup
+        .http
+        .reply(API, api_response(401, Some("Bearer"), None));
+    let response = block_on(client.fetch(api_request(None), limits())).unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    setup.http.reply(API, api_response(200, None, None));
+    block_on(client.fetch(api_request(Some("Basic abc")), limits())).unwrap();
+    assert_eq!(
+        setup.http.sent().last().unwrap().header("authorization"),
+        Some("Basic abc")
+    );
+    setup.http.reply(
+        API,
+        api_response(401, Some(r#"Bearer error="invalid_token""#), None),
+    );
+    setup
+        .http
+        .json(TOKEN, 400, json!({"error": "invalid_grant"}));
+    let response = block_on(client.fetch(api_request(None), limits())).unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[test]
+fn fetch_retries_a_dpop_nonce_challenge() {
+    let setup = Setup::new();
+    let client = DirectClient::new(
+        setup
+            .options()
+            .with_dpop(None)
+            .with_endpoints(full_endpoints()),
+    )
+    .unwrap();
+    let mut bundle = TokenBundle::new("bound");
+    bundle.token_type = TokenType::DPoP;
+    block_on(setup.tokens.set(bundle)).unwrap();
+    setup.http.reply(
+        API,
+        api_response(
+            401,
+            Some(r#"DPoP error="use_dpop_nonce", algs="ES256""#),
+            Some("api-nonce"),
+        ),
+    );
+    setup.http.reply(API, api_response(200, None, None));
+    let response = block_on(client.fetch(api_request(None), limits())).unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let sent = setup.http.sent();
+    assert_eq!(sent[1].header("authorization"), Some("DPoP bound"));
+    assert!(
+        proof_claims(sent[0].header("dpop").unwrap())
+            .get("nonce")
+            .is_none()
+    );
+    assert_eq!(
+        proof_claims(sent[1].header("dpop").unwrap())["nonce"],
+        "api-nonce"
+    );
+
+    setup.http.reply(
+        USERINFO,
+        api_response(
+            401,
+            Some(r#"DPoP error="use_dpop_nonce""#),
+            Some("ui-nonce"),
+        ),
+    );
+    setup.http.json(USERINFO, 200, json!({"sub": "user"}));
+    assert_eq!(block_on(client.get_user_info()).unwrap()["sub"], "user");
+    assert_eq!(
+        proof_claims(setup.http.sent()[3].header("dpop").unwrap())["nonce"],
+        "ui-nonce"
+    );
+}
+
+#[test]
+fn rounds_seconds_until_expiry_as_typescript_does() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+    let at = |millis: i64| {
+        if millis >= 0 {
+            now + Duration::from_millis(millis.unsigned_abs())
+        } else {
+            now - Duration::from_millis(millis.unsigned_abs())
+        }
+    };
+    let rounded: Vec<i64> = [1_499, 1_500, -500, -1_500, -1_501]
+        .map(|millis| rounded_seconds_until(now, at(millis)))
+        .to_vec();
+    assert_eq!(rounded, [1, 2, 0, -1, -2]);
+}
