@@ -4,14 +4,15 @@
 use std::sync::Arc;
 
 use bytes::Bytes;
+use http::HeaderValue;
 use http::header::{AUTHORIZATION, HOST};
 use http::request::Parts;
-use http::{HeaderValue, Version};
 
 use super::{
     Bff, CookieJar, Resolution, csrf_reject, error_json, finish, has_bearer,
     temporarily_unavailable,
 };
+use crate::authority::check_request_authority;
 use crate::error::{ErrorCode, OAuth2Error, error_response};
 use crate::resource::{Authenticated, ResourceServer};
 use crate::services::{Resolver, ResourceContext};
@@ -68,7 +69,7 @@ impl Bff {
     {
         let inner = &self.inner;
         let jar = Arc::new(CookieJar::from_headers(&request.headers));
-        if let Err(error) = check_authority(request) {
+        if let Err(error) = check_request_authority(request) {
             return Ok(Protected::Respond(error_response(&error)));
         }
         let auth_request = if has_bearer(request) {
@@ -116,37 +117,6 @@ impl Bff {
             }),
             Err(error) => Ok(Protected::Respond(finish(&jar, error_response(&error)))),
         }
-    }
-}
-
-fn check_authority(request: &Parts) -> Result<(), OAuth2Error> {
-    let Some(authority) = request.uri.authority() else {
-        return Ok(());
-    };
-    let Some(host) = request.headers.get(HOST) else {
-        if request.version >= Version::HTTP_2 {
-            return Ok(());
-        }
-        return Err(OAuth2Error::new(
-            ErrorCode::InvalidRequest,
-            "request target names a host but the request has no Host header",
-        ));
-    };
-    let named = host.to_str().unwrap_or_default().to_ascii_lowercase();
-    let target = authority.as_str().to_ascii_lowercase();
-    let default_port = match request.uri.scheme_str() {
-        Some("https") => "443",
-        _ => "80",
-    };
-    let same = named == target
-        || (authority.port().is_none() && named == format!("{target}:{default_port}"));
-    if same {
-        Ok(())
-    } else {
-        Err(OAuth2Error::new(
-            ErrorCode::InvalidRequest,
-            "request target names a different host than the Host header",
-        ))
     }
 }
 

@@ -16,6 +16,7 @@ keywords = ["oauth2", "oidc", "authorization", "jwt"]
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 async-trait = "0.1"
 aws-lc-rs = "1.19"
+axum = { version = "0.8", default-features = false, features = ["original-uri"] }
 bcrypt = { version = "0.19", default-features = false, features = ["std"] }
 aes-gcm = "0.11"
 base64 = "0.23"
@@ -27,6 +28,7 @@ ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
 getrandom = "0.4"
 hkdf = "0.13"
 hmac = "0.13"
+http-body-util = "0.1"
 http = "1"
 indexmap = "2.14"
 js-sys = "0.3"
@@ -42,6 +44,7 @@ sha1 = "0.11"
 signature = "3"
 subtle = "2.6"
 tokio = { version = "1", default-features = false }
+tower = { version = "0.5", default-features = false }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 zeroize = "1"
 url = "2"

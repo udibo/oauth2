@@ -617,6 +617,13 @@ impl<T: OAuth2Types, R: Resolver<T>> AuthorizationServer<T, R>
 where
     R::Context: ServerContext<T>,
 {
+    /// The largest form body the server reads, in bytes. A framework adapter
+    /// collecting a request body may stop one byte past it: the server
+    /// answers 413 for any larger body.
+    pub fn max_body_bytes(&self) -> usize {
+        self.max_body_bytes
+    }
+
     /// A builder for a server that resolves each request's context through
     /// `resolver`.
     pub fn builder(resolver: R) -> AuthorizationServerBuilder<T, R> {

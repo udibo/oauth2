@@ -2,6 +2,11 @@
 //! authorization server and backend-for-frontend sessions, and extractors for
 //! the resource server. Enable the `resource`, `authorization` or `bff`
 //! feature for each.
+//!
+//! Every adapter refuses a request whose target names another host than its
+//! `Host` header with 400 `invalid_request`
+//! ([`check_request_authority`](udibo_oauth2::authority::check_request_authority))
+//! before the server resolves its context.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 use udibo_oauth2 as _;
@@ -10,3 +15,9 @@ use udibo_oauth2 as _;
 compile_error!(
     "udibo-oauth2-axum needs a crypto backend: enable the `aws-lc-rs` feature (the default) or, for wasm32, `rust-crypto`"
 );
+
+#[cfg(feature = "authorization")]
+#[cfg_attr(docsrs, doc(cfg(feature = "authorization")))]
+pub mod authorization;
+#[cfg(feature = "authorization")]
+mod body;

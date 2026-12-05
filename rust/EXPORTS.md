@@ -578,11 +578,11 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
-| `HonoAuthenticateUserFn` | `udibo_oauth2_axum::authorization::AuthenticateUserFn` | authorization |  |
-| `HonoHandleConsentFn` | `udibo_oauth2_axum::authorization::HandleConsentFn` | authorization |  |
-| `HonoRoutesOptions` | `udibo_oauth2_axum::authorization::RoutesOptions` | authorization |  |
-| `HonoAuthorizeHandlerOptions` | `udibo_oauth2_axum::authorization::AuthorizeHandlerOptions` | authorization |  |
-| `HonoAuthorizationServer` | `udibo_oauth2_axum::authorization::AuthorizationServer` | authorization |  |
+| `HonoAuthenticateUserFn` | `udibo_oauth2::authorization::AuthenticateUser` | authorization | The core hook; the axum adapter hands it the request with its extensions and the URI before `nest` stripped it, in place of the Hono `Context`. |
+| `HonoHandleConsentFn` | `udibo_oauth2::authorization::HandleConsent` | authorization |  |
+| `HonoRoutesOptions` | `udibo_oauth2_axum::authorization::AuthorizationRoutes` | authorization | `AuthorizationRoutes::with_authorize(authenticate_user, handle_consent)`; the authorize and device authorization endpoints are mounted only once added, since they need the code and device capability traits. |
+| `HonoAuthorizeHandlerOptions` | `udibo_oauth2_axum::authorization::AuthorizationRoutes` | authorization | `with_authorize` then `endpoint(Endpoint::Authorization)`. |
+| `HonoAuthorizationServer` | `udibo_oauth2_axum::authorization::AuthorizationRoutes` | authorization | Wraps an `Arc<AuthorizationServer>`: `router()` mounts every endpoint at `Endpoint::path`, `endpoint(Endpoint)` gives one `MethodRouter`. The `protect`/`authenticate` helpers belong to the resource feature. |
 
 ## `@udibo/oauth2/hono/bff`
 

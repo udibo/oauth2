@@ -1431,6 +1431,29 @@
     "adapters/hono/bff/auth-request-store.ts#encryptedCookieAuthRequestStorage": {
       "skip": "`EncryptedCookieAuthRequestStorage::builder(secret).build()`."
     },
+    "adapters/hono/authorization-server.ts#HonoAuthorizationServer": {
+      "name": "AuthorizationRoutes",
+      "note": "Wraps an `Arc<AuthorizationServer>`: `router()` mounts every endpoint at `Endpoint::path`, `endpoint(Endpoint)` gives one `MethodRouter`. The `protect`/`authenticate` helpers belong to the resource feature."
+    },
+    "adapters/hono/authorization-server.ts#HonoAuthenticateUserFn": {
+      "crate": "udibo-oauth2",
+      "module": "authorization",
+      "name": "AuthenticateUser",
+      "note": "The core hook; the axum adapter hands it the request with its extensions and the URI before `nest` stripped it, in place of the Hono `Context`."
+    },
+    "adapters/hono/authorization-server.ts#HonoHandleConsentFn": {
+      "crate": "udibo-oauth2",
+      "module": "authorization",
+      "name": "HandleConsent"
+    },
+    "adapters/hono/authorization-server.ts#HonoRoutesOptions": {
+      "name": "AuthorizationRoutes",
+      "note": "`AuthorizationRoutes::with_authorize(authenticate_user, handle_consent)`; the authorize and device authorization endpoints are mounted only once added, since they need the code and device capability traits."
+    },
+    "adapters/hono/authorization-server.ts#HonoAuthorizeHandlerOptions": {
+      "name": "AuthorizationRoutes",
+      "note": "`with_authorize` then `endpoint(Endpoint::Authorization)`."
+    },
     "adapters/hono/bff/bff.ts#HonoBff": {
       "name": "Bff",
       "note": "The framework-free core: `Bff::builder(...)` then `handle_login`, `handle_callback`, `handle_logout`, `handle_session`, `handle_backchannel`, `read_session`, `attach_token`, `protect` and `proxy`. The axum adapter mounts it at `Bff::paths`."
