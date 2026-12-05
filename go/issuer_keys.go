@@ -97,7 +97,7 @@ func (g issuerTokenGenerator) GenerateAccessToken(ctx context.Context, r AccessT
 	if err != nil {
 		return "", err
 	}
-	reg, err := g.clients.LookupClient(ctx, r.Client.ClientID())
+	reg, err := lookupRegistration(ctx, g.clients, r.Client.ClientID())
 	if err != nil {
 		return "", err
 	}

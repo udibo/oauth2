@@ -18,7 +18,7 @@ use udibo_oauth2::bff::{
     MemorySessionStore, SessionData, SessionStore,
 };
 use udibo_oauth2::client::{DirectClient, DirectClientOptions};
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2_testing::bff::{AuthenticatedTestSession, create_authenticated_test_session};
 
@@ -34,7 +34,7 @@ impl LogoutTokenVerifier for Subject {
     async fn verify_logout_token(
         &self,
         _logout_token: &str,
-    ) -> Result<Option<BackchannelLogoutSubject>, OAuth2Error> {
+    ) -> Result<Option<BackchannelLogoutSubject>, ServiceError> {
         Ok(Some(self.0.clone()))
     }
 }

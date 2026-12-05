@@ -5,6 +5,7 @@
     reason = "tests fail by panicking"
 )]
 
+use crate::error::ServiceError;
 use std::collections::HashMap;
 
 use futures_executor::block_on;
@@ -44,11 +45,11 @@ struct Mapper;
 
 #[async_trait]
 impl JwtAccessTokenMapper<App> for Mapper {
-    async fn client(&self, claims: &JwtAccessTokenClaims) -> Result<TestClient, OAuth2Error> {
+    async fn client(&self, claims: &JwtAccessTokenClaims) -> Result<TestClient, ServiceError> {
         Ok(TestClient(claims.client_id.clone()))
     }
 
-    async fn user(&self, claims: &JwtAccessTokenClaims) -> Result<Option<String>, OAuth2Error> {
+    async fn user(&self, claims: &JwtAccessTokenClaims) -> Result<Option<String>, ServiceError> {
         Ok((claims.sub != claims.client_id).then(|| claims.sub.clone()))
     }
 }
@@ -337,7 +338,7 @@ mod valid_tokens {
             async fn client(
                 &self,
                 claims: &JwtAccessTokenClaims,
-            ) -> Result<TestClient, OAuth2Error> {
+            ) -> Result<TestClient, ServiceError> {
                 *self.0.lock().unwrap() = Some(claims.clone());
                 Ok(TestClient(claims.client_id.clone()))
             }
@@ -352,7 +353,7 @@ mod valid_tokens {
             async fn client(
                 &self,
                 claims: &JwtAccessTokenClaims,
-            ) -> Result<TestClient, OAuth2Error> {
+            ) -> Result<TestClient, ServiceError> {
                 self.0.client(claims).await
             }
         }
@@ -385,6 +386,42 @@ mod valid_tokens {
             ("web", "jti-1")
         );
         assert_eq!(claims.scope.as_deref(), Some("a b"));
+    }
+
+    #[test]
+    fn a_failing_mapper_fails_the_read_as_a_hidden_server_error() {
+        struct Broken;
+
+        #[async_trait]
+        impl JwtAccessTokenMapper<App> for Broken {
+            async fn client(
+                &self,
+                _claims: &JwtAccessTokenClaims,
+            ) -> Result<TestClient, ServiceError> {
+                Err(std::io::Error::other("mapper-internal-marker").into())
+            }
+        }
+
+        let key = Signer::es256("k1");
+        let setup = Setup::new(&[&key]);
+        let reader = JwksTokenReader::new(ISSUER, [API], Broken, setup.http.clone())
+            .unwrap()
+            .with_clock(setup.clock.clone())
+            .with_jwks_uri(Url::parse(JWKS_URI).unwrap());
+        let error =
+            OAuth2Error::from(block_on(reader.get_token(&key.token(json!({})))).unwrap_err());
+        assert_eq!(error.code(), ErrorCode::Server);
+        assert!(
+            !error
+                .exposed_description()
+                .contains("mapper-internal-marker")
+        );
+        assert!(
+            !error
+                .description()
+                .unwrap_or_default()
+                .contains("mapper-internal-marker")
+        );
     }
 
     #[test]

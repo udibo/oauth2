@@ -21,7 +21,7 @@ use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use udibo_oauth2::OAuth2Types;
-use udibo_oauth2::error::{OAuth2Error, ServiceError};
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::{Client, RequireConditions, Token};
 use udibo_oauth2::resource::ResourceServer;
 use udibo_oauth2::scope::BasicScope;
@@ -80,7 +80,7 @@ struct CountingResolver {
 impl Resolver<App> for CountingResolver {
     type Context = Context;
 
-    async fn resolve(&self, _request: &Parts) -> Result<Context, OAuth2Error> {
+    async fn resolve(&self, _request: &Parts) -> Result<Context, ServiceError> {
         self.resolved.fetch_add(1, Ordering::SeqCst);
         Ok(Context(self.tokens.clone()))
     }

@@ -89,7 +89,7 @@ func prepareExchange(t *testing.T, store *faultCodeStore, sub oauth2.GrantSubjec
 		t.Fatal(err)
 	}
 	svc := oauth2.ServerServices{Tokens: store, AuthorizationCodes: store, RefreshTokens: store, Clock: now, Policy: policy, Generator: oauth2.OpaqueTokenGenerator{}}
-	client := &oauth2.AuthenticatedClient{Registration: &oauth2.RegisteredClient{Client: sub.Client, Public: true, GrantTypes: []string{"authorization_code", "refresh_token"}}, Method: oauth2.AuthNone}
+	client := &oauth2.AuthenticatedClient{Registration: &oauth2.RegisteredClient{Client: sub.Client, Public: true, GrantTypes: []oauth2.GrantType{"authorization_code", "refresh_token"}}, Method: oauth2.AuthNone}
 	return svc, client, oauth2.GrantRequest{Form: url.Values{"code": {code.Code}, "code_verifier": {verifier}, "redirect_uri": {redirect}}}
 }
 
@@ -136,7 +136,7 @@ func TestResourceBindingLostByAdapter(t *testing.T) {
 	mem, sub, now := memoryFixture(t)
 	store := &losingAudience{MemoryTokenStore: mem}
 	policy, _ := oauth2.NewDefaultTokenPolicy(oauth2.TokenPolicyOptions{Clock: now})
-	svc := oauth2.ServerServices{Clock: now, Tokens: store, Policy: policy, Generator: oauth2.OpaqueTokenGenerator{}, ResourcePolicy: func(context.Context, oauth2.GrantSubject, string, string) (bool, error) { return true, nil }}
+	svc := oauth2.ServerServices{Clock: now, Tokens: store, Policy: policy, Generator: oauth2.OpaqueTokenGenerator{}, ResourcePolicy: func(context.Context, oauth2.GrantSubject, string, oauth2.GrantType) (bool, error) { return true, nil }}
 	c := &oauth2.AuthenticatedClient{Registration: &oauth2.RegisteredClient{Client: sub.Client}, Method: oauth2.AuthClientSecretBasic}
 	got, err := (oauth2.ClientCredentialsGrant{}).Exchange(t.Context(), svc, c, oauth2.GrantRequest{Form: url.Values{"resource": {"urn:api:test"}}})
 	if err == nil || got != nil || store.last == "" {
@@ -214,7 +214,7 @@ func TestClientCredentialsOwnerPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := &ownerPolicy{TokenPolicy: p}
-	s := oauth2.ServerServices{Clients: &authRegistry{}, Tokens: mem, Policy: policy, Generator: oauth2.OpaqueTokenGenerator{}, ResourcePolicy: func(_ context.Context, s oauth2.GrantSubject, resource, grant string) (bool, error) {
+	s := oauth2.ServerServices{Clients: &authRegistry{}, Tokens: mem, Policy: policy, Generator: oauth2.OpaqueTokenGenerator{}, ResourcePolicy: func(_ context.Context, s oauth2.GrantSubject, resource string, grant oauth2.GrantType) (bool, error) {
 		return s.User == sub.User && resource == "urn:api" && grant == "client_credentials", nil
 	}}
 	c := &oauth2.AuthenticatedClient{Method: oauth2.AuthClientSecretBasic, Registration: &oauth2.RegisteredClient{Client: sub.Client, Owner: sub.User}}

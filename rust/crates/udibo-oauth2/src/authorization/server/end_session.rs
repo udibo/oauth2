@@ -11,7 +11,7 @@ use super::{AuthorizationServer, invalid_request};
 use crate::authorization::signing_keys::{VerifyJwtOptions, verify_jwt};
 use crate::authorization::{Form, ServerContext};
 use crate::crypto::base64url_decode;
-use crate::error::{ErrorCode, OAuth2Error, error_response};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError, error_response};
 use crate::models::Client;
 use crate::services::Resolver;
 use crate::{OAuth2Types, Request, Response};
@@ -101,6 +101,12 @@ impl EndSessionResult {
 ///
 /// It receives no resolved context: the endpoint resolves one only to read
 /// a hint or look up a client, and a logout still runs when that fails.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// return an [`OAuth2Error`](crate::error::OAuth2Error) itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait EndSession<T: OAuth2Types>: Send + Sync {
     /// Ends the session `request` carries.
@@ -111,7 +117,7 @@ pub trait EndSession<T: OAuth2Types>: Send + Sync {
     async fn end_session(
         &self,
         request: &EndSessionRequest<'_, T>,
-    ) -> Result<EndSessionResult, OAuth2Error>;
+    ) -> Result<EndSessionResult, ServiceError>;
 }
 
 struct EndSessionParameters {

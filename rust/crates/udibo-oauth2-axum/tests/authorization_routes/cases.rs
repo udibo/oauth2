@@ -24,7 +24,7 @@ use udibo_oauth2::authorization::{
     AuthenticateUser, Authentication, AuthorizationServer, AuthorizeAuthentication, Endpoint,
 };
 use udibo_oauth2::basic_auth::encode_basic_auth;
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, User};
 use udibo_oauth2::scope::BasicScope;
@@ -104,7 +104,7 @@ impl AuthenticateUser<App, Context> for SignIn {
         request: &Request,
         _context: &Context,
         _authentication: &AuthorizeAuthentication<'_, App>,
-    ) -> Result<Authentication<App>, OAuth2Error> {
+    ) -> Result<Authentication<App>, ServiceError> {
         let session = request
             .extensions()
             .get::<Session>()

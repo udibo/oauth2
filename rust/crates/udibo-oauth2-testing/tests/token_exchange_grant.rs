@@ -278,7 +278,7 @@ impl TokenPolicy<App> for Widen {
         _client: &TestClient,
         _user: Option<&TestUser>,
         _scope: Option<&BasicScope>,
-    ) -> Result<ScopeDecision<BasicScope>, OAuth2Error> {
+    ) -> Result<ScopeDecision<BasicScope>, ServiceError> {
         Ok(ScopeDecision::Grant(scope(self.0)))
     }
 
@@ -287,7 +287,7 @@ impl TokenPolicy<App> for Widen {
         client: &TestClient,
         user: Option<&TestUser>,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::access_token_expires_at(&DefaultTokenPolicy::new(), client, user, scope)
             .await
     }
@@ -297,7 +297,7 @@ impl TokenPolicy<App> for Widen {
         client: &TestClient,
         user: &TestUser,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::refresh_token_expires_at(
             &DefaultTokenPolicy::new(),
             client,
@@ -313,7 +313,7 @@ impl TokenPolicy<App> for Widen {
         user: Option<&TestUser>,
         family_created_at: SystemTime,
         scope: Option<&BasicScope>,
-    ) -> Result<Option<SystemTime>, OAuth2Error> {
+    ) -> Result<Option<SystemTime>, ServiceError> {
         TokenPolicy::<App>::refresh_token_family_expires_at(
             &DefaultTokenPolicy::new(),
             client,
@@ -353,7 +353,7 @@ impl ResourcePolicy<App> for Resources {
         resource: Option<&str>,
         _scope: Option<&BasicScope>,
         context: &ResourcePolicyContext,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         self.asked
             .lock()
             .unwrap()
@@ -366,6 +366,7 @@ impl ResourcePolicy<App> for Resources {
 #[derive(Clone, Default)]
 struct Hooks {
     refuse: bool,
+    crash: bool,
     impersonate: bool,
     allow_public: bool,
     seen: Arc<Mutex<Vec<ActorClaim>>>,
@@ -373,19 +374,22 @@ struct Hooks {
 
 #[async_trait]
 impl TokenExchangePolicy<App> for Hooks {
-    async fn may_act(&self, context: &TokenExchangeContext<'_, App>) -> Result<bool, OAuth2Error> {
+    async fn may_act(&self, context: &TokenExchangeContext<'_, App>) -> Result<bool, ServiceError> {
         self.seen.lock().unwrap().push(context.actor.clone());
+        if self.crash {
+            return Err(std::io::Error::other("policy-internal-marker").into());
+        }
         Ok(!self.refuse)
     }
 
     async fn impersonation(
         &self,
         _context: &TokenExchangeContext<'_, App>,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, ServiceError> {
         Ok(self.impersonate)
     }
 
-    async fn allow_public_client(&self, _client: &TestClient) -> Result<bool, OAuth2Error> {
+    async fn allow_public_client(&self, _client: &TestClient) -> Result<bool, ServiceError> {
         Ok(self.allow_public)
     }
 }
@@ -398,10 +402,10 @@ struct Audit {
 
 #[async_trait]
 impl OnTokenExchange<App> for Audit {
-    async fn on_token_exchange(&self, event: &TokenExchangeEvent<App>) -> Result<(), OAuth2Error> {
+    async fn on_token_exchange(&self, event: &TokenExchangeEvent<App>) -> Result<(), ServiceError> {
         self.events.lock().unwrap().push(event.clone());
         if self.fail {
-            return Err(OAuth2Error::new(ErrorCode::Server, "audit down"));
+            return Err(std::io::Error::other("audit down").into());
         }
         Ok(())
     }
@@ -902,6 +906,31 @@ mod delegation {
     }
 
     #[test]
+    fn answers_a_failing_may_act_as_a_hidden_server_error_and_issues_nothing() {
+        let hooks = Hooks {
+            crash: true,
+            ..Hooks::default()
+        };
+        let fixture = setup(|grant| grant.with_policy(hooks.clone()));
+        let subject_token = fixture.issue(for_user("app", ADA));
+        let error = fixture
+            .exchange(&[("subject_token", &subject_token)])
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Server);
+        assert!(
+            !error
+                .exposed_description()
+                .contains("policy-internal-marker")
+        );
+        assert!(
+            !error
+                .description()
+                .unwrap_or_default()
+                .contains("policy-internal-marker")
+        );
+    }
+
+    #[test]
     fn issues_a_token_without_a_new_act_only_when_the_policy_allows_impersonation() {
         let fixture = setup(|grant| {
             grant.with_policy(Hooks {
@@ -1389,7 +1418,7 @@ mod signed_subject_tokens {
             _scope: Option<&BasicScope>,
             _client: &TestClient,
             _authentication_context: Option<&AuthenticationContext>,
-        ) -> Result<Map<String, Value>, OAuth2Error> {
+        ) -> Result<Map<String, Value>, ServiceError> {
             let Value::Object(claims) = json!({ "may_act": { "sub": "someone-else" } }) else {
                 unreachable!();
             };

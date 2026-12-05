@@ -555,3 +555,66 @@ fn keeps_a_failing_readers_error_text_out_of_both_error_formats() {
         assert!(!challenge.contains("hunter2"), "{challenge}");
     }
 }
+
+struct BrokenResolver;
+
+#[async_trait]
+impl Resolver<App> for BrokenResolver {
+    type Context = FailingContext;
+
+    async fn resolve(
+        &self,
+        _request: &http::request::Parts,
+    ) -> Result<FailingContext, ServiceError> {
+        Err(std::io::Error::other("tenant-lookup-hunter2").into())
+    }
+}
+
+#[test]
+fn answers_a_failing_resolver_as_a_hidden_server_error_in_both_error_formats() {
+    for format in [ErrorFormat::OAuth2, ErrorFormat::ProblemDetails] {
+        let server = ResourceServer::<App, _>::new(BrokenResolver)
+            .with_clock(Arc::new(At(now())))
+            .with_error_format(format);
+        let error = block_on(server.authenticate(&get(Some("Bearer abc")), None)).unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Server);
+        let response = server.error_response(&error);
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let text = response_text(&response);
+        assert!(!text.contains("hunter2"), "{format:?}: {text}");
+        let challenge = server.www_authenticate(Some(&error), Some("read"));
+        assert!(!challenge.contains("hunter2"), "{challenge}");
+    }
+}
+
+struct UnknownTenant;
+
+#[async_trait]
+impl Resolver<App> for UnknownTenant {
+    type Context = FailingContext;
+
+    async fn resolve(
+        &self,
+        _request: &http::request::Parts,
+    ) -> Result<FailingContext, ServiceError> {
+        Err(
+            OAuth2Error::new(ErrorCode::InvalidRequest, "unknown tenant")
+                .with_status(StatusCode::NOT_FOUND)
+                .into(),
+        )
+    }
+}
+
+#[test]
+fn answers_a_resolvers_deliberate_oauth_error_as_itself() {
+    let server = ResourceServer::<App, _>::new(UnknownTenant).with_clock(Arc::new(At(now())));
+    let error = block_on(server.authenticate(&get(Some("Bearer abc")), None)).unwrap_err();
+    assert_eq!(
+        (error.code(), error.status(), error.description()),
+        (
+            ErrorCode::InvalidRequest,
+            StatusCode::NOT_FOUND,
+            Some("unknown tenant")
+        )
+    );
+}

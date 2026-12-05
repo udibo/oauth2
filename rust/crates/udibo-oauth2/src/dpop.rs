@@ -143,17 +143,23 @@ impl DpopReplayStore for MemoryDpopReplayStore {
 /// answered with `use_dpop_nonce` and a fresh nonce from `issue` in the
 /// `DPoP-Nonce` header. Issue and check nonces from shared state when several
 /// instances serve one origin.
+///
+/// Errors convert like a store's ([`ServiceError`]):
+/// return an [`OAuth2Error`] itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait DpopNonceOptions<T: OAuth2Types>: Send + Sync {
     /// The nonce a client should put in its next proof.
-    async fn issue(&self) -> Result<String, OAuth2Error>;
+    async fn issue(&self) -> Result<String, ServiceError>;
 
     /// Whether `nonce` is one the server issued and still accepts.
-    async fn check(&self, nonce: &str) -> Result<bool, OAuth2Error>;
+    async fn check(&self, nonce: &str) -> Result<bool, ServiceError>;
 
     /// Whether proofs from `client` must carry a nonce. A resource server
     /// passes no client. Defaults to `true`.
-    async fn required(&self, client: Option<&T::Client>) -> Result<bool, OAuth2Error> {
+    async fn required(&self, client: Option<&T::Client>) -> Result<bool, ServiceError> {
         let _ = client;
         Ok(true)
     }

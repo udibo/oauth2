@@ -13,7 +13,7 @@ use udibo_oauth2::authorization::AuthorizationServer;
 use udibo_oauth2::authorization::grants::AuthorizationCodeGrant;
 use udibo_oauth2::bff::{BffBuilder, BffCallbackError, OnCallbackError};
 use udibo_oauth2::client::{DirectClient, DirectClientOptions};
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::services::{Resolver, async_trait};
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
@@ -282,7 +282,7 @@ struct PerOrigin(Context);
 impl Resolver<TestApp> for PerOrigin {
     type Context = Context;
 
-    async fn resolve(&self, request: &Parts) -> Result<Context, OAuth2Error> {
+    async fn resolve(&self, request: &Parts) -> Result<Context, ServiceError> {
         let origin = request
             .uri
             .scheme_str()

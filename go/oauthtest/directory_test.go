@@ -19,7 +19,7 @@ func (u user) UserID() string { return u.id }
 
 func TestDirectory(t *testing.T) {
 	u := user{"42", "reader"}
-	grants := []string{"client_credentials"}
+	grants := []oauth2.GrantType{"client_credentials"}
 	web := oauth2.RegisteredClient{Client: client("web"), Owner: u, GrantTypes: grants}
 	public := oauth2.RegisteredClient{Client: client("public"), Public: true}
 	d, err := oauthtest.NewDirectory(t.Context(), []oauthtest.UserFixture{{User: u, Username: u.username, Password: "password"}}, []oauthtest.ClientFixture{{Registration: web, Secret: "key"}, {Registration: public}}, identity.PasswordHasher{Iterations: 1000})

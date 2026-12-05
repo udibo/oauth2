@@ -7,7 +7,7 @@ use futures_util::future::BoxFuture;
 
 use super::cookies::{CookieConfigError, CookieOptions, SameSite};
 use crate::client::{TokenBundle, UserInfoClaims};
-use crate::error::OAuth2Error;
+use crate::error::ServiceError;
 
 /// Runs a future to completion on the application's runtime, detached from
 /// the request that started it; `tokio::spawn` in an axum app.
@@ -147,14 +147,15 @@ pub struct BackchannelLogoutSubject {
 /// OP's keys and its claims (`iss`, `aud`, `iat`, `exp`, the
 /// `http://schemas.openid.net/event/backchannel-logout` event, `sub` or
 /// `sid`, no `nonce`, and `jti` replay). Answer `Ok(None)` or an error to
-/// refuse it; the receiver answers `400`.
+/// refuse it; either way the receiver answers the same `400`, so a failing
+/// verifier never signs anyone out.
 #[async_trait]
 pub trait LogoutTokenVerifier: Send + Sync {
     /// The subject to sign out, or `None` to refuse.
     async fn verify_logout_token(
         &self,
         logout_token: &str,
-    ) -> Result<Option<BackchannelLogoutSubject>, OAuth2Error>;
+    ) -> Result<Option<BackchannelLogoutSubject>, ServiceError>;
 }
 
 /// OIDC Back-Channel Logout. Requires a session store with
@@ -194,13 +195,15 @@ pub const DEFAULT_MAX_BODY_BYTES: usize = 65_536;
 /// for example from the app's database.
 #[async_trait]
 pub trait ResolveUser: Send + Sync {
-    /// The user to store, given the tokens and the ID token's claims. An
-    /// error fails the sign-in with `invalid_grant`.
+    /// The user to store, given the tokens and the ID token's claims. Any
+    /// error, an [`OAuth2Error`](crate::error::OAuth2Error) included, fails the
+    /// sign-in with the fixed `invalid_grant` "code exchange failed"
+    /// answer; the error is kept as the cause for logging, never shown.
     async fn resolve_user(
         &self,
         tokens: &TokenBundle,
         id_token_claims: Option<UserInfoClaims>,
-    ) -> Result<Option<UserInfoClaims>, OAuth2Error>;
+    ) -> Result<Option<UserInfoClaims>, ServiceError>;
 }
 
 /// Why the callback could not complete a sign-in.

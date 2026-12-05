@@ -6,7 +6,7 @@ use std::ops::Deref;
 use async_trait::async_trait;
 
 use super::Form;
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{AuthenticationContext, AuthenticationRequest, AuthorizeParameters};
 use crate::{OAuth2Types, Request, Response};
 
@@ -153,6 +153,12 @@ pub enum Authentication<T: OAuth2Types> {
 /// [`satisfies_authentication_request`](super::satisfies_authentication_request)
 /// and answers `login_required` when it fails, so send the user to sign in
 /// again ([`Authentication::Respond`]) whenever the session cannot meet it.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// return an [`OAuth2Error`](crate::error::OAuth2Error) itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait AuthenticateUser<T: OAuth2Types, C>: Send + Sync {
     /// Authenticates the user behind `request`, the authorization request in
@@ -167,7 +173,7 @@ pub trait AuthenticateUser<T: OAuth2Types, C>: Send + Sync {
         request: &Request,
         context: &C,
         authentication: &AuthorizeAuthentication<'_, T>,
-    ) -> Result<Authentication<T>, OAuth2Error>;
+    ) -> Result<Authentication<T>, ServiceError>;
 }
 
 /// The answer of the [`HandleConsent`] hook.
@@ -190,6 +196,12 @@ pub enum Consent<T: OAuth2Types> {
 /// Asks the user to consent to an authorization request. The server calls
 /// it under `prompt=consent`, when the user has no consented scope, or when
 /// the scope to grant is not within it.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// return an [`OAuth2Error`](crate::error::OAuth2Error) itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait HandleConsent<T: OAuth2Types, C>: Send + Sync {
     /// Asks `user` to consent to `scope` for `authentication.client`.
@@ -205,7 +217,7 @@ pub trait HandleConsent<T: OAuth2Types, C>: Send + Sync {
         scope: Option<&T::Scope>,
         user: &T::User,
         authentication: &AuthorizeAuthentication<'_, T>,
-    ) -> Result<Consent<T>, OAuth2Error>;
+    ) -> Result<Consent<T>, ServiceError>;
 }
 
 #[cfg(test)]

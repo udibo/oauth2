@@ -35,7 +35,7 @@ use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::crypto::base64url_encode;
 use udibo_oauth2::dpop::{DpopOptions, MemoryDpopReplayStore};
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
     AuthenticationContext, Client, RefreshToken, SigningAlgorithm, Token, TokenConfirmation, User,
@@ -114,7 +114,7 @@ struct Shared(Context);
 impl Resolver<App> for Shared {
     type Context = Context;
 
-    async fn resolve(&self, _request: &Parts) -> Result<Context, OAuth2Error> {
+    async fn resolve(&self, _request: &Parts) -> Result<Context, ServiceError> {
         Ok(self.0.clone())
     }
 }
@@ -307,7 +307,7 @@ impl UserClaims<App> for Arc<Claims> {
         scope: Option<&BasicScope>,
         client: &TestClient,
         authentication_context: Option<&AuthenticationContext>,
-    ) -> Result<Map<String, Value>, OAuth2Error> {
+    ) -> Result<Map<String, Value>, ServiceError> {
         self.calls.lock().unwrap().push((
             client.id.clone(),
             scope.map(ToString::to_string),
@@ -867,5 +867,96 @@ mod userinfo {
         );
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(json_body(&response)["error"], "invalid_dpop_proof");
+    }
+}
+
+mod hook_failures {
+    use super::*;
+    use udibo_oauth2::authorization::signing_keys::{Jwks, SigningKeyProvider};
+
+    const MARKER: &str = "hook-internal-marker";
+
+    struct FailingClaims;
+
+    #[async_trait]
+    impl UserClaims<App> for FailingClaims {
+        async fn user_claims(
+            &self,
+            _user: &TestUser,
+            _scope: Option<&BasicScope>,
+            _client: &TestClient,
+            _authentication_context: Option<&AuthenticationContext>,
+        ) -> Result<Map<String, Value>, ServiceError> {
+            Err(std::io::Error::other(MARKER).into())
+        }
+    }
+
+    struct FailingKeys;
+
+    #[async_trait]
+    impl SigningKeyProvider for FailingKeys {
+        async fn signing_key(
+            &self,
+            _alg: Option<SigningAlgorithm>,
+        ) -> Result<SigningKey, ServiceError> {
+            Err(std::io::Error::other(MARKER).into())
+        }
+
+        async fn public_jwks(&self) -> Result<Jwks, ServiceError> {
+            Err(std::io::Error::other(MARKER).into())
+        }
+    }
+
+    fn assert_hidden_server_error(response: &Response) {
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(json_body(response)["error"], "server_error");
+        assert!(!format!("{:?}", response.headers()).contains(MARKER));
+        assert!(!String::from_utf8_lossy(response.body()).contains(MARKER));
+    }
+
+    #[test]
+    fn answers_a_failing_user_claims_hook_at_the_token_endpoint_as_a_hidden_server_error() {
+        let context = context();
+        let server = builder(&context, SignIn::default())
+            .signing_keys(keys())
+            .user_claims(FailingClaims)
+            .build()
+            .unwrap();
+        assert_hidden_server_error(&sign_in(&server, "app", "openid"));
+    }
+
+    #[test]
+    fn answers_a_failing_signing_key_provider_at_the_token_endpoint_as_a_hidden_server_error() {
+        let context = context();
+        let server = builder(&context, SignIn::default())
+            .signing_keys(Arc::new(FailingKeys))
+            .build()
+            .unwrap();
+        assert_hidden_server_error(&sign_in(&server, "app", "openid"));
+    }
+
+    #[test]
+    fn answers_a_failing_user_claims_hook_at_userinfo_as_a_hidden_server_error() {
+        let context = context();
+        let server = builder(&context, SignIn::default())
+            .user_claims(FailingClaims)
+            .build()
+            .unwrap();
+        let issued = sign_in(&server, "app", "openid");
+        assert_eq!(issued.status(), StatusCode::OK);
+        let token = json_body(&issued)["access_token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let response = block_on(
+            server.handle_userinfo_request(
+                &http::Request::builder()
+                    .uri(format!("{ISSUER}/userinfo"))
+                    .header(AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Bytes::new())
+                    .unwrap(),
+            ),
+        );
+        assert_hidden_server_error(&response);
     }
 }

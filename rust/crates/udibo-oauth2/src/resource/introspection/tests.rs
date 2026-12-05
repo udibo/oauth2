@@ -13,7 +13,7 @@ use http::StatusCode;
 use serde_json::json;
 
 use super::*;
-use crate::error::ErrorCode;
+use crate::error::{ErrorCode, ServiceError};
 use crate::models::{Client, TokenConfirmation};
 use crate::scope::BasicScope;
 use crate::transport::HttpError;
@@ -42,15 +42,15 @@ struct Mapper {
 
 #[async_trait]
 impl IntrospectionMapper<App> for Mapper {
-    async fn client(&self, response: &IntrospectionResponse) -> Result<TestClient, OAuth2Error> {
+    async fn client(&self, response: &IntrospectionResponse) -> Result<TestClient, ServiceError> {
         response
             .client_id
             .clone()
             .map(TestClient)
-            .ok_or_else(|| OAuth2Error::new(ErrorCode::Server, "no client_id"))
+            .ok_or_else(|| OAuth2Error::new(ErrorCode::Server, "no client_id").into())
     }
 
-    async fn user(&self, response: &IntrospectionResponse) -> Result<Option<String>, OAuth2Error> {
+    async fn user(&self, response: &IntrospectionResponse) -> Result<Option<String>, ServiceError> {
         if !self.with_user {
             return Ok(None);
         }
@@ -67,7 +67,7 @@ struct ClientOnly;
 
 #[async_trait]
 impl IntrospectionMapper<App> for ClientOnly {
-    async fn client(&self, _: &IntrospectionResponse) -> Result<TestClient, OAuth2Error> {
+    async fn client(&self, _: &IntrospectionResponse) -> Result<TestClient, ServiceError> {
         Ok(TestClient("fixed".to_owned()))
     }
 }
@@ -247,6 +247,39 @@ fn passes_a_mapper_error_through() {
     .map_err(OAuth2Error::from)
     .unwrap_err();
     assert_eq!(error.description(), Some("no client_id"));
+}
+
+#[test]
+fn answers_a_plain_mapper_failure_as_a_hidden_server_error() {
+    struct Broken;
+
+    #[async_trait]
+    impl IntrospectionMapper<App> for Broken {
+        async fn client(&self, _: &IntrospectionResponse) -> Result<TestClient, ServiceError> {
+            Err(std::io::Error::other("mapper-internal-marker").into())
+        }
+    }
+
+    let reader = IntrospectionTokenReader::<App, _, _>::new(
+        Url::parse(ENDPOINT).unwrap(),
+        "my-api",
+        "my-secret",
+        Broken,
+        FakeHttp::json(active(json!({}))),
+    );
+    let error = OAuth2Error::from(block_on(reader.get_token("at-1")).unwrap_err());
+    assert_eq!(error.code(), ErrorCode::Server);
+    assert!(
+        !error
+            .exposed_description()
+            .contains("mapper-internal-marker")
+    );
+    assert!(
+        !error
+            .description()
+            .unwrap_or_default()
+            .contains("mapper-internal-marker")
+    );
 }
 
 #[test]
