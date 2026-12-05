@@ -1292,6 +1292,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "tracing"
+version = "0.1.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a400e31aa60b9d44a52a8ee0343b5b18566b03a8321e0d321f695cf56e940160"
+dependencies = [
+ "cfg-if",
+ "pin-project-lite",
+ "tracing-core",
+]
+
+[[package]]
+name = "tracing-core"
+version = "0.1.36"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
+dependencies = [
+ "once_cell",
+]
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1324,6 +1344,7 @@ dependencies = [
  "sha2",
  "signature",
  "subtle",
+ "tracing",
  "url",
  "zeroize",
 ]
@@ -1353,8 +1374,11 @@ dependencies = [
 name = "udibo-oauth2-testing"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "futures-executor",
  "futures-util",
+ "http",
+ "serde_json",
  "udibo-oauth2",
 ]
 

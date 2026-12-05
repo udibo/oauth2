@@ -3,6 +3,7 @@
 
 mod authorization_code;
 mod client;
+mod context;
 mod device_authorization;
 mod token;
 mod user;
@@ -13,6 +14,7 @@ use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 
 pub use authorization_code::MemoryAuthorizationCodeService;
 pub use client::MemoryClientService;
+pub use context::MemoryContext;
 pub use device_authorization::{
     DEFAULT_DEVICE_INTERVAL, DEFAULT_DEVICE_LIFETIME, MemoryDeviceAuthorizationService,
 };

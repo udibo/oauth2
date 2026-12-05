@@ -1,0 +1,148 @@
+//! The [`Grant`] contract the token endpoint dispatches through.
+
+use async_trait::async_trait;
+use http::HeaderMap;
+
+use super::context::ServerContext;
+use super::{
+    AuthenticatedClient, Form, authenticate_client_credentials, extract_client_credentials,
+};
+use crate::error::OAuth2Error;
+use crate::models::{RefreshToken, Token, TokenConfirmation};
+use crate::{OAuth2Types, Request};
+
+/// A token request as a grant reads it: the request, and its form body
+/// parsed once by the token endpoint.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub struct TokenRequest<'a> {
+    /// The HTTP request.
+    pub request: &'a Request,
+    /// Its form body.
+    pub form: &'a Form,
+}
+
+impl<'a> TokenRequest<'a> {
+    /// The token request `request` makes with the form body `form`.
+    pub fn new(request: &'a Request, form: &'a Form) -> Self {
+        Self { request, form }
+    }
+
+    /// The request's headers.
+    pub fn headers(&self) -> &'a HeaderMap {
+        self.request.headers()
+    }
+}
+
+/// What the token endpoint verified about a token request beyond its form
+/// body.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TokenBinding {
+    /// The key of the request's valid DPoP proof (RFC 9449). A grant that
+    /// receives it binds the tokens it issues to that key; the token
+    /// endpoint refuses a token a client with
+    /// [`dpop_bound_access_tokens`](crate::models::Client::dpop_bound_access_tokens)
+    /// receives unbound.
+    pub confirmation: Option<TokenConfirmation>,
+}
+
+impl TokenBinding {
+    /// A binding to the DPoP key `confirmation` names.
+    pub fn new(confirmation: TokenConfirmation) -> Self {
+        Self {
+            confirmation: Some(confirmation),
+        }
+    }
+}
+
+/// The token a grant issued.
+#[derive(Clone, Debug)]
+pub enum IssuedToken<T: OAuth2Types> {
+    /// An access token alone.
+    Access(Token<T>),
+    /// An access token with a refresh token.
+    WithRefresh(RefreshToken<T>),
+}
+
+impl<T: OAuth2Types> IssuedToken<T> {
+    /// The access token.
+    pub fn token(&self) -> &Token<T> {
+        match self {
+            Self::Access(token) => token,
+            Self::WithRefresh(refresh) => &refresh.token,
+        }
+    }
+
+    /// The refresh token record, when one was issued.
+    pub fn refresh_token(&self) -> Option<&RefreshToken<T>> {
+        match self {
+            Self::Access(_) => None,
+            Self::WithRefresh(refresh) => Some(refresh),
+        }
+    }
+}
+
+/// A grant type the token endpoint serves (RFC 6749 section 4). Implement it
+/// to add a grant, and register it with
+/// [`AuthorizationServerBuilder::grant`](super::AuthorizationServerBuilder::grant).
+///
+/// A grant holds no storage: it reads the stores from the request's context
+/// `C`, resolved once by the server, and names the capabilities it needs in
+/// its bounds on `C`.
+#[async_trait]
+pub trait Grant<T: OAuth2Types, C: ServerContext<T>>: Send + Sync {
+    /// The `grant_type` value this grant handles, such as
+    /// `client_credentials`.
+    fn grant_type(&self) -> &str;
+
+    /// Whether this grant's tokens stand for an end-user authentication,
+    /// which makes them eligible for an ID token. `false` for grants with no
+    /// authentication event, such as client credentials.
+    fn issues_id_token(&self) -> bool;
+
+    /// The `issued_token_type` the token response states (RFC 8693 section
+    /// 2.2.1). Defaults to `None`.
+    fn issued_token_type(&self) -> Option<&str> {
+        None
+    }
+
+    /// Form parameters that must not be repeated in this grant's requests.
+    /// The server refuses a repeat with `invalid_request` before it resolves
+    /// the context. Defaults to none.
+    fn singleton_parameters(&self) -> &[&str] {
+        &[]
+    }
+
+    /// Authenticates the client presenting the request. Defaults to the
+    /// shared client authentication (RFC 6749 section 2.3) through the
+    /// context's client service.
+    ///
+    /// # Errors
+    ///
+    /// `invalid_request` for credentials sent more than one way;
+    /// `invalid_client` when authentication fails.
+    async fn authenticate_client(
+        &self,
+        request: &TokenRequest<'_>,
+        context: &C,
+    ) -> Result<AuthenticatedClient<T>, OAuth2Error> {
+        let presented = extract_client_credentials(request.headers(), request.form)?;
+        authenticate_client_credentials(&presented, context.client_service()).await
+    }
+
+    /// Exchanges the request for a token. `binding` carries the request's
+    /// verified DPoP key, when it had one.
+    ///
+    /// # Errors
+    ///
+    /// The grant's OAuth 2.0 error for a request it refuses, or any error
+    /// the context's stores return.
+    async fn token(
+        &self,
+        request: &TokenRequest<'_>,
+        context: &C,
+        client: &AuthenticatedClient<T>,
+        binding: Option<&TokenBinding>,
+    ) -> Result<IssuedToken<T>, OAuth2Error>;
+}

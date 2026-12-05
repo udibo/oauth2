@@ -3,8 +3,11 @@
 mod authentication_request;
 mod authorize;
 mod client_authentication;
+mod context;
 mod form;
+mod grant;
 pub mod redirect_uri;
+mod server;
 
 pub use authentication_request::{
     AuthenticationOutcome, DEFAULT_PROMPT_VALUES_SUPPORTED, parse_authentication_request,
@@ -15,4 +18,10 @@ pub use client_authentication::{
     AuthenticatedClient, ClientAuthMethod, CredentialTransport, PresentedCredentials,
     authenticate_client_credentials, extract_client_credentials,
 };
+pub use context::{Endpoint, Endpoints, ServerContext, endpoint_url};
 pub use form::Form;
+pub use grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
+pub use server::{
+    AuthorizationServer, AuthorizationServerBuilder, DEFAULT_DISCOVERY_CACHE_CONTROL,
+    DEFAULT_MAX_BODY_BYTES, OnRotatedOutRevocation, RotatedOutRevocation,
+};

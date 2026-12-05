@@ -11,6 +11,7 @@ mod client;
 mod device_authorization;
 mod responses;
 mod token;
+mod user;
 
 pub use authentication::{AuthenticationContext, AuthenticationRequest};
 pub use authorization::{
@@ -29,3 +30,4 @@ pub use token::{
     ActorClaim, Audience, IntrospectionResponse, RefreshToken, Token, TokenConfirmation,
     TokenResponse, TokenType,
 };
+pub use user::User;

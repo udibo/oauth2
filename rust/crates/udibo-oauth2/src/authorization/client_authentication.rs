@@ -4,8 +4,8 @@
 
 use std::borrow::Cow;
 
-use http::HeaderMap;
 use http::header::AUTHORIZATION;
+use http::{HeaderMap, HeaderName};
 
 use super::Form;
 use crate::OAuth2Types;
@@ -103,8 +103,8 @@ impl<T: OAuth2Types> AuthenticatedClient<T> {
     }
 }
 
-fn header_text(headers: &HeaderMap) -> Option<String> {
-    let mut values = headers.get_all(AUTHORIZATION).iter().peekable();
+pub(crate) fn header_text(headers: &HeaderMap, name: HeaderName) -> Option<String> {
+    let mut values = headers.get_all(name).iter().peekable();
     values.peek()?;
     let text = values
         .map(|value| {
@@ -171,7 +171,7 @@ pub fn extract_client_credentials(
     headers: &HeaderMap,
     form: &Form,
 ) -> Result<PresentedCredentials, OAuth2Error> {
-    let authorization = header_text(headers).filter(|value| !value.is_empty());
+    let authorization = header_text(headers, AUTHORIZATION).filter(|value| !value.is_empty());
     let basic = authorization.as_deref().is_some_and(uses_basic);
     let client_id = form.get("client_id");
     let client_secret = form.get("client_secret");

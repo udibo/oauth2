@@ -5,15 +5,15 @@ use std::sync::Mutex;
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::crypto::{random_token, sha256_hash, timing_safe_equal_string};
 use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::models::User as _;
 use udibo_oauth2::services::{UserService, async_trait};
 
 use super::{lock, refused};
 
-/// What the in-memory stores need from a user: an id to index it by, and a
+/// What the in-memory stores need from a user beyond its
+/// [`User::id`](udibo_oauth2::models::User::id), which they index it by: a
 /// username for the password grant.
-pub trait MemoryUserShape {
-    /// The stable identifier users are indexed by.
-    fn id(&self) -> &str;
+pub trait MemoryUserShape: udibo_oauth2::models::User {
     /// The login name [`UserService::get_authenticated`] looks up.
     fn username(&self) -> &str;
 }
@@ -74,7 +74,7 @@ where
     /// When a user with the same id or username exists.
     pub fn add(&self, user: T::User, password: &str) -> Result<(), OAuth2Error> {
         let mut users = lock(&self.users);
-        if users.by_id.contains_key(user.id()) {
+        if users.by_id.contains_key(user.id().as_ref()) {
             return Err(refused("a user with this id already exists"));
         }
         if users.id_by_username.contains_key(user.username()) {
@@ -84,9 +84,9 @@ where
         let password_hash = password_hash(&salt, password);
         users
             .id_by_username
-            .insert(user.username().to_owned(), user.id().to_owned());
+            .insert(user.username().to_owned(), user.id().into_owned());
         users.by_id.insert(
-            user.id().to_owned(),
+            user.id().into_owned(),
             Entry {
                 user,
                 salt,
