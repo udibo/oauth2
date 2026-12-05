@@ -132,6 +132,28 @@ describe("ID token claims from the token endpoint (OIDC Core §3.1.3.7)", () => 
     );
   });
 
+  it.each([
+    ["a number", 42],
+    [
+      "a JSON array payload",
+      `e30.${Buffer.from("[1]").toString("base64url")}.sig`,
+    ],
+    [
+      "a payload that is not JSON",
+      `e30.${Buffer.from("{").toString("base64url")}.sig`,
+    ],
+    [
+      "a payload that is not UTF-8",
+      `e30.${Buffer.from([0xff]).toString("base64url")}.sig`,
+    ],
+  ])("refuses an id_token that is %s", async (_, idToken) => {
+    await rejection(
+      () => exchange(idToken as string),
+      ServerError,
+      "not a JWT with a JSON object payload",
+    );
+  });
+
   it("refuses a refreshed ID token for another client", async () => {
     const { client } = clientAnswering(jwt({ ...valid, aud: "other" }));
     await rejection(
