@@ -165,6 +165,42 @@
           "detail": "bad record"
         }
       }
+    },
+    {
+      "name": "nested extension values survive Problem Details rendering",
+      "code": "invalid_request",
+      "message": "0",
+      "status": 400,
+      "extensions": {
+        "context": {},
+        "tags": [],
+        "labels": {
+          "0": "first",
+          "1": "second"
+        }
+      },
+      "oauth2": {
+        "content_type": "application/json;charset=UTF-8",
+        "body": {
+          "error": "invalid_request",
+          "error_description": "0"
+        }
+      },
+      "problem_details": {
+        "content_type": "application/problem+json",
+        "body": {
+          "status": 400,
+          "title": "Invalid Request",
+          "detail": "0",
+          "error": "invalid_request",
+          "context": {},
+          "tags": [],
+          "labels": {
+            "0": "first",
+            "1": "second"
+          }
+        }
+      }
     }
   ]
 }
