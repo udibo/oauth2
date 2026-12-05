@@ -760,6 +760,59 @@ fn answers_access_denied_with_status_400_and_spends_a_denied_code_without_record
 }
 
 #[test]
+fn answers_slow_down_before_reading_a_denial_and_keeps_the_denied_code() {
+    let fixture = fixture();
+    let (device_code, user_code) = fixture.start("app", None);
+    let _ = fixture.poll(&device_code);
+    block_on(
+        fixture
+            .context
+            .memory
+            .devices
+            .deny(DeviceAuthorizationKey::UserCode(&user_code)),
+    )
+    .unwrap();
+    fixture.clock.advance(Duration::from_secs(1));
+    assert_eq!(code_of(fixture.poll(&device_code)).0, ErrorCode::SlowDown);
+    assert!(fixture.stored(&device_code).is_some());
+}
+
+/// A record saved directly, bypassing approval.
+fn save_raw(fixture: &Fixture, edit: impl FnOnce(&mut DeviceAuthorization<App>)) -> String {
+    let mut authorization = DeviceAuthorization::new(
+        "raw-device-code",
+        "RAWC-ODES",
+        start() + Duration::from_secs(600),
+        TestClient("app".to_owned()),
+        Duration::from_secs(5),
+    );
+    edit(&mut authorization);
+    block_on(fixture.context.memory.devices.save(authorization)).unwrap();
+    "raw-device-code".to_owned()
+}
+
+#[test]
+fn answers_slow_down_for_a_last_poll_in_the_future() {
+    let fixture = fixture();
+    let device_code = save_raw(&fixture, |authorization| {
+        authorization.last_polled = Some(start() + Duration::from_secs(60));
+    });
+    assert_eq!(code_of(fixture.poll(&device_code)).0, ErrorCode::SlowDown);
+}
+
+#[test]
+fn answers_authorization_pending_for_a_record_with_a_user_but_no_approval() {
+    let fixture = fixture();
+    let device_code = save_raw(&fixture, |authorization| {
+        authorization.user = Some(TestUser);
+    });
+    assert_eq!(
+        code_of(fixture.poll(&device_code)).0,
+        ErrorCode::AuthorizationPending
+    );
+}
+
+#[test]
 fn answers_expired_token_at_the_instant_of_expiry_and_spends_the_code() {
     let fixture = fixture();
     let device_code = fixture.approved(None);
@@ -866,6 +919,20 @@ mod scope_policy {
             }
             assert!(fixture.stored(&device_code).is_none(), "{decision:?}");
         }
+    }
+
+    #[test]
+    fn issues_an_empty_accepted_scope_for_an_approval_that_named_none() {
+        let fixture = fixture();
+        decide(&fixture, Decide::Grant(""));
+        let issued = fixture.poll(&fixture.approved(None)).unwrap();
+        assert!(
+            issued
+                .token()
+                .scope
+                .as_ref()
+                .is_none_or(|scope| scope.to_string().is_empty())
+        );
     }
 
     #[test]
