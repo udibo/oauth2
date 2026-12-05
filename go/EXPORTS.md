@@ -26,6 +26,7 @@
 | DirectClient.login, handleAuthorizationCallback, refresh, revoke and request | DirectClient.Authorize, AuthorizationRequest.Callback, DirectClient.Refresh, Revoke and DoBearer |
 | JwksTokenReader, RS256 compact signing | NewJWKSTokenReader, JWKSTokenReader.GetToken, oauthcrypto.SignRS256 |
 | DPoP client and resource proof verification | DPoPKey, DPoPVerifier, DPoPHandler and DirectClient.DoResource |
+| AuthorizationServer, ClientCredentialsGrant, authenticateRequestClient | NewAuthorizationServer, ClientCredentialsGrant and AuthenticateClient |
 
 ## Pending export groups
 

@@ -77,11 +77,29 @@ method, public URL and, for resource requests, the access token. The resource
 handler builds the expected URL from its configured public origin and checks
 the embedded key against the token confirmation before spending the proof.
 The token client retries a nonce challenge once with a fresh proof.
-Server-issued nonce policy and proactive nonce caching remain open in #424
-and #425.
+Proactive nonce caching remains open in #424.
 
 With `DisallowPrivateNetwork`, the built-in transport checks the resolved
 peer during dialing and connects directly. Applications using a custom
 transport own its network policy. `DoResourceWithRefresh` makes one retry
 for a replayable request after a matching invalid-token challenge and returns
 the updated credential to the session owner.
+
+## Authorization server
+
+`AuthorizationServer` implements `http.Handler`. Its current built-in grant
+is client credentials, with opaque bearer or ES256 DPoP issuance. The server
+resolves the clock, store, policy and generator once at construction. Extra
+grants cannot use a reserved built-in type. The client registry separates
+registration lookup from secret verification so the returned authentication
+method records the check that succeeded. Introspection and revocation default to credentials belonging to the calling
+client. A deployment can use CanIntrospect to authorize a separate resource
+server. TypeScript defaults to any client admitted to introspection. The server supports a nonce
+policy before the atomic DPoP replay check.
+
+Run `go run ./cmd/conformance-server --exit-with-stdin` to start the seedable
+Go harness. Add `--client` for the standalone client harness. Both expose
+the manual clock control and accept `--port`. The CI interop suite exercises native client credentials,
+introspection, revocation, DPoP and token endpoint errors with that handler.
+Authorization code, refresh, device, password and token exchange grants,
+interactive identity and the BFF have separate tracking issues.
