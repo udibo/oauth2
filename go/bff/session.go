@@ -29,6 +29,7 @@ type SessionStore interface {
 	WithRefreshLock(ctx context.Context, cookie string, fn func(SessionLease) error) error
 }
 type sessionRow struct {
+	logout   LogoutBinding
 	data     []byte
 	created  time.Time
 	id, user string
@@ -81,6 +82,9 @@ func (s *MemorySessionStore) Create(ctx context.Context, value Session) (string,
 	}
 	cookie := cookieID()
 	row := &sessionRow{data: b, created: created, id: cookieID(), user: sessionSubject(value), lock: make(chan struct{}, 1)}
+	if value.Logout != nil {
+		row.logout = *value.Logout
+	}
 	key := sha256.Sum256([]byte(cookie))
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -115,6 +119,11 @@ func (s *MemorySessionStore) Read(ctx context.Context, cookie string) (*Session,
 func (s *MemorySessionStore) update(row *sessionRow, value Session) error {
 	if row == nil || value.Tokens.AccessToken == "" || sessionSubject(value) != row.user {
 		return ErrSession
+	}
+	if row.logout != (LogoutBinding{}) {
+		value.Logout = new(row.logout)
+	} else {
+		value.Logout = nil
 	}
 	value.CreatedAt = row.created.UnixMilli()
 	data, err := json.Marshal(value)

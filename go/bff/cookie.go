@@ -64,6 +64,8 @@ type TokenBundle struct {
 	IDToken              string       `json:"idToken,omitempty"`
 }
 type Session struct {
+	// Logout identifies the verified OP principal at login.
+	Logout       *LogoutBinding             `json:"logout,omitempty"`
 	Tokens       TokenBundle                `json:"tokens"`
 	RefreshToken string                     `json:"refreshToken,omitempty"`
 	User         map[string]json.RawMessage `json:"user,omitempty"`

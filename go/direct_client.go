@@ -40,6 +40,12 @@ type DirectClient struct {
 	idKeys  *MemoryDiscoveryCache
 }
 
+// Issuer returns the configured issuer identifier.
+func (c *DirectClient) Issuer() string { return c.options.Issuer }
+
+// ClientID returns the registered OAuth client identifier.
+func (c *DirectClient) ClientID() string { return c.options.ClientID }
+
 // NewDirectClient validates the configured destinations before credentials
 // can reach the network. Protocol requests do not follow redirects.
 func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {

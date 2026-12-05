@@ -601,10 +601,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `BackchannelLogoutSubject` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `BackchannelLogoutSubject` | LogoutSubject | Available |
 | `BffCallbackError` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBff` | bff.Handler | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
-| `HonoBffBackchannelOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `HonoBffBackchannelOptions` | bff.BackchannelLogoutOptions | Available |
 | `HonoBffCookieOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffCsrfOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffOptions` | bff.Options | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
@@ -619,7 +619,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `MemoryAuthRequestStorageFactory` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `DEFAULT_PROXY_FORWARD_HEADERS` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffProxyOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `BackchannelLogoutStore` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `BackchannelLogoutStore` | bff.BackchannelLogoutStore | Available |
 | `BoundedSessionStore` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `DEFAULT_SESSION_MAX_AGE_MS` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `EncryptedCookieSessionStore` | bff.CookieKeys.OpenSession and SealSession | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
@@ -631,7 +631,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `SessionData` | bff.Session | Available |
 | `SessionStore` | bff.SessionStore | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `sessionStoreMaxAgeMs` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `supportsBackchannelLogout` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `supportsBackchannelLogout` | bff.BackchannelLogoutOptions.Store (required interface) | Available |
 
 ## `@udibo/oauth2/hono/bff/testing`
 

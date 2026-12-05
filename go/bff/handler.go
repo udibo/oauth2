@@ -37,6 +37,10 @@ type Options struct {
 	DefaultReturnTo string
 	// RPInitiatedLogout redirects a signed-out browser to the issuer's advertised end-session endpoint.
 	RPInitiatedLogout bool
+	// BackchannelLogout mounts the OIDC issuer logout receiver when configured.
+	BackchannelLogout *BackchannelLogoutOptions
+	// SessionCookieSameSite defaults to Lax. The pending login cookie always uses Lax.
+	SessionCookieSameSite http.SameSite
 	// AllowLoopbackHTTP permits plaintext only on literal loopback addresses.
 	AllowLoopbackHTTP bool
 	// RefreshSkew defaults to 30 seconds. An explicit zero refreshes at expiry.
@@ -68,6 +72,26 @@ func New(o Options) (*Handler, error) {
 	u, err := url.Parse(o.Origin)
 	if err != nil || !allowedTransport(u, o.AllowLoopbackHTTP) || u.Hostname() == "" || u.User != nil || o.Origin != u.Scheme+"://"+u.Host {
 		return nil, errors.New("BFF requires a public HTTPS origin")
+	}
+	switch o.SessionCookieSameSite {
+	case 0, http.SameSiteDefaultMode:
+		o.SessionCookieSameSite = http.SameSiteLaxMode
+	case http.SameSiteLaxMode, http.SameSiteStrictMode, http.SameSiteNoneMode:
+	default:
+		return nil, errors.New("invalid session cookie SameSite")
+	}
+	if o.BackchannelLogout != nil {
+		config := *o.BackchannelLogout
+		if config.Store == nil || o.Client.Issuer() == "" || config.MaxBodyBytes < 0 {
+			return nil, errors.New("back-channel logout requires an issuer, a logout store and a nonnegative body limit")
+		}
+		if config.MaxBodyBytes == 0 {
+			config.MaxBodyBytes = 64 << 10
+		}
+		if config.VerifyLogoutToken == nil {
+			config.VerifyLogoutToken = o.Client.VerifyLogoutToken
+		}
+		o.BackchannelLogout = &config
 	}
 	if o.SessionCookieMaxAge == 0 {
 		o.SessionCookieMaxAge = DefaultSessionMaxAge
@@ -114,8 +138,12 @@ func readBrowserCookie(r *http.Request, name string) string {
 	}
 	return ""
 }
-func putCookie(w http.ResponseWriter, name, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: maxAge})
+func (h *Handler) putCookie(w http.ResponseWriter, name, value string, maxAge int) {
+	sameSite := h.opts.SessionCookieSameSite
+	if name == pendingCookie {
+		sameSite = http.SameSiteLaxMode
+	}
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: sameSite, MaxAge: maxAge})
 }
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -126,7 +154,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if r.Method != "GET" && r.Method != "HEAD" {
+	backchannel := r.Method == http.MethodPost && r.URL.Path == "/auth/backchannel" && h.opts.BackchannelLogout != nil
+	if !backchannel && r.Method != "GET" && r.Method != "HEAD" {
 		origins := r.Header.Values("Origin")
 		if len(origins) != 1 || origins[0] != h.opts.Origin {
 			writeJSON(w, 403, map[string]string{"error": "forbidden_origin"})
@@ -142,6 +171,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch {
+	case backchannel:
+		err = h.backchannel(w, r)
 	case r.URL.Path == "/auth/login" && (r.Method == "GET" || r.Method == "POST"):
 		err = h.login(w, r)
 	case r.URL.Path == "/auth/callback" && r.Method == "GET":
@@ -211,8 +242,13 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 	if pending == "" {
 		pending = cookieID()
 	}
-	binding := browserBinding(pending, readBrowserCookie(r, sessionCookie))
-	store := &loginRequests{h.opts.AuthRequests, returnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo)}
+	old := readBrowserCookie(r, sessionCookie)
+	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests, returnTo: returnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo)}
+	if h.opts.SessionCookieSameSite == http.SameSiteStrictMode {
+		store.replacesSession = old
+		old = ""
+	}
+	binding := browserBinding(pending, old)
 	target, err := h.opts.Client.AuthorizeStored(r.Context(), store, binding, h.opts.Origin+"/auth/callback", h.opts.Scope)
 	if err != nil {
 		if r.Context().Err() != nil {
@@ -221,7 +257,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 		failure, _ := oauth2.NewError(oauth2.ErrorOptions{Code: "server_error", Cause: err})
 		return failure.Write(w, oauth2.ProblemDetailsFormat)
 	}
-	putCookie(w, pendingCookie, pending, 600)
+	h.putCookie(w, pendingCookie, pending, 600)
 	http.Redirect(w, r, target, http.StatusFound)
 	return nil
 }
@@ -233,8 +269,12 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 	}
 	old := readBrowserCookie(r, sessionCookie)
 	redirect := h.opts.Origin + "/auth/callback"
-	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests}
-	token, err := h.opts.Client.CallbackStored(r.Context(), store, browserBinding(pending, old), redirect, redirect+"?"+r.URL.RawQuery)
+	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests, presentedSession: old}
+	boundSession := old
+	if h.opts.SessionCookieSameSite == http.SameSiteStrictMode {
+		boundSession = ""
+	}
+	token, err := h.opts.Client.CallbackStored(r.Context(), store, browserBinding(pending, boundSession), redirect, redirect+"?"+r.URL.RawQuery)
 	if err != nil {
 		if e, ok := err.(*oauth2.Error); ok && e.IsUpstream() {
 			switch e.Code() {
@@ -246,22 +286,42 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 		return errRequest
 	}
 	var user map[string]json.RawMessage
-	if h.opts.ResolveUser != nil {
-		user, err = h.opts.ResolveUser(r.Context(), token)
-	} else if token.IDToken != "" {
+	var binding *LogoutBinding
+	if token.IDToken != "" && (h.opts.ResolveUser == nil || h.opts.BackchannelLogout != nil) {
 		user, err = h.opts.Client.VerifyIDToken(r.Context(), token, "")
 		if errors.Is(err, oauth2.ErrInvalidIDToken) {
 			return errRequest
 		}
+		if err != nil {
+			return err
+		}
+		if h.opts.BackchannelLogout != nil {
+			var subject oauth2.LogoutSubject
+			if err := json.Unmarshal(user["sub"], &subject.Subject); err != nil || subject.Subject == "" {
+				return errRequest
+			}
+			if raw := user["sid"]; raw != nil {
+				if err := json.Unmarshal(raw, &subject.SID); err != nil || subject.SID == "" {
+					return errRequest
+				}
+			}
+			binding = new(h.logoutBinding(subject))
+		}
 	}
-	if err != nil {
-		return err
+	if h.opts.ResolveUser != nil {
+		user, err = h.opts.ResolveUser(r.Context(), token)
+		if err != nil {
+			return err
+		}
 	}
 	now := h.opts.Clock().UnixMilli()
-	s := Session{Tokens: bundle(token), RefreshToken: token.RefreshToken, User: user, CreatedAt: now, UpdatedAt: now}
+	s := Session{Tokens: bundle(token), RefreshToken: token.RefreshToken, User: user, Logout: binding, CreatedAt: now, UpdatedAt: now}
 	cookie, err := h.opts.Sessions.Create(r.Context(), s)
 	if err != nil {
 		return err
+	}
+	if old == "" {
+		old = store.replacesSession
 	}
 	if old != "" && old != cookie {
 		if err = h.opts.Sessions.Destroy(r.Context(), old); err != nil {
@@ -269,8 +329,8 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	putCookie(w, sessionCookie, cookie, int(h.opts.SessionCookieMaxAge/time.Second))
-	putCookie(w, pendingCookie, "", -1)
+	h.putCookie(w, sessionCookie, cookie, int(h.opts.SessionCookieMaxAge/time.Second))
+	h.putCookie(w, pendingCookie, "", -1)
 	http.Redirect(w, r, h.opts.Origin+returnPath(store.returnTo, h.opts.DefaultReturnTo), http.StatusFound)
 	return nil
 }
@@ -318,11 +378,11 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) error {
 	if err != nil && !errors.Is(err, ErrSession) {
 		return err
 	}
-	putCookie(w, sessionCookie, "", -1)
+	h.putCookie(w, sessionCookie, "", -1)
 	if _, present := CookieValue(strings.Join(r.Header.Values("Cookie"), "; "), "__Host-udibo-session"); present {
-		putCookie(w, "__Host-udibo-session", "", -1)
+		h.putCookie(w, "__Host-udibo-session", "", -1)
 	}
-	putCookie(w, pendingCookie, "", -1)
+	h.putCookie(w, pendingCookie, "", -1)
 	if s != nil {
 		if s.RefreshToken != "" {
 			err = h.opts.Client.Revoke(r.Context(), s.RefreshToken, "refresh_token")

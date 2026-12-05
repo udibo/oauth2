@@ -214,7 +214,10 @@ of that owner's ID.
 ## Backend for frontend
 
 `bff.Handler` serves login, callback, session and logout under `/auth`.
-The browser receives an opaque Secure, HttpOnly, SameSite=Lax cookie. The
+The browser receives an opaque Secure, HttpOnly cookie with SameSite=Lax by
+default. Applications may set `SessionCookieSameSite`. The pending cookie
+uses Lax to survive the return from the issuer. For Strict sessions the
+server records the previous session at login so the callback can replace it. The
 callback is bound to the browser's pending cookie, PKCE state and original
 session. By default the handler keeps up to 10,000 live requests in memory.
 Replicas can share `bff.Options.AuthRequests` and `Sessions`. The request
@@ -247,6 +250,16 @@ lasts 14 days by default, subject to the session store's own lifetime. Sign-in r
 the same-origin return path to their PKCE verifier. The proxy refreshes
 within 30 seconds of expiry by default. RP-initiated logout is opt-in and
 sends its hint only to an end-session endpoint on the configured issuer origin.
+
+Set `BackchannelLogout` with a `bff.BackchannelLogoutStore` for the same
+sessions to receive issuer logout at `POST /auth/backchannel`. The handler
+bounds the form body before verification (64 KiB by default). The direct
+client verifies the issuer signature, audience, logout event and time claims.
+Applications may supply a verifier with their own replay policy. A session's
+logout binding comes from its signed ID token, including when a custom
+resolver supplies the displayed user. Stores match issuer and client first,
+then SID if present, or subject otherwise. Revocation also invalidates an
+outstanding refresh lease.
 
 The pending cookie preserves an omitted `maxAge`, explicit JSON null, and a
 numeric value including zero. The zero `RecordedMaxAge` identifies older
