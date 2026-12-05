@@ -38,7 +38,7 @@ scenarios:
               code_verifier: { $regex: "^[A-Za-z0-9._~-]{43,128}$" }
 
   - id: bff.callback.session-cookie
-    title: The callback sets the session cookie HttpOnly and Secure at Path=/ with the __Host- prefix, and clears the login-state cookie
+    title: The callback sets the session cookie HttpOnly, Secure and SameSite=Lax at Path=/ with the __Host- prefix, and clears the login-state cookie
     steps:
       - *tokens
       - *login
@@ -48,7 +48,7 @@ scenarios:
           set_cookie:
             __Host-oauth2_session:
               value: { $regex: "." }
-              attributes: { HttpOnly: true, Secure: true, Path: / }
+              attributes: { HttpOnly: true, Secure: true, Path: /, SameSite: Lax }
           cookie_absent: [__Host-oauth2_login_state]
           jar: { __Host-oauth2_session: { $present: true } }
 
@@ -79,19 +79,19 @@ scenarios:
         expect:
           sent_cookies: { __Host-oauth2_session: { $present: true } }
 
-  - id: bff.callback.same-site-lax-configured
-    title: With cookie.same_site Lax configured, the session cookie is SameSite=Lax and rides the redirect after the callback
-    configure: { cookie: { same_site: Lax } }
+  - id: bff.callback.same-site-strict-configured
+    title: With cookie.same_site Strict configured, the session cookie is SameSite=Strict and stays off the redirect after the cross-site callback
+    configure: { cookie: { same_site: Strict } }
     steps:
       - *tokens
       - *login
       - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
         initiator: cross-site
         expect:
-          set_cookie: { __Host-oauth2_session: { attributes: { SameSite: Lax } } }
+          set_cookie: { __Host-oauth2_session: { attributes: { SameSite: Strict } } }
       - follow: true
         expect:
-          sent_cookies: { __Host-oauth2_session: { $present: true } }
+          sent_cookies: { __Host-oauth2_session: { $absent: true } }
 
   - id: bff.callback.login-state-crosses-sites
     title: The login-state cookie rides the cross-site callback navigation

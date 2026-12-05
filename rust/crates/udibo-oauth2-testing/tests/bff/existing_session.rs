@@ -27,6 +27,22 @@ fn live_app(fixture: &Fixture, store: &Arc<LiveStore>) -> App {
     App::new(fixture.bff_with_store(store.clone()).build().unwrap())
 }
 
+fn strict_cookie() -> BffCookieOptions {
+    let mut cookie = insecure_cookie();
+    cookie.cookie.same_site = Some(SameSite::Strict);
+    cookie
+}
+
+fn strict_app(fixture: &Fixture, store: &Arc<LiveStore>) -> App {
+    App::new(
+        fixture
+            .bff_with_store(store.clone())
+            .cookie(strict_cookie())
+            .build()
+            .unwrap(),
+    )
+}
+
 fn session_of(response: &Response) -> String {
     cookie_value(response, SESSION).unwrap()
 }
@@ -182,7 +198,7 @@ impl StrictBrowser {
 fn destroys_the_session_an_earlier_callback_opened_when_the_later_callback_completes() {
     let fixture = fixture();
     let store = LiveStore::new();
-    let app = live_app(&fixture, &store);
+    let app = strict_app(&fixture, &store);
     let mut browser = StrictBrowser::default();
     let first = browser.start(&app, &fixture, false);
     let second = browser.start(&app, &fixture, false);
@@ -202,7 +218,7 @@ fn destroys_the_session_an_earlier_callback_opened_when_the_later_callback_compl
 fn destroys_both_the_session_held_at_login_and_the_one_an_earlier_callback_opened() {
     let fixture = fixture();
     let store = LiveStore::new();
-    let app = live_app(&fixture, &store);
+    let app = strict_app(&fixture, &store);
     let mut browser = StrictBrowser::default();
     browser.keep(&app.complete_login(&fixture));
     let held = browser.session();
@@ -223,7 +239,7 @@ fn destroys_both_the_session_held_at_login_and_the_one_an_earlier_callback_opene
 fn keeps_track_of_the_newest_session_across_a_sign_in_started_from_another_site() {
     let fixture = fixture();
     let store = LiveStore::new();
-    let app = live_app(&fixture, &store);
+    let app = strict_app(&fixture, &store);
     let mut browser = StrictBrowser::default();
     let first = browser.start(&app, &fixture, false);
     let second = browser.start(&app, &fixture, false);
@@ -246,6 +262,7 @@ fn keeps_the_session_an_earlier_callback_opened_when_the_later_callback_fails() 
     let app = App::new(
         fixture
             .bff_with_store(store.clone())
+            .cookie(strict_cookie())
             .resolve_user(directory.clone())
             .build()
             .unwrap(),
@@ -274,6 +291,7 @@ fn refreshing_app(fixture: &Fixture, store: Arc<LiveStore>) -> App {
     App::new(
         fixture
             .bff_with_store(store)
+            .cookie(strict_cookie())
             .refresh_skew(Duration::from_secs(60))
             .build()
             .unwrap(),
@@ -331,7 +349,7 @@ fn ignores_a_recorded_session_it_cannot_read_and_completes_the_sign_in() {
     ] {
         let fixture = fixture();
         let store = LiveStore::new();
-        let app = live_app(&fixture, &store);
+        let app = strict_app(&fixture, &store);
         let mut browser = StrictBrowser::default();
         let pending = browser.start(&app, &fixture, false);
         let name = app.bff.login_state_cookie_name().to_owned();
@@ -355,6 +373,7 @@ fn destroys_no_recorded_session_in_shared_mode() {
     let app = App::new(
         fixture
             .bff_with_store(store)
+            .cookie(strict_cookie())
             .session_mode(SessionMode::Shared)
             .build()
             .unwrap(),
@@ -396,7 +415,11 @@ fn encrypted_store() -> Arc<dyn SessionStore> {
 #[test]
 fn never_writes_the_session_id_into_the_login_state_cookie_with_encrypted_cookie_session_store() {
     let fixture = fixture();
-    let bff = fixture.bff_with_store(encrypted_store()).build().unwrap();
+    let bff = fixture
+        .bff_with_store(encrypted_store())
+        .cookie(strict_cookie())
+        .build()
+        .unwrap();
     let (browser, app) = login_state_after_two_sign_ins(&fixture, bff);
 
     assert!(browser.cookie(SESSION).is_some());
@@ -411,7 +434,7 @@ fn never_writes_the_session_id_into_the_login_state_cookie_when_the_session_cook
         .bff_with_store(LiveStore::new())
         .cookie(BffCookieOptions {
             max_age: Some(CookieMaxAge::Session),
-            ..insecure_cookie()
+            ..strict_cookie()
         })
         .build()
         .unwrap();

@@ -5,6 +5,11 @@
     "issue": "https://github.com/udibo/oauth2/issues/432"
   },
   {
+    "id": "bff.callback.same-site-strict-configured",
+    "reason": "The Go handler always issues SameSite=Lax session cookies and has no SameSite option.",
+    "issue": "https://github.com/udibo/oauth2/issues/432"
+  },
+  {
     "id": "bff.cookie-store.refresh-rewrites-cookie",
     "reason": "The Go handler commits refreshes in its server-side session store. Rewriting a sealed session cookie is pending.",
     "issue": "https://github.com/udibo/oauth2/issues/432"

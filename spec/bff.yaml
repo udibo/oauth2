@@ -24,6 +24,9 @@ defaults:
   - name: login_state_cookie
     value: __Host-oauth2_login_state
     checked_by: [bff.sign-in.login-state-cookie]
+  - name: session_cookie_same_site
+    value: Lax
+    checked_by: [bff.callback.session-cookie, bff.callback.return-to-request-carries-session]
   - name: login_state_cookie_same_site
     value: Lax
     checked_by: [bff.sign-in.login-state-cookie, bff.callback.login-state-crosses-sites]
@@ -65,8 +68,10 @@ rules:
     rule: >-
       The browser carries the new session cookie on the redirect to return_to
       that follows the cross-site callback navigation, so sign-in never loops
-      (oauth2#273).
-    checked_by: [bff.callback.return-to-request-carries-session, bff.callback.same-site-lax-configured]
+      (oauth2#273). The session cookie defaults to SameSite=Lax for this: a
+      SameSite=Strict cookie, which an app may still configure, stays off
+      that redirect because it follows a cross-site navigation.
+    checked_by: [bff.callback.return-to-request-carries-session, bff.callback.same-site-strict-configured]
   - id: callback-refusals
     rule: >-
       A callback whose state this browser did not start, a replayed callback

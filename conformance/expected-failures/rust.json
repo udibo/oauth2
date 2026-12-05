@@ -13,10 +13,5 @@
     "id": "oidc.authorize.post",
     "reason": "Endpoint::Authorization answers GET only, as in TypeScript, so a POST answers 405.",
     "issue": "https://github.com/udibo/oauth2/issues/340"
-  },
-  {
-    "id": "bff.callback.return-to-request-carries-session",
-    "reason": "The session cookie defaults to SameSite=Strict, as in TypeScript, so a browser withholds it on the redirect that follows the cross-site callback navigation (the sign-in loop).",
-    "issue": "https://github.com/udibo/oauth2/issues/273"
   }
 ]

@@ -1350,7 +1350,7 @@ describe("HonoBff", () => {
       return setCookie;
     }
 
-    it("defaults to __Host- + SameSite=Strict + Secure + Path=/ when secure", async () => {
+    it("defaults to __Host- + SameSite=Lax + Secure + Path=/ when secure", async () => {
       const bff = new HonoBff({
         ...memoryStores(),
         client: fixture.oauthClient,
@@ -1359,7 +1359,7 @@ describe("HonoBff", () => {
       });
       const setCookie = await setCookieAfterLogin(bff);
       expect(setCookie.includes("__Host-oauth2_session=")).toStrictEqual(true);
-      expect(setCookie.includes("SameSite=Strict")).toStrictEqual(true);
+      expect(setCookie.includes("SameSite=Lax")).toStrictEqual(true);
       expect(setCookie.includes("Secure")).toStrictEqual(true);
       expect(setCookie.includes("Path=/")).toStrictEqual(true);
       expect(setCookie.includes("HttpOnly")).toStrictEqual(true);
@@ -4204,6 +4204,15 @@ describe("HonoBff", () => {
     });
 
     describe("with sign-ins in parallel and the session cookie left off every callback", () => {
+      function strictBff(
+        extra: Partial<ConstructorParameters<typeof HonoBff>[0]> = {},
+      ): HonoBff {
+        return makeBff({
+          ...extra,
+          cookie: { secure: false, sameSite: "Strict", ...extra.cookie },
+        });
+      }
+
       class StrictCookieBrowser {
         readonly #jar = new Map<string, string>();
 
@@ -4266,7 +4275,7 @@ describe("HonoBff", () => {
 
       it("destroys the session an earlier callback opened when the later callback completes", async () => {
         const store = new LiveSessionStore();
-        const app = makeApp(makeBff({ sessionStore: store }));
+        const app = makeApp(strictBff({ sessionStore: store }));
         const browser = new StrictCookieBrowser();
         const first = await startSignIn(app, browser, false);
         const second = await startSignIn(app, browser, false);
@@ -4284,7 +4293,7 @@ describe("HonoBff", () => {
 
       it("destroys both the session held at /auth/login and the one an earlier callback opened", async () => {
         const store = new LiveSessionStore();
-        const app = makeApp(makeBff({ sessionStore: store }));
+        const app = makeApp(strictBff({ sessionStore: store }));
         const browser = new StrictCookieBrowser();
         browser.keep(await completeLogin(app));
         const held = browser.cookie("oauth2_session")!;
@@ -4303,7 +4312,7 @@ describe("HonoBff", () => {
 
       it("keeps track of the newest session across a sign-in started from another site", async () => {
         const store = new LiveSessionStore();
-        const app = makeApp(makeBff({ sessionStore: store }));
+        const app = makeApp(strictBff({ sessionStore: store }));
         const browser = new StrictCookieBrowser();
         const first = await startSignIn(app, browser, false);
         const second = await startSignIn(app, browser, false);
@@ -4322,7 +4331,7 @@ describe("HonoBff", () => {
         const store = new LiveSessionStore();
         let directoryDown = false;
         const app = makeApp(
-          makeBff({
+          strictBff({
             sessionStore: store,
             resolveUser: (_tokens, user) => {
               if (directoryDown) throw new Error("directory unavailable");
@@ -4364,7 +4373,7 @@ describe("HonoBff", () => {
           }
         }
         const store = new RotatingStore();
-        const bff = makeBff({ sessionStore: store, refreshSkewSeconds: 60 });
+        const bff = strictBff({ sessionStore: store, refreshSkewSeconds: 60 });
         const resourceServer = new HonoResourceServer({
           resolve: () => ({ services: { tokenService } }),
         });
@@ -4403,7 +4412,7 @@ describe("HonoBff", () => {
             return `${cookieValue}${"x".repeat(600)}`;
           }
         }
-        const bff = makeBff({
+        const bff = strictBff({
           sessionStore: new LongRotatingStore(),
           refreshSkewSeconds: 60,
         });
@@ -4436,7 +4445,7 @@ describe("HonoBff", () => {
         ]) {
           const store = new LiveSessionStore();
           using destroy = vi.spyOn(store, "destroy");
-          const app = makeApp(makeBff({ sessionStore: store }));
+          const app = makeApp(strictBff({ sessionStore: store }));
           const browser = new StrictCookieBrowser();
           const pending = await startSignIn(app, browser, false);
           browser.set(
@@ -4455,7 +4464,7 @@ describe("HonoBff", () => {
       it("destroys no recorded session in shared mode", async () => {
         const store = new LiveSessionStore();
         const app = makeApp(
-          makeBff({ sessionStore: store, sessionMode: "shared" }),
+          strictBff({ sessionStore: store, sessionMode: "shared" }),
         );
         const planted = cookieValue(
           await completeLogin(app),
@@ -4474,7 +4483,7 @@ describe("HonoBff", () => {
 
       it("never writes the session id into the login-state cookie with EncryptedCookieSessionStore", async () => {
         const app = makeApp(
-          makeBff({
+          strictBff({
             sessionStore: new EncryptedCookieSessionStore({
               secret: "0123456789abcdef0123456789abcdef",
             }),
@@ -4492,7 +4501,7 @@ describe("HonoBff", () => {
 
       it("never writes the session id into the login-state cookie when the session cookie ends with the browser session", async () => {
         const app = makeApp(
-          makeBff({
+          strictBff({
             sessionStore: new LiveSessionStore(),
             cookie: { secure: false, maxAge: "session" },
           }),
@@ -4510,7 +4519,7 @@ describe("HonoBff", () => {
       it("never writes the session id into the login-state cookie when the session cookie is SameSite=Lax", async () => {
         const store = new LiveSessionStore();
         const app = makeApp(
-          makeBff({
+          strictBff({
             sessionStore: store,
             cookie: { secure: false, sameSite: "Lax" },
           }),
@@ -4526,7 +4535,7 @@ describe("HonoBff", () => {
       });
 
       it("never writes the session id into the login-state cookie in shared mode", async () => {
-        const app = makeApp(makeBff({ sessionMode: "shared" }));
+        const app = makeApp(strictBff({ sessionMode: "shared" }));
         const browser = new StrictCookieBrowser();
         const first = await startSignIn(app, browser, false);
         await startSignIn(app, browser, false);
