@@ -29,9 +29,32 @@ pub const PBKDF2_SHA256: &str = "pbkdf2-sha256";
 #[non_exhaustive]
 pub struct PasswordHashParams {
     /// Algorithm identifier; [`PasswordIdentityService`] only mints [`PBKDF2_SHA256`].
+    #[serde(default)]
     pub algorithm: String,
-    /// Iteration count the hash was derived with.
+    /// Iteration count the hash was derived with. When reading a stored
+    /// credential, a missing count is [`LEGACY_PBKDF2_ITERATIONS`], a whole
+    /// float such as `1000.0` is read as the integer, and any other number
+    /// reads as 0, which never verifies, as TypeScript reads them.
+    #[serde(default = "legacy_iterations", deserialize_with = "lenient_iterations")]
     pub iterations: u32,
+}
+
+fn legacy_iterations() -> u32 {
+    LEGACY_PBKDF2_ITERATIONS
+}
+
+fn lenient_iterations<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let value = Option::<serde_json::Number>::deserialize(deserializer)?;
+    let Some(number) = value else {
+        return Ok(LEGACY_PBKDF2_ITERATIONS);
+    };
+    if let Some(whole) = number.as_u64() {
+        return Ok(u32::try_from(whole).unwrap_or(0));
+    }
+    Ok(number
+        .as_f64()
+        .filter(|float| float.fract() == 0.0 && *float >= 0.0 && *float <= f64::from(u32::MAX))
+        .map_or(0, |float| float as u32))
 }
 
 impl PasswordHashParams {
@@ -367,6 +390,38 @@ mod tests {
         let legacy: PasswordCredential =
             serde_json::from_str(r#"{"hash":"ab","salt":"cd"}"#).unwrap();
         assert_eq!(legacy.params, None);
+    }
+
+    fn stored(params: &str) -> PasswordCredential {
+        let hash = hash_password("pw", "salt", 1_000);
+        serde_json::from_str(&format!(
+            r#"{{"hash":"{hash}","salt":"salt","params":{params}}}"#
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn reads_stored_params_as_typescript_does() {
+        let passwords = fast();
+        assert!(block_on(passwords.verify(
+            "pw",
+            &stored(r#"{"algorithm":"pbkdf2-sha256","iterations":1000.0}"#)
+        )));
+        assert!(!block_on(passwords.verify("pw", &stored("null"))));
+        assert!(!block_on(passwords.verify("pw", &stored("{}"))));
+        assert!(!block_on(passwords.verify(
+            "pw",
+            &stored(r#"{"algorithm":"pbkdf2-sha256","iterations":1000.5}"#)
+        )));
+        assert!(!block_on(passwords.verify(
+            "pw",
+            &stored(r#"{"algorithm":"pbkdf2-sha256","iterations":-1000}"#)
+        )));
+        let missing = stored(r#"{"algorithm":"pbkdf2-sha256"}"#);
+        assert_eq!(
+            missing.params.map(|p| p.iterations),
+            Some(LEGACY_PBKDF2_ITERATIONS)
+        );
     }
 
     #[derive(Deserialize)]

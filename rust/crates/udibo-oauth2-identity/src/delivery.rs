@@ -174,7 +174,12 @@ pub fn build_token_url(
     token: &str,
     param: &str,
 ) -> Result<String, url::ParseError> {
-    let mut url = Url::parse(base)?.join(path)?;
+    let base = Url::parse(base)?;
+    let mut url = if base.is_special() || !starts_with_backslash(path) {
+        base.join(path)?
+    } else {
+        base.join(&format!("./{path}"))?
+    };
     let mut pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
     match pairs.iter().position(|(name, _)| name == param) {
         Some(first) => {
@@ -192,6 +197,17 @@ pub fn build_token_url(
     }
     url.query_pairs_mut().clear().extend_pairs(pairs);
     Ok(url.into())
+}
+
+/// Whether `path`, as the WHATWG parser reads it (leading C0 controls and
+/// spaces dropped, tabs and newlines removed), starts with `\`. `Url::join`
+/// treats that as an absolute path for every scheme; WHATWG does so only for
+/// special schemes such as `https`.
+fn starts_with_backslash(path: &str) -> bool {
+    path.trim_start_matches(|c: char| c <= ' ')
+        .chars()
+        .find(|c| !matches!(c, '\t' | '\n' | '\r'))
+        == Some('\\')
 }
 
 /// An email-verification link at [`VERIFY_EMAIL_PATH`].
@@ -295,6 +311,22 @@ mod tests {
         assert_eq!(
             build_token_url("https://app.example", "/v?a=b%20c", "t", "token").unwrap(),
             "https://app.example/v?a=b+c&token=t"
+        );
+    }
+
+    #[test]
+    fn keeps_a_backslash_path_relative_under_a_non_special_scheme() {
+        assert_eq!(
+            build_token_url("myapp://host/cb/", "\\verify", "t", "token").unwrap(),
+            "myapp://host/cb/\\verify?token=t"
+        );
+        assert_eq!(
+            build_token_url("foo://h/a/b", "\t\\x", "t", "token").unwrap(),
+            "foo://h/a/\\x?token=t"
+        );
+        assert_eq!(
+            build_token_url("https://h/a/b", "\\x", "t", "token").unwrap(),
+            "https://h/x?token=t"
         );
     }
 

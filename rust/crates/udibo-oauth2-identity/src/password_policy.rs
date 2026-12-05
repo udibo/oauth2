@@ -233,6 +233,18 @@ mod tests {
     }
 
     #[test]
+    fn passes_a_password_whose_validator_answers_an_empty_issue() {
+        let policy = PasswordPolicy::new().with_validator(|_: &str| Some(String::new()));
+        assert_eq!(
+            check("longenough", &policy),
+            PasswordPolicyResult {
+                ok: true,
+                issues: vec![]
+            }
+        );
+    }
+
+    #[test]
     fn runs_every_validator_once() {
         let calls = Arc::new(AtomicUsize::new(0));
         let counter = Arc::clone(&calls);
