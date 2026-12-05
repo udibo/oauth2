@@ -55,6 +55,8 @@ jobs:
           name: go-interop-${{ matrix.go }}
           path: ${{ runner.temp }}/go-interop/*.json
           if-no-files-found: ignore
+      - name: Test examples in a clean consumer module
+        run: bash scripts/test-consumer.sh
       - run: go mod verify
       - if: matrix.go == 'stable'
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
