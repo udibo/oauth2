@@ -1,0 +1,127 @@
+// Build the Go inventory from the same public TypeScript declarations used by
+// the reference documentation and the Rust export map.
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_exports.ts";
+
+const implemented: Record<string, string> = {
+  ClientInterface: "Client", UserInterface: "User", Token: "Token",
+  TokenReaderInterface: "TokenReader", TokenTypeHint: "TokenHint",
+  TokenConfirmation: "Confirmation", ActorClaim: "Actor", ScopeDecision: "ScopeDecision",
+  AccessTokenRequest: "AccessTokenRequest", AuthenticationContext: "AuthenticationContext",
+  OAuth2Error: "Error, NewError", OAuth2ErrorOptions: "ErrorOptions",
+  toOAuth2Error: "ProtocolError", isOAuth2Error: "errors.As with *Error",
+  Clock: "Clock", systemClock: "time.Now supplied by the application", epochSeconds: "time.Time.Unix",
+  encodeBasicAuth: "BasicAuth", parseBasicAuth: "ParseBasicAuth", tryParseBasicAuth: "ParseBasicAuth",
+  generateCodeVerifier: "NewVerifier", validateCodeVerifier: "ValidVerifier",
+  generateCodeChallenge: "S256Challenge (S256)", generateState: "NewVerifier",
+  ClientAuthenticationMethod: "ClientAuthMethod", AuthenticatedClient: "AuthenticatedClient",
+  authenticateRequestClient: "AuthenticateClient", AuthorizationCode: "AuthorizationCode",
+  AuthorizationCodeTokenStore: "AuthorizationCodeTokenStore", DeviceCodeTokenStore: "DeviceCodeTokenStore",
+  DeviceAuthorizationKey: "DeviceKey", deviceAuthorizationKey: "ByDeviceCode, ByUserCode",
+  DeviceAuthorization: "DeviceAuthorization", RefreshTokenStore: "RefreshTokenStore", CodeExchange: "CodeExchange, SettleCodeExchange",
+  TokenStore: "TokenStore", TokenGenerator: "TokenGenerator", TokenPolicy: "TokenPolicy",
+  opaqueTokenGenerator: "OpaqueTokenGenerator", defaultTokenPolicy: "NewDefaultTokenPolicy",
+  DefaultTokenPolicyOptions: "TokenPolicyOptions", DiscoveryCache: "DiscoveryCache",
+  DiscoveryCacheEntry: "DiscoveryEntry", MemoryDiscoveryCache: "MemoryDiscoveryCache",
+  IntrospectionTokenReader: "IntrospectionTokenReader", JwksTokenReader: "JWKSTokenReader",
+  JwksTokenReaderOptions: "JWKSOptions", MemoryDpopReplayStore: "MemoryDPoPReplayStore",
+  DpopReplayStore: "DPoPReplayStore", DpopNonceOptions: "DPoPNoncePolicy",
+  verifyDpopProof: "DPoPVerifier.Verify", generateDpopKey: "NewDPoPKey", DpopKey: "DPoPKey",
+  createDpopProof: "DPoPKey.Proof", deriveSealKey: "oauthcrypto.DeriveSealKey",
+  seal: "oauthcrypto.SealKey.Seal", unseal: "oauthcrypto.SealKey.Open",
+  ClientCredentialsGrant: "ClientCredentialsGrant",
+  runDiscoveryCacheContractTests: "contracttest.DiscoveryCache",
+  runDpopReplayStoreContractTests: "contracttest.DPoPReplayStore",
+  runTokenReaderContractTests: "contracttest.TokenReader",
+};
+const partial: Record<string, [string, number]> = {
+  BasicScope: ["ParseScope and []string", 421], parseScope: ["ParseScope", 421],
+  RefreshToken: ["RefreshCredential", 422], ScopeInterface: ["[]string", 421],
+  IntrospectionTokenReaderOptions: ["IntrospectionTokenReader fields and DirectClientOptions", 425],
+  MemoryDiscoveryCacheOptions: ["NewMemoryDiscoveryCache parameters", 423],
+  DpopProof: ["DPoPVerifier.Verify returns the verified thumbprint", 425],
+  AuthorizationServer: ["AuthorizationServer", 427], AuthorizationServerOptions: ["AuthorizationServerOptions", 427],
+  DirectClient: ["DirectClient", 424], DirectClientOptions: ["DirectClientOptions", 424],
+  TokenResponse: ["ClientToken", 424], AuthorizationRedirect: ["AuthorizationRequest", 424],
+  ResourceServer: ["BearerHandler, DPoPHandler and RequestToken", 425],
+  AuthenticatedContext: ["RequestToken", 425], DpopOptions: ["DPoPVerifier", 425],
+  MemoryTokenStore: ["MemoryTokenStore", 422],
+  MemoryAuthorizationCodeService: ["MemoryTokenStore code operations", 422],
+  MemoryDeviceAuthorizationService: ["MemoryTokenStore device operations", 422],
+  ClientServiceInterface: ["ServerClients", 422],
+  signJwt: ["oauthcrypto.SignRS256", 421],
+  HonoResourceServer: ["net/http resource handlers", 425], ExpressResourceServer: ["net/http resource handlers", 425],
+  HonoAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427], ExpressAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427],
+  runCodeExchangeContractTests: ["contracttest.CodeExchange", 423],
+  runDeviceCodeExchangeContractTests: ["contracttest.CodeExchange", 423],
+  runTokenGeneratorContractTests: ["contracttest.TokenGenerator", 423],
+  runTokenPolicyContractTests: ["contracttest.TokenPolicy", 423],
+};
+
+function issue(n: number): string {
+  return `[#${n}](https://github.com/udibo/oauth2/issues/${n})`;
+}
+
+function disposition({ name, file, specifier }: PublicSymbol): [string, string] {
+  if (specifier.includes("/react")) return ["Browser UI", "TypeScript"];
+  if (file === "errors.ts" && name.endsWith("Error") && name !== "OAuth2Error") {
+    return ["Error, constructed with the corresponding OAuth error code", "Available"];
+  }
+  if (/^(IndexedDB|SessionStorage|LocalStorage|Browser)/.test(name) && file.startsWith("client/")) {
+    return ["Browser API", "TypeScript"];
+  }
+  if (Object.hasOwn(implemented, name)) return [implemented[name], "Available"];
+  if (Object.hasOwn(partial, name)) return [partial[name][0], `Partial · ${issue(partial[name][1])}`];
+  if (specifier.includes("/hono/bff")) return ["Pending", issue(432)];
+  if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Framework-specific adapter", issue(434)];
+  if (specifier.includes("/testing/contract")) return ["Pending", issue(423)];
+  if (specifier.includes("/identity/passkeys")) return ["Pending", issue(431)];
+  if (specifier.includes("/identity")) return ["Pending", issue(430)];
+  if (specifier.includes("/client")) return ["Pending", issue(424)];
+  if (specifier.includes("/server/resource") || /jwks-token-reader|introspection-token-reader|resource-server/.test(file)) return ["Pending", issue(425)];
+  if (file.includes("/grants/")) return ["Pending", issue(428)];
+  if (file.startsWith("server/services/")) return ["Pending", issue(422)];
+  if (file.startsWith("server/")) return ["Pending", issue(427)];
+  if (specifier.includes("/testing")) return ["Pending", issue(434)];
+  return ["Pending", issue(421)];
+}
+
+const root = fileURLToPath(new URL("../../typescript/", import.meta.url));
+const symbols = publicSymbols(root);
+const names = new Set(symbols.map((s) => s.name));
+for (const name of [...Object.keys(implemented), ...Object.keys(partial)]) {
+  if (!names.has(name)) throw new Error(`Go mapping refers to an unknown TypeScript export: ${name}`);
+}
+const lines = [
+  "# TypeScript to Go export map", "",
+  `This inventory covers ${symbols.length} public TypeScript exports, grouped by import path. Go names refer to ` +
+    "the root oauth2 package unless a different package is named. Partial entries link to the remaining work. " +
+    "Browser components use the TypeScript implementation.", "",
+  "Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.", "",
+];
+lines.push("## Client and handler methods", "",
+  "| TypeScript operation | Go operation |", "| --- | --- |",
+  "| DirectClient.login and handleAuthorizationCallback | DirectClient.Authorize and AuthorizationRequest.Callback |",
+  "| DirectClient.refresh and revoke | DirectClient.Refresh and DirectClient.Revoke |",
+  "| DirectClient.request | DirectClient.DoResource or DoResourceWithRefresh |",
+  "| ResourceServer bearer and DPoP authentication | BearerHandler or DPoPHandler, followed by RequestToken |",
+  "| Serialize an OAuth error or Problem Details response | Error.Write with OAuthFormat or ProblemDetailsFormat |", "");
+for (const entry of new Set(symbols.map((s) => s.specifier))) {
+  lines.push(`## \`${entry}\``, "", "| TypeScript export | Go API | Status |", "| --- | --- | --- |");
+  for (const symbol of symbols.filter((s) => s.specifier === entry)) {
+    const [target, status] = disposition(symbol);
+    lines.push(`| \`${symbol.name}\` | ${target} | ${status} |`);
+  }
+  lines.push("");
+}
+const target = new URL("../EXPORTS.md", import.meta.url);
+const output = lines.join("\n");
+if (process.argv.includes("--check")) {
+  if (readFileSync(target, "utf8") !== output) {
+    process.stderr.write("Go export inventory is stale. Run node go/scripts/export-map.ts.\n");
+    process.exitCode = 1;
+  }
+} else {
+  writeFileSync(target, output);
+}
