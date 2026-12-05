@@ -1,3 +1,13 @@
+## [0.95.0](https://github.com/udibo/oauth2/compare/0.94.0...0.95.0) (2026-12-05)
+
+### ⚠ BREAKING CHANGES
+
+* **typescript:** split the token service into TokenStore, TokenPolicy and TokenGenerator (#368)
+
+### Code Refactoring
+
+* **typescript:** split the token service into TokenStore, TokenPolicy and TokenGenerator ([#368](https://github.com/udibo/oauth2/issues/368)) ([cf016aa](https://github.com/udibo/oauth2/commit/cf016aa0a1cab5c2f512c69c24d444604c3ab946)), closes [#365](https://github.com/udibo/oauth2/issues/365) [#366](https://github.com/udibo/oauth2/issues/366)
+
 ## [0.94.0](https://github.com/udibo/oauth2/compare/0.93.1...0.94.0) (2026-12-05)
 
 ### ⚠ BREAKING CHANGES
