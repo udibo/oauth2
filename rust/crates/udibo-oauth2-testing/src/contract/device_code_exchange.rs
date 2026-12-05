@@ -274,6 +274,10 @@ pub async fn persists_exactly_token_n_concurrent<F: ClaimFixture + DeviceAuthori
     let results =
         race(|caller| exchanged_device_code(store, &authorization, tokens[caller].clone())).await;
 
+    assert!(
+        results.iter().all(Result::is_ok),
+        "a losing exchange_device_code must answer Claimed, not refuse or fail: {results:?}"
+    );
     assert_eq!(
         results
             .into_iter()

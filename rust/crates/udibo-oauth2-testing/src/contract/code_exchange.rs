@@ -430,6 +430,10 @@ pub async fn gives_concurrent_exchanges_code_exactly<F: ClaimFixture + Authoriza
 
     let results = race(|caller| exchanged_code(store, &saved.code, tokens[caller].clone())).await;
 
+    assert!(
+        results.iter().all(Result::is_ok),
+        "a losing exchange_code must answer Claimed, not refuse or fail: {results:?}"
+    );
     assert_eq!(
         results
             .into_iter()
