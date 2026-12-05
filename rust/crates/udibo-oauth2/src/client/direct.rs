@@ -1305,6 +1305,7 @@ impl DirectClient {
 
     /// The refusal of the response's `iss`, or `None`; `Err` when the
     /// check itself could not run, such as a failed discovery.
+    #[cfg(feature = "bff")]
     pub(crate) async fn issuer_refusal_of(
         &self,
         params: &str,

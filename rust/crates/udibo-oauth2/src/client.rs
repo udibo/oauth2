@@ -10,6 +10,7 @@
 //! [`HttpClient`](crate::transport::HttpClient).
 
 mod direct;
+#[cfg(feature = "bff")]
 pub(crate) use direct::authorize_param_name_refusal;
 mod discovery_cache;
 pub mod dpop;
