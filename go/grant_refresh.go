@@ -52,10 +52,10 @@ func (RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Auth
 		}
 		sub.Scope = subset
 	}
-	if old.Resource != "" {
-		return nil, oauthFailure("invalid_target")
+	if err := checkBoundResource(s.ResourcePolicy, r.Form, old.Resource); err != nil {
+		return nil, err
 	}
-	req := AccessTokenRequest{GrantSubject: sub, Authentication: copyAuth(old.Authentication), Actor: old.Actor, Confirmation: r.Confirmation}
+	req := AccessTokenRequest{GrantSubject: sub, Resource: old.Resource, Authentication: copyAuth(old.Authentication), Actor: old.Actor, Confirmation: r.Confirmation}
 	next, err := mintUserToken(ctx, s, req, old.Refresh, true)
 	if err != nil {
 		return nil, err
@@ -69,6 +69,9 @@ func (RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Auth
 	}
 	if !ok {
 		return refuseReuse()
+	}
+	if err := checkStoredResource(ctx, store, next, old.Resource); err != nil {
+		return nil, err
 	}
 	return next, nil
 }

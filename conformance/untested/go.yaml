@@ -22,7 +22,6 @@ ids:
   - authorization-code-service/generatecode-returns-unique-strings
   - authorization-code-service/expiresat-returns-future-date
   - authorization-code-service/save-get-round-trips-authorization
-  - authorization-code-service/preserves-exact-resource-through-save
   - authorization-code-service/get-returns-undefined-unknown-code
   - authorization-code-service/revoke-deletes-code-string
   - authorization-code-service/revoke-returns-false-unknown-code
@@ -41,7 +40,6 @@ ids:
   - client-service/getuser/returns-associated-user-was-registered
   # The Go contract kit has not ported the code-exchange suite. See #422.
   - code-exchange/claims-code-saves-token-call
-  - code-exchange/keeps-codes-resource-token-saves
   - code-exchange/revokes-token-saved-codeverifierhash-was
   - code-exchange/keeps-tokens-codeverifierhash-so-revokecode
   - code-exchange/revokecode-ignores-presented-verifier-replay
@@ -218,11 +216,6 @@ ids:
   - session-store/withrefreshlocks-lease-never-restores-destroyed
   - session-store/reports-max-age-was-built
   - session-store/stops-reading-session-older-than
-  # The Go contract kit has not ported the token-exchange suite. See #422.
-  - token-exchange/round-trips-nested-actor-chain
-  - token-exchange/leaves-token-saved-without-actor
-  - token-exchange/ends-exchanged-tokens-recursively-subject
-  - token-exchange/keeps-subject-exchanged-token-revoked
   # The Go contract kit has not ported the token-flow-store suite. See #423.
   - token-flow-store/save-get/returns-null-unknown-token-hash
   - token-flow-store/save-get/round-trips-every-field-saved

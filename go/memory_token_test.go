@@ -35,6 +35,10 @@ func memoryFixture(t *testing.T) (*oauth2.MemoryTokenStore, oauth2.GrantSubject,
 	return s, oauth2.GrantSubject{Client: c, User: u, Scope: []string{"read"}}, now
 }
 func TestStoreContracts(t *testing.T) {
+	contracttest.Delegation(t, func(t *testing.T) (oauth2.TokenStore, oauth2.GrantSubject) {
+		s, sub, _ := memoryFixture(t)
+		return s, sub
+	})
 	contracttest.DeviceAuthorizations(t, func(t *testing.T) (contracttest.DeviceStore, oauth2.GrantSubject, oauth2.Clock) {
 		s, sub, clock := memoryFixture(t)
 		return s, sub, clock

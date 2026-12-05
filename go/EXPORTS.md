@@ -170,17 +170,17 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `RefreshTokenGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `RefreshTokenGrantServices` | ServerServices and RefreshTokenStore | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `TokenReuseEvent` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `PasswordGrant` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `PasswordGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `PasswordGrantServices` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `PasswordGrant` | PasswordGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `PasswordGrantOptions` | PasswordGrant.Authenticate | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `PasswordGrantServices` | ServerServices and PasswordGrant.Authenticate | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `DeviceAuthorizationGrant` | DeviceCodeGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `DeviceAuthorizationGrantOptions` | DeviceCodeGrant fields | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `DeviceAuthorizationGrantServices` | ServerServices and DeviceAuthorizationStore | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
-| `TokenExchangeGrant` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `TokenExchangeContext` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `TokenExchangeGrant` | TokenExchangeGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `TokenExchangeContext` | TokenExchangeContext | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `TokenExchangeEvent` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `TokenExchangeGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `TokenExchangeGrantServices` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `TokenExchangeGrantOptions` | TokenExchangeGrant.MayAct and ServerServices.ResourcePolicy | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `TokenExchangeGrantServices` | ServerServices | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `AccessTokenExtensions` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
 | `AccessTokenRequest` | AccessTokenRequest | Available |
 | `AuthorizationCodeTokenStore` | AuthorizationCodeTokenStore | Available |
@@ -191,8 +191,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `opaqueTokenGenerator` | OpaqueTokenGenerator | Available |
 | `RefreshTokenRequest` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
 | `RefreshTokenStore` | RefreshTokenStore | Available |
-| `ResourcePolicy` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
-| `ResourcePolicyContext` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
+| `ResourcePolicy` | ResourcePolicy | Available |
+| `ResourcePolicyContext` | grant type argument of ResourcePolicy | Available |
 | `ScopeDecision` | ScopeDecision | Available |
 | `TokenGenerator` | TokenGenerator | Available |
 | `TokenPolicy` | TokenPolicy | Available |
@@ -856,7 +856,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `runTokenPolicyContractTests` | contracttest.TokenPolicy | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
 | `TokenGeneratorContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `TokenPolicyContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runTokenExchangeContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runTokenExchangeContractTests` | contracttest.Delegation | Available |
 | `TokenExchangeContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `DpopReplayStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `DpopTokenStorageContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |

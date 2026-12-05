@@ -88,7 +88,7 @@ the updated credential to the session owner.
 ## Authorization server
 
 `AuthorizationServer` implements `http.Handler`. Its built-in slots accept
-authorization code, device code, refresh token and client credentials. The constructor
+authorization code, device code, refresh token, client credentials, password and token exchange. The constructor
 resolves each grant's dependencies once and requires its atomic store slice.
 Extra grants have their own registration list. Client authentication reports
 the check performed. Introspection and revocation default to credentials
@@ -102,6 +102,19 @@ or an explicitly enabled HTTP loopback URI. A public client must present the
 original verifier to revoke a code's issued family through replay. Refresh
 always rotates and uses zero replay grace. Go requires the original key on
 every DPoP-bound refresh, including confidential clients.
+
+A server can set `ServerServices.ResourcePolicy` to authorize a single
+RFC 8707 resource for code and client credentials grants. The exact URI is
+the access token audience. Code exchange and refresh can omit it or repeat
+the original URI. The issuer reads back bound credentials before returning
+them to confirm the store retained the audience in each index.
+
+The password grant is opt-in, requires an authenticated client and delegates
+credential verification to the application's identity service. Token exchange
+also requires an authenticated client and a host `MayAct` decision. It issues
+an access token with at most four actors, bounded by the subject and actor
+scopes and lifetimes. The store retains the SHA-256 parent link so revoking
+the subject disables its delegated descendants. Impersonation is pending.
 
 The device grant returns the host's verification URI and an eight-symbol user
 code. The host authenticates the user, rate-limits human code entry and records

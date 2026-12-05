@@ -52,6 +52,29 @@ func CodeExchange(t *testing.T, fresh func(*testing.T) (ExchangeStore, oauth2.Gr
 		}
 		return f
 	}
+	t.Run("[contract:authorization-code-service/preserves-exact-resource-through-save]", func(t *testing.T) {
+		f := setup(t)
+		f.code.Code = "bound-code"
+		f.code.Resource = "https://API.example/items/%2f?id=ab"
+		if err := f.store.SaveAuthorizationCode(t.Context(), f.code); err != nil {
+			t.Fatal(err)
+		}
+		got, err := f.store.GetAuthorizationCode(t.Context(), f.code.Code)
+		if err != nil || got == nil || got.Resource != f.code.Resource {
+			t.Fatal("authorization code lost its exact resource", err)
+		}
+	})
+	t.Run("[contract:code-exchange/keeps-codes-resource-token-saves]", func(t *testing.T) {
+		f := setup(t)
+		out, err := f.exchange(t.Context(), false, f.token)
+		if err != nil || out.Kind != oauth2.Exchanged || out.Token == nil || out.Token.Resource != f.code.Resource {
+			t.Fatal("exchange lost the code's resource", err)
+		}
+		got, err := f.store.GetToken(t.Context(), f.token.AccessToken)
+		if err != nil || got == nil || got.Resource != f.code.Resource {
+			t.Fatal("stored token lost its resource", err)
+		}
+	})
 	for _, tc := range []struct {
 		id     string
 		device bool
