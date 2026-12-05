@@ -1,3 +1,9 @@
+## [0.99.2](https://github.com/udibo/oauth2/compare/0.99.1...0.99.2) (2026-12-05)
+
+### Bug Fixes
+
+* **typescript:** bring the docs, examples and template in line with the 0.99 design ([#404](https://github.com/udibo/oauth2/issues/404)) ([e18b184](https://github.com/udibo/oauth2/commit/e18b184e59ebd8514a28aa75ffae6c7279a64c12)), closes [#366](https://github.com/udibo/oauth2/issues/366)
+
 ## [0.99.1](https://github.com/udibo/oauth2/compare/0.99.0...0.99.1) (2026-12-05)
 
 ### Bug Fixes
