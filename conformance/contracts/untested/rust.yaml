@@ -1,33 +1,5 @@
 # Contract cases Rust lists but has not tagged yet, by the work that ports them.
 ids:
-  # Concurrent exchange and rotation schedules: the third #300 pull request.
-  - code-exchange/claims-code-saves-token-call
-  - code-exchange/keeps-codes-resource-token-saves
-  - code-exchange/revokes-token-saved-codeverifierhash-was
-  - code-exchange/keeps-tokens-codeverifierhash-so-revokecode
-  - code-exchange/revokecode-ignores-presented-verifier-replay
-  - code-exchange/refuses-code-was-already-claimed
-  - code-exchange/gives-concurrent-exchanges-code-exactly
-  - code-exchange/refuses-second-exchange-starts-first
-  - code-exchange/does-not-hold-exchange-another
-  - code-exchange/leaves-code-claimable-persists-nothing
-  - code-exchange/rolls-claim-back-insert-fails
-  - device-code-exchange/claims-authorization-both-codes-saves
-  - device-code-exchange/refuses-authorization-was-already-claimed
-  - device-code-exchange/persists-exactly-token-n-concurrent
-  - device-code-exchange/refuses-second-exchange-starts-first
-  - device-code-exchange/leaves-authorization-claimable-persists-nothing
-  - device-code-exchange/rolls-claim-back-insert-fails
-  - token-rotation/refuses-rotate-member-family-revoked
-  - token-rotation/leaves-no-live-member-family
-  - token-rotation/leaves-no-live-member-code
-  - token-rotation/leaves-no-live-member-users
-  - token-rotation/revokes-successor-rotation-committed-before
-  - token-rotation/gives-concurrent-rotations-refresh-token
-  - token-rotation/refuses-second-rotation-starts-first
-  - token-rotation/does-not-hold-rotation-another
-  - token-rotation/leaves-parent-live-persists-nothing
-  - token-rotation/rolls-claim-back-insert-fails
   # Replays through the code and refresh grants (#306 to #310).
   - code-exchange/revokes-exchanged-token-codes-own
   - code-exchange/leaves-no-live-token-code

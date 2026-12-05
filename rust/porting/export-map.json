@@ -812,6 +812,52 @@
     },
     "testing/contract/token.ts#ContractTokenStore": {
       "note": "A trait with a blanket impl for every store implementing the three capability traits."
+    },
+    "testing/contract/code-exchange.ts#runCodeExchangeContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/code-exchange.ts#CodeExchangeBarriers": {
+      "name": "ClaimBarrier",
+      "note": "One `ClaimBarrier` serves the code, device code and rotation suites; the store awaits `after_claim` in all three."
+    },
+    "testing/contract/code-exchange.ts#CodeExchangeContractOptions": {
+      "name": "ClaimFixture",
+      "note": "A trait the fixture type implements; `claim_barrier` returns the store's barrier, or `None` when it never awaits between claim and insert."
+    },
+    "testing/contract/code-exchange.ts#CodeExchangeContractServices": {
+      "skip": "The fixture builds the stores; `ClaimFixture` and the code or device fixture trait hand them to the cases."
+    },
+    "testing/contract/device-code-exchange.ts#runDeviceCodeExchangeContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/device-code-exchange.ts#DeviceCodeExchangeBarriers": {
+      "name": "ClaimBarrier",
+      "note": "One `ClaimBarrier` serves the code, device code and rotation suites; the store awaits `after_claim` in all three."
+    },
+    "testing/contract/device-code-exchange.ts#DeviceCodeExchangeContractOptions": {
+      "name": "ClaimFixture",
+      "note": "A trait the fixture type implements; `claim_barrier` returns the store's barrier, or `None` when it never awaits between claim and insert."
+    },
+    "testing/contract/device-code-exchange.ts#DeviceCodeExchangeContractServices": {
+      "skip": "The fixture builds the stores; `ClaimFixture` and the code or device fixture trait hand them to the cases."
+    },
+    "testing/contract/token-rotation.ts#runTokenRotationContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/token-rotation.ts#TokenRotationBarriers": {
+      "name": "ClaimBarrier",
+      "note": "One `ClaimBarrier` serves the code, device code and rotation suites; the store awaits `after_claim` in all three."
+    },
+    "testing/contract/token-rotation.ts#TokenRotationContractOptions": {
+      "name": "ClaimFixture",
+      "note": "A trait the fixture type implements; `claim_barrier` returns the store's barrier, or `None` when it never awaits between claim and insert."
+    },
+    "testing/contract/token-rotation.ts#TokenRotationContractServices": {
+      "skip": "The fixture builds the stores; `ClaimFixture` and the code or device fixture trait hand them to the cases."
+    },
+    "testing/contract/token-rotation.ts#RotationTokenStore": {
+      "name": "ContractTokenStore",
+      "note": "The rotation suite takes the `ContractTokenStore` every token suite uses."
     }
   }
 }

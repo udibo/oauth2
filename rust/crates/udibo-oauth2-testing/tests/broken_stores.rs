@@ -294,8 +294,8 @@ fn token_race_catches_a_read_then_delete_revoke() {
 #[test]
 fn the_same_cases_pass_against_the_atomic_stores() {
     assert!(!fails(async {
-        authorization_code::revoke_claims_saved_code_exactly(&Memory::new().await).await;
-        device_authorization::revoke_answers_true_exactly_n(&Memory::new().await).await;
-        token_store::revoke_claims_saved_refresh_token_exactly(&Memory::new().await).await;
+        authorization_code::revoke_claims_saved_code_exactly(&<Memory>::new().await).await;
+        device_authorization::revoke_answers_true_exactly_n(&<Memory>::new().await).await;
+        token_store::revoke_claims_saved_refresh_token_exactly(&<Memory>::new().await).await;
     }));
 }
