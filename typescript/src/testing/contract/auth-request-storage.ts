@@ -41,11 +41,29 @@
  * });
  * ```
  *
+ * @example Verify a database-backed store through independent connections
+ * ```ts
+ * import { runAuthRequestStorageContractTests } from "@udibo/oauth2/testing/contract";
+ * import type { AuthRequestStorage } from "@udibo/oauth2/client";
+ *
+ * declare function freshDatabase(): Promise<string>;
+ * declare function connect(url: string): Promise<AuthRequestStorage>;
+ * declare function disconnect(store: AuthRequestStorage): Promise<void>;
+ *
+ * let url = "";
+ * runAuthRequestStorageContractTests({
+ *   describeName: "SqlAuthRequestStorage satisfies AuthRequestStorage contract",
+ *   makeStore: async () => connect((url = await freshDatabase())),
+ *   openHandle: () => connect(url),
+ *   closeHandle: disconnect,
+ * });
+ * ```
+ *
  * @module
  */
 
 import { type Clock, systemClock } from "../../utils/clock.ts";
-import { assert, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 import type {
   AuthRequestRecord,
   AuthRequestStorage,
@@ -82,6 +100,23 @@ export interface AuthRequestStorageContractOptions {
    * record created at the epoch (`createdAt: 0`), which is past any lifetime.
    */
   clear?: "all" | "scoped";
+  /**
+   * For a durable store that several processes share, opens a new handle
+   * with its own connection onto the backing store this test's `makeStore`
+   * set up, as a fresh worker would. The suite then checks that a record
+   * written through one handle survives that handle closing, and, unless
+   * `atomicTake` is `false`, that several other handles taking it at once
+   * hand it to exactly one of them. Leave it out for an in-memory store; the
+   * suite registers an ignored case naming what is not covered.
+   */
+  openHandle?(): Promise<AuthRequestStorage> | AuthRequestStorage;
+  /**
+   * Closes a store the suite is done with, releasing its connection: the one
+   * `makeStore` returned, after each test, and each handle
+   * {@linkcode AuthRequestStorageContractOptions.openHandle} opened, even
+   * when the test fails. Defaults to doing nothing.
+   */
+  closeHandle?(store: AuthRequestStorage): Promise<void> | void;
   /**
    * Overrides the name passed to the outer `describe` block. Defaults to
    * `"AuthRequestStorage contract"`.
@@ -127,11 +162,19 @@ export function runAuthRequestStorageContractTests(
   const atomicTake = options.atomicTake ?? true;
   const clearScope = options.clear ?? "all";
 
+  const closeHandle = async (handle: AuthRequestStorage) => {
+    await options.closeHandle?.(handle);
+  };
+
   describe(options.describeName ?? "AuthRequestStorage contract", () => {
     let store: AuthRequestStorage;
 
     beforeEach(async () => {
       store = await options.makeStore();
+    });
+
+    afterEach(async () => {
+      await closeHandle(store);
     });
 
     describe("set / get / delete / clear", () => {
@@ -270,6 +313,77 @@ export function runAuthRequestStorageContractTests(
         });
       } else {
         it.skip("take is not atomic — two callbacks racing on one state can both redeem it (atomicTake: false) [contract:auth-request-storage/take-not-implemented-two-callbacks]", () => {});
+      }
+    });
+
+    const openHandle = options.openHandle;
+    describe("independent handles", () => {
+      if (!openHandle) {
+        it.skip("not run across independent handles — a record's survival and single redemption across workers is not covered (no openHandle) [contract:auth-request-storage/independent-handles-not-covered]", () => {});
+        return;
+      }
+      const open = openHandle;
+
+      async function withHandles<T>(
+        count: number,
+        use: (handles: AuthRequestStorage[]) => Promise<T>,
+      ): Promise<T> {
+        const handles: AuthRequestStorage[] = [];
+        try {
+          while (handles.length < count) handles.push(await open());
+          return await use(handles);
+        } finally {
+          await Promise.all(handles.map((handle) => closeHandle(handle)));
+        }
+      }
+
+      async function writeThroughClosedHandle(
+        stored: AuthRequestRecord,
+      ): Promise<void> {
+        await withHandle((writer) => writer.set("state-1", stored));
+      }
+
+      async function withHandle<T>(
+        use: (handle: AuthRequestStorage) => Promise<T> | T,
+      ): Promise<T> {
+        const handle = await open();
+        try {
+          return await use(handle);
+        } finally {
+          await closeHandle(handle);
+        }
+      }
+
+      it("keeps a record written through one handle after that handle closes [contract:auth-request-storage/independent-handles/keeps-record-after-writer-closes]", async () => {
+        const stored = record(clock);
+        await writeThroughClosedHandle(stored);
+        await withHandle(async (reader) => {
+          expect(
+            await reader.get("state-1"),
+            "a record must outlive the worker connection that wrote it",
+          ).toStrictEqual(stored);
+        });
+      });
+
+      if (atomicTake) {
+        it(`hands a record to exactly one of ${CONCURRENT_CALLERS} independent handles taking it at once [contract:auth-request-storage/independent-handles/hands-record-exactly-n-handles]`, async () => {
+          const stored = record(clock);
+          await writeThroughClosedHandle(stored);
+          const results = await withHandles(CONCURRENT_CALLERS, (handles) =>
+            Promise.all(handles.map((handle) => handle.take("state-1"))),
+          );
+          expect(
+            results.filter((result) => result !== null),
+            "workers with their own connections taking one state at once " +
+              "must not each receive the PKCE verifier",
+          ).toStrictEqual([stored]);
+          await withHandle(async (fresh) => {
+            expect(
+              await fresh.get("state-1"),
+              "a taken record must be gone for every handle",
+            ).toBe(null);
+          });
+        });
       }
     });
   });

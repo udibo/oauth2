@@ -166,3 +166,7 @@ ids:
   - rate-limit-store/reset/sends-key-back-fresh-window
   - rate-limit-store/reset/clears-only-key-given
   - rate-limit-store/reset/no-op-key-no-counter
+  # Independent handles for durable stores (PHP spike; Rust client thread).
+  - auth-request-storage/independent-handles/keeps-record-after-writer-closes
+  - auth-request-storage/independent-handles/hands-record-exactly-n-handles
+  - auth-request-storage/independent-handles-not-covered
