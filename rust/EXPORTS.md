@@ -169,8 +169,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `TokenExchangeGrant` | `udibo_oauth2::authorization::grants::TokenExchangeGrant` | authorization |  |
 | `TokenExchangeContext` | `udibo_oauth2::authorization::grants::TokenExchangeContext` | authorization |  |
 | `TokenExchangeEvent` | `udibo_oauth2::authorization::grants::TokenExchangeEvent` | authorization |  |
-| `TokenExchangeGrantOptions` | `udibo_oauth2::authorization::grants::TokenExchangeGrantOptions` | authorization |  |
-| `TokenExchangeGrantServices` | `udibo_oauth2::authorization::grants::TokenExchangeGrantServices` | authorization |  |
+| `TokenExchangeGrantOptions` |  |  | Not ported: Replaced by builder methods on `TokenExchangeGrant`: `with_resource_indicators`, `with_max_actor_depth`, `with_issuer`, `with_signing_keys`, `with_clock`, `on_exchange` (an `OnTokenExchange` trait) and `with_policy`, whose `TokenExchangePolicy` trait holds `may_act`, `impersonation` and `allow_public_client`. |
+| `TokenExchangeGrantServices` | `udibo_oauth2::authorization::ServerContext` | authorization |  |
 | `AccessTokenExtensions` | `udibo_oauth2::services::AccessTokenExtensions` | authorization |  |
 | `AccessTokenRequest` | `udibo_oauth2::services::AccessTokenRequest` | authorization |  |
 | `AuthorizationCodeTokenStore` | `udibo_oauth2::services::AuthorizationCodeTokenStore` | authorization |  |

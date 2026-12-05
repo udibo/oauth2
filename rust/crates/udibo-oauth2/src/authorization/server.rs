@@ -19,7 +19,8 @@ use super::context::{
 };
 use super::grants::{
     AuthorizationCodeGrant, BUILT_IN_GRANT_TYPES, ClientCredentialsGrant, DeviceAuthorizationGrant,
-    Grant, IssuedToken, PasswordGrant, RefreshTokenGrant, TokenBinding, TokenRequest,
+    Grant, IssuedToken, PasswordGrant, RefreshTokenGrant, TokenBinding, TokenExchangeGrant,
+    TokenRequest,
 };
 use super::redirect_uri::IsPublicSuffix;
 use super::signing_keys::{
@@ -199,6 +200,7 @@ where
     refresh_token: Option<Box<dyn Grant<T, R::Context>>>,
     client_credentials: Option<Box<dyn Grant<T, R::Context>>>,
     password: Option<Box<dyn Grant<T, R::Context>>>,
+    token_exchange: Option<Box<dyn Grant<T, R::Context>>>,
     grants: Vec<Box<dyn Grant<T, R::Context>>>,
     realm: String,
     clock: Arc<dyn Clock>,
@@ -308,6 +310,15 @@ where
         R::Context: PasswordContext<T> + 'static,
     {
         self.password = Some(Box::new(grant));
+        self
+    }
+
+    /// Serves `urn:ietf:params:oauth:grant-type:token-exchange` (RFC 8693)
+    /// with `grant`. The context's token store must keep a token's actor
+    /// and exchange link; read [`TokenExchangeGrant`] before enabling it.
+    #[must_use]
+    pub fn token_exchange(mut self, grant: TokenExchangeGrant<T>) -> Self {
+        self.token_exchange = Some(Box::new(grant));
         self
     }
 
@@ -498,6 +509,7 @@ where
             .chain(self.refresh_token)
             .chain(self.client_credentials)
             .chain(self.password)
+            .chain(self.token_exchange)
             .collect();
         for grant in self.grants {
             let grant_type = grant.grant_type();
@@ -618,6 +630,7 @@ where
             refresh_token: None,
             client_credentials: None,
             password: None,
+            token_exchange: None,
             grants: Vec::new(),
             realm: DEFAULT_REALM.to_owned(),
             clock: Arc::new(SystemClock),
