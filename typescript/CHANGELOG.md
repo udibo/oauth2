@@ -1,3 +1,9 @@
+## [0.102.1](https://github.com/udibo/oauth2/compare/0.102.0...0.102.1) (2026-12-05)
+
+### Bug Fixes
+
+* **typescript:** check every field replacePending stores ([#445](https://github.com/udibo/oauth2/issues/445)) ([06629ac](https://github.com/udibo/oauth2/commit/06629acf4107783b8eccdb8e59b6306f56d6f9a1)), closes [#311](https://github.com/udibo/oauth2/issues/311)
+
 ## [0.102.0](https://github.com/udibo/oauth2/compare/0.101.0...0.102.0) (2026-12-05)
 
 ### ⚠ BREAKING CHANGES
