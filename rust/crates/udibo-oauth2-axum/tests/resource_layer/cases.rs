@@ -454,3 +454,59 @@ fn require_and_the_extractor_answer_500_outside_a_protect_layer() {
         assert_eq!(answer.body, "the route is not behind a Protect layer");
     }
 }
+
+#[test]
+fn answers_refusals_as_problem_details_when_the_server_says_so() {
+    let (server, _) = server();
+    let server = Arc::new(
+        Arc::try_unwrap(server)
+            .unwrap()
+            .with_error_format(udibo_oauth2::error::ErrorFormat::ProblemDetails),
+    );
+    let router = Router::new()
+        .route("/me", get(me))
+        .layer(Require::scope(server.clone(), "write".parse().unwrap()))
+        .layer(Protect::new(server.clone()));
+    let response = block_on(
+        router.clone().oneshot(
+            request(Method::GET, "/me", Some("forged"))
+                .body(Body::empty())
+                .unwrap(),
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        response.headers()[http::header::CONTENT_TYPE],
+        "application/problem+json"
+    );
+    let unknown = send(
+        router.clone(),
+        request(Method::GET, "/me", Some("forged"))
+            .body(Body::empty())
+            .unwrap(),
+    );
+    assert_eq!(unknown.status, StatusCode::UNAUTHORIZED);
+    let body: Value = serde_json::from_str(&unknown.body).unwrap();
+    assert_eq!(body["error"], "invalid_token");
+    assert_eq!(body["status"], 401);
+    assert_eq!(body["title"], "Invalid Token");
+    assert!(body.get("error_description").is_none());
+    assert!(
+        unknown
+            .challenge
+            .unwrap()
+            .contains("error=\"invalid_token\"")
+    );
+
+    let short = send(
+        router,
+        request(Method::GET, "/me", Some("read-token"))
+            .body(Body::empty())
+            .unwrap(),
+    );
+    assert_eq!(short.status, StatusCode::FORBIDDEN);
+    let body: Value = serde_json::from_str(&short.body).unwrap();
+    assert_eq!(body["error"], "insufficient_scope");
+    assert_eq!(body["status"], 403);
+    assert!(short.challenge.unwrap().contains("scope=\"write\""));
+}

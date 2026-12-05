@@ -149,3 +149,82 @@ fn basic_auth_vectors() {
         );
     }
 }
+
+#[derive(Deserialize)]
+struct ErrorResponseVectors {
+    cases: Vec<ErrorResponseCase>,
+}
+
+#[derive(Deserialize)]
+struct ErrorResponseCase {
+    name: String,
+    code: String,
+    message: Option<String>,
+    error_uri: Option<String>,
+    #[serde(default)]
+    extensions: serde_json::Map<String, serde_json::Value>,
+    status: u16,
+    oauth2: RenderedError,
+    problem_details: RenderedError,
+}
+
+#[derive(Deserialize)]
+struct RenderedError {
+    content_type: String,
+    body: serde_json::Value,
+}
+
+fn assert_rendered(name: &str, response: &udibo_oauth2::Response, expected: &RenderedError) {
+    assert_eq!(
+        response
+            .headers()
+            .get(http::header::CONTENT_TYPE)
+            .map(|v| v.to_str().ok()),
+        Some(Some(expected.content_type.as_str())),
+        "{name}: content type"
+    );
+    let body: serde_json::Value =
+        serde_json::from_slice(response.body()).unwrap_or(serde_json::Value::Null);
+    assert_eq!(body, expected.body, "{name}: body");
+}
+
+#[test]
+fn error_response_vectors() {
+    use udibo_oauth2::error::{ErrorFormat, OAuth2Error};
+    let vectors: ErrorResponseVectors = load("error-responses.json");
+    for case in vectors.cases {
+        let code: ErrorCode = case
+            .code
+            .parse()
+            .unwrap_or_else(|_| panic!("{}: unknown code", case.name));
+        let mut error = OAuth2Error::new(code, case.message.unwrap_or_default());
+        if let Some(uri) = case.error_uri {
+            error = error.with_uri(uri);
+        }
+        for (name, value) in case.extensions {
+            error = error.with_extension(name, value);
+        }
+        assert_eq!(
+            error.status().as_u16(),
+            case.status,
+            "{}: status",
+            case.name
+        );
+        let oauth2 = ErrorFormat::OAuth2.response(&error);
+        assert_eq!(
+            oauth2.status().as_u16(),
+            case.status,
+            "{}: status",
+            case.name
+        );
+        assert_rendered(&case.name, &oauth2, &case.oauth2);
+        let problem = ErrorFormat::ProblemDetails.response(&error);
+        assert_eq!(
+            problem.status().as_u16(),
+            case.status,
+            "{}: status",
+            case.name
+        );
+        assert_rendered(&case.name, &problem, &case.problem_details);
+    }
+}
