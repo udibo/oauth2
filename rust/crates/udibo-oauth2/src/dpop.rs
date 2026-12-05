@@ -21,7 +21,7 @@ use crate::crypto::{
     Active, Jwk, Provider, SignatureAlgorithm, base64url_decode, base64url_encode, jwk_thumbprint,
     sha256,
 };
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, StoreError};
 
 #[cfg(test)]
 mod tests;
@@ -55,17 +55,16 @@ const PRIVATE_JWK_MEMBERS: [&str; 7] = ["d", "p", "q", "dp", "dq", "qi", "k"];
 ///
 /// # Errors
 ///
-/// An [`OAuth2Error`] when the store fails; wrap other failures with
-/// [`OAuth2Error::unexpected`].
+/// A [`StoreError`] when the store fails; `?` converts any error into one.
 #[async_trait]
 pub trait DpopReplayStore: Send + Sync {
     /// Records `key` as spent until `expires_at`; `false` when it already was.
-    async fn spend(&self, key: &str, expires_at: SystemTime) -> Result<bool, OAuth2Error>;
+    async fn spend(&self, key: &str, expires_at: SystemTime) -> Result<bool, StoreError>;
 }
 
 #[async_trait]
 impl<S: DpopReplayStore + ?Sized> DpopReplayStore for Arc<S> {
-    async fn spend(&self, key: &str, expires_at: SystemTime) -> Result<bool, OAuth2Error> {
+    async fn spend(&self, key: &str, expires_at: SystemTime) -> Result<bool, StoreError> {
         (**self).spend(key, expires_at).await
     }
 }
@@ -123,7 +122,7 @@ impl fmt::Debug for MemoryDpopReplayStore {
 
 #[async_trait]
 impl DpopReplayStore for MemoryDpopReplayStore {
-    async fn spend(&self, key: &str, expires_at: SystemTime) -> Result<bool, OAuth2Error> {
+    async fn spend(&self, key: &str, expires_at: SystemTime) -> Result<bool, StoreError> {
         let now = self.clock.now();
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if now >= state.next_prune {

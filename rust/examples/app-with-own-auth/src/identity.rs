@@ -115,7 +115,7 @@ impl DemoUsers {
     pub async fn user(
         &self,
         user_id: &str,
-    ) -> Result<Option<DemoUser>, udibo_oauth2::error::OAuth2Error> {
+    ) -> Result<Option<DemoUser>, udibo_oauth2::error::StoreError> {
         self.users.get(user_id).await
     }
 

@@ -10,7 +10,7 @@ use udibo_oauth2::client::{
     AuthRequestRecord, AuthRequestStorage, DiscoveryCache, DiscoveryCacheEntry, DiscoveryLoad,
     MemoryAuthRequestStorage, MemoryDiscoveryCache,
 };
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{OAuth2Error, StoreError};
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2_testing::contract::{
     AuthRequestStorageFixture, ClearScope, DiscoveryCacheFixture, Fixture, OpenHandle, block_on,
@@ -292,23 +292,23 @@ struct ReadThenDeleteConnection(Arc<Mutex<HashMap<String, AuthRequestRecord>>>);
 
 #[async_trait]
 impl AuthRequestStorage for ReadThenDeleteConnection {
-    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, OAuth2Error> {
+    async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, StoreError> {
         let record = self.0.lock().unwrap().get(state).cloned();
         yield_turn().await;
         Ok(record)
     }
 
-    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), OAuth2Error> {
+    async fn set(&self, state: &str, value: AuthRequestRecord) -> Result<(), StoreError> {
         self.0.lock().unwrap().insert(state.to_owned(), value);
         Ok(())
     }
 
-    async fn delete(&self, state: &str) -> Result<(), OAuth2Error> {
+    async fn delete(&self, state: &str) -> Result<(), StoreError> {
         self.0.lock().unwrap().remove(state);
         Ok(())
     }
 
-    async fn clear(&self) -> Result<(), OAuth2Error> {
+    async fn clear(&self) -> Result<(), StoreError> {
         self.0.lock().unwrap().clear();
         Ok(())
     }

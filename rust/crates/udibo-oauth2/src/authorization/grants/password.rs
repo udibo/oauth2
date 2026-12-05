@@ -157,6 +157,6 @@ impl<T: OAuth2Types, C: PasswordContext<T>> Grant<T, C> for PasswordGrant<T> {
             self.allow_refresh_token.then_some(&*self.clock),
         )
         .await?;
-        save_issued_token(context.token_store(), issued).await
+        Ok(save_issued_token(context.token_store(), issued).await?)
     }
 }

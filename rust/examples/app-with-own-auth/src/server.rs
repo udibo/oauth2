@@ -17,7 +17,7 @@ use udibo_oauth2::authorization::{
     AuthorizationCodeContext, DeviceAuthorizationContext, Endpoints, ServerContext,
 };
 use udibo_oauth2::clock::Clock;
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{OAuth2Error, StoreError};
 use udibo_oauth2::models::{AuthorizationCode, Client, DeviceAuthorization, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
@@ -225,7 +225,7 @@ impl AuthorizationCodeService<Demo> for SessionBoundCodes {
         client: &DemoClient,
         user: &DemoUser,
         scope: Option<&BasicScope>,
-    ) -> Result<String, OAuth2Error> {
+    ) -> Result<String, StoreError> {
         self.codes.generate_code(client, user, scope).await
     }
 
@@ -234,7 +234,7 @@ impl AuthorizationCodeService<Demo> for SessionBoundCodes {
         client: &DemoClient,
         user: &DemoUser,
         scope: Option<&BasicScope>,
-    ) -> Result<SystemTime, OAuth2Error> {
+    ) -> Result<SystemTime, StoreError> {
         self.codes.expires_at(client, user, scope).await
     }
 
@@ -246,7 +246,7 @@ impl AuthorizationCodeService<Demo> for SessionBoundCodes {
         self.codes.clock()
     }
 
-    async fn get(&self, code: &str) -> Result<Option<AuthorizationCode<Demo>>, OAuth2Error> {
+    async fn get(&self, code: &str) -> Result<Option<AuthorizationCode<Demo>>, StoreError> {
         let Some(authorization_code) = self.codes.get(code).await? else {
             return Ok(None);
         };
@@ -263,7 +263,7 @@ impl AuthorizationCodeService<Demo> for SessionBoundCodes {
     async fn save(
         &self,
         authorization_code: AuthorizationCode<Demo>,
-    ) -> Result<AuthorizationCode<Demo>, OAuth2Error> {
+    ) -> Result<AuthorizationCode<Demo>, StoreError> {
         self.seams.reach(Point::SavingCode).await;
         let saved = self.codes.save(authorization_code).await?;
         let now = SystemTime::now();
@@ -280,7 +280,7 @@ impl AuthorizationCodeService<Demo> for SessionBoundCodes {
         Ok(saved)
     }
 
-    async fn revoke(&self, code: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke(&self, code: &str) -> Result<bool, StoreError> {
         self.codes.revoke(code).await
     }
 }
@@ -360,7 +360,7 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
         &self,
         client: &DemoClient,
         scope: Option<&BasicScope>,
-    ) -> Result<String, OAuth2Error> {
+    ) -> Result<String, StoreError> {
         self.devices.generate_device_code(client, scope).await
     }
 
@@ -368,7 +368,7 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
         &self,
         client: &DemoClient,
         scope: Option<&BasicScope>,
-    ) -> Result<String, OAuth2Error> {
+    ) -> Result<String, StoreError> {
         self.devices.generate_user_code(client, scope).await
     }
 
@@ -376,14 +376,14 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
         &self,
         client: &DemoClient,
         scope: Option<&BasicScope>,
-    ) -> Result<SystemTime, OAuth2Error> {
+    ) -> Result<SystemTime, StoreError> {
         self.devices.expires_at(client, scope).await
     }
 
     async fn save(
         &self,
         authorization: DeviceAuthorization<Demo>,
-    ) -> Result<DeviceAuthorization<Demo>, OAuth2Error> {
+    ) -> Result<DeviceAuthorization<Demo>, StoreError> {
         let saved = self.devices.save(authorization).await?;
         let now = SystemTime::now();
         let mut index = lock(&self.index);
@@ -419,7 +419,7 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
     async fn get_by_device_code(
         &self,
         device_code: &str,
-    ) -> Result<Option<DeviceAuthorization<Demo>>, OAuth2Error> {
+    ) -> Result<Option<DeviceAuthorization<Demo>>, StoreError> {
         let Some(mut authorization) = self.devices.get_by_device_code(device_code).await? else {
             return Ok(None);
         };
@@ -444,7 +444,7 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
     async fn get_by_user_code(
         &self,
         user_code: &str,
-    ) -> Result<Option<DeviceAuthorization<Demo>>, OAuth2Error> {
+    ) -> Result<Option<DeviceAuthorization<Demo>>, StoreError> {
         self.devices.get_by_user_code(user_code).await
     }
 
@@ -453,7 +453,7 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
         key: DeviceAuthorizationKey<'_>,
         user: DemoUser,
         scope: Option<BasicScope>,
-    ) -> Result<DeviceAuthorization<Demo>, OAuth2Error> {
+    ) -> Result<DeviceAuthorization<Demo>, StoreError> {
         let approving_session = issuer_session();
         self.seams
             .reach(Point::ApprovingDevice(approving_session.clone()))
@@ -488,7 +488,7 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
     async fn deny(
         &self,
         key: DeviceAuthorizationKey<'_>,
-    ) -> Result<DeviceAuthorization<Demo>, OAuth2Error> {
+    ) -> Result<DeviceAuthorization<Demo>, StoreError> {
         self.devices.deny(key).await
     }
 
@@ -496,11 +496,11 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
         &self,
         key: DeviceAuthorizationKey<'_>,
         interval: Duration,
-    ) -> Result<DeviceAuthorization<Demo>, OAuth2Error> {
+    ) -> Result<DeviceAuthorization<Demo>, StoreError> {
         self.devices.update_last_polled(key, interval).await
     }
 
-    async fn revoke(&self, key: DeviceAuthorizationKey<'_>) -> Result<bool, OAuth2Error> {
+    async fn revoke(&self, key: DeviceAuthorizationKey<'_>) -> Result<bool, StoreError> {
         self.devices.revoke(key).await
     }
 }

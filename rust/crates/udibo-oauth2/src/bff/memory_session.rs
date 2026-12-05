@@ -13,7 +13,7 @@ use super::session_store::{
 use crate::client::Sleep;
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::random_uuid;
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, StoreError};
 
 /// An in-memory, stateful [`SessionStore`]: the cookie holds a random id
 /// and the data lives in this process, lost on restart. For one process,
@@ -316,19 +316,19 @@ struct MemoryLease {
 
 #[async_trait]
 impl RefreshLease for MemoryLease {
-    async fn update(&self, data: SessionData) -> Result<String, OAuth2Error> {
+    async fn update(&self, data: SessionData) -> Result<String, StoreError> {
         let mut state = self.inner.state();
         if !self.inner.holds(&state, &self.cookie_value, self.token) {
-            return Err(lost("the session's refresh lock was lost"));
+            return Err(lost("the session's refresh lock was lost").into());
         }
         let Some(session) = state.sessions.get_mut(&self.cookie_value) else {
-            return Err(lost("session is no longer active"));
+            return Err(lost("session is no longer active").into());
         };
         *session = data;
         Ok(self.cookie_value.clone())
     }
 
-    async fn destroy(&self, refresh_token: &str) -> Result<bool, OAuth2Error> {
+    async fn destroy(&self, refresh_token: &str) -> Result<bool, StoreError> {
         let mut state = self.inner.state();
         let stores_token = state
             .sessions
@@ -345,26 +345,26 @@ impl RefreshLease for MemoryLease {
 
 #[async_trait]
 impl SessionStore for MemorySessionStore {
-    async fn create(&self, data: SessionData) -> Result<String, OAuth2Error> {
+    async fn create(&self, data: SessionData) -> Result<String, StoreError> {
         let id = random_uuid();
         self.inner.state().sessions.insert(id.clone(), data);
         Ok(id)
     }
 
-    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, OAuth2Error> {
+    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, StoreError> {
         Ok(self.inner.state().sessions.get(cookie_value).cloned())
     }
 
-    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, OAuth2Error> {
+    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, StoreError> {
         let mut state = self.inner.state();
         let Some(session) = state.sessions.get_mut(cookie_value) else {
-            return Err(lost("session is no longer active"));
+            return Err(lost("session is no longer active").into());
         };
         *session = data;
         Ok(cookie_value.to_owned())
     }
 
-    async fn destroy(&self, cookie_value: &str) -> Result<(), OAuth2Error> {
+    async fn destroy(&self, cookie_value: &str) -> Result<(), StoreError> {
         self.inner.state().sessions.remove(cookie_value);
         Ok(())
     }
@@ -384,7 +384,7 @@ impl RefreshLockStore for MemorySessionStore {
         &self,
         cookie_value: &str,
         refresh: LockedRefresh,
-    ) -> Result<(), OAuth2Error> {
+    ) -> Result<(), StoreError> {
         let guard = self.acquire(cookie_value).await?;
         let lease = Arc::new(MemoryLease {
             inner: self.inner.clone(),
@@ -428,7 +428,7 @@ async fn renew(inner: Arc<Inner>, cookie_value: String, token: u64, lease: Durat
 
 #[async_trait]
 impl BackchannelLogoutStore for MemorySessionStore {
-    async fn destroy_by_logout(&self, criteria: &LogoutCriteria) -> Result<u64, OAuth2Error> {
+    async fn destroy_by_logout(&self, criteria: &LogoutCriteria) -> Result<u64, StoreError> {
         let mut state = self.inner.state();
         let before = state.sessions.len();
         state.sessions.retain(|_, data| {

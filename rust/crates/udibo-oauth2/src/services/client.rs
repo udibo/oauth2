@@ -1,13 +1,13 @@
 use async_trait::async_trait;
 
 use crate::OAuth2Types;
-use crate::error::OAuth2Error;
+use crate::error::StoreError;
 
 /// Looks up and authenticates OAuth 2.0 clients.
 #[async_trait]
 pub trait ClientService<T: OAuth2Types>: Send + Sync {
     /// The client with `id`, or `None`.
-    async fn get(&self, id: &str) -> Result<Option<T::Client>, OAuth2Error>;
+    async fn get(&self, id: &str) -> Result<Option<T::Client>, StoreError>;
 
     /// Authenticates a client from the credentials a request presented: the
     /// client on success, `None` on failure, which the server answers with
@@ -30,11 +30,11 @@ pub trait ClientService<T: OAuth2Types>: Send + Sync {
         &self,
         id: &str,
         secret: Option<&str>,
-    ) -> Result<Option<T::Client>, OAuth2Error>;
+    ) -> Result<Option<T::Client>, StoreError>;
 
     /// The user a client-credentials token acts for. `None` is the
     /// conformant case and yields a user-less machine token; resolve a user
     /// only when it is a principal of its own, such as a service account,
     /// never a human owner (RFC 9700 section 4.15).
-    async fn get_user(&self, client: &T::Client) -> Result<Option<T::User>, OAuth2Error>;
+    async fn get_user(&self, client: &T::Client) -> Result<Option<T::User>, StoreError>;
 }

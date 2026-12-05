@@ -224,7 +224,7 @@ pub async fn read_test_session(
     cookie_header: &str,
 ) -> Result<Option<SessionData>, OAuth2Error> {
     let value = cookie_value(cookie_header, bff.cookie_name())?;
-    bff.session_store().read(&value).await
+    Ok(bff.session_store().read(&value).await?)
 }
 
 fn cookie_value(header: &str, name: &str) -> Result<String, OAuth2Error> {

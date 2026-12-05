@@ -33,7 +33,7 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::crypto::sha256_hash;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, StoreError};
 use udibo_oauth2::models::{
     ActorClaim, AuthenticationContext, Client, RefreshToken, SigningAlgorithm, Token,
     TokenConfirmation, User,
@@ -150,7 +150,7 @@ struct Store {
 
 #[async_trait]
 impl TokenReader<App> for Store {
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, OAuth2Error> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, StoreError> {
         let Some(mut token) = self.inner.get_token(access_token).await? else {
             return Ok(None);
         };
@@ -181,11 +181,11 @@ impl TokenStore<App> for Store {
     async fn get_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<App>>, StoreError> {
         self.inner.get_refresh_token(refresh_token).await
     }
 
-    async fn save(&self, token: Token<App>) -> Result<Token<App>, OAuth2Error> {
+    async fn save(&self, token: Token<App>) -> Result<Token<App>, StoreError> {
         let exchanged = token.exchanged_from.is_some();
         let mut saved = self.inner.save(token).await?;
         if let (true, Some(field)) = (exchanged, self.faults.lock().unwrap().drop_on_save) {
@@ -197,14 +197,14 @@ impl TokenStore<App> for Store {
     async fn save_refresh_token(
         &self,
         token: RefreshToken<App>,
-    ) -> Result<RefreshToken<App>, OAuth2Error> {
+    ) -> Result<RefreshToken<App>, StoreError> {
         self.inner.save_refresh_token(token).await
     }
 
-    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, OAuth2Error> {
+    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, StoreError> {
         self.revoked.lock().unwrap().push(value.to_owned());
         if self.faults.lock().unwrap().fail_revoke {
-            return Err(OAuth2Error::new(ErrorCode::Server, "store down"));
+            return Err(OAuth2Error::new(ErrorCode::Server, "store down").into());
         }
         self.inner.revoke(value, token_type).await
     }
@@ -212,15 +212,15 @@ impl TokenStore<App> for Store {
     async fn get_revoked_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<App>>, StoreError> {
         self.inner.get_revoked_refresh_token(refresh_token).await
     }
 
-    async fn revoke_family(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_family(&self, family_id: &str) -> Result<bool, StoreError> {
         self.inner.revoke_family(family_id).await
     }
 
-    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, StoreError> {
         self.inner.revoke_by_user(user_id).await
     }
 }

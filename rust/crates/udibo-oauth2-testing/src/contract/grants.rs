@@ -14,7 +14,7 @@ use udibo_oauth2::authorization::{
     AuthenticatedClient, AuthorizationCodeContext, ClientAuthMethod, Form, Grant, IssuedToken,
     ServerContext, TokenRequest,
 };
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{OAuth2Error, StoreError};
 use udibo_oauth2::models::{AuthorizationCode, RefreshToken, Token};
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::services::{
@@ -36,7 +36,7 @@ pub(crate) struct Observed<'a, T: OAuth2Types> {
 
 #[async_trait]
 impl<T: OAuth2Types> TokenReader<T> for Observed<'_, T> {
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, OAuth2Error> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, StoreError> {
         self.inner.get_token(access_token).await
     }
 }
@@ -46,37 +46,37 @@ impl<T: OAuth2Types> TokenStore<T> for Observed<'_, T> {
     async fn get_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<T>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<T>>, StoreError> {
         self.inner.get_refresh_token(refresh_token).await
     }
 
-    async fn save(&self, token: Token<T>) -> Result<Token<T>, OAuth2Error> {
+    async fn save(&self, token: Token<T>) -> Result<Token<T>, StoreError> {
         self.inner.save(token).await
     }
 
     async fn save_refresh_token(
         &self,
         token: RefreshToken<T>,
-    ) -> Result<RefreshToken<T>, OAuth2Error> {
+    ) -> Result<RefreshToken<T>, StoreError> {
         self.inner.save_refresh_token(token).await
     }
 
-    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, OAuth2Error> {
+    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, StoreError> {
         self.inner.revoke(value, token_type).await
     }
 
     async fn get_revoked_refresh_token(
         &self,
         refresh_token: &str,
-    ) -> Result<Option<RefreshToken<T>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<T>>, StoreError> {
         self.inner.get_revoked_refresh_token(refresh_token).await
     }
 
-    async fn revoke_family(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_family(&self, family_id: &str) -> Result<bool, StoreError> {
         self.inner.revoke_family(family_id).await
     }
 
-    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, StoreError> {
         self.inner.revoke_by_user(user_id).await
     }
 }
@@ -87,14 +87,14 @@ impl<T: OAuth2Types> RefreshTokenStore<T> for Observed<'_, T> {
         &self,
         current: &RefreshToken<T>,
         next: RefreshToken<T>,
-    ) -> Result<Option<RefreshToken<T>>, OAuth2Error> {
+    ) -> Result<Option<RefreshToken<T>>, StoreError> {
         if let Some(barrier) = &self.before_rotate {
             barrier.after_claim().await?;
         }
         self.inner.rotate(current, next).await
     }
 
-    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, StoreError> {
         self.inner.has_live_refresh_token(family_id).await
     }
 
@@ -102,7 +102,7 @@ impl<T: OAuth2Types> RefreshTokenStore<T> for Observed<'_, T> {
         &self,
         tombstone: &RefreshToken<T>,
         grace: Duration,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, StoreError> {
         self.inner.is_within_replay_grace(tombstone, grace).await
     }
 }
@@ -114,7 +114,7 @@ impl<T: OAuth2Types> AuthorizationCodeTokenStore<T> for Observed<'_, T> {
         code: &str,
         authorization_code: &AuthorizationCode<T>,
         token: IssuedToken<T>,
-    ) -> Result<CodeExchange<T>, OAuth2Error> {
+    ) -> Result<CodeExchange<T>, StoreError> {
         self.inner
             .exchange_code(code, authorization_code, token)
             .await
@@ -125,7 +125,7 @@ impl<T: OAuth2Types> AuthorizationCodeTokenStore<T> for Observed<'_, T> {
         code: &str,
         client: Option<&T::Client>,
         code_verifier_hash: Option<&str>,
-    ) -> Result<bool, OAuth2Error> {
+    ) -> Result<bool, StoreError> {
         self.inner
             .revoke_code(code, client, code_verifier_hash)
             .await

@@ -21,7 +21,7 @@ use serde_json::{Map, Value, json};
 use udibo_oauth2::bff::{RefreshLease, SessionData, SessionStore, with_refresh_lock};
 use udibo_oauth2::client::TokenBundle;
 use udibo_oauth2::clock::{Clock, SystemClock};
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, StoreError};
 use udibo_oauth2::services::async_trait;
 
 use super::Fixture;
@@ -200,8 +200,8 @@ async fn refresh_token(store: &dyn SessionStore, value: &str) -> Option<String> 
         .map(|token| token.expose_secret().to_owned())
 }
 
-fn assert_invalid_grant(result: Result<String, OAuth2Error>, message: &str) {
-    match result {
+fn assert_invalid_grant(result: Result<String, StoreError>, message: &str) {
+    match result.map_err(OAuth2Error::from) {
         Err(error) => assert_eq!(error.code(), ErrorCode::InvalidGrant, "{message}"),
         Ok(_) => panic!("{message}"),
     }

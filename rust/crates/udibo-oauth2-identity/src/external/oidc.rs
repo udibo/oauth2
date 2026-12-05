@@ -342,7 +342,7 @@ impl OidcProvider {
             .map_err(|error| {
                 self.fail(
                     ExternalAuthErrorCode::ProviderError,
-                    describe_oauth2_error(&error),
+                    describe_oauth2_error(&OAuth2Error::from(error)),
                 )
             })?;
         let result = self

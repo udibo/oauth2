@@ -84,7 +84,7 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::dpop::DpopReplayStore;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, StoreError};
 use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, Token};
 use udibo_oauth2::services::{
     AuthorizationCodeService, AuthorizationCodeTokenStore, ClientService, CodeExchange,
@@ -216,7 +216,7 @@ pub(crate) async fn exchanged_device_code<T: OAuth2Types>(
 }
 
 fn exchanged<T: OAuth2Types>(
-    outcome: Result<CodeExchange<T>, OAuth2Error>,
+    outcome: Result<CodeExchange<T>, StoreError>,
 ) -> Result<Option<Token<T>>, OAuth2Error> {
     match outcome? {
         CodeExchange::Exchanged(token) => Ok(Some(token.into_token())),

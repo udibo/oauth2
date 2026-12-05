@@ -11,13 +11,12 @@
 //! with, and check an implementation with the contract kit in
 //! `udibo-oauth2-testing`.
 //!
-//! Every method returns `Result<_, OAuth2Error>`. An [`OAuth2Error`] a store
-//! returns reaches the response as that error; wrap any other failure with
-//! [`OAuth2Error::unexpected`], which answers `server_error` without exposing
-//! it.
+//! Every store method returns `Result<_, StoreError>`, which any
+//! `std::error::Error` converts into, so an implementation uses `?` on its
+//! database calls. An [`OAuth2Error`] a store returns reaches the response as
+//! that error; any other error answers `server_error` without exposing it.
 //!
 //! [`OAuth2Error`]: crate::error::OAuth2Error
-//! [`OAuth2Error::unexpected`]: crate::error::OAuth2Error::unexpected
 
 #[cfg(feature = "authorization")]
 mod authorization_code;

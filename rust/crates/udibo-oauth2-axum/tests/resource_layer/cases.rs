@@ -21,7 +21,7 @@ use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use udibo_oauth2::OAuth2Types;
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::{OAuth2Error, StoreError};
 use udibo_oauth2::models::{Client, RequireConditions, Token};
 use udibo_oauth2::resource::ResourceServer;
 use udibo_oauth2::scope::BasicScope;
@@ -51,7 +51,7 @@ struct Tokens(HashMap<String, Token<App>>);
 
 #[async_trait]
 impl TokenReader<App> for Tokens {
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, OAuth2Error> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, StoreError> {
         Ok(self.0.get(access_token).cloned())
     }
 }

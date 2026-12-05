@@ -3,7 +3,7 @@ use std::time::SystemTime;
 use super::grant::{IssuedToken, TokenBinding};
 use crate::OAuth2Types;
 use crate::clock::Clock;
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, StoreError};
 use crate::models::{AuthenticationContext, RefreshToken, Token};
 use crate::scope::Scope;
 use crate::services::random_uuid;
@@ -233,7 +233,7 @@ pub async fn generate_token<T: OAuth2Types>(
 pub async fn save_issued_token<T: OAuth2Types, S: TokenStore<T> + ?Sized>(
     store: &S,
     issued: IssuedToken<T>,
-) -> Result<IssuedToken<T>, OAuth2Error> {
+) -> Result<IssuedToken<T>, StoreError> {
     Ok(match issued {
         IssuedToken::Access(token) => IssuedToken::Access(store.save(token).await?),
         IssuedToken::WithRefresh(refresh) => {
@@ -255,9 +255,9 @@ pub fn binding_extensions(binding: Option<&TokenBinding>) -> AccessTokenExtensio
 /// error with a status below 500 refuses the exchange, so the code is spent;
 /// anything else is a failure, which leaves the code claimable.
 pub(crate) fn settle_code_exchange<T: OAuth2Types>(
-    outcome: Result<CodeExchange<T>, OAuth2Error>,
+    outcome: Result<CodeExchange<T>, StoreError>,
 ) -> Result<CodeExchange<T>, OAuth2Error> {
-    match outcome {
+    match outcome.map_err(OAuth2Error::from) {
         Err(error) if refuses_exchange(&error) => Ok(CodeExchange::Refused(error)),
         Ok(CodeExchange::Refused(error)) if !refuses_exchange(&error) => Err(error),
         outcome => outcome,

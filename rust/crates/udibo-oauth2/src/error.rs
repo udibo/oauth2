@@ -16,6 +16,10 @@ use udibo_http_error::{HttpError, PROBLEM_JSON, ProblemDetails};
 use crate::Response;
 use crate::models::ErrorResponse;
 
+mod store;
+
+pub use store::StoreError;
+
 /// The kind of an [`OAuth2Error`]: one variant per error code in
 /// `spec/errors.yaml`, with the HTTP status, title and default description the
 /// spec gives it.
@@ -377,6 +381,13 @@ impl OAuth2Error {
     /// [`source`](StdError::source).
     pub fn unexpected(source: impl StdError + Send + Sync + 'static) -> Self {
         Self::new(ErrorCode::Server, "unexpected error").with_source(source)
+    }
+
+    fn unexpected_boxed(source: Arc<dyn StdError + Send + Sync>) -> Self {
+        Self {
+            source: Some(source),
+            ..Self::new(ErrorCode::Server, "unexpected error")
+        }
     }
 
     /// Answers with `status` instead of the code's default.

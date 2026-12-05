@@ -5,6 +5,7 @@
     reason = "tests fail by panicking"
 )]
 
+use crate::error::StoreError;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -55,7 +56,7 @@ struct Tokens(HashMap<String, Token<App>>);
 
 #[async_trait]
 impl TokenReader<App> for Tokens {
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, OAuth2Error> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, StoreError> {
         Ok(self.0.get(access_token).cloned())
     }
 }

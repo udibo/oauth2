@@ -22,7 +22,7 @@ use udibo_oauth2::authorization::grants::PasswordGrant;
 use udibo_oauth2::authorization::signing_keys::{SigningKey, StaticSigningKeyProvider};
 use udibo_oauth2::authorization::{AuthorizationServer, Endpoints, PasswordContext, ServerContext};
 use udibo_oauth2::basic_auth::encode_basic_auth;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, StoreError};
 use udibo_oauth2::models::{Client, SigningAlgorithm, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
@@ -223,7 +223,7 @@ struct Refusing {
 
 #[async_trait]
 impl UserService<App> for Refusing {
-    async fn get(&self, _id: &str) -> Result<Option<TestUser>, OAuth2Error> {
+    async fn get(&self, _id: &str) -> Result<Option<TestUser>, StoreError> {
         Ok(None)
     }
 
@@ -231,8 +231,8 @@ impl UserService<App> for Refusing {
         &self,
         _username: &str,
         _password: &str,
-    ) -> Result<Option<TestUser>, OAuth2Error> {
-        Err((self.error)())
+    ) -> Result<Option<TestUser>, StoreError> {
+        Err((self.error)().into())
     }
 }
 

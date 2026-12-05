@@ -23,7 +23,7 @@ use http::{HeaderMap, StatusCode};
 use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::StoreError;
 use udibo_oauth2::models::Token;
 use udibo_oauth2::services::{TokenReader, async_trait};
 use url as _;
@@ -32,7 +32,7 @@ struct Stub(HashMap<&'static str, Token<Example>>);
 
 #[async_trait]
 impl TokenReader<Example> for Stub {
-    async fn get_token(&self, access_token: &str) -> Result<Option<Token<Example>>, OAuth2Error> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<Example>>, StoreError> {
         Ok(self.0.get(access_token).cloned())
     }
 }

@@ -4,7 +4,7 @@ use async_trait::async_trait;
 
 use crate::OAuth2Types;
 use crate::clock::{Clock, SystemClock};
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, OAuth2Error, StoreError};
 use crate::models::AuthorizationCode;
 
 /// [`AuthorizationCodeService::lifetime`]'s default: 10 minutes.
@@ -25,7 +25,7 @@ pub trait AuthorizationCodeService<T: OAuth2Types>: Send + Sync {
         client: &T::Client,
         user: &T::User,
         scope: Option<&T::Scope>,
-    ) -> Result<String, OAuth2Error> {
+    ) -> Result<String, StoreError> {
         let _ = (client, user, scope);
         Ok(random_uuid())
     }
@@ -37,13 +37,13 @@ pub trait AuthorizationCodeService<T: OAuth2Types>: Send + Sync {
         client: &T::Client,
         user: &T::User,
         scope: Option<&T::Scope>,
-    ) -> Result<SystemTime, OAuth2Error> {
+    ) -> Result<SystemTime, StoreError> {
         let _ = (client, user, scope);
         self.clock()
             .now()
             .checked_add(self.lifetime())
             .ok_or_else(|| {
-                OAuth2Error::new(ErrorCode::Server, "the code lifetime overflows the clock")
+                OAuth2Error::new(ErrorCode::Server, "the code lifetime overflows the clock").into()
             })
     }
 
@@ -60,7 +60,7 @@ pub trait AuthorizationCodeService<T: OAuth2Types>: Send + Sync {
     }
 
     /// The stored code, or `None`.
-    async fn get(&self, code: &str) -> Result<Option<AuthorizationCode<T>>, OAuth2Error>;
+    async fn get(&self, code: &str) -> Result<Option<AuthorizationCode<T>>, StoreError>;
 
     /// Stores a code, keeping its `authentication_context` and `resource`
     /// exactly: the authorization code grant reads the code back after
@@ -68,7 +68,7 @@ pub trait AuthorizationCodeService<T: OAuth2Types>: Send + Sync {
     async fn save(
         &self,
         authorization_code: AuthorizationCode<T>,
-    ) -> Result<AuthorizationCode<T>, OAuth2Error>;
+    ) -> Result<AuthorizationCode<T>, StoreError>;
 
     /// Deletes a code, answering `true` only for the call that removed a live
     /// code and `false` for every other: a code already revoked or never
@@ -78,7 +78,7 @@ pub trait AuthorizationCodeService<T: OAuth2Types>: Send + Sync {
     /// two steps, or answers `true` unconditionally, lets two concurrent
     /// exchanges both claim one code. In SQL this is a
     /// `DELETE ... WHERE code = $1` whose affected-row count is the answer.
-    async fn revoke(&self, code: &str) -> Result<bool, OAuth2Error>;
+    async fn revoke(&self, code: &str) -> Result<bool, StoreError>;
 }
 
 pub(crate) use crate::crypto::random_uuid;

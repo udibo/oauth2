@@ -6,7 +6,7 @@ use std::time::Duration;
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::crypto::sha256_hash;
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::StoreError;
 use udibo_oauth2::models::User as _;
 use udibo_oauth2::models::{AuthorizationCode, Client as _};
 use udibo_oauth2::services::{
@@ -94,7 +94,7 @@ where
         &*self.clock
     }
 
-    async fn get(&self, code: &str) -> Result<Option<AuthorizationCode<T>>, OAuth2Error> {
+    async fn get(&self, code: &str) -> Result<Option<AuthorizationCode<T>>, StoreError> {
         let Some((record, client_id, user_id)) =
             lock(&self.codes).get(&sha256_hash(code)).map(|stored| {
                 (
@@ -122,7 +122,7 @@ where
     async fn save(
         &self,
         authorization_code: AuthorizationCode<T>,
-    ) -> Result<AuthorizationCode<T>, OAuth2Error> {
+    ) -> Result<AuthorizationCode<T>, StoreError> {
         let stored = Stored {
             record: authorization_code.clone(),
             client_id: authorization_code.client.id().to_owned(),
@@ -132,7 +132,7 @@ where
         Ok(authorization_code)
     }
 
-    async fn revoke(&self, code: &str) -> Result<bool, OAuth2Error> {
+    async fn revoke(&self, code: &str) -> Result<bool, StoreError> {
         Ok(lock(&self.codes).remove(&sha256_hash(code)).is_some())
     }
 }

@@ -25,7 +25,7 @@ use udibo_oauth2::client::{
     AuthorizationServerEndpoints, DirectClient, DirectClientOptions, Sleep,
 };
 use udibo_oauth2::clock::Clock;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error, StoreError};
 use udibo_oauth2::services::{TokenStore, async_trait};
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 
@@ -267,11 +267,11 @@ impl InstanceStore {
 
 #[async_trait]
 impl SessionStore for InstanceStore {
-    async fn create(&self, data: SessionData) -> Result<String, OAuth2Error> {
+    async fn create(&self, data: SessionData) -> Result<String, StoreError> {
         self.shared.create(data).await
     }
 
-    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, OAuth2Error> {
+    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, StoreError> {
         let data = self.shared.read(cookie_value).await;
         if self.reads.fetch_add(1, Ordering::SeqCst) == 0 {
             self.first_read.set();
@@ -282,11 +282,11 @@ impl SessionStore for InstanceStore {
         data
     }
 
-    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, OAuth2Error> {
+    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, StoreError> {
         self.shared.update(cookie_value, data).await
     }
 
-    async fn destroy(&self, cookie_value: &str) -> Result<(), OAuth2Error> {
+    async fn destroy(&self, cookie_value: &str) -> Result<(), StoreError> {
         self.shared.destroy(cookie_value).await
     }
 
@@ -309,12 +309,9 @@ impl RefreshLockStore for InstanceStore {
         &self,
         cookie_value: &str,
         refresh: LockedRefresh,
-    ) -> Result<(), OAuth2Error> {
+    ) -> Result<(), StoreError> {
         if self.lock_fails {
-            return Err(OAuth2Error::new(
-                ErrorCode::TemporarilyUnavailable,
-                "lock_timeout",
-            ));
+            return Err(OAuth2Error::new(ErrorCode::TemporarilyUnavailable, "lock_timeout").into());
         }
         self.shared.with_refresh_lock(cookie_value, refresh).await
     }
