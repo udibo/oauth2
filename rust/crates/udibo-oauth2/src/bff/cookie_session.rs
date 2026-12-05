@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use async_trait::async_trait;
 use serde_json::{Map, Number, Value};
 
+use super::cookies::CookieConfigError;
 use super::session_store::{DEFAULT_SESSION_MAX_AGE, SessionData, SessionStore};
 use crate::client::TokenBundle;
 use crate::clock::{Clock, SystemClock};
@@ -38,6 +39,18 @@ pub enum CookieStoreConfigError {
     },
     /// The maximum age is zero.
     ZeroMaxAge,
+    /// The pending-request time to live is zero.
+    ZeroTtl,
+    /// The most pending requests a cookie carries is zero.
+    ZeroMaxPending,
+    /// The cookie attributes are ones no browser accepts.
+    Cookie(CookieConfigError),
+}
+
+impl From<CookieConfigError> for CookieStoreConfigError {
+    fn from(error: CookieConfigError) -> Self {
+        Self::Cookie(error)
+    }
 }
 
 impl fmt::Display for CookieStoreConfigError {
@@ -58,6 +71,12 @@ impl fmt::Display for CookieStoreConfigError {
                 "max age must be longer than zero: a cookie nobody can revoke has to \
                  expire on its own",
             ),
+            Self::ZeroTtl => f.write_str(
+                "ttl must be longer than zero: a pending sign-in has to outlive the \
+                 redirect to the identity provider",
+            ),
+            Self::ZeroMaxPending => f.write_str("max pending must be at least 1"),
+            Self::Cookie(error) => error.fmt(f),
         }
     }
 }

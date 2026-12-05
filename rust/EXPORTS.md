@@ -598,11 +598,11 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `HonoBffPaths` | `udibo_oauth2_axum::bff::BffPaths` | bff |  |
 | `HonoBffResourceServer` | `udibo_oauth2_axum::bff::BffResourceServer` | bff |  |
 | `SessionCookieTooLargeError` | `udibo_oauth2_axum::bff::SessionCookieTooLargeError` | bff |  |
-| `AuthRequestCookieOptions` | `udibo_oauth2::bff::AuthRequestCookieOptions` | bff |  |
+| `AuthRequestCookieOptions` | `udibo_oauth2::bff::CookieOptions` | bff | One struct for every BFF cookie; `same_site` is the `SameSite` enum. |
 | `AuthRequestStorageFactory` | `udibo_oauth2::bff::AuthRequestStorageFactory` | bff |  |
 | `EncryptedCookieAuthRequestStorage` | `udibo_oauth2::bff::EncryptedCookieAuthRequestStorage` | bff |  |
-| `encryptedCookieAuthRequestStorage` | `udibo_oauth2::bff::encrypted_cookie_auth_request_storage` | bff |  |
-| `EncryptedCookieAuthRequestStorageOptions` | `udibo_oauth2::bff::EncryptedCookieAuthRequestStorageOptions` | bff |  |
+| `encryptedCookieAuthRequestStorage` |  |  | Not ported: `EncryptedCookieAuthRequestStorage::builder(secret).build()`. |
+| `EncryptedCookieAuthRequestStorageOptions` | `udibo_oauth2::bff::EncryptedCookieAuthRequestStorageBuilder` | bff | `EncryptedCookieAuthRequestStorage::builder(secret)`; `build()` answers a `CookieStoreConfigError` instead of throwing, and derives the key then rather than on first use. |
 | `MemoryAuthRequestStorageFactory` | `udibo_oauth2::bff::MemoryAuthRequestStorageFactory` | bff |  |
 | `DEFAULT_PROXY_FORWARD_HEADERS` | `udibo_oauth2_axum::bff::DEFAULT_PROXY_FORWARD_HEADERS` | bff |  |
 | `HonoBffProxyOptions` | `udibo_oauth2_axum::bff::BffProxyOptions` | bff |  |

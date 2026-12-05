@@ -12,14 +12,22 @@
 //! A raw "token in cookie" store is deliberately not shipped: a leaked log
 //! line holding the cookie would be a working bearer token.
 
+mod auth_request_store;
 mod cookie_session;
+mod cookies;
 mod memory_session;
 mod session_store;
 
+pub use auth_request_store::{
+    AUTH_REQUEST_COOKIE_KEY_INFO, AuthRequestStorageFactory, DEFAULT_AUTH_REQUEST_COOKIE_TTL,
+    DEFAULT_MAX_PENDING, EncryptedCookieAuthRequestStorage,
+    EncryptedCookieAuthRequestStorageBuilder, MemoryAuthRequestStorageFactory,
+};
 pub use cookie_session::{
     CookieStoreConfigError, EncryptedCookieSessionStore, EncryptedCookieSessionStoreBuilder,
     SESSION_COOKIE_KEY_INFO,
 };
+pub use cookies::{CookieConfigError, CookieJar, CookieOptions, MAX_COOKIE_AGE, SameSite};
 pub use memory_session::MemorySessionStore;
 pub use session_store::{
     BackchannelLogoutStore, DEFAULT_SESSION_MAX_AGE, LockedRefresh, LogoutCriteria, RefreshLease,
