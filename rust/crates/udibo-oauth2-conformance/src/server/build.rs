@@ -200,7 +200,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 fn parse_scope(scopes: &[String]) -> Result<Scope, OAuth2Error> {
-    scopes.join(" ").parse()
+    Ok(Scope::try_from_tokens(scopes)?)
 }
 
 fn check_supported(seed: &Seed) -> Result<(), String> {

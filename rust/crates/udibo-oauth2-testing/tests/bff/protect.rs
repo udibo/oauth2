@@ -446,6 +446,45 @@ fn a_required_scope_the_token_grants_is_served() {
     assert_eq!(response.status(), StatusCode::OK);
 }
 
+#[test]
+fn a_required_scope_is_checked_with_the_resource_servers_predicate() {
+    let fixture = fixture();
+    let bff = plain_bff(&fixture);
+    let resource = Arc::new(
+        ResourceServer::new(ByHost::new(&fixture, None)).with_scope_predicate(
+            |granted: &Scope, required: &Scope| {
+                required.tokens().all(|token| {
+                    granted.contains(token)
+                        || token
+                            .split_once(':')
+                            .is_some_and(|(parent, _)| granted.contains(parent))
+                })
+            },
+        ),
+    );
+    let cookie = run(create_authenticated_test_session(
+        &bff,
+        fixture.tokens.as_ref(),
+        AuthenticatedTestSession::new(test_client())
+            .with_user(test_user())
+            .with_scope("repo".parse().unwrap()),
+    ))
+    .unwrap();
+
+    for (required, status) in [
+        ("repo:read", StatusCode::OK),
+        ("admin", StatusCode::FORBIDDEN),
+    ] {
+        let response = run(guard(
+            &bff,
+            &resource,
+            Req::get("/api/me").cookie(&cookie).build(),
+            Some(&required.parse().unwrap()),
+        ));
+        assert_eq!(response.status(), status, "{required}");
+    }
+}
+
 fn refused_refresh_bff(fixture: &Fixture) -> Bff {
     fixture
         .bff()

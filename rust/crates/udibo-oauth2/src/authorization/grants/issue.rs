@@ -31,6 +31,7 @@ pub fn parse_scope(text: Option<&str>) -> Result<Option<Scope>, OAuth2Error> {
     text.filter(|text| !text.is_empty())
         .map(str::parse)
         .transpose()
+        .map_err(OAuth2Error::from)
 }
 
 /// The scope to issue `client` and `user` (`None` for a client acting as its

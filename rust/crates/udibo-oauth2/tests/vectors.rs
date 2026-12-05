@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 use udibo_oauth2::basic_auth::{BasicAuth, encode_basic_auth, parse_basic_auth};
-use udibo_oauth2::error::ErrorCode;
+use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::pkce::{ChallengeMethods, validate_code_verifier};
 use udibo_oauth2::scope::Scope;
 
@@ -43,7 +43,7 @@ fn scope_vectors() {
             }
             None => {
                 assert_eq!(
-                    parsed.unwrap_err().code(),
+                    OAuth2Error::from(parsed.unwrap_err()).code(),
                     ErrorCode::InvalidScope,
                     "{}",
                     case.name

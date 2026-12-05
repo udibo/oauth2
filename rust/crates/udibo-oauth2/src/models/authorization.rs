@@ -43,10 +43,11 @@ pub enum OrganizationRequirement {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct RequireConditions {
-    /// Scope tokens the client must have been granted. [`Authorization::unmet`]
-    /// ignores them: the resource server asserts scope itself so its
-    /// `insufficient_scope` challenge stays the same.
-    pub scope: Vec<String>,
+    /// The scope the client must have been granted, parsed once when the
+    /// conditions are built. [`Authorization::unmet`] ignores it: the
+    /// resource server asserts scope itself, with its scope predicate, so
+    /// its `insufficient_scope` challenge stays the same.
+    pub scope: Option<Scope>,
     /// Permissions the subject must hold ([`Authorization::can`]).
     pub permission: Vec<String>,
     /// Issuer-wide roles the subject must hold ([`Authorization::has_role`]).
@@ -160,6 +161,11 @@ impl Authorization {
     /// Whether the client was granted every token of the space-delimited
     /// `scope`: the delegation check, distinct from what the person may do.
     /// `false` when the granted scope is unknown or `scope` does not parse.
+    ///
+    /// This is literal containment. It does not apply a resource server's
+    /// scope predicate: on a server built `with_scope_predicate`, a handler
+    /// asks the server's `has_scope` instead, so it gets the answer the
+    /// server's own check gave.
     pub fn has_scope(&self, scope: &str) -> bool {
         let Some(granted) = &self.scope else {
             return false;

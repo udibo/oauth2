@@ -298,25 +298,15 @@ impl<T: OAuth2Types, R> Require<T, R> {
         }
     }
 
-    /// Requires every condition: the scope, then the organization, roles
-    /// and permissions.
-    ///
-    /// # Errors
-    ///
-    /// `invalid_scope` when a required scope does not parse, so a
-    /// misconfigured route fails when it is built rather than on each
-    /// request.
-    pub fn conditions(
-        server: Arc<ResourceServer<T, R>>,
-        conditions: RequireConditions,
-    ) -> Result<Self, OAuth2Error> {
-        if !conditions.scope.is_empty() {
-            conditions.scope.join(" ").parse::<Scope>()?;
-        }
-        Ok(Self {
+    /// Requires every condition: the scope (with the server's scope
+    /// predicate), then the organization, roles and permissions. The scope
+    /// is a parsed [`Scope`], so a route cannot be built with one that does
+    /// not parse.
+    pub fn conditions(server: Arc<ResourceServer<T, R>>, conditions: RequireConditions) -> Self {
+        Self {
             server,
             check: Check::Conditions(Arc::new(conditions)),
-        })
+        }
     }
 
     fn check(&self, authenticated: &Authenticated<T>) -> Result<(), OAuth2Error> {

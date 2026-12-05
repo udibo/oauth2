@@ -244,7 +244,7 @@ fn unmet_requires_any_active_organization_for_any() {
 #[test]
 fn unmet_ignores_scope_conditions() {
     let conditions = RequireConditions {
-        scope: strings(&["anything"]),
+        scope: Some("anything".parse().unwrap()),
         ..RequireConditions::default()
     };
     assert_eq!(from(&claims()).unmet(&conditions), None);

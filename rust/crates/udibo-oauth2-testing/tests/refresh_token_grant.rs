@@ -566,6 +566,23 @@ mod refreshing {
     }
 
     #[test]
+    fn narrows_by_literal_containment_so_a_hierarchy_is_expanded_at_issuance() {
+        let fixture = fixture();
+        seed(&fixture, "app", "expanded", |refresh| {
+            refresh.token.scope = Some("repo repo:read".parse().unwrap());
+        });
+        let (response, body) = refresh(&fixture, "expanded", "&scope=repo%3Aread");
+        assert_eq!(response.status(), StatusCode::OK, "{body}");
+        assert_eq!(body["scope"], "repo:read");
+
+        seed(&fixture, "app", "parent-only", |refresh| {
+            refresh.token.scope = Some("repo".parse().unwrap());
+        });
+        let (response, body) = refresh(&fixture, "parent-only", "&scope=repo%3Aread");
+        assert_eq!(body["error"], "invalid_scope", "{response:?}");
+    }
+
+    #[test]
     fn refuses_a_scope_outside_the_original_grant() {
         let fixture = fixture();
         seed(&fixture, "app", "r1", |_| {});

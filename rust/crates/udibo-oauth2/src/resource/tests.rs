@@ -418,30 +418,116 @@ fn refuses_missing_scope_with_403_naming_the_required_scope() {
     }
 }
 
+fn hierarchy(granted: &Scope, required: &Scope) -> bool {
+    required.tokens().all(|token| {
+        granted.contains(token)
+            || token
+                .split_once(':')
+                .is_some_and(|(parent, _)| granted.contains(parent))
+    })
+}
+
+fn hierarchy_server() -> Server {
+    let mut viewer = token("parent", Some("repo"), None);
+    viewer.claims = json!({ "roles": ["viewer"] }).as_object().cloned();
+    server(vec![
+        viewer,
+        token("none", None, None),
+        token("empty", Some(""), None),
+    ])
+    .with_scope_predicate(hierarchy)
+}
+
+fn authenticated(server: &Server, value: &str) -> Authenticated<App> {
+    block_on(server.authenticate(&get(Some(&format!("Bearer {value}"))), None)).unwrap()
+}
+
 #[test]
 fn honors_a_scope_hierarchy_through_the_predicate_but_never_for_a_scopeless_token() {
-    let server = server(vec![
-        token("parent", Some("repo"), None),
-        token("none", None, None),
-    ])
-    .with_scope_predicate(|granted, required| {
-        required.tokens().all(|token| {
-            granted.contains(token)
-                || token
-                    .split_once(':')
-                    .is_some_and(|(parent, _)| granted.contains(parent))
-        })
-    });
+    let server = hierarchy_server();
     let accepted =
         block_on(server.authenticate(&get(Some("Bearer parent")), Some(&scope("repo:read"))));
     assert!(accepted.is_ok(), "{accepted:?}");
     let refused = block_on(server.authenticate(&get(Some("Bearer parent")), Some(&scope("admin"))))
         .unwrap_err();
     assert_eq!(refused.code(), ErrorCode::InsufficientScope);
-    let scopeless =
-        block_on(server.authenticate(&get(Some("Bearer none")), Some(&scope("repo:read"))))
-            .unwrap_err();
-    assert_eq!(scopeless.code(), ErrorCode::InsufficientScope);
+    for value in ["none", "empty"] {
+        let error = block_on(server.authenticate(
+            &get(Some(&format!("Bearer {value}"))),
+            Some(&scope("repo:read")),
+        ))
+        .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::InsufficientScope, "{value}");
+    }
+}
+
+#[test]
+fn never_asks_the_predicate_about_an_empty_or_absent_grant_and_lets_an_empty_requirement_pass() {
+    let server = server(vec![
+        token("scoped", Some("read"), None),
+        token("none", None, None),
+        token("empty", Some(""), None),
+    ])
+    .with_scope_predicate(|_, _| true);
+    for value in ["none", "empty"] {
+        assert!(!server.scope_satisfies(authenticated(&server, value).scope(), &scope("read")));
+    }
+    for value in ["scoped", "none", "empty"] {
+        assert!(
+            server.scope_satisfies(authenticated(&server, value).scope(), &Scope::empty()),
+            "{value}"
+        );
+    }
+    let plain = self::server(vec![token("none", None, None)]);
+    assert!(plain.scope_satisfies(None, &Scope::empty()));
+    assert!(!plain.scope_satisfies(Some(&Scope::empty()), &scope("read")));
+}
+
+#[test]
+fn server_has_scope_applies_the_predicate_where_authorization_has_scope_does_not() {
+    let server = hierarchy_server();
+    let parent = authenticated(&server, "parent");
+    assert!(server.has_scope(&parent, &scope("repo:read")));
+    assert!(!parent.authorization.has_scope("repo:read"));
+    assert!(!server.has_scope(&parent, &scope("admin")));
+}
+
+#[test]
+fn assert_authorized_uses_the_predicate_and_unmet_does_not_recheck_scope() {
+    let server = hierarchy_server();
+    let parent = authenticated(&server, "parent");
+    let mut conditions = RequireConditions {
+        scope: Some(scope("repo:read")),
+        role: vec!["viewer".to_owned()],
+        ..RequireConditions::default()
+    };
+    assert!(server.assert_authorized(&parent, &conditions).is_ok());
+    conditions.scope = Some(scope("admin"));
+    let error = server.assert_authorized(&parent, &conditions).unwrap_err();
+    assert_eq!(error.code(), ErrorCode::InsufficientScope);
+}
+
+#[test]
+fn a_predicate_refusal_challenges_for_the_required_scope_in_both_error_formats() {
+    for format in [ErrorFormat::OAuth2, ErrorFormat::ProblemDetails] {
+        let server = hierarchy_server().with_error_format(format);
+        let error = block_on(
+            server.authenticate(&get(Some("Bearer parent")), Some(&scope("admin repo:read"))),
+        )
+        .unwrap_err();
+        let response = server.error_response(&error);
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{format:?}");
+        let header = response
+            .headers()
+            .get(WWW_AUTHENTICATE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default();
+        assert!(
+            header.contains("error=\"insufficient_scope\"")
+                && header.contains("scope=\"admin repo:read\""),
+            "{format:?}: {header}"
+        );
+    }
 }
 
 #[test]
@@ -452,7 +538,7 @@ fn checks_scope_then_the_first_unmet_condition() {
     let authenticated = block_on(server.authenticate(&get(Some("Bearer t")), None)).unwrap();
 
     let mut conditions = RequireConditions {
-        scope: vec!["read".to_owned()],
+        scope: Some(scope("read")),
         role: vec!["viewer".to_owned()],
         ..RequireConditions::default()
     };
@@ -462,13 +548,13 @@ fn checks_scope_then_the_first_unmet_condition() {
             .is_ok()
     );
 
-    conditions.scope = vec!["write".to_owned()];
+    conditions.scope = Some(scope("write"));
     let error = server
         .assert_authorized(&authenticated, &conditions)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::InsufficientScope);
 
-    conditions.scope = vec![];
+    conditions.scope = None;
     conditions.role = vec!["admin".to_owned()];
     let error = server
         .assert_authorized(&authenticated, &conditions)
