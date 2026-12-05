@@ -196,8 +196,10 @@ fn emits_email_verification_requested_completed_and_invalid_failed() {
 fn emits_email_verification_failed_with_reason_expired() {
     let clock = ManualClock::new();
     let made = make_event_service(|builder| {
-        let mut ttls = IdentityTtls::default();
-        ttls.email_verification = Duration::from_secs(1);
+        let ttls = IdentityTtls {
+            email_verification: Duration::from_secs(1),
+            ..IdentityTtls::default()
+        };
         builder.tokens(tokens_on(&clock)).ttls(ttls)
     });
     let user = sign_up(&made.service, "hunter2hunter2", email("a@b.co"));

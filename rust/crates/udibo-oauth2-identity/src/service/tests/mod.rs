@@ -1,7 +1,7 @@
 //! Ported from `typescript/src/identity/service.test.ts` and
 //! `partial-failures.test.ts`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -20,16 +20,18 @@ use crate::test_support::ManualClock;
 use crate::token_flow::{MemoryTokenFlowStore, TokenFlowStore};
 
 mod basics;
+mod concurrent_lockout;
 mod events;
 mod lockout;
-mod concurrent_lockout;
+mod passwordless;
 mod rehash;
-mod upgrade;
-mod timing;
 mod resolver;
+mod timing;
+mod upgrade;
 
 pub(super) type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
-pub(super) type Hook<A, R> = Arc<dyn Fn(A) -> BoxFut<Option<Result<R, IdentityError>>> + Send + Sync>;
+pub(super) type Hook<A, R> =
+    Arc<dyn Fn(A) -> BoxFut<Option<Result<R, IdentityError>>> + Send + Sync>;
 
 pub(super) type ReplaceArgs = (
     String,
@@ -154,7 +156,9 @@ impl Store {
         if let Some(user) = state.by_id.get_mut(user_id) {
             user.email = Some(email.to_owned());
         }
-        state.email_to_id.insert(email.to_owned(), user_id.to_owned());
+        state
+            .email_to_id
+            .insert(email.to_owned(), user_id.to_owned());
     }
 
     /// The in-memory compare-and-set, for hooks that wrap it.
@@ -224,7 +228,11 @@ impl IdentityUserStore for Store {
     type User = TestUser;
     type Profile = Profile;
 
-    async fn create(&self, profile: Profile, credential: PasswordCredential) -> Result<TestUser, IdentityError> {
+    async fn create(
+        &self,
+        profile: Profile,
+        credential: PasswordCredential,
+    ) -> Result<TestUser, IdentityError> {
         let hook = self.hooks().create.clone();
         if let Some(hook) = hook
             && let Some(result) = hook(()).await
@@ -243,7 +251,10 @@ impl IdentityUserStore for Store {
         Ok(user)
     }
 
-    async fn find_by_identifier(&self, identifier: &str) -> Result<Option<TestUser>, IdentityError> {
+    async fn find_by_identifier(
+        &self,
+        identifier: &str,
+    ) -> Result<Option<TestUser>, IdentityError> {
         let hook = self.hooks().find_by_identifier.clone();
         if let Some(hook) = hook
             && let Some(result) = hook(identifier.to_owned()).await
@@ -287,7 +298,10 @@ impl IdentityUserStore for Store {
             .and_then(|user| user.email.clone()))
     }
 
-    async fn get_credential(&self, user_id: &str) -> Result<Option<PasswordCredential>, IdentityError> {
+    async fn get_credential(
+        &self,
+        user_id: &str,
+    ) -> Result<Option<PasswordCredential>, IdentityError> {
         let hook = self.hooks().get_credential.clone();
         if let Some(hook) = hook
             && let Some(result) = hook(user_id.to_owned()).await
@@ -297,12 +311,20 @@ impl IdentityUserStore for Store {
         Ok(self.credential(user_id))
     }
 
-    async fn set_credential(&self, user_id: &str, credential: PasswordCredential) -> Result<(), IdentityError> {
+    async fn set_credential(
+        &self,
+        user_id: &str,
+        credential: PasswordCredential,
+    ) -> Result<(), IdentityError> {
         self.state().creds.insert(user_id.to_owned(), credential);
         Ok(())
     }
 
-    async fn reset_credential(&self, user_id: &str, credential: PasswordCredential) -> Result<u64, IdentityError> {
+    async fn reset_credential(
+        &self,
+        user_id: &str,
+        credential: PasswordCredential,
+    ) -> Result<u64, IdentityError> {
         let hook = self.hooks().reset_credential.clone();
         if let Some(hook) = hook
             && let Some(result) = hook((user_id.to_owned(), credential.clone())).await
@@ -337,7 +359,11 @@ impl IdentityUserStore for Store {
         Ok(self.replace_default(user_id, expected, credential, &binding))
     }
 
-    async fn mark_email_verified(&self, user_id: &str, email: Option<&str>) -> Result<(), IdentityError> {
+    async fn mark_email_verified(
+        &self,
+        user_id: &str,
+        email: Option<&str>,
+    ) -> Result<(), IdentityError> {
         let hook = self.hooks().mark_email_verified.clone();
         if let Some(hook) = hook
             && let Some(result) = hook((user_id.to_owned(), email.map(str::to_owned))).await
@@ -462,10 +488,6 @@ impl Events {
     pub(super) fn kinds(&self) -> Vec<&'static str> {
         self.all().iter().map(IdentityEvent::kind).collect()
     }
-
-    pub(super) fn clear(&self) {
-        self.0.lock().unwrap().clear();
-    }
 }
 
 /// Records every message a link hook gets.
@@ -498,12 +520,10 @@ impl Outbox {
     }
 
     pub(super) fn token(&self, index: usize) -> String {
-        self.0.lock().unwrap()[index].token.expose_secret().to_owned()
-    }
-
-    pub(super) fn last_token(&self) -> String {
-        let sent = self.0.lock().unwrap();
-        sent.last().unwrap().token.expose_secret().to_owned()
+        self.0.lock().unwrap()[index]
+            .token
+            .expose_secret()
+            .to_owned()
     }
 }
 
@@ -522,11 +542,6 @@ impl CodeOutbox {
 
     pub(super) fn all(&self) -> Vec<CodeDeliveryMessage> {
         self.0.lock().unwrap().clone()
-    }
-
-    pub(super) fn last_code(&self) -> String {
-        let sent = self.0.lock().unwrap();
-        sent.last().unwrap().code.expose_secret().to_owned()
     }
 }
 
@@ -615,11 +630,19 @@ pub(super) fn make_service() -> Made {
     }
 }
 
-pub(super) fn sign_up(service: &IdentityService<Store>, password: &str, profile: Profile) -> TestUser {
+pub(super) fn sign_up(
+    service: &IdentityService<Store>,
+    password: &str,
+    profile: Profile,
+) -> TestUser {
     run(service.sign_up(password, profile)).unwrap()
 }
 
-pub(super) fn sign_in(service: &IdentityService<Store>, identifier: &str, password: &str) -> Option<String> {
+pub(super) fn sign_in(
+    service: &IdentityService<Store>,
+    identifier: &str,
+    password: &str,
+) -> Option<String> {
     run(service.sign_in(identifier, password))
         .unwrap()
         .map(|user| user.id)
@@ -641,6 +664,3 @@ fn assert_send_futures(service: &IdentityService<Store>) {
     send(service.verify_sign_in_code("", ""));
     send(service.consume_sign_in_link("", ConsumeSignInLinkOptions::new()));
 }
-
-#[allow(dead_code)]
-fn unused(_: HashSet<()>, _: &dyn TokenFlowStore) {}

@@ -101,19 +101,21 @@ pub(in crate::service) fn track_replace_credential(store: &Arc<Store>) -> Arc<Tr
     let tracked = Arc::new(Tracked::default());
     let counter = tracked.clone();
     let inner = store.clone();
-    store.hooks().replace_credential = hook(move |(user_id, expected, credential, binding): ReplaceArgs| {
-        let counter = counter.clone();
-        let inner = inner.clone();
-        async move {
-            counter.calls.fetch_add(1, Ordering::SeqCst);
-            pause(1).await;
-            let won = inner.replace_default(&user_id, expected.as_ref(), credential, &binding);
-            if won {
-                counter.wins.fetch_add(1, Ordering::SeqCst);
+    store.hooks().replace_credential = hook(
+        move |(user_id, expected, credential, binding): ReplaceArgs| {
+            let counter = counter.clone();
+            let inner = inner.clone();
+            async move {
+                counter.calls.fetch_add(1, Ordering::SeqCst);
+                pause(1).await;
+                let won = inner.replace_default(&user_id, expected.as_ref(), credential, &binding);
+                if won {
+                    counter.wins.fetch_add(1, Ordering::SeqCst);
+                }
+                Some(Ok(won))
             }
-            Some(Ok(won))
-        }
-    });
+        },
+    );
     tracked
 }
 
@@ -149,7 +151,10 @@ fn rehashes_a_credential_weaker_than_the_current_configuration_after_it_verifies
     let stored = store.credential(&user.id).unwrap();
     assert_eq!(
         stored.params,
-        Some(PasswordHashParams::new(PBKDF2_SHA256, DEFAULT_PBKDF2_ITERATIONS))
+        Some(PasswordHashParams::new(
+            PBKDF2_SHA256,
+            DEFAULT_PBKDF2_ITERATIONS
+        ))
     );
     assert_ne!(
         stored.hash, credential.hash,
@@ -248,7 +253,12 @@ fn signs_in_both_overlapping_correct_sign_ins_when_only_one_rehash_can_win() {
         "a lost rehash race is not a failed attempt"
     );
     assert_eq!(
-        store.credential(&user.id).unwrap().params.unwrap().iterations,
+        store
+            .credential(&user.id)
+            .unwrap()
+            .params
+            .unwrap()
+            .iterations,
         DEFAULT_PBKDF2_ITERATIONS
     );
 }
@@ -260,11 +270,13 @@ fn still_rejects_the_sign_in_when_the_compare_and_set_misses_because_the_passwor
     let changed = run(fast_passwords().hash("changed-pw-1234"));
     let inner = store.clone();
     let written = changed.clone();
-    store.hooks().replace_credential = hook(move |(user_id, expected, credential, binding): ReplaceArgs| {
-        inner.state().creds.insert(user_id.clone(), written.clone());
-        let won = inner.replace_default(&user_id, expected.as_ref(), credential, &binding);
-        async move { Some(Ok(won)) }
-    });
+    store.hooks().replace_credential = hook(
+        move |(user_id, expected, credential, binding): ReplaceArgs| {
+            inner.state().creds.insert(user_id.clone(), written.clone());
+            let won = inner.replace_default(&user_id, expected.as_ref(), credential, &binding);
+            async move { Some(Ok(won)) }
+        },
+    );
     let events = Events::default();
     let lockout = Arc::new(CountingLockout::default());
     let service = default_builder(&store)
@@ -295,11 +307,13 @@ fn rejects_the_sign_in_when_the_compare_and_set_misses_and_the_credential_is_the
     let store = Store::new();
     let (user, _) = seed_legacy_user(&store);
     let inner = store.clone();
-    store.hooks().replace_credential = hook(move |(user_id, expected, credential, binding): ReplaceArgs| {
-        inner.remove_credential(&user_id);
-        let won = inner.replace_default(&user_id, expected.as_ref(), credential, &binding);
-        async move { Some(Ok(won)) }
-    });
+    store.hooks().replace_credential = hook(
+        move |(user_id, expected, credential, binding): ReplaceArgs| {
+            inner.remove_credential(&user_id);
+            let won = inner.replace_default(&user_id, expected.as_ref(), credential, &binding);
+            async move { Some(Ok(won)) }
+        },
+    );
     let events = Events::default();
     let lockout = Arc::new(CountingLockout::default());
     let service = default_builder(&store)

@@ -81,11 +81,17 @@ fn log_only_mode_records_lockout_events_but_never_blocks() {
     }
     assert!(matches!(
         made.events.last("lockout"),
-        IdentityEvent::Lockout { enforced: false, .. }
+        IdentityEvent::Lockout {
+            enforced: false,
+            ..
+        }
     ));
     assert!(matches!(
         made.events.last("sign_in.locked"),
-        IdentityEvent::SignInLocked { enforced: false, .. }
+        IdentityEvent::SignInLocked {
+            enforced: false,
+            ..
+        }
     ));
     assert!(sign_in(&made.service, "a@b.co", "hunter2hunter2").is_some());
 }
@@ -104,7 +110,10 @@ fn log_only_mode_emits_rate_limited_without_failing() {
     sign_in(&service, "ghost@b.co", "x");
     assert!(matches!(
         events.last("sign_in.rate_limited"),
-        IdentityEvent::SignInRateLimited { enforced: false, .. }
+        IdentityEvent::SignInRateLimited {
+            enforced: false,
+            ..
+        }
     ));
 }
 

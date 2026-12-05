@@ -11,8 +11,9 @@ use crate::lockout::LockoutStatus;
 
 const RESOLVER: Duration = Duration::from_millis(40);
 
-type ResolveFn =
-    dyn Fn(String, String) -> BoxFut<Result<Option<TestUser>, PasswordNotCheckedError>> + Send + Sync;
+type ResolveFn = dyn Fn(String, String) -> BoxFut<Result<Option<TestUser>, PasswordNotCheckedError>>
+    + Send
+    + Sync;
 
 pub(in crate::service) struct FnResolver {
     resolve: Box<ResolveFn>,
@@ -42,7 +43,11 @@ impl FnResolver {
 
 #[async_trait]
 impl UnknownIdentifierResolver<TestUser> for FnResolver {
-    async fn resolve(&self, identifier: &str, password: &str) -> Result<Option<TestUser>, PasswordNotCheckedError> {
+    async fn resolve(
+        &self,
+        identifier: &str,
+        password: &str,
+    ) -> Result<Option<TestUser>, PasswordNotCheckedError> {
         self.calls
             .lock()
             .unwrap()
@@ -114,7 +119,10 @@ fn hashed(password: &str) -> PasswordCredential {
 fn is_not_consulted_when_the_identifier_finds_an_account() {
     let resolver = FnResolver::refusing();
     let made = make_resolver_service(Store::new(), resolver.clone(), |b| b);
-    run(made.store.create(email("known@b.co"), hashed("right-password"))).unwrap();
+    run(made
+        .store
+        .create(email("known@b.co"), hashed("right-password")))
+    .unwrap();
     assert_eq!(sign_in(&made.service, "known@b.co", "wrong-password"), None);
     assert!(resolver.calls().is_empty());
 }
@@ -317,7 +325,10 @@ fn refuses_an_account_with_no_stored_credential() {
     let resolver = FnResolver::new(move |identifier, _| {
         let inner = inner.clone();
         async move {
-            let user = inner.create(email(&identifier), hashed("pw")).await.unwrap();
+            let user = inner
+                .create(email(&identifier), hashed("pw"))
+                .await
+                .unwrap();
             inner.remove_credential(&user.id);
             Ok(Some(user))
         }

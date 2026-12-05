@@ -211,11 +211,12 @@ fn still_rejects_the_imported_hash_sign_in_when_a_different_password_was_set() {
     let changed = run(fast_passwords().hash("changed-pw-1234"));
     let inner = store.clone();
     let written = changed.clone();
-    store.hooks().replace_credential = hook(move |(id, expected, credential, binding): ReplaceArgs| {
-        inner.state().creds.insert(id.clone(), written.clone());
-        let won = inner.replace_default(&id, expected.as_ref(), credential, &binding);
-        async move { Some(Ok(won)) }
-    });
+    store.hooks().replace_credential =
+        hook(move |(id, expected, credential, binding): ReplaceArgs| {
+            inner.state().creds.insert(id.clone(), written.clone());
+            let won = inner.replace_default(&id, expected.as_ref(), credential, &binding);
+            async move { Some(Ok(won)) }
+        });
     let events = Events::default();
     let lockout = Arc::new(CountingLockout::default());
     let service = builder(&store)
@@ -238,7 +239,11 @@ fn still_rejects_the_imported_hash_sign_in_when_a_different_password_was_set() {
         }
     ));
     assert_eq!(lockout.failures(), vec![user_id.clone()]);
-    assert_eq!(store.credential(&user_id), Some(changed), "the miss must not write");
+    assert_eq!(
+        store.credential(&user_id),
+        Some(changed),
+        "the miss must not write"
+    );
     assert_eq!(
         store.legacy(&user_id).as_deref(),
         Some("fakebcrypt$s3cret-pw")

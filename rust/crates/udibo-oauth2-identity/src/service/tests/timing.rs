@@ -128,7 +128,12 @@ impl AccountLockoutLike for LockoutHolding {
 
     async fn reserve_attempt(&self, user_id: &str) -> Result<LockoutFailureResult, IdentityError> {
         Ok(if *self.over_budget_user_id.lock().unwrap() == user_id {
-            LockoutFailureResult::new(4, true, false, Some(SystemTime::now() + Duration::from_secs(60)))
+            LockoutFailureResult::new(
+                4,
+                true,
+                false,
+                Some(SystemTime::now() + Duration::from_secs(60)),
+            )
         } else {
             LockoutFailureResult::new(1, false, false, None)
         })
@@ -235,7 +240,10 @@ fn costs_the_same_whether_the_account_is_unknown_native_or_still_on_an_imported_
         .collect();
     assert_eq!(
         timings,
-        RATIO_BRANCHES.iter().map(|branch| (*branch, FLOOR)).collect(),
+        RATIO_BRANCHES
+            .iter()
+            .map(|branch| (*branch, FLOOR))
+            .collect(),
         "every branch that fits inside the floor lands exactly on it"
     );
 }
@@ -244,7 +252,10 @@ fn costs_the_same_whether_the_account_is_unknown_native_or_still_on_an_imported_
 fn spends_a_password_hash_on_an_attempt_its_reservation_refuses() {
     let made = make_timing_service(Duration::ZERO);
     let branches = seed_branches(&made);
-    for branch in ["wrong native password", "attempt refused by its reservation"] {
+    for branch in [
+        "wrong native password",
+        "attempt refused by its reservation",
+    ] {
         assert_eq!(
             made.time
                 .elapsed(made.service.sign_in(branches[branch], "wrong-password")),

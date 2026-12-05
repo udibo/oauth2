@@ -169,11 +169,13 @@ fn log_only_mode_verifies_every_concurrent_guess_and_still_locks_once() {
     assert_eq!(lockouts, vec![(MAX_ATTEMPTS, false)]);
     let locked = made.events.of("sign_in.locked");
     assert_eq!(locked.len(), CONCURRENT_GUESSES - MAX_ATTEMPTS as usize);
-    assert!(
-        locked
-            .iter()
-            .all(|event| matches!(event, IdentityEvent::SignInLocked { enforced: false, .. }))
-    );
+    assert!(locked.iter().all(|event| matches!(
+        event,
+        IdentityEvent::SignInLocked {
+            enforced: false,
+            ..
+        }
+    )));
     assert_eq!(
         run(made.lockout.status(&user.id)).unwrap().failures,
         CONCURRENT_GUESSES as u32
@@ -203,11 +205,13 @@ fn log_only_mode_reports_an_account_the_status_read_already_found_locked_once_pe
         2,
         "the refused reservation must not report a lock the status read already reported"
     );
-    assert!(
-        locked
-            .iter()
-            .all(|event| matches!(event, IdentityEvent::SignInLocked { enforced: false, .. }))
-    );
+    assert!(locked.iter().all(|event| matches!(
+        event,
+        IdentityEvent::SignInLocked {
+            enforced: false,
+            ..
+        }
+    )));
 }
 
 struct ThrowingOnThreshold(AtomicUsize);
@@ -290,10 +294,7 @@ fn clears_the_reserved_attempt_when_the_sign_in_succeeds() {
         sign_in(&made.service, "a@b.co", "wrong");
     }
     let status = run(made.lockout.status(&user.id)).unwrap();
-    assert_eq!(
-        (status.locked, status.failures),
-        (false, MAX_ATTEMPTS - 1)
-    );
+    assert_eq!((status.locked, status.failures), (false, MAX_ATTEMPTS - 1));
 }
 
 #[test]

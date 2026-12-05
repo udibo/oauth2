@@ -329,7 +329,10 @@ impl TokenFlowStore for FailNextConsume {
         self.inner.save(record).await
     }
 
-    async fn get(&self, token_hash: &str) -> Result<Option<crate::token_flow::TokenFlowRecord>, IdentityError> {
+    async fn get(
+        &self,
+        token_hash: &str,
+    ) -> Result<Option<crate::token_flow::TokenFlowRecord>, IdentityError> {
         self.inner.get(token_hash).await
     }
 
@@ -344,7 +347,10 @@ impl TokenFlowStore for FailNextConsume {
         self.inner.delete_by_subject(purpose, subject).await
     }
 
-    async fn replace_pending(&self, record: crate::token_flow::TokenFlowRecord) -> Result<(), IdentityError> {
+    async fn replace_pending(
+        &self,
+        record: crate::token_flow::TokenFlowRecord,
+    ) -> Result<(), IdentityError> {
         self.inner.replace_pending(record).await
     }
 }
@@ -416,12 +422,9 @@ fn verify_email_leaves_the_link_usable_when_mark_email_verified_fails() {
 /// `makeEventService`: every link hook recording, sessions, events.
 pub(in crate::service) struct EventService {
     pub(in crate::service) service: IdentityService<Store>,
-    pub(in crate::service) store: Arc<Store>,
     pub(in crate::service) events: Events,
     pub(in crate::service) resets: Outbox,
     pub(in crate::service) verifications: Outbox,
-    pub(in crate::service) unlocks: Outbox,
-    pub(in crate::service) links: Outbox,
 }
 
 pub(in crate::service) struct FixedSessions(pub(in crate::service) Result<u64, &'static str>);
@@ -442,7 +445,8 @@ pub(in crate::service) fn make_event_service(
 ) -> EventService {
     let store = Store::new();
     let events = Events::default();
-    let (resets, verifications, unlocks, links) = Default::default();
+    let (resets, verifications, unlocks, links): (Outbox, Outbox, Outbox, Outbox) =
+        Default::default();
     let mut delivery = hooks();
     delivery.send_password_reset = Some(Outbox::hook(&resets));
     delivery.send_email_verification = Some(Outbox::hook(&verifications));
@@ -455,12 +459,9 @@ pub(in crate::service) fn make_event_service(
         .event_hook(events.hook());
     EventService {
         service: configure(builder).build().unwrap(),
-        store,
         events,
         resets,
         verifications,
-        unlocks,
-        links,
     }
 }
 
