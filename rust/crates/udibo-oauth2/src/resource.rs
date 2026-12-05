@@ -241,6 +241,11 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
         &self.realm
     }
 
+    /// The largest form body read looking for an `access_token`.
+    pub fn max_token_body_bytes(&self) -> usize {
+        self.max_token_body_bytes
+    }
+
     /// The resolver each request's context comes from.
     pub fn resolver(&self) -> &R {
         &self.resolver

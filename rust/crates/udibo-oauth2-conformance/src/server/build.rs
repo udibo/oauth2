@@ -28,7 +28,7 @@ use udibo_oauth2::authorization::{
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::dpop::{DpopNonceOptions, DpopOptions, MemoryDpopReplayStore};
-use udibo_oauth2::error::{ErrorCode, OAuth2Error, error_response};
+use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::models::{
     AccessTokenFormat, AuthenticationContext, Client, SigningAlgorithm, User,
 };
@@ -40,6 +40,7 @@ use udibo_oauth2::services::{
 };
 use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_axum::authorization::AuthorizationRoutes;
+use udibo_oauth2_axum::resource::{Protect, Protected};
 use udibo_oauth2_testing::{
     MemoryContext, MemoryDeviceAuthorizationService, MemoryTokenStore, MemoryUserService,
 };
@@ -510,27 +511,17 @@ fn into_axum(response: Response) -> axum::response::Response {
 }
 
 /// `GET /__resource`: the verified token's subject, client and scope.
-async fn resource(
-    server: &ResourceServer<App, HarnessResolver>,
-    request: axum::extract::Request,
-) -> axum::response::Response {
-    let (parts, _) = request.into_parts();
-    let request = Request::from_parts(parts, Bytes::new());
-    match server.authenticate(&request, None).await {
-        Ok(authenticated) => {
-            let body = json!({
-                "sub": authenticated.user().map(|user| user.id().into_owned()),
-                "client_id": authenticated.client().id(),
-                "scope": authenticated.scope().map(ToString::to_string),
-            });
-            let mut response = Response::new(Bytes::from(body.to_string()));
-            response
-                .headers_mut()
-                .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-            into_axum(response)
-        }
-        Err(error) => into_axum(error_response(&error)),
-    }
+async fn resource(Protected(authenticated): Protected<App>) -> axum::response::Response {
+    let body = json!({
+        "sub": authenticated.user().map(|user| user.id().into_owned()),
+        "client_id": authenticated.client().id(),
+        "scope": authenticated.scope().map(ToString::to_string),
+    });
+    let mut response = Response::new(Bytes::from(body.to_string()));
+    response
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    into_axum(response)
 }
 
 /// Builds the authorization server, its stores and its routes from `seed`.
@@ -722,10 +713,7 @@ pub(crate) fn build(seed: Seed, origin: &str) -> Result<Built, String> {
     let resource_server = Arc::new(resource_server);
     let router = routes.router().route(
         "/__resource",
-        get(move |request: axum::extract::Request| {
-            let server = resource_server.clone();
-            async move { resource(&server, request).await }
-        }),
+        get(resource).layer(Protect::new(resource_server)),
     );
     Ok(Built {
         router,
