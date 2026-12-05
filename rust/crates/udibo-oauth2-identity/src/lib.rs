@@ -14,6 +14,7 @@ pub mod events;
 pub mod hibp;
 pub mod identifier;
 pub mod lockout;
+pub mod mfa;
 pub mod migration;
 pub mod otp;
 pub mod password;

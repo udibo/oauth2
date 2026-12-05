@@ -1231,6 +1231,44 @@
     },
     "identity/service.ts#ConsumeSignInLinkOptions": {
       "note": "Built with `ConsumeSignInLinkOptions::default()`, `with_nonce` and `requiring_binding`."
+    },
+    "identity/mfa/totp.ts#GenerateTotpCodeOptions": {
+      "skip": "`generate_totp_code(key, at, &TotpSettings)` takes the fields as arguments; `TotpKey` says whether the secret is base32 or raw bytes."
+    },
+    "identity/mfa/totp.ts#OtpauthUriOptions": {
+      "skip": "`build_otpauth_uri(secret, issuer, account_name, &TotpSettings)` takes the fields as arguments."
+    },
+    "identity/mfa/totp.ts#VerifyTotpCodeOptions": {
+      "skip": "`verify_totp_code(key, code, at, &TotpSettings, windows)` takes the fields as arguments."
+    },
+    "identity/mfa/totp.ts#TotpVerification": {
+      "note": "`Invalid` or `Valid { matched_step }`; steps are `u64` and timestamps `SystemTime`."
+    },
+    "identity/mfa/recovery-codes.ts#GenerateRecoveryCodesOptions": {
+      "skip": "`generate_recovery_codes(count)` takes a `NonZeroUsize`."
+    },
+    "identity/mfa/recovery-codes.ts#VerifyRecoveryCodeOptions": {
+      "skip": "`verify_recovery_code(code, hashes)` takes the fields as arguments."
+    },
+    "identity/mfa/recovery-codes.ts#RecoveryCodeVerification": {
+      "skip": "`verify_recovery_code` answers `Option<usize>`, the matched index."
+    },
+    "identity/mfa/service.ts#MfaServiceOptions": {
+      "skip": "`MfaService::new(store)` with `with_totp`, `with_windows`, `with_recovery_code_count`, `with_rate_limiter`, `with_protection_mode`, `with_event_hook` and `with_clock`."
+    },
+    "identity/mfa/service.ts#MfaTotpOptions": {
+      "name": "TotpSettings",
+      "note": "Digits, period and algorithm; `windows` is `MfaService::with_windows`."
+    },
+    "identity/mfa/service.ts#MfaVerifyFailureReason": {
+      "module": "events",
+      "name": "MfaFailureReason"
+    },
+    "identity/mfa/service.ts#MfaVerifyOptions": {
+      "skip": "`MfaService::verify(user_id, code, method)` takes `Option<MfaMethod>`."
+    },
+    "identity/mfa/service.ts#StartEnrollmentOptions": {
+      "skip": "`MfaService::start_enrollment(user_id, issuer, account_name)` takes the fields as arguments."
     }
   }
 }

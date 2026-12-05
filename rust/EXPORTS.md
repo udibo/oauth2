@@ -490,35 +490,35 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `decodeTotpSecret` | `udibo_oauth2_identity::mfa::decode_totp_secret` |  |  |
 | `GeneratedTotpSecret` | `udibo_oauth2_identity::mfa::GeneratedTotpSecret` |  |  |
 | `generateTotpCode` | `udibo_oauth2_identity::mfa::generate_totp_code` |  |  |
-| `GenerateTotpCodeOptions` | `udibo_oauth2_identity::mfa::GenerateTotpCodeOptions` |  |  |
+| `GenerateTotpCodeOptions` |  |  | Not ported: `generate_totp_code(key, at, &TotpSettings)` takes the fields as arguments; `TotpKey` says whether the secret is base32 or raw bytes. |
 | `generateTotpSecret` | `udibo_oauth2_identity::mfa::generate_totp_secret` |  |  |
-| `OtpauthUriOptions` | `udibo_oauth2_identity::mfa::OtpauthUriOptions` |  |  |
+| `OtpauthUriOptions` |  |  | Not ported: `build_otpauth_uri(secret, issuer, account_name, &TotpSettings)` takes the fields as arguments. |
 | `TotpAlgorithm` | `udibo_oauth2_identity::mfa::TotpAlgorithm` |  |  |
-| `TotpVerification` | `udibo_oauth2_identity::mfa::TotpVerification` |  |  |
+| `TotpVerification` | `udibo_oauth2_identity::mfa::TotpVerification` |  | `Invalid` or `Valid { matched_step }`; steps are `u64` and timestamps `SystemTime`. |
 | `verifyTotpCode` | `udibo_oauth2_identity::mfa::verify_totp_code` |  |  |
-| `VerifyTotpCodeOptions` | `udibo_oauth2_identity::mfa::VerifyTotpCodeOptions` |  |  |
+| `VerifyTotpCodeOptions` |  |  | Not ported: `verify_totp_code(key, code, at, &TotpSettings, windows)` takes the fields as arguments. |
 | `GeneratedRecoveryCodes` | `udibo_oauth2_identity::mfa::GeneratedRecoveryCodes` |  |  |
 | `generateRecoveryCodes` | `udibo_oauth2_identity::mfa::generate_recovery_codes` |  |  |
-| `GenerateRecoveryCodesOptions` | `udibo_oauth2_identity::mfa::GenerateRecoveryCodesOptions` |  |  |
+| `GenerateRecoveryCodesOptions` |  |  | Not ported: `generate_recovery_codes(count)` takes a `NonZeroUsize`. |
 | `hashRecoveryCode` | `udibo_oauth2_identity::mfa::hash_recovery_code` |  |  |
 | `normalizeRecoveryCode` | `udibo_oauth2_identity::mfa::normalize_recovery_code` |  |  |
 | `RECOVERY_CODE_LENGTH` | `udibo_oauth2_identity::mfa::RECOVERY_CODE_LENGTH` |  |  |
-| `RecoveryCodeVerification` | `udibo_oauth2_identity::mfa::RecoveryCodeVerification` |  |  |
+| `RecoveryCodeVerification` |  |  | Not ported: `verify_recovery_code` answers `Option<usize>`, the matched index. |
 | `verifyRecoveryCode` | `udibo_oauth2_identity::mfa::verify_recovery_code` |  |  |
-| `VerifyRecoveryCodeOptions` | `udibo_oauth2_identity::mfa::VerifyRecoveryCodeOptions` |  |  |
+| `VerifyRecoveryCodeOptions` |  |  | Not ported: `verify_recovery_code(code, hashes)` takes the fields as arguments. |
 | `MemoryMfaStore` | `udibo_oauth2_identity::mfa::MemoryMfaStore` |  |  |
 | `MfaEnrollmentConfirmation` | `udibo_oauth2_identity::mfa::MfaEnrollmentConfirmation` |  |  |
 | `MfaEnrollmentStart` | `udibo_oauth2_identity::mfa::MfaEnrollmentStart` |  |  |
 | `MfaEnrollmentStatus` | `udibo_oauth2_identity::mfa::MfaEnrollmentStatus` |  |  |
 | `MfaService` | `udibo_oauth2_identity::mfa::MfaService` |  |  |
-| `MfaServiceOptions` | `udibo_oauth2_identity::mfa::MfaServiceOptions` |  |  |
+| `MfaServiceOptions` |  |  | Not ported: `MfaService::new(store)` with `with_totp`, `with_windows`, `with_recovery_code_count`, `with_rate_limiter`, `with_protection_mode`, `with_event_hook` and `with_clock`. |
 | `MfaStore` | `udibo_oauth2_identity::mfa::MfaStore` |  |  |
-| `MfaTotpOptions` | `udibo_oauth2_identity::mfa::MfaTotpOptions` |  |  |
+| `MfaTotpOptions` | `udibo_oauth2_identity::mfa::TotpSettings` |  | Digits, period and algorithm; `windows` is `MfaService::with_windows`. |
 | `MfaTotpRecord` | `udibo_oauth2_identity::mfa::MfaTotpRecord` |  |  |
 | `MfaVerification` | `udibo_oauth2_identity::mfa::MfaVerification` |  |  |
-| `MfaVerifyFailureReason` | `udibo_oauth2_identity::mfa::MfaVerifyFailureReason` |  |  |
-| `MfaVerifyOptions` | `udibo_oauth2_identity::mfa::MfaVerifyOptions` |  |  |
-| `StartEnrollmentOptions` | `udibo_oauth2_identity::mfa::StartEnrollmentOptions` |  |  |
+| `MfaVerifyFailureReason` | `udibo_oauth2_identity::events::MfaFailureReason` |  |  |
+| `MfaVerifyOptions` |  |  | Not ported: `MfaService::verify(user_id, code, method)` takes `Option<MfaMethod>`. |
+| `StartEnrollmentOptions` |  |  | Not ported: `MfaService::start_enrollment(user_id, issuer, account_name)` takes the fields as arguments. |
 
 ## `@udibo/oauth2/identity/passkeys`
 

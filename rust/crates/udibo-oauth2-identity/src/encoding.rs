@@ -117,6 +117,75 @@ pub(crate) fn js_length(value: &str) -> usize {
     value.encode_utf16().count()
 }
 
+/// Percent-encodes UTF-8 bytes as JavaScript's `encodeURIComponent` does.
+pub(crate) fn encode_uri_component(value: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}
+
+const BASE32_ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+fn base32_char(value: u32) -> char {
+    char::from(
+        BASE32_ALPHABET
+            .get((value & 31) as usize)
+            .copied()
+            .unwrap_or(b'A'),
+    )
+}
+
+/// RFC 4648 base32 without padding.
+pub(crate) fn encode_base32_unpadded(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len().div_ceil(5) * 8);
+    let mut buffer: u32 = 0;
+    let mut bits = 0;
+    for &byte in bytes {
+        buffer = (buffer << 8) | u32::from(byte);
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            out.push(base32_char(buffer >> bits));
+        }
+        buffer &= (1 << bits) - 1;
+    }
+    if bits > 0 {
+        out.push(base32_char(buffer << (5 - bits)));
+    }
+    out
+}
+
+/// Decodes unpadded RFC 4648 base32 (upper-case alphabet only), as the
+/// TypeScript decoder reads it once padding is stripped: a length leaving a
+/// remainder of 1, 3 or 6 when divided by 8 is refused, and leftover bits are
+/// dropped. `None` for anything else.
+pub(crate) fn decode_base32_unpadded(value: &str) -> Option<Vec<u8>> {
+    if matches!(value.len() % 8, 1 | 3 | 6) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(value.len() * 5 / 8);
+    let mut buffer: u32 = 0;
+    let mut bits = 0;
+    for byte in value.bytes() {
+        let index = BASE32_ALPHABET.iter().position(|&c| c == byte)?;
+        buffer = (buffer << 5) | index as u32;
+        bits += 5;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buffer >> bits) & 0xff) as u8);
+            buffer &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -6,13 +6,15 @@ use std::sync::Arc;
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2_identity::error::IdentityError;
 use udibo_oauth2_identity::lockout::{LockoutStore, MemoryLockoutStore};
+use udibo_oauth2_identity::mfa::{MemoryMfaStore, MfaStore};
 use udibo_oauth2_identity::otp::{MemoryOtpStore, OtpRecord, OtpStore};
 use udibo_oauth2_identity::rate_limit::{MemoryRateLimitStore, RateLimitStore};
 use udibo_oauth2_identity::token_flow::{MemoryTokenFlowStore, TokenFlowStore};
 use udibo_oauth2_testing::contract::{
-    Fixture, LockoutStoreFixture, OtpStoreFixture, RateLimitStoreFixture, TokenFlowStoreFixture,
-    run_lockout_store_contract_tests, run_otp_store_contract_tests,
-    run_rate_limit_store_contract_tests, run_token_flow_store_contract_tests,
+    Fixture, LockoutStoreFixture, MfaStoreFixture, OtpStoreFixture, RateLimitStoreFixture,
+    TokenFlowStoreFixture, run_lockout_store_contract_tests, run_mfa_store_contract_tests,
+    run_otp_store_contract_tests, run_rate_limit_store_contract_tests,
+    run_token_flow_store_contract_tests,
 };
 
 struct Memory {
@@ -20,6 +22,7 @@ struct Memory {
     otp: Arc<MemoryOtpStore>,
     rate_limit: MemoryRateLimitStore,
     lockout: MemoryLockoutStore,
+    mfa: MemoryMfaStore,
 }
 
 #[async_trait]
@@ -30,6 +33,7 @@ impl Fixture for Memory {
             otp: Arc::new(MemoryOtpStore::new()),
             rate_limit: MemoryRateLimitStore::new(),
             lockout: MemoryLockoutStore::new(),
+            mfa: MemoryMfaStore::new(),
         }
     }
 }
@@ -58,7 +62,14 @@ impl LockoutStoreFixture for Memory {
     }
 }
 
+impl MfaStoreFixture for Memory {
+    fn mfa_store(&self) -> &dyn MfaStore {
+        &self.mfa
+    }
+}
+
 run_token_flow_store_contract_tests!(Memory);
+run_mfa_store_contract_tests!(Memory);
 run_lockout_store_contract_tests!(Memory);
 run_otp_store_contract_tests!(Memory);
 run_rate_limit_store_contract_tests!(Memory);
@@ -70,6 +81,7 @@ mod attribute_form {
     run_otp_store_contract_tests!(Memory, allow(dead_code));
     run_rate_limit_store_contract_tests!(Memory, allow(dead_code));
     run_lockout_store_contract_tests!(Memory, allow(dead_code));
+    run_mfa_store_contract_tests!(Memory, allow(dead_code));
 }
 
 /// A store keeping one code per `(email, purpose)`: `create` replaces the
