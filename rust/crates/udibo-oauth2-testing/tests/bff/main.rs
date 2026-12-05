@@ -28,6 +28,7 @@ mod login_continuation;
 mod login_state;
 mod logout_and_paths;
 mod protect;
+mod proxy;
 mod refresh_failures;
 mod rp_logout;
 mod session_cookie_size;
@@ -721,6 +722,11 @@ impl Req {
             headers: HeaderMap::new(),
             body: Bytes::new(),
         }
+    }
+
+    pub(crate) fn method(mut self, method: Method) -> Self {
+        self.method = method;
+        self
     }
 
     pub(crate) fn header(mut self, name: &str, value: &str) -> Self {
