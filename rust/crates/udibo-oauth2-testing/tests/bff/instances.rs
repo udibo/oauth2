@@ -706,3 +706,51 @@ fn renews_a_running_refreshs_lease_so_a_waiting_instance_answers_502_instead_of_
     world.expect_no_reuse();
     world.expect_family_alive(&shared, &cookie);
 }
+
+#[test]
+fn keeps_the_rotated_tokens_when_the_request_is_dropped_after_the_server_rotated_them() {
+    let world = world(Duration::from_secs(1), None);
+    let shared = Arc::new(MemorySessionStore::new());
+    let barrier = Arc::new(Barrier::default());
+    let app = world.instance(
+        Arc::new(InstanceStore::new(&shared)),
+        noop(),
+        hold(&barrier),
+    );
+    let cookie = app.login_cookie(&world.fixture);
+    let before = stored_refresh_token(&shared, &cookie);
+
+    {
+        let mut request = Box::pin(app.handle(Req::get("/api/me").cookie(&cookie).build()));
+        while !*barrier
+            .reached
+            .set
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+        {
+            assert!(
+                futures_util::FutureExt::now_or_never(request.as_mut()).is_none(),
+                "the request must wait for the refresh"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    barrier.opened.set();
+    let mut after = stored_refresh_token(&shared, &cookie);
+    for _ in 0..400 {
+        if after != before {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+        after = stored_refresh_token(&shared, &cookie);
+    }
+
+    assert_ne!(
+        after, before,
+        "a request dropped after the server rotated the refresh token must not lose the new one"
+    );
+    assert_eq!(world.exchanges(), 1);
+    world.expect_family_alive(&shared, &cookie);
+    world.expect_signed_in(&me(&app, &cookie));
+    world.expect_no_reuse();
+}
