@@ -23,9 +23,17 @@ mod basics;
 mod events;
 mod lockout;
 mod concurrent_lockout;
+mod rehash;
 
 pub(super) type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 pub(super) type Hook<A, R> = Arc<dyn Fn(A) -> BoxFut<Option<Result<R, IdentityError>>> + Send + Sync>;
+
+pub(super) type ReplaceArgs = (
+    String,
+    Option<PasswordCredential>,
+    PasswordCredential,
+    ReplaceCredentialBinding,
+);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct TestUser {
@@ -90,9 +98,7 @@ pub(super) struct Hooks {
     pub(super) email_of: Option<Hook<TestUser, Option<String>>>,
     pub(super) get_credential: Option<Hook<String, Option<PasswordCredential>>>,
     pub(super) reset_credential: Option<Hook<(String, PasswordCredential), u64>>,
-    pub(super) replace_credential: Option<
-        Hook<(String, Option<PasswordCredential>, PasswordCredential, ReplaceCredentialBinding), bool>,
-    >,
+    pub(super) replace_credential: Option<Hook<ReplaceArgs, bool>>,
     pub(super) mark_email_verified: Option<Hook<(String, Option<String>), ()>>,
     pub(super) get_legacy_credential: Option<Hook<String, Option<String>>>,
     pub(super) clear_legacy_credential: Option<Hook<String, ()>>,
@@ -146,6 +152,50 @@ impl Store {
             user.email = Some(email.to_owned());
         }
         state.email_to_id.insert(email.to_owned(), user_id.to_owned());
+    }
+
+    /// The in-memory compare-and-set, for hooks that wrap it.
+    pub(super) fn replace_default(
+        &self,
+        user_id: &str,
+        expected: Option<&PasswordCredential>,
+        credential: PasswordCredential,
+        binding: &ReplaceCredentialBinding,
+    ) -> bool {
+        let mut state = self.state();
+        if let Some(bound) = &binding.legacy_credential
+            && state.legacy.get(user_id) != Some(bound)
+        {
+            return false;
+        }
+        if state.creds.get(user_id) != expected {
+            return false;
+        }
+        state.creds.insert(user_id.to_owned(), credential);
+        true
+    }
+
+    /// `importUser`: a user with an imported hash and no native credential.
+    pub(super) fn import_user(&self, email: &str, phc: &str) -> String {
+        let id = {
+            let mut state = self.state();
+            state.seq += 1;
+            format!("u{}", state.seq)
+        };
+        self.insert(
+            TestUser {
+                id: id.clone(),
+                email: Some(email.to_owned()),
+                username: None,
+            },
+            None,
+        );
+        self.set_legacy(&id, phc);
+        id
+    }
+
+    pub(super) fn legacy(&self, user_id: &str) -> Option<String> {
+        self.state().legacy.get(user_id).cloned()
     }
 
     /// Adds a user directly, as an import would.
@@ -281,17 +331,7 @@ impl IdentityUserStore for Store {
         {
             return result;
         }
-        let mut state = self.state();
-        if let Some(bound) = &binding.legacy_credential
-            && state.legacy.get(user_id) != Some(bound)
-        {
-            return Ok(false);
-        }
-        if state.creds.get(user_id) != expected {
-            return Ok(false);
-        }
-        state.creds.insert(user_id.to_owned(), credential);
-        Ok(true)
+        Ok(self.replace_default(user_id, expected, credential, &binding))
     }
 
     async fn mark_email_verified(&self, user_id: &str, email: Option<&str>) -> Result<(), IdentityError> {
