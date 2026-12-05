@@ -14,6 +14,7 @@ no loader.
 | `phc.json` | PHC string parsing. |
 | `legacy-password-hashes.json` | bcrypt, argon2 and scrypt hashes an account import may carry, for languages that ship those verifiers. |
 | `totp.json` | TOTP codes, including every RFC 6238 appendix B vector. |
+| `passkey-authenticator-data.json` | What each language's passkey parser reads from authenticator data, with per-language expectations where they differ on purpose: the malformed Ed25519 key Firefox 117 sent is accepted by TypeScript and refused by Rust. |
 | `recovery-codes.json` | Recovery code format, normalization and stored hash. |
 | `bff-auth-request-cookie.json` | BFF pending sign-in cookies sealed by TypeScript and by Rust, which each language must open to exactly the same records. |
 | `bff-cookie-header.json` | Which value a BFF reads for a cookie name from a `Cookie` header with duplicates, quotes, escapes and malformed pairs. |

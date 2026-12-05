@@ -9,6 +9,7 @@ import {
   hashRecoveryCode,
   normalizeRecoveryCode,
 } from "./identity/mfa/recovery-codes.ts";
+import { parseAuthenticatorData } from "@simplewebauthn/server/helpers";
 import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
 
@@ -369,6 +370,27 @@ describe("bff-proxy-url.json", () => {
         resolveProxyUrl(new URL(c.base), c.request_url, c.strip_prefix).href;
       if (c.error === undefined) expect(resolve()).toBe(c.url);
       else expect(resolve).toThrow(c.error);
+    });
+  }
+});
+
+describe("passkey-authenticator-data.json", () => {
+  const file = vectors<{
+    cases: {
+      name: string;
+      authenticator_data: string;
+      expected: { typescript: { credential_public_key: string } };
+    }[];
+  }>("passkey-authenticator-data.json");
+
+  for (const c of file.cases) {
+    it(c.name, () => {
+      const parsed = parseAuthenticatorData(
+        Uint8Array.from(Buffer.from(c.authenticator_data, "hex")),
+      );
+      expect(Buffer.from(parsed.credentialPublicKey!).toString("hex")).toBe(
+        c.expected.typescript.credential_public_key,
+      );
     });
   }
 });

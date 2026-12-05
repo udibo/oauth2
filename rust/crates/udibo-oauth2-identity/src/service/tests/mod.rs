@@ -25,6 +25,7 @@ mod concurrent_lockout;
 mod events;
 mod lockout;
 mod mailed;
+mod misconfiguration;
 mod not_checked;
 mod partial_failures;
 mod passwordless;
