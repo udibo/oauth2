@@ -56,6 +56,7 @@ macro_rules! run_token_flow_store_contract_tests {
                 claims_token_for_exactly_one_concurrent_redemption,
                 claims_both_tokens_when_two_are_redeemed_concurrently,
                 replaces_pairs_pending_records_with_new_one,
+                replace_round_trips_every_field_of_new_record,
                 replace_keeps_consumed_records_other_subjects_and_purposes,
                 leaves_exactly_one_of_concurrent_replacements_pending,
                 drops_pending_tokens_for_pair,
@@ -301,6 +302,41 @@ pub async fn replaces_pairs_pending_records_with_new_one<F: TokenFlowStoreFixtur
         case.get("new").await.map(|r| r.token_hash),
         Some(case.hash("new"))
     );
+}
+
+/// Round-trips every field of the record `replace_pending` stores, which is
+/// how the service stores every delivered link.
+/// [contract:token-flow-store/replacepending/round-trips-every-field-new]
+pub async fn replace_round_trips_every_field_of_new_record<F: TokenFlowStoreFixture>(fixture: &F) {
+    let case = Case::new(fixture);
+    case.save(case.record("old")).await;
+    let mut replacement = case.record("new");
+    replacement.expires_at = case.fixture.now() + Duration::from_secs(120);
+    replacement.created_at = case.fixture.now() - Duration::from_secs(1);
+    replacement.data = json!({
+        "email": "user@example.com",
+        "binding": "a-sign-in-link-binding",
+        "nested": {"list": [1, "two"]},
+    })
+    .as_object()
+    .cloned();
+    case.store()
+        .replace_pending(replacement.clone())
+        .await
+        .unwrap();
+    let fetched = case
+        .get("new")
+        .await
+        .expect("the replacement must be readable back");
+    assert_eq!(fetched.purpose, replacement.purpose);
+    assert_eq!(fetched.subject, replacement.subject);
+    assert_eq!(
+        fetched.data, replacement.data,
+        "a dropped binding turns a browser-bound link into an unbound one"
+    );
+    assert_eq!(fetched.expires_at, replacement.expires_at);
+    assert_eq!(fetched.created_at, replacement.created_at);
+    assert_eq!(fetched.consumed_at, None);
 }
 
 /// Keeps consumed records, other subjects and other purposes.
