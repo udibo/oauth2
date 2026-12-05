@@ -125,8 +125,7 @@ scenarios:
           cookie_absent: [__Host-oauth2_session]
 
   - id: bff.logout.cross-site-get-refused
-    title: With a SameSite=Lax session cookie, a cross-site top-level GET to the logout route carries the cookie and is refused with 403, and the session survives
-    configure: { cookie: { same_site: Lax } }
+    title: A cross-site top-level GET to the logout route carries the SameSite=Lax session cookie and is refused with 403, and the session survives
     steps:
       - *sign-in
       - browser: GET /auth/logout

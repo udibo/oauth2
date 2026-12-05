@@ -120,7 +120,7 @@ export async function checkHostedQuickstart(
         const cookies = await context.cookies(origin);
         expect(
           cookies.find((cookie) => cookie.name === "oauth2_session"),
-        ).toMatchObject({ httpOnly: true, sameSite: "Strict" });
+        ).toMatchObject({ httpOnly: true, sameSite: "Lax" });
         await page.getByRole("link", { name: "Sign out" }).click();
         await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
         await expect(page).toHaveURL(origin + "/");

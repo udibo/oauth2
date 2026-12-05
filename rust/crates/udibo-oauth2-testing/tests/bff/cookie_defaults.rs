@@ -38,7 +38,7 @@ fn refused(fixture: &Fixture, cookie: CookieOptions) -> String {
 }
 
 #[test]
-fn defaults_to_host_prefix_same_site_strict_secure_and_path_root_when_secure() {
+fn defaults_to_host_prefix_same_site_lax_secure_and_path_root_when_secure() {
     let fixture = fixture();
     let bff = plain(&fixture, CookieOptions::default()).build().unwrap();
     let set_cookie = set_cookie_after_login(&fixture, bff);
@@ -46,7 +46,7 @@ fn defaults_to_host_prefix_same_site_strict_secure_and_path_root_when_secure() {
         set_cookie.contains("__Host-oauth2_session="),
         "{set_cookie}"
     );
-    assert!(set_cookie.contains("SameSite=Strict"));
+    assert!(set_cookie.contains("SameSite=Lax"));
     assert!(set_cookie.contains("Secure"));
     assert!(set_cookie.contains("Path=/"));
     assert!(set_cookie.contains("HttpOnly"));

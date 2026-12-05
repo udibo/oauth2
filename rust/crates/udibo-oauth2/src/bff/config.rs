@@ -19,13 +19,21 @@ use crate::error::ServiceError;
 pub type Spawn = Arc<dyn Fn(BoxFuture<'static, ()>) + Send + Sync>;
 
 /// Settings for the BFF session cookie. Defaults follow the IETF "OAuth 2.0
-/// for Browser-Based Apps" BCP: `Secure`, `HttpOnly`, `SameSite=Strict`,
+/// for Browser-Based Apps" BCP: `Secure`, `HttpOnly`, `SameSite=Lax`,
 /// `Path=/`, no `Domain`, and the `__Host-` prefix when the other
 /// attributes allow it (`__Host-oauth2_session`, else `oauth2_session`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BffCookieOptions {
-    /// Name, path, `Secure`, `SameSite` (`Strict` by default) and domain.
-    /// The login-state cookie inherits `secure`, `path` and `domain`.
+    /// Name, path, `Secure`, `SameSite` and domain. The login-state cookie
+    /// inherits `secure`, `path` and `domain`.
+    ///
+    /// `SameSite` defaults to `Lax`, so the browser sends the new session
+    /// cookie on the redirect that follows the callback from a cross-site
+    /// authorization server; with `Strict` it does not, and the sign-in
+    /// loops. Cross-site requests other than top-level `GET` navigations
+    /// still carry no cookie, and CSRF protection is on by default. `Strict`
+    /// suits an authorization server on the same site, or a callback that
+    /// lands on a page of the app's own before it needs the session.
     pub cookie: CookieOptions,
     /// Whether the cookie is `HttpOnly`; on when `None`.
     pub http_only: Option<bool>,
@@ -525,5 +533,5 @@ impl From<CookieConfigError> for BffConfigError {
 }
 
 pub(crate) fn same_site_default(options: &BffCookieOptions) -> SameSite {
-    options.cookie.same_site.unwrap_or(SameSite::Strict)
+    options.cookie.same_site.unwrap_or(SameSite::Lax)
 }

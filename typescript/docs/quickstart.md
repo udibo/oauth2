@@ -150,9 +150,10 @@ serve(
 cookie, so it asks the BFF who is signed in with `bff.readSession(c)` and checks
 `isAuthenticated`. The callback returns to `/signed-in`, a public page on your
 app’s origin. That page opens the dashboard automatically, or you can follow
-its link. Starting this navigation on the app’s own page lets the browser send
-the default `SameSite=Strict` session cookie even when the issuer is on a
-different site. The memory stores and `secure: false` cookies suit plain-HTTP
+its link. The default `SameSite=Lax` session cookie would also ride a redirect
+straight from the callback; starting the navigation on the app’s own page keeps
+the flow working if you set `cookie.sameSite` to `"Strict"`, which the browser
+leaves off any request that follows a navigation from another site. The memory stores and `secure: false` cookies suit plain-HTTP
 local development only.
 
 ### Run it

@@ -151,7 +151,7 @@ export type HonoBffResourceServer<
 /**
  * Cookie settings for the BFF session cookie. Defaults follow the IETF
  * "OAuth 2.0 for Browser-Based Apps" BCP §6.1.3.2: `Secure`, `HttpOnly`,
- * `SameSite=Strict`, `Path=/`, no `Domain`, and the `__Host-` name prefix.
+ * `SameSite=Lax`, `Path=/`, no `Domain`, and the `__Host-` name prefix.
  *
  * The **default** name is prefix-aware: it carries `__Host-` only when every
  * attribute that prefix requires holds, and falls back to the bare name
@@ -185,9 +185,13 @@ export interface HonoBffCookieOptions {
   /** Marks the cookie HttpOnly. Defaults to `true`. */
   httpOnly?: boolean;
   /**
-   * SameSite attribute. Defaults to `"Strict"` (per the BCP). Use `"Lax"` if
-   * you run `sessionMode: "shared"` with a cross-origin IDP, so the cookie
-   * survives the cross-site callback return.
+   * SameSite attribute. Defaults to `"Lax"`, so the browser sends the new
+   * session cookie on the redirect that follows the callback from a
+   * cross-site authorization server (with `"Strict"` it does not, and the
+   * sign-in loops). Cross-site requests other than top-level `GET`
+   * navigations still carry no cookie, and CSRF protection is on by default.
+   * `"Strict"` suits an authorization server on the same site, or a callback
+   * that lands on a page of the app's own before it needs the session.
    *
    * `"None"` requires {@linkcode HonoBffCookieOptions.secure}; the constructor
    * throws on the combination rather than emitting a cookie every modern
@@ -589,7 +593,7 @@ export interface HonoBffOptions {
    *   readable beside the new one. The session the browser held at
    *   `/auth/login` is recorded in the pending authorization request
    *   ({@link AuthRequestRecord.replacesSession}) and destroyed too, so the
-   *   replacement holds when the browser leaves its `SameSite=Strict` session
+   *   replacement holds when the browser leaves a `SameSite=Strict` session
    *   cookie off the return from a cross-site authorization server. It is
    *   recorded when the store is not an {@link EncryptedCookieSessionStore},
    *   the cookie value is at most 512 characters, and `sessionStore.read`
@@ -604,10 +608,10 @@ export interface HonoBffOptions {
    *   `SameSite=Strict` cookie is not sent when `/auth/login` is reached from
    *   another site, and callbacks or sign-ins from one browser that are
    *   processed at the same moment each see the login-state cookie as it was
-   *   before the others answered. Link to `/auth/login` from the app's own
-   *   pages, or use a `SameSite=Lax` session cookie, which the browser sends
-   *   on a cross-site `/auth/login`; neither changes the case of two
-   *   callbacks processed at the same moment. A replaced
+   *   before the others answered. With `SameSite=Strict`, link to
+   *   `/auth/login` from the app's own pages; the default `SameSite=Lax`
+   *   cookie is sent on a cross-site `/auth/login`. Neither changes the case
+   *   of two callbacks processed at the same moment. A replaced
    *   session's refresh token is not revoked: an authorization server may
    *   extend a revocation to other tokens of the same grant or sign-in
    *   (RFC 7009 §2.1), the new ones included.
@@ -1294,7 +1298,7 @@ function cookieOpts(
     path,
     secure,
     httpOnly: opts?.httpOnly ?? true,
-    sameSite: (opts?.sameSite ?? "Strict") as "Lax" | "Strict" | "None",
+    sameSite: (opts?.sameSite ?? "Lax") as "Lax" | "Strict" | "None",
     domain,
     ...(maxAgeSeconds === undefined ? {} : { maxAge: maxAgeSeconds }),
   };
