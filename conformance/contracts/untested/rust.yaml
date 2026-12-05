@@ -1,8 +1,5 @@
 # Contract cases Rust lists but has not tagged yet, by the work that ports them.
 ids:
-  # Replays through the code grant (#306 to #310).
-  - code-exchange/revokes-exchanged-token-codes-own
-  - code-exchange/leaves-no-live-token-code
   # The resource server and client (#301 to #305).
   - token-flow-store/save-get/returns-null-unknown-token-hash
   - token-flow-store/save-get/round-trips-every-field-saved

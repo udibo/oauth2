@@ -83,6 +83,9 @@ enum Fault {
     Unlocked,
     /// Claims first and keeps the claim when the insert fails.
     Burns,
+    /// Claims first, and its `revoke_code` takes no lock, so a replay misses
+    /// the token still being inserted.
+    Blind,
 }
 
 struct Held {
@@ -169,7 +172,7 @@ impl AuthorizationCodeTokenStore<App> for Held {
         token: IssuedToken<App>,
     ) -> Result<CodeExchange<App>, OAuth2Error> {
         let _guard = self.lock(code).await;
-        if self.fault == Fault::Burns {
+        if matches!(self.fault, Fault::Burns | Fault::Blind) {
             if !self.codes.revoke(code).await? {
                 return Ok(CodeExchange::Claimed);
             }
@@ -195,7 +198,11 @@ impl AuthorizationCodeTokenStore<App> for Held {
         client: Option<&common::TestClient>,
         code_verifier_hash: Option<&str>,
     ) -> Result<bool, OAuth2Error> {
-        let _guard = self.lock(code).await;
+        let _guard = if self.fault == Fault::Blind {
+            None
+        } else {
+            self.lock(code).await
+        };
         self.inner
             .revoke_code(code, client, code_verifier_hash)
             .await
@@ -319,11 +326,13 @@ fault!(SoundKind, Fault::Sound);
 fault!(UnwiredKind, Fault::Unwired);
 fault!(UnlockedKind, Fault::Unlocked);
 fault!(BurnsKind, Fault::Burns);
+fault!(BlindKind, Fault::Blind);
 
 type Sound = Memory<Shaped<SoundKind>>;
 type Unwired = Memory<Shaped<UnwiredKind>>;
 type Unlocked = Memory<Shaped<UnlockedKind>>;
 type Burns = Memory<Shaped<BurnsKind>>;
+type Blind = Memory<Shaped<BlindKind>>;
 
 run_code_exchange_contract_tests!(Sound);
 run_device_code_exchange_contract_tests!(Sound);
@@ -357,6 +366,7 @@ fn held_cases_fail_a_store_that_never_awaits_the_barrier() {
         fails!(Unwired, code_exchange::refuses_second_exchange_starts_first),
         fails!(Unwired, code_exchange::does_not_hold_exchange_another),
         fails!(Unwired, code_exchange::rolls_claim_back_insert_fails),
+        fails!(Unwired, code_exchange::leaves_no_live_token_code),
         fails!(
             Unwired,
             device_code_exchange::refuses_second_exchange_starts_first
@@ -420,4 +430,15 @@ fn failed_insert_cases_fail_a_store_that_keeps_its_claim() {
     ] {
         assert!(failure.is_some());
     }
+}
+
+#[test]
+fn replay_case_fails_a_store_whose_revoke_code_misses_an_exchange_in_flight() {
+    let failure = fails!(Blind, code_exchange::leaves_no_live_token_code);
+    assert!(
+        failure
+            .as_deref()
+            .is_some_and(|message| message.contains("must still leave no live token")),
+        "{failure:?}"
+    );
 }

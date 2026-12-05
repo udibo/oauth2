@@ -17,10 +17,12 @@ use futures_util::future::maybe_done;
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::crypto::{random_token, sha256_hash};
+use udibo_oauth2::error::ErrorCode;
 use udibo_oauth2::models::{AuthorizationCode, Token};
 use udibo_oauth2::pkce::{generate_code_challenge, generate_code_verifier};
 use udibo_oauth2::services::CodeExchange;
 
+use super::grants::{CodeReuses, GrantContext, code_grant, redeem};
 use super::{
     AuthorizationCodeFixture, ClaimFixture, ServicesFixture, TokenStoreFixture, barrier_or_skip,
     exchanged_code, finish, race, settled_within,
@@ -52,6 +54,8 @@ macro_rules! run_code_exchange_contract_tests {
                 refuses_code_was_already_claimed,
                 keys_claim_saved_token_presented,
                 gives_concurrent_exchanges_code_exactly,
+                revokes_exchanged_token_codes_own,
+                leaves_no_live_token_code,
                 refuses_second_exchange_starts_first,
                 does_not_hold_exchange_another,
                 leaves_code_claimable_persists_nothing,
@@ -449,6 +453,84 @@ pub async fn gives_concurrent_exchanges_code_exactly<F: ClaimFixture + Authoriza
     );
     let all: Vec<_> = tokens.iter().collect();
     assert_eq!(live(fixture, &all).await.len(), 1);
+}
+
+/// Revokes the exchanged token when the code's own client replays it
+/// through the grant.
+/// [contract:code-exchange/revokes-exchanged-token-codes-own]
+pub async fn revokes_exchanged_token_codes_own<F: ClaimFixture + AuthorizationCodeFixture>(
+    fixture: &F,
+) {
+    let setup = setup(fixture).await;
+    let saved = saved_code(fixture, &setup).await;
+    let reuses = CodeReuses::default();
+    let grant = code_grant::<F>(&reuses);
+    let context = GrantContext::new(fixture, None);
+    let code = saved.code.code.expose_secret();
+    let issued = redeem(&grant, &context, &setup.client, code, &saved.verifier)
+        .await
+        .unwrap();
+
+    let replay = redeem(&grant, &context, &setup.client, code, &saved.verifier).await;
+
+    assert_eq!(replay.unwrap_err().code(), ErrorCode::InvalidGrant);
+    assert!(live(fixture, &[&issued]).await.is_empty());
+    assert_eq!(reuses.count(), 1);
+}
+
+/// Leaves no live token when the code is replayed through the grant while
+/// its exchange is in flight.
+/// [contract:code-exchange/leaves-no-live-token-code]
+pub async fn leaves_no_live_token_code<F: ClaimFixture + AuthorizationCodeFixture>(fixture: &F) {
+    let setup = setup(fixture).await;
+    let saved = saved_code(fixture, &setup).await;
+    let reuses = CodeReuses::default();
+    let grant = code_grant::<F>(&reuses);
+    let context = GrantContext::new(fixture, None);
+    let code = saved.code.code.expose_secret();
+
+    let mut first = pin!(maybe_done(redeem(
+        &grant,
+        &context,
+        &setup.client,
+        code,
+        &saved.verifier
+    )));
+    let mut replay = pin!(maybe_done(redeem(
+        &grant,
+        &context,
+        &setup.client,
+        code,
+        &saved.verifier
+    )));
+    if let Some(barrier) = fixture.claim_barrier() {
+        let hold = barrier.arm();
+        hold.until_held(first.as_mut(), UNHELD).await;
+        settled_within(replay.as_mut(), fixture.blocked_after()).await;
+        hold.release();
+    }
+    finish(first.as_mut(), replay.as_mut()).await;
+
+    let outcomes = [
+        first.as_mut().take_output().unwrap(),
+        replay.as_mut().take_output().unwrap(),
+    ];
+    let issued: Vec<_> = outcomes
+        .iter()
+        .filter_map(|outcome| outcome.as_ref().ok())
+        .collect();
+    let refused: Vec<_> = outcomes
+        .iter()
+        .filter_map(|outcome| outcome.as_ref().err())
+        .map(udibo_oauth2::error::OAuth2Error::code)
+        .collect();
+    assert_eq!(issued.len(), 1, "{outcomes:?}");
+    assert_eq!(refused, [ErrorCode::InvalidGrant]);
+    assert!(
+        live(fixture, &issued).await.is_empty(),
+        "a replay that lands while the exchange is between its claim and its insert must still leave no live token issued from the code: revoke_code has to see the token, or the replay has to wait for the exchange and lose the claim"
+    );
+    assert_eq!(reuses.count(), 1);
 }
 
 /// Refuses a second exchange that starts while the first is held after its

@@ -18,7 +18,7 @@ use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::models::{RefreshToken, Token};
 
-use super::refresh_grant::{GrantContext, Reuses, refresh, refresh_grant};
+use super::grants::{GrantContext, Reuses, refresh, refresh_grant};
 use super::{
     ClaimBarrier, ClaimFixture, ServicesFixture, barrier_or_skip, finish, race, settled_within,
 };
