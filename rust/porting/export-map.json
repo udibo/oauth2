@@ -1419,6 +1419,17 @@
     },
     "identity/external/apple-client-secret.ts#AppleClientSecretOptions": {
       "note": "`AppleClientSecretOptions::new(team_id, key_id, client_id, private_key)` with `with_expires_in`, `with_provider_id` and `with_clock`."
+    },
+    "adapters/hono/bff/auth-request-store.ts#AuthRequestCookieOptions": {
+      "name": "CookieOptions",
+      "note": "One struct for every BFF cookie; `same_site` is the `SameSite` enum."
+    },
+    "adapters/hono/bff/auth-request-store.ts#EncryptedCookieAuthRequestStorageOptions": {
+      "name": "EncryptedCookieAuthRequestStorageBuilder",
+      "note": "`EncryptedCookieAuthRequestStorage::builder(secret)`; `build()` answers a `CookieStoreConfigError` instead of throwing, and derives the key then rather than on first use."
+    },
+    "adapters/hono/bff/auth-request-store.ts#encryptedCookieAuthRequestStorage": {
+      "skip": "`EncryptedCookieAuthRequestStorage::builder(secret).build()`."
     }
   }
 }

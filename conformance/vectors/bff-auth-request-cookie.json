@@ -1,0 +1,26 @@
+{
+  "description": "BFF pending sign-in cookies sealed by EncryptedCookieAuthRequestStorage (HKDF-SHA-256 label udibo:oauth2:bff:auth-request-cookie:v1 plus ':context:' and the key context, AES-256-GCM as seal.json). The sealed JSON maps each state to its record, with camelCase members and createdAt in epoch milliseconds; maxAge null means the request carried none. Each language must open every sealed value here at `now_ms` (the time-to-live is the default 10 minutes) and read back exactly `pending`. Values were sealed once by TypeScript and once by Rust and are fixed.",
+  "secret": "vector-secret-at-least-32-bytes-long!!",
+  "key_context": "https://app.example",
+  "now_ms": 1800000000000,
+  "pending": {
+    "state-1": {
+      "codeVerifier": "verifier-1",
+      "returnTo": "/dashboard",
+      "scope": "openid profile",
+      "maxAge": 300,
+      "scopeForwarded": true,
+      "replacesSession": "session-1",
+      "createdAt": 1799999999000
+    },
+    "state-2": {
+      "codeVerifier": "verifier-2",
+      "maxAge": null,
+      "createdAt": 1800000000000
+    }
+  },
+  "sealed": {
+    "typescript": "7rpocMVlBxJmHwHhOK3ED9lx0Vggme26l2GGQf48GFy87hzpBEV7D9Q72U8VZ8gSsRxGK0rWkqq0Zg4KkZUJDqKMHyuD8jfMlm8L7SZZxHQ10E9WXiGBInH_hR_I56CGiBD3pA0iA-fcGdUmiJbvFLGQcxNvUMfTjJYJjZfnFSZ4ZDKwWh25eCLqzD7drPE41dMK7vDX58FkLS9luzdQZW_LeS8WWMDR6vL3GS3PzW4WGW2rJJQVn3ytIutTlAUtDcrWMTiH85fJhpfqF3P4Stgl3XXpd1glHWpBsvG-EY8PsKl_mF68t7SZ0AJvAtEdg_kzOSXkPw-C9LJKisMBYj5F3JHrjqubPiDAeADBlNJyVeb09qkjlfDaTwLTJ39U0g",
+    "rust": "uHx1A2pfM_MDYXP8uVpfWuOwcSCXR-2zmCZ0qo9M6qEkiF9T-onBLCQSuQnQApoNwof_Ef_zk38pC-hjck8xXYc95phCakW5V2q6XgpsWwtNXpTjaN8WNdG238Ce5C80FoMBkA75wcnSs2fTtIXhWKdlBBTQg5mA6cN-OHaMbpu7G_QmEjcFLcg2YgwO3E4HX9kCGyTHMLI4aQzYVFMAH1Urw_T4JRVCfeVfVot1H18v-oIEOEMVPkfQ37wv9xb0-mHveXZ0WIjPSGbnLQLzuf7Y7BEAFeQtR4M5gbKaX9xZruaAw0nsBsx_seocA5LaEp2TJcEzBKw1NO9oSYKFK1jIv0Xn3Bign4dZS6rnpQ63w2-FuIEozdxcEX-ZFDspjQ"
+  }
+}

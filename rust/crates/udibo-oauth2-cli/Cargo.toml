@@ -24,6 +24,9 @@ fips = ["aws-lc-rs", "udibo-oauth2/fips"]
 [[bin]]
 name = "udibo-oauth2"
 path = "src/main.rs"
+# The binary shares the library's name, so documenting both collides on
+# target/doc/udibo_oauth2; the library docs are what users read.
+doc = false
 
 [package.metadata.docs.rs]
 # Every feature but `fips`, whose build needs Go and Perl.

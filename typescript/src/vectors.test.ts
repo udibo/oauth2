@@ -9,6 +9,10 @@ import {
   hashRecoveryCode,
   normalizeRecoveryCode,
 } from "./identity/mfa/recovery-codes.ts";
+import { Hono } from "hono";
+import { getCookie } from "hono/cookie";
+
+import { EncryptedCookieAuthRequestStorage } from "./adapters/hono/bff/auth-request-store.ts";
 import { EncryptedCookieSessionStore } from "./adapters/hono/bff/session-store.ts";
 import { generateTotpCode, verifyTotpCode } from "./identity/mfa/totp.ts";
 import { hashPassword, verifyPassword } from "./identity/password.ts";
@@ -287,6 +291,61 @@ describe("bff-session-cookie.json", () => {
   for (const [name, sealed] of Object.entries(file.sealed_minimal)) {
     it(`opens minimal ${name}`, async () => {
       expect(await store.read(sealed)).toMatchObject(file.minimal);
+    });
+  }
+});
+
+describe("bff-auth-request-cookie.json", () => {
+  const file = vectors<{
+    secret: string;
+    key_context: string;
+    now_ms: number;
+    pending: Record<string, Record<string, unknown>>;
+    sealed: Record<string, string>;
+  }>("bff-auth-request-cookie.json");
+  const storage = new EncryptedCookieAuthRequestStorage({
+    secret: file.secret,
+    keyContext: file.key_context,
+    clock: { now: () => file.now_ms },
+  });
+  const app = new Hono();
+  app.get("/", async (c) =>
+    c.json(await storage.forRequest(c).get(c.req.query("state")!)),
+  );
+
+  for (const [name, sealed] of Object.entries(file.sealed)) {
+    for (const [state, record] of Object.entries(file.pending)) {
+      it(`opens ${state} from ${name}`, async () => {
+        const response = await app.request(`/?state=${state}`, {
+          headers: { cookie: `__Host-oauth2_auth_request=${sealed}` },
+        });
+        expect(await response.json()).toStrictEqual(record);
+      });
+    }
+  }
+});
+
+describe("bff-cookie-header.json", () => {
+  const file = vectors<{
+    cases: {
+      name: string;
+      cookie: string;
+      cookie_name: string;
+      value: string | null;
+    }[];
+  }>("bff-cookie-header.json");
+  const app = new Hono();
+  app.get("/", (c) =>
+    c.json({ value: getCookie(c, c.req.query("name")!) ?? null }),
+  );
+
+  for (const c of file.cases) {
+    it(c.name, async () => {
+      const response = await app.request(
+        `/?name=${encodeURIComponent(c.cookie_name)}`,
+        { headers: { cookie: c.cookie } },
+      );
+      expect(await response.json()).toStrictEqual({ value: c.value });
     });
   }
 });

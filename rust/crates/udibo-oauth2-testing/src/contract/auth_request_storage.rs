@@ -4,7 +4,7 @@
 //! sign-in's record until the callback claims it, and hands it to exactly one
 //! claimant.
 
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use udibo_oauth2::client::AuthRequestRecord;
 
@@ -45,8 +45,17 @@ macro_rules! run_auth_request_storage_contract_tests {
     };
 }
 
+/// Now, in whole milliseconds: the precision the TypeScript package and
+/// cookie-backed storages keep.
+fn now_ms() -> SystemTime {
+    let since = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default();
+    SystemTime::UNIX_EPOCH + Duration::from_millis(since.as_millis().try_into().unwrap_or(u64::MAX))
+}
+
 fn record(code_verifier: &str) -> AuthRequestRecord {
-    let mut record = AuthRequestRecord::new(code_verifier, SystemTime::now());
+    let mut record = AuthRequestRecord::new(code_verifier, now_ms());
     record.return_to = Some("/dashboard".into());
     record.scope = Some("openid profile".into());
     record.max_age = Some(Some(300));
