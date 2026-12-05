@@ -52,14 +52,12 @@ describe('runAuthRequestStorageContractTests with clear: "scoped"', () => {
 });
 
 describe("runAuthRequestStorageContractTests with openHandle", () => {
-  it("fails durable stores that lose a record with its handle or hand it to two handles", async () => {
+  it("fails durable stores that lose a record with its handle, hand it to two handles or leave it readable", async () => {
     const run = await runSuiteInChild(
       "src/testing/contract/_test_handle_faults.ts",
     );
-    const failed = run.tests
-      .filter((test) => test.status === "failed")
-      .map((test) => test.fullName)
-      .sort();
+    const failedTests = run.tests.filter((test) => test.status === "failed");
+    const failed = failedTests.map((test) => test.fullName).sort();
 
     expect(
       run.exitCode,
@@ -67,10 +65,18 @@ describe("runAuthRequestStorageContractTests with openHandle", () => {
     ).not.toBe(0);
     expect(failed).toStrictEqual(
       [
-        "a durable store that keeps writes in each handle take hands a record written through one handle to exactly one of two independent handles",
+        "a durable store that hides a taken record only from its taker independent handles hands a record to exactly one of 8 independent handles taking it at once",
+        "a durable store that keeps writes in each handle independent handles hands a record to exactly one of 8 independent handles taking it at once",
+        "a durable store that keeps writes in each handle independent handles keeps a record written through one handle after that handle closes",
+        "a durable store whose take reads, yields, then deletes independent handles hands a record to exactly one of 8 independent handles taking it at once",
         "a durable store whose take reads, yields, then deletes take hands one record to exactly one of 8 concurrent takes",
-        "a durable store whose take reads, yields, then deletes take hands a record written through one handle to exactly one of two independent handles",
       ].sort(),
     );
+    expect(
+      failedTests
+        .filter((test) => test.fullName.includes("only from its taker"))
+        .flatMap((test) => test.failureMessages)
+        .join("\n"),
+    ).toContain("a taken record must be gone for every handle");
   });
 });
