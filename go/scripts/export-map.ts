@@ -62,6 +62,8 @@ const implemented: Record<string, string> = {
   seal: "oauthcrypto.SealKey.Seal", unseal: "oauthcrypto.SealKey.Open",
   ClientCredentialsGrant: "ClientCredentialsGrant",
   SessionData:"bff.Session",SessionSummary:"identity.SessionSummary",RevocableSessionService:"identity.RevocableSessions",ListableSessionService:"identity.ListableSessions",
+  BackchannelLogoutSubject: "LogoutSubject", HonoBffBackchannelOptions: "bff.BackchannelLogoutOptions",
+  BackchannelLogoutStore: "bff.BackchannelLogoutStore", supportsBackchannelLogout: "bff.BackchannelLogoutOptions.Store (required interface)",
   runSessionStoreContractTests:"contracttest.BFFSessions",
   runRevocableSessionServiceContractTests:"contracttest.BFFSessions",runListableSessionServiceContractTests:"contracttest.BFFSessions",
   Passkey:"identity/passkey.Credential",PasskeyAddResult:"identity/passkey.AddResult",PasskeyUse:"identity/passkey.Use",

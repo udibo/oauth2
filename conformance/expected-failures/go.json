@@ -1,72 +1,7 @@
 [
   {
-    "id": "bff.backchannel.body-cap",
-    "reason": "The Go handler has no OIDC Back-Channel Logout receiver yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.backchannel.body-under-cap",
-    "reason": "The Go handler has no OIDC Back-Channel Logout receiver yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.backchannel.form-only",
-    "reason": "The Go handler has no OIDC Back-Channel Logout receiver yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.backchannel.missing-token",
-    "reason": "The Go handler has no OIDC Back-Channel Logout receiver yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.backchannel.nonce-refused",
-    "reason": "The Go handler has no OIDC Back-Channel Logout receiver yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.backchannel.other-subject-untouched",
-    "reason": "The Go handler has no OIDC Back-Channel Logout receiver yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.backchannel.sid-before-sub",
-    "reason": "The Go handler has no OIDC Back-Channel Logout receiver yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.backchannel.sid-ends-session",
-    "reason": "The Go handler has no OIDC Back-Channel Logout receiver yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.backchannel.sub-ends-every-session",
-    "reason": "The Go handler has no OIDC Back-Channel Logout receiver yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.backchannel.subject-required",
-    "reason": "The Go handler has no OIDC Back-Channel Logout receiver yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.backchannel.unverified-token-ends-nothing",
-    "reason": "The Go handler has no OIDC Back-Channel Logout receiver yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.backchannel.wrong-audience-refused",
-    "reason": "The Go handler has no OIDC Back-Channel Logout receiver yet.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
     "id": "bff.callback.insecure-cookie-unprefixed",
     "reason": "The Go handler issues Secure cookies and has no plaintext session-cookie profile.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.callback.same-site-strict-configured",
-    "reason": "The Go handler always issues SameSite=Lax session cookies and has no SameSite option.",
     "issue": "https://github.com/udibo/oauth2/issues/432"
   },
   {
