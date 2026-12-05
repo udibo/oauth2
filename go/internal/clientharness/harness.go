@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -180,7 +181,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		code := "client_error"
 		var protocol *oauth2.Error
-		if errors.As(err, &protocol) {
+		// The harness reports locally refused connections and transport timeouts
+		// as client_error while retaining OAuth codes from the issuer.
+		var transport *url.Error
+		if errors.As(err, &protocol) && !errors.As(err, &transport) {
 			code = protocol.Code()
 		}
 		w.WriteHeader(400)

@@ -2,10 +2,12 @@ package oauth2_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -80,5 +82,133 @@ func TestUpstreamFailureBoundaries(t *testing.T) {
 	result, err := oauth2.SettleCodeExchange(oauth2.CodeExchange{}, fmt.Errorf("adapter: %w", local))
 	if err != nil || result.Kind != oauth2.Refused || result.Refusal != local {
 		t.Fatal("lost local wrapped store refusal")
+	}
+}
+
+func TestClientOperationsMarkUpstreamFailures(t *testing.T) {
+	ctx := t.Context()
+	clock := func() time.Time { return time.Unix(1000, 0) }
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	mux.HandleFunc("/.well-known/oauth-authorization-server", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"issuer": srv.URL, "token_endpoint": srv.URL + "/token", "authorization_endpoint": srv.URL + "/authorize", "revocation_endpoint": srv.URL + "/revoke"})
+	})
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"token_type":"Bearer"}`)) })
+	clientWith := func(o oauth2.DirectClientOptions) *oauth2.DirectClient {
+		t.Helper()
+		o.Clock, o.AllowLoopbackHTTP, o.ClientID = clock, true, "app"
+		c, err := oauth2.NewDirectClient(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	c := clientWith(oauth2.DirectClientOptions{Issuer: srv.URL, ClientSecret: "secret"})
+	public := clientWith(oauth2.DirectClientOptions{Issuer: srv.URL})
+	refused := clientWith(oauth2.DirectClientOptions{Issuer: srv.URL, DisallowPrivateNetwork: true})
+	timeout := clientWith(oauth2.DirectClientOptions{TokenEndpoint: srv.URL + "/timeout", ClientSecret: "secret", HTTPClient: &http.Client{Timeout: 100 * time.Millisecond}})
+	release := make(chan struct{})
+	defer close(release)
+	mux.HandleFunc("/timeout", func(http.ResponseWriter, *http.Request) { <-release })
+	const redirect = "https://app.example/callback"
+	pending, err := c.Authorize(ctx, redirect, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorization, _ := url.Parse(pending.URL)
+	store, err := oauth2.NewMemoryAuthRequestStorage(clock, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", "https://other.example/", nil)
+	token := &oauth2.ClientToken{TokenType: "Bearer", AccessToken: "sample"}
+	for _, tc := range []struct {
+		name string
+		run  func() error
+	}{
+		{"discovery connection refused", func() error { _, err := refused.Discover(ctx); return err }},
+		{"authorize", func() error { _, err := c.Authorize(ctx, "http://app.example/callback", ""); return err }},
+		{"authorize with parameters", func() error {
+			_, err := c.AuthorizeWithParams(ctx, redirect, "", map[string]string{"state": "new"})
+			return err
+		}},
+		{"stored authorize", func() error { _, err := c.AuthorizeStored(ctx, store, "", redirect, ""); return err }},
+		{"callback state mismatch", func() error { _, err := pending.Callback(ctx, redirect+"?code=code&state=wrong"); return err }},
+		{"callback issuer mismatch", func() error {
+			_, err := pending.Callback(ctx, redirect+"?code=code&iss=wrong&state="+authorization.Query().Get("state"))
+			return err
+		}},
+		{"stored callback", func() error { _, err := c.CallbackStored(ctx, store, "binding", redirect, redirect); return err }},
+		{"client credentials malformed token", func() error { _, err := c.ClientCredentialsToken(ctx, ""); return err }},
+		{"refresh", func() error { _, err := c.Refresh(ctx, "refresh"); return err }},
+		{"refresh with scope", func() error { _, err := c.RefreshWithScope(ctx, "refresh", "read"); return err }},
+		{"public introspection", func() error { _, err := public.Introspect(ctx, "token"); return err }},
+		{"revocation", func() error { return c.Revoke(ctx, "token", "") }},
+		{"bearer request", func() error { _, err := c.DoBearer(ctx, req, srv.URL, token); return err }},
+		{"resource request", func() error { _, err := c.DoResource(ctx, req, srv.URL, token); return err }},
+		{"resource with refresh", func() error { _, _, err := c.DoResourceWithRefresh(ctx, req, srv.URL, token); return err }},
+		{"ID token verification", func() error { _, err := c.VerifyIDToken(ctx, token, ""); return err }},
+		{"logout", func() error { _, err := c.EndSessionURL(ctx, "http://app.example/bye", ""); return err }},
+		{"transport timeout", func() error { _, err := timeout.ClientCredentialsToken(ctx, ""); return err }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.run()
+			e, ok := err.(*oauth2.Error)
+			if !ok || !e.IsUpstream() {
+				t.Fatalf("expected an upstream OAuth error, got %T", err)
+			}
+			if tc.name == "transport timeout" && (e.Code() != "temporarily_unavailable" || !errors.Is(e, context.DeadlineExceeded)) {
+				t.Fatal("timeout classification or cause lost")
+			}
+		})
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := c.ClientCredentialsToken(cancelled, ""); err != context.Canceled {
+		t.Fatalf("cancellation became %T", err)
+	}
+}
+
+type passwordClients struct{ authRegistry }
+
+func (r *passwordClients) LookupClient(ctx context.Context, id string) (*oauth2.RegisteredClient, error) {
+	reg, err := r.authRegistry.LookupClient(ctx, id)
+	if reg != nil {
+		reg.GrantTypes = []string{"password"}
+	}
+	return reg, err
+}
+
+func TestPasswordHookCannotRelayUpstreamError(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="foreign"`)
+		w.Header().Add("Set-Cookie", "foreign=credential")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"invalid_client","error_description":"upstream-private","error_uri":"https://foreign.example/error"}`))
+	}))
+	defer upstream.Close()
+	client := directFor(t, upstream.URL)
+	store, _, clock := memoryFixture(t)
+	for _, format := range []oauth2.ErrorFormat{oauth2.OAuthFormat, oauth2.ProblemDetailsFormat} {
+		server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.test", ErrorFormat: format, Services: oauth2.ServerServices{Clock: clock, Clients: &passwordClients{}, Tokens: store}, Password: &oauth2.PasswordGrant{Authenticate: func(ctx context.Context, _ oauth2.Client, _, _ string) (oauth2.User, error) {
+			_, err := client.ClientCredentialsToken(ctx, "")
+			return nil, err
+		}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("POST", "/token", strings.NewReader("grant_type=password&username=reader&password=pass"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.SetBasicAuth("web", "secret")
+		w := httptest.NewRecorder()
+		server.ServeHTTP(w, req)
+		var body struct{ Error string }
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != 500 || body.Error != "server_error" {
+			t.Fatalf("unexpected token error for format %v: HTTP %d", format, w.Code)
+		}
+		if strings.Contains(w.Body.String(), "upstream-private") || strings.Contains(w.Body.String(), "foreign") || strings.Contains(w.Body.String(), "invalid_client") || w.Header().Get("Set-Cookie") != "" || w.Header().Get("WWW-Authenticate") != "" {
+			t.Fatal("upstream response escaped password hook")
+		}
 	}
 }
