@@ -29,7 +29,7 @@ use super::cookies::{
     CookieAttributes, CookieJar, MAX_COOKIE_AGE, SameSite, encode_uri_component,
     resolve_cookie_name,
 };
-use super::rotated::RotatedCookies;
+use super::rotated::{Pending, RotatedCookies};
 use super::session_store::{
     DEFAULT_SESSION_MAX_AGE, LogoutCriteria, RefreshLease, SessionData, SessionStore,
     with_refresh_lock,
@@ -984,7 +984,9 @@ impl Bff {
         data.refresh_token = exchanged.refresh_token.clone();
         data.user = user;
         data.sid = sid;
-        let inbound = jar.get(&inner.cookie_name);
+        let inbound = jar
+            .get(&inner.cookie_name)
+            .filter(|value| !value.is_empty());
         let existing = match inner.session_mode {
             SessionMode::Shared => inbound.clone(),
             SessionMode::Own => None,
@@ -1046,7 +1048,9 @@ impl Bff {
         let parts = parts_of(request);
         let jar = Arc::new(CookieJar::from_headers(&parts.headers));
         let url = request_url(&parts);
-        let cookie_value = jar.get(&inner.cookie_name);
+        let cookie_value = jar
+            .get(&inner.cookie_name)
+            .filter(|value| !value.is_empty());
         if cookie_value.is_some() && inner.csrf.is_some() {
             let ok = if parts.method == Method::GET {
                 inner.same_origin_ok(&parts, &url)
@@ -1105,7 +1109,10 @@ impl Bff {
         let parts = parts_of(request);
         let jar = Arc::new(CookieJar::from_headers(&parts.headers));
         let signed_out = json!({ "isAuthenticated": false, "user": null });
-        let Some(cookie_value) = jar.get(&inner.cookie_name) else {
+        let Some(cookie_value) = jar
+            .get(&inner.cookie_name)
+            .filter(|value| !value.is_empty())
+        else {
             return Ok(finish(
                 &jar,
                 no_store(json_response(StatusCode::OK, &signed_out)),
@@ -1353,16 +1360,13 @@ impl Bff {
                 let inner = self.inner.clone();
                 let mine = shared.clone();
                 let task: BoxFuture<'static, ()> = Box::pin(async move {
+                    let slot = RefreshSlot {
+                        inner: inner.clone(),
+                        key,
+                        mine,
+                    };
                     let outcome = refresh_unless_replaced(&inner, entry).await;
-                    {
-                        let mut refreshes = inner.refreshes();
-                        if refreshes
-                            .get(&key)
-                            .is_some_and(|current| current.ptr_eq(&mine))
-                        {
-                            refreshes.remove(&key);
-                        }
-                    }
+                    drop(slot);
                     let _ = sender.send(outcome);
                 });
                 (shared, Some(task))
@@ -1372,6 +1376,51 @@ impl Bff {
             (self.inner.spawn)(task);
         }
         shared.await
+    }
+}
+
+/// Leaves the in-flight map when the refresh ends, or when its task
+/// unwinds or is dropped, so a later request refreshes again instead of
+/// awaiting a refresh that will never finish.
+struct RefreshSlot {
+    inner: Arc<Inner>,
+    key: String,
+    mine: Shared<BoxFuture<'static, RefreshOutcome>>,
+}
+
+impl Drop for RefreshSlot {
+    fn drop(&mut self) {
+        let mut refreshes = self.inner.refreshes();
+        if refreshes
+            .get(&self.key)
+            .is_some_and(|current| current.ptr_eq(&self.mine))
+        {
+            refreshes.remove(&self.key);
+        }
+    }
+}
+
+/// Ends a rotated-cookie memo entry with no successor unless
+/// [`PendingRotation::finish`] ran, so an unwound refresh leaves nothing
+/// pending.
+struct PendingRotation<'a> {
+    memo: &'a RotatedCookies,
+    pending: Option<Arc<Pending>>,
+}
+
+impl PendingRotation<'_> {
+    fn finish(mut self, successor: Option<&str>) {
+        if let Some(pending) = self.pending.take() {
+            self.memo.finish(&pending, successor);
+        }
+    }
+}
+
+impl Drop for PendingRotation<'_> {
+    fn drop(&mut self) {
+        if let Some(pending) = self.pending.take() {
+            self.memo.finish(&pending, None);
+        }
     }
 }
 
@@ -1396,7 +1445,10 @@ async fn refresh_unless_replaced(inner: &Arc<Inner>, entry: SessionEntry) -> Ref
             Err(_) => RefreshOutcome::Unavailable,
         };
     }
-    let pending = memo.start(&entry.cookie_value);
+    let pending = PendingRotation {
+        memo,
+        pending: Some(memo.start(&entry.cookie_value)),
+    };
     let previous = entry.cookie_value.clone();
     let outcome = locked_refresh(inner, entry).await;
     let successor = match &outcome {
@@ -1405,7 +1457,7 @@ async fn refresh_unless_replaced(inner: &Arc<Inner>, entry: SessionEntry) -> Ref
         }
         _ => None,
     };
-    memo.finish(&pending, successor);
+    pending.finish(successor);
     outcome
 }
 

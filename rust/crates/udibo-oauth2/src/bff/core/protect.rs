@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use bytes::Bytes;
-use http::HeaderValue;
 use http::header::{AUTHORIZATION, HOST};
 use http::request::Parts;
+use http::{HeaderValue, Version};
 
 use super::{
     Bff, CookieJar, Resolution, csrf_reject, error_json, finish, has_bearer,
@@ -45,10 +45,12 @@ impl Bff {
     /// The session path is CSRF-checked as the rest of the BFF is. With
     /// `required_scope`, a token lacking it is refused `insufficient_scope`.
     ///
-    /// Before either path resolves anything, a request whose absolute-form
-    /// target names another host than its `Host` header, or that has no
-    /// `Host` header, is refused `invalid_request`: the resolver would
-    /// otherwise key its context on a host the client chose alone.
+    /// Before either path resolves anything, a request whose target names
+    /// another host than its `Host` header, or an HTTP/1 absolute-form
+    /// target with no `Host` header, is refused `invalid_request`: the
+    /// resolver would otherwise key its context on a host the client chose
+    /// alone. HTTP/2 and later carry the host in `:authority`, which the
+    /// server puts in the URI, so they need no `Host`.
     ///
     /// # Errors
     ///
@@ -122,6 +124,9 @@ fn check_authority(request: &Parts) -> Result<(), OAuth2Error> {
         return Ok(());
     };
     let Some(host) = request.headers.get(HOST) else {
+        if request.version >= Version::HTTP_2 {
+            return Ok(());
+        }
         return Err(OAuth2Error::new(
             ErrorCode::InvalidRequest,
             "request target names a host but the request has no Host header",

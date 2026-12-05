@@ -325,3 +325,17 @@ fn leaves_the_sessions_age_to_the_app_in_session_mode_shared() {
 
     assert!(read(&bff, Some(&cookie)).state.is_authenticated);
 }
+
+#[test]
+fn the_session_probe_reads_an_empty_session_cookie_as_signed_out() {
+    let fixture = fixture();
+    let app = App::new(fixture.csrf_bff().build().unwrap());
+
+    let response = app.send(Req::get("/auth/session").cookie(&format!("{SESSION}=")));
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        json(&response),
+        json!({"isAuthenticated": false, "user": null})
+    );
+}

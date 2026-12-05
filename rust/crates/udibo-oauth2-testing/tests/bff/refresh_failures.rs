@@ -303,3 +303,64 @@ fn uses_the_tokens_a_peer_stored_before_the_refused_destroy() {
         Some("peer-refresh-token")
     );
 }
+
+/// A store with no refresh lock whose first `update` panics.
+struct PanicsOnce {
+    inner: MemorySessionStore,
+    updates: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait]
+impl SessionStore for PanicsOnce {
+    async fn create(&self, data: SessionData) -> Result<String, OAuth2Error> {
+        self.inner.create(data).await
+    }
+
+    async fn read(&self, value: &str) -> Result<Option<SessionData>, OAuth2Error> {
+        self.inner.read(value).await
+    }
+
+    async fn update(&self, value: &str, data: SessionData) -> Result<String, OAuth2Error> {
+        if self
+            .updates
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            == 0
+        {
+            panic!("the store panicked during a refresh");
+        }
+        self.inner.update(value, data).await
+    }
+
+    async fn destroy(&self, value: &str) -> Result<(), OAuth2Error> {
+        self.inner.destroy(value).await
+    }
+}
+
+#[test]
+fn a_refresh_whose_task_panicked_is_tried_again_by_the_next_request() {
+    let fixture = crate::fixture_with(Duration::from_secs(30));
+    let store = Arc::new(PanicsOnce {
+        inner: MemorySessionStore::new(),
+        updates: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let app = App::new(
+        fixture
+            .bff_with_store(store.clone())
+            .refresh_skew(Duration::from_secs(60))
+            .build()
+            .unwrap(),
+    );
+    let cookie = app.login_cookie(&fixture);
+
+    let first = app.send(Req::get("/api/me").cookie(&cookie));
+    let refreshes = fixture.http.calls("/token");
+    let second = app.send(Req::get("/api/me").cookie(&cookie));
+
+    assert_eq!(first.status(), StatusCode::BAD_GATEWAY);
+    assert_ne!(
+        second.status(),
+        StatusCode::BAD_GATEWAY,
+        "a refresh that never finished must not answer for every later request"
+    );
+    assert_eq!(fixture.http.calls("/token"), refreshes + 1);
+}

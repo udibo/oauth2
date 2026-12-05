@@ -565,3 +565,28 @@ fn keeps_the_challenge_on_the_401_it_clears_the_cookie_on() {
     let content_type = response.headers().get(CONTENT_TYPE).unwrap();
     assert!(content_type.to_str().unwrap().contains("json"));
 }
+
+#[test]
+fn serves_an_http2_request_whose_host_is_only_its_authority() {
+    let fixture = fixture();
+    let bff = plain_bff(&fixture);
+    let resource = resource_server(&fixture);
+    let cookie = protected_session(&fixture, &bff);
+    let mut request = http::Request::builder()
+        .uri("http://localhost/api/me")
+        .version(http::Version::HTTP_2)
+        .body(Bytes::new())
+        .unwrap();
+    request
+        .headers_mut()
+        .insert(COOKIE, HeaderValue::from_str(&cookie).unwrap());
+
+    let response = run(guard(&bff, &resource, request, None));
+
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "{}",
+        body_text(&response)
+    );
+}

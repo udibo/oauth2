@@ -806,3 +806,25 @@ fn signs_in_over_a_stateless_session_replacing_the_cookie_that_carried_it() {
     assert_ne!(current, earlier);
     assert!(probe(&app, &current));
 }
+
+#[test]
+fn a_shared_mode_callback_with_an_empty_session_cookie_creates_a_session() {
+    let fixture = fixture();
+    let app = App::new(
+        fixture
+            .bff()
+            .session_mode(SessionMode::Shared)
+            .build()
+            .unwrap(),
+    );
+    let begun = app.begin_login(&fixture, "/auth/login");
+
+    let response = app.send(
+        Req::get(&begun.callback_path)
+            .cookies(&begun.cookies)
+            .cookie(&format!("{SESSION}=")),
+    );
+
+    assert_eq!(response.status(), StatusCode::FOUND);
+    assert!(cookie_value(&response, SESSION).is_some());
+}
