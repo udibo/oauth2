@@ -48,3 +48,11 @@ cases:
     rule: "Take is not atomic — two callbacks racing on one state can both redeem it (atomicTake: false)"
     kind: race
     guards: "Documents the replay window a store without an atomic take leaves open."
+  - id: auth-request-storage/take/hands-record-to-exactly-one-independent-handle
+    rule: "take: hands a record written through one handle to exactly one of two independent handles"
+    kind: race
+    guards: "A durable store whose record does not survive the writing handle closing, or whose take lets two workers with their own connections both redeem one login state."
+  - id: auth-request-storage/take-independent-handles-not-covered
+    rule: "Not run across independent handles: a record's survival and single redemption across workers is not covered (no openHandle, or atomicTake: false)"
+    kind: race
+    guards: "Documents that an in-memory or single-handle fixture leaves cross-worker redemption untested."

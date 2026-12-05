@@ -70,6 +70,7 @@ import { runRateLimitStoreContractTests } from "./rate-limit-store.ts";
 import { runLockoutStoreContractTests } from "./lockout-store.ts";
 import { runTenantContractTests } from "./tenant.ts";
 import { runAuthRequestStorageContractTests } from "./auth-request-storage.ts";
+import { handleBackedStorage } from "./_test_handle_auth_request_storage.ts";
 import {
   type AuthRequestRecord,
   type AuthRequestStorage,
@@ -417,6 +418,12 @@ runAuthRequestStorageContractTests({
   describeName:
     "MemoryAuthRequestStorage satisfies AuthRequestStorage contract",
   makeStore: () => new MemoryAuthRequestStorage(),
+});
+
+runAuthRequestStorageContractTests({
+  describeName:
+    "a store reached through independent handles satisfies AuthRequestStorage contract",
+  ...handleBackedStorage(),
 });
 
 function memoryStorage(): Storage {

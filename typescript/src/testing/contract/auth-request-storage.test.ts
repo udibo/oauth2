@@ -50,3 +50,27 @@ describe('runAuthRequestStorageContractTests with clear: "scoped"', () => {
     ).toBe(false);
   });
 });
+
+describe("runAuthRequestStorageContractTests with openHandle", () => {
+  it("fails durable stores that lose a record with its handle or hand it to two handles", async () => {
+    const run = await runSuiteInChild(
+      "src/testing/contract/_test_handle_faults.ts",
+    );
+    const failed = run.tests
+      .filter((test) => test.status === "failed")
+      .map((test) => test.fullName)
+      .sort();
+
+    expect(
+      run.exitCode,
+      `the suite must fail these stores:\n${run.output}`,
+    ).not.toBe(0);
+    expect(failed).toStrictEqual(
+      [
+        "a durable store that keeps writes in each handle take hands a record written through one handle to exactly one of two independent handles",
+        "a durable store whose take reads, yields, then deletes take hands one record to exactly one of 8 concurrent takes",
+        "a durable store whose take reads, yields, then deletes take hands a record written through one handle to exactly one of two independent handles",
+      ].sort(),
+    );
+  });
+});
