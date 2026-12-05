@@ -19,5 +19,8 @@ compile_error!(
 #[cfg(feature = "authorization")]
 #[cfg_attr(docsrs, doc(cfg(feature = "authorization")))]
 pub mod authorization;
-#[cfg(feature = "authorization")]
+#[cfg(any(feature = "authorization", feature = "resource"))]
 mod body;
+#[cfg(feature = "resource")]
+#[cfg_attr(docsrs, doc(cfg(feature = "resource")))]
+pub mod resource;
