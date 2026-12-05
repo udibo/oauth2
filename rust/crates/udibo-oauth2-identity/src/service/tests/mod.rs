@@ -23,6 +23,7 @@ mod basics;
 mod concurrent_lockout;
 mod events;
 mod lockout;
+mod mailed;
 mod passwordless;
 mod protections;
 mod rehash;
