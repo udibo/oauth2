@@ -1058,6 +1058,14 @@
       "name": "ServerContext",
       "module": "authorization"
     },
+    "server/grants/password.ts#PasswordGrantOptions": {
+      "skip": "Replaced by builder methods on `PasswordGrant`: `with_refresh_token` and `with_clock`."
+    },
+    "server/grants/password.ts#PasswordGrantServices": {
+      "name": "PasswordContext",
+      "module": "authorization",
+      "note": "Capability trait over `ServerContext` adding `user_service`."
+    },
     "server/authorization-server.ts#AuthorizationServerOptions": {
       "name": "AuthorizationServerBuilder",
       "note": "Each option is a builder method, such as `signing_keys`, `require_oidc`, `user_claims`, `max_id_token_bytes`, `end_session`, `prompt_values_supported`, `acr_values_supported`, `dpop` and `max_body_bytes`; grants register through their typed slots."

@@ -13,10 +13,12 @@ use http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, PRAGMA, WWW_AUTHE
 use http::{HeaderValue, Method, StatusCode};
 
 use super::client_authentication::header_text;
-use super::context::{AuthorizationCodeContext, Endpoint, ServerContext, endpoint_url};
+use super::context::{
+    AuthorizationCodeContext, Endpoint, PasswordContext, ServerContext, endpoint_url,
+};
 use super::grants::{
     AuthorizationCodeGrant, BUILT_IN_GRANT_TYPES, ClientCredentialsGrant, Grant, IssuedToken,
-    RefreshTokenGrant, TokenBinding, TokenRequest,
+    PasswordGrant, RefreshTokenGrant, TokenBinding, TokenRequest,
 };
 use super::redirect_uri::IsPublicSuffix;
 use super::signing_keys::{
@@ -192,6 +194,7 @@ where
     is_public_suffix: Option<Arc<IsPublicSuffix>>,
     refresh_token: Option<Box<dyn Grant<T, R::Context>>>,
     client_credentials: Option<Box<dyn Grant<T, R::Context>>>,
+    password: Option<Box<dyn Grant<T, R::Context>>>,
     grants: Vec<Box<dyn Grant<T, R::Context>>>,
     realm: String,
     clock: Arc<dyn Clock>,
@@ -274,6 +277,18 @@ where
     #[must_use]
     pub fn client_credentials(mut self, grant: ClientCredentialsGrant<T>) -> Self {
         self.client_credentials = Some(Box::new(grant));
+        self
+    }
+
+    /// Serves `password` with `grant`, authenticating users through the
+    /// context's user service. The grant is not recommended; read
+    /// [`PasswordGrant`] before enabling it.
+    #[must_use]
+    pub fn password(mut self, grant: PasswordGrant<T>) -> Self
+    where
+        R::Context: PasswordContext<T> + 'static,
+    {
+        self.password = Some(Box::new(grant));
         self
     }
 
@@ -462,6 +477,7 @@ where
             .into_iter()
             .chain(self.refresh_token)
             .chain(self.client_credentials)
+            .chain(self.password)
             .collect();
         for grant in self.grants {
             let grant_type = grant.grant_type();
@@ -578,6 +594,7 @@ where
             is_public_suffix: None,
             refresh_token: None,
             client_credentials: None,
+            password: None,
             grants: Vec::new(),
             realm: DEFAULT_REALM.to_owned(),
             clock: Arc::new(SystemClock),

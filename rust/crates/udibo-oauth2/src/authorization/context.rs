@@ -8,7 +8,7 @@ use http::Method;
 use crate::OAuth2Types;
 use crate::services::{
     AuthorizationCodeService, ClientService, ResourceContext, TokenGenerator, TokenPolicy,
-    TokenStore,
+    TokenStore, UserService,
 };
 
 /// An endpoint the authorization server serves.
@@ -238,6 +238,18 @@ impl<T: OAuth2Types, C: AuthorizationCodeContext<T> + ?Sized> AuthorizationCodeC
 {
     fn authorization_code_service(&self) -> &dyn AuthorizationCodeService<T> {
         (**self).authorization_code_service()
+    }
+}
+
+/// A [`ServerContext`] the password grant can authenticate users through.
+pub trait PasswordContext<T: OAuth2Types>: ServerContext<T> {
+    /// Authenticates users by username and password.
+    fn user_service(&self) -> &dyn UserService<T>;
+}
+
+impl<T: OAuth2Types, C: PasswordContext<T> + ?Sized> PasswordContext<T> for Arc<C> {
+    fn user_service(&self) -> &dyn UserService<T> {
+        (**self).user_service()
     }
 }
 
