@@ -14,9 +14,11 @@
     reason = "test helpers fail by panicking; each module uses part of the harness"
 )]
 
+mod cookie_defaults;
 mod csrf;
 mod login_continuation;
 mod session_cookie_size;
+mod session_lifetime;
 mod store_configuration;
 
 use std::borrow::Cow;
@@ -44,7 +46,7 @@ use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::{Client, User};
 use udibo_oauth2::scope::BasicScope;
-use udibo_oauth2::services::{StaticResolver, async_trait};
+use udibo_oauth2::services::{DefaultTokenPolicy, StaticResolver, async_trait};
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_testing::{MemoryClientService, MemoryContext, MemoryTokenStore};
@@ -323,7 +325,14 @@ pub(crate) struct Fixture {
 }
 
 pub(crate) fn fixture() -> Fixture {
-    let memory = MemoryContext::<TestApp>::new(Some(ISSUER));
+    fixture_with(Duration::from_secs(3600))
+}
+
+/// A fixture whose server issues access tokens for `access_token_lifetime`.
+pub(crate) fn fixture_with(access_token_lifetime: Duration) -> Fixture {
+    let mut memory = MemoryContext::<TestApp>::new(Some(ISSUER));
+    memory.policy =
+        Arc::new(DefaultTokenPolicy::new().with_access_token_lifetime(access_token_lifetime));
     memory.users.add(test_user(), "password").unwrap();
     memory
         .clients
