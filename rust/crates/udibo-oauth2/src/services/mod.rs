@@ -20,9 +20,7 @@ mod device_authorization;
 mod user;
 
 pub use async_trait::async_trait;
-pub use authorization_code::{
-    AuthorizationCodeRef, AuthorizationCodeService, DEFAULT_AUTHORIZATION_CODE_LIFETIME,
-};
-pub use client::{ClientRef, ClientService};
+pub use authorization_code::{AuthorizationCodeService, DEFAULT_AUTHORIZATION_CODE_LIFETIME};
+pub use client::ClientService;
 pub use device_authorization::{DeviceAuthorizationKey, DeviceAuthorizationService};
 pub use user::UserService;

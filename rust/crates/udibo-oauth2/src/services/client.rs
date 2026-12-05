@@ -2,34 +2,6 @@ use async_trait::async_trait;
 
 use crate::OAuth2Types;
 use crate::error::OAuth2Error;
-use crate::models::Client as _;
-
-/// A client, or only its id: what [`ClientService::get_user`] accepts.
-#[derive(Debug)]
-pub enum ClientRef<'a, T: OAuth2Types> {
-    /// A client the caller already holds.
-    Client(&'a T::Client),
-    /// A client id.
-    Id(&'a str),
-}
-
-impl<T: OAuth2Types> ClientRef<'_, T> {
-    /// The client id.
-    pub fn id(&self) -> &str {
-        match self {
-            Self::Client(client) => client.id(),
-            Self::Id(id) => id,
-        }
-    }
-}
-
-impl<T: OAuth2Types> Clone for ClientRef<'_, T> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<T: OAuth2Types> Copy for ClientRef<'_, T> {}
 
 /// Looks up and authenticates OAuth 2.0 clients.
 #[async_trait]
@@ -64,5 +36,5 @@ pub trait ClientService<T: OAuth2Types>: Send + Sync {
     /// conformant case and yields a user-less machine token; resolve a user
     /// only when it is a principal of its own, such as a service account,
     /// never a human owner (RFC 9700 section 4.15).
-    async fn get_user(&self, client: ClientRef<'_, T>) -> Result<Option<T::User>, OAuth2Error>;
+    async fn get_user(&self, client: &T::Client) -> Result<Option<T::User>, OAuth2Error>;
 }

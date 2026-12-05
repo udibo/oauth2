@@ -8,7 +8,6 @@
 //! resource owner (RFC 6749 section 4.4).
 
 use udibo_oauth2::models::Client as _;
-use udibo_oauth2::services::ClientRef;
 
 use super::ServicesFixture;
 
@@ -36,7 +35,6 @@ macro_rules! run_client_service_contract_tests {
                 get_authenticated_returns_confidential_client_matching_secret,
                 get_user_resolves_nothing_client_registered_without,
                 get_user_returns_associated_user_was_registered,
-                get_user_accepts_client_id,
             ]
         );
     };
@@ -141,43 +139,18 @@ pub async fn get_authenticated_returns_confidential_client_matching_secret<F: Se
 pub async fn get_user_resolves_nothing_client_registered_without<F: ServicesFixture>(fixture: &F) {
     let client = fixture.make_client(6, GRANT);
     fixture.add_client(&client, None, None).await;
-    let owner = fixture
-        .client_service()
-        .get_user(ClientRef::Client(&client))
-        .await
-        .unwrap();
+    let owner = fixture.client_service().get_user(&client).await.unwrap();
     assert!(owner.is_none());
-}
-
-async fn owner_id<F: ServicesFixture>(
-    fixture: &F,
-    seq: u32,
-    by_id: bool,
-) -> (Option<String>, String) {
-    let user = fixture.make_user(seq);
-    let client = fixture.make_client(seq, GRANT);
-    let user_id = fixture.user_id(&user);
-    fixture.add_user(&user, "pw").await;
-    fixture.add_client(&client, None, Some(&user_id)).await;
-    let reference = if by_id {
-        ClientRef::Id(client.id())
-    } else {
-        ClientRef::Client(&client)
-    };
-    let owner = fixture.client_service().get_user(reference).await.unwrap();
-    (owner.map(|owner| fixture.user_id(&owner)), user_id)
 }
 
 /// `get_user` returns the user a client was registered with.
 /// [contract:client-service/getuser/returns-associated-user-was-registered]
 pub async fn get_user_returns_associated_user_was_registered<F: ServicesFixture>(fixture: &F) {
-    let (owner, expected) = owner_id(fixture, 7, false).await;
-    assert_eq!(owner, Some(expected));
-}
-
-/// `get_user` accepts a client id, not only a client.
-/// [contract:client-service/getuser/accepts-client-id]
-pub async fn get_user_accepts_client_id<F: ServicesFixture>(fixture: &F) {
-    let (owner, expected) = owner_id(fixture, 8, true).await;
-    assert_eq!(owner, Some(expected));
+    let user = fixture.make_user(7);
+    let client = fixture.make_client(7, GRANT);
+    let user_id = fixture.user_id(&user);
+    fixture.add_user(&user, "pw").await;
+    fixture.add_client(&client, None, Some(&user_id)).await;
+    let owner = fixture.client_service().get_user(&client).await.unwrap();
+    assert_eq!(owner.map(|owner| fixture.user_id(&owner)), Some(user_id));
 }
