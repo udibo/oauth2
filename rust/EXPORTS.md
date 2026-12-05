@@ -590,7 +590,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | --- | --- | --- | --- |
 | `BackchannelLogoutSubject` | `udibo_oauth2::bff::BackchannelLogoutSubject` | bff |  |
 | `BffCallbackError` | `udibo_oauth2::bff::BffCallbackError` | bff |  |
-| `HonoBff` | `udibo_oauth2::bff::Bff` | bff | The framework-free core: `Bff::builder(...)` then `handle_login`, `handle_callback`, `handle_logout`, `handle_session`, `handle_backchannel`, `read_session` and `attach_token`. The axum adapter mounts it at `Bff::paths`. |
+| `HonoBff` | `udibo_oauth2::bff::Bff` | bff | The framework-free core: `Bff::builder(...)` then `handle_login`, `handle_callback`, `handle_logout`, `handle_session`, `handle_backchannel`, `read_session`, `attach_token`, `protect` and `proxy`. The axum adapter mounts it at `Bff::paths`. |
 | `HonoBffBackchannelOptions` | `udibo_oauth2::bff::BackchannelLogout` | bff | `BackchannelLogout::new(verifier)` over a `LogoutTokenVerifier`. |
 | `HonoBffCookieOptions` | `udibo_oauth2::bff::BffCookieOptions` | bff | `max_age` is a `CookieMaxAge`: `Session` or a `Duration`. |
 | `HonoBffCsrfOptions` | `udibo_oauth2::bff::CsrfOptions` | bff |  |
@@ -604,8 +604,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `encryptedCookieAuthRequestStorage` |  |  | Not ported: `EncryptedCookieAuthRequestStorage::builder(secret).build()`. |
 | `EncryptedCookieAuthRequestStorageOptions` | `udibo_oauth2::bff::EncryptedCookieAuthRequestStorageBuilder` | bff | `EncryptedCookieAuthRequestStorage::builder(secret)`; `build()` answers a `CookieStoreConfigError` instead of throwing, and derives the key then rather than on first use. |
 | `MemoryAuthRequestStorageFactory` | `udibo_oauth2::bff::MemoryAuthRequestStorageFactory` | bff |  |
-| `DEFAULT_PROXY_FORWARD_HEADERS` | `udibo_oauth2_axum::bff::DEFAULT_PROXY_FORWARD_HEADERS` | bff |  |
-| `HonoBffProxyOptions` | `udibo_oauth2_axum::bff::BffProxyOptions` | bff |  |
+| `DEFAULT_PROXY_FORWARD_HEADERS` | `udibo_oauth2::bff::DEFAULT_PROXY_FORWARD_HEADERS` | bff |  |
+| `HonoBffProxyOptions` | `udibo_oauth2::bff::ProxyOptions` | bff | `ProxyOptions::new()` with `strip_prefix`, `forward_headers` and `retry_on_401`. `Bff::proxy(target, options)` answers a `BffProxy` whose steps (`begin`, `answered`, `downstream_headers`, `unreachable`) an adapter drives with its own HTTP client in place of `fetch`. |
 | `BackchannelLogoutStore` | `udibo_oauth2::bff::BackchannelLogoutStore` | bff |  |
 | `BoundedSessionStore` |  |  | Not ported: `SessionStore::max_age` answers the bound; there is no separate trait. |
 | `DEFAULT_SESSION_MAX_AGE_MS` | `udibo_oauth2::bff::DEFAULT_SESSION_MAX_AGE` | bff | A `Duration`. |

@@ -209,7 +209,7 @@
       "stripPrefix": "Hono"
     },
     "adapters/hono/bff/proxy.ts": {
-      "crate": "udibo-oauth2-axum",
+      "crate": "udibo-oauth2",
       "module": "bff",
       "feature": "bff",
       "stripPrefix": "Hono"
@@ -1433,7 +1433,7 @@
     },
     "adapters/hono/bff/bff.ts#HonoBff": {
       "name": "Bff",
-      "note": "The framework-free core: `Bff::builder(...)` then `handle_login`, `handle_callback`, `handle_logout`, `handle_session`, `handle_backchannel`, `read_session` and `attach_token`. The axum adapter mounts it at `Bff::paths`."
+      "note": "The framework-free core: `Bff::builder(...)` then `handle_login`, `handle_callback`, `handle_logout`, `handle_session`, `handle_backchannel`, `read_session`, `attach_token`, `protect` and `proxy`. The axum adapter mounts it at `Bff::paths`."
     },
     "adapters/hono/bff/bff.ts#HonoBffOptions": {
       "name": "BffBuilder",
@@ -1461,6 +1461,10 @@
     },
     "adapters/hono/bff/testing.ts#CreateAuthenticatedTestSessionOptions": {
       "name": "AuthenticatedTestSession"
+    },
+    "adapters/hono/bff/proxy.ts#HonoBffProxyOptions": {
+      "name": "ProxyOptions",
+      "note": "`ProxyOptions::new()` with `strip_prefix`, `forward_headers` and `retry_on_401`. `Bff::proxy(target, options)` answers a `BffProxy` whose steps (`begin`, `answered`, `downstream_headers`, `unreachable`) an adapter drives with its own HTTP client in place of `fetch`."
     }
   }
 }
