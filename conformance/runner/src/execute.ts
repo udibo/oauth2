@@ -1,4 +1,5 @@
 import { interpolate, match, type Vars } from "./match.ts";
+import { collectParams, type Params } from "./params.ts";
 import type { ExpectSpec, RequestSpec, Scenario, ScenarioFile, Step } from "./scenario.ts";
 import { mergeSeed } from "./scenario.ts";
 import { STEPS } from "./steps.ts";
@@ -81,14 +82,14 @@ function readPath(value: unknown, path: string[]): unknown {
 
 function locationParts(snap: Snapshot, target: string): {
   url: string | undefined;
-  query: Record<string, string>;
-  fragment: Record<string, string>;
+  query: Params;
+  fragment: Params;
 } {
   const location = snap.headers["location"];
   if (!location) return { url: undefined, query: {}, fragment: {} };
   const url = new URL(location, target);
-  const query = Object.fromEntries(url.searchParams);
-  const fragment = Object.fromEntries(new URLSearchParams(url.hash.slice(1)));
+  const query = collectParams(url.searchParams);
+  const fragment = collectParams(new URLSearchParams(url.hash.slice(1)));
   return { url: `${url.origin}${url.pathname}`, query, fragment };
 }
 

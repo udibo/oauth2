@@ -1,6 +1,8 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
+import { collectParams, type Params } from "./params.ts";
+
 /** A response the fake authorization server sends for a scripted route. */
 export interface ScriptedResponse {
   status?: number;
@@ -15,19 +17,10 @@ export interface ScriptedResponse {
 export interface ReceivedRequest {
   method: string;
   path: string;
-  query: Record<string, string | string[]>;
+  query: Params;
   headers: Record<string, string>;
-  form: Record<string, string | string[]>;
+  form: Params;
   body: string;
-}
-
-function collect(entries: Iterable<[string, string]>): Record<string, string | string[]> {
-  const result: Record<string, string | string[]> = {};
-  for (const [key, value] of entries) {
-    const current = result[key];
-    result[key] = current === undefined ? value : [...(Array.isArray(current) ? current : [current]), value];
-  }
-  return result;
 }
 
 async function readBody(request: IncomingMessage): Promise<string> {
@@ -97,9 +90,9 @@ export class FakeServer {
       route,
       method: request.method ?? "GET",
       path: url.pathname,
-      query: collect(url.searchParams),
+      query: collectParams(url.searchParams),
       headers,
-      form: isForm ? collect(new URLSearchParams(body)) : {},
+      form: isForm ? collectParams(new URLSearchParams(body)) : {},
       body,
     });
     const queue = this.#script.get(route);

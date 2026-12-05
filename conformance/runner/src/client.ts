@@ -5,6 +5,7 @@ import { parse } from "yaml";
 
 import type { FakeServer, ReceivedRequest, ScriptedResponse } from "./fake-server.ts";
 import { interpolate, match, type Vars } from "./match.ts";
+import { collectParams, type Params } from "./params.ts";
 import { loadSeed, mergeSeed, SUITE_ROOT } from "./scenario.ts";
 
 /** What a client harness command's result or a received request must look like. */
@@ -192,11 +193,11 @@ function readPath(value: unknown, path: string[]): unknown {
   return current;
 }
 
-function authorizeUrl(json: unknown): { url: string | undefined; query: Record<string, string> } {
+function authorizeUrl(json: unknown): { url: string | undefined; query: Params } {
   const raw = readPath(json, ["url"]);
   if (typeof raw !== "string" || !URL.canParse(raw)) return { url: undefined, query: {} };
   const url = new URL(raw);
-  return { url: `${url.origin}${url.pathname}`, query: Object.fromEntries(url.searchParams) };
+  return { url: `${url.origin}${url.pathname}`, query: collectParams(url.searchParams) };
 }
 
 /** Reads `status`, `json.<path>`, `authorize_url.query.<name>` or, for a received request, `<field>.<path>`. */
@@ -277,7 +278,7 @@ async function runStep(
 interface VisitResult {
   status: number;
   location: string | undefined;
-  query: Record<string, string>;
+  query: Params;
 }
 
 async function visit(url: string): Promise<VisitResult> {
@@ -286,7 +287,7 @@ async function visit(url: string): Promise<VisitResult> {
   const location = response.headers.get("location") ?? undefined;
   const query =
     location !== undefined && URL.canParse(location, url)
-      ? Object.fromEntries(new URL(location, url).searchParams)
+      ? collectParams(new URL(location, url).searchParams)
       : {};
   return { status: response.status, location, query };
 }

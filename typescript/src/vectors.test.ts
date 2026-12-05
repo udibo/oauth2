@@ -370,6 +370,14 @@ describe("basic-auth.json", () => {
   }
 });
 
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
 describe("error-responses.json", () => {
   type Body = { content_type: string; body: Record<string, unknown> };
   const file = vectors<{
@@ -378,7 +386,7 @@ describe("error-responses.json", () => {
       code: string;
       message?: string;
       error_uri?: string;
-      extensions?: Record<string, string>;
+      extensions?: Record<string, JsonValue>;
       status: number;
       oauth2: Body;
       problem_details: Body;

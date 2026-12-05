@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { basicAuthorization, buildRequest, runScenario } from "./execute.ts";
+import { basicAuthorization, buildRequest, capture, check, runScenario } from "./execute.ts";
 import { SUITE_ROOT, type ScenarioFile } from "./scenario.ts";
 
 const calls: { method: string; url: string; body: string; auth?: string }[] = [];
@@ -114,5 +114,23 @@ describe("the runner's Basic header", () => {
       basic: { username: row.client_id, password: row.client_secret },
     });
     expect(request.headers.get("authorization")).toBe(row.header);
+  });
+});
+
+describe("the Location projection", () => {
+  const snap = {
+    status: 302,
+    headers: { location: "https://rp.example/cb?ui.tag=blue&ui.tag=green&code=c1#x.y=1&x.y=2" },
+    text: "",
+    json: undefined,
+  };
+
+  it("keeps dotted names and repeated query and fragment values in order", () => {
+    expect(capture(snap, "location.query.ui.tag", "http://t")).toEqual(["blue", "green"]);
+    expect(capture(snap, "location.fragment.x.y", "http://t")).toEqual(["1", "2"]);
+    expect(
+      check(snap, { location: { query: { "ui.tag": ["blue", "green"], code: "c1" } } }, "http://t"),
+    ).toEqual([]);
+    expect(check(snap, { location: { query: { "ui.tag": "green" } } }, "http://t")).not.toEqual([]);
   });
 });
