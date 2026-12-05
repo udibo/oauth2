@@ -345,10 +345,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `generateSalt` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `hashPassword` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `LEGACY_PBKDF2_ITERATIONS` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `PasswordCredential` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `PasswordCredential` | identity.PasswordCredential | Available |
 | `PasswordHasherLike` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `PasswordHashParams` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `PasswordIdentityService` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `PasswordHashParams` | identity.PasswordParams | Available |
+| `PasswordIdentityService` | identity.PasswordHasher | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
 | `PasswordIdentityServiceOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `PBKDF2_SHA256` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `verifyPassword` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -497,34 +497,34 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
 | `buildOtpauthUri` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `decodeTotpSecret` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `decodeTotpSecret` | identity.DecodeTOTPSecret | Available |
 | `GeneratedTotpSecret` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `generateTotpCode` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `generateTotpCode` | identity.TOTP.Code | Available |
 | `GenerateTotpCodeOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `generateTotpSecret` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `generateTotpSecret` | identity.NewTOTPSecret | Available |
 | `OtpauthUriOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `TotpAlgorithm` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `TotpVerification` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `verifyTotpCode` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `verifyTotpCode` | identity.TOTP.Match | Available |
 | `VerifyTotpCodeOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `GeneratedRecoveryCodes` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `generateRecoveryCodes` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `generateRecoveryCodes` | identity.NewRecoveryCodes | Available |
 | `GenerateRecoveryCodesOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `hashRecoveryCode` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `normalizeRecoveryCode` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `hashRecoveryCode` | identity.RecoveryHash | Available |
+| `normalizeRecoveryCode` | identity.NormalizeRecoveryCode | Available |
 | `RECOVERY_CODE_LENGTH` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `RecoveryCodeVerification` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `verifyRecoveryCode` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `VerifyRecoveryCodeOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MemoryMfaStore` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `MemoryMfaStore` | identity.MemoryMFAStore | Available |
 | `MfaEnrollmentConfirmation` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `MfaEnrollmentStart` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `MfaEnrollmentStatus` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaService` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `MfaService` | identity.MFA | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
 | `MfaServiceOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaStore` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `MfaStore` | identity.MFAStore | Available |
 | `MfaTotpOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `MfaTotpRecord` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `MfaTotpRecord` | identity.TOTPRecord | Available |
 | `MfaVerification` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `MfaVerifyFailureReason` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `MfaVerifyOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -571,8 +571,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `PasswordNotCheckedError` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `findLegacyVerifier` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `verifyLegacyPassword` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `PhcHash` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `parsePhc` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `PhcHash` | identity.PHCHash | Available |
+| `parsePhc` | identity.ParsePHC | Available |
 | `Pbkdf2VerifierOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `pbkdf2Verifier` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 
@@ -883,7 +883,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DeviceAuthorizationServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runDeviceAuthorizationServiceContractTests` | contracttest.DeviceAuthorizations and issuer code generation test | Available |
 | `MfaStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runMfaStoreContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runMfaStoreContractTests` | contracttest.MFA | Available |
 | `PasskeyChallengeStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `PasskeyStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runPasskeyChallengeStoreContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
