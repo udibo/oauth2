@@ -4,7 +4,7 @@ use udibo_oauth2::crypto::constant_time_eq;
 
 use super::{
     LegacyPasswordVerifier, MAX_ENCODED_LENGTH, MAX_HASH_BYTES, MAX_SALT_BYTES, MIN_HASH_BYTES,
-    PasswordNotCheckedError, decimal, parse_phc,
+    PasswordNotCheckedError, decimal, is_strict_phc, parse_phc,
 };
 use crate::encoding::js_length;
 
@@ -14,11 +14,13 @@ const DEFAULT_MAX_PARALLELISM: u32 = 4;
 /// The [`LegacyPasswordVerifier`] for scrypt hashes in PHC form, behind the
 /// `scrypt` feature: `$scrypt$ln=<log2 N>,r=<block size>,p=<parallelism>$<salt>$<hash>`.
 ///
-/// A hash is recognized only when its parameters are exactly `ln`, `r` and
-/// `p`, the salt is at most 1,024 bytes, the hash 16 to 64 bytes, and the
-/// work is within the limits: by default 256 MiB of memory (`128 * r * 2^ln`
-/// bytes) and a parallelism of 4, which multiplies the work. Anything else
-/// is declined, which reads as a wrong password.
+/// A hash is recognized only when it has exactly these fields, its
+/// parameters are `ln`, `r` and `p` once each as whole numbers without
+/// leading zeros, salt and hash are unpadded base64, the salt is at most
+/// 1,024 bytes, the hash 16 to 64 bytes, and the work is within the limits:
+/// by default 256 MiB of memory (`128 * r * (2^ln + p + 1)` bytes, which
+/// scrypt allocates) and a parallelism of 4, which multiplies the work.
+/// Anything else is declined, which reads as a wrong password.
 ///
 /// Verifying runs scrypt on the calling task and allocates the hash's
 /// memory cost.
@@ -66,8 +68,8 @@ impl ScryptVerifier {
         self
     }
 
-    /// Sets the most memory, `128 * r * 2^ln` bytes, accepted; 256 MiB by
-    /// default. One sign-in attempt allocates this much.
+    /// Sets the most memory, `128 * r * (2^ln + p + 1)` bytes, accepted; 256
+    /// MiB by default. One sign-in attempt allocates this much.
     #[must_use]
     pub fn with_max_memory_bytes(mut self, max_memory_bytes: u64) -> Self {
         self.max_memory_bytes = max_memory_bytes;
@@ -83,7 +85,7 @@ impl ScryptVerifier {
     }
 
     fn parse(&self, phc: &str) -> Option<ScryptParsed> {
-        if js_length(phc) > MAX_ENCODED_LENGTH {
+        if js_length(phc) > MAX_ENCODED_LENGTH || !is_strict_phc(phc, &["ln", "r", "p"]) {
             return None;
         }
         let parsed = parse_phc(phc)?;
@@ -93,12 +95,21 @@ impl ScryptVerifier {
         let log_n = decimal(parsed.params.get("ln")?)?;
         let block_size = decimal(parsed.params.get("r")?)?;
         let parallelism = decimal(parsed.params.get("p")?)?;
-        if !(1..64).contains(&log_n) || block_size == 0 || parallelism > self.max_parallelism {
+        if !(1..64).contains(&log_n)
+            || block_size == 0
+            || parallelism == 0
+            || parallelism > self.max_parallelism
+            || u64::from(block_size) * u64::from(parallelism) >= 1 << 30
+        {
             return None;
         }
+        let blocks = 1u64
+            .checked_shl(log_n)?
+            .checked_add(u64::from(parallelism))?
+            .checked_add(1)?;
         let memory = 128u64
             .checked_mul(u64::from(block_size))?
-            .checked_mul(1u64.checked_shl(log_n)?)?;
+            .checked_mul(blocks)?;
         if memory > self.max_memory_bytes {
             return None;
         }

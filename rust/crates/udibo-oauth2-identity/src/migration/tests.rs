@@ -429,6 +429,25 @@ mod argon2 {
     }
 
     #[test]
+    fn declines_lenient_phc_forms() {
+        let verifier = Argon2Verifier::new();
+        assert!(verifier.can_verify(HASH));
+        assert!(verifier.can_verify(&HASH.replacen("m=65536,t=2,p=1", "t=2,p=1,m=65536", 1)));
+        for hash in [
+            format!("{HASH}$extra"),
+            HASH.replacen("m=65536,t=2,p=1", "m=1,t=2,p=1,m=65536", 1),
+            HASH.replacen("m=65536,t=2,p=1", "m=65536,t=2,p=1,junk", 1),
+            HASH.replacen("v=19", "v=+19", 1),
+            HASH.replacen("v=19", "v=019", 1),
+            HASH.replacen("m=65536", "m=065536", 1),
+            HASH.replacen("c29tZXNhbHQ", "c29tZXNhbHQ=", 1),
+            HASH.replacen("c29tZXNhbHQ", &phc_salt(1100), 1),
+        ] {
+            assert!(!verifier.can_verify(&hash), "{hash}");
+        }
+    }
+
+    #[test]
     fn caps_memory_passes_and_lanes() {
         let verifier = Argon2Verifier::new();
         assert!(verifier.can_verify(&HASH.replacen("m=65536", "m=262144", 1)));
@@ -502,10 +521,41 @@ mod scrypt {
     }
 
     #[test]
+    fn declines_block_size_times_parallelism_of_2_pow_30_without_panicking() {
+        let verifier = ScryptVerifier::new()
+            .with_max_memory_bytes(u64::MAX)
+            .with_max_parallelism(u32::MAX);
+        let hash = HASH.replacen("ln=10,r=8,p=1", "ln=1,r=2147483648,p=2", 1);
+        assert!(!verifier.can_verify(&hash));
+        assert!(!verify(&verifier, "password", &hash));
+        let hash = HASH.replacen("ln=10,r=8,p=1", "ln=1,r=536870912,p=2", 1);
+        assert!(!verifier.can_verify(&hash));
+    }
+
+    #[test]
+    fn declines_lenient_phc_forms() {
+        let verifier = ScryptVerifier::new();
+        assert!(verifier.can_verify(HASH));
+        for hash in [
+            format!("{HASH}$extra"),
+            HASH.replacen("ln=10,r=8,p=1", "ln=10,r=8,p=1,ln=10", 1),
+            HASH.replacen("ln=10,r=8,p=1", "ln=10,r=8,p=1,junk", 1),
+            HASH.replacen("ln=10", "ln=010", 1),
+            HASH.replacen("TmFDbC1zYWx0LTE2Ynl0ZQ", "TmFDbC1zYWx0LTE2Ynl0ZQ==", 1),
+            HASH.replacen("TmFDbC1zYWx0LTE2Ynl0ZQ", &phc_salt(1100), 1),
+        ] {
+            assert!(!verifier.can_verify(&hash), "{hash}");
+        }
+    }
+
+    #[test]
     fn caps_memory_and_parallelism() {
         let verifier = ScryptVerifier::new();
-        assert!(verifier.can_verify(&HASH.replacen("ln=10", "ln=18", 1)));
-        assert!(!verifier.can_verify(&HASH.replacen("ln=10", "ln=19", 1)));
+        assert!(verifier.can_verify(&HASH.replacen("ln=10", "ln=17", 1)));
+        assert!(!verifier.can_verify(&HASH.replacen("ln=10", "ln=18", 1)));
+        assert!(!verifier.can_verify(&HASH.replacen("ln=10,r=8,p=1", "ln=1,r=1048576,p=4", 1)));
+        assert!(!verifier.can_verify(&HASH.replacen("ln=10,r=8,p=1", "ln=1,r=524289,p=1", 1)));
+        assert!(verifier.can_verify(&HASH.replacen("ln=10,r=8,p=1", "ln=1,r=524288,p=1", 1)));
         assert!(
             !verifier.can_verify(
                 &HASH

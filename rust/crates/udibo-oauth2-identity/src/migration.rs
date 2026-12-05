@@ -217,10 +217,44 @@ const MAX_PBKDF2_ITERATIONS: u64 = 1_000_000;
 
 #[cfg(any(feature = "argon2", feature = "scrypt"))]
 fn decimal(raw: &str) -> Option<u32> {
-    if raw.is_empty() || raw.len() > 10 || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
+    if raw.is_empty()
+        || raw.len() > 10
+        || (raw.len() > 1 && raw.starts_with('0'))
+        || !raw.bytes().all(|byte| byte.is_ascii_digit())
+    {
         return None;
     }
     raw.parse().ok()
+}
+
+#[cfg(any(feature = "argon2", feature = "scrypt"))]
+fn is_strict_phc(phc: &str, keys: &[&str]) -> bool {
+    let mut fields: Vec<&str> = phc.split('$').collect();
+    if fields.len() == 6 {
+        match fields.get(2).and_then(|field| field.strip_prefix("v=")) {
+            Some(version) if decimal(version).is_some() => {
+                fields.remove(2);
+            }
+            _ => return false,
+        }
+    }
+    let [prefix, _id, params, salt, hash] = fields.as_slice() else {
+        return false;
+    };
+    if !prefix.is_empty() || salt.contains('=') || hash.contains('=') {
+        return false;
+    }
+    let mut seen = Vec::with_capacity(keys.len());
+    for pair in params.split(',') {
+        let Some((key, value)) = pair.split_once('=') else {
+            return false;
+        };
+        if !keys.contains(&key) || seen.contains(&key) || decimal(value).is_none() {
+            return false;
+        }
+        seen.push(key);
+    }
+    seen.len() == keys.len()
 }
 
 struct Pbkdf2Parsed {

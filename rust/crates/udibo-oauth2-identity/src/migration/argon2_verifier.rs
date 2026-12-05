@@ -4,7 +4,7 @@ use udibo_oauth2::crypto::constant_time_eq;
 
 use super::{
     LegacyPasswordVerifier, MAX_ENCODED_LENGTH, MAX_HASH_BYTES, MAX_SALT_BYTES, MIN_HASH_BYTES,
-    PasswordNotCheckedError, decimal, parse_phc,
+    PasswordNotCheckedError, decimal, is_strict_phc, parse_phc,
 };
 use crate::encoding::js_length;
 
@@ -18,8 +18,9 @@ const DEFAULT_MAX_PARALLELISM: u32 = 16;
 /// with `argon2i` and `argon2d` too, and version 16 when the `v=` field is
 /// absent.
 ///
-/// A hash is recognized only when its parameters are exactly `m`, `t` and
-/// `p`, the salt is 8 to 1,024 bytes, the hash 16 to 64 bytes, and the work
+/// A hash is recognized only when it has exactly these fields, its
+/// parameters are `m`, `t` and `p` once each as whole numbers without
+/// leading zeros, salt and hash are unpadded base64, the salt is 8 to 1,024 bytes, the hash 16 to 64 bytes, and the work
 /// is within the limits: by default 256 MiB of memory, 10 passes and 16
 /// lanes. Anything else, including the `keyid` and `data` parameters, is
 /// declined, which reads as a wrong password.
@@ -97,7 +98,7 @@ impl Argon2Verifier {
     }
 
     fn parse(&self, phc: &str) -> Option<Argon2Parsed> {
-        if js_length(phc) > MAX_ENCODED_LENGTH {
+        if js_length(phc) > MAX_ENCODED_LENGTH || !is_strict_phc(phc, &["m", "t", "p"]) {
             return None;
         }
         let parsed = parse_phc(phc)?;
