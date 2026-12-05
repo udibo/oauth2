@@ -1,7 +1,7 @@
 use std::fmt;
 use std::marker::PhantomData;
 use std::num::NonZeroUsize;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -10,7 +10,7 @@ use http::{HeaderValue, Method};
 use serde_json::Value;
 use url::Url;
 
-use super::claims::{actor_from_claims, confirmation_from_claims};
+use super::claims::{actor_from_claims, confirmation_from_claims, time_from_epoch_seconds};
 use crate::OAuth2Types;
 use crate::basic_auth::encode_basic_auth;
 use crate::error::OAuth2Error;
@@ -237,15 +237,6 @@ where
         token.confirmation = confirmation;
         token.claims = Some(claims);
         Ok(Some(token))
-    }
-}
-
-fn time_from_epoch_seconds(seconds: f64) -> Option<SystemTime> {
-    let offset = Duration::try_from_secs_f64(seconds.abs()).ok()?;
-    if seconds >= 0.0 {
-        SystemTime::UNIX_EPOCH.checked_add(offset)
-    } else {
-        SystemTime::UNIX_EPOCH.checked_sub(offset)
     }
 }
 

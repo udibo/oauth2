@@ -341,6 +341,7 @@ fn refuses_an_unknown_or_expired_token_as_invalid_token() {
 fn applies_the_clock_skew_to_the_expiry() {
     let expired = token("t", None, Some(now() - Duration::from_secs(30)));
     let within = server(vec![expired.clone()]).with_clock_skew(Duration::from_secs(31));
+    let at_deadline = server(vec![expired.clone()]).with_clock_skew(Duration::from_secs(30));
     let beyond = server(vec![expired]).with_clock_skew(Duration::from_secs(29));
     let read = |server: &Server| {
         let context = block_on(Resolver::<App>::resolve(
@@ -351,6 +352,7 @@ fn applies_the_clock_skew_to_the_expiry() {
         block_on(server.get_token("t", context.token_reader())).is_ok()
     };
     assert!(read(&within));
+    assert!(!read(&at_deadline));
     assert!(!read(&beyond));
 }
 

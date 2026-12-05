@@ -1,3 +1,5 @@
+use std::time::{Duration, SystemTime};
+
 use serde_json::{Map, Value};
 
 use crate::models::{ActorClaim, TokenConfirmation};
@@ -53,6 +55,18 @@ fn non_empty_string(value: Option<&Value>) -> Result<String, Malformed> {
     match value {
         Some(Value::String(text)) if !text.is_empty() => Ok(text.clone()),
         _ => Err(Malformed),
+    }
+}
+
+/// The time `seconds` after the Unix epoch, as a JWT NumericDate gives it
+/// (fractional, and negative before the epoch), or `None` when it is out of
+/// [`SystemTime`]'s range.
+pub(crate) fn time_from_epoch_seconds(seconds: f64) -> Option<SystemTime> {
+    let offset = Duration::try_from_secs_f64(seconds.abs()).ok()?;
+    if seconds >= 0.0 {
+        SystemTime::UNIX_EPOCH.checked_add(offset)
+    } else {
+        SystemTime::UNIX_EPOCH.checked_sub(offset)
     }
 }
 
