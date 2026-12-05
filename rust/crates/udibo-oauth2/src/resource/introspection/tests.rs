@@ -6,6 +6,7 @@
 )]
 
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use futures_executor::block_on;
 use http::StatusCode;

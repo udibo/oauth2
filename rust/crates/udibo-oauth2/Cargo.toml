@@ -18,6 +18,7 @@ aws-lc-rs = { workspace = true, optional = true }
 base64.workspace = true
 bytes.workspace = true
 ed25519-dalek = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true, features = ["std"] }
 getrandom = { workspace = true, optional = true }
 hkdf = { workspace = true, optional = true }
 hmac = { workspace = true, optional = true }
@@ -67,7 +68,7 @@ rust-crypto = [
     "dep:subtle",
 ]
 # The resource server: verify access tokens.
-resource = ["dep:async-trait"]
+resource = ["dep:async-trait", "dep:futures-util"]
 # The authorization server.
 authorization = ["dep:async-trait"]
 # The client for confidential and public applications.
