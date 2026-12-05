@@ -17,6 +17,7 @@ use super::grants::{
     AuthorizationCodeGrant, BUILT_IN_GRANT_TYPES, ClientCredentialsGrant, Grant, IssuedToken,
     RefreshTokenGrant, TokenBinding, TokenRequest,
 };
+use super::redirect_uri::IsPublicSuffix;
 use super::{Form, authenticate_client_credentials, extract_client_credentials};
 use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::dpop::{DPOP_SIGNING_ALGORITHMS, DpopOptions, DpopProofTarget, verify_with_clock};
@@ -135,6 +136,8 @@ where
 {
     resolver: R,
     grants: Vec<Box<dyn Grant<T, R::Context>>>,
+    authorization_code: Option<Arc<AuthorizationCodeGrant<T, R::Context>>>,
+    is_public_suffix: Option<Arc<IsPublicSuffix>>,
     realm: String,
     clock: Arc<dyn Clock>,
     max_body_bytes: usize,
@@ -168,6 +171,8 @@ where
 {
     resolver: R,
     authorization_code: Option<Box<dyn Grant<T, R::Context>>>,
+    authorization_code_grant: Option<Arc<AuthorizationCodeGrant<T, R::Context>>>,
+    is_public_suffix: Option<Arc<IsPublicSuffix>>,
     refresh_token: Option<Box<dyn Grant<T, R::Context>>>,
     client_credentials: Option<Box<dyn Grant<T, R::Context>>>,
     grants: Vec<Box<dyn Grant<T, R::Context>>>,
@@ -208,7 +213,24 @@ where
         R::Context: AuthorizationCodeContext<T> + 'static,
         <R::Context as ServerContext<T>>::TokenStore: AuthorizationCodeTokenStore<T>,
     {
-        self.authorization_code = Some(Box::new(grant));
+        let grant = Arc::new(grant);
+        self.authorization_code = Some(Box::new(grant.clone()));
+        self.authorization_code_grant = Some(grant);
+        self
+    }
+
+    /// Decides whether the domain under a wildcard redirect URI is a public
+    /// suffix, which bounds a wildcard registration to one registrant's
+    /// namespace. `udibo_oauth2::public_suffix::is_public_suffix` (the
+    /// `public-suffix` feature) is the bundled list. Unset, the authorize
+    /// endpoint matches no wildcard registration, which suits a server that
+    /// registers only literal redirect URIs.
+    #[must_use]
+    pub fn is_public_suffix(
+        mut self,
+        is_public_suffix: impl Fn(&str) -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.is_public_suffix = Some(Arc::new(is_public_suffix));
         self
     }
 
@@ -373,6 +395,8 @@ where
         Ok(AuthorizationServer {
             resolver: self.resolver,
             grants,
+            authorization_code: self.authorization_code_grant,
+            is_public_suffix: self.is_public_suffix,
             realm: checked_realm(self.realm)?,
             clock: self.clock,
             max_body_bytes: self.max_body_bytes,
@@ -412,6 +436,8 @@ where
         AuthorizationServerBuilder {
             resolver,
             authorization_code: None,
+            authorization_code_grant: None,
+            is_public_suffix: None,
             refresh_token: None,
             client_credentials: None,
             grants: Vec::new(),
@@ -1207,6 +1233,8 @@ fn no_store(mut response: Response) -> Response {
     headers.insert(PRAGMA, HeaderValue::from_static("no-cache"));
     response
 }
+
+mod authorize;
 
 #[cfg(test)]
 mod tests;

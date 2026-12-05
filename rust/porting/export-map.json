@@ -1015,6 +1015,18 @@
       "name": "ServerContext",
       "module": "authorization"
     },
+    "server/authorization-server.ts#AuthorizeAuthenticationRequest": {
+      "name": "AuthorizeAuthentication",
+      "note": "Dereferences to `AuthenticationRequest`."
+    },
+    "server/authorization-server.ts#AuthenticateUserFn": {
+      "name": "AuthenticateUser",
+      "note": "Trait answering `Authentication` (`Authenticated`, `Respond` or `Denied`)."
+    },
+    "server/authorization-server.ts#HandleConsentFn": {
+      "name": "HandleConsent",
+      "note": "Trait answering `Consent` (`Approved`, `Denied` or `Respond`)."
+    },
     "testing/contract/discovery-cache.ts#runDiscoveryCacheContractTests": {
       "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
     },

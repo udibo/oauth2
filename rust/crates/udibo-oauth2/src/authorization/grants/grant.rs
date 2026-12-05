@@ -162,3 +162,42 @@ pub trait Grant<T: OAuth2Types, C: ServerContext<T>>: Send + Sync {
         binding: Option<&TokenBinding>,
     ) -> Result<IssuedToken<T>, OAuth2Error>;
 }
+
+#[async_trait]
+impl<T: OAuth2Types, C: ServerContext<T>, G: Grant<T, C> + ?Sized> Grant<T, C>
+    for std::sync::Arc<G>
+{
+    fn grant_type(&self) -> &str {
+        (**self).grant_type()
+    }
+
+    fn issues_id_token(&self) -> bool {
+        (**self).issues_id_token()
+    }
+
+    fn issued_token_type(&self) -> Option<&str> {
+        (**self).issued_token_type()
+    }
+
+    fn singleton_parameters(&self) -> &[&str] {
+        (**self).singleton_parameters()
+    }
+
+    async fn authenticate_client(
+        &self,
+        request: &TokenRequest<'_>,
+        context: &C,
+    ) -> Result<AuthenticatedClient<T>, OAuth2Error> {
+        (**self).authenticate_client(request, context).await
+    }
+
+    async fn token(
+        &self,
+        request: &TokenRequest<'_>,
+        context: &C,
+        client: &AuthenticatedClient<T>,
+        binding: Option<&TokenBinding>,
+    ) -> Result<IssuedToken<T>, OAuth2Error> {
+        (**self).token(request, context, client, binding).await
+    }
+}

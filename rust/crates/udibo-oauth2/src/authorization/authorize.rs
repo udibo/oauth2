@@ -1,8 +1,14 @@
-//! Parsing of authorization requests (RFC 6749 section 4.1.1).
+//! Authorization requests (RFC 6749 section 4.1.1): their parsing, and the
+//! sign-in and consent hooks the authorization endpoint calls.
+
+use std::ops::Deref;
+
+use async_trait::async_trait;
 
 use super::Form;
 use crate::error::{ErrorCode, OAuth2Error};
-use crate::models::AuthorizeParameters;
+use crate::models::{AuthenticationContext, AuthenticationRequest, AuthorizeParameters};
+use crate::{OAuth2Types, Request, Response};
 
 const SINGLE_VALUED_AUTHORIZE_PARAMETERS: [&str; 8] = [
     "response_type",
@@ -61,6 +67,145 @@ pub fn parse_authorize_parameters(params: &Form) -> Result<AuthorizeParameters, 
         max_age: get("max_age"),
         prompt: get("prompt"),
     })
+}
+
+/// What the authorization endpoint hands the sign-in and consent hooks: the
+/// request's validated authentication controls, with the resource it named,
+/// and the validated client, requested scope and redirect URI.
+///
+/// Render a sign-in or consent page from these fields, never from your
+/// framework's own parse of the query string, which can read a crafted query
+/// differently from the server. It dereferences to the
+/// [`AuthenticationRequest`].
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct AuthorizeAuthentication<'a, T: OAuth2Types> {
+    /// The validated `prompt`, `max_age` and `acr_values`, and the
+    /// `resource` the request named.
+    pub request: AuthenticationRequest,
+    /// The registered client the request named, allowed the code grant.
+    pub client: &'a T::Client,
+    /// The scope the request asked for, parsed; `None` when it named none.
+    /// The code may be issued for another scope: the token policy and the
+    /// consent hook can replace it.
+    pub requested_scope: Option<&'a T::Scope>,
+    /// The redirect URI the response goes to: the requested one, or the
+    /// client's single registered one.
+    pub redirect_uri: &'a str,
+}
+
+impl<T: OAuth2Types> Deref for AuthorizeAuthentication<'_, T> {
+    type Target = AuthenticationRequest;
+
+    fn deref(&self) -> &AuthenticationRequest {
+        &self.request
+    }
+}
+
+/// A signed-in user, as the [`AuthenticateUser`] hook reports them.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct Authenticated<T: OAuth2Types> {
+    /// The signed-in user.
+    pub user: T::User,
+    /// The scope the user already consented to for this client. `None`
+    /// sends every request through the consent hook, when there is one.
+    pub authorized_scope: Option<T::Scope>,
+    /// The verified authentication event; report the `acr` the sign-in
+    /// achieved, never the requested one.
+    pub authentication_context: Option<AuthenticationContext>,
+    /// `true` only when the user actively authenticated in response to this
+    /// request, which `prompt=login` and `max_age=0` need.
+    pub reauthenticated: bool,
+}
+
+impl<T: OAuth2Types> Authenticated<T> {
+    /// `user`, with no consented scope, no authentication event and no
+    /// fresh sign-in.
+    pub fn new(user: T::User) -> Self {
+        Self {
+            user,
+            authorized_scope: None,
+            authentication_context: None,
+            reauthenticated: false,
+        }
+    }
+}
+
+/// The answer of the [`AuthenticateUser`] hook.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum Authentication<T: OAuth2Types> {
+    /// The user is signed in.
+    Authenticated(Authenticated<T>),
+    /// Send this response, such as a sign-in page. Under `prompt=none` the
+    /// server drops it and answers `login_required`.
+    Respond(Response),
+    /// Nobody is signed in and the request may not continue: the server
+    /// answers `access_denied`.
+    Denied,
+}
+
+/// Signs the user in for an authorization request.
+///
+/// Before issuing a code the server checks the answer against the request's
+/// `prompt=login` and `max_age` with
+/// [`satisfies_authentication_request`](super::satisfies_authentication_request)
+/// and answers `login_required` when it fails, so send the user to sign in
+/// again ([`Authentication::Respond`]) whenever the session cannot meet it.
+#[async_trait]
+pub trait AuthenticateUser<T: OAuth2Types, C>: Send + Sync {
+    /// Authenticates the user behind `request`, the authorization request in
+    /// its GET form.
+    ///
+    /// # Errors
+    ///
+    /// Any OAuth 2.0 error, which the server reports to the client's
+    /// redirect URI once that is verified.
+    async fn authenticate(
+        &self,
+        request: &Request,
+        context: &C,
+        authentication: &AuthorizeAuthentication<'_, T>,
+    ) -> Result<Authentication<T>, OAuth2Error>;
+}
+
+/// The answer of the [`HandleConsent`] hook.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum Consent<T: OAuth2Types> {
+    /// The user approved. `scope` replaces the scope the code grants, when
+    /// given.
+    Approved {
+        /// The scope the user approved, when it differs.
+        scope: Option<T::Scope>,
+    },
+    /// The user refused: the server answers `access_denied`.
+    Denied,
+    /// Send this response, such as a consent page. Under `prompt=none` the
+    /// server drops it and answers `consent_required`.
+    Respond(Response),
+}
+
+/// Asks the user to consent to an authorization request. The server calls
+/// it under `prompt=consent`, when the user has no consented scope, or when
+/// the scope to grant is not within it.
+#[async_trait]
+pub trait HandleConsent<T: OAuth2Types, C>: Send + Sync {
+    /// Asks `user` to consent to `scope` for `authentication.client`.
+    ///
+    /// # Errors
+    ///
+    /// Any OAuth 2.0 error, which the server reports to the client's
+    /// redirect URI.
+    async fn consent(
+        &self,
+        request: &Request,
+        context: &C,
+        scope: Option<&T::Scope>,
+        user: &T::User,
+        authentication: &AuthorizeAuthentication<'_, T>,
+    ) -> Result<Consent<T>, OAuth2Error>;
 }
 
 #[cfg(test)]
