@@ -10,8 +10,7 @@ use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
-    AuthorizationCodeRef, AuthorizationCodeService, DeviceAuthorizationKey,
-    DeviceAuthorizationService, async_trait,
+    AuthorizationCodeService, DeviceAuthorizationKey, DeviceAuthorizationService, async_trait,
 };
 use udibo_oauth2_testing::contract::{
     ServicesFixture, authorization_code, block_on, device_authorization,
@@ -34,8 +33,8 @@ impl<S: AuthorizationCodeService<App> + ?Sized> AuthorizationCodeService<App>
         self.0.save(code).await
     }
 
-    async fn revoke(&self, code: AuthorizationCodeRef<'_, App>) -> Result<bool, OAuth2Error> {
-        let live = self.0.get(code.code()).await?.is_some();
+    async fn revoke(&self, code: &str) -> Result<bool, OAuth2Error> {
+        let live = self.0.get(code).await?.is_some();
         yield_once().await;
         self.0.revoke(code).await?;
         Ok(live)

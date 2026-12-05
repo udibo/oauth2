@@ -9,8 +9,8 @@ use udibo_oauth2::crypto::sha256_hash;
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::{AuthorizationCode, Client as _};
 use udibo_oauth2::services::{
-    AuthorizationCodeRef, AuthorizationCodeService, ClientService,
-    DEFAULT_AUTHORIZATION_CODE_LIFETIME, UserService, async_trait,
+    AuthorizationCodeService, ClientService, DEFAULT_AUTHORIZATION_CODE_LIFETIME, UserService,
+    async_trait,
 };
 
 use super::{MemoryUserShape, lock};
@@ -122,9 +122,7 @@ where
         Ok(authorization_code)
     }
 
-    async fn revoke(&self, code: AuthorizationCodeRef<'_, T>) -> Result<bool, OAuth2Error> {
-        Ok(lock(&self.codes)
-            .remove(&sha256_hash(code.code()))
-            .is_some())
+    async fn revoke(&self, code: &str) -> Result<bool, OAuth2Error> {
+        Ok(lock(&self.codes).remove(&sha256_hash(code)).is_some())
     }
 }

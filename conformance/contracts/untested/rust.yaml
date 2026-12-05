@@ -53,7 +53,6 @@ ids:
   - token-service/tokens-no-user/revokes-token-no-user
   - token-service/save-getrefreshtoken/round-trips-refresh-token
   - token-service/save-getrefreshtoken/returns-undefined-unknown-refresh-token
-  - token-service/revoke/revokes-token-object
   - token-service/revoke/revokes-access-token-string
   - token-service/revoke/revokes-refresh-token-string-hint
   - token-service/revoke/returns-false-unknown-token-string
