@@ -132,7 +132,7 @@ func (h *Handler) configure(r *http.Request) error {
 	if c.Origin == "" {
 		c.Origin = h.origin
 	}
-	if c.SessionStore != "" && c.SessionStore != "memory" || c.Prefix != "" && c.Prefix != "/api" {
+	if c.SessionStore != "" && c.SessionStore != "memory" && c.SessionStore != "cookie" || c.Prefix != "" && c.Prefix != "/api" {
 		return errors.New("unsupported BFF configuration")
 	}
 	allowed := bffTransport{}
@@ -160,6 +160,14 @@ func (h *Handler) configure(r *http.Request) error {
 		return err
 	}
 	o := bff.Options{Client: client, Clock: now, Sessions: sessions, DefaultReturnTo: c.DefaultReturnTo, RPInitiatedLogout: c.RPInitiatedLogout, Origin: c.Origin, Scope: c.Scope, ProxyBase: c.Upstream, AllowLoopbackHTTP: true}
+	if c.SessionStore == "cookie" {
+		keys, err := bff.NewCookieKeys([][]byte{[]byte("Go conformance BFF cookie fixture secret")}, "", now)
+		if err != nil {
+			return err
+		}
+		o.Sessions = nil
+		o.EncryptedCookies = &bff.EncryptedCookieOptions{Keys: keys, Uses: bff.NewMemoryCookieUses(now)}
+	}
 	o.InsecureLoopbackCookies = c.Cookie.Secure != nil && !*c.Cookie.Secure
 	switch c.Cookie.SameSite {
 	case "", "Lax":

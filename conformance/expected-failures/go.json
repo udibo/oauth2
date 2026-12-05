@@ -1,17 +1,1 @@
-[
-  {
-    "id": "bff.cookie-store.refresh-rewrites-cookie",
-    "reason": "The Go handler commits refreshes in its server-side session store. Rewriting a sealed session cookie is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.cookie-store.round-trip",
-    "reason": "The Go handler uses a server-side session store. The sealed-cookie codec is available separately.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  },
-  {
-    "id": "bff.cookie-store.tampered-signed-out",
-    "reason": "Go does not mount the encrypted-cookie session adapter in the handler.",
-    "issue": "https://github.com/udibo/oauth2/issues/432"
-  }
-]
+[]

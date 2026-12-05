@@ -26,6 +26,9 @@ const pendingCookie = "__Host-oauth2_login_state"
 type Options struct {
 	Client   *oauth2.DirectClient
 	Sessions SessionStore
+	// EncryptedCookies selects encrypted session and sign-in cookies in place of
+	// Sessions and AuthRequests. Back-channel logout requires stateful sessions.
+	EncryptedCookies *EncryptedCookieOptions
 	// AuthRequests holds browser-bound PKCE records. Replicas must share an
 	// atomic backend. A nil store uses a bounded process-local memory store.
 	AuthRequests oauth2.AuthRequestStorage
@@ -60,6 +63,7 @@ type Handler struct {
 	upstreamOrigin string
 	proxyBase      *url.URL
 	refreshSkew    time.Duration
+	cookieRequests *cookieRequests
 }
 
 func allowedTransport(u *url.URL, loopback bool) bool {
@@ -70,7 +74,13 @@ func allowedTransport(u *url.URL, loopback bool) bool {
 	return loopback && u.Scheme == "http" && err == nil && ip.IsLoopback()
 }
 func New(o Options) (*Handler, error) {
-	if o.Client == nil || o.Sessions == nil || o.Clock == nil {
+	if config := o.EncryptedCookies; config != nil {
+		if config.Keys == nil || config.Uses == nil || o.Sessions != nil || o.AuthRequests != nil || o.BackchannelLogout != nil {
+			return nil, errors.New("encrypted cookies require keys and a use coordinator, and own the session and request stores")
+		}
+		o.EncryptedCookies = new(*config)
+	}
+	if o.Client == nil || o.Sessions == nil && o.EncryptedCookies == nil || o.Clock == nil {
 		return nil, errors.New("missing BFF client, session store or clock")
 	}
 	u, err := url.Parse(o.Origin)
@@ -112,7 +122,7 @@ func New(o Options) (*Handler, error) {
 	if returnPath(o.DefaultReturnTo, "") == "" {
 		return nil, errors.New("BFF return path must stay on its origin")
 	}
-	if o.AuthRequests == nil {
+	if o.AuthRequests == nil && o.EncryptedCookies == nil {
 		o.AuthRequests, err = oauth2.NewMemoryAuthRequestStorage(o.Clock, 10000)
 		if err != nil {
 			return nil, err
@@ -165,6 +175,21 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if config := h.opts.EncryptedCookies; config != nil {
+		local := *h
+		h = &local
+		h.opts.Sessions = &cookieSessions{EncryptedCookieOptions: *config, maxAge: h.opts.SessionCookieMaxAge, write: func(value string) {
+			h.putCookie(w, sessionCookie, value, int(h.opts.SessionCookieMaxAge/time.Second))
+		}}
+		if r.URL.Path == "/auth/login" || r.URL.Path == "/auth/callback" {
+			rows, err := config.Keys.OpenPending(h.readBrowserCookie(r, pendingCookie))
+			if err != nil {
+				rows = make(map[string]Pending)
+			}
+			h.cookieRequests = &cookieRequests{EncryptedCookieOptions: *config, rows: rows}
+			h.opts.AuthRequests = h.cookieRequests
+		}
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -251,15 +276,33 @@ func browserBinding(pending, session string) string {
 	return pending + "." + hex.EncodeToString(sessionHash[:])
 }
 
+// For Strict cookies, retain only a digest of the authenticated old cookie
+// inside the pending cookie. Two complete sealed sessions may exceed 4 KiB.
+func (h *Handler) previousCookieKey(cookie string) string {
+	if _, err := h.opts.EncryptedCookies.Keys.OpenSession(cookie, h.opts.SessionCookieMaxAge); err != nil {
+		return ""
+	}
+	key, err := sessionCookieKey(cookie)
+	if err != nil {
+		return ""
+	}
+	return hex.EncodeToString(key[:])
+}
+
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 	pending := h.readBrowserCookie(r, pendingCookie)
-	if pending == "" {
+	if h.cookieRequests != nil {
+		pending = sealedBrowserBinding
+	} else if pending == "" {
 		pending = cookieID()
 	}
 	old := h.readBrowserCookie(r, sessionCookie)
 	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests, returnTo: returnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo)}
 	if h.opts.SessionCookieSameSite == http.SameSiteStrictMode {
 		store.replacesSession = old
+		if h.cookieRequests != nil {
+			store.replacesSession = h.previousCookieKey(old)
+		}
 		old = ""
 	}
 	binding := browserBinding(pending, old)
@@ -271,6 +314,12 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 		failure, _ := oauth2.NewError(oauth2.ErrorOptions{Code: "server_error", Cause: err})
 		return failure.Write(w, oauth2.ProblemDetailsFormat)
 	}
+	if h.cookieRequests != nil {
+		pending, err = h.cookieRequests.Keys.SealPending(h.cookieRequests.rows)
+		if err != nil {
+			return err
+		}
+	}
 	h.putCookie(w, pendingCookie, pending, 600)
 	http.Redirect(w, r, target, http.StatusFound)
 	return nil
@@ -281,12 +330,18 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 	if pending == "" {
 		return errRequest
 	}
+	if h.cookieRequests != nil {
+		pending = sealedBrowserBinding
+	}
 	old := h.readBrowserCookie(r, sessionCookie)
 	redirect := h.opts.Origin + "/auth/callback"
 	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests, presentedSession: old}
 	boundSession := old
 	if h.opts.SessionCookieSameSite == http.SameSiteStrictMode {
 		boundSession = ""
+		if h.cookieRequests != nil {
+			store.presentedSession = h.previousCookieKey(old)
+		}
 	}
 	token, err := h.opts.Client.CallbackStored(r.Context(), store, browserBinding(pending, boundSession), redirect, redirect+"?"+r.URL.RawQuery)
 	if err != nil {
@@ -334,8 +389,19 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if old == "" {
-		old = store.replacesSession
+	if store.replacesSession != "" && (old == "" || h.cookieRequests != nil) {
+		if h.cookieRequests == nil {
+			old = store.replacesSession
+		} else {
+			digest, err := hex.DecodeString(store.replacesSession)
+			if err != nil || len(digest) != sha256.Size {
+				return errRequest
+			}
+			err = h.opts.EncryptedCookies.Uses.Use(r.Context(), [32]byte(digest), h.opts.Clock().Add(h.opts.SessionCookieMaxAge), func() bool { return true })
+			if err != nil && !errors.Is(err, ErrSession) {
+				return err
+			}
+		}
 	}
 	if old != "" && old != cookie {
 		if err = h.opts.Sessions.Destroy(r.Context(), old); err != nil {
@@ -343,8 +409,16 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	if h.cookieRequests != nil && len(h.cookieRequests.rows) > 0 {
+		remaining, err := h.cookieRequests.Keys.SealPending(h.cookieRequests.rows)
+		if err != nil {
+			return err
+		}
+		h.putCookie(w, pendingCookie, remaining, 600)
+	} else {
+		h.putCookie(w, pendingCookie, "", -1)
+	}
 	h.putCookie(w, sessionCookie, cookie, int(h.opts.SessionCookieMaxAge/time.Second))
-	h.putCookie(w, pendingCookie, "", -1)
 	http.Redirect(w, r, h.opts.Origin+returnPath(store.returnTo, h.opts.DefaultReturnTo), http.StatusFound)
 	return nil
 }

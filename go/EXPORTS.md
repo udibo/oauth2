@@ -613,7 +613,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `SessionCookieTooLargeError` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `AuthRequestCookieOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `AuthRequestStorageFactory` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `EncryptedCookieAuthRequestStorage` | bff.CookieKeys.OpenPending and SealPending | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
+| `EncryptedCookieAuthRequestStorage` | bff.EncryptedCookieOptions and bff.CookieKeys | Available |
 | `encryptedCookieAuthRequestStorage` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `EncryptedCookieAuthRequestStorageOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `MemoryAuthRequestStorageFactory` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
@@ -622,7 +622,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `BackchannelLogoutStore` | bff.BackchannelLogoutStore | Available |
 | `BoundedSessionStore` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `DEFAULT_SESSION_MAX_AGE_MS` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `EncryptedCookieSessionStore` | bff.CookieKeys.OpenSession and SealSession | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
+| `EncryptedCookieSessionStore` | bff.EncryptedCookieOptions and bff.CookieKeys | Available |
 | `EncryptedCookieSessionStoreOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `MemorySessionStore` | bff.MemorySessionStore | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `MemorySessionStoreOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
