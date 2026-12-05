@@ -56,10 +56,11 @@ mod exchange_with_refresh {
 
     use udibo_oauth2::authorization::IssuedToken;
     use udibo_oauth2::crypto::random_token;
-    use udibo_oauth2::models::{AuthorizationCode, RefreshToken, Token};
+    use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, RefreshToken, Token};
     use udibo_oauth2::services::CodeExchange;
     use udibo_oauth2_testing::contract::{
-        AuthorizationCodeFixture, Fixture as _, ServicesFixture, TokenStoreFixture,
+        AuthorizationCodeFixture, DeviceAuthorizationFixture, Fixture as _, ServicesFixture,
+        TokenStoreFixture,
     };
 
     use super::*;
@@ -111,6 +112,91 @@ mod exchange_with_refresh {
                     .unwrap()
                     .is_some(),
                 "the refresh token the exchange carried must be saved"
+            );
+            assert!(
+                fixture
+                    .token_store()
+                    .revoke_code(code.code.expose_secret(), None, None)
+                    .await
+                    .unwrap()
+            );
+            assert!(
+                fixture
+                    .token_store()
+                    .get_refresh_token(&refresh_value)
+                    .await
+                    .unwrap()
+                    .is_none(),
+                "revoke_code must revoke the refresh token issued from the code"
+            );
+        });
+    }
+
+    #[test]
+    fn saves_the_refresh_token_a_device_exchange_carries() {
+        futures_executor::block_on(async {
+            let fixture = <Memory>::new().await;
+            let user = fixture.make_user(1);
+            let client = fixture.make_client(1, "urn:ietf:params:oauth:grant-type:device_code");
+            fixture.add_user(&user, "pw").await;
+            fixture.add_client(&client, None, None).await;
+            let expires_at = SystemTime::now() + Duration::from_secs(60);
+            let devices = fixture.device_authorization_service();
+            let device_code = random_token(16);
+            let authorization = DeviceAuthorization::new(
+                device_code.clone(),
+                random_token(8),
+                expires_at,
+                client.clone(),
+                Duration::from_secs(5),
+            );
+            devices.save(authorization.clone()).await.unwrap();
+            let mut token = Token::new(random_token(16), client);
+            token.user = Some(user.clone());
+            token.access_token_expires_at = Some(expires_at);
+            let refresh_value = random_token(16);
+            let refresh = RefreshToken::new(token, refresh_value.clone());
+
+            let exchange = fixture
+                .token_store()
+                .exchange_device_code(
+                    &device_code,
+                    &authorization,
+                    IssuedToken::WithRefresh(refresh),
+                )
+                .await
+                .unwrap();
+
+            assert!(
+                matches!(
+                    &exchange,
+                    CodeExchange::Exchanged(IssuedToken::WithRefresh(_))
+                ),
+                "{exchange:?}"
+            );
+            assert!(
+                fixture
+                    .token_store()
+                    .get_refresh_token(&refresh_value)
+                    .await
+                    .unwrap()
+                    .is_some(),
+                "the refresh token the exchange carried must be saved"
+            );
+            assert!(
+                fixture
+                    .token_store()
+                    .revoke_by_user(&fixture.user_id(&user))
+                    .await
+                    .unwrap()
+            );
+            assert!(
+                fixture
+                    .token_store()
+                    .get_refresh_token(&refresh_value)
+                    .await
+                    .unwrap()
+                    .is_none()
             );
         });
     }
