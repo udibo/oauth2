@@ -139,7 +139,7 @@ withdrawn rule keeps its number and says so.
    | Language | Application code writes | The library |
    | --- | --- | --- |
    | TypeScript | `throw error` (anything) | `toOAuth2Error` at the boundary; a remote error is answered as `server_error` |
-   | Rust | `?` on any `std::error::Error`. Store, hook and policy traits return `ServiceError`: a boxed error with a blanket `From<E: Error>` that does not itself implement `Error`, as `anyhow::Error` does, so `OAuth2Error` converts in like any other error. | downcasts the outermost box to `OAuth2Error`; a remote error is `RemoteOAuth2Error`, which is a different type |
+   | Rust | `?` on any `std::error::Error`. Store, hook and policy traits return `ServiceError`: a boxed error with a blanket `From<E: Error>` that does not itself implement `Error`, as `anyhow::Error` does, so `OAuth2Error` converts in like any other error. | downcasts the outermost box to `OAuth2Error`; an `OAuth2Error` the client built from another server's response carries a remote mark (`is_remote`) and is answered as `server_error` |
    | Go | `return err` | checks the returned value's own type, not `errors.As`. `spec/exchange.yaml` currently lets Go look through wrapping when classifying a store's exchange error; #490 settles that exception. |
    | Python, PHP, Java, C#, Ruby | raise or throw | catch at the handler and inspect the caught exception, not its cause |
 

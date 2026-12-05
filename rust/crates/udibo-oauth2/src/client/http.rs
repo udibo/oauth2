@@ -154,7 +154,8 @@ pub(crate) fn error_from_response(response: &Response<Bytes>, what: &str) -> OAu
             let error = OAuth2Error::new(
                 ErrorCode::Server,
                 format!("{what}: HTTP {}", status.as_u16()),
-            );
+            )
+            .into_remote();
             if status.is_client_error() || status.is_server_error() {
                 error.with_status(status)
             } else {
@@ -246,7 +247,7 @@ pub(crate) fn build_error(reported: &ReportedError, status: Option<StatusCode>) 
             },
         ),
     };
-    let mut error = OAuth2Error::new(code, description);
+    let mut error = OAuth2Error::new(code, description).into_remote();
     if let Some(status) = status.filter(|status| status.as_u16() >= 400) {
         error = error.with_status(status);
     }
