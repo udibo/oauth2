@@ -8,9 +8,6 @@ ids:
   - auth-request-storage/independent-handles/keeps-record-after-writer-closes
   - auth-request-storage/independent-handles/hands-record-exactly-n-handles
   - auth-request-storage/independent-handles-not-covered
-  # The Go client registry has no client-to-owner lookup yet. See #423.
-  - client-service/getuser/resolves-nothing-client-registered-without
-  - client-service/getuser/returns-associated-user-was-registered
   # This optional profile ignores PKCE on replay. Go requires the bound verifier. See #422.
   - code-exchange/revokecode-ignores-presented-verifier-replay
   # The memory adapter has no pausable claim-to-insert interval. See #422.
@@ -45,9 +42,3 @@ ids:
   # These alternative replay profiles omit client or PKCE binding. The Go adapter enforces both. See #422.
   - token-store/revokecode/revokecode-ignores-presenting-client-any
   - token-store/revokecode/revokecode-ignores-presented-verifier-replay
-  # The Go contract kit has not ported the user-service suite. See #423.
-  - user-service/get/returns-undefined-unknown-id
-  - user-service/get/returns-user-known-id
-  - user-service/getauthenticated/returns-undefined-unknown-username
-  - user-service/getauthenticated/returns-undefined-wrong-password
-  - user-service/getauthenticated/returns-user-username-password-match

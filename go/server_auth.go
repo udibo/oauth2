@@ -11,6 +11,8 @@ import (
 // RegisteredClient holds the application model and its allowed grant types.
 // A public client is identified by ID and never authenticated by a secret.
 type RegisteredClient struct {
+	// Owner is the optional resource owner for the client-credentials grant.
+	Owner                                                     User
 	Client                                                    Client
 	Public                                                    bool
 	RequireDPoP                                               bool
