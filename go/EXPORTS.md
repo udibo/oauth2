@@ -13,6 +13,8 @@
 | DiscoveryCache, MemoryDiscoveryCache | DiscoveryCache, MemoryDiscoveryCache, NewMemoryDiscoveryCache |
 | DpopReplayStore, MemoryDpopReplayStore | DPoPReplayStore, MemoryDPoPReplayStore, NewMemoryDPoPReplayStore |
 | runDiscoveryCacheContractTests, runDpopReplayStoreContractTests | contracttest.DiscoveryCache, contracttest.DPoPReplayStore |
+| deriveSealKey, seal, unseal | oauthcrypto.DeriveSealKey, SealKey.Seal and SealKey.Open |
+| PBKDF2 password hashing, JWK thumbprints | oauthcrypto.PasswordHash and oauthcrypto.JWKThumbprint |
 
 ## Pending export groups
 
