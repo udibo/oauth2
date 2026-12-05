@@ -17,6 +17,7 @@
  * @module
  */
 
+import { isJwtExpired } from "../utils/_expiry.ts";
 import { type Clock, epochSeconds, systemClock } from "../utils/clock.ts";
 import { base64urlDecode, base64urlEncode } from "../utils/crypto.ts";
 import type { AuthenticationContext } from "../models/authentication.ts";
@@ -548,8 +549,7 @@ export async function verifyJwt(
     );
     if (
       !options.ignoreExpiration &&
-      typeof payload.exp === "number" &&
-      payload.exp * 1000 <= (options.clock ?? systemClock).now()
+      isJwtExpired(payload.exp, (options.clock ?? systemClock).now(), 0, false)
     ) {
       return undefined;
     }

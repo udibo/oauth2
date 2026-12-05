@@ -859,6 +859,22 @@ describe("ResourceServer", () => {
       );
     });
 
+    it("refuses a token at the instant it expires (spec/expiry.yaml)", async () => {
+      using time = new FakeTime(Date.UTC(2030, 0, 1));
+      await tokenService.save({
+        accessToken: "boundary-token",
+        accessTokenExpiresAt: new Date(time.now),
+        client: testClient,
+        user: testUser,
+      });
+
+      await rejection(
+        () => server.getToken("boundary-token", { tokenService }),
+        InvalidTokenError,
+        "access token has expired",
+      );
+    });
+
     it("should accept token without expiration", async () => {
       const noExpiryToken: Token<TestClient, TestUser> = {
         accessToken: "no-expiry-token",
@@ -876,7 +892,7 @@ describe("ResourceServer", () => {
       server.clockSkewSeconds = 0.5;
       await tokenService.save({
         accessToken: "fractional-expiry-token",
-        accessTokenExpiresAt: new Date(Date.now() - 500),
+        accessTokenExpiresAt: new Date(Date.now() - 499),
         client: testClient,
         user: testUser,
       });

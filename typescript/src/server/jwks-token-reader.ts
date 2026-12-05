@@ -14,7 +14,8 @@
  * @module
  */
 
-import { type Clock, epochSeconds, systemClock } from "../utils/clock.ts";
+import { isJwtExpired } from "../utils/_expiry.ts";
+import { type Clock, systemClock } from "../utils/clock.ts";
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { AbstractScope, ScopeConstructor } from "../models/scope.ts";
@@ -657,11 +658,11 @@ export class JwksTokenReader<
         : [];
     if (!audience.some((value) => this.#audience.includes(value))) return false;
 
-    const now = epochSeconds(this.#clock);
-    if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp)) {
+    const nowMs = this.#clock.now();
+    const now = Math.floor(nowMs / 1000);
+    if (isJwtExpired(claims.exp, nowMs, this.#clockSkewSeconds)) {
       return false;
     }
-    if (now >= claims.exp + this.#clockSkewSeconds) return false;
     if (claims.nbf !== undefined) {
       if (typeof claims.nbf !== "number" || !Number.isFinite(claims.nbf)) {
         return false;

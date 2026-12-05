@@ -9,6 +9,7 @@
  * @module
  */
 
+import { isJwtExpired } from "../../utils/_expiry.ts";
 import { authorizationResponseIssuerProblem } from "../../client/_issuer-refusal.ts";
 import { isOAuth2Error } from "../../errors.ts";
 import { readBoundedBody } from "../../utils/_body.ts";
@@ -262,7 +263,7 @@ export function assertIdTokenClaims(input: IdTokenClaimsInput): void {
   }
   const exp = claims.exp;
   const leewaySeconds = input.leewaySeconds ?? ID_TOKEN_EXPIRY_LEEWAY_SECONDS;
-  if (typeof exp !== "number" || input.now / 1000 > exp + leewaySeconds) {
+  if (isJwtExpired(exp, input.now, leewaySeconds)) {
     throw new ExternalAuthError(
       provider,
       "provider_error",

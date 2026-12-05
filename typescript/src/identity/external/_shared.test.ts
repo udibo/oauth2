@@ -271,25 +271,27 @@ describe("assertIdTokenClaims", () => {
       expect(error.message).toContain("expired");
     });
 
-    it("accepts a token expired by exactly the leeway", () => {
+    it("accepts a token expired by one second less than the leeway", () => {
       using _time = new FakeTime(NOW_MS);
-      check({ claims: { exp: NOW_SECONDS - ID_TOKEN_EXPIRY_LEEWAY_SECONDS } });
+      check({
+        claims: { exp: NOW_SECONDS - ID_TOKEN_EXPIRY_LEEWAY_SECONDS + 1 },
+      });
     });
 
-    it("rejects a token expired one second past the leeway", () => {
+    it("rejects a token expired by exactly the leeway (spec/expiry.yaml)", () => {
       using _time = new FakeTime(NOW_MS);
       const error = rejects({
-        claims: { exp: NOW_SECONDS - ID_TOKEN_EXPIRY_LEEWAY_SECONDS - 1 },
+        claims: { exp: NOW_SECONDS - ID_TOKEN_EXPIRY_LEEWAY_SECONDS },
       });
       expect(error.message).toContain("expired");
     });
 
     it("honors a caller-supplied leeway", () => {
       using _time = new FakeTime(NOW_MS);
-      check({ leewaySeconds: 0, claims: { exp: NOW_SECONDS } });
+      check({ leewaySeconds: 0, claims: { exp: NOW_SECONDS + 1 } });
       const error = rejects({
         leewaySeconds: 0,
-        claims: { exp: NOW_SECONDS - 1 },
+        claims: { exp: NOW_SECONDS },
       });
       expect(error.message).toContain("expired");
     });

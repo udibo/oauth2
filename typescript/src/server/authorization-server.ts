@@ -21,6 +21,7 @@
  * @module
  */
 
+import { isPast } from "../utils/_expiry.ts";
 import { type Clock, epochSeconds, systemClock } from "../utils/clock.ts";
 import type { AuthorizeParameters } from "../models/authorization-code.ts";
 import type {
@@ -2610,7 +2611,7 @@ export class AuthorizationServer<
 
       if (
         !resolved ||
-        (expiresAt && expiresAt.getTime() < this.clock.now()) ||
+        (expiresAt && isPast(expiresAt, this.clock.now())) ||
         (this.#canIntrospectToken &&
           (await this.#canIntrospectToken(
             client,

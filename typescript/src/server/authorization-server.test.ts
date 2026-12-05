@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rejection, thrown } from "../_test_assert.ts";
+import { FakeTime } from "../_test_fake-time.ts";
 import { BasicScope } from "../models/scope.ts";
 import { OAuth2Error, ServerError } from "../errors.ts";
 import { ResourceServer } from "./resource-server.ts";
@@ -3646,6 +3647,27 @@ describe("AuthorizationServer", () => {
       expect(response.status).toBe(200);
       const body = await response.json();
       expect(body.active).toBe(false);
+    });
+
+    it("answers inactive for a token at the instant it expires (spec/expiry.yaml)", async () => {
+      using time = new FakeTime(Date.UTC(2030, 0, 1));
+      await tokenService.save({
+        accessToken: "boundary-token",
+        accessTokenExpiresAt: new Date(time.now),
+        client: testClient,
+        user: testUser,
+      });
+
+      const response = await server.handleIntrospectionRequest(
+        formRequest(
+          "http://localhost/introspect",
+          { token: "boundary-token" },
+          basicAuthHeader("client-1", "secret"),
+        ),
+      );
+
+      expect(response.status).toBe(200);
+      expect((await response.json()).active).toBe(false);
     });
 
     it("should return active with token info for valid token", async () => {

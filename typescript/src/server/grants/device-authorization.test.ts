@@ -1,5 +1,6 @@
 import { assert, describe, expect, it, vi } from "vitest";
 import { rejection } from "../../_test_assert.ts";
+import { FakeTime } from "../../_test_fake-time.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import { BasicScope } from "../../models/scope.ts";
 import {
@@ -613,6 +614,34 @@ describe("DeviceAuthorizationGrant", () => {
 
       await rejection(
         () => exchangeToken(grant, request, testClient),
+        ExpiredTokenError,
+        "device_code has expired",
+      );
+    });
+
+    it("refuses a device_code at the instant it expires (spec/expiry.yaml)", async () => {
+      using time = new FakeTime(Date.UTC(2030, 0, 1));
+      const { grant, clientService, deviceAuthorizationService } =
+        await createTestGrant();
+      await clientService.add(testClient, "secret", testUser.id);
+      await deviceAuthorizationService.save({
+        deviceCode: "boundary-code",
+        userCode: "ABCD-5678",
+        expiresAt: new Date(time.now),
+        client: testClient,
+        interval: 5,
+      });
+
+      await rejection(
+        () =>
+          exchangeToken(
+            grant,
+            tokenRequest({
+              grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+              device_code: "boundary-code",
+            }),
+            testClient,
+          ),
         ExpiredTokenError,
         "device_code has expired",
       );

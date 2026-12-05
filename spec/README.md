@@ -10,6 +10,7 @@ or behavior differ.
 | [`endpoints.yaml`](endpoints.yaml) | Endpoint keys, default paths, HTTP methods and the metadata field that advertises each. |
 | [`defaults.yaml`](defaults.yaml) | Default lifetimes, PBKDF2 iteration counts, body and token size limits, clock skew, realm and discovery cache headers. |
 | [`passkeys.yaml`](passkeys.yaml) | Passkey defaults (algorithms, challenge lifetime, per-user cap, user handle and name limits, the WebAuthn options sent to the browser) and the rules every implementation applies: a backup-eligible flag that changes is refused, and an attestation statement nobody requested is ignored. |
+| [`expiry.yaml`](expiry.yaml) | When a credential has expired: a JWT `exp` compared in whole seconds and a stored expiry time compared in milliseconds, both expired at the boundary (`now >= exp`), with the sites the rule covers and those it does not, and boundary cases every implementation replays. |
 | [`metadata.yaml`](metadata.yaml) | The discovery fields the authorization server advertises and the conditions under which each appears. |
 
 Each file has a JSON Schema (draft 2020-12) in [`schema/`](schema/) with the
