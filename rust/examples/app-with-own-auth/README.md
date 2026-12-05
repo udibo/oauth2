@@ -44,7 +44,12 @@ tokens to other clients as well as power your own pages.
   reports when the IDP session signed in as `auth_time`, and counts the
   sign-in as fresh only when it was made for this exact authorize URL in the
   last ten minutes; otherwise it sends the user to `/login`.
-- **Device verification page** at `/device` for the device flow.
+- **Device verification page** at `/device` for the device flow. The
+  approval stores the requested scope narrowed to what the user may grant.
+- **Per-user scope cap** in the token policy (`server::DemoTokenPolicy`):
+  every grant asks the policy's `accepted_scope` for the scope of a user
+  token, so no flow can issue a user more than they may grant, even if a
+  page forgets to narrow it.
 - **BFF** at `/auth/*`, mounted with `udibo_oauth2_axum::bff::BffRoutes`. Its
   `DirectClient` has a client secret and reaches the token endpoint
   in process (`server::LocalHttpClient`), with no socket round trip. This

@@ -124,14 +124,14 @@ pub(crate) fn form(headers: &http::HeaderMap, body: &[u8]) -> HashMap<String, St
 const MAX_FORM_BYTES: usize = 64 * 1024;
 
 /// The request body, or a `413` when it is over [`MAX_FORM_BYTES`].
-pub(crate) async fn read_body(body: Body) -> Result<bytes::Bytes, Response> {
+pub(crate) async fn read_body(body: Body) -> Result<bytes::Bytes, Box<Response>> {
     axum::body::to_bytes(body, MAX_FORM_BYTES)
         .await
         .map_err(|_| {
-            page(
+            Box::new(page(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "Request too large".to_owned(),
-            )
+            ))
         })
 }
 

@@ -21,8 +21,8 @@ use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::{AuthorizationCode, Client, DeviceAuthorization, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
-    AuthorizationCodeService, ClientService, DeviceAuthorizationKey, DeviceAuthorizationService,
-    ResourceContext, TokenGenerator, TokenPolicy,
+    AuthorizationCodeService, ClientService, DefaultTokenPolicy, DeviceAuthorizationKey,
+    DeviceAuthorizationService, ResourceContext, ScopeDecision, TokenGenerator, TokenPolicy,
 };
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 use udibo_oauth2::{OAuth2Types, Request};
@@ -502,6 +502,69 @@ impl DeviceAuthorizationService<Demo> for SessionBoundDevices {
 
     async fn revoke(&self, key: DeviceAuthorizationKey<'_>) -> Result<bool, OAuth2Error> {
         self.devices.revoke(key).await
+    }
+}
+
+/// The token policy: [`DefaultTokenPolicy`]'s lifetimes, and every user
+/// token capped at the scope its user may grant, whichever grant issues it.
+#[derive(Debug, Default)]
+pub struct DemoTokenPolicy(DefaultTokenPolicy);
+
+#[async_trait]
+impl TokenPolicy<Demo> for DemoTokenPolicy {
+    async fn accepted_scope(
+        &self,
+        client: &DemoClient,
+        user: Option<&DemoUser>,
+        scope: Option<&BasicScope>,
+    ) -> Result<ScopeDecision<BasicScope>, OAuth2Error> {
+        let (Some(user), Some(scope)) = (user, scope) else {
+            return TokenPolicy::<Demo>::accepted_scope(&self.0, client, user, scope).await;
+        };
+        let max_scope: BasicScope = user.max_scope.parse()?;
+        let granted = BasicScope::intersection(scope, &max_scope);
+        Ok(if granted.to_string().is_empty() {
+            ScopeDecision::Reject
+        } else if granted == *scope {
+            ScopeDecision::Accept
+        } else {
+            ScopeDecision::Grant(granted)
+        })
+    }
+
+    async fn access_token_expires_at(
+        &self,
+        client: &DemoClient,
+        user: Option<&DemoUser>,
+        scope: Option<&BasicScope>,
+    ) -> Result<Option<SystemTime>, OAuth2Error> {
+        TokenPolicy::<Demo>::access_token_expires_at(&self.0, client, user, scope).await
+    }
+
+    async fn refresh_token_expires_at(
+        &self,
+        client: &DemoClient,
+        user: &DemoUser,
+        scope: Option<&BasicScope>,
+    ) -> Result<Option<SystemTime>, OAuth2Error> {
+        TokenPolicy::<Demo>::refresh_token_expires_at(&self.0, client, user, scope).await
+    }
+
+    async fn refresh_token_family_expires_at(
+        &self,
+        client: &DemoClient,
+        user: Option<&DemoUser>,
+        family_created_at: SystemTime,
+        scope: Option<&BasicScope>,
+    ) -> Result<Option<SystemTime>, OAuth2Error> {
+        TokenPolicy::<Demo>::refresh_token_family_expires_at(
+            &self.0,
+            client,
+            user,
+            family_created_at,
+            scope,
+        )
+        .await
     }
 }
 

@@ -38,9 +38,7 @@ use udibo_oauth2::client::{
 };
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::resource::ResourceServer;
-use udibo_oauth2::services::{
-    DefaultTokenPolicy, OpaqueTokenGenerator, StaticResolver, TokenReader as _,
-};
+use udibo_oauth2::services::{OpaqueTokenGenerator, StaticResolver, TokenReader as _};
 use udibo_oauth2_axum::bff::{BffRoutes, tokio_spawn};
 use udibo_oauth2_axum::identity::tokio_sleep;
 use udibo_oauth2_identity::delivery::DeliveryHooks;
@@ -57,8 +55,8 @@ pub use crate::config::Config;
 use crate::identity::{AppSessions, DemoUsers, Mailbox, token_flow_store};
 use crate::seams::{SeamGenerator, SeamTokenStore, Seams};
 use crate::server::{
-    DEMO_CLIENT_ID, DEMO_CLIENT_SECRET, Demo, DemoContext, LocalHttpClient, SessionBoundCodes,
-    SessionBoundDevices, admin_user, demo_client, handle, standard_user,
+    DEMO_CLIENT_ID, DEMO_CLIENT_SECRET, Demo, DemoContext, DemoTokenPolicy, LocalHttpClient,
+    SessionBoundCodes, SessionBoundDevices, admin_user, demo_client, handle, standard_user,
 };
 use crate::sessions::IdpSessions;
 
@@ -179,7 +177,7 @@ impl App {
             endpoints,
             clients: clients.clone(),
             tokens: Arc::new(SeamTokenStore::new(tokens.clone(), seams.clone())),
-            policy: Arc::new(DefaultTokenPolicy::new()),
+            policy: Arc::new(DemoTokenPolicy::default()),
             generator: Arc::new(SeamGenerator::new(
                 Arc::new(OpaqueTokenGenerator),
                 seams.clone(),

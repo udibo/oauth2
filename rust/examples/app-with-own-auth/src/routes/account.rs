@@ -63,7 +63,7 @@ type Form = (
     std::collections::HashMap<String, String>,
 );
 
-async fn read_form(request: Request) -> Result<Form, Response> {
+async fn read_form(request: Request) -> Result<Form, Box<Response>> {
     let (parts, body) = request.into_parts();
     let bytes = super::read_body(body).await?;
     let fields = form(&parts.headers, &bytes);
@@ -73,7 +73,7 @@ async fn read_form(request: Request) -> Result<Form, Response> {
 async fn login(app: Arc<App>, request: Request) -> Response {
     let (_, form) = match read_form(request).await {
         Ok(form) => form,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let return_to = safe(form.get("return_to").map(String::as_str), "/");
     match app
@@ -103,7 +103,7 @@ async fn login(app: Arc<App>, request: Request) -> Response {
 async fn create_account(app: Arc<App>, request: Request) -> Response {
     let (_, form) = match read_form(request).await {
         Ok(form) => form,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let username = field(&form, "username").trim().to_owned();
     let name = field(&form, "name").trim().to_owned();
@@ -159,7 +159,7 @@ async fn logout(app: Arc<App>, request: Request) -> Response {
     let from_query = query(request.uri(), "return_to").filter(|value| !value.is_empty());
     let (parts, form) = match read_form(request).await {
         Ok(form) => form,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let cleared = app.idp.end(&parts.headers);
     let requested = from_query.or_else(|| form.get("return_to").cloned());

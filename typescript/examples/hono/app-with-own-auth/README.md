@@ -64,7 +64,11 @@ see exactly what delegated auth drops.
   It reports `reauthenticated: true` only when that session signed in for this
   exact authorize URL within the last ten minutes, and otherwise sends the user
   to `/login`, which records the URL it returns to on the new session.
-- **Device-verification UI** at `/device` for the RFC 8628 device flow.
+- **Device-verification UI** at `/device` for the RFC 8628 device flow. The
+  approval stores the requested scope narrowed to the user's `maxScope`.
+- **Per-user scope cap** in the token policy (`oauth2/server.ts`): every grant
+  asks `tokenPolicy.acceptedScope` for the scope of a user token, so no flow can
+  issue a user more than their `maxScope`, even if a page forgets to narrow it.
 - **BFF** (`HonoBff`) mounted at `/auth/*` wrapping a `DirectClient` with a
   client secret against the in-process auth server via `localAuthServerFetch` —
   no socket roundtrip for token exchanges. Its `resolveUser` hook populates

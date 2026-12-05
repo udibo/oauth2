@@ -38,7 +38,7 @@ async fn request_reset(app: Arc<App>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     let bytes = match super::read_body(body).await {
         Ok(bytes) => bytes,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let form = form(&parts.headers, &bytes);
     let email = field(&form, "email").trim();
@@ -68,7 +68,7 @@ async fn reset(app: Arc<App>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     let bytes = match super::read_body(body).await {
         Ok(bytes) => bytes,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let form = form(&parts.headers, &bytes);
     let token = field(&form, "token");

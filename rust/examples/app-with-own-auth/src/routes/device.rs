@@ -52,7 +52,7 @@ async fn submit(app: Arc<App>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     let bytes = match super::read_body(body).await {
         Ok(bytes) => bytes,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let form = form(&parts.headers, &bytes);
     let user_code = field(&form, "user_code").trim().to_owned();

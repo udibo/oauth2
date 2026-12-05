@@ -91,7 +91,7 @@ async fn record(app: Arc<App>, request: Request) -> Response {
     };
     let bytes = match super::read_body(body).await {
         Ok(bytes) => bytes,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let form = form(&parts.headers, &bytes);
     let decision = if field(&form, "decision") == "approve" {
