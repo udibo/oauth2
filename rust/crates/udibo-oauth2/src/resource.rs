@@ -49,9 +49,11 @@ use crate::services::{Resolver, ResourceContext, TokenReader};
 use crate::{OAuth2Types, Request};
 
 mod claims;
+mod combined;
 mod introspection;
 mod jwks;
 
+pub use combined::CombinedTokenReader;
 pub use introspection::{
     DEFAULT_INTROSPECTION_TIMEOUT, DEFAULT_MAX_INTROSPECTION_RESPONSE_BYTES, IntrospectionMapper,
     IntrospectionTokenReader,

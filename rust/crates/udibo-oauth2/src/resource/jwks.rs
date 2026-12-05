@@ -179,7 +179,7 @@ fn config_error(description: impl Into<std::borrow::Cow<'static, str>>) -> OAuth
     OAuth2Error::new(ErrorCode::Server, description)
 }
 
-fn normalize_type(value: &str) -> String {
+pub(super) fn normalize_type(value: &str) -> String {
     let lowered = value.to_ascii_lowercase();
     match lowered.strip_prefix(MEDIA_TYPE_PREFIX) {
         Some(rest) => rest.to_owned(),
