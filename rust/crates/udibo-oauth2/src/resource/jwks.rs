@@ -89,6 +89,12 @@ pub struct JwtAccessTokenClaims {
 
 /// Projects a validated JWT access token's claims into the resource
 /// server's client and user types.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// return an [`OAuth2Error`](crate::error::OAuth2Error) itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait JwtAccessTokenMapper<T: OAuth2Types>: Send + Sync {
     /// The client the token was issued to; `claims.client_id` is the usual

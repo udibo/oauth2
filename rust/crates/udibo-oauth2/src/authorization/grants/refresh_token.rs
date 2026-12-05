@@ -42,6 +42,9 @@ pub struct TokenReuseEvent<T: OAuth2Types> {
 /// Told each time the refresh token grant revokes a family for a replayed
 /// refresh token, for audit logs or alerts. An error it returns is logged,
 /// never answered.
+///
+/// A failing hook is logged and changes nothing: the revocation it reports
+/// is already committed and the client's answer is the same.
 #[async_trait]
 pub trait OnTokenReuse<T: OAuth2Types, C>: Send + Sync {
     /// Called after the family was revoked.

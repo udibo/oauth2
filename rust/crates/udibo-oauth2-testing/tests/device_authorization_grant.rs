@@ -353,7 +353,7 @@ impl TokenPolicy<App> for Policy {
             Decide::Accept => Ok(ScopeDecision::Accept),
             Decide::Reject => Ok(ScopeDecision::Reject),
             Decide::Grant(text) => Ok(ScopeDecision::Grant(scope_of(text))),
-            Decide::Fail => Err(OAuth2Error::new(ErrorCode::Server, "policy down").into()),
+            Decide::Fail => Err(std::io::Error::other("policy down").into()),
         }
     }
 
@@ -405,14 +405,14 @@ impl TokenGenerator<App> for Failing {
         &self,
         _request: &AccessTokenRequest<'_, App>,
     ) -> Result<SecretString, ServiceError> {
-        Err(OAuth2Error::new(ErrorCode::Server, "generator failed").into())
+        Err(std::io::Error::other("generator failed").into())
     }
 
     async fn generate_refresh_token(
         &self,
         _request: &RefreshTokenRequest<'_, App>,
     ) -> Result<SecretString, ServiceError> {
-        Err(OAuth2Error::new(ErrorCode::Server, "generator failed").into())
+        Err(std::io::Error::other("generator failed").into())
     }
 }
 
@@ -943,7 +943,7 @@ mod scope_policy {
         let device_code = fixture.approved(None);
         assert_eq!(
             code_of(fixture.poll(&device_code)),
-            refused(ErrorCode::Server, "policy down")
+            refused(ErrorCode::Server, "unexpected error")
         );
         assert!(fixture.stored(&device_code).is_some());
         decide(&fixture, Decide::Accept);
@@ -1047,7 +1047,7 @@ mod exchange {
         *fixture.context.fail_generate.lock().unwrap() = true;
         assert_eq!(
             code_of(fixture.poll(&device_code)),
-            refused(ErrorCode::Server, "generator failed")
+            refused(ErrorCode::Server, "unexpected error")
         );
         assert!(fixture.stored(&device_code).is_none());
     }

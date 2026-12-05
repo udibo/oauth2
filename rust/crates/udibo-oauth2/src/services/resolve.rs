@@ -19,6 +19,14 @@ use crate::error::ServiceError;
 ///
 /// A single deployment uses [`StaticResolver`], which hands every request the
 /// same context.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// only the outermost error is inspected. Answer an unknown tenant with a
+/// deliberate [`OAuth2Error`](crate::error::OAuth2Error) carrying the status you
+/// want, such as `OAuth2Error::new(ErrorCode::InvalidRequest, "unknown tenant")
+/// .with_status(StatusCode::NOT_FOUND).into()`; a lookup that simply fails is
+/// a `500 server_error` with nothing of it on the wire, and the request is
+/// never served with default services.
 #[async_trait]
 pub trait Resolver<T: OAuth2Types>: Send + Sync {
     /// What a request resolves to.

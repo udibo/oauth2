@@ -146,6 +146,15 @@ withdrawn rule keeps its number and says so.
    fixed answer, and anything else is `server_error`. Each of these cases has
    a shared contract or scenario case (#490).
 
+   Two kinds of hook need a word. A hook that picks the services for a
+   request (a tenant resolver) converts like any other: an unknown tenant is
+   a local OAuth error the application constructs (a `404`, say), a plain
+   failure is `server_error`, and the library never falls back to default
+   services. A hook that only reports a change already committed (code
+   reuse, refresh token reuse, rotated-out revocation, a token exchange
+   audit) cannot change the answer: its failure is logged, and the response
+   is the one the committed change gives.
+
    | Language | Application code writes | The library |
    | --- | --- | --- |
    | TypeScript | `throw error` (anything) | `toOAuth2Error` at the boundary; an upstream error (one the library's client raised) is answered as `server_error` |

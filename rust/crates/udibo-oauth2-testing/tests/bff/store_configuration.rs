@@ -14,7 +14,7 @@ use udibo_oauth2::client::dpop::DpopKey;
 use udibo_oauth2::client::{
     AuthorizationServerEndpoints, DirectClient, DirectClientOptions, TokenBundle, UserInfoClaims,
 };
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::services::async_trait;
 
 use crate::{
@@ -32,7 +32,7 @@ impl ResolveUser for UserId {
         &self,
         _tokens: &TokenBundle,
         _claims: Option<UserInfoClaims>,
-    ) -> Result<Option<UserInfoClaims>, OAuth2Error> {
+    ) -> Result<Option<UserInfoClaims>, ServiceError> {
         let mut user = Map::new();
         user.insert("id".to_owned(), Value::from("user-1"));
         Ok(Some(user))

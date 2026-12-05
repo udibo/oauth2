@@ -26,7 +26,7 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
-use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
+use udibo_oauth2::error::{ErrorCode, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{ActorClaim, AuthenticationContext, Client, TokenConfirmation, User};
 use udibo_oauth2::scope::BasicScope;
@@ -281,7 +281,7 @@ impl ResourcePolicy<App> for Targets {
             grant_type: context.grant_type.to_string(),
         });
         if self.fail {
-            return Err(OAuth2Error::new(ErrorCode::Server, "policy failed").into());
+            return Err(std::io::Error::other("policy failed").into());
         }
         Ok(self.accept.contains(&resource))
     }
@@ -814,6 +814,7 @@ mod resource_indicators {
             StatusCode::INTERNAL_SERVER_ERROR,
             "server_error",
         );
+        assert!(!body.to_string().contains("policy failed"));
         assert!(fixture.generator.minted.lock().unwrap().is_empty());
     }
 

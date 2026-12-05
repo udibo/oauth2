@@ -250,6 +250,39 @@ fn passes_a_mapper_error_through() {
 }
 
 #[test]
+fn answers_a_plain_mapper_failure_as_a_hidden_server_error() {
+    struct Broken;
+
+    #[async_trait]
+    impl IntrospectionMapper<App> for Broken {
+        async fn client(&self, _: &IntrospectionResponse) -> Result<TestClient, ServiceError> {
+            Err(std::io::Error::other("mapper-internal-marker").into())
+        }
+    }
+
+    let reader = IntrospectionTokenReader::<App, _, _>::new(
+        Url::parse(ENDPOINT).unwrap(),
+        "my-api",
+        "my-secret",
+        Broken,
+        FakeHttp::json(active(json!({}))),
+    );
+    let error = OAuth2Error::from(block_on(reader.get_token("at-1")).unwrap_err());
+    assert_eq!(error.code(), ErrorCode::Server);
+    assert!(
+        !error
+            .exposed_description()
+            .contains("mapper-internal-marker")
+    );
+    assert!(
+        !error
+            .description()
+            .unwrap_or_default()
+            .contains("mapper-internal-marker")
+    );
+}
+
+#[test]
 fn refuses_a_response_that_is_not_active_true() {
     for body in [
         json!({"active": false, "token_type": "Bearer", "client_id": "web"}),

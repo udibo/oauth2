@@ -290,7 +290,7 @@ impl OnTokenReuse<App, Context> for Recorder {
             event.family_revoked,
         ));
         if self.1 {
-            return Err(OAuth2Error::new(ErrorCode::Server, "hook failed").into());
+            return Err(std::io::Error::other("hook failed").into());
         }
         Ok(())
     }

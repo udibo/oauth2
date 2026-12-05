@@ -66,6 +66,12 @@ pub struct TokenExchangeContext<'a, T: OAuth2Types> {
 /// The delegation policy of a [`TokenExchangeGrant`]. Every method has a
 /// default, so implement only the decisions to change. An error a method
 /// returns becomes the token response.
+///
+/// Errors convert like a store's ([`ServiceError`](crate::error::ServiceError)):
+/// return an [`OAuth2Error`](crate::error::OAuth2Error) itself, as
+/// `Err(error.into())`, to refuse with it. Any other error, including one that
+/// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
+/// the wire.
 #[async_trait]
 pub trait TokenExchangePolicy<T: OAuth2Types>: Send + Sync {
     /// Additional delegation policy: `false` refuses the exchange with
@@ -138,6 +144,9 @@ pub struct TokenExchangeEvent<T: OAuth2Types> {
 
 /// Told once for every exchange, issued or refused, after the outcome is
 /// known. An error it returns is logged and never changes the outcome.
+///
+/// A failing hook is logged and changes nothing: the revocation it reports
+/// is already committed and the client's answer is the same.
 #[async_trait]
 pub trait OnTokenExchange<T: OAuth2Types>: Send + Sync {
     /// Records the exchange.

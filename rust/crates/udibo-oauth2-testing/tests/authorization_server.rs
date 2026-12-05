@@ -994,7 +994,7 @@ mod revocation {
                 event.family_revoked,
             ));
             if self.fail {
-                Err(OAuth2Error::new(ErrorCode::Server, "hook failed").into())
+                Err(std::io::Error::other("hook failed").into())
             } else {
                 Ok(())
             }
@@ -1279,6 +1279,36 @@ mod introspection {
         }
     }
 
+    struct FailingClaims;
+
+    #[async_trait]
+    impl udibo_oauth2::authorization::IntrospectionClaims<App, Context> for FailingClaims {
+        async fn introspection_claims(
+            &self,
+            _token: &Token<App>,
+            _context: &Context,
+        ) -> Result<serde_json::Map<String, Value>, ServiceError> {
+            Err(std::io::Error::other("claims-internal-marker").into())
+        }
+    }
+
+    #[test]
+    fn answers_a_failing_claims_hook_as_a_server_error_never_active() {
+        let (server, harness) = harness(vec![IssueGrant::new(GRANT)], |builder| {
+            builder.introspection_claims(FailingClaims)
+        });
+        let mut active = token("failing-claims", "app");
+        active.user = Some(user());
+        save(&harness, active);
+        let response =
+            block_on(server.handle_introspection_request(&introspect("token=failing-claims")));
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = json_body(&response);
+        assert_eq!(body["error"], "server_error");
+        assert!(body.get("active").is_none());
+        assert!(!body.to_string().contains("claims-internal-marker"));
+    }
+
     #[test]
     fn merges_introspection_claims_with_protocol_members_winning() {
         let (server, harness) = harness(vec![IssueGrant::new(GRANT)], |builder| {
@@ -1353,7 +1383,7 @@ mod introspection {
             _token_type: udibo_oauth2::services::TokenTypeHint,
             _context: &Context,
         ) -> Result<bool, ServiceError> {
-            Err(OAuth2Error::new(ErrorCode::Server, "policy unavailable").into())
+            Err(std::io::Error::other("policy unavailable").into())
         }
     }
 
@@ -1371,6 +1401,7 @@ mod introspection {
         let body = json_body(&response);
         assert_eq!(body["error"], "server_error");
         assert!(body.get("active").is_none());
+        assert!(!body.to_string().contains("policy unavailable"));
         assert_no_store(&response);
     }
 

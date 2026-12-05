@@ -45,6 +45,9 @@ pub struct CodeReuseEvent<T: OAuth2Types> {
 /// Told each time a replayed code revokes the tokens issued from it, for
 /// audit logs or alerts. An error it returns is logged, never answered: the
 /// replay is always answered `invalid_grant`.
+///
+/// A failing hook is logged and changes nothing: the revocation it reports
+/// is already committed and the client's answer is the same.
 #[async_trait]
 pub trait OnCodeReuse<T: OAuth2Types, C>: Send + Sync {
     /// Called after the code's tokens were revoked.

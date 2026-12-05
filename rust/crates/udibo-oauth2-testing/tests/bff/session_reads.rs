@@ -15,7 +15,7 @@ use udibo_oauth2::bff::{
     SessionMode, SessionRead, SessionStore,
 };
 use udibo_oauth2::client::{TokenBundle, UserInfoClaims};
-use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2_testing::bff::{TestSession, create_test_session};
 
@@ -138,7 +138,7 @@ impl ResolveUser for Fixed {
         &self,
         _tokens: &TokenBundle,
         _claims: Option<UserInfoClaims>,
-    ) -> Result<Option<UserInfoClaims>, OAuth2Error> {
+    ) -> Result<Option<UserInfoClaims>, ServiceError> {
         Ok(self.0.as_object().cloned())
     }
 }
