@@ -1,0 +1,255 @@
+{
+  "description": "How a BFF proxy maps an inbound request URL onto its upstream base (TypeScript: resolveProxyUrl; Rust: resolve_proxy_url). Only the inbound path and query travel: strip_prefix is removed when the path equals it or continues past it with a slash, dot segments (encoded ones too) resolve as the URL parser resolves them, and a segment that decodes to a separator around '..' or holds a malformed or non-UTF-8 escape is refused (error). The base's path is the root, its query parameters replace inbound ones of the same name and are appended after the rest (the query is then form-serialized), and the fragment is dropped. url is the WHATWG href.",
+  "cases": [
+    {
+      "name": "maps path and query under the base",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/things?page=2",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/things?page=2"
+    },
+    {
+      "name": "appends the whole path without a prefix",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/things",
+      "url": "https://api.example.com/v1/api/things"
+    },
+    {
+      "name": "base with a trailing slash",
+      "base": "https://api.example.com/v1/",
+      "request_url": "http://localhost/api/things",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/things"
+    },
+    {
+      "name": "prefix with a trailing slash",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/things",
+      "strip_prefix": "/api/",
+      "url": "https://api.example.com/v1/things"
+    },
+    {
+      "name": "bare mount prefix maps to the base root",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/"
+    },
+    {
+      "name": "prefix that only shares leading characters is kept",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/apix/things",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/apix/things"
+    },
+    {
+      "name": "base at the origin root",
+      "base": "https://api.example.com",
+      "request_url": "http://localhost/api/things",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/things"
+    },
+    {
+      "name": "dot segments resolve before mapping",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a/../b",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/b"
+    },
+    {
+      "name": "dot segments cannot climb above the request root",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/../../etc/passwd",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/etc/passwd"
+    },
+    {
+      "name": "encoded dot segments resolve before mapping",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a/%2e%2e/b",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/b"
+    },
+    {
+      "name": "mixed-case encoded dot segments resolve",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a/%2E%2e/b",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/b"
+    },
+    {
+      "name": "single encoded dot resolves",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a/%2e/b",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/a/b"
+    },
+    {
+      "name": "leading double slash stays a path",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost//evil.example/x",
+      "url": "https://api.example.com/v1//evil.example/x"
+    },
+    {
+      "name": "leading double slash after the prefix",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api//evil.example/x",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1//evil.example/x"
+    },
+    {
+      "name": "backslashes become slashes in special URLs",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api\\things\\1",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/things/1"
+    },
+    {
+      "name": "backslash dot segments resolve",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a\\..\\b",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/b"
+    },
+    {
+      "name": "absolute-form request target keeps only path and query",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://evil.example:8080/api/things?q=1",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/things?q=1"
+    },
+    {
+      "name": "encoded slash inside an id is forwarded",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/items/a%2Fb",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/items/a%2Fb"
+    },
+    {
+      "name": "encoded repo-style id is forwarded",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/repos/owner%2Fname/issues",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/repos/owner%2Fname/issues"
+    },
+    {
+      "name": "encoded slash hiding a dot segment is refused",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a/..%2Fsecret",
+      "strip_prefix": "/api",
+      "error": "proxy path segment hides a dot segment"
+    },
+    {
+      "name": "encoded backslash hiding a dot segment is refused",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a/..%5Csecret",
+      "strip_prefix": "/api",
+      "error": "proxy path segment hides a dot segment"
+    },
+    {
+      "name": "double-encoded dot segment stays encoded",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/%252e%252e/secret",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/%252e%252e/secret"
+    },
+    {
+      "name": "malformed escape is refused",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a%zz",
+      "strip_prefix": "/api",
+      "error": "proxy path segment has a malformed escape sequence"
+    },
+    {
+      "name": "truncated escape is refused",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a%2",
+      "strip_prefix": "/api",
+      "error": "proxy path segment has a malformed escape sequence"
+    },
+    {
+      "name": "overlong UTF-8 escape is refused",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/%C0%AF..",
+      "strip_prefix": "/api",
+      "error": "proxy path segment has a malformed escape sequence"
+    },
+    {
+      "name": "base query wins over an inbound parameter",
+      "base": "https://api.example.com/v1?tenant=acme",
+      "request_url": "http://localhost/api/things?tenant=evil&page=2",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/things?page=2&tenant=acme"
+    },
+    {
+      "name": "base query is kept when the request has none",
+      "base": "https://api.example.com/v1?tenant=acme",
+      "request_url": "http://localhost/api/things",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/things?tenant=acme"
+    },
+    {
+      "name": "repeated base parameters all win",
+      "base": "https://api.example.com/v1?t=a&t=b",
+      "request_url": "http://localhost/api/x?t=c&u=1",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/x?u=1&t=a&t=b"
+    },
+    {
+      "name": "inbound query is kept as sent without a base query",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/x?a=b%20c&d=e+f",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/x?a=b%20c&d=e+f"
+    },
+    {
+      "name": "inbound query is reserialized when the base has one",
+      "base": "https://api.example.com/v1?k=v",
+      "request_url": "http://localhost/api/x?a=b%20c&d=e+f",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/x?a=b+c&d=e+f&k=v"
+    },
+    {
+      "name": "empty inbound query is dropped",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/x?",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/x"
+    },
+    {
+      "name": "fragment is dropped",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/x#frag",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/x"
+    },
+    {
+      "name": "base fragment is dropped",
+      "base": "https://api.example.com/v1#base",
+      "request_url": "http://localhost/api/x",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/x"
+    },
+    {
+      "name": "non-ASCII path is percent-encoded",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/café",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/caf%C3%A9"
+    },
+    {
+      "name": "spaces in the path are percent-encoded",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/a b",
+      "strip_prefix": "/api",
+      "url": "https://api.example.com/v1/a%20b"
+    },
+    {
+      "name": "base with a port",
+      "base": "http://127.0.0.1:8080/v1",
+      "request_url": "http://localhost/api/x",
+      "strip_prefix": "/api",
+      "url": "http://127.0.0.1:8080/v1/x"
+    }
+  ]
+}

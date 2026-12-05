@@ -129,6 +129,7 @@ fn defaults_to_a_secure_host_bound_root_path_cookie() {
             path: "/".to_owned(),
             domain: None,
             same_site: SameSite::Lax,
+            http_only: true,
         }
     );
 }
@@ -206,6 +207,7 @@ fn writes_set_cookie_headers_in_hono_attribute_order() {
         path: "/".to_owned(),
         domain: Some("example.com".to_owned()),
         same_site: SameSite::Lax,
+        http_only: true,
     };
     jar.set(
         "name",

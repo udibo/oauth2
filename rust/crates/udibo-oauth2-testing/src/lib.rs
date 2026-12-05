@@ -2,6 +2,9 @@
 //! fixed clocks and token builders.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+#[cfg(feature = "bff")]
+#[cfg_attr(docsrs, doc(cfg(feature = "bff")))]
+pub mod bff;
 pub mod contract;
 #[cfg(feature = "identity")]
 #[cfg_attr(docsrs, doc(cfg(feature = "identity")))]
