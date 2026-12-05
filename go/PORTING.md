@@ -97,8 +97,11 @@ resource server. TypeScript defaults to any client admitted to introspection.
 
 The authorization endpoint accepts GET and form POST. The application's
 `Approve` hook handles login and consent and returns a user, approved scope
-and authentication context. Go requires an exact registered HTTPS redirect
-or an explicitly enabled HTTP loopback URI. A public client must present the
+and authentication context. Go matches exact redirects first and accepts an ephemeral port for a
+literal loopback registration. HTTP loopback transport requires explicit
+configuration. Set `IsPublicSuffix: oauth2.IsPublicSuffix` to enable single-label
+HTTPS wildcard registrations. Use ASCII (punycode for international domains)
+for wildcard matching. Userinfo and fragments are refused. A public client must present the
 original verifier to revoke a code's issued family through replay. Refresh
 always rotates and uses zero replay grace. Go requires the original key on
 every DPoP-bound refresh, including confidential clients.
@@ -136,8 +139,9 @@ browser session. Logout redirects must exactly match the client's registration.
 Run `go run ./cmd/conformance-server --exit-with-stdin` to start the seedable
 Go issuer. Add `--client` for the direct client harness. Both accept
 `--port` and expose a manual clock. CI runs the full shared server catalog
-against Go and exercises the four cross scenarios in both directions with
-TypeScript. The scenario check reconciles the passing IDs with the Go ledger.
+against Go and exercises the four cross scenarios with a Go client and Go
+issuer and in both directions with TypeScript. CI archives the shared runner
+JSON reports for each supported toolchain. The scenario check reconciles the passing IDs with the Go ledger.
 
 ## Identity credentials
 
@@ -197,3 +201,19 @@ request payloads. Supply older keys after the current one during rotation.
 The handler's authoritative session store carries the atomic refresh and
 revocation operations. Sealed-cookie payloads are available for applications
 that own a different storage lifecycle.
+
+### Browser password routes and imported credentials
+
+`identity.NewHandler` mounts the password routes on a Go mux. Applications
+supply `PasswordAccounts` for account persistence, delivery and atomic reset
+and email-verification transactions. The host establishes its own browser session
+after signup or signin. The verification route takes the account ID from the
+host session. An explicit public origin supports TLS-terminating proxies.
+The handler accepts JSON and URL-encoded forms up to 64 KiB by default and
+rejects ambiguous fields. Additional allowed browser origins are exact strings.
+
+`identity.VerifyImportedPassword` verifies bcrypt and PHC scrypt during
+migration. It checks cost and memory bounds before invoking Go's crypto
+implementations. Argon2 imports return `identity.ErrPasswordFormat`; the Go
+crypto package lacks the historical Argon2d and version 16 variants in the
+shared fixture.

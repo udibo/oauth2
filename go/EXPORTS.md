@@ -87,7 +87,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DpopReplayStore` | DPoPReplayStore | Available |
 | `checkRedirectUriPattern` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `isRedirectUriPattern` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `matchRedirectUri` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `matchRedirectUri` | MatchRedirectURI | Available |
 | `IsPublicSuffix` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `RedirectUriPatternRule` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `RedirectUriPatternViolation` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
@@ -236,7 +236,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `BasicAuth` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `checkRedirectUriPattern` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `isRedirectUriPattern` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `matchRedirectUri` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `matchRedirectUri` | MatchRedirectURI | Available |
 | `IsPublicSuffix` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `RedirectUriPatternRule` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `RedirectUriPatternViolation` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
@@ -264,7 +264,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `isPublicSuffix` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `isPublicSuffix` | IsPublicSuffix | Available |
 | `publicSuffixListInfo` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 
 ## `@udibo/oauth2/client`
@@ -344,7 +344,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DEFAULT_PBKDF2_ITERATIONS` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `generateSalt` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `hashPassword` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `LEGACY_PBKDF2_ITERATIONS` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `LEGACY_PBKDF2_ITERATIONS` | identity.LegacyPasswordIterations | Available |
 | `PasswordCredential` | identity.PasswordCredential | Available |
 | `PasswordHasherLike` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `PasswordHashParams` | identity.PasswordParams | Available |
@@ -570,7 +570,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `LegacyPasswordVerifier` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `PasswordNotCheckedError` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `findLegacyVerifier` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `verifyLegacyPassword` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `verifyLegacyPassword` | identity.VerifyImportedPassword (bcrypt and scrypt) | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
 | `PhcHash` | identity.PHCHash | Available |
 | `parsePhc` | identity.ParsePHC | Available |
 | `Pbkdf2VerifierOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -649,8 +649,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | --- | --- | --- |
 | `HonoIdentityPaths` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `HonoIdentityCsrfOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `HonoIdentityOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `honoIdentityRoutes` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `HonoIdentityOptions` | identity.HandlerOptions | Available |
+| `honoIdentityRoutes` | identity.NewHandler | Available |
 
 ## `@udibo/oauth2/hono/log`
 
@@ -879,7 +879,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `TokenReaderContractFixture` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `TokenReaderContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `AuthorizationCodeServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runAuthorizationCodeServiceContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runAuthorizationCodeServiceContractTests` | contracttest.AuthorizationCodes and issuer code generation tests | Available |
 | `DeviceAuthorizationServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runDeviceAuthorizationServiceContractTests` | contracttest.DeviceAuthorizations and issuer code generation test | Available |
 | `MfaStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |

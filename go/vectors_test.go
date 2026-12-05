@@ -12,18 +12,13 @@ import (
 	"time"
 
 	"github.com/udibo/oauth2/go"
+	"github.com/udibo/oauth2/go/internal/testvectors"
 	"go.yaml.in/yaml/v3"
 )
 
-func fixture(t *testing.T, path string, dst any) {
+func fixture(t *testing.T, name string, dst any) {
 	t.Helper()
-	data, err := os.ReadFile("../conformance/vectors/" + path + ".json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = json.Unmarshal(data, dst); err != nil {
-		t.Fatal(err)
-	}
+	testvectors.Load(t, "../conformance/vectors", name, dst)
 }
 
 func TestErrorResponses(t *testing.T) {
@@ -195,5 +190,38 @@ func TestResourceIndicatorVectors(t *testing.T) {
 	}
 	if _, err := oauth2.ResourceIndicator(url.Values{"resource": {"urn:test", "urn:test"}}); err == nil {
 		t.Fatal("accepted repeated resource")
+	}
+}
+
+func TestRedirectURI(t *testing.T) {
+	var v struct {
+		Cases []struct {
+			Name       string
+			Registered []string
+			URI        string `json:"redirect_uri"`
+			UsePSL     bool   `json:"public_suffix_list"`
+			Match      *string
+		}
+	}
+	fixture(t, "redirect-uri", &v)
+	for _, row := range v.Cases {
+		t.Run(row.Name, func(t *testing.T) {
+			var list func(string) bool
+			if row.UsePSL {
+				list = oauth2.IsPublicSuffix
+			}
+			match, ok := oauth2.MatchRedirectURI(row.Registered, row.URI, list)
+			if ok != (row.Match != nil) || ok && match != *row.Match {
+				t.Fatalf("got %q, %v", match, ok)
+			}
+		})
+	}
+	for _, uri := range []string{"https://a.foo.ck/cb", "https://name@a.example.org/cb", "https://a.example.org/cb#fragment", "https://bad..example.org/cb"} {
+		if _, ok := oauth2.MatchRedirectURI([]string{"https://*.ck/cb", "https://*.example.org/cb"}, uri, oauth2.IsPublicSuffix); ok {
+			t.Errorf("accepted %s", uri)
+		}
+	}
+	if _, ok := oauth2.MatchRedirectURI([]string{"https://*.ck/cb"}, "https://foo.ck/cb", func(s string) bool { return s == "udibo-public-suffix-probe.ck" }); ok {
+		t.Error("accepted wildcard over a public suffix rule")
 	}
 }

@@ -10,11 +10,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
 
 var tag = regexp.MustCompile(`\[contract:([a-z0-9][a-z0-9/-]*)\]$`)
+
+var vectorTag = regexp.MustCompile(`\[vector:([a-z0-9-]+\.json)\]$`)
 
 func readYAML(path string, dst any) error {
 	b, err := os.ReadFile(path)
@@ -46,9 +49,10 @@ func check(root string, results io.Reader) error {
 		}
 	}
 	covered := map[string]bool{}
+	loadedVectors := map[string]bool{}
 	dec := json.NewDecoder(results)
 	for {
-		var event struct{ Action, Test string }
+		var event struct{ Action, Test, Output string }
 		err := dec.Decode(&event)
 		if errors.Is(err, io.EOF) {
 			break
@@ -58,6 +62,11 @@ func check(root string, results io.Reader) error {
 		}
 		if event.Action == "fail" {
 			return fmt.Errorf("go test failed: %s", event.Test)
+		}
+		if event.Action == "output" && event.Test != "" {
+			if m := vectorTag.FindStringSubmatch(strings.TrimSpace(event.Output)); m != nil {
+				loadedVectors[m[1]] = true
+			}
 		}
 		if event.Action != "pass" {
 			continue
@@ -84,6 +93,24 @@ func check(root string, results io.Reader) error {
 			return fmt.Errorf("missing Go contract result or ledger entry: %s", id)
 		}
 	}
+	vectors, err := filepath.Glob(filepath.Join(root, "vectors", "*.json"))
+	if err != nil {
+		return err
+	}
+	if len(vectors) == 0 {
+		return errors.New("empty vector catalog")
+	}
+	for _, path := range vectors {
+		name := filepath.Base(path)
+		if !loadedVectors[name] {
+			return fmt.Errorf("no Go test loaded shared vector %s", name)
+		}
+		delete(loadedVectors, name)
+	}
+	for name := range loadedVectors {
+		return fmt.Errorf("unknown Go vector result %s", name)
+	}
+	fmt.Printf("%d shared vector files loaded\n", len(vectors))
 	fmt.Printf("%d shared contracts: %d passing, %d ledgered\n", len(listed), len(listed)-len(gaps.IDs), len(gaps.IDs))
 	return nil
 }

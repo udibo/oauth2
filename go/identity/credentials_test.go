@@ -3,7 +3,6 @@ package identity_test
 import (
 	"encoding/hex"
 	"encoding/json"
-	"os"
 	"reflect"
 	"regexp"
 	"sync"
@@ -13,17 +12,12 @@ import (
 
 	"github.com/udibo/oauth2/go/contracttest"
 	"github.com/udibo/oauth2/go/identity"
+	"github.com/udibo/oauth2/go/internal/testvectors"
 )
 
 func vectors(t *testing.T, name string, dst any) {
 	t.Helper()
-	b, err := os.ReadFile("../../conformance/vectors/" + name + ".json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = json.Unmarshal(b, dst); err != nil {
-		t.Fatal(err)
-	}
+	testvectors.Load(t, "../../conformance/vectors", name, dst)
 }
 func TestCredentialVectors(t *testing.T) {
 	var totp struct {
@@ -176,4 +170,40 @@ func TestPasswordCredentialCompatibility(t *testing.T) {
 
 func TestMFAStoreContract(t *testing.T) {
 	contracttest.MFA(t, func(*testing.T) identity.MFAStore { return identity.NewMemoryMFAStore() })
+}
+
+func TestImportedPasswordVectors(t *testing.T) {
+	var suite map[string]json.RawMessage
+	vectors(t, "legacy-password-hashes", &suite)
+	for format, raw := range suite {
+		if format == "description" {
+			continue
+		}
+		var rows []struct {
+			Name, Password, Hash string
+			Matches              bool
+		}
+		if err := json.Unmarshal(raw, &rows); err != nil || len(rows) == 0 {
+			t.Fatal(format, err)
+		}
+		for _, row := range rows {
+			t.Run(format+"/"+row.Name, func(t *testing.T) {
+				got, err := identity.VerifyImportedPassword(t.Context(), row.Password, row.Hash)
+				if format == "argon2" {
+					if got || err != identity.ErrPasswordFormat {
+						t.Fatal("unsupported Argon2 import accepted", err)
+					}
+					return
+				}
+				if err != nil || got != row.Matches {
+					t.Fatal("match", got, err)
+				}
+			})
+		}
+	}
+	for _, encoded := range []string{"$2a$31$abcdefghijklmnopqrstuughE8Ev8uGFaUgY2cNEySvxngrb/Jzdm", "$scrypt$ln=19,r=65535,p=1$c2FsdA$ZW1wdHlwYXNzd29yZHNhbA", "$scrypt$ln=9,r=8,p=0$c2FsdA$ZW1wdHlwYXNzd29yZHNhbA"} {
+		if ok, err := identity.VerifyImportedPassword(t.Context(), "", encoded); ok || err != nil {
+			t.Fatal("invalid work factor", ok, err)
+		}
+	}
 }

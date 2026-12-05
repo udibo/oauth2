@@ -18,15 +18,6 @@ ids:
   - auth-request-storage/independent-handles/keeps-record-after-writer-closes
   - auth-request-storage/independent-handles/hands-record-exactly-n-handles
   - auth-request-storage/independent-handles-not-covered
-  # The Go contract kit has not ported the authorization-code-service suite. See #422.
-  - authorization-code-service/generatecode-returns-unique-strings
-  - authorization-code-service/expiresat-returns-future-date
-  - authorization-code-service/save-get-round-trips-authorization
-  - authorization-code-service/get-returns-undefined-unknown-code
-  - authorization-code-service/revoke-deletes-code-string
-  - authorization-code-service/revoke-returns-false-unknown-code
-  - authorization-code-service/revoke-answers-false-code-already
-  - authorization-code-service/revoke-claims-saved-code-exactly
   # The Go contract kit has not ported the client-service suite. See #423.
   - client-service/get/returns-undefined-unknown-id
   - client-service/get/returns-registered-client
