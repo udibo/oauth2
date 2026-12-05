@@ -12,6 +12,7 @@ no loader.
 | `jws.json` | Compact JWS: deterministic RS256 signing, and ES256 and RS256 verification, including alg `none`, a mismatched alg, a wrong key, tampering, expiry, wrong issuer or audience, `nbf` and `typ`. |
 | `pbkdf2.json` | PBKDF2-HMAC-SHA-256 password hashes at 100000 and 600000 iterations. |
 | `phc.json` | PHC string parsing. |
+| `legacy-password-hashes.json` | bcrypt, argon2 and scrypt hashes an account import may carry, for languages that ship those verifiers. |
 | `totp.json` | TOTP codes, including every RFC 6238 appendix B vector. |
 | `recovery-codes.json` | Recovery code format, normalization and stored hash. |
 | `seal.json` | Values sealed with AES-256-GCM under an HKDF-derived key, plus values that must fail to open. |
