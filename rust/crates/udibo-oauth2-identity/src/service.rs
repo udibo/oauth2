@@ -2429,6 +2429,8 @@ impl<S: IdentityUserStore> IdentityService<S> {
         dispatch_identity_event(self.event_hook.as_deref(), "identity", &event).await;
     }
 
+    // Call this and require_otp before any trap_mint_failure region: inside
+    // one, this error would become a silent Ok.
     fn require_tokens(&self, method: &str) -> Result<&TokenFlowService, IdentityError> {
         self.tokens.as_ref().ok_or_else(|| {
             let message = format!("IdentityService::{method}() requires tokens()");

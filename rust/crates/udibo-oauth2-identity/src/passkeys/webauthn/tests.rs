@@ -123,6 +123,67 @@ fn attested_tail(credential_id: &[u8], cose_key: &[u8]) -> Vec<u8> {
 mod authenticator_data {
     use super::*;
 
+    #[derive(serde::Deserialize)]
+    struct Vectors {
+        cases: Vec<Case>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Case {
+        name: String,
+        authenticator_data: String,
+        expected: Expected,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Expected {
+        rust: Outcome,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Outcome {
+        credential_public_key: Option<String>,
+        #[serde(default)]
+        refused: bool,
+    }
+
+    fn from_hex(hex: &str) -> Vec<u8> {
+        (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn passes_the_shared_authenticator_data_vectors() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../conformance/vectors/passkey-authenticator-data.json"
+        );
+        let vectors: Vectors =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert!(!vectors.cases.is_empty());
+        for case in vectors.cases {
+            let bytes = from_hex(&case.authenticator_data);
+            let parsed = parse_authenticator_data(&bytes);
+            if case.expected.rust.refused {
+                assert_eq!(parsed, Err(Invalid), "{}", case.name);
+            } else {
+                let key = parsed.unwrap().attested.unwrap().public_key;
+                assert_eq!(
+                    Some(key.to_vec()),
+                    case.expected
+                        .rust
+                        .credential_public_key
+                        .as_deref()
+                        .map(from_hex),
+                    "{}",
+                    case.name
+                );
+            }
+        }
+    }
+
     #[test]
     fn reads_the_header_and_the_attested_credential() {
         let key = cose_key_of(&PrivateKey::generate(PublicKeyAlgorithm::EdDsa).unwrap());

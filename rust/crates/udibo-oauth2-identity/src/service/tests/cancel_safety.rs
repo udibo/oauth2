@@ -224,6 +224,9 @@ struct Yielding {
     limiter: Arc<CountingLimiter>,
     hasher: Arc<CountingHasher>,
     resets: Outbox,
+    verifications: Outbox,
+    unlocks: Outbox,
+    links: Outbox,
     codes: CodeOutbox,
 }
 
@@ -241,8 +244,12 @@ impl Yielding {
             verifies: AtomicUsize::new(0),
         });
         let (resets, codes): (Outbox, CodeOutbox) = Default::default();
+        let (verifications, unlocks, links): (Outbox, Outbox, Outbox) = Default::default();
         let mut delivery = hooks();
         delivery.send_password_reset = Some(resets.hook());
+        delivery.send_email_verification = Some(verifications.hook());
+        delivery.send_account_unlock = Some(unlocks.hook());
+        delivery.send_sign_in_link = Some(links.hook());
         delivery.send_sign_in_code = Some(codes.hook());
         let service = builder(&store)
             .passwords(hasher.clone())
@@ -268,6 +275,9 @@ impl Yielding {
             limiter,
             hasher,
             resets,
+            verifications,
+            unlocks,
+            links,
             codes,
         }
     }
@@ -339,6 +349,35 @@ impl Yielding {
     fn with_code(self) -> Self {
         run(self.service.request_sign_in_code(EMAIL)).unwrap();
         self
+    }
+
+    fn with_verification_link(self) -> Self {
+        run(self
+            .service
+            .request_email_verification(&self.user.id, EMAIL))
+        .unwrap();
+        self
+    }
+
+    fn with_locked_account_and_unlock_link(self) -> Self {
+        run(self.lockout.0.reserve_attempt(&self.user.id)).unwrap();
+        run(self.service.request_account_unlock(&self.user.id, EMAIL)).unwrap();
+        self
+    }
+
+    fn with_sign_in_link(self) -> Self {
+        run(self
+            .service
+            .request_sign_in_link(EMAIL, SignInLinkRequest::new()))
+        .unwrap();
+        self
+    }
+
+    fn link_is_live(&self, purpose: &str, token: &str) -> bool {
+        matches!(
+            run(self.tokens.inspect(purpose, token)).unwrap(),
+            TokenStatus::Valid(_)
+        )
     }
 
     fn code(&self) -> String {
@@ -420,6 +459,121 @@ fn a_dropped_code_check_either_leaves_the_code_or_spends_it_and_never_signs_in_t
                 run(made.service.verify_sign_in_code(EMAIL, &made.code())).unwrap(),
                 VerifySignInCodeResult::Invalid,
                 "the code signs in at most once"
+            );
+        },
+    );
+    assert!(
+        steps > 4,
+        "the yielding stores must stop the future: {steps}"
+    );
+}
+
+#[test]
+fn a_dropped_unlock_never_clears_the_lockout_and_leaves_the_link_redeemable() {
+    let steps = drop_prepared_at_every_await(
+        Yielding::with_locked_account_and_unlock_link,
+        |made| {
+            Box::pin(async move {
+                let _ = made.service.unlock_account(&made.unlocks.token(0)).await;
+            })
+        },
+        |made| {
+            let token = made.unlocks.token(0);
+            let live = made.link_is_live(TokenPurpose::ACCOUNT_UNLOCK, &token);
+            if made.failures() == 0 {
+                assert!(!live, "the lockout clears only after the link is spent");
+            }
+            let again = run(made.service.unlock_account(&token)).unwrap();
+            if live {
+                assert!(matches!(again, UnlockAccountResult::Success { .. }));
+            } else {
+                assert_eq!(again, UnlockAccountResult::Invalid);
+            }
+            assert_eq!(
+                run(made.service.unlock_account(&token)).unwrap(),
+                UnlockAccountResult::Invalid,
+                "the link unlocks at most once"
+            );
+        },
+    );
+    assert!(
+        steps > 4,
+        "the yielding stores must stop the future: {steps}"
+    );
+}
+
+#[test]
+fn a_dropped_email_verification_leaves_the_link_redeemable_at_most_once_more() {
+    let steps = drop_prepared_at_every_await(
+        Yielding::with_verification_link,
+        |made| {
+            Box::pin(async move {
+                let _ = made
+                    .service
+                    .verify_email(&made.verifications.token(0), Some(&made.user.id))
+                    .await;
+            })
+        },
+        |made| {
+            let token = made.verifications.token(0);
+            let live = made.link_is_live(TokenPurpose::EMAIL_VERIFICATION, &token);
+            if !live {
+                assert!(
+                    made.store.verified().contains(&made.user.id),
+                    "the link is spent only after the address is verified"
+                );
+            }
+            let again = run(made.service.verify_email(&token, Some(&made.user.id))).unwrap();
+            if live {
+                assert!(matches!(again, VerifyEmailResult::Success { .. }));
+            } else {
+                assert_eq!(again, VerifyEmailResult::Invalid);
+            }
+            assert!(made.store.verified().contains(&made.user.id));
+            assert_eq!(
+                run(made.service.verify_email(&token, Some(&made.user.id))).unwrap(),
+                VerifyEmailResult::Invalid,
+                "the link verifies at most once more"
+            );
+        },
+    );
+    assert!(
+        steps > 4,
+        "the yielding stores must stop the future: {steps}"
+    );
+}
+
+#[test]
+fn a_dropped_sign_in_link_either_stays_live_or_is_spent_and_never_signs_in_twice() {
+    let steps = drop_prepared_at_every_await(
+        Yielding::with_sign_in_link,
+        |made| {
+            Box::pin(async move {
+                let _ = made
+                    .service
+                    .consume_sign_in_link(&made.links.token(0), ConsumeSignInLinkOptions::new())
+                    .await;
+            })
+        },
+        |made| {
+            let token = made.links.token(0);
+            let live = made.link_is_live(TokenPurpose::SIGN_IN, &token);
+            let again = run(made
+                .service
+                .consume_sign_in_link(&token, ConsumeSignInLinkOptions::new()))
+            .unwrap();
+            if live {
+                assert!(matches!(again, ConsumeSignInLinkResult::Success { .. }));
+            } else {
+                assert_eq!(again, ConsumeSignInLinkResult::Invalid);
+            }
+            assert_eq!(
+                run(made
+                    .service
+                    .consume_sign_in_link(&token, ConsumeSignInLinkOptions::new()))
+                .unwrap(),
+                ConsumeSignInLinkResult::Invalid,
+                "the link signs in at most once"
             );
         },
     );
