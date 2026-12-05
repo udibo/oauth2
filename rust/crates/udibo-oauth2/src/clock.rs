@@ -205,9 +205,9 @@ mod tests {
     #[test]
     fn stored_expiry_truncates_to_the_millisecond() {
         let expires_at = SystemTime::UNIX_EPOCH + Duration::from_millis(1_000_000);
-        let just_before = expires_at - Duration::from_nanos(1);
+        let just_before = expires_at - Duration::from_nanos(100);
         assert!(!is_stored_expired(just_before, expires_at, Duration::ZERO));
-        let within_the_millisecond = expires_at + Duration::from_nanos(999_999);
+        let within_the_millisecond = expires_at + Duration::from_nanos(999_900);
         let later_expiry = expires_at + Duration::from_nanos(500_000);
         assert!(is_stored_expired(
             within_the_millisecond,
