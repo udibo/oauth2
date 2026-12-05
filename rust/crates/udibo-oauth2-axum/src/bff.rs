@@ -37,10 +37,9 @@ use axum::Router;
 use axum::body::Body;
 use axum::middleware::Next;
 use axum::routing::{MethodRouter, any, get, post};
-use bytes::{Bytes, BytesMut};
+use bytes::Bytes;
 use http::header::SET_COOKIE;
 use http::{HeaderValue, StatusCode};
-use http_body_util::BodyExt as _;
 #[cfg(feature = "resource")]
 use udibo_oauth2::OAuth2Types;
 #[cfg(feature = "resource")]
@@ -57,7 +56,7 @@ use crate::resource::Protected;
 #[cfg(feature = "resource")]
 use udibo_oauth2::services::{Resolver, ResourceContext};
 
-use crate::body::{into_axum, restore_target};
+use crate::body::{declares_more_than, into_axum, read_capped, restore_target};
 
 /// A boxed error from a [`ProxyClient`].
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -452,33 +451,6 @@ fn unreadable_body() -> OAuth2Error {
     )
 }
 
-/// Whether the request's `Content-Length` declares more than `max` bytes,
-/// which the receiver refuses from the header alone.
-fn declares_more_than(parts: &http::request::Parts, max: usize) -> bool {
-    parts
-        .headers
-        .get(http::header::CONTENT_LENGTH)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.trim().parse::<u64>().ok())
-        .is_some_and(|length| usize::try_from(length).map_or(true, |length| length > max))
-}
-
-/// Reads at most `cap` bytes of `body`, stopping there.
-async fn read_capped(mut body: Body, cap: usize) -> Result<Bytes, ()> {
-    let mut read = BytesMut::new();
-    while read.len() < cap {
-        let Some(frame) = body.frame().await else {
-            break;
-        };
-        let frame = frame.map_err(drop)?;
-        if let Ok(data) = frame.into_data() {
-            let room = cap.saturating_sub(read.len());
-            read.extend_from_slice(data.get(..room.min(data.len())).unwrap_or(&data));
-        }
-    }
-    Ok(read.freeze())
-}
-
 fn with_cookies(
     mut response: axum::response::Response,
     set_cookies: Vec<HeaderValue>,
@@ -598,24 +570,4 @@ mod reqwest_client {
 
 fn unknown(what: &'static str) -> OAuth2Error {
     OAuth2Error::new(udibo_oauth2::error::ErrorCode::Server, what)
-}
-
-#[cfg(test)]
-mod tests {
-    use std::convert::Infallible;
-
-    use super::*;
-
-    #[test]
-    fn stops_reading_a_body_that_never_ends_at_the_cap() {
-        let endless = futures_util::stream::repeat(Ok::<_, Infallible>(Bytes::from_static(b"abc")));
-        let read = futures_executor::block_on(read_capped(Body::from_stream(endless), 7));
-        assert_eq!(read.unwrap(), "abcabca");
-    }
-
-    #[test]
-    fn reads_a_shorter_body_whole() {
-        let read = futures_executor::block_on(read_capped(Body::from("abc"), 7));
-        assert_eq!(read.unwrap(), "abc");
-    }
 }

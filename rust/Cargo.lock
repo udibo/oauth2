@@ -2364,6 +2364,7 @@ dependencies = [
 name = "udibo-oauth2-axum"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "bytes",
  "futures-executor",
@@ -2371,12 +2372,15 @@ dependencies = [
  "http",
  "http-body-util",
  "reqwest",
+ "serde",
  "serde_json",
  "tokio",
  "tower",
  "tracing",
  "udibo-oauth2",
+ "udibo-oauth2-identity",
  "udibo-oauth2-testing",
+ "url",
 ]
 
 [[package]]
