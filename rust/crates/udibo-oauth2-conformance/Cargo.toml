@@ -18,8 +18,8 @@ serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["net", "rt", "signal", "time"] }
 tower = { workspace = true, features = ["util"] }
-udibo-oauth2 = { workspace = true, features = ["authorization", "client", "resource", "reqwest"] }
-udibo-oauth2-axum = { path = "../udibo-oauth2-axum", default-features = false, features = ["authorization", "resource"] }
+udibo-oauth2 = { workspace = true, features = ["authorization", "bff", "client", "resource", "reqwest"] }
+udibo-oauth2-axum = { path = "../udibo-oauth2-axum", default-features = false, features = ["authorization", "bff", "reqwest", "resource"] }
 udibo-oauth2-testing = { path = "../udibo-oauth2-testing", default-features = false }
 url.workspace = true
 
@@ -48,6 +48,10 @@ path = "src/bin/harness.rs"
 [[bin]]
 name = "client-harness"
 path = "src/bin/client-harness.rs"
+
+[[bin]]
+name = "bff-harness"
+path = "src/bin/bff-harness.rs"
 
 [lints]
 workspace = true

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udibo/oauth2/spec/schema/bff.schema.json",
+  "title": "Backend-for-frontend wire behaviour",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["defaults", "rules"],
+  "$defs": {
+    "checkedBy": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^bff(?:[.-][a-z0-9]+)+$" }
+    }
+  },
+  "properties": {
+    "defaults": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "value", "checked_by"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "value": { "oneOf": [{ "type": "string" }, { "type": "boolean" }, { "type": "integer" }] },
+          "checked_by": { "$ref": "#/$defs/checkedBy" }
+        }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "rule", "checked_by"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "rule": { "type": "string", "minLength": 1 },
+          "checked_by": { "$ref": "#/$defs/checkedBy" }
+        }
+      }
+    }
+  }
+}

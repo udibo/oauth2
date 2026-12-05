@@ -7,8 +7,10 @@
 //! runner at the URL it prints:
 //! `pnpm conformance --target <url> --lang rust` from `conformance/runner`.
 //! The client harness runs the same way with `--bin client-harness` and
-//! `--client-target <url>`.
+//! `--client-target <url>`, and the BFF harness with `--bin bff-harness`
+//! and `--bff-target <url>`.
 
+pub mod bff;
 pub mod client;
 pub mod clock;
 pub mod serve;

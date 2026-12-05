@@ -1,0 +1,183 @@
+# What a backend-for-frontend (BFF) built on the library answers on the wire:
+# its default routes and cookies, the CSRF default, the session JSON a
+# browser client reads, redirect statuses and refusals. Each entry names the
+# BFF conformance scenarios (conformance/bff-scenarios/) that check it, and
+# both languages run those scenarios over HTTP. API shape, cookie value
+# formats, session id formats, header order and error descriptions are left
+# to each language.
+defaults:
+  - name: login_path
+    value: /auth/login
+    checked_by: [bff.sign-in.redirects-to-authorize]
+  - name: callback_path
+    value: /auth/callback
+    checked_by: [bff.sign-in.redirects-to-authorize, bff.callback.exchanges-code]
+  - name: session_path
+    value: /auth/session
+    checked_by: [bff.session.signed-in]
+  - name: logout_path
+    value: /auth/logout
+    checked_by: [bff.logout.post-ends-session]
+  - name: session_cookie
+    value: __Host-oauth2_session
+    checked_by: [bff.callback.session-cookie]
+  - name: login_state_cookie
+    value: __Host-oauth2_login_state
+    checked_by: [bff.sign-in.login-state-cookie]
+  - name: login_state_cookie_same_site
+    value: Lax
+    checked_by: [bff.sign-in.login-state-cookie, bff.callback.login-state-crosses-sites]
+  - name: csrf_enabled
+    value: true
+    checked_by: [bff.session.csrf-header-required, bff.proxy.csrf-on-unsafe-method]
+  - name: csrf_header
+    value: x-csrf
+    checked_by: [bff.session.signed-in, bff.proxy.forwards-body]
+  - name: rp_initiated_logout
+    value: false
+    checked_by: [bff.logout.end-session-off-by-default]
+rules:
+  - id: session-json
+    rule: >-
+      The session route answers 200 with Cache-Control no-store and a JSON
+      object: isAuthenticated (boolean) and user (the ID token claims, or
+      null when signed out), plus sessionExpiresIn (seconds until the access
+      token expires) when signed in. A browser client depends on these
+      member names.
+    checked_by: [bff.session.signed-out, bff.session.signed-in, bff.session.expires-in-counts-down]
+  - id: no-tokens-in-browser
+    rule: >-
+      No access, refresh or ID token appears in a response body or a cookie
+      value the BFF sends to the browser.
+    checked_by: [bff.session.no-tokens-exposed, bff.cookie-store.round-trip]
+  - id: session-cookie-attributes
+    rule: >-
+      The session and login-state cookies are HttpOnly, Secure and Path=/
+      with the __Host- prefix; an app that turns Secure off gets the same
+      names without the prefix. The login-state cookie rides the
+      cross-site callback navigation from the issuer.
+    checked_by:
+      - bff.callback.session-cookie
+      - bff.callback.insecure-cookie-unprefixed
+      - bff.sign-in.login-state-cookie
+      - bff.callback.login-state-crosses-sites
+  - id: session-survives-sign-in-redirect
+    rule: >-
+      The browser carries the new session cookie on the redirect to return_to
+      that follows the cross-site callback navigation, so sign-in never loops
+      (oauth2#273).
+    checked_by: [bff.callback.return-to-request-carries-session, bff.callback.same-site-lax-configured]
+  - id: callback-refusals
+    rule: >-
+      A callback whose state this browser did not start, a replayed callback
+      and a callback whose iss is not the issuer answer 400 invalid_request
+      and exchange nothing; an error callback answers 400 with the issuer's
+      error code; a code the token endpoint refuses answers 400 with its
+      error code. None of them creates a session.
+    checked_by:
+      - bff.callback.foreign-state-refused
+      - bff.callback.replay-refused
+      - bff.callback.iss-mismatch-refused
+      - bff.callback.error-response
+      - bff.callback.token-error
+  - id: fresh-login
+    rule: >-
+      Each login starts a new authorization request with its own state and
+      PKCE challenge, and the callback exchanges the code with that login's
+      verifier.
+    checked_by: [bff.sign-in.each-login-fresh, bff.callback.exchanges-code]
+  - id: fresh-session-id
+    rule: A session cookie present before sign-in is replaced by a new one.
+    checked_by: [bff.callback.fixation]
+  - id: return-to-same-origin
+    rule: >-
+      return_to is honoured only as a path on the BFF's origin; anything
+      else, including an absolute or protocol-relative URL, falls back to the
+      default. post_logout_redirect_uri is built the same way.
+    checked_by: [bff.origin.return-to-stays-on-origin, bff.logout.return-to-stays-on-origin]
+  - id: configured-origin
+    rule: >-
+      The redirect_uri and same-origin checks use the configured origin,
+      never the request's Host.
+    checked_by: [bff.origin.configured-redirect-uri]
+  - id: csrf
+    rule: >-
+      With CSRF on, a request that carries the session cookie without the
+      CSRF header is refused with 403 csrf_validation_failed before any
+      upstream call; a request without a session cookie is not refused for
+      the missing header. A GET logout is refused with 403 unless
+      Sec-Fetch-Site is same-origin or none or, without it, Origin or else
+      Referer names the BFF's origin; Origin null and no provenance at all
+      are refused.
+    checked_by:
+      - bff.session.csrf-header-required
+      - bff.session.csrf-signed-out
+      - bff.proxy.csrf-on-unsafe-method
+      - bff.logout.cross-site-get-refused
+      - bff.logout.cross-site-origin-refused
+      - bff.logout.cross-site-referer-refused
+      - bff.logout.null-origin-refused
+      - bff.logout.no-provenance-refused
+  - id: redirect-statuses
+    rule: >-
+      Login, callback and GET logout answer 302 Found; POST logout answers
+      303 See Other so the browser's next request is a GET (oauth2#501).
+    checked_by: [bff.sign-in.redirects-to-authorize, bff.callback.exchanges-code, bff.logout.same-origin-get, bff.logout.post-answers-303]
+  - id: login-failure
+    rule: >-
+      When the login route cannot reach the issuer's discovery document it
+      answers 500 with the server_error Problem Details body and sets no
+      cookie.
+    checked_by: [bff.sign-in.discovery-failure]
+  - id: proxy
+    rule: >-
+      The proxy sends the session's access token as a Bearer Authorization
+      header in place of any the browser sent, drops the browser's cookies
+      and the CSRF header, keeps the method, path below the prefix, query and
+      body, and passes the upstream's status and body back. Without a
+      session it answers 401 and calls nothing.
+    checked_by:
+      - bff.proxy.forwards-bearer
+      - bff.proxy.inbound-authorization-replaced
+      - bff.proxy.forwards-body
+      - bff.proxy.upstream-error-passes-through
+      - bff.proxy.signed-out
+  - id: refresh
+    rule: >-
+      Within the refresh skew of the access token's expiry the BFF refreshes
+      before proxying, sends the newest refresh token (keeping the old one
+      when a refresh returns none), and makes one refresh for concurrent
+      requests. A refresh that fails for a temporary reason answers an error
+      and leaves the session for the next request to refresh again; a
+      refresh refused with invalid_grant answers 401 and ends the session.
+    checked_by:
+      - bff.proxy.refreshes-near-expiry
+      - bff.proxy.no-refresh-outside-skew
+      - bff.proxy.rotated-refresh-token-used
+      - bff.proxy.refresh-keeps-unrotated-token
+      - bff.proxy.single-refresh
+      - bff.proxy.refresh-failure-retried
+      - bff.proxy.refresh-invalid-grant
+      - bff.cookie-store.refresh-rewrites-cookie
+  - id: logout
+    rule: >-
+      Logout revokes the refresh token (RFC 7009, client authentication as
+      at the token endpoint), clears the session cookie with the Path it was
+      set with, and ends the session; without a session it revokes nothing.
+      With RP-initiated logout on and an end_session_endpoint advertised it
+      redirects there with id_token_hint, client_id and
+      post_logout_redirect_uri.
+    checked_by:
+      - bff.logout.post-ends-session
+      - bff.logout.cleared-cookie-matches
+      - bff.logout.end-session-redirect
+      - bff.logout.without-session
+  - id: cookie-store
+    rule: >-
+      With the encrypted-cookie session store, a session survives sign-in
+      and refresh entirely in the cookie, and a tampered cookie is signed
+      out.
+    checked_by: [bff.cookie-store.round-trip, bff.cookie-store.tampered-signed-out, bff.cookie-store.refresh-rewrites-cookie]
+  - id: empty-or-unknown-cookie
+    rule: An empty session cookie, or one the BFF never issued, is signed out.
+    checked_by: [bff.session.empty-cookie, bff.session.unknown-cookie]

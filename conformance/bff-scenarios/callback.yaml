@@ -1,0 +1,189 @@
+area: bff.callback
+tokens: &tokens
+  fake:
+    "POST /token":
+      json:
+        access_token: at-1
+        token_type: Bearer
+        expires_in: 3600
+        refresh_token: rt-1
+        scope: openid profile
+        id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, name: Ada, iat: "${now}", exp: "${now_plus_hour}" } } }
+login: &login
+  browser: GET /auth/login?return_to=/dashboard
+  capture: { state: location.query.state }
+callback: &callback
+  browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+  initiator: cross-site
+scenarios:
+  - id: bff.callback.exchanges-code
+    title: The callback exchanges the code with HTTP Basic, the BFF's redirect_uri and the PKCE verifier from that login, then redirects to return_to
+    steps:
+      - *tokens
+      - *login
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect:
+          status: 302
+          location: { url: "${origin}/dashboard" }
+      - received: POST /token
+        expect:
+          count: 1
+          request:
+            headers: { authorization: { $regex: "^Basic " } }
+            form:
+              grant_type: authorization_code
+              code: c-1
+              redirect_uri: "${origin}/auth/callback"
+              code_verifier: { $regex: "^[A-Za-z0-9._~-]{43,128}$" }
+
+  - id: bff.callback.session-cookie
+    title: The callback sets the session cookie HttpOnly and Secure at Path=/ with the __Host- prefix, and clears the login-state cookie
+    steps:
+      - *tokens
+      - *login
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect:
+          set_cookie:
+            __Host-oauth2_session:
+              value: { $regex: "." }
+              attributes: { HttpOnly: true, Secure: true, Path: / }
+          cookie_absent: [__Host-oauth2_login_state]
+          jar: { __Host-oauth2_session: { $present: true } }
+
+  - id: bff.callback.insecure-cookie-unprefixed
+    title: With cookie.secure off, the session cookie drops Secure and the __Host- prefix, and the session still works
+    configure: { cookie: { secure: false } }
+    steps:
+      - *tokens
+      - *login
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect:
+          set_cookie:
+            oauth2_session:
+              attributes: { HttpOnly: true, Path: /, Secure: { $absent: true } }
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { json: { isAuthenticated: true } }
+
+  - id: bff.callback.return-to-request-carries-session
+    title: The browser carries the new session cookie on the redirect to return_to, which follows a cross-site navigation from the issuer
+    steps:
+      - *tokens
+      - *login
+      - *callback
+      - follow: true
+        expect:
+          sent_cookies: { __Host-oauth2_session: { $present: true } }
+
+  - id: bff.callback.same-site-lax-configured
+    title: With cookie.same_site Lax configured, the session cookie is SameSite=Lax and rides the redirect after the callback
+    configure: { cookie: { same_site: Lax } }
+    steps:
+      - *tokens
+      - *login
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect:
+          set_cookie: { __Host-oauth2_session: { attributes: { SameSite: Lax } } }
+      - follow: true
+        expect:
+          sent_cookies: { __Host-oauth2_session: { $present: true } }
+
+  - id: bff.callback.login-state-crosses-sites
+    title: The login-state cookie rides the cross-site callback navigation
+    steps:
+      - *tokens
+      - *login
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect:
+          sent_cookies: { __Host-oauth2_login_state: { $present: true } }
+          status: 302
+
+  - id: bff.callback.foreign-state-refused
+    title: A callback in a browser that never started that login exchanges nothing and creates no session
+    steps:
+      - *tokens
+      - *login
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        jar: other
+        expect:
+          status: 400
+          json: { error: invalid_request }
+          cookie_absent: [__Host-oauth2_session]
+      - received: POST /token
+        expect: { count: 0 }
+
+  - id: bff.callback.replay-refused
+    title: Replaying a completed callback exchanges nothing more
+    steps:
+      - *tokens
+      - *login
+      - *callback
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect:
+          status: 400
+          json: { error: invalid_request }
+      - received: POST /token
+        expect: { count: 1 }
+
+  - id: bff.callback.iss-mismatch-refused
+    title: A callback whose iss is not the issuer exchanges nothing and creates no session
+    steps:
+      - *tokens
+      - *login
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=https%3A%2F%2Fevil.example
+        initiator: cross-site
+        expect:
+          status: 400
+          json: { error: invalid_request }
+          cookie_absent: [__Host-oauth2_session]
+      - received: POST /token
+        expect: { count: 0 }
+
+  - id: bff.callback.error-response
+    title: An error callback such as access_denied exchanges nothing and creates no session
+    steps:
+      - *tokens
+      - *login
+      - browser: GET /auth/callback?error=access_denied&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect:
+          status: 400
+          json: { error: access_denied }
+          cookie_absent: [__Host-oauth2_session]
+      - received: POST /token
+        expect: { count: 0 }
+
+  - id: bff.callback.token-error
+    title: When the token endpoint refuses the code, the callback creates no session
+    steps:
+      - fake:
+          "POST /token": { status: 400, json: { error: invalid_grant } }
+      - *login
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect:
+          status: 400
+          json: { error: invalid_grant }
+          cookie_absent: [__Host-oauth2_session]
+
+  - id: bff.callback.fixation
+    title: A session cookie planted before sign-in is replaced by a fresh one
+    steps:
+      - plant: { name: __Host-oauth2_session, value: attacker-chosen }
+      - *tokens
+      - *login
+      - *callback
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          sent_cookies: { __Host-oauth2_session: { $not: attacker-chosen } }
+          json: { isAuthenticated: true }

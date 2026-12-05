@@ -217,6 +217,7 @@ describe("spec files", () => {
 
   it("has only the files and sections these tests check", () => {
     const checked: Record<string, string[]> = {
+      "bff.yaml": ["defaults", "rules"],
       "defaults.yaml": ["defaults"],
       "endpoints.yaml": ["endpoints"],
       "errors.yaml": ["errors", "responses"],
@@ -1262,4 +1263,44 @@ describe("TypeScript matches spec/exchange.yaml", () => {
       }
     });
   }
+});
+
+describe("spec/bff.yaml names the BFF scenarios that check it", () => {
+  const bffSpec = readSpec<{
+    defaults: { name: string; checked_by: string[] }[];
+    rules: { id: string; checked_by: string[] }[];
+  }>("bff.yaml");
+  const scenarioDir = new URL(
+    "../../conformance/bff-scenarios/",
+    import.meta.url,
+  );
+  const scenarioIds = readdirSync(scenarioDir)
+    .filter((name) => name.endsWith(".yaml"))
+    .flatMap(
+      (name) =>
+        parse(readFileSync(new URL(name, scenarioDir), "utf8")) as {
+          scenarios: { id: string }[];
+        },
+    )
+    .flatMap((file) => file.scenarios.map(({ id }) => id));
+  const named = [...bffSpec.defaults, ...bffSpec.rules].flatMap(
+    (entry) => entry.checked_by,
+  );
+
+  it("lists each default and rule once", () => {
+    for (const list of [
+      bffSpec.defaults.map(({ name }) => name),
+      bffSpec.rules.map(({ id }) => id),
+    ]) {
+      expect(new Set(list).size).toBe(list.length);
+    }
+  });
+
+  it("names only scenarios that exist", () => {
+    expect(named.filter((id) => !scenarioIds.includes(id))).toEqual([]);
+  });
+
+  it("names every BFF scenario at least once", () => {
+    expect(scenarioIds.filter((id) => !named.includes(id))).toEqual([]);
+  });
 });

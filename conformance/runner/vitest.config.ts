@@ -29,6 +29,15 @@ export default defineConfig({
       },
       {
         test: {
+          name: "bff",
+          include: ["src/bff.conformance.ts"],
+          testTimeout: 30_000,
+          fileParallelism: false,
+          sequence: { concurrent: false },
+        },
+      },
+      {
+        test: {
           name: "cross",
           include: ["src/cross.conformance.ts"],
           testTimeout: 30_000,

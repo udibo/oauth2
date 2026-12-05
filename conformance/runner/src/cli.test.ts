@@ -26,6 +26,17 @@ describe("parseCli", () => {
     });
   });
 
+  it("runs the BFF suite for --bff-target alone", () => {
+    expect(parseCli(["--bff-target", "http://127.0.0.1:3", "--lang", "rust"])).toEqual({
+      bffTarget: "http://127.0.0.1:3",
+      mode: "bff",
+      lang: "rust",
+    });
+    expect(() => parseCli(["--bff-target", "http://a", "--target", "http://b", "--lang", "rust"])).toThrow(
+      "--bff-target runs alone",
+    );
+  });
+
   it("refuses no target, an invalid URL, or a missing language", () => {
     expect(() => parseCli(["--lang", "typescript"])).toThrow("is required");
     expect(() => parseCli(["--client-target", "not a url", "--lang", "typescript"])).toThrow(

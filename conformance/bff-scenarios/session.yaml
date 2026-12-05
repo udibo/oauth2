@@ -1,0 +1,107 @@
+area: bff.session
+sign-in: &sign-in
+  - fake:
+      "POST /token":
+        json:
+          access_token: at-1
+          token_type: Bearer
+          expires_in: 3600
+          refresh_token: rt-1
+          id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, name: Ada, iat: "${now}", exp: "${now_plus_hour}" } } }
+  - browser: GET /auth/login
+    capture: { state: location.query.state }
+  - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+    initiator: cross-site
+scenarios:
+  - id: bff.session.signed-out
+    title: Without a session the session route answers isAuthenticated false and a null user, with Cache-Control no-store
+    steps:
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          status: 200
+          headers: { cache-control: { $includes: no-store } }
+          json: { isAuthenticated: false, user: null }
+
+  - id: bff.session.signed-in
+    title: Signed in, the session route answers the user from the ID token and seconds until the access token expires
+    steps:
+      - *sign-in
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          status: 200
+          headers: { cache-control: { $includes: no-store } }
+          json:
+            isAuthenticated: true
+            user: { sub: user-1, name: Ada }
+            sessionExpiresIn: 3600
+
+  - id: bff.session.no-tokens-exposed
+    title: No access, refresh or ID token appears in the session body or in a cookie a script can read
+    steps:
+      - *sign-in
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          body: { $not: { $regex: "at-1|rt-1|eyJ" } }
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          sent_cookies: { __Host-oauth2_session: { $not: { $regex: "at-1|rt-1" } } }
+
+  - id: bff.session.expires-in-counts-down
+    title: sessionExpiresIn follows the clock
+    steps:
+      - *sign-in
+      - clock: { advance: 600 }
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          json: { isAuthenticated: true, sessionExpiresIn: 3000 }
+
+  - id: bff.session.csrf-header-required
+    title: With CSRF left at the library default, a session request that carries the session cookie but no x-csrf header is refused with 403
+    steps:
+      - *sign-in
+      - browser: GET /auth/session
+        kind: fetch
+        expect:
+          status: 403
+          json: { error: csrf_validation_failed }
+
+  - id: bff.session.csrf-signed-out
+    title: A signed-out session request without the x-csrf header still answers signed out
+    steps:
+      - browser: GET /auth/session
+        kind: fetch
+        expect:
+          status: 200
+          json: { isAuthenticated: false, user: null }
+
+  - id: bff.session.empty-cookie
+    title: An empty session cookie is signed out
+    steps:
+      - plant: { name: __Host-oauth2_session, value: "" }
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          status: 200
+          json: { isAuthenticated: false, user: null }
+
+  - id: bff.session.unknown-cookie
+    title: A session cookie the BFF never issued is signed out
+    steps:
+      - plant: { name: __Host-oauth2_session, value: not-a-session }
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          status: 200
+          json: { isAuthenticated: false, user: null }
