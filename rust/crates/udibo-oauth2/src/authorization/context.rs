@@ -6,7 +6,10 @@ use std::sync::Arc;
 use http::Method;
 
 use crate::OAuth2Types;
-use crate::services::{ClientService, ResourceContext, TokenGenerator, TokenPolicy, TokenStore};
+use crate::services::{
+    AuthorizationCodeService, ClientService, ResourceContext, TokenGenerator, TokenPolicy,
+    TokenStore,
+};
 
 /// An endpoint the authorization server serves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -220,6 +223,21 @@ pub trait ServerContext<T: OAuth2Types>: ResourceContext<T> {
     /// server's. Defaults to `None`, which uses the server's.
     fn claims_supported(&self) -> Option<&[String]> {
         None
+    }
+}
+
+/// A [`ServerContext`] the authorization code grant can issue and redeem
+/// codes through.
+pub trait AuthorizationCodeContext<T: OAuth2Types>: ServerContext<T> {
+    /// Issues and stores authorization codes.
+    fn authorization_code_service(&self) -> &dyn AuthorizationCodeService<T>;
+}
+
+impl<T: OAuth2Types, C: AuthorizationCodeContext<T> + ?Sized> AuthorizationCodeContext<T>
+    for Arc<C>
+{
+    fn authorization_code_service(&self) -> &dyn AuthorizationCodeService<T> {
+        (**self).authorization_code_service()
     }
 }
 

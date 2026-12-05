@@ -8,8 +8,8 @@ use crate::models::{AuthenticationContext, RefreshToken, Token};
 use crate::scope::Scope;
 use crate::services::random_uuid;
 use crate::services::{
-    AccessTokenExtensions, AccessTokenRequest, RefreshTokenRequest, ScopeDecision, TokenGenerator,
-    TokenPolicy, TokenStore,
+    AccessTokenExtensions, AccessTokenRequest, CodeExchange, RefreshTokenRequest, ScopeDecision,
+    TokenGenerator, TokenPolicy, TokenStore,
 };
 
 /// Parses a request's `scope` parameter, or `None` when the request sent
@@ -249,4 +249,21 @@ pub fn binding_extensions(binding: Option<&TokenBinding>) -> AccessTokenExtensio
         actor: None,
         confirmation: binding.and_then(|binding| binding.confirmation.clone()),
     }
+}
+
+/// Reads a store's exchange answer by `spec/exchange.yaml`'s one rule: an
+/// error with a status below 500 refuses the exchange, so the code is spent;
+/// anything else is a failure, which leaves the code claimable.
+pub(crate) fn settle_code_exchange<T: OAuth2Types>(
+    outcome: Result<CodeExchange<T>, OAuth2Error>,
+) -> Result<CodeExchange<T>, OAuth2Error> {
+    match outcome {
+        Err(error) if refuses_exchange(&error) => Ok(CodeExchange::Refused(error)),
+        Ok(CodeExchange::Refused(error)) if !refuses_exchange(&error) => Err(error),
+        outcome => outcome,
+    }
+}
+
+fn refuses_exchange(error: &OAuth2Error) -> bool {
+    error.status().as_u16() < 500
 }

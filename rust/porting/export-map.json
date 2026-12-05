@@ -984,6 +984,32 @@
     },
     "client/direct-client.ts#DeviceAuthorizationOptions": {
       "skip": "`DirectClient::start_device_authorization` takes the scope as an `Option<&str>`."
+    },
+    "server/grants/authorization-code.ts#AuthorizationCodeGrantOptions": {
+      "skip": "Replaced by builder methods on `AuthorizationCodeGrant`: `with_refresh_token`, `with_challenge_methods`, `with_require_pkce`, `with_require_client_authentication`, `with_resource_indicators`, `with_clock` and `on_code_reuse`."
+    },
+    "server/grants/authorization-code.ts#AuthorizationCodeGrantServices": {
+      "name": "AuthorizationCodeContext",
+      "module": "authorization",
+      "note": "Capability trait over `ServerContext`; the builder slot also requires an `AuthorizationCodeTokenStore`."
+    },
+    "server/grants/authorization-code.ts#GenerateAuthorizationCodeOptions": {
+      "name": "GenerateAuthorizationCode"
+    },
+    "server/grants/refresh-token.ts#RefreshTokenGrantOptions": {
+      "skip": "Replaced by builder methods on `RefreshTokenGrant`: `with_replay_grace`, `with_resource_indicators`, `with_clock` and `on_token_reuse`."
+    },
+    "server/grants/refresh-token.ts#RefreshTokenGrantServices": {
+      "name": "ServerContext",
+      "module": "authorization",
+      "note": "The builder slot requires the context's token store to be a `RefreshTokenStore`."
+    },
+    "server/grants/client-credentials.ts#ClientCredentialsGrantOptions": {
+      "skip": "Replaced by builder methods on `ClientCredentialsGrant`: `with_resource_indicators`."
+    },
+    "server/grants/client-credentials.ts#ClientCredentialsGrantServices": {
+      "name": "ServerContext",
+      "module": "authorization"
     }
   }
 }

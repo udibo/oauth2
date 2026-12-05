@@ -1,6 +1,7 @@
 //! The grant types the token endpoint serves, and the shared steps a custom
 //! [`Grant`] composes: scope acceptance, token generation and saving.
 
+mod authorization_code;
 mod client_credentials;
 mod grant;
 mod issue;
@@ -20,6 +21,9 @@ pub const BUILT_IN_GRANT_TYPES: [&str; 6] = [
     "urn:ietf:params:oauth:grant-type:token-exchange",
 ];
 
+pub use authorization_code::{
+    AuthorizationCodeGrant, CodeReuseEvent, GenerateAuthorizationCode, OnCodeReuse,
+};
 pub use client_credentials::ClientCredentialsGrant;
 pub use grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
 pub use issue::{

@@ -124,13 +124,13 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `TokenRequest` | `udibo_oauth2::authorization::grants::TokenRequest` | authorization |  |
 | `TokenRequestBinding` | `udibo_oauth2::authorization::grants::TokenRequestBinding` | authorization |  |
 | `AuthorizationCodeGrant` | `udibo_oauth2::authorization::grants::AuthorizationCodeGrant` | authorization |  |
-| `AuthorizationCodeGrantOptions` | `udibo_oauth2::authorization::grants::AuthorizationCodeGrantOptions` | authorization |  |
-| `AuthorizationCodeGrantServices` | `udibo_oauth2::authorization::grants::AuthorizationCodeGrantServices` | authorization |  |
+| `AuthorizationCodeGrantOptions` |  |  | Not ported: Replaced by builder methods on `AuthorizationCodeGrant`: `with_refresh_token`, `with_challenge_methods`, `with_require_pkce`, `with_require_client_authentication`, `with_resource_indicators`, `with_clock` and `on_code_reuse`. |
+| `AuthorizationCodeGrantServices` | `udibo_oauth2::authorization::AuthorizationCodeContext` | authorization | Capability trait over `ServerContext`; the builder slot also requires an `AuthorizationCodeTokenStore`. |
 | `CodeReuseEvent` | `udibo_oauth2::authorization::grants::CodeReuseEvent` | authorization |  |
-| `GenerateAuthorizationCodeOptions` | `udibo_oauth2::authorization::grants::GenerateAuthorizationCodeOptions` | authorization |  |
+| `GenerateAuthorizationCodeOptions` | `udibo_oauth2::authorization::grants::GenerateAuthorizationCode` | authorization |  |
 | `ClientCredentialsGrant` | `udibo_oauth2::authorization::grants::ClientCredentialsGrant` | authorization |  |
-| `ClientCredentialsGrantOptions` | `udibo_oauth2::authorization::grants::ClientCredentialsGrantOptions` | authorization |  |
-| `ClientCredentialsGrantServices` | `udibo_oauth2::authorization::grants::ClientCredentialsGrantServices` | authorization |  |
+| `ClientCredentialsGrantOptions` |  |  | Not ported: Replaced by builder methods on `ClientCredentialsGrant`: `with_resource_indicators`. |
+| `ClientCredentialsGrantServices` | `udibo_oauth2::authorization::ServerContext` | authorization |  |
 | `checkClientTokenSizes` | `udibo_oauth2::authorization::signing_keys::check_client_token_sizes` | authorization |  |
 | `CheckClientTokenSizesOptions` | `udibo_oauth2::authorization::signing_keys::CheckClientTokenSizesOptions` | authorization |  |
 | `ClientTokenSizes` | `udibo_oauth2::authorization::signing_keys::ClientTokenSizes` | authorization |  |
@@ -155,8 +155,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `verifyJwt` | `udibo_oauth2::authorization::signing_keys::verify_jwt` | authorization |  |
 | `VerifyJwtOptions` | `udibo_oauth2::authorization::signing_keys::VerifyJwtOptions` | authorization |  |
 | `RefreshTokenGrant` | `udibo_oauth2::authorization::grants::RefreshTokenGrant` | authorization |  |
-| `RefreshTokenGrantOptions` | `udibo_oauth2::authorization::grants::RefreshTokenGrantOptions` | authorization |  |
-| `RefreshTokenGrantServices` | `udibo_oauth2::authorization::grants::RefreshTokenGrantServices` | authorization |  |
+| `RefreshTokenGrantOptions` |  |  | Not ported: Replaced by builder methods on `RefreshTokenGrant`: `with_replay_grace`, `with_resource_indicators`, `with_clock` and `on_token_reuse`. |
+| `RefreshTokenGrantServices` | `udibo_oauth2::authorization::ServerContext` | authorization | The builder slot requires the context's token store to be a `RefreshTokenStore`. |
 | `TokenReuseEvent` | `udibo_oauth2::authorization::grants::TokenReuseEvent` | authorization |  |
 | `PasswordGrant` | `udibo_oauth2::authorization::grants::PasswordGrant` | authorization |  |
 | `PasswordGrantOptions` | `udibo_oauth2::authorization::grants::PasswordGrantOptions` | authorization |  |
