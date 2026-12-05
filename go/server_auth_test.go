@@ -33,7 +33,7 @@ func TestActualClientAuthentication(t *testing.T) {
 	}{
 		{"confidential basic", "web", "secret", true, oauth2.AuthClientSecretBasic, 1, false}, {"confidential post", "web", "secret", false, oauth2.AuthClientSecretPost, 1, false},
 		{"public ID only", "spa", "", false, oauth2.AuthNone, 0, false}, {"public empty basic", "spa", "", true, oauth2.AuthNone, 0, false},
-		{"public with presented secret", "spa", "unused", true, oauth2.AuthNone, 0, false}, {"unknown ID", "missing", "secret", true, "", 0, true},
+		{"public with presented secret", "spa", "unused", true, "", 0, true}, {"unknown ID", "missing", "secret", true, "", 0, true},
 		{"confidential empty", "web", "", true, "", 0, true}, {"wrong secret", "web", "wrong", true, "", 1, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

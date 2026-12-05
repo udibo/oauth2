@@ -18,15 +18,7 @@ ids:
   - auth-request-storage/independent-handles/keeps-record-after-writer-closes
   - auth-request-storage/independent-handles/hands-record-exactly-n-handles
   - auth-request-storage/independent-handles-not-covered
-  # The Go contract kit has not ported the client-service suite. See #423.
-  - client-service/get/returns-undefined-unknown-id
-  - client-service/get/returns-registered-client
-  - client-service/getauthenticated/returns-public-client-without-secret
-  - client-service/getauthenticated/returns-undefined-public-client-presents
-  - client-service/getauthenticated/returns-public-client-presented-secret
-  - client-service/getauthenticated/returns-undefined-confidential-client-no
-  - client-service/getauthenticated/returns-undefined-confidential-client-wrong
-  - client-service/getauthenticated/returns-confidential-client-matching-secret
+  # The Go client registry has no client-to-owner lookup yet. See #423.
   - client-service/getuser/resolves-nothing-client-registered-without
   - client-service/getuser/returns-associated-user-was-registered
   # This optional profile ignores PKCE on replay. Go requires the bound verifier. See #422.
@@ -39,9 +31,6 @@ ids:
   - device-code-exchange/rolls-claim-back-insert-fails
   # The Go kit currently exercises the coalescing cache profile. The independent-load adapter profile is pending. See #423.
   - discovery-cache/loads-not-coalesced-overlapping-callers
-  # The Go contract kit has not ported the dpop-token-storage suite. See #423.
-  - dpop-token-storage/keeps-bound-tokens-confirmation-through
-  - dpop-token-storage/reads-token-saved-without-confirmation
   # The Go contract kit has not ported the identity-user-store suite. See #430.
   - identity-user-store/returns-undefined-unknown-lookup-keys
   - identity-user-store/creates-distinct-users-resolves-each

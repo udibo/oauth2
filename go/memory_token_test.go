@@ -41,6 +41,10 @@ func memoryFixtureAt(t *testing.T, now oauth2.Clock) (*oauth2.MemoryTokenStore, 
 	return s, oauth2.GrantSubject{Client: c, User: u, Scope: []string{"read"}}, now
 }
 func TestStoreContracts(t *testing.T) {
+	contracttest.DPoPTokenStorage(t, func(t *testing.T) (oauth2.TokenStore, oauth2.GrantSubject, oauth2.Clock) {
+		s, sub, now := memoryFixture(t)
+		return s, sub, now
+	})
 	contracttest.TokenPersistence(t, func(t *testing.T, now oauth2.Clock) (contracttest.FamilyStore, oauth2.GrantSubject, oauth2.User) {
 		s, sub, _ := memoryFixtureAt(t, now)
 		return s, sub, applicationUser{"u2", "Other"}
