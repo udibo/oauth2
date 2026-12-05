@@ -1,7 +1,7 @@
 //! Fixed-window rate limiting for identity endpoints. [`RateLimitStore`] is
-//! the counter storage [`RateLimiter`] needs (Redis or a database to share
+//! the counter storage [`DefaultRateLimiter`] needs (Redis or a database to share
 //! limits across instances, [`MemoryRateLimitStore`] for one process), and
-//! [`RateLimiterLike`] replaces the limiter itself when a fixed window is
+//! [`RateLimiter`] replaces the limiter itself when a fixed window is
 //! not the algorithm you want.
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -43,7 +43,7 @@ impl RateLimitHit {
     }
 }
 
-/// Counter storage for [`RateLimiter`]. Check an implementation with the
+/// Counter storage for [`DefaultRateLimiter`]. Check an implementation with the
 /// `rate-limit-store` contract suite in `udibo-oauth2-testing`.
 #[async_trait]
 pub trait RateLimitStore: Send + Sync {
@@ -71,7 +71,7 @@ pub trait RateLimitStore: Send + Sync {
     async fn reset(&self, key: &str) -> Result<(), IdentityError>;
 }
 
-/// The outcome of [`RateLimiterLike::check`].
+/// The outcome of [`RateLimiter::check`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct RateLimitResult {
@@ -97,11 +97,11 @@ impl RateLimitResult {
     }
 }
 
-/// The limiter every identity flow takes. [`RateLimiter`] is the fixed-window
+/// The limiter every identity flow takes. [`DefaultRateLimiter`] is the fixed-window
 /// implementation; implement this for a sliding window, a token bucket or a
 /// limiter you already run.
 #[async_trait]
-pub trait RateLimiterLike: Send + Sync {
+pub trait RateLimiter: Send + Sync {
     /// Counts a hit for `key` and says whether it is within the limit.
     ///
     /// # Errors
@@ -124,33 +124,33 @@ pub trait RateLimiterLike: Send + Sync {
 ///
 /// ```
 /// use std::sync::Arc;
-/// use udibo_oauth2_identity::rate_limit::{MemoryRateLimitStore, RateLimiter, RateLimiterLike};
+/// use udibo_oauth2_identity::rate_limit::{MemoryRateLimitStore, DefaultRateLimiter, RateLimiter};
 ///
 /// # futures_executor::block_on(async {
-/// let limiter = RateLimiter::new(Arc::new(MemoryRateLimitStore::new())).with_limit(1);
+/// let limiter = DefaultRateLimiter::new(Arc::new(MemoryRateLimitStore::new())).with_limit(1);
 /// assert!(limiter.check("signin:203.0.113.7").await?.allowed);
 /// assert!(!limiter.check("signin:203.0.113.7").await?.allowed);
 /// # Ok::<(), udibo_oauth2_identity::error::IdentityError>(())
 /// # }).unwrap();
 /// ```
 #[derive(Clone)]
-pub struct RateLimiter {
+pub struct DefaultRateLimiter {
     limit: u64,
     window: Duration,
     store: Arc<dyn RateLimitStore>,
     clock: Arc<dyn Clock>,
 }
 
-impl std::fmt::Debug for RateLimiter {
+impl std::fmt::Debug for DefaultRateLimiter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RateLimiter")
+        f.debug_struct("DefaultRateLimiter")
             .field("limit", &self.limit)
             .field("window", &self.window)
             .finish_non_exhaustive()
     }
 }
 
-impl RateLimiter {
+impl DefaultRateLimiter {
     /// A limiter of 10 hits per 15 minutes over `store`. Every instance that
     /// serves a flow must count in the same store for the limit to hold.
     pub fn new(store: Arc<dyn RateLimitStore>) -> Self {
@@ -185,7 +185,7 @@ impl RateLimiter {
 }
 
 #[async_trait]
-impl RateLimiterLike for RateLimiter {
+impl RateLimiter for DefaultRateLimiter {
     async fn check(&self, key: &str) -> Result<RateLimitResult, IdentityError> {
         let now = self.clock.now();
         let hit = self.store.increment(key, self.window, now).await?;
@@ -218,7 +218,7 @@ pub(crate) struct RateLimitReport<'a> {
 /// The throttle every identity flow runs: check the limiter and, when the
 /// limit is hit, emit the flow's event and, when enforcing, refuse.
 pub(crate) async fn enforce_rate_limit(
-    limiter: Option<&dyn RateLimiterLike>,
+    limiter: Option<&dyn RateLimiter>,
     key: &str,
     message: &str,
     enforce: bool,

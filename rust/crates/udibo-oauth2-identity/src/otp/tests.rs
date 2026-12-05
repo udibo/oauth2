@@ -5,7 +5,7 @@ use futures_util::future::join_all;
 
 use super::*;
 use crate::error::IdentityErrorCode;
-use crate::rate_limit::{MemoryRateLimitStore, RateLimitResult, RateLimiter};
+use crate::rate_limit::{DefaultRateLimiter, MemoryRateLimitStore, RateLimitResult};
 use crate::test_support::ManualClock;
 
 #[derive(Default)]
@@ -365,9 +365,9 @@ fn issues_a_different_code_per_request() {
     assert_ne!(setup.outbox.code(0), setup.outbox.code(1));
 }
 
-fn limiter(limit: u64) -> Arc<dyn RateLimiterLike> {
+fn limiter(limit: u64) -> Arc<dyn RateLimiter> {
     Arc::new(
-        RateLimiter::new(Arc::new(MemoryRateLimitStore::new()))
+        DefaultRateLimiter::new(Arc::new(MemoryRateLimitStore::new()))
             .with_limit(limit)
             .with_window(Duration::from_secs(60)),
     )
@@ -402,7 +402,7 @@ fn never_blocks_a_throttled_request_in_log_only_mode() {
 struct Keys(StdMutex<Vec<String>>);
 
 #[async_trait]
-impl RateLimiterLike for Keys {
+impl RateLimiter for Keys {
     async fn check(&self, key: &str) -> Result<RateLimitResult, IdentityError> {
         self.0.lock().unwrap().push(key.to_owned());
         Ok(RateLimitResult::new(
@@ -473,7 +473,7 @@ fn shares_one_throttle_window_across_casing_variants() {
 struct Down;
 
 #[async_trait]
-impl RateLimiterLike for Down {
+impl RateLimiter for Down {
     async fn check(&self, _: &str) -> Result<RateLimitResult, IdentityError> {
         Err(IdentityError::unexpected("limiter down"))
     }

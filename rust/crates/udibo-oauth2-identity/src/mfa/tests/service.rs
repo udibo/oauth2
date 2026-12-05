@@ -20,7 +20,7 @@ use crate::error::{IdentityError, IdentityErrorCode};
 use crate::events::{IdentityEvent, IdentityEventHook, MfaFailureReason, MfaMethod};
 use crate::mfa::*;
 use crate::rate_limit::{
-    MemoryRateLimitStore, ProtectionMode, RateLimitResult, RateLimiter, RateLimiterLike,
+    DefaultRateLimiter, MemoryRateLimitStore, ProtectionMode, RateLimitResult, RateLimiter,
 };
 use crate::test_support::ManualClock;
 
@@ -160,9 +160,9 @@ fn setup() -> Setup {
     setup_with(|mfa| mfa)
 }
 
-fn limiter(limit: u64, window: Duration, clock: &Arc<ManualClock>) -> Arc<RateLimiter> {
+fn limiter(limit: u64, window: Duration, clock: &Arc<ManualClock>) -> Arc<DefaultRateLimiter> {
     Arc::new(
-        RateLimiter::new(Arc::new(MemoryRateLimitStore::new()))
+        DefaultRateLimiter::new(Arc::new(MemoryRateLimitStore::new()))
             .with_limit(limit)
             .with_window(window)
             .with_clock(clock.clone()),
@@ -822,12 +822,12 @@ fn shares_the_verify_window_with_confirm_enrollment_and_resets_it_on_a_confirmed
 
 /// A limiter whose `reset` fails once `broken` is set.
 struct BreakableLimiter {
-    inner: Arc<RateLimiter>,
+    inner: Arc<DefaultRateLimiter>,
     broken: AtomicBool,
 }
 
 #[async_trait]
-impl RateLimiterLike for BreakableLimiter {
+impl RateLimiter for BreakableLimiter {
     async fn check(&self, key: &str) -> Result<RateLimitResult, IdentityError> {
         self.inner.check(key).await
     }

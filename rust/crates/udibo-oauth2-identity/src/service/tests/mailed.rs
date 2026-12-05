@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::{Map, Value};
 
 use super::*;
-use crate::lockout::{AccountLockout, AccountLockoutLike, MemoryLockoutStore};
+use crate::lockout::{AccountLockout, DefaultAccountLockout, MemoryLockoutStore};
 use crate::otp::MemoryOtpStore;
 use crate::token_flow::{
     CreateTokenOptions, ResolvedToken, TokenFlowRecord, TokenPurpose, TokenStatus,
@@ -134,7 +134,7 @@ struct Mailed {
     service: IdentityService<Store>,
     store: Arc<Store>,
     tokens: TokenFlowService,
-    lockout: Arc<AccountLockout>,
+    lockout: Arc<DefaultAccountLockout>,
     events: Events,
     reset: Outbox,
     sign_in: Outbox,
@@ -149,7 +149,7 @@ impl Mailed {
         let events = Events::default();
         let (reset, sign_in, unlock): (Outbox, Outbox, Outbox) = Default::default();
         let lockout = Arc::new(
-            AccountLockout::new(Arc::new(MemoryLockoutStore::new()))
+            DefaultAccountLockout::new(Arc::new(MemoryLockoutStore::new()))
                 .with_max_attempts(NonZeroU32::new(3).unwrap())
                 .with_lock_duration(Duration::from_secs(60)),
         );

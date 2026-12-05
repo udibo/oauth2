@@ -36,7 +36,7 @@ impl Harness {
         }
     }
 
-    fn lockout(&self, max_attempts: u32, lock_duration: Duration) -> AccountLockout {
+    fn lockout(&self, max_attempts: u32, lock_duration: Duration) -> DefaultAccountLockout {
         self.lockout_over(self.store.clone(), max_attempts, lock_duration)
     }
 
@@ -45,8 +45,8 @@ impl Harness {
         store: Arc<dyn LockoutStore>,
         max_attempts: u32,
         lock_duration: Duration,
-    ) -> AccountLockout {
-        AccountLockout::new(store)
+    ) -> DefaultAccountLockout {
+        DefaultAccountLockout::new(store)
             .with_max_attempts(NonZeroU32::new(max_attempts).unwrap())
             .with_lock_duration(lock_duration)
             .with_clock(self.clock.clone())
@@ -267,7 +267,7 @@ impl<H: Interleave> LockoutStore for BeforeLock<H> {
 }
 
 struct OverBudget(
-    AccountLockout,
+    DefaultAccountLockout,
     std::sync::Mutex<Option<LockoutFailureResult>>,
 );
 
@@ -322,7 +322,7 @@ fn reports_stored_lock_end_when_over_budget_lock_lands_before_threshold_lock() {
         let harness = Harness::new();
         let over_budget_clock = ManualClock::new();
         over_budget_clock.set(at(1001));
-        let over_budget = AccountLockout::new(harness.store.clone())
+        let over_budget = DefaultAccountLockout::new(harness.store.clone())
             .with_max_attempts(NonZeroU32::new(3).unwrap())
             .with_lock_duration(MINUTE)
             .with_clock(over_budget_clock);

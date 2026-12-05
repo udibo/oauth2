@@ -2,8 +2,8 @@
 //! derived digest.
 //!
 //! Persist the whole [`PasswordCredential`], `params` included, on your user
-//! record and pass it back to [`PasswordHasherLike::verify`]. Implement
-//! [`PasswordHasherLike`] to plug in argon2, scrypt or a hardware-backed hasher.
+//! record and pass it back to [`PasswordHasher::verify`]. Implement
+//! [`PasswordHasher`] to plug in argon2, scrypt or a hardware-backed hasher.
 
 use std::fmt;
 use std::num::NonZeroU32;
@@ -125,7 +125,7 @@ impl PasswordCredential {
 /// stall every other request on the worker. [`PasswordIdentityService`]
 /// computes on the calling task; wrap it the same way.
 #[async_trait]
-pub trait PasswordHasherLike: Send + Sync {
+pub trait PasswordHasher: Send + Sync {
     /// Hashes a new password into a credential to store.
     async fn hash(&self, password: &str) -> PasswordCredential;
     /// Whether `password` matches the stored credential. Compare in constant
@@ -180,17 +180,17 @@ pub fn verify_password(password: &str, salt: &str, hash: &str, iterations: u32) 
 
 /// Hashes and verifies passwords with PBKDF2-SHA-256. Verification reads the
 /// work factor off the credential, so credentials minted under an older
-/// default keep verifying, and [`needs_rehash`](PasswordHasherLike::needs_rehash)
+/// default keep verifying, and [`needs_rehash`](PasswordHasher::needs_rehash)
 /// says when one is due for an upgrade.
 ///
 /// PBKDF2 at 600,000 iterations takes a few hundred milliseconds of CPU, and
 /// this hasher runs it on the calling task. On a multi-threaded runtime that
 /// is the cost of one blocked worker per sign-in; implement
-/// [`PasswordHasherLike`] over your runtime's blocking pool to move it off.
+/// [`PasswordHasher`] over your runtime's blocking pool to move it off.
 ///
 /// ```
 /// use std::num::NonZeroU32;
-/// use udibo_oauth2_identity::password::{PasswordHasherLike, PasswordIdentityService};
+/// use udibo_oauth2_identity::password::{PasswordHasher, PasswordIdentityService};
 ///
 /// # futures_executor::block_on(async {
 /// let iterations = NonZeroU32::new(1_000).ok_or("zero")?;
@@ -235,7 +235,7 @@ impl PasswordIdentityService {
 }
 
 #[async_trait]
-impl PasswordHasherLike for PasswordIdentityService {
+impl PasswordHasher for PasswordIdentityService {
     async fn hash(&self, password: &str) -> PasswordCredential {
         let salt = generate_salt(16);
         PasswordCredential {

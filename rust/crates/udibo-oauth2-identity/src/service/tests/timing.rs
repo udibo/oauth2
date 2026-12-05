@@ -59,7 +59,7 @@ impl VirtualTime {
 pub(in crate::service) struct CostedHasher(pub(in crate::service) VirtualTime);
 
 #[async_trait]
-impl PasswordHasherLike for CostedHasher {
+impl PasswordHasher for CostedHasher {
     async fn hash(&self, password: &str) -> PasswordCredential {
         self.0.spend(NATIVE_KDF);
         PasswordCredential::new(format!("costed:{password}"), "salt", None)
@@ -117,7 +117,7 @@ pub(in crate::service) struct LockoutHolding {
 }
 
 #[async_trait]
-impl AccountLockoutLike for LockoutHolding {
+impl AccountLockout for LockoutHolding {
     async fn status(&self, user_id: &str) -> Result<LockoutStatus, IdentityError> {
         Ok(if *self.user_id.lock().unwrap() == user_id {
             LockoutStatus::new(true, 3, Some(SystemTime::now() + Duration::from_secs(60)))

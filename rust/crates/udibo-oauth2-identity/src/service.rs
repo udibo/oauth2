@@ -29,14 +29,14 @@ use crate::events::{
     PasswordResetFailureReason, SignInCodeFailureReason, SignInFailureReason,
     SignInLinkFailureReason, dispatch_identity_event,
 };
-use crate::lockout::{AccountLockoutLike, LockoutFailureResult};
+use crate::lockout::{AccountLockout, LockoutFailureResult};
 use crate::migration::{LegacyPasswordVerifier, PasswordNotCheckedError, find_legacy_verifier};
 use crate::otp::{
     EmailOtpService, OtpDelivery, OtpStore, VerifyOtpResult, fold_email, otp_rate_key,
 };
-use crate::password::{PasswordCredential, PasswordHasherLike, PasswordIdentityService};
+use crate::password::{PasswordCredential, PasswordHasher, PasswordIdentityService};
 use crate::password_policy::{PasswordPolicy, assert_password_policy};
-use crate::rate_limit::{ProtectionMode, RateLimitReport, RateLimiterLike, enforce_rate_limit};
+use crate::rate_limit::{ProtectionMode, RateLimitReport, RateLimiter, enforce_rate_limit};
 use crate::session::RevocableSessionService;
 use crate::sign_in_link_binding::{SIGN_IN_LINK_BINDING_PARAM, verify_sign_in_link_binding};
 use crate::token_flow::{
@@ -250,17 +250,17 @@ pub trait UnknownIdentifierResolver<U>: Send + Sync {
 #[non_exhaustive]
 pub struct IdentityRateLimiters {
     /// `signin:<identifier>`.
-    pub sign_in: Option<Arc<dyn RateLimiterLike>>,
+    pub sign_in: Option<Arc<dyn RateLimiter>>,
     /// `pwreset:<email>`.
-    pub password_reset: Option<Arc<dyn RateLimiterLike>>,
+    pub password_reset: Option<Arc<dyn RateLimiter>>,
     /// `verifyemail:<user id>`.
-    pub email_verification: Option<Arc<dyn RateLimiterLike>>,
+    pub email_verification: Option<Arc<dyn RateLimiter>>,
     /// `unlock:<user id>`.
-    pub account_unlock: Option<Arc<dyn RateLimiterLike>>,
+    pub account_unlock: Option<Arc<dyn RateLimiter>>,
     /// `pwless:<email>`.
-    pub sign_in_link: Option<Arc<dyn RateLimiterLike>>,
+    pub sign_in_link: Option<Arc<dyn RateLimiter>>,
     /// `otp:signin:<email>`, shared by requesting and verifying a code.
-    pub sign_in_code: Option<Arc<dyn RateLimiterLike>>,
+    pub sign_in_code: Option<Arc<dyn RateLimiter>>,
 }
 
 impl fmt::Debug for IdentityRateLimiters {
@@ -480,7 +480,7 @@ pub struct IdentityServiceBuilder<S: IdentityUserStore> {
     users: Arc<S>,
     sleep: Sleep,
     tokens: Option<TokenFlowService>,
-    passwords: Option<Arc<dyn PasswordHasherLike>>,
+    passwords: Option<Arc<dyn PasswordHasher>>,
     legacy_verifiers: Vec<Arc<dyn LegacyPasswordVerifier>>,
     failed_sign_in_floor: Duration,
     normalize_identifier: Option<NormalizeIdentifier>,
@@ -491,9 +491,9 @@ pub struct IdentityServiceBuilder<S: IdentityUserStore> {
     ttls: Option<IdentityTtls>,
     sign_in_codes: Option<(Arc<dyn OtpStore>, SignInCodes)>,
     password_policy: PasswordPolicy,
-    rate_limiter: Option<Arc<dyn RateLimiterLike>>,
+    rate_limiter: Option<Arc<dyn RateLimiter>>,
     rate_limiters: IdentityRateLimiters,
-    lockout: Option<Arc<dyn AccountLockoutLike>>,
+    lockout: Option<Arc<dyn AccountLockout>>,
     protection_mode: ProtectionMode,
     event_hook: Option<Arc<dyn IdentityEventHook>>,
     clock: Option<Arc<dyn Clock>>,
@@ -530,7 +530,7 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
 
     /// The password hasher. [`PasswordIdentityService`] by default.
     #[must_use]
-    pub fn passwords(mut self, hasher: Arc<dyn PasswordHasherLike>) -> Self {
+    pub fn passwords(mut self, hasher: Arc<dyn PasswordHasher>) -> Self {
         self.passwords = Some(hasher);
         self
     }
@@ -626,7 +626,7 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
     /// One limiter for every flow that has no limiter of its own in
     /// [`rate_limiters`](Self::rate_limiters).
     #[must_use]
-    pub fn rate_limiter(mut self, limiter: Arc<dyn RateLimiterLike>) -> Self {
+    pub fn rate_limiter(mut self, limiter: Arc<dyn RateLimiter>) -> Self {
         self.rate_limiter = Some(limiter);
         self
     }
@@ -640,7 +640,7 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
 
     /// Counts wrong passwords per account and locks it.
     #[must_use]
-    pub fn lockout(mut self, lockout: Arc<dyn AccountLockoutLike>) -> Self {
+    pub fn lockout(mut self, lockout: Arc<dyn AccountLockout>) -> Self {
         self.lockout = Some(lockout);
         self
     }
@@ -713,7 +713,7 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
         }
         let enforce = self.protection_mode == ProtectionMode::Enforce;
         let shared = self.rate_limiter;
-        let pick = |own: Option<Arc<dyn RateLimiterLike>>| own.or_else(|| shared.clone());
+        let pick = |own: Option<Arc<dyn RateLimiter>>| own.or_else(|| shared.clone());
         let limiters = self.rate_limiters;
         let otp = self.sign_in_codes.map(|(store, codes)| {
             let service = EmailOtpService::new(store)
@@ -759,12 +759,12 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
 }
 
 struct Limiters {
-    sign_in: Option<Arc<dyn RateLimiterLike>>,
-    password_reset: Option<Arc<dyn RateLimiterLike>>,
-    email_verification: Option<Arc<dyn RateLimiterLike>>,
-    account_unlock: Option<Arc<dyn RateLimiterLike>>,
-    sign_in_link: Option<Arc<dyn RateLimiterLike>>,
-    sign_in_code: Option<Arc<dyn RateLimiterLike>>,
+    sign_in: Option<Arc<dyn RateLimiter>>,
+    password_reset: Option<Arc<dyn RateLimiter>>,
+    email_verification: Option<Arc<dyn RateLimiter>>,
+    account_unlock: Option<Arc<dyn RateLimiter>>,
+    sign_in_link: Option<Arc<dyn RateLimiter>>,
+    sign_in_code: Option<Arc<dyn RateLimiter>>,
 }
 
 /// The identity flows over an application-owned [`IdentityUserStore`]:
@@ -785,7 +785,7 @@ pub struct IdentityService<S: IdentityUserStore> {
     users: Arc<S>,
     sleep: Sleep,
     tokens: Option<TokenFlowService>,
-    passwords: Arc<dyn PasswordHasherLike>,
+    passwords: Arc<dyn PasswordHasher>,
     legacy_verifiers: Vec<Arc<dyn LegacyPasswordVerifier>>,
     failed_sign_in_floor: Duration,
     normalize_identifier: Option<NormalizeIdentifier>,
@@ -797,7 +797,7 @@ pub struct IdentityService<S: IdentityUserStore> {
     otp: Option<EmailOtpService>,
     password_policy: PasswordPolicy,
     limiters: Limiters,
-    lockout: Option<Arc<dyn AccountLockoutLike>>,
+    lockout: Option<Arc<dyn AccountLockout>>,
     enforce: bool,
     event_hook: Option<Arc<dyn IdentityEventHook>>,
     monotonic: Monotonic,
@@ -913,7 +913,7 @@ struct LinkRequest {
 /// before the password is checked, so dropping the sign-in future at any
 /// later await leaves it counted.
 struct SignInAttempt<'a> {
-    lockout: Option<&'a dyn AccountLockoutLike>,
+    lockout: Option<&'a dyn AccountLockout>,
     user_id: &'a str,
     identifier: &'a str,
     lock_reported: bool,

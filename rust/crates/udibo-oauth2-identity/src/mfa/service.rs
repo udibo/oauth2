@@ -22,7 +22,7 @@ use crate::error::{IdentityError, IdentityErrorCode};
 use crate::events::{
     IdentityEvent, IdentityEventHook, MfaFailureReason, MfaMethod, dispatch_identity_event,
 };
-use crate::rate_limit::{ProtectionMode, RateLimitReport, RateLimiterLike, enforce_rate_limit};
+use crate::rate_limit::{ProtectionMode, RateLimitReport, RateLimiter, enforce_rate_limit};
 
 /// A user's TOTP state as the store keeps it. The secrets are symmetric
 /// keys: encrypt them at rest. A record holds a pending secret, an active
@@ -237,7 +237,7 @@ pub struct MfaService {
     totp: TotpSettings,
     windows: u32,
     recovery_code_count: NonZeroUsize,
-    rate_limiter: Option<Arc<dyn RateLimiterLike>>,
+    rate_limiter: Option<Arc<dyn RateLimiter>>,
     enforce: bool,
     event_hook: Option<Arc<dyn IdentityEventHook>>,
     clock: Arc<dyn Clock>,
@@ -299,7 +299,7 @@ impl MfaService {
     /// (`mfa:verify:<user id>`); a success resets the window. A limiter whose
     /// check fails refuses under [`ProtectionMode::Enforce`].
     #[must_use]
-    pub fn with_rate_limiter(mut self, limiter: Arc<dyn RateLimiterLike>) -> Self {
+    pub fn with_rate_limiter(mut self, limiter: Arc<dyn RateLimiter>) -> Self {
         self.rate_limiter = Some(limiter);
         self
     }

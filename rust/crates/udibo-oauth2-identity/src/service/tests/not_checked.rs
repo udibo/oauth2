@@ -17,7 +17,7 @@ use super::resolver::FnResolver;
 use super::timing::{CostedHasher, FLOOR, NATIVE_KDF, VirtualTime};
 use super::*;
 use crate::lockout::{
-    AccountLockout, AccountLockoutLike, LockoutFailureResult, LockoutStatus, MemoryLockoutStore,
+    AccountLockout, DefaultAccountLockout, LockoutFailureResult, LockoutStatus, MemoryLockoutStore,
 };
 
 const MAX_ATTEMPTS: u32 = 3;
@@ -94,7 +94,7 @@ struct NotChecked {
     store: Arc<Store>,
     user_id: String,
     remote: Arc<Remote>,
-    lockout: Arc<AccountLockout>,
+    lockout: Arc<DefaultAccountLockout>,
     events: Events,
 }
 
@@ -135,9 +135,9 @@ impl NotChecked {
     }
 }
 
-fn account_lockout() -> Arc<AccountLockout> {
+fn account_lockout() -> Arc<DefaultAccountLockout> {
     Arc::new(
-        AccountLockout::new(Arc::new(MemoryLockoutStore::new()))
+        DefaultAccountLockout::new(Arc::new(MemoryLockoutStore::new()))
             .with_max_attempts(NonZeroU32::new(MAX_ATTEMPTS).unwrap())
             .with_lock_duration(Duration::from_secs(60)),
     )
@@ -340,15 +340,15 @@ fn does_not_announce_again_when_an_unchecked_attempt_is_released_over_an_announc
     assert_eq!(made.lockout_failures(), [MAX_ATTEMPTS]);
 }
 
-/// Delegates to an [`AccountLockout`], answering `release_attempt` with
+/// Delegates to an [`DefaultAccountLockout`], answering `release_attempt` with
 /// `release`.
 struct ReleaseAs {
-    inner: Arc<AccountLockout>,
+    inner: Arc<DefaultAccountLockout>,
     release: fn() -> Result<bool, IdentityError>,
 }
 
 #[async_trait]
-impl AccountLockoutLike for ReleaseAs {
+impl AccountLockout for ReleaseAs {
     async fn status(&self, user_id: &str) -> Result<LockoutStatus, IdentityError> {
         self.inner.status(user_id).await
     }

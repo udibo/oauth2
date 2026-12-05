@@ -3,11 +3,11 @@
 use std::num::NonZeroU32;
 
 use super::*;
-use crate::lockout::{AccountLockout, MemoryLockoutStore};
+use crate::lockout::{DefaultAccountLockout, MemoryLockoutStore};
 
-pub(in crate::service) fn account_lockout(max_attempts: u32) -> Arc<dyn AccountLockoutLike> {
+pub(in crate::service) fn account_lockout(max_attempts: u32) -> Arc<dyn AccountLockout> {
     Arc::new(
-        AccountLockout::new(Arc::new(MemoryLockoutStore::new()))
+        DefaultAccountLockout::new(Arc::new(MemoryLockoutStore::new()))
             .with_max_attempts(NonZeroU32::new(max_attempts).unwrap())
             .with_lock_duration(Duration::from_secs(60)),
     )

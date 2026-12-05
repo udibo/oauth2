@@ -8,8 +8,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::passwordless::make_passwordless_service;
 use super::*;
-use crate::lockout::{AccountLockoutLike, LockoutFailureResult, LockoutStatus};
-use crate::rate_limit::{RateLimitResult, RateLimiterLike};
+use crate::lockout::{AccountLockout, LockoutFailureResult, LockoutStatus};
+use crate::rate_limit::{RateLimitResult, RateLimiter};
 
 #[derive(Default)]
 struct LimiterLog {
@@ -37,7 +37,7 @@ impl RecordingLimiter {
         }
     }
 
-    fn limiter(&self) -> Option<Arc<dyn RateLimiterLike>> {
+    fn limiter(&self) -> Option<Arc<dyn RateLimiter>> {
         Some(Arc::new(self.clone()))
     }
 
@@ -51,7 +51,7 @@ impl RecordingLimiter {
 }
 
 #[async_trait]
-impl RateLimiterLike for RecordingLimiter {
+impl RateLimiter for RecordingLimiter {
     async fn check(&self, key: &str) -> Result<RateLimitResult, IdentityError> {
         self.log.lock().unwrap().checked.push(key.to_owned());
         let retry = if self.allowed {
@@ -69,7 +69,7 @@ impl RateLimiterLike for RecordingLimiter {
 }
 
 fn limited(
-    rate_limiter: Option<Arc<dyn RateLimiterLike>>,
+    rate_limiter: Option<Arc<dyn RateLimiter>>,
     rate_limiters: IdentityRateLimiters,
 ) -> super::passwordless::Passwordless {
     make_passwordless_service(
@@ -104,7 +104,7 @@ fn drives_a_caller_rate_limiter_from_sign_in() {
     struct DenySecond(Mutex<LimiterLog>);
 
     #[async_trait]
-    impl RateLimiterLike for DenySecond {
+    impl RateLimiter for DenySecond {
         async fn check(&self, key: &str) -> Result<RateLimitResult, IdentityError> {
             let mut log = self.0.lock().unwrap();
             log.checked.push(key.to_owned());
@@ -155,7 +155,7 @@ fn drives_a_caller_lockout_from_sign_in() {
     struct TwoStrikes(Mutex<State>);
 
     #[async_trait]
-    impl AccountLockoutLike for TwoStrikes {
+    impl AccountLockout for TwoStrikes {
         async fn status(&self, _user_id: &str) -> Result<LockoutStatus, IdentityError> {
             let state = self.0.lock().unwrap();
             let locked = state

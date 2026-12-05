@@ -18,7 +18,7 @@ use udibo_oauth2::secret::SecretString;
 
 use crate::encoding::{add_span, is_js_whitespace, js_trim, random_uuid};
 use crate::error::IdentityError;
-use crate::rate_limit::{ProtectionMode, RateLimiterLike, enforce_rate_limit};
+use crate::rate_limit::{ProtectionMode, RateLimiter, enforce_rate_limit};
 
 pub(crate) fn fold_email(email: &str) -> String {
     js_trim(email).to_lowercase()
@@ -218,7 +218,7 @@ pub struct EmailOtpService {
     digits: NonZeroUsize,
     ttl: Duration,
     max_attempts: u32,
-    rate_limiter: Option<Arc<dyn RateLimiterLike>>,
+    rate_limiter: Option<Arc<dyn RateLimiter>>,
     protection_mode: ProtectionMode,
     clock: Arc<dyn Clock>,
 }
@@ -280,7 +280,7 @@ impl EmailOtpService {
     /// [`otp_rate_key`]. The identity service never sets this: it throttles
     /// its sign-in-code flow itself.
     #[must_use]
-    pub fn with_rate_limiter(mut self, rate_limiter: Arc<dyn RateLimiterLike>) -> Self {
+    pub fn with_rate_limiter(mut self, rate_limiter: Arc<dyn RateLimiter>) -> Self {
         self.rate_limiter = Some(rate_limiter);
         self
     }

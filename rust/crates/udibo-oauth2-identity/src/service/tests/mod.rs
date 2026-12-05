@@ -15,7 +15,7 @@ use udibo_oauth2::models::User;
 
 use super::*;
 use crate::delivery::{CodeDeliveryHook, CodeDeliveryMessage, DeliveryHook, DeliveryMessage};
-use crate::rate_limit::{MemoryRateLimitStore, RateLimiter};
+use crate::rate_limit::{DefaultRateLimiter, MemoryRateLimitStore};
 use crate::test_support::ManualClock;
 use crate::token_flow::{MemoryTokenFlowStore, TokenFlowStore};
 
@@ -554,7 +554,7 @@ impl CodeOutbox {
 
 /// A fast hasher (1 000 iterations) so tests do not spend 600 000 PBKDF2
 /// rounds per hash; the work factor is not under test here.
-pub(super) fn fast_passwords() -> Arc<dyn PasswordHasherLike> {
+pub(super) fn fast_passwords() -> Arc<dyn PasswordHasher> {
     Arc::new(PasswordIdentityService::new().with_iterations(NonZeroU32::new(1_000).unwrap()))
 }
 
@@ -566,9 +566,9 @@ pub(super) fn tokens_on(clock: &Arc<ManualClock>) -> TokenFlowService {
     TokenFlowService::new(Arc::new(MemoryTokenFlowStore::new())).with_clock(clock.clone())
 }
 
-pub(super) fn limiter(limit: u64) -> Arc<dyn RateLimiterLike> {
+pub(super) fn limiter(limit: u64) -> Arc<dyn RateLimiter> {
     Arc::new(
-        RateLimiter::new(Arc::new(MemoryRateLimitStore::new()))
+        DefaultRateLimiter::new(Arc::new(MemoryRateLimitStore::new()))
             .with_limit(limit)
             .with_window(Duration::from_secs(60)),
     )

@@ -25,7 +25,7 @@ use crate::events::{
     IdentityEvent, IdentityEventHook, PasskeyRegistrationFailureReason, PasskeyVerifyFailureReason,
     dispatch_identity_event,
 };
-use crate::rate_limit::{ProtectionMode, RateLimitReport, RateLimiterLike, enforce_rate_limit};
+use crate::rate_limit::{ProtectionMode, RateLimitReport, RateLimiter, enforce_rate_limit};
 
 /// The RFC 8176 `amr` value for a passkey: proof of possession of a key.
 /// `hwk` and `swk` would claim to know where the key lives, which an
@@ -325,7 +325,7 @@ pub struct PasskeyService {
     max_passkeys: u32,
     challenge_ttl: Duration,
     algorithms: Vec<PasskeyAlgorithm>,
-    rate_limiter: Option<Arc<dyn RateLimiterLike>>,
+    rate_limiter: Option<Arc<dyn RateLimiter>>,
     enforce: bool,
     event_hook: Option<Arc<dyn IdentityEventHook>>,
     clock: Arc<dyn Clock>,
@@ -410,7 +410,7 @@ impl PasskeyService {
     /// for passkey sign-in (unthrottled here without one). Every finish
     /// counts, including one naming no live ceremony.
     #[must_use]
-    pub fn with_rate_limiter(mut self, limiter: Arc<dyn RateLimiterLike>) -> Self {
+    pub fn with_rate_limiter(mut self, limiter: Arc<dyn RateLimiter>) -> Self {
         self.rate_limiter = Some(limiter);
         self
     }
