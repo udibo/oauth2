@@ -37,7 +37,7 @@ func TestSharedScenarios(t *testing.T) {
 		}
 		cmd := exec.CommandContext(t.Context(), "node", "node_modules/vitest/vitest.mjs", "run", "--project", project, "--testNamePattern", pattern, "--reporter=json", "--outputFile="+report)
 		cmd.Dir = "../../conformance/runner"
-		cmd.Env = append(os.Environ(), "CONFORMANCE_TARGET="+target, "CONFORMANCE_CLIENT_TARGET="+clientTarget, "CONFORMANCE_LANG=go")
+		cmd.Env = append(os.Environ(), "CONFORMANCE_TARGET="+target, "CONFORMANCE_BFF_TARGET="+target, "CONFORMANCE_CLIENT_TARGET="+clientTarget, "CONFORMANCE_LANG=go")
 		out, runErr := cmd.CombinedOutput()
 		data, err := os.ReadFile(report)
 		if err != nil {
@@ -77,9 +77,10 @@ func TestSharedScenarios(t *testing.T) {
 	sharedBearerScenarios(t, run)
 	sharedDPoPResource(t, run)
 	sharedGoAuthorizationServer(t, run)
+	sharedBFF(t, run)
 	const root = "../../conformance"
 	catalog := map[string]bool{}
-	for _, dir := range []string{"scenarios", "client-scenarios", "cross-scenarios"} {
+	for _, dir := range []string{"scenarios", "client-scenarios", "cross-scenarios", "bff-scenarios"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d os.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -111,13 +112,13 @@ func TestSharedScenarios(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var gaps []struct{ ID string }
+	var gaps []struct{ ID, Reason, Issue string }
 	if err = json.Unmarshal(data, &gaps); err != nil {
 		t.Fatal(err)
 	}
 	ledger := map[string]bool{}
 	for _, g := range gaps {
-		if ledger[g.ID] || !catalog[g.ID] {
+		if ledger[g.ID] || !catalog[g.ID] || strings.TrimSpace(g.Reason) == "" || strings.TrimSpace(g.Issue) == "" {
 			t.Errorf("invalid ledger entry %s", g.ID)
 		}
 		ledger[g.ID] = true

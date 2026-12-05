@@ -87,6 +87,9 @@ func TestBFFWithTypeScriptIssuer(t *testing.T) {
 	send := func(method, path, site string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, browser+path, nil)
+		if path == "/auth/session" || method == "POST" {
+			r.Header.Set("x-csrf", "1")
+		}
 		if site != "" {
 			r.Header.Set("Origin", site)
 		}
@@ -126,17 +129,17 @@ func TestBFFWithTypeScriptIssuer(t *testing.T) {
 	// cache. Neither a foreign browser nor a changed session can burn the row.
 	h = newReplica()
 	browserCookies := cookies
-	cookies = map[string]*http.Cookie{"__Host-udibo-pending": {Name: "__Host-udibo-pending", Value: "foreign"}}
+	cookies = map[string]*http.Cookie{"__Host-oauth2_login_state": {Name: "__Host-oauth2_login_state", Value: "foreign"}}
 	if w = send("GET", cb.RequestURI(), ""); w.Code != 400 {
 		t.Fatal("foreign browser claimed pending login", w.Code)
 	}
 	cookies = browserCookies
-	cookies["__Host-udibo-session"] = &http.Cookie{Name: "__Host-udibo-session", Value: "changed"}
+	cookies["__Host-oauth2_session"] = &http.Cookie{Name: "__Host-oauth2_session", Value: "changed"}
 	if w = send("GET", cb.RequestURI(), ""); w.Code != 400 {
 		t.Fatal("changed session claimed pending login", w.Code)
 	}
-	delete(cookies, "__Host-udibo-session")
-	if w = send("GET", cb.RequestURI(), ""); w.Code != 303 {
+	delete(cookies, "__Host-oauth2_session")
+	if w = send("GET", cb.RequestURI(), ""); w.Code != 302 {
 		t.Fatal("callback", w.Code, w.Body.String())
 	}
 	if w = send("GET", cb.RequestURI(), ""); w.Code != 400 {
@@ -156,7 +159,7 @@ func TestBFFWithTypeScriptIssuer(t *testing.T) {
 	if w = send("POST", "/auth/logout", "https://other.example"); w.Code != 403 {
 		t.Fatal("accepted cross-site logout")
 	}
-	if w = send("POST", "/auth/logout", browser); w.Code != 204 {
+	if w = send("POST", "/auth/logout", browser); w.Code != 303 {
 		t.Fatal("logout", w.Code)
 	}
 	if w = send("GET", "/api/me", ""); w.Code != 401 {

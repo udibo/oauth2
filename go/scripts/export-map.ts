@@ -156,7 +156,9 @@ const lines = [
 ];
 lines.push("## Client and handler methods", "",
   "| TypeScript operation | Go operation |", "| --- | --- |",
-  "| DirectClient.login and handleAuthorizationCallback | DirectClient.Authorize and AuthorizationRequest.Callback |",
+  "| DirectClient.login and handleAuthorizationCallback | DirectClient.Authorize and AuthorizationRequest.Callback, or AuthorizeStored and CallbackStored |",
+  "| Verify the ID token from a code exchange | DirectClient.VerifyIDToken |",
+  "| DirectClient.logout (RP-initiated redirect) | DirectClient.EndSessionURL |",
   "| DirectClient.refresh and revoke | DirectClient.Refresh and DirectClient.Revoke |",
   "| DirectClient.request | DirectClient.DoResource or DoResourceWithRefresh |",
   "| ResourceServer bearer and DPoP authentication | BearerHandler or DPoPHandler, followed by RequestToken |",
