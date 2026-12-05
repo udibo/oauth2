@@ -71,8 +71,11 @@ type ErrorHook = Arc<dyn Fn(&OAuth2Error) + Send + Sync>;
 /// both bodies.
 ///
 /// It must not follow redirects, so the session's token is never replayed
-/// to a `Location` the BFF did not vet; an upstream that cannot be reached
-/// is an `Err`, answered `502 temporarily_unavailable`. A closure from
+/// to a `Location` the BFF did not vet, and it must answer the body with
+/// its content coding removed, as `fetch` does: the BFF drops the upstream's
+/// `Content-Encoding` and `Content-Length`. An upstream that cannot be
+/// reached, or a coding the client cannot decode, is an `Err`, answered
+/// `502 temporarily_unavailable`. A closure from
 /// `http::Request<Body>` to a future of `Result<http::Response<Body>, E>`
 /// is a client, which suits tests and `tower` services. With the `reqwest`
 /// feature, [`ReqwestProxyClient`] is one.
@@ -268,6 +271,7 @@ impl BffRoutes {
             let required_scope = required_scope.clone();
             Box::pin(async move {
                 let (mut parts, body) = request.into_parts();
+                let routed_uri = parts.uri.clone();
                 if let Err(response) = restore_target(&mut parts) {
                     return *response;
                 }
@@ -280,13 +284,14 @@ impl BffRoutes {
                         authenticated,
                         set_cookies,
                     }) => {
+                        parts.uri = routed_uri;
                         parts.extensions.insert(Protected(*authenticated));
                         let request = axum::extract::Request::from_parts(parts, body);
                         with_cookies(next.run(request).await, set_cookies)
                     }
                     Ok(Outcome::Respond(response)) => into_axum(response),
-                    Ok(_) => routes.failed(&unknown("unknown protect outcome")),
-                    Err(error) => routes.failed(&error),
+                    Ok(_) => routes.failed_json(&unknown("unknown protect outcome")),
+                    Err(error) => routes.failed_json(&error),
                 }
             })
         }
@@ -394,19 +399,33 @@ impl BffRoutes {
         let (mut parts, body) = request.into_parts();
         restore_target(&mut parts).map_err(|response| *response)?;
         let bytes = match (route, self.bff.backchannel_max_body_bytes()) {
-            (Route::Backchannel, Some(max)) => read_capped(body, max.saturating_add(1))
-                .await
-                .map_err(|()| into_axum(error_response(&unreadable_body())))?,
+            (Route::Backchannel, Some(max)) if !declares_more_than(&parts, max) => {
+                read_capped(body, max.saturating_add(1))
+                    .await
+                    .map_err(|()| into_axum(error_response(&unreadable_body())))?
+            }
             _ => Bytes::new(),
         };
         Ok(udibo_oauth2::Request::from_parts(parts, bytes))
     }
 
-    fn failed(&self, error: &OAuth2Error) -> axum::response::Response {
+    /// Reports `error` and answers it as the resource server would, as
+    /// TypeScript's `protect` answers through `handleAuthError`.
+    #[cfg(feature = "resource")]
+    fn failed_json(&self, error: &OAuth2Error) -> axum::response::Response {
+        self.report(error);
+        into_axum(error_response(error))
+    }
+
+    fn report(&self, error: &OAuth2Error) {
         match &self.on_error {
             Some(hook) => hook(error),
             None => tracing::error!(error = %error, "[@udibo/oauth2] BFF request failed"),
         }
+    }
+
+    fn failed(&self, error: &OAuth2Error) -> axum::response::Response {
+        self.report(error);
         let mut response = axum::response::Response::new(Body::from("Internal Server Error"));
         *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
         response.headers_mut().insert(
@@ -431,6 +450,17 @@ fn unreadable_body() -> OAuth2Error {
         udibo_oauth2::error::ErrorCode::InvalidRequest,
         "could not read the request body",
     )
+}
+
+/// Whether the request's `Content-Length` declares more than `max` bytes,
+/// which the receiver refuses from the header alone.
+fn declares_more_than(parts: &http::request::Parts, max: usize) -> bool {
+    parts
+        .headers
+        .get(http::header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .is_some_and(|length| usize::try_from(length).map_or(true, |length| length > max))
 }
 
 /// Reads at most `cap` bytes of `body`, stopping there.
@@ -487,8 +517,11 @@ mod reqwest_client {
     use super::{BoxError, ProxyClient};
 
     /// A [`ProxyClient`] over [reqwest](https://docs.rs/reqwest) with
-    /// rustls that never follows a redirect and streams both bodies. Use it
-    /// inside a Tokio runtime.
+    /// rustls that never follows a redirect and streams both bodies. It
+    /// asks for and decodes `gzip` and `deflate` itself, and answers `Err`
+    /// (so `502`) for a response in any other content coding rather than
+    /// deliver coded bytes without their `Content-Encoding`. Use it inside
+    /// a Tokio runtime.
     #[derive(Clone, Debug)]
     pub struct ReqwestProxyClient {
         client: reqwest::Client,
@@ -526,7 +559,9 @@ mod reqwest_client {
         ) -> Pin<Box<dyn Future<Output = Result<http::Response<Body>, BoxError>> + Send>> {
             let client = self.client.clone();
             Box::pin(async move {
-                let (parts, body) = request.into_parts();
+                let (mut parts, body) = request.into_parts();
+                parts.headers.remove(http::header::ACCEPT_ENCODING);
+                let head_request = parts.method == http::Method::HEAD;
                 let mut outbound = client
                     .request(parts.method, parts.uri.to_string())
                     .headers(parts.headers);
@@ -534,9 +569,25 @@ mod reqwest_client {
                     outbound = outbound.body(reqwest::Body::wrap_stream(body.into_data_stream()));
                 }
                 let response = outbound.send().await?;
-                let mut answer = http::Response::builder().status(response.status());
+                if let Some(coding) = response.headers().get(http::header::CONTENT_ENCODING)
+                    && !coding.as_bytes().eq_ignore_ascii_case(b"identity")
+                {
+                    return Err(BoxError::from(format!(
+                        "the upstream answered in a content coding the proxy cannot decode: {}",
+                        String::from_utf8_lossy(coding.as_bytes())
+                    )));
+                }
+                let status = response.status();
+                let empty = head_request
+                    || status == http::StatusCode::NO_CONTENT
+                    || status == http::StatusCode::NOT_MODIFIED
+                    || response.content_length() == Some(0);
+                let mut answer = http::Response::builder().status(status);
                 if let Some(headers) = answer.headers_mut() {
                     *headers = response.headers().clone();
+                }
+                if empty {
+                    return Ok(answer.body(Body::empty())?);
                 }
                 let stream = response.bytes_stream().map_err(BoxError::from);
                 Ok(answer.body(Body::from_stream(stream))?)

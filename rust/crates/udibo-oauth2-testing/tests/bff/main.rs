@@ -672,12 +672,17 @@ impl App {
     }
 
     pub(crate) async fn handle(&self, request: Request) -> Response {
+        self.handle_body(request.map(axum::body::Body::from)).await
+    }
+
+    /// Like [`App::handle`] with a body of the caller's making.
+    pub(crate) async fn handle_body(&self, request: http::Request<axum::body::Body>) -> Response {
         use http_body_util::BodyExt as _;
         use tower::ServiceExt as _;
         let response = self
             .router
             .clone()
-            .oneshot(request.map(axum::body::Body::from))
+            .oneshot(request)
             .await
             .unwrap_or_else(|never| match never {});
         let (parts, body) = response.into_parts();

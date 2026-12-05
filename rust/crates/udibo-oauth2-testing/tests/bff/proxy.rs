@@ -258,6 +258,19 @@ struct Proxied {
 
 impl Proxied {
     fn new(bff: &Bff, target: &str, options: ProxyOptions, upstream: &Upstream) -> Self {
+        Self::mounted(bff, target, options, upstream, |handler| {
+            axum::Router::new().fallback_service(handler)
+        })
+    }
+
+    /// The proxy handler mounted into a router by `mount`.
+    fn mounted(
+        bff: &Bff,
+        target: &str,
+        options: ProxyOptions,
+        upstream: &Upstream,
+        mount: impl FnOnce(axum::routing::MethodRouter) -> axum::Router,
+    ) -> Self {
         let upstream = upstream.clone();
         let client = move |request: http::Request<axum::body::Body>| {
             let upstream = upstream.clone();
@@ -280,7 +293,7 @@ impl Proxied {
             .unwrap();
         Self {
             proxy: bff.proxy(target, options).unwrap(),
-            router: axum::Router::new().fallback_service(handler),
+            router: mount(handler),
         }
     }
 
@@ -1321,5 +1334,43 @@ fn an_inbound_authorization_never_reaches_the_upstream_without_a_session() {
     );
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(upstream.calls().is_empty());
+}
+
+#[test]
+fn maps_the_path_as_sent_when_mounted_in_a_nested_router() {
+    let s = setup(IdpMode::Issues);
+    let upstream = Upstream::ok();
+    let proxied = Proxied::mounted(
+        &s.bff,
+        UPSTREAM,
+        ProxyOptions::new(),
+        &upstream,
+        |handler| axum::Router::new().nest("/api", axum::Router::new().route("/{*rest}", handler)),
+    );
+
+    let response = proxied.send(get("/api/things", &seed(s.store.as_ref())));
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        first_url(&upstream),
+        "https://api.example.test/v1/api/things"
+    );
+}
+
+#[test]
+fn refuses_a_target_naming_another_host_than_host_without_calling_upstream() {
+    let s = setup(IdpMode::Issues);
+    let upstream = Upstream::ok();
+    let proxied = Proxied::api(&s.bff, &upstream);
+
+    let response = proxied.send(
+        Req::get("http://localhost/api/things")
+            .header("host", "evil.test")
+            .cookie(&format!("{SESSION}={}", seed(s.store.as_ref())))
+            .header("x-csrf", "1"),
+    );
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     assert!(upstream.calls().is_empty());
 }

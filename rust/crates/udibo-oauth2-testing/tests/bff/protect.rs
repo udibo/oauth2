@@ -660,3 +660,66 @@ fn lets_the_resource_servers_require_layer_check_scope_behind_bff_protect() {
     assert_eq!(served.status(), StatusCode::OK);
     assert_eq!(body_text(&served), "created");
 }
+
+#[test]
+fn hands_the_rotated_cookie_to_the_browser_when_the_refreshed_request_is_served() {
+    let fixture = fixture_with(Duration::from_secs(1));
+    let store = EncryptedCookieSessionStore::builder("0123456789abcdef0123456789abcdef")
+        .build()
+        .unwrap();
+    let app = App::new(
+        fixture
+            .bff_with_store(Arc::new(store))
+            .refresh_skew(Duration::from_secs(60))
+            .build()
+            .unwrap(),
+    );
+    let resource = resource_server(&fixture);
+    let cookie = app.login_cookie(&fixture);
+
+    let response = run(guard(
+        &app.bff,
+        &resource,
+        Req::get("/api/me").cookie(&cookie).build(),
+        None,
+    ));
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let rotated = crate::cookie_value(&response, SESSION);
+    assert!(
+        rotated.is_some_and(|rotated| format!("{SESSION}={rotated}") != cookie),
+        "the browser must receive the cookie sealing the rotated refresh token, or its next request replays the old one"
+    );
+}
+
+#[test]
+fn hands_inner_routers_the_path_they_were_routed_by() {
+    use http_body_util::BodyExt as _;
+    use tower::ServiceExt as _;
+    let fixture = fixture();
+    let bff = plain_bff(&fixture);
+    let resource = resource_server(&fixture);
+    let cookie = protected_session(&fixture, &bff);
+    let routes = BffRoutes::new(bff.clone());
+    let versioned = axum::Router::new().route(
+        "/x",
+        axum::routing::get(|uri: http::Uri| async move { uri.path().to_owned() }),
+    );
+    let api = axum::Router::new()
+        .nest_service("/v1", versioned)
+        .layer(axum::middleware::from_fn(routes.protect(resource, None)));
+    let app = axum::Router::new().nest("/api", api);
+    let request = Req::get("/api/v1/x").cookie(&cookie).build();
+
+    let response = run(async move {
+        let response = app
+            .oneshot(request.map(axum::body::Body::from))
+            .await
+            .unwrap_or_else(|never| match never {});
+        let (parts, body) = response.into_parts();
+        Response::from_parts(parts, body.collect().await.unwrap().to_bytes())
+    });
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_text(&response), "/x");
+}

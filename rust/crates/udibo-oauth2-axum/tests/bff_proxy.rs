@@ -213,6 +213,118 @@ fn tokio_stream(
     futures_util::stream::poll_fn(move |context| chunks.poll_recv(context)).boxed()
 }
 
+/// `{"ok":true}` gzip-coded.
+#[cfg(feature = "reqwest")]
+const GZIPPED: &str = "1f8b08000000000002ffab56cacf56b22a292a4dad0500905fd4a70b000000";
+
+/// Serves `upstream` on a local port and answers its `/v1` base URL.
+#[cfg(feature = "reqwest")]
+async fn serve(upstream: axum::Router) -> (String, tokio::task::JoinHandle<()>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, upstream).await.unwrap();
+    });
+    (format!("http://{address}/v1"), server)
+}
+
+#[cfg(feature = "reqwest")]
+async fn through_reqwest(
+    bff: Bff,
+    base: &str,
+    request: http::Request<Body>,
+) -> http::Response<Body> {
+    let handler = BffRoutes::new(bff)
+        .proxy(
+            base,
+            ProxyOptions::new().strip_prefix("/api"),
+            Arc::new(udibo_oauth2_axum::bff::ReqwestProxyClient::new().unwrap()),
+        )
+        .unwrap();
+    axum::Router::new()
+        .fallback_service(handler)
+        .oneshot(request)
+        .await
+        .unwrap()
+}
+
+#[cfg(feature = "reqwest")]
+#[tokio::test]
+async fn decodes_a_gzip_body_whose_coding_the_bff_drops() {
+    let upstream = axum::Router::new().route(
+        "/v1/items",
+        axum::routing::get(|| async {
+            let body: Vec<u8> = (0..GZIPPED.len())
+                .step_by(2)
+                .map(|at| u8::from_str_radix(&GZIPPED[at..at + 2], 16).unwrap())
+                .collect();
+            (
+                [
+                    ("content-encoding", "gzip"),
+                    ("content-type", "application/json"),
+                ],
+                body,
+            )
+        }),
+    );
+    let (base, server) = serve(upstream).await;
+    let (bff, cookie) = bff().await;
+    let response = through_reqwest(bff, &base, request(Method::GET, &cookie, Body::empty())).await;
+    server.abort();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response.headers().get("content-encoding").is_none());
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(body, r#"{"ok":true}"#);
+}
+
+#[cfg(feature = "reqwest")]
+#[tokio::test]
+async fn answers_502_for_a_coding_it_cannot_decode() {
+    let upstream = axum::Router::new().route(
+        "/v1/items",
+        axum::routing::get(|| async { ([("content-encoding", "br")], "coded bytes") }),
+    );
+    let (base, server) = serve(upstream).await;
+    let (bff, cookie) = bff().await;
+    let response = through_reqwest(bff, &base, request(Method::GET, &cookie, Body::empty())).await;
+    server.abort();
+    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+}
+
+#[cfg(feature = "reqwest")]
+#[tokio::test]
+async fn keeps_content_length_on_a_head_response() {
+    let upstream =
+        axum::Router::new().route("/v1/items", axum::routing::get(|| async { "twelve bytes" }));
+    let (base, server) = serve(upstream).await;
+    let (bff, cookie) = bff().await;
+    let response = through_reqwest(bff, &base, request(Method::HEAD, &cookie, Body::empty())).await;
+    server.abort();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers().get("content-length").unwrap(), "12");
+}
+
+#[cfg(feature = "reqwest")]
+#[tokio::test]
+async fn sends_the_request_body_upstream() {
+    let upstream = axum::Router::new().route(
+        "/v1/items",
+        axum::routing::post(|body: Bytes| async move { body }),
+    );
+    let (base, server) = serve(upstream).await;
+    let (bff, cookie) = bff().await;
+    let response = through_reqwest(
+        bff,
+        &base,
+        request(Method::POST, &cookie, Body::from("the payload")),
+    )
+    .await;
+    server.abort();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(body, "the payload");
+}
+
 #[cfg(feature = "reqwest")]
 #[tokio::test]
 async fn does_not_follow_upstream_redirects() {

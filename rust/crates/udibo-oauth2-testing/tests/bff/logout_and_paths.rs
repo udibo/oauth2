@@ -257,3 +257,50 @@ fn checks_the_backchannel_path_once_back_channel_logout_is_on() {
         "{message}"
     );
 }
+
+/// Rust only: axum panics when mounting a relative path or two routes at
+/// one path, so `build()` refuses what Hono would mount silently.
+fn path_problem(fixture: &Fixture, paths: BffPaths) -> String {
+    match with_paths(fixture, paths) {
+        Err(error @ BffConfigError::Path { .. }) => error.to_string(),
+        Err(other) => panic!("expected a path error, got {other}"),
+        Ok(_) => panic!("expected a path error"),
+    }
+}
+
+#[test]
+fn refuses_a_base_path_without_a_leading_slash() {
+    let message = path_problem(
+        &fixture(),
+        BffPaths {
+            base_path: "auth".to_owned(),
+            ..BffPaths::default()
+        },
+    );
+    assert!(message.contains("base_path"), "{message}");
+}
+
+#[test]
+fn refuses_a_route_path_without_a_leading_slash() {
+    let message = path_problem(
+        &fixture(),
+        BffPaths {
+            base_path: String::new(),
+            login: "login".to_owned(),
+            ..BffPaths::default()
+        },
+    );
+    assert!(message.contains("login"), "{message}");
+}
+
+#[test]
+fn refuses_two_routes_at_one_path() {
+    let message = path_problem(
+        &fixture(),
+        BffPaths {
+            session: "/auth/login".to_owned(),
+            ..BffPaths::default()
+        },
+    );
+    assert!(message.contains("session repeats"), "{message}");
+}

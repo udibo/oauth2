@@ -17,7 +17,7 @@ bytes = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
 http-body-util = { workspace = true, optional = true }
-reqwest = { workspace = true, optional = true, features = ["stream"] }
+reqwest = { workspace = true, optional = true, features = ["stream", "gzip", "deflate"] }
 tokio = { workspace = true, optional = true, features = ["rt"] }
 tower = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }

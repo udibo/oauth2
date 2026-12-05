@@ -1,11 +1,13 @@
 //! `describe("Back-Channel Logout")` and `describe("deriveRedirectUri")`.
-//! The streaming body cases belong to the adapter that reads the body;
-//! here the receiver gets it buffered, so the limit is checked on its
-//! length and on a declared `Content-Length`.
+//! The body goes through the axum adapter, which reads at most one byte
+//! past the limit and none of a body whose `Content-Length` declares more.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
+use bytes::Bytes;
+use futures_util::StreamExt as _;
 use http::StatusCode;
 use http::header::{CACHE_CONTROL, LOCATION};
 use serde_json::{Map, Value};
@@ -292,4 +294,57 @@ fn derives_redirect_uri_from_the_callback_path_at_authorize_and_matches_it_at_ex
     let response = app.send(Req::get(callback.strip_prefix(ISSUER).unwrap()).cookies(&jar(&login)));
     assert_eq!(response.status(), StatusCode::FOUND, "{response:?}");
     assert!(cookie_value(&response, SESSION).is_some());
+}
+
+/// A 1 MiB form body, counting the bytes the receiver pulls.
+fn long_form(pulled: &Arc<AtomicUsize>) -> axum::body::Body {
+    let pulled = pulled.clone();
+    let mut first = true;
+    let chunks = futures_util::stream::repeat_with(move || {
+        let chunk = if std::mem::take(&mut first) {
+            Bytes::from_static(b"logout_token=tok&pad=")
+        } else {
+            Bytes::from(vec![b'a'; 1024])
+        };
+        pulled.fetch_add(chunk.len(), Ordering::SeqCst);
+        Ok::<_, std::convert::Infallible>(chunk)
+    })
+    .take(1024);
+    axum::body::Body::from_stream(chunks)
+}
+
+fn backchannel_post(
+    body: axum::body::Body,
+    content_length: Option<usize>,
+) -> http::Request<axum::body::Body> {
+    let mut request = http::Request::post("http://localhost/auth/backchannel")
+        .header("host", "localhost")
+        .header("content-type", "application/x-www-form-urlencoded");
+    if let Some(length) = content_length {
+        request = request.header("content-length", length.to_string());
+    }
+    request.body(body).unwrap()
+}
+
+#[test]
+fn stops_reading_a_long_body_one_chunk_past_the_limit() {
+    let it = backchannel_with(Verdict::Subject(Some("user-1"), None), Some(4096));
+    let pulled = Arc::new(AtomicUsize::new(0));
+    let response = run(it
+        .app
+        .handle_body(backchannel_post(long_form(&pulled), None)));
+    assert_refused(&response);
+    assert!(verified(&it).is_empty());
+    assert!(pulled.load(Ordering::SeqCst) <= 4096 + 1024, "{pulled:?}");
+}
+
+#[test]
+fn reads_none_of_a_body_whose_content_length_declares_more_than_the_limit() {
+    let it = backchannel_with(Verdict::Subject(Some("user-1"), None), Some(4096));
+    let pulled = Arc::new(AtomicUsize::new(0));
+    let response = run(it
+        .app
+        .handle_body(backchannel_post(long_form(&pulled), Some(1024 * 1024))));
+    assert_refused(&response);
+    assert_eq!(pulled.load(Ordering::SeqCst), 0);
 }
