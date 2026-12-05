@@ -1,7 +1,6 @@
 package passkey
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -250,6 +249,10 @@ func (s *Service) FinishAuthentication(ctx context.Context, ceremony, session, u
 	if len(reply) > 131072 {
 		return nil, ErrInvalid
 	}
+	handle, err := readUserHandle(reply)
+	if err != nil {
+		return nil, err
+	}
 	p, err := protocol.ParseCredentialRequestResponseBytes(reply)
 	if err != nil {
 		return nil, ErrInvalid
@@ -262,7 +265,7 @@ func (s *Service) FinishAuthentication(ctx context.Context, ceremony, session, u
 	if err != nil {
 		return nil, err
 	}
-	if cred == nil || cred.ID != id || cred.UserID == "" || cred.RPID != c.RPID || user != "" && cred.UserID != user || len(p.Response.UserHandle) > 0 && !bytes.Equal(p.Response.UserHandle, []byte(cred.UserID)) || !strongKey(cred.PublicKey) {
+	if cred == nil || cred.ID != id || cred.UserID == "" || cred.RPID != c.RPID || user != "" && cred.UserID != user || !handle.matches(cred.UserID) || !strongKey(cred.PublicKey) {
 		return nil, ErrInvalid
 	}
 	data := p.Response.AuthenticatorData

@@ -191,6 +191,12 @@ The optional HTTP handler requires an allowed browser Origin. The application
 authorizes enrollment, resolves the browser session and starts or rotates
 its authenticated session only after successful verification.
 
+During passkey assertion verification, Go inspects the raw `userHandle`
+member before the WebAuthn decoder collapses null and omission. A missing
+or empty handle uses the credential's registered owner. An explicit null is
+refused, and a supplied handle must be the exact unpadded base64url encoding
+of that owner's ID.
+
 ## Backend for frontend
 
 `bff.Handler` serves login, callback, session and logout under `/auth`.
@@ -229,8 +235,9 @@ within 30 seconds of expiry by default. RP-initiated logout is opt-in and
 sends its hint only to an end-session endpoint on the configured issuer origin.
 
 The pending cookie preserves an omitted `maxAge`, explicit JSON null, and a
-numeric value including zero. `bff.Pending.MaxAgeAbsent` identifies older
-records that omitted the field. `ScopeForwardedSet` records the difference
+numeric value including zero. The zero `RecordedMaxAge` identifies older
+records that omitted the field. `NoMaxAgeRequested()` encodes explicit null
+and `MaxAgeSeconds(0)` records a request for immediate reauthentication. `ScopeForwardedSet` records the difference
 between a stored false and an absent scope-forwarding flag.
 
 `bff.CookieKeys` opens and seals the TypeScript and Rust session and pending
