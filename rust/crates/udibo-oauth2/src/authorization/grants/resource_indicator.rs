@@ -89,12 +89,14 @@ fn is_authority(authority: &str) -> bool {
         if !after.is_empty() && !after.strip_prefix(':').is_some_and(is_port) {
             return false;
         }
-        // The URL Standard's IPv6 parser, as the TypeScript package uses.
+        // The URL Standard's IPv6 parser, as the TypeScript package uses,
+        // without the URL parser's removal of tab and newline characters.
         return is_ip_future(literal)
-            || matches!(
-                url::Host::parse(&format!("[{literal}]")),
-                Ok(url::Host::Ipv6(_))
-            );
+            || !literal.contains(['\t', '\n', '\r'])
+                && matches!(
+                    url::Host::parse(&format!("[{literal}]")),
+                    Ok(url::Host::Ipv6(_))
+                );
     }
     match host_port.rsplit_once(':') {
         Some((host, port)) => is_reg_name(host) && is_port(port),
@@ -233,6 +235,9 @@ mod tests {
             vec![&brackets],
             vec!["https://[invalid]/inventory"],
             vec!["https://[2001:db8::1/inventory"],
+            vec!["https://[::\t1]/inventory"],
+            vec!["https://[::1\n]/inventory"],
+            vec!["https://[:\r:1]/inventory"],
             vec!["https://[2001:db8::1]:https/inventory"],
             vec!["https://[2001:db8::1]suffix/inventory"],
             vec!["https://user%ZZ@api.example.com/inventory"],

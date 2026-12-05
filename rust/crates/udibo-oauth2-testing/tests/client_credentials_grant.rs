@@ -20,7 +20,10 @@ use serde_json::Value;
 use udibo_oauth2::authorization::grants::{
     ClientCredentialsGrant, GenerateTokenRequest, accept_scope, generate_token, parse_scope,
 };
-use udibo_oauth2::authorization::{AuthorizationServer, IssuedToken, TokenBinding};
+use udibo_oauth2::authorization::{
+    AuthenticatedClient, AuthorizationServer, ClientAuthMethod, Form, Grant, IssuedToken,
+    TokenBinding, TokenRequest,
+};
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
@@ -164,6 +167,7 @@ impl TokenGenerator<App> for Recording {
 struct Deciding {
     decision: ScopeDecision<BasicScope>,
     family: Option<Duration>,
+    unexpiring: bool,
     asked: Mutex<Vec<Option<String>>>,
 }
 
@@ -172,6 +176,7 @@ impl Deciding {
         Self {
             decision,
             family: None,
+            unexpiring: false,
             asked: Mutex::new(Vec::new()),
         }
     }
@@ -202,6 +207,9 @@ impl TokenPolicy<App> for Deciding {
         user: Option<&TestUser>,
         scope: Option<&BasicScope>,
     ) -> Result<Option<SystemTime>, OAuth2Error> {
+        if self.unexpiring {
+            return Ok(None);
+        }
         <DefaultTokenPolicy as TokenPolicy<App>>::access_token_expires_at(
             &Self::inner(),
             client,
@@ -217,6 +225,9 @@ impl TokenPolicy<App> for Deciding {
         user: &TestUser,
         scope: Option<&BasicScope>,
     ) -> Result<Option<SystemTime>, OAuth2Error> {
+        if self.unexpiring {
+            return Ok(None);
+        }
         <DefaultTokenPolicy as TokenPolicy<App>>::refresh_token_expires_at(
             &Self::inner(),
             client,
@@ -467,6 +478,46 @@ mod issuance {
             block_on(fixture.context.tokens.get_token(access_token))
                 .unwrap()
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn binds_the_token_to_the_dpop_key_the_server_verified() {
+        let fixture = fixture();
+        let request = machine("");
+        let form = Form::parse(request.body());
+        let binding = TokenBinding::new(TokenConfirmation {
+            jkt: "verified-key".to_owned(),
+        });
+        let issued = block_on(Grant::<App, Context>::token(
+            &ClientCredentialsGrant::new(),
+            &TokenRequest::new(&request, &form),
+            &fixture.context,
+            &AuthenticatedClient::new(client("machine"), ClientAuthMethod::ClientSecretBasic),
+            Some(&binding),
+        ))
+        .unwrap();
+        assert_eq!(
+            issued.token().confirmation.as_ref().unwrap().jkt,
+            "verified-key"
+        );
+        let saved = block_on(
+            fixture
+                .context
+                .tokens
+                .get_token(issued.token().access_token.expose_secret()),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(saved.confirmation, issued.token().confirmation);
+        assert_eq!(
+            fixture.generator.minted.lock().unwrap()[0]
+                .extensions
+                .confirmation
+                .as_ref()
+                .unwrap()
+                .jkt,
+            "verified-key"
         );
     }
 
@@ -882,6 +933,26 @@ mod shared_steps {
             generator.minted.lock().unwrap()[0].expires_at,
             Some(at(600))
         );
+    }
+
+    #[test]
+    fn gives_unset_expiries_the_familys_end() {
+        let mut policy = Deciding::new(ScopeDecision::Accept);
+        policy.unexpiring = true;
+        policy.family = Some(Duration::from_secs(600));
+        let generator = Recording::default();
+        let owner = user("user-1");
+        let issued = generate(&policy, &generator, Some(&owner), None, true);
+        let refresh = issued.refresh_token().unwrap();
+        assert_eq!(refresh.token.access_token_expires_at, Some(at(600)));
+        assert_eq!(refresh.refresh_token_expires_at, Some(at(600)));
+        assert_eq!(
+            generator.minted.lock().unwrap()[0].expires_at,
+            Some(at(600))
+        );
+        policy.family = None;
+        let uncapped = generate(&policy, &generator, Some(&owner), None, true);
+        assert_eq!(uncapped.token().access_token_expires_at, None);
     }
 
     #[test]
