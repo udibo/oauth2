@@ -1,3 +1,10 @@
+## [0.103.4](https://github.com/udibo/oauth2/compare/0.103.3...0.103.4) (2026-12-05)
+
+### Bug Fixes
+
+* **bff:** answer callback errors with a fixed description ([#517](https://github.com/udibo/oauth2/issues/517)) ([7c42ad8](https://github.com/udibo/oauth2/commit/7c42ad8d4a20be9ef59bc64fa9b57df17123a859)), closes [#273](https://github.com/udibo/oauth2/issues/273)
+* **bff:** default the session cookie to SameSite=Lax ([#522](https://github.com/udibo/oauth2/issues/522)) ([a9ac4c7](https://github.com/udibo/oauth2/commit/a9ac4c7da734a7ce09e3675875a7f74095ea023b)), closes [#273](https://github.com/udibo/oauth2/issues/273) [#432](https://github.com/udibo/oauth2/issues/432)
+
 ## [0.103.3](https://github.com/udibo/oauth2/compare/0.103.2...0.103.3) (2026-12-05)
 
 ### Bug Fixes
