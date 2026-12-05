@@ -89,6 +89,9 @@ func AuthenticateClient(ctx context.Context, clients ServerClients, header http.
 		return nil, errors.New("client service returned mismatched ID")
 	}
 	if reg.Public {
+		if secret != "" {
+			return nil, oauthFailure("invalid_client")
+		}
 		return &AuthenticatedClient{reg, AuthNone}, nil
 	}
 	if secret == "" {

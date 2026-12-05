@@ -848,7 +848,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `runUserServiceContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `UserServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `ClientServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runClientServiceContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runClientServiceContractTests` | contracttest.ClientAuthentication (lookup and credentials) | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
 | `ContractTokenStore` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runTokenStoreContractTests` | contracttest.TokenPersistence (bound client and verifier) | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
 | `TokenStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
@@ -861,7 +861,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DpopReplayStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `DpopTokenStorageContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runDpopReplayStoreContractTests` | contracttest.DPoPReplayStore | Available |
-| `runDpopTokenStorageContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runDpopTokenStorageContractTests` | contracttest.DPoPTokenStorage | Available |
 | `RotationTokenStore` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runTokenRotationContractTests` | contracttest.TokenPersistence and RefreshRotation | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
 | `TokenRotationBarriers` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |

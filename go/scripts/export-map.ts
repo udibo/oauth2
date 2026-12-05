@@ -59,10 +59,12 @@ const implemented: Record<string, string> = {
   runTokenExchangeContractTests:"contracttest.Delegation",
   runDeviceAuthorizationServiceContractTests: "contracttest.DeviceAuthorizations and issuer code generation test",
   runDiscoveryCacheContractTests: "contracttest.DiscoveryCache",
+  runDpopTokenStorageContractTests: "contracttest.DPoPTokenStorage",
   runDpopReplayStoreContractTests: "contracttest.DPoPReplayStore",
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
+  runClientServiceContractTests: ["contracttest.ClientAuthentication (lookup and credentials)", 423],
   HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
   MemorySessionStore:["bff.MemorySessionStore",432],EncryptedCookieSessionStore:["bff.CookieKeys.OpenSession and SealSession",432],
   EncryptedCookieAuthRequestStorage:["bff.CookieKeys.OpenPending and SealPending",432],

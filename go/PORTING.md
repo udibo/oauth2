@@ -91,7 +91,9 @@ the updated credential to the session owner.
 authorization code, device code, refresh token, client credentials, password and token exchange. The constructor
 resolves each grant's dependencies once and requires its atomic store slice.
 Extra grants have their own registration list. Client authentication reports
-the check performed. Introspection and revocation default to credentials
+the check performed. A public client may omit its secret or send an empty
+secret and resolves with method `none`. A nonempty secret for a public client
+is refused before the secret verifier runs. Introspection and revocation default to credentials
 belonging to the calling client. Use `CanIntrospect` to authorize a separate
 resource server. TypeScript defaults to any client admitted to introspection.
 
