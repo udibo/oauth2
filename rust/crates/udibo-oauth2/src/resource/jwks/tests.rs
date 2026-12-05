@@ -1147,38 +1147,3 @@ mod ml_dsa {
         assert!(read(&setup.reader(), &key.token(json!({}))).is_none());
     }
 }
-
-#[test]
-fn applies_the_spec_expiry_rule_to_jwt_exp() {
-    let at = |millis: u64| SystemTime::UNIX_EPOCH + Duration::from_millis(millis);
-    let none = Duration::ZERO;
-    assert!(!is_jwt_expired(
-        at(1_000_999),
-        Some(&json!(1000.5)),
-        none,
-        true
-    ));
-    assert!(is_jwt_expired(
-        at(1_001_000),
-        Some(&json!(1000.5)),
-        none,
-        true
-    ));
-    assert!(is_jwt_expired(at(0), None, none, true));
-    assert!(!is_jwt_expired(at(0), None, none, false));
-    assert!(is_jwt_expired(at(0), Some(&json!("1000")), none, true));
-    assert!(is_jwt_expired(at(0), Some(&Value::Null), none, false));
-    assert!(!is_jwt_expired(at(999_999), Some(&json!(1000)), none, true));
-    assert!(is_jwt_expired(
-        at(1_000_000),
-        Some(&json!(1000)),
-        none,
-        true
-    ));
-    assert!(!is_jwt_expired(
-        at(1_000_000),
-        Some(&json!(1000)),
-        Duration::from_secs(1),
-        true
-    ));
-}

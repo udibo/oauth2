@@ -37,7 +37,7 @@ use std::time::Duration;
 use http::header::{AUTHORIZATION, CONTENT_TYPE, WWW_AUTHENTICATE};
 use http::{HeaderValue, Method};
 
-use crate::clock::{Clock, SystemClock};
+use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::error::{ErrorCode, OAuth2Error};
 use crate::models::{
     ActorClaim, Authorization, AuthorizationFailure, OrganizationMatch, OrganizationRequirement,
@@ -256,16 +256,13 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
             .get_token(access_token)
             .await?
             .ok_or_else(|| OAuth2Error::new(ErrorCode::InvalidToken, "invalid access token"))?;
-        if let Some(expires_at) = token.access_token_expires_at {
-            let expired = expires_at
-                .checked_add(self.clock_skew)
-                .is_none_or(|deadline| deadline < self.clock.now());
-            if expired {
-                return Err(OAuth2Error::new(
-                    ErrorCode::InvalidToken,
-                    "access token has expired",
-                ));
-            }
+        if let Some(expires_at) = token.access_token_expires_at
+            && is_stored_expired(self.clock.now(), expires_at, self.clock_skew)
+        {
+            return Err(OAuth2Error::new(
+                ErrorCode::InvalidToken,
+                "access token has expired",
+            ));
         }
         Ok(token)
     }

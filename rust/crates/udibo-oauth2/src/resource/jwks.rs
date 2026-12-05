@@ -14,7 +14,7 @@ use url::Url;
 
 use super::claims::{actor_from_claims, confirmation_from_claims, time_from_epoch_seconds};
 use crate::OAuth2Types;
-use crate::clock::{Clock, SystemClock};
+use crate::clock::{Clock, SystemClock, is_jwt_expired};
 use crate::crypto::{Active, Jwk, Provider, SignatureAlgorithm, base64url_decode};
 use crate::error::{ErrorCode, OAuth2Error};
 use crate::models::{Audience, Token};
@@ -552,21 +552,6 @@ fn verify_any(candidates: &[Jwk], algorithm: SignatureAlgorithm, parsed: &Parsed
             Active::verify(&key, parsed.signing_input.as_bytes(), &parsed.signature)
         })
     })
-}
-
-fn is_jwt_expired(now: SystemTime, exp: Option<&Value>, skew: Duration, required: bool) -> bool {
-    let Some(exp) = exp else {
-        return required;
-    };
-    let Some(exp) = exp.as_f64() else {
-        return true;
-    };
-    let deadline = exp + skew.as_secs_f64();
-    let now_seconds = match now.duration_since(SystemTime::UNIX_EPOCH) {
-        Ok(since) => (since.as_millis() / 1000) as f64,
-        Err(before) => -((before.duration().as_millis().div_ceil(1000)) as f64),
-    };
-    !deadline.is_finite() || now_seconds >= deadline
 }
 
 fn elapsed_since(now: SystemTime, then: Option<SystemTime>) -> Option<Duration> {
