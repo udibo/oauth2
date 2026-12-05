@@ -16,6 +16,7 @@ axum = { workspace = true, optional = true }
 bytes = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
 http-body-util = { workspace = true, optional = true }
+tower = { workspace = true, optional = true }
 udibo-oauth2.workspace = true
 
 [dev-dependencies]
@@ -37,7 +38,14 @@ fips = ["aws-lc-rs", "udibo-oauth2/fips"]
 # Pure-Rust cryptography from RustCrypto.
 rust-crypto = ["udibo-oauth2/rust-crypto"]
 # Routes and extractors for the resource server.
-resource = ["udibo-oauth2/resource"]
+resource = [
+    "udibo-oauth2/resource",
+    "dep:axum",
+    "dep:bytes",
+    "dep:http",
+    "dep:http-body-util",
+    "dep:tower",
+]
 # Routes for the authorization server.
 authorization = [
     "udibo-oauth2/authorization",
