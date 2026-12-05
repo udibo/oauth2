@@ -7,6 +7,9 @@ pub mod contract;
 #[cfg_attr(docsrs, doc(cfg(feature = "identity")))]
 pub mod identity;
 mod memory;
+#[cfg(feature = "identity")]
+#[cfg_attr(docsrs, doc(cfg(feature = "identity")))]
+pub mod passkeys;
 
 pub use memory::*;
 

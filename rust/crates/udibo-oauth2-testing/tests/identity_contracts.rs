@@ -8,13 +8,17 @@ use udibo_oauth2_identity::error::IdentityError;
 use udibo_oauth2_identity::lockout::{LockoutStore, MemoryLockoutStore};
 use udibo_oauth2_identity::mfa::{MemoryMfaStore, MfaStore};
 use udibo_oauth2_identity::otp::{MemoryOtpStore, OtpRecord, OtpStore};
+use udibo_oauth2_identity::passkeys::{
+    MemoryPasskeyChallengeStore, MemoryPasskeyStore, PasskeyChallengeStore, PasskeyStore,
+};
 use udibo_oauth2_identity::rate_limit::{MemoryRateLimitStore, RateLimitStore};
 use udibo_oauth2_identity::token_flow::{MemoryTokenFlowStore, TokenFlowStore};
 use udibo_oauth2_testing::contract::{
-    Fixture, LockoutStoreFixture, MfaStoreFixture, OtpStoreFixture, RateLimitStoreFixture,
-    TokenFlowStoreFixture, run_lockout_store_contract_tests, run_mfa_store_contract_tests,
-    run_otp_store_contract_tests, run_rate_limit_store_contract_tests,
-    run_token_flow_store_contract_tests,
+    Fixture, LockoutStoreFixture, MfaStoreFixture, OtpStoreFixture, PasskeyChallengeStoreFixture,
+    PasskeyStoreFixture, RateLimitStoreFixture, TokenFlowStoreFixture,
+    run_lockout_store_contract_tests, run_mfa_store_contract_tests, run_otp_store_contract_tests,
+    run_passkey_challenge_store_contract_tests, run_passkey_store_contract_tests,
+    run_rate_limit_store_contract_tests, run_token_flow_store_contract_tests,
 };
 
 struct Memory {
@@ -23,6 +27,8 @@ struct Memory {
     rate_limit: MemoryRateLimitStore,
     lockout: MemoryLockoutStore,
     mfa: MemoryMfaStore,
+    passkeys: MemoryPasskeyStore,
+    challenges: MemoryPasskeyChallengeStore,
 }
 
 #[async_trait]
@@ -34,6 +40,8 @@ impl Fixture for Memory {
             rate_limit: MemoryRateLimitStore::new(),
             lockout: MemoryLockoutStore::new(),
             mfa: MemoryMfaStore::new(),
+            passkeys: MemoryPasskeyStore::new(),
+            challenges: MemoryPasskeyChallengeStore::new(),
         }
     }
 }
@@ -68,7 +76,21 @@ impl MfaStoreFixture for Memory {
     }
 }
 
+impl PasskeyStoreFixture for Memory {
+    fn passkey_store(&self) -> &dyn PasskeyStore {
+        &self.passkeys
+    }
+}
+
+impl PasskeyChallengeStoreFixture for Memory {
+    fn passkey_challenge_store(&self) -> &dyn PasskeyChallengeStore {
+        &self.challenges
+    }
+}
+
 run_token_flow_store_contract_tests!(Memory);
+run_passkey_store_contract_tests!(Memory);
+run_passkey_challenge_store_contract_tests!(Memory);
 run_mfa_store_contract_tests!(Memory);
 run_lockout_store_contract_tests!(Memory);
 run_otp_store_contract_tests!(Memory);
@@ -82,6 +104,8 @@ mod attribute_form {
     run_rate_limit_store_contract_tests!(Memory, allow(dead_code));
     run_lockout_store_contract_tests!(Memory, allow(dead_code));
     run_mfa_store_contract_tests!(Memory, allow(dead_code));
+    run_passkey_store_contract_tests!(Memory, allow(dead_code));
+    run_passkey_challenge_store_contract_tests!(Memory, allow(dead_code));
 }
 
 /// A store keeping one code per `(email, purpose)`: `create` replaces the

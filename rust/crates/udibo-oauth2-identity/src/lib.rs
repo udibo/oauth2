@@ -5,6 +5,7 @@
 //! FIPS 140-3 validated module.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+mod cbor;
 mod encoding;
 
 pub mod captcha;
@@ -17,6 +18,7 @@ pub mod lockout;
 pub mod mfa;
 pub mod migration;
 pub mod otp;
+pub mod passkeys;
 pub mod password;
 pub mod password_policy;
 pub mod rate_limit;

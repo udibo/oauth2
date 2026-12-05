@@ -54,6 +54,8 @@ pub mod mfa_store;
 #[cfg(feature = "identity")]
 pub mod otp_store;
 #[cfg(feature = "identity")]
+pub mod passkey_store;
+#[cfg(feature = "identity")]
 pub mod rate_limit_store;
 pub mod token_exchange;
 #[cfg(feature = "identity")]
@@ -758,6 +760,7 @@ pub use crate::{
 pub use crate::{
     run_identity_user_store_contract_tests, run_lockout_store_contract_tests,
     run_mfa_store_contract_tests, run_otp_store_contract_tests,
+    run_passkey_challenge_store_contract_tests, run_passkey_store_contract_tests,
     run_rate_limit_store_contract_tests, run_token_flow_store_contract_tests,
 };
 #[cfg(feature = "identity")]
@@ -768,6 +771,8 @@ pub use lockout_store::LockoutStoreFixture;
 pub use mfa_store::MfaStoreFixture;
 #[cfg(feature = "identity")]
 pub use otp_store::OtpStoreFixture;
+#[cfg(feature = "identity")]
+pub use passkey_store::{PasskeyChallengeStoreFixture, PasskeyStoreFixture};
 #[cfg(feature = "identity")]
 pub use rate_limit_store::RateLimitStoreFixture;
 #[cfg(feature = "identity")]

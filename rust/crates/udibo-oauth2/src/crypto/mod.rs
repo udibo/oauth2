@@ -12,6 +12,7 @@
 mod base64url;
 mod der;
 mod jwk;
+mod public_key;
 mod seal;
 
 #[cfg(feature = "aws-lc-rs")]
@@ -28,6 +29,9 @@ pub use base64url::{Base64UrlError, base64url_decode, base64url_encode};
 pub(crate) use jwk::Jwk;
 #[cfg(any(feature = "resource", all(test, feature = "client")))]
 pub(crate) use jwk::jwk_thumbprint;
+#[cfg(feature = "test-keys")]
+pub use public_key::PrivateKey;
+pub use public_key::{InvalidKeyError, PublicKeyAlgorithm, VerifyingKey};
 pub use seal::{SealKey, derive_seal_key, seal, seal_json, unseal, unseal_json};
 
 /// The backend the enabled features select.
@@ -84,7 +88,7 @@ pub(crate) enum SignatureAlgorithm {
     Ps384,
     /// `PS512`: RSASSA-PSS with SHA-512 and a 64-byte salt. Verification only.
     Ps512,
-    /// `EdDSA` with Ed25519. Verification only.
+    /// `EdDSA` with Ed25519.
     EdDsa,
     /// `ML-DSA-44` (FIPS 204).
     MlDsa44,
@@ -148,8 +152,7 @@ impl SignatureAlgorithm {
     pub(crate) fn verify_only(self) -> bool {
         matches!(
             self,
-            Self::EdDsa
-                | Self::Es384
+            Self::Es384
                 | Self::Es512
                 | Self::Rs384
                 | Self::Rs512
@@ -261,7 +264,8 @@ pub(crate) trait Provider {
     ///
     /// # Errors
     ///
-    /// [`CryptoError::Unsupported`] for EdDSA, and for RS256 with RustCrypto.
+    /// [`CryptoError::Unsupported`] for verify-only algorithms, and for RS256
+    /// with RustCrypto.
     fn generate_signing_key(algorithm: SignatureAlgorithm)
     -> Result<Self::SigningKey, CryptoError>;
 

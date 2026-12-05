@@ -19,6 +19,7 @@ pub(crate) struct RustCrypto;
 
 pub(crate) enum SigningKey {
     Es256(Box<ecdsa::SigningKey>),
+    EdDsa(Box<ed25519_dalek::SigningKey>),
     MlDsa44(Box<ml_dsa::SigningKey<MlDsa44>>),
     MlDsa65(Box<ml_dsa::SigningKey<MlDsa65>>),
     MlDsa87(Box<ml_dsa::SigningKey<MlDsa87>>),
@@ -234,8 +235,14 @@ impl Provider for RustCrypto {
                     return Ok(SigningKey::Es256(Box::new(key)));
                 }
             },
+            SignatureAlgorithm::EdDsa => {
+                let mut seed = [0; 32];
+                Self::fill_random(&mut seed);
+                Ok(SigningKey::EdDsa(Box::new(
+                    ed25519_dalek::SigningKey::from_bytes(&seed),
+                )))
+            }
             SignatureAlgorithm::Rs256
-            | SignatureAlgorithm::EdDsa
             | SignatureAlgorithm::Es384
             | SignatureAlgorithm::Es512
             | SignatureAlgorithm::Rs384
@@ -268,8 +275,17 @@ impl Provider for RustCrypto {
                 }
                 Ok(SigningKey::Es256(Box::new(key)))
             }
+            SignatureAlgorithm::EdDsa => {
+                jwk.expect_type("OKP", Some("Ed25519"))?;
+                let key = ed25519_dalek::SigningKey::from_bytes(&jwk::fixed::<32>(jwk.d.as_ref())?);
+                if let Some(x) = &jwk.x
+                    && *x != jwk::encode(key.verifying_key().as_bytes())
+                {
+                    return Err(CryptoError::InvalidKey);
+                }
+                Ok(SigningKey::EdDsa(Box::new(key)))
+            }
             SignatureAlgorithm::Rs256
-            | SignatureAlgorithm::EdDsa
             | SignatureAlgorithm::Es384
             | SignatureAlgorithm::Es512
             | SignatureAlgorithm::Rs384
@@ -297,6 +313,10 @@ impl Provider for RustCrypto {
         Ok(match key {
             SigningKey::Es256(key) => Jwk {
                 d: Some(jwk::encode(&key.to_bytes())),
+                ..public
+            },
+            SigningKey::EdDsa(key) => Jwk {
+                d: Some(jwk::encode(key.as_bytes())),
                 ..public
             },
             SigningKey::MlDsa44(key) => Jwk {
@@ -332,6 +352,12 @@ impl Provider for RustCrypto {
                     ..Jwk::default()
                 }
             }
+            SigningKey::EdDsa(key) => Jwk {
+                kty: "OKP".into(),
+                crv: Some("Ed25519".into()),
+                x: Some(jwk::encode(key.verifying_key().as_bytes())),
+                ..Jwk::default()
+            },
             SigningKey::MlDsa44(key) => akp(SignatureAlgorithm::MlDsa44, ml_dsa_public(key)),
             SigningKey::MlDsa65(key) => akp(SignatureAlgorithm::MlDsa65, ml_dsa_public(key)),
             SigningKey::MlDsa87(key) => akp(SignatureAlgorithm::MlDsa87, ml_dsa_public(key)),
@@ -341,6 +367,7 @@ impl Provider for RustCrypto {
     fn signing_algorithm(key: &SigningKey) -> SignatureAlgorithm {
         match key {
             SigningKey::Es256(_) => SignatureAlgorithm::Es256,
+            SigningKey::EdDsa(_) => SignatureAlgorithm::EdDsa,
             SigningKey::MlDsa44(_) => SignatureAlgorithm::MlDsa44,
             SigningKey::MlDsa65(_) => SignatureAlgorithm::MlDsa65,
             SigningKey::MlDsa87(_) => SignatureAlgorithm::MlDsa87,
@@ -351,6 +378,11 @@ impl Provider for RustCrypto {
         match key {
             SigningKey::Es256(key) => {
                 let signature: ecdsa::Signature = signature::Signer::sign(key.as_ref(), data);
+                Ok(signature.to_bytes().to_vec())
+            }
+            SigningKey::EdDsa(key) => {
+                let signature: ed25519_dalek::Signature =
+                    signature::Signer::sign(key.as_ref(), data);
                 Ok(signature.to_bytes().to_vec())
             }
             SigningKey::MlDsa44(key) => ml_dsa_sign(key, data),

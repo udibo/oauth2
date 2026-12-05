@@ -72,6 +72,8 @@ rust-crypto = [
     "dep:signature",
     "dep:subtle",
 ]
+# `crypto::PrivateKey`, for test tooling that signs (a software WebAuthn authenticator).
+test-keys = []
 # The resource server: verify access tokens.
 resource = ["dep:async-trait", "dep:futures-util"]
 # The authorization server.
