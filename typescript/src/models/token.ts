@@ -6,7 +6,7 @@ import type { AuthenticationContext } from "./authentication.ts";
  * Token model representing an access token.
  *
  * Returned by the token services and the resource server, and part of the
- * public `TokenServiceInterface` / `TokenReaderInterface` surface that
+ * public `TokenStore` / `TokenReaderInterface` surface that
  * consumers implement. The generic parameters allow customizing the client,
  * user, and scope types.
  */
@@ -162,7 +162,7 @@ export interface RefreshToken<
    * When the rotation family was first issued: set alongside
    * {@linkcode RefreshToken.familyId} at first issuance and carried unchanged
    * through every rotation. It anchors the absolute cap
-   * ({@linkcode TokenServiceInterface.refreshTokenFamilyExpiresAt}), so a token
+   * ({@linkcode TokenStore.refreshTokenFamilyExpiresAt}), so a token
    * service that persists refresh tokens **must** persist and restore it —
    * dropping it on the round trip disables the cap.
    *

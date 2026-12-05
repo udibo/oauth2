@@ -36,13 +36,17 @@ import {
 import type { ClientServiceInterface } from "../services/client.ts";
 import type {
   AccessTokenExtensions,
-  TokenServiceInterface,
+  TokenGenerator,
+  TokenPolicy,
+  TokenStore,
 } from "../services/token.ts";
 
 /**
- * The core services every grant needs: client lookup/authentication and token
- * storage. Each grant defines its own services interface by extending this with
- * the grant-specific services it resolves (e.g. `authorizationCodeService`).
+ * The core services every grant needs: client lookup/authentication, token
+ * storage, the policy that decides scope and expiry, and the generator that
+ * mints token strings. Each grant defines its own services interface by
+ * extending this with the grant-specific services it resolves (e.g.
+ * `authorizationCodeService`).
  */
 export interface GrantServices<
   Client extends ClientInterface,
@@ -51,8 +55,12 @@ export interface GrantServices<
 > {
   /** Looks up and authenticates clients presenting a token request. */
   clientService: ClientServiceInterface<Client, User>;
-  /** Generates and persists access and refresh tokens. */
-  tokenService: TokenServiceInterface<Client, User, Scope>;
+  /** Persists access and refresh tokens. */
+  tokenService: TokenStore<Client, User, Scope>;
+  /** Decides the scope and expiries of issued tokens. */
+  tokenPolicy: TokenPolicy<Client, User, Scope>;
+  /** Mints access and refresh token strings. */
+  tokenGenerator: TokenGenerator<Client, User, Scope>;
 }
 
 /**
@@ -142,9 +150,8 @@ export interface GrantOptions<
   /** Scope constructor used to parse scope strings. Defaults to {@linkcode BasicScope}. */
   Scope?: ScopeConstructor<Scope>;
   /**
-   * Whether to issue a refresh token with tokens that have a user, when the
-   * token service generates one. Defaults to `false`; tokens without a user
-   * never get one.
+   * Whether to issue a refresh token with tokens that have a user. Defaults
+   * to `false`; tokens without a user never get one.
    */
   allowRefreshToken?: boolean;
   /** Time source for expiry checks. Defaults to {@linkcode systemClock}. */
@@ -213,14 +220,14 @@ export function parseScope<Scope extends AbstractScope>(
 
 /**
  * Returns the scope to grant the client and user, per the
- * `TokenServiceInterface.acceptedScope` decision: the requested scope on
- * `accept`, the decision's scope on `narrow`.
+ * `TokenPolicy.acceptedScope` decision: the requested scope on `accept`, the
+ * decision's scope on `grant`.
  *
  * `user` is `undefined` when the client is acting as its own resource owner
- * (client credentials, RFC 6749 §4.4), so the token service decides scope
- * from the client alone.
+ * (client credentials, RFC 6749 §4.4), so the policy decides scope from the
+ * client alone.
  *
- * @throws {InvalidScopeError} If the token service rejects the scope.
+ * @throws {InvalidScopeError} If the policy rejects the scope.
  */
 export async function acceptScope<
   Client extends ClientInterface,
@@ -229,10 +236,10 @@ export async function acceptScope<
 >(
   client: Client,
   user: User | undefined,
-  scope: Scope | null | undefined,
-  tokenService: TokenServiceInterface<Client, User, Scope>,
-): Promise<Scope | null | undefined> {
-  const decision = await tokenService.acceptedScope(client, user, scope);
+  scope: Scope | undefined,
+  tokenPolicy: TokenPolicy<Client, User, Scope>,
+): Promise<Scope | undefined> {
+  const decision = await tokenPolicy.acceptedScope(client, user, scope);
   switch (decision.kind) {
     case "accept":
       return scope;
@@ -275,27 +282,66 @@ export function capAtFamilyExpiry<
 }
 
 /**
- * Generates a token for a client and user from a resolved `tokenService`.
- * Includes a refresh token if `settings.allowRefreshToken`, which starts a new
- * rotation family: `familyId` plus the `familyCreatedAt` anchor the refresh
- * grant caps rotations against. When the token service caps families
- * ({@linkcode TokenServiceInterface.refreshTokenFamilyExpiresAt}), both
- * expiries are clamped to the new family's ceiling.
+ * What a grant asks {@linkcode generateToken} to issue.
  *
- * Pass `user: undefined` for a token the client holds as its own resource
- * owner (client credentials, RFC 6749 §4.4). Such a token is never issued a
- * refresh token whatever `allowRefreshToken` says — there is no resource
- * owner whose authorization a rotation could carry forward.
- * `authenticationContext` is verified event evidence, snapshotted before
- * generation and carried to storage. Omit it when unknown; it is discarded
- * for tokens with no user. `familyExpiresAt` is the ceiling of an existing
- * rotation family the token joins (the refresh grant passes it); the
- * expiries are clamped to it before the access token string is generated,
- * so a signed token's `exp` matches the stored expiry. `resource` is the
- * exact URI accepted by the resource policy; it is retained in the token and
- * passed to audience-aware generation. `extensions` are claims the token
- * states, such as token exchange's `actor` or a DPoP key's `confirmation`;
- * they are retained in the token and passed to generation.
+ * @example
+ * ```ts
+ * import type { GenerateTokenRequest } from "@udibo/oauth2/server/authorization";
+ * import type { ClientInterface } from "@udibo/oauth2/server";
+ *
+ * const request: GenerateTokenRequest<ClientInterface, { id: string }> = {
+ *   client: { id: "client-1" },
+ *   user: { id: "user-1" },
+ * };
+ * ```
+ */
+export interface GenerateTokenRequest<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope = BasicScope,
+> {
+  /** The client the token is issued to. */
+  readonly client: Client;
+  /**
+   * The resource owner. Omit it for a token the client holds as its own
+   * resource owner (client credentials, RFC 6749 §4.4); such a token is never
+   * issued a refresh token, whatever `allowRefreshToken` says.
+   */
+  readonly user?: User;
+  /** The granted scope. */
+  readonly scope?: Scope;
+  /**
+   * Verified authentication event evidence, snapshotted before generation
+   * and carried to storage. Omit it when unknown; it is discarded for tokens
+   * with no user.
+   */
+  readonly authenticationContext?: AuthenticationContext;
+  /**
+   * The ceiling of an existing rotation family the token joins (the refresh
+   * grant passes it). The expiries are clamped to it before the access token
+   * string is generated, so a signed token's `exp` matches the stored expiry.
+   */
+  readonly familyExpiresAt?: Date;
+  /**
+   * The exact URI accepted by the resource policy, retained in the token and
+   * passed to the generator.
+   */
+  readonly resource?: string;
+  /**
+   * Claims the token states, such as token exchange's `actor` or a DPoP key's
+   * `confirmation`; retained in the token and passed to the generator.
+   */
+  readonly extensions?: AccessTokenExtensions;
+}
+
+/**
+ * Builds a token for `request`: expiries from the resolved `tokenPolicy`,
+ * strings from the resolved `tokenGenerator`. Includes a refresh token if
+ * `settings.allowRefreshToken` and the token has a user, which starts a new
+ * rotation family: `familyId` plus the `familyCreatedAt` anchor the refresh
+ * grant caps rotations against. When the policy caps families
+ * ({@linkcode TokenPolicy.refreshTokenFamilyExpiresAt}), both expiries are
+ * clamped to the new family's ceiling. The token is returned unsaved.
  */
 export async function generateToken<
   Client extends ClientInterface,
@@ -303,19 +349,18 @@ export async function generateToken<
   Scope extends AbstractScope,
 >(
   settings: Pick<GrantSettings<Scope>, "allowRefreshToken" | "clock">,
-  client: Client,
-  user: User | undefined,
-  scope: Scope | null | undefined,
-  tokenService: TokenServiceInterface<Client, User, Scope>,
-  authenticationContext?: AuthenticationContext,
-  familyExpiresAt?: Date,
-  resource?: string,
-  extensions?: AccessTokenExtensions,
+  services: {
+    tokenPolicy: TokenPolicy<Client, User, Scope>;
+    tokenGenerator: TokenGenerator<Client, User, Scope>;
+  },
+  request: GenerateTokenRequest<Client, User, Scope>,
 ): Promise<Token<Client, User, Scope>> {
+  const { tokenPolicy, tokenGenerator } = services;
+  const { client, user, scope, resource, extensions } = request;
   const event =
     user === undefined
       ? undefined
-      : snapshotAuthenticationContext(authenticationContext);
+      : snapshotAuthenticationContext(request.authenticationContext);
   const token: Token<Client, User, Scope> = { accessToken: "", client };
   if (resource !== undefined) token.resource = resource;
   if (extensions?.actor) token.actor = extensions.actor;
@@ -328,7 +373,7 @@ export async function generateToken<
   if (user !== undefined) token.user = user;
   if (scope) token.scope = scope;
 
-  const accessTokenExpiresAt = await tokenService.accessTokenExpiresAt(
+  const accessTokenExpiresAt = await tokenPolicy.accessTokenExpiresAt(
     client,
     user,
     scope,
@@ -337,67 +382,52 @@ export async function generateToken<
 
   let result: Token<Client, User, Scope> | RefreshToken<Client, User, Scope> =
     token;
-  let ceiling = familyExpiresAt;
+  let ceiling = request.familyExpiresAt;
 
   if (settings.allowRefreshToken && user !== undefined) {
-    const refreshToken = await tokenService.generateRefreshToken(
+    const familyCreatedAt = new Date(settings.clock.now());
+    const withRefresh: RefreshToken<Client, User, Scope> = {
+      ...token,
+      refreshToken: await tokenGenerator.generateRefreshToken({
+        client,
+        user,
+        scope,
+      }),
+      familyId: crypto.randomUUID(),
+      familyCreatedAt,
+    };
+    const refreshTokenExpiresAt = await tokenPolicy.refreshTokenExpiresAt(
       client,
       user,
       scope,
     );
-    if (refreshToken) {
-      const familyCreatedAt = new Date(settings.clock.now());
-      const withRefresh: RefreshToken<Client, User, Scope> = {
-        ...token,
-        refreshToken,
-        familyId: crypto.randomUUID(),
-        familyCreatedAt,
-      };
-      const refreshTokenExpiresAt = await tokenService.refreshTokenExpiresAt(
-        client,
-        user,
-        scope,
-      );
-      if (refreshTokenExpiresAt) {
-        withRefresh.refreshTokenExpiresAt = refreshTokenExpiresAt;
-      }
-      const newFamilyExpiresAt = await tokenService.refreshTokenFamilyExpiresAt(
-        client,
-        user,
-        familyCreatedAt,
-        scope,
-      );
-      if (newFamilyExpiresAt) {
-        ceiling =
-          ceiling && ceiling < newFamilyExpiresAt
-            ? ceiling
-            : newFamilyExpiresAt;
-      }
-      result = withRefresh;
+    if (refreshTokenExpiresAt) {
+      withRefresh.refreshTokenExpiresAt = refreshTokenExpiresAt;
     }
+    const newFamilyExpiresAt = await tokenPolicy.refreshTokenFamilyExpiresAt(
+      client,
+      user,
+      familyCreatedAt,
+      scope,
+    );
+    if (newFamilyExpiresAt) {
+      ceiling =
+        ceiling && ceiling < newFamilyExpiresAt ? ceiling : newFamilyExpiresAt;
+    }
+    result = withRefresh;
   }
 
   if (ceiling) capAtFamilyExpiry(result, ceiling);
 
-  const generation = [
+  result.accessToken = await tokenGenerator.generateAccessToken({
     client,
     user,
     scope,
-    event,
-    result.accessTokenExpiresAt,
-  ] as const;
-  if (extensions) {
-    result.accessToken = await tokenService.generateAccessToken(
-      ...generation,
-      resource,
-      extensions,
-    );
-  } else {
-    result.accessToken =
-      resource === undefined
-        ? await tokenService.generateAccessToken(...generation)
-        : await tokenService.generateAccessToken(...generation, resource);
-  }
+    authenticationContext: event,
+    expiresAt: result.accessTokenExpiresAt,
+    resource,
+    extensions,
+  });
 
   return result;
 }

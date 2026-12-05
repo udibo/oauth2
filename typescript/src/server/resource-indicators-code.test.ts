@@ -6,7 +6,7 @@ import {
   basicAuthHeader,
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -18,11 +18,15 @@ import {
 } from "./authorization-server.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
-import type { ResourcePolicyContext } from "./services/token.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+  type ResourcePolicyContext,
+} from "./services/token.ts";
 import { JwksTokenReader } from "./jwks-token-reader.ts";
 import {
-  createJwtAccessTokenGenerator,
   generateSigningKey,
+  jwtTokenGenerator,
   StaticSigningKeyProvider,
   verifyJwt,
 } from "./signing-keys.ts";
@@ -43,7 +47,7 @@ type Policy = (
   client: TestClient,
   user: TestUser | undefined,
   resource: string | undefined,
-  scope?: BasicScope | null,
+  scope?: BasicScope,
   context?: ResourcePolicyContext,
 ) => Promise<boolean>;
 type Bound = Token<TestClient, TestUser>;
@@ -70,7 +74,7 @@ async function fixture(
   options: {
     code?: boolean;
     refresh?: boolean;
-    policy?: Policy | false;
+    policy?: Policy;
     audience?: string;
   } = {},
 ) {
@@ -84,7 +88,7 @@ async function fixture(
     TestClient,
     TestUser
   >({ clientService, userService });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     authorizationCodeService,
@@ -96,9 +100,6 @@ async function fixture(
         user?.id === ALICE.id &&
         (resource === undefined || resource === RESOURCE)),
   );
-  if (options.policy !== false) {
-    Object.assign(tokenService, { acceptedResource: policy });
-  }
   Object.assign(tokenService, {
     exchangeCode: async (
       code: AuthorizationCode<TestClient, TestUser>,
@@ -109,18 +110,26 @@ async function fixture(
         : undefined,
   });
   const signingKey = await generateSigningKey();
-  if (options.audience !== undefined) {
-    const generate = createJwtAccessTokenGenerator({
-      signingKeys: new StaticSigningKeyProvider(signingKey),
-      issuer: ISSUER,
-      audience: options.audience,
-    });
-    Object.assign(tokenService, { generateAccessToken: generate });
-  }
-  const services = { clientService, tokenService, authorizationCodeService };
+  const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+  const tokenGenerator =
+    options.audience === undefined
+      ? opaqueTokenGenerator<TestClient, TestUser>()
+      : jwtTokenGenerator<TestClient, TestUser>({
+          signingKeys: new StaticSigningKeyProvider(signingKey),
+          issuer: ISSUER,
+          audience: options.audience,
+        });
+  const services = {
+    clientService,
+    tokenService,
+    tokenPolicy,
+    tokenGenerator,
+    authorizationCodeService,
+  };
   const codeGrant = new AuthorizationCodeGrant({
     resolve: () => services,
-    resourceIndicators: options.code ?? true,
+    resourceIndicators:
+      options.code === false ? undefined : { acceptedResource: policy },
   });
   const refreshGrant = new RefreshTokenGrant({
     resolve: () => services,
@@ -132,7 +141,7 @@ async function fixture(
     signingKeys: new StaticSigningKeyProvider(signingKey),
     introspectionClaims: () => ({ aud: OTHER }),
   });
-  const generated = vi.spyOn(tokenService, "generateAccessToken");
+  const generated = vi.spyOn(tokenGenerator, "generateAccessToken");
   const savedTokens = vi.spyOn(tokenService, "save");
   const savedCodes = vi.spyOn(authorizationCodeService, "save");
   const rotate = vi.spyOn(tokenService, "rotate");
@@ -247,6 +256,7 @@ async function fixture(
     server,
     codeGrant,
     tokenService,
+    tokenPolicy,
     authorizationCodeService,
     signingKey,
     policy,
@@ -297,7 +307,7 @@ function expectRedirectError(response: Response, error: string): URL {
 }
 
 describe("without resourceIndicators on the code and refresh grants", () => {
-  it("ignores resource at authorization and exchange, even when acceptedResource is set", async () => {
+  it("ignores resource at authorization and exchange", async () => {
     const f = await fixture({ code: false, refresh: false });
     const code = await f.issueCode([RESOURCE, `${OTHER}#fragment`]);
     expect(f.policy).not.toHaveBeenCalled();
@@ -310,7 +320,7 @@ describe("without resourceIndicators on the code and refresh grants", () => {
     expect(
       (await f.tokenService.getToken(body.access_token))?.resource,
     ).toBeUndefined();
-    expect(f.generated.mock.calls[0]).toHaveLength(5);
+    expect(f.generated.mock.calls[0]?.[0].resource).toBeUndefined();
     expect(f.policy).not.toHaveBeenCalled();
   });
 
@@ -392,7 +402,7 @@ describe("authorization request with resourceIndicators", () => {
 
   it("asks the policy with the consented scope", async () => {
     const f = await fixture();
-    vi.spyOn(f.tokenService, "acceptedScope").mockResolvedValue({
+    vi.spyOn(f.tokenPolicy, "acceptedScope").mockResolvedValue({
       kind: "grant",
       scope: new BasicScope("read"),
     });
@@ -457,12 +467,6 @@ describe("authorization request with resourceIndicators", () => {
     expect((await response.json()).error).toBe("invalid_client");
   });
 
-  it("fails loudly when the token service has no acceptedResource policy", async () => {
-    const f = await fixture({ policy: false });
-    expectRedirectError(await f.authorize([RESOURCE]), "server_error");
-    expect(f.savedCodes).not.toHaveBeenCalled();
-  });
-
   it("refuses a code store whose save result drops the resource", async () => {
     const f = await fixture();
     const realSave = MemoryAuthorizationCodeService.prototype.save.bind(
@@ -516,7 +520,7 @@ describe("authorization code exchange with resourceIndicators", () => {
       expect(
         (await f.tokenService.getRefreshToken(body.refresh_token))?.resource,
       ).toBe(RESOURCE);
-      expect(f.generated.mock.calls[0]?.at(5)).toBe(RESOURCE);
+      expect(f.generated.mock.calls[0]?.[0].resource).toBe(RESOURCE);
       expect(f.policy).toHaveBeenCalledOnce();
     });
   }
@@ -555,7 +559,7 @@ describe("authorization code exchange with resourceIndicators", () => {
     expect(
       (await f.tokenService.getRefreshToken(body.refresh_token))?.resource,
     ).toBeUndefined();
-    expect(f.generated.mock.calls[0]).toHaveLength(5);
+    expect(f.generated.mock.calls[0]?.[0].resource).toBeUndefined();
   });
 
   it("refuses to add a resource at the token request to a code issued without one", async () => {
@@ -701,7 +705,7 @@ describe("refresh with resourceIndicators", () => {
         body.refresh_token,
       )) as BoundRefresh | undefined;
       expect(successor?.resource).toBe(RESOURCE);
-      expect(f.generated.mock.lastCall?.at(5)).toBe(RESOURCE);
+      expect(f.generated.mock.lastCall?.[0].resource).toBe(RESOURCE);
       expect(await f.tokenService.getRefreshToken(current)).toBeUndefined();
       current = body.refresh_token;
     }
@@ -765,7 +769,7 @@ describe("refresh with resourceIndicators", () => {
     expect(
       (await f.tokenService.getRefreshToken(body.refresh_token))?.resource,
     ).toBeUndefined();
-    expect(f.generated.mock.lastCall).toHaveLength(5);
+    expect(f.generated.mock.lastCall?.[0].resource).toBeUndefined();
   });
 
   it("refuses a successor whose store dropped the binding", async () => {
@@ -774,7 +778,7 @@ describe("refresh with resourceIndicators", () => {
     const realGet = f.tokenService.getRefreshToken.bind(f.tokenService);
     f.rotate.mockImplementation(async (current, next) => {
       const { resource: _resource, ...dropped } = next;
-      return await MemoryTokenService.prototype.rotate.call(
+      return await MemoryTokenStore.prototype.rotate.call(
         f.tokenService,
         current,
         dropped,
@@ -956,7 +960,7 @@ describe("additional resource binding cases", () => {
     const f = await fixture();
     const code = await f.issueCode([]);
     f.savedTokens.mockImplementation((async (token: Bound) => ({
-      ...(await MemoryTokenService.prototype.save.call(f.tokenService, token)),
+      ...(await MemoryTokenStore.prototype.save.call(f.tokenService, token)),
       resource: OTHER,
     })) as typeof f.tokenService.save);
     const response = await f.exchange(code);
@@ -1077,26 +1081,10 @@ describe("additional resource binding cases", () => {
     });
   }
 
-  it("keeps the binding when the token service does not rotate the refresh token", async () => {
-    const f = await fixture();
-    const issued = await issueTokens(f);
-    vi.spyOn(f.tokenService, "generateRefreshToken").mockResolvedValue(
-      undefined,
-    );
-    const response = await f.refresh(issued.refresh_token);
-    const body = await response.json();
-    expect(response.status, JSON.stringify(body)).toBe(200);
-    expect((await f.tokenService.getToken(body.access_token))?.resource).toBe(
-      RESOURCE,
-    );
-    expect(f.rotate.mock.calls[0]?.[1].refreshToken).toBe(issued.refresh_token);
-    expect(f.rotate.mock.calls[0]?.[1].resource).toBe(RESOURCE);
-  });
-
   it("keeps a bound code bound after the code grant's option is turned off", async () => {
     const f = await fixture();
     const code = await f.issueCode();
-    Object.defineProperty(f.codeGrant, "resourceIndicators", { value: false });
+    Object.defineProperty(f.codeGrant, "resourcePolicy", { value: undefined });
     const response = await f.exchange(code, [OTHER]);
     const body = await response.json();
     expect(response.status, JSON.stringify(body)).toBe(200);

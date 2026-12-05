@@ -1,5 +1,5 @@
 suite: device-code-exchange
-trait: TokenServiceInterface
+trait: DeviceCodeTokenStore
 runner: runDeviceCodeExchangeContractTests
 source: typescript/src/testing/contract/device-code-exchange.ts
 cases:

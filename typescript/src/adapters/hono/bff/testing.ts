@@ -21,7 +21,7 @@ import { assert, beforeEach, describe, expect, it } from "vitest";
 import { delay } from "../../../utils/_delay.ts";
 import type { ClientInterface } from "../../../models/client.ts";
 import type { AbstractScope } from "../../../models/scope.ts";
-import type { TokenServiceInterface } from "../../../server/services/token.ts";
+import type { TokenStore } from "../../../server/services/token.ts";
 import type { TokenBundle, UserInfoClaims } from "../../../client/mod.ts";
 import type { HonoBff } from "./bff.ts";
 import { InvalidGrantError } from "../../../errors.ts";
@@ -114,7 +114,7 @@ export interface CreateAuthenticatedTestSessionOptions<
    * here so {@link HonoBff.protect} recognizes it — pass the SAME token
    * service the BFF's resource server validates against.
    */
-  tokenService: TokenServiceInterface<Client, User, Scope>;
+  tokenService: TokenStore<Client, User, Scope>;
   /** Client the token is issued to. */
   client: Client;
   /** User the token is issued for. */

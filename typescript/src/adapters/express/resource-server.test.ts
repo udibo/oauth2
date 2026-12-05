@@ -8,7 +8,7 @@ import { InvalidRequestError } from "../../errors.ts";
 import { BasicScope } from "../../models/scope.ts";
 import {
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -60,7 +60,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
   beforeEach(async () => {
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService(userService);
-    const tokenService = new MemoryTokenService({ clientService, userService });
+    const tokenService = new MemoryTokenStore({ clientService, userService });
     await userService.add(testUser, "password");
     await clientService.add(testClient);
     await tokenService.save({

@@ -1,5 +1,5 @@
 suite: token-rotation
-trait: TokenServiceInterface
+trait: RefreshTokenStore
 runner: runTokenRotationContractTests
 source: typescript/src/testing/contract/token-rotation.ts
 cases:

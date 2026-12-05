@@ -4,16 +4,29 @@ import { BasicScope } from "../../models/scope.ts";
 import { ManualClock } from "../../testing/clock.ts";
 import type { TestClient, TestUser } from "../../testing/_test_fixtures.ts";
 import { authorizationCodeServiceDefaults } from "./authorization-code.ts";
-import { tokenServiceDefaults } from "./token.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "./token.ts";
 
 const testClient: TestClient = { id: "client-1" };
 const testUser: TestUser = { id: "user-1", username: "testuser" };
 const START = Date.parse("2026-01-01T00:00:00.000Z");
 
-describe("tokenServiceDefaults", () => {
+describe("opaqueTokenGenerator", () => {
+  it("generates a distinct opaque access and refresh token each call", async () => {
+    const generator = opaqueTokenGenerator<TestClient, TestUser>();
+    const request = { client: testClient, user: testUser };
+    const tokens = [
+      await generator.generateAccessToken(request),
+      await generator.generateAccessToken(request),
+      await generator.generateRefreshToken(request),
+    ];
+    expect(new Set(tokens).size).toBe(3);
+  });
+});
+
+describe("defaultTokenPolicy", () => {
   it("accepts the requested scope unchanged", async () => {
     const scope = new BasicScope("read");
-    const defaults = tokenServiceDefaults<TestClient, TestUser>();
+    const defaults = defaultTokenPolicy<TestClient, TestUser>();
     expect(
       await defaults.acceptedScope(testClient, testUser, scope),
     ).toStrictEqual({ kind: "accept" });
@@ -22,18 +35,8 @@ describe("tokenServiceDefaults", () => {
     ).toStrictEqual({ kind: "accept" });
   });
 
-  it("generates a distinct opaque access and refresh token each call", async () => {
-    const defaults = tokenServiceDefaults<TestClient, TestUser>();
-    const tokens = [
-      await defaults.generateAccessToken(testClient, testUser),
-      await defaults.generateAccessToken(testClient, testUser),
-      await defaults.generateRefreshToken(testClient, testUser),
-    ];
-    expect(new Set(tokens).size).toBe(3);
-  });
-
   it("expires access tokens after an hour and refresh tokens after 14 days by default", async () => {
-    const defaults = tokenServiceDefaults<TestClient, TestUser>({
+    const defaults = defaultTokenPolicy<TestClient, TestUser>({
       clock: new ManualClock(START),
     });
     expect(
@@ -46,7 +49,7 @@ describe("tokenServiceDefaults", () => {
 
   it("reads the configured lifetimes from the clock at each call", async () => {
     const clock = new ManualClock(START);
-    const defaults = tokenServiceDefaults<TestClient, TestUser>({
+    const defaults = defaultTokenPolicy<TestClient, TestUser>({
       accessTokenLifetime: 60,
       refreshTokenLifetime: 120,
       clock,
@@ -64,7 +67,7 @@ describe("tokenServiceDefaults", () => {
     it("rejects a sliding lifetime longer than the absolute cap", () => {
       thrown(
         () =>
-          tokenServiceDefaults({
+          defaultTokenPolicy({
             refreshTokenLifetime: 1209600,
             refreshTokenMaxLifetime: 86400,
           }),
@@ -75,13 +78,13 @@ describe("tokenServiceDefaults", () => {
 
     it("rejects the default sliding lifetime against a shorter cap", () => {
       thrown(
-        () => tokenServiceDefaults({ refreshTokenMaxLifetime: 86400 }),
+        () => defaultTokenPolicy({ refreshTokenMaxLifetime: 86400 }),
         TypeError,
       );
     });
 
     it("accepts a sliding lifetime equal to the cap", async () => {
-      const defaults = tokenServiceDefaults<TestClient, TestUser>({
+      const defaults = defaultTokenPolicy<TestClient, TestUser>({
         refreshTokenLifetime: 86400,
         refreshTokenMaxLifetime: 86400,
       });
@@ -100,7 +103,7 @@ describe("tokenServiceDefaults", () => {
 
   describe("refreshTokenFamilyExpiresAt", () => {
     it("caps the family at its anchor plus the maximum lifetime", async () => {
-      const defaults = tokenServiceDefaults<TestClient, TestUser>({
+      const defaults = defaultTokenPolicy<TestClient, TestUser>({
         refreshTokenLifetime: 86400,
         refreshTokenMaxLifetime: 2592000,
       });
@@ -116,7 +119,7 @@ describe("tokenServiceDefaults", () => {
     });
 
     it("leaves the family uncapped when no maximum is configured", async () => {
-      const defaults = tokenServiceDefaults<TestClient, TestUser>();
+      const defaults = defaultTokenPolicy<TestClient, TestUser>();
       expect(
         await defaults.refreshTokenFamilyExpiresAt(
           testClient,

@@ -1,0 +1,14 @@
+suite: token-generator
+trait: TokenGenerator
+runner: runTokenGeneratorContractTests
+source: typescript/src/testing/contract/token-policy.ts
+cases:
+  - id: token-generator/produces-unique-access-tokens
+    rule: "generateAccessToken produces a distinct string on every call"
+    kind: behavior
+  - id: token-generator/produces-unique-refresh-tokens
+    rule: "generateRefreshToken produces a distinct string on every call"
+    kind: behavior
+  - id: token-generator/generates-access-token-client-no-user
+    rule: "generateAccessToken produces a non-empty string for a client with no user"
+    kind: behavior

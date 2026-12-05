@@ -106,6 +106,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `bindingExtensions` | `udibo_oauth2::authorization::grants::binding_extensions` | authorization |  |
 | `capAtFamilyExpiry` | `udibo_oauth2::authorization::grants::cap_at_family_expiry` | authorization |  |
 | `generateToken` | `udibo_oauth2::authorization::grants::generate_token` | authorization |  |
+| `GenerateTokenRequest` | `udibo_oauth2::authorization::grants::GenerateTokenRequest` | authorization |  |
 | `Grant` | `udibo_oauth2::authorization::grants::Grant` | authorization |  |
 | `GrantOptions` | `udibo_oauth2::authorization::grants::GrantOptions` | authorization |  |
 | `GrantServices` | `udibo_oauth2::authorization::grants::GrantServices` | authorization |  |
@@ -125,7 +126,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `checkClientTokenSizes` | `udibo_oauth2::authorization::signing_keys::check_client_token_sizes` | authorization |  |
 | `CheckClientTokenSizesOptions` | `udibo_oauth2::authorization::signing_keys::CheckClientTokenSizesOptions` | authorization |  |
 | `ClientTokenSizes` | `udibo_oauth2::authorization::signing_keys::ClientTokenSizes` | authorization |  |
-| `createJwtAccessTokenGenerator` | `udibo_oauth2::authorization::signing_keys::create_jwt_access_token_generator` | authorization |  |
+| `jwtTokenGenerator` | `udibo_oauth2::authorization::signing_keys::jwt_token_generator` | authorization |  |
+| `JwtTokenGeneratorOptions` | `udibo_oauth2::authorization::signing_keys::JwtTokenGeneratorOptions` | authorization |  |
 | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | `udibo_oauth2::authorization::signing_keys::DEFAULT_MAX_ACCESS_TOKEN_BYTES` | authorization |  |
 | `DEFAULT_MAX_ID_TOKEN_BYTES` | `udibo_oauth2::authorization::signing_keys::DEFAULT_MAX_ID_TOKEN_BYTES` | authorization |  |
 | `exportSigningKeyJwk` | `udibo_oauth2::authorization::signing_keys::export_signing_key_jwk` | authorization |  |
@@ -160,15 +162,20 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `TokenExchangeGrantOptions` | `udibo_oauth2::authorization::grants::TokenExchangeGrantOptions` | authorization |  |
 | `TokenExchangeGrantServices` | `udibo_oauth2::authorization::grants::TokenExchangeGrantServices` | authorization |  |
 | `AccessTokenExtensions` | `udibo_oauth2::services::AccessTokenExtensions` | resource, authorization |  |
-| `AuthorizationCodeTokenService` | `udibo_oauth2::services::AuthorizationCodeTokenService` | resource, authorization |  |
-| `DeviceCodeTokenService` | `udibo_oauth2::services::DeviceCodeTokenService` | resource, authorization |  |
-| `RefreshTokenService` | `udibo_oauth2::services::RefreshTokenService` | resource, authorization |  |
+| `AccessTokenRequest` | `udibo_oauth2::services::AccessTokenRequest` | resource, authorization |  |
+| `AuthorizationCodeTokenStore` | `udibo_oauth2::services::AuthorizationCodeTokenStore` | resource, authorization |  |
+| `defaultTokenPolicy` | `udibo_oauth2::services::default_token_policy` | resource, authorization |  |
+| `DefaultTokenPolicyOptions` | `udibo_oauth2::services::DefaultTokenPolicyOptions` | resource, authorization |  |
+| `DeviceCodeTokenStore` | `udibo_oauth2::services::DeviceCodeTokenStore` | resource, authorization |  |
+| `opaqueTokenGenerator` | `udibo_oauth2::services::opaque_token_generator` | resource, authorization |  |
+| `RefreshTokenRequest` | `udibo_oauth2::services::RefreshTokenRequest` | resource, authorization |  |
+| `RefreshTokenStore` | `udibo_oauth2::services::RefreshTokenStore` | resource, authorization |  |
+| `ResourcePolicy` | `udibo_oauth2::services::ResourcePolicy` | resource, authorization |  |
 | `ResourcePolicyContext` | `udibo_oauth2::services::ResourcePolicyContext` | resource, authorization |  |
 | `ScopeDecision` | `udibo_oauth2::services::ScopeDecision` | resource, authorization |  |
-| `TokenServiceDefaults` | `udibo_oauth2::services::TokenServiceDefaults` | resource, authorization |  |
-| `tokenServiceDefaults` | `udibo_oauth2::services::token_service_defaults` | resource, authorization |  |
-| `TokenServiceDefaultsOptions` | `udibo_oauth2::services::TokenServiceDefaultsOptions` | resource, authorization |  |
-| `TokenServiceInterface` | `udibo_oauth2::services::TokenService` | resource, authorization |  |
+| `TokenGenerator` | `udibo_oauth2::services::TokenGenerator` | resource, authorization |  |
+| `TokenPolicy` | `udibo_oauth2::services::TokenPolicy` | resource, authorization |  |
+| `TokenStore` | `udibo_oauth2::services::TokenStore` | resource, authorization |  |
 | `TokenTypeHint` | `udibo_oauth2::services::TokenTypeHint` | resource, authorization |  |
 | `ClientServiceInterface` | `udibo_oauth2::services::ClientService` | authorization |  |
 | `AuthorizationCodeServiceDefaults` |  |  | Not ported: The defaults are trait methods; see `authorizationCodeServiceDefaults`. |
@@ -778,8 +785,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `MemoryClientService` | `udibo_oauth2_testing::MemoryClientService` |  |  |
 | `MemoryDeviceAuthorizationService` | `udibo_oauth2_testing::MemoryDeviceAuthorizationService` |  |  |
 | `MemoryDeviceAuthorizationServiceOptions` |  |  | Not ported: `MemoryDeviceAuthorizationService::new` takes the client and user services, then `with_lifetime`, `with_interval` and `with_clock`. |
-| `MemoryTokenService` | `udibo_oauth2_testing::MemoryTokenService` |  |  |
-| `MemoryTokenServiceOptions` | `udibo_oauth2_testing::MemoryTokenServiceOptions` |  |  |
+| `MemoryTokenStore` | `udibo_oauth2_testing::MemoryTokenStore` |  |  |
+| `MemoryTokenStoreOptions` | `udibo_oauth2_testing::MemoryTokenStoreOptions` |  |  |
 | `MemoryUserService` | `udibo_oauth2_testing::MemoryUserService` |  | Keeps salted SHA-256 password hashes; PHC credentials move to `udibo-oauth2-identity`. |
 | `MemoryUserServiceOptions` |  |  | Not ported: `MemoryUserService::new` takes no options; the password hasher option moves with PHC credentials to `udibo-oauth2-identity`. |
 | `MemoryUserShape` | `udibo_oauth2_testing::MemoryUserShape` |  | A trait with `id()` and `username()`, required of `OAuth2Types::User` by the in-memory stores. |
@@ -818,16 +825,20 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `UserServiceContractOptions` | `udibo_oauth2_testing::contract::ServicesFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
 | `ClientServiceContractOptions` | `udibo_oauth2_testing::contract::ServicesFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
 | `runClientServiceContractTests` | `udibo_oauth2_testing::contract::run_client_service_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
-| `ContractTokenService` | `udibo_oauth2_testing::contract::ContractTokenService` |  |  |
-| `runTokenServiceContractTests` | `udibo_oauth2_testing::contract::run_token_service_contract_tests` |  |  |
-| `TokenServiceContractOptions` | `udibo_oauth2_testing::contract::TokenServiceContractOptions` |  |  |
+| `ContractTokenStore` | `udibo_oauth2_testing::contract::ContractTokenStore` |  |  |
+| `runTokenStoreContractTests` | `udibo_oauth2_testing::contract::run_token_store_contract_tests` |  |  |
+| `TokenStoreContractOptions` | `udibo_oauth2_testing::contract::TokenStoreContractOptions` |  |  |
+| `runTokenGeneratorContractTests` | `udibo_oauth2_testing::contract::run_token_generator_contract_tests` |  |  |
+| `runTokenPolicyContractTests` | `udibo_oauth2_testing::contract::run_token_policy_contract_tests` |  |  |
+| `TokenGeneratorContractOptions` | `udibo_oauth2_testing::contract::TokenGeneratorContractOptions` |  |  |
+| `TokenPolicyContractOptions` | `udibo_oauth2_testing::contract::TokenPolicyContractOptions` |  |  |
 | `runTokenExchangeContractTests` | `udibo_oauth2_testing::contract::run_token_exchange_contract_tests` |  |  |
 | `TokenExchangeContractOptions` | `udibo_oauth2_testing::contract::TokenExchangeContractOptions` |  |  |
 | `DpopReplayStoreContractOptions` | `udibo_oauth2_testing::contract::DpopReplayStoreContractOptions` |  |  |
 | `DpopTokenStorageContractOptions` | `udibo_oauth2_testing::contract::DpopTokenStorageContractOptions` |  |  |
 | `runDpopReplayStoreContractTests` | `udibo_oauth2_testing::contract::run_dpop_replay_store_contract_tests` |  |  |
 | `runDpopTokenStorageContractTests` | `udibo_oauth2_testing::contract::run_dpop_token_storage_contract_tests` |  |  |
-| `RotationTokenService` | `udibo_oauth2_testing::contract::RotationTokenService` |  |  |
+| `RotationTokenStore` | `udibo_oauth2_testing::contract::RotationTokenStore` |  |  |
 | `runTokenRotationContractTests` | `udibo_oauth2_testing::contract::run_token_rotation_contract_tests` |  |  |
 | `TokenRotationBarriers` | `udibo_oauth2_testing::contract::TokenRotationBarriers` |  |  |
 | `TokenRotationContractOptions` | `udibo_oauth2_testing::contract::TokenRotationContractOptions` |  |  |

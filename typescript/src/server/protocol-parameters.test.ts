@@ -11,7 +11,7 @@ import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -26,6 +26,7 @@ import { DeviceAuthorizationGrant } from "./grants/device-authorization.ts";
 import type { Grant } from "./grants/grant.ts";
 import { PasswordGrant } from "./grants/password.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
 
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 const CUSTOM_GRANT = "urn:example:custom";
@@ -47,7 +48,7 @@ async function createFixture(
     TestClient,
     TestUser
   >({ clientService, userService });
-  const tokenService = new MemoryTokenService<TestClient, TestUser>({
+  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
     clientService,
     userService,
     authorizationCodeService,
@@ -75,6 +76,8 @@ async function createFixture(
     userService,
     authorizationCodeService,
     deviceAuthorizationService,
+    tokenPolicy: defaultTokenPolicy<TestClient, TestUser>(),
+    tokenGenerator: opaqueTokenGenerator<TestClient, TestUser>(),
   };
   const grantResolve = vi.fn(() => services);
   const clientCredentials = new ClientCredentialsGrant({

@@ -1,5 +1,5 @@
 /**
- * Contract test suite for the storage a {@link TokenServiceInterface} must
+ * Contract test suite for the storage a {@link TokenStore} must
  * provide before it backs the token exchange grant (RFC 8693): the issued
  * token's `actor` chain and `exchangedFrom` link survive the save and read
  * round trip, and revoking a subject token ends every token exchanged from
@@ -13,7 +13,7 @@ import type { ClientInterface } from "../../models/client.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import type { ActorClaim, Token } from "../../models/token.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
-import type { TokenServiceInterface } from "../../server/services/token.ts";
+import type { TokenStore } from "../../server/services/token.ts";
 import type { UserServiceInterface } from "../../server/services/user.ts";
 import { sha256Hash } from "../../server/utils/hash.ts";
 import type { MemoryUserShape } from "../services.ts";
@@ -29,12 +29,12 @@ export interface TokenExchangeContractOptions<
     | Promise<{
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        tokenService: TokenServiceInterface<C, U, S>;
+        tokenService: TokenStore<C, U, S>;
       }>
     | {
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        tokenService: TokenServiceInterface<C, U, S>;
+        tokenService: TokenStore<C, U, S>;
       };
   /** Persists a user with the given password into the user service under test. */
   addUser(
@@ -63,7 +63,7 @@ export interface TokenExchangeContractOptions<
  * ```ts
  * import {
  *   MemoryClientService,
- *   MemoryTokenService,
+ *   MemoryTokenStore,
  *   MemoryUserService,
  * } from "@udibo/oauth2/testing";
  * import { runTokenExchangeContractTests } from "@udibo/oauth2/testing/contract";
@@ -77,7 +77,7 @@ export interface TokenExchangeContractOptions<
  *     const clientService = new MemoryClientService<ClientInterface, User>(
  *       userService,
  *     );
- *     const tokenService = new MemoryTokenService<ClientInterface, User>({
+ *     const tokenService = new MemoryTokenStore<ClientInterface, User>({
  *       clientService,
  *       userService,
  *     });
@@ -101,7 +101,7 @@ export function runTokenExchangeContractTests<
   const makeClient = options.makeClient ?? ((id: string) => ({ id }) as C);
 
   describe(options.describeName ?? "token exchange storage contract", () => {
-    let tokenService: TokenServiceInterface<C, U, S>;
+    let tokenService: TokenStore<C, U, S>;
     let user: U;
     let subjectClient: C;
     let agentClient: C;
@@ -129,11 +129,7 @@ export function runTokenExchangeContractTests<
       client: C,
       fields: { actor?: ActorClaim; exchangedFrom?: string } = {},
     ): Promise<string> {
-      const accessToken = await tokenService.generateAccessToken(
-        client,
-        user,
-        null,
-      );
+      const accessToken = crypto.randomUUID();
       const token: Token<C, U, S> = {
         accessToken,
         accessTokenExpiresAt: new Date(Date.now() + 3_600_000),

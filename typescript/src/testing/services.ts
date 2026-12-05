@@ -1,11 +1,10 @@
 /**
  * In-memory implementations of the authorization server's service interfaces.
  *
- * The `Memory*Service` family is the public, generic version of the fixtures
- * the library uses for its own tests. They satisfy the
- * `UserServiceInterface`, `ClientServiceInterface`, `TokenServiceInterface`,
- * `AuthorizationCodeServiceInterface`, and `DeviceAuthorizationServiceInterface`
- * contracts using `Map`-backed storage that lives only for the process /
+ * The `Memory*` family is the public, generic version of the fixtures the
+ * library uses for its own tests. They satisfy the `UserServiceInterface`,
+ * `ClientServiceInterface`, `TokenStore`, `AuthorizationCodeServiceInterface`,
+ * and `DeviceAuthorizationServiceInterface` contracts using `Map`-backed storage that lives only for the process /
  * test lifetime.
  *
  * They are deliberately **not** for production: tokens and codes vanish on
@@ -46,10 +45,9 @@ import type {
   DeviceAuthorizationServiceInterface,
 } from "../server/services/device-authorization.ts";
 import type {
-  AuthorizationCodeTokenService,
-  DeviceCodeTokenService,
-  RefreshTokenService,
-  ScopeDecision,
+  AuthorizationCodeTokenStore,
+  DeviceCodeTokenStore,
+  RefreshTokenStore,
   TokenTypeHint,
 } from "../server/services/token.ts";
 import { ServerError } from "../errors.ts";
@@ -255,8 +253,8 @@ export class MemoryClientService<
   }
 }
 
-/** Options for {@link MemoryTokenService}. */
-export interface MemoryTokenServiceOptions<
+/** Options for {@link MemoryTokenStore}. */
+export interface MemoryTokenStoreOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
   S extends AbstractScope = BasicScope,
@@ -265,17 +263,8 @@ export interface MemoryTokenServiceOptions<
   clientService: ClientServiceInterface<C, U>;
   /** Resolves users when hydrating stored tokens back into full records. */
   userService: UserServiceInterface<U>;
-  /** Default access-token lifetime in seconds. Defaults to 1 hour. */
-  accessTokenLifetime?: number;
-  /** Default refresh-token lifetime in seconds. Defaults to 14 days. */
-  refreshTokenLifetime?: number;
   /**
-   * Default absolute lifetime of a refresh-token family in seconds. Omit to
-   * leave rotation uncapped.
-   */
-  refreshTokenMaxLifetime?: number;
-  /**
-   * The code store {@linkcode MemoryTokenService.exchangeCode} claims codes
+   * The code store {@linkcode MemoryTokenStore.exchangeCode} claims codes
    * from; required for the authorization code grant. `exchangeCode` claims
    * from the code store's own map, so a subclass that overrides the code
    * store's `revoke` is bypassed.
@@ -283,7 +272,7 @@ export interface MemoryTokenServiceOptions<
   authorizationCodeService?: MemoryAuthorizationCodeService<C, U, S>;
   /**
    * The device-authorization store
-   * {@linkcode MemoryTokenService.exchangeDeviceCode} claims from; required
+   * {@linkcode MemoryTokenStore.exchangeDeviceCode} claims from; required
    * for the device authorization grant. `exchangeDeviceCode` claims from the
    * store's own maps, so a subclass that overrides the store's `revoke` is
    * bypassed.
@@ -314,35 +303,22 @@ interface StoredToken<S extends AbstractScope> {
 }
 
 /**
- * In-memory `TokenServiceInterface` implementation. Tokens are hashed on
- * write and looked up by hash, mirroring how a real database-backed token
- * service would store them.
- *
- * Per-client lifetime overrides are supported via three optional fields the
- * client may declare: `accessTokenLifetime`, `refreshTokenLifetime`, and
- * `refreshTokenMaxLifetime`. Each takes precedence over the service-wide
- * default when present.
+ * In-memory {@linkcode TokenStore}. Tokens are hashed on write and looked up
+ * by hash, mirroring how a real database-backed token store would keep them.
+ * Pair it with a `TokenPolicy` such as `defaultTokenPolicy()` and a
+ * `TokenGenerator` such as `opaqueTokenGenerator()`.
  */
-export class MemoryTokenService<
+export class MemoryTokenStore<
   C extends ClientInterface,
   U extends MemoryUserShape,
   S extends AbstractScope = BasicScope,
 >
   implements
-    AuthorizationCodeTokenService<C, U, S>,
-    DeviceCodeTokenService<C, U, S>,
-    RefreshTokenService<C, U, S>
+    AuthorizationCodeTokenStore<C, U, S>,
+    DeviceCodeTokenStore<C, U, S>,
+    RefreshTokenStore<C, U, S>
 {
   readonly #clock: Clock;
-  /** Service-wide access-token lifetime in seconds when a client sets none. */
-  accessTokenLifetime: number;
-  /** Service-wide refresh-token lifetime in seconds when a client sets none. */
-  refreshTokenLifetime: number;
-  /**
-   * Service-wide absolute refresh-token family lifetime in seconds when a
-   * client sets none. Undefined leaves families uncapped.
-   */
-  refreshTokenMaxLifetime?: number;
   #clientService: ClientServiceInterface<C, U>;
   #userService: UserServiceInterface<U>;
   #tokensByAccessHash = new Map<string, StoredToken<S>>();
@@ -364,18 +340,13 @@ export class MemoryTokenService<
   /**
    * Creates an empty token store.
    *
-   * @param options Backing client/user services, optional default token
-   * lifetimes, and the code and device stores that `exchangeCode` and
-   * `exchangeDeviceCode` claim from.
+   * @param options Backing client/user services, and the code and device
+   * stores that `exchangeCode` and `exchangeDeviceCode` claim from.
    */
-  constructor(options: MemoryTokenServiceOptions<C, U, S>) {
+  constructor(options: MemoryTokenStoreOptions<C, U, S>) {
     this.#clock = options.clock ?? systemClock;
     this.#clientService = options.clientService;
     this.#userService = options.userService;
-    this.accessTokenLifetime = options.accessTokenLifetime ?? 60 * 60;
-    this.refreshTokenLifetime =
-      options.refreshTokenLifetime ?? 14 * 24 * 60 * 60;
-    this.refreshTokenMaxLifetime = options.refreshTokenMaxLifetime;
     this.#codes = options.authorizationCodeService;
     this.#devices = options.deviceAuthorizationService;
   }
@@ -396,7 +367,7 @@ export class MemoryTokenService<
     const devices = this.#devices;
     if (!devices) {
       throw new ServerError(
-        "MemoryTokenService needs deviceAuthorizationService to exchange device codes",
+        "MemoryTokenStore needs deviceAuthorizationService to exchange device codes",
       );
     }
     const deviceCodeHash = await sha256Hash(authorization.deviceCode);
@@ -421,7 +392,7 @@ export class MemoryTokenService<
     const codes = this.#codes;
     if (!codes) {
       throw new ServerError(
-        "MemoryTokenService needs authorizationCodeService to exchange codes",
+        "MemoryTokenStore needs authorizationCodeService to exchange codes",
       );
     }
     const codeHash = await sha256Hash(authorizationCode.code);
@@ -432,88 +403,6 @@ export class MemoryTokenService<
     if (!claimStoredCode(codes, codeHash)) return undefined;
     this.#store(stored);
     return token;
-  }
-
-  /**
-   * Accepts the requested scope verbatim; the stub performs no scope
-   * narrowing. Return `{ kind: "reject" }` from a subclass to refuse a
-   * request.
-   */
-  acceptedScope(
-    _client: C,
-    _user: U,
-    _scope?: S | null,
-  ): Promise<ScopeDecision<S>> {
-    return Promise.resolve({ kind: "accept" });
-  }
-
-  /** Mints a random opaque access token. */
-  generateAccessToken(
-    _client: C,
-    _user: U,
-    _scope?: S | null,
-  ): Promise<string> {
-    return Promise.resolve(crypto.randomUUID());
-  }
-
-  /** Mints a random opaque refresh token. */
-  generateRefreshToken(
-    _client: C,
-    _user: U,
-    _scope?: S | null,
-  ): Promise<string | undefined> {
-    return Promise.resolve(crypto.randomUUID());
-  }
-
-  /**
-   * Returns now plus the client's `accessTokenLifetime` override, falling back
-   * to {@linkcode accessTokenLifetime}.
-   */
-  accessTokenExpiresAt(
-    client: C,
-    _user: U,
-    _scope?: S | null,
-  ): Promise<Date | undefined> {
-    const lifetime =
-      (client as { accessTokenLifetime?: number }).accessTokenLifetime ??
-      this.accessTokenLifetime;
-    return Promise.resolve(new Date(this.#clock.now() + lifetime * 1000));
-  }
-
-  /**
-   * Returns now plus the client's `refreshTokenLifetime` override, falling
-   * back to {@linkcode refreshTokenLifetime}.
-   */
-  refreshTokenExpiresAt(
-    client: C,
-    _user: U,
-    _scope?: S | null,
-  ): Promise<Date | undefined> {
-    const lifetime =
-      (client as { refreshTokenLifetime?: number }).refreshTokenLifetime ??
-      this.refreshTokenLifetime;
-    return Promise.resolve(new Date(this.#clock.now() + lifetime * 1000));
-  }
-
-  /**
-   * Returns the family anchor plus the client's `refreshTokenMaxLifetime`
-   * override, falling back to {@linkcode refreshTokenMaxLifetime}, or
-   * `undefined` when neither caps the family.
-   */
-  refreshTokenFamilyExpiresAt(
-    client: C,
-    _user: U,
-    familyCreatedAt: Date,
-    _scope?: S | null,
-  ): Promise<Date | undefined> {
-    const maxLifetime =
-      (client as { refreshTokenMaxLifetime?: number })
-        .refreshTokenMaxLifetime ?? this.refreshTokenMaxLifetime;
-    return Promise.resolve(
-      maxLifetime == null
-        ? undefined
-        : new Date(familyCreatedAt.getTime() + maxLifetime * 1000),
-    );
   }
 
   async #hydrate(

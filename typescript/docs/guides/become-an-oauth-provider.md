@@ -59,25 +59,32 @@ Three services back the server:
   never issued resolves `undefined`, which the server answers with
   `invalid_client`. `runClientServiceContractTests` from
   `@udibo/oauth2/testing/contract` pins all three rules.
-- **`TokenServiceInterface<Client, User, Scope>`** — token generation, storage,
-  and revocation. Implement the storage methods (`getToken`, `getRefreshToken`,
-  `save`, `revoke`, `getRevokedRefreshToken`, `revokeFamily`, `revokeByUser`)
-  and spread `tokenServiceDefaults()` (from `@udibo/oauth2/server/authorization`)
-  into your service for generation, expiry math, and scope acceptance; define
-  any of those methods yourself to replace the default. `getRevokedRefreshToken` and
+- **`TokenStore<Client, User, Scope>`** — token storage and revocation:
+  `getToken`, `getRefreshToken`, `save`, `revoke`, `getRevokedRefreshToken`,
+  `revokeFamily` and `revokeByUser`. `getRevokedRefreshToken` and
   `revokeFamily` drive refresh-token reuse detection (covered below), and
   `revokeByUser(userId)` ends every token issued to a user, refresh-token
   families included, for a password reset or a compromised account. Each grant
-  also needs its capability: `AuthorizationCodeTokenService` (`exchangeCode`,
-  `revokeCode`) for the authorization code grant, `DeviceCodeTokenService`
-  (`exchangeDeviceCode`) for the device grant, and `RefreshTokenService`
+  also needs its capability: `AuthorizationCodeTokenStore` (`exchangeCode`,
+  `revokeCode`) for the authorization code grant, `DeviceCodeTokenStore`
+  (`exchangeDeviceCode`) for the device grant, and `RefreshTokenStore`
   (`rotate`, `hasLiveRefreshToken`, `isWithinReplayGrace`) for refresh tokens.
+- **`TokenPolicy<Client, User, Scope>`** — which scope a token gets
+  (`acceptedScope`) and when it expires (`accessTokenExpiresAt`,
+  `refreshTokenExpiresAt`, `refreshTokenFamilyExpiresAt`).
+  `defaultTokenPolicy({ accessTokenLifetime, refreshTokenLifetime,
+  refreshTokenMaxLifetime })` accepts the requested scope and applies fixed
+  lifetimes; spread it and replace a method to change one decision.
+- **`TokenGenerator<Client, User, Scope>`** — the token strings
+  (`generateAccessToken`, `generateRefreshToken`), each given the whole token
+  being minted. `opaqueTokenGenerator()` mints random strings, and
+  `jwtTokenGenerator({ signingKeys, issuer })` signs JWT access tokens.
 - **`AuthorizationCodeServiceInterface<Client, User, Scope>`** — single-use code
   storage for the authorization-code grant; spread
   `authorizationCodeServiceDefaults()` into it for code generation and expiry.
 
 In-memory implementations of all of these ship in `@udibo/oauth2/testing`
-(`MemoryClientService`, `MemoryTokenService`, `MemoryAuthorizationCodeService`,
+(`MemoryClientService`, `MemoryTokenStore`, `MemoryAuthorizationCodeService`,
 `MemoryUserService`) — use them to get running, then swap in DB-backed
 implementations and prove them with the contract test runners in
 `@udibo/oauth2/testing/contract`.
@@ -98,9 +105,11 @@ import {
   AuthorizationCodeGrant,
   type AuthorizationCodeServiceInterface,
   type ClientServiceInterface,
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
   RefreshTokenGrant,
-  type AuthorizationCodeTokenService,
-  type RefreshTokenService,
+  type AuthorizationCodeTokenStore,
+  type RefreshTokenStore,
 } from "@udibo/oauth2/server/authorization";
 import type { ClientInterface } from "@udibo/oauth2/server";
 
@@ -113,7 +122,7 @@ interface AppUser {
 }
 
 declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: AuthorizationCodeTokenService<AppClient, AppUser> & RefreshTokenService<AppClient, AppUser>;
+declare const tokenService: AuthorizationCodeTokenStore<AppClient, AppUser> & RefreshTokenStore<AppClient, AppUser>;
 declare const authorizationCodeService: AuthorizationCodeServiceInterface<
   AppClient,
   AppUser
@@ -121,6 +130,8 @@ declare const authorizationCodeService: AuthorizationCodeServiceInterface<
 
 const issuer = "https://auth.example.com";
 const services = { clientService, tokenService };
+const tokenPolicy = defaultTokenPolicy<AppClient, AppUser>();
+const tokenGenerator = opaqueTokenGenerator<AppClient, AppUser>();
 
 const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
   resolve: () => ({
@@ -136,12 +147,14 @@ const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
       resolve: () => ({
         clientService,
         tokenService,
+        tokenPolicy,
+        tokenGenerator,
         authorizationCodeService,
       }),
       allowRefreshToken: true,
     }),
     refresh_token: new RefreshTokenGrant<AppClient, AppUser>({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => ({ clientService, tokenService, tokenPolicy, tokenGenerator }),
     }),
   },
   scopesSupported: ["openid", "profile", "email", "read", "write"],
@@ -149,13 +162,12 @@ const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
 ```
 
 For machine-to-machine callers, add
-`client_credentials: new ClientCredentialsGrant({ resolve: () => ({ clientService, tokenService }) })`.
+`client_credentials: new ClientCredentialsGrant({ resolve: () => ({ clientService, tokenService, tokenPolicy, tokenGenerator }) })`.
 
 ### Restrict machine tokens to one resource
 
-Pass `resourceIndicators: true` to `ClientCredentialsGrant` and implement
-`tokenService.acceptedResource` to opt the client-credentials grant into
-single-resource issuance from
+Pass a `ResourcePolicy` as `ClientCredentialsGrant`'s `resourceIndicators`
+option to opt the client-credentials grant into single-resource issuance from
 [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707.html). After authenticating the
 client and accepting its scope, the grant validates the form's `resource` as
 one absolute URI without a fragment, preserves its spelling, and calls the
@@ -164,11 +176,20 @@ with `undefined` when no resource was supplied, so you can require a target
 for selected clients or scopes.
 
 ```ts
-import type { TokenServiceInterface } from "@udibo/oauth2/server/authorization";
+import {
+  ClientCredentialsGrant,
+  type ClientCredentialsGrantServices,
+  type ResourcePolicy,
+} from "@udibo/oauth2/server/authorization";
+import type { BasicScope } from "@udibo/oauth2/server";
 
 interface InventoryClient { id: string }
 interface ServiceAccount { id: string }
-declare const tokenService: TokenServiceInterface<InventoryClient, ServiceAccount>;
+declare const services: ClientCredentialsGrantServices<
+  InventoryClient,
+  ServiceAccount,
+  BasicScope
+>;
 declare function currentResourceAccess(
   clientId: string,
   serviceAccountId: string | undefined,
@@ -176,9 +197,16 @@ declare function currentResourceAccess(
   scopes: readonly string[],
 ): Promise<boolean>;
 
-tokenService.acceptedResource = async (client, user, resource, scope) =>
-  resource !== undefined &&
-  await currentResourceAccess(client.id, user?.id, resource, [...(scope ?? [])]);
+const resourcePolicy: ResourcePolicy<InventoryClient, ServiceAccount> = {
+  acceptedResource: async (client, user, resource, scope) =>
+    resource !== undefined &&
+    await currentResourceAccess(client.id, user?.id, resource, [...(scope ?? [])]),
+};
+
+const machine = new ClientCredentialsGrant<InventoryClient, ServiceAccount>({
+  resolve: () => services,
+  resourceIndicators: resourcePolicy,
+});
 ```
 
 `currentResourceAccess` is your policy: check the client's current authority,
@@ -196,11 +224,10 @@ does not claim a resource binding. The token endpoint still accepts only form-en
 requests.
 
 The token store must persist `Token.resource` exactly and restore it on every
-read. The grant checks the saved result, and the token-service contract suite's
-`supportedResource` option checks the actual save/lookup round trip. A custom
-`generateAccessToken` wrapper must forward its optional sixth `resource`
-argument. `createJwtAccessTokenGenerator` uses it as `aud` ahead of the configured
-default audience. Introspection emits the persisted target as `aud`, ahead of
+read. The grant checks the saved result, and the token-store contract suite's
+`supportedResource` option checks the actual save/lookup round trip. The
+generator receives the bound target as the request's `resource`, and
+`jwtTokenGenerator` uses it as `aud` ahead of the configured default audience. Introspection emits the persisted target as `aud`, ahead of
 extension claims. An opaque-token API must compare the stored resource; a JWT
 API must validate issuer and audience. Both still enforce current grants and
 scope: binding a token does not itself authorize a resource.
@@ -220,14 +247,15 @@ client with a secret and have it send that secret with HTTP Basic or as
 
 Clients that follow RFC 8707, such as Model Context Protocol clients, send
 `resource` on both the authorization request and the token request. Construct
-the `AuthorizationCodeGrant` and the `RefreshTokenGrant` with
-`resourceIndicators: true` to bind the tokens from that flow to one resource,
-decided by the same `tokenService.acceptedResource` policy.
+the `AuthorizationCodeGrant` with a `ResourcePolicy` as `resourceIndicators`,
+and the `RefreshTokenGrant` with `resourceIndicators: true`, to bind the tokens
+from that flow to one resource. The refresh grant takes no policy: it carries
+the binding the code grant decided.
 
-One policy serves both grants: implementing `acceptedResource` opts the
-client-credentials grant in as well, where it is called with no interaction
-and with whatever user `clientService.getUser(client)` resolves. Its optional
-fifth argument, `{ grantType }`, is `"authorization_code"` at the
+One policy object can serve every grant. Passed to `ClientCredentialsGrant`
+too, it is called there with no interaction and with whatever user
+`clientService.getUser(client)` resolves. Its fifth argument, `{ grantType }`,
+is `"authorization_code"` at the
 authorization endpoint and `"client_credentials"` at the token endpoint, so
 the policy can treat machine issuance and user issuance differently. Always
 check `client` too: a policy that looks only at `user` lets a machine client
@@ -240,14 +268,17 @@ import {
   RefreshTokenGrant,
   type AuthorizationCodeServiceInterface,
   type ClientServiceInterface,
-  type AuthorizationCodeTokenService,
-  type RefreshTokenService,
+  type AuthorizationCodeTokenStore,
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+  type RefreshTokenStore,
+  type ResourcePolicy,
 } from "@udibo/oauth2/server/authorization";
 
 interface McpClient { id: string; grants?: string[]; redirectUris?: string[] }
 interface Person { id: string }
 declare const clientService: ClientServiceInterface<McpClient, Person>;
-declare const tokenService: AuthorizationCodeTokenService<McpClient, Person> & RefreshTokenService<McpClient, Person>;
+declare const tokenService: AuthorizationCodeTokenStore<McpClient, Person> & RefreshTokenStore<McpClient, Person>;
 declare const authorizationCodeService: AuthorizationCodeServiceInterface<
   McpClient,
   Person
@@ -268,31 +299,33 @@ const resourcesByClient = new Map<string, readonly string[]>([
   ["inventory-worker", ["https://api.example.com/inventory"]],
 ]);
 
-tokenService.acceptedResource = async (
-  client,
-  user,
-  resource,
-  scope,
-  context,
-) => {
-  if (resource === undefined) return true;
-  if (!resourcesByClient.get(client.id)?.includes(resource)) return false;
-  const scopes = [...(scope ?? [])];
-  switch (context?.grantType) {
-    case "authorization_code":
-      return user !== undefined && await personMayUse(user.id, resource, scopes);
-    case "client_credentials":
-      return await machineMayUse(client.id, resource, scopes);
-    default:
-      return false;
-  }
+const resourcePolicy: ResourcePolicy<McpClient, Person> = {
+  async acceptedResource(client, user, resource, scope, context) {
+    if (resource === undefined) return true;
+    if (!resourcesByClient.get(client.id)?.includes(resource)) return false;
+    const scopes = [...(scope ?? [])];
+    switch (context.grantType) {
+      case "authorization_code":
+        return user !== undefined && await personMayUse(user.id, resource, scopes);
+      case "client_credentials":
+        return await machineMayUse(client.id, resource, scopes);
+      default:
+        return false;
+    }
+  },
 };
 
-const services = { clientService, tokenService, authorizationCodeService };
+const services = {
+  clientService,
+  tokenService,
+  tokenPolicy: defaultTokenPolicy<McpClient, Person>(),
+  tokenGenerator: opaqueTokenGenerator<McpClient, Person>(),
+  authorizationCodeService,
+};
 const grants = {
   authorization_code: new AuthorizationCodeGrant<McpClient, Person>({
     resolve: () => services,
-    resourceIndicators: true,
+    resourceIndicators: resourcePolicy,
   }),
   refresh_token: new RefreshTokenGrant<McpClient, Person>({
     resolve: () => services,
@@ -324,8 +357,7 @@ canonical value rejects.
    accepts. A malformed or repeated value, or a refusal, is `invalid_target`,
    redirected to the client like other authorization errors once its client
    and `redirect_uri` are verified, and answered directly otherwise. The
-   accepted value is stored with the code. A token service without
-   `acceptedResource` fails the request with `server_error`.
+   accepted value is stored with the code.
    `authenticateUser` and `handleConsent` receive the named resource as
    `authentication.resource`, exactly as spelled: show it on the consent
    screen. It is the syntactically valid resource the client asked for, not
@@ -369,7 +401,7 @@ Your stores must keep the binding:
   `server_error`. A token the read-back no longer finds, as when the grant
   was revoked between the save and the read, fails with `invalid_grant`
   instead. Pass `supportedRefreshResource` to
-  `runTokenServiceContractTests` to check refresh tokens, rotation and
+  `runTokenStoreContractTests` to check refresh tokens, rotation and
   revoked records, and `supportedResource` to `runCodeExchangeContractTests`
   to check `exchangeCode`: a store that drops the field on a later read
   passes the grants' issuance checks but unbinds the next exchange or
@@ -377,7 +409,7 @@ Your stores must keep the binding:
 - Leave `resourceIndicators` off the `RefreshTokenGrant` and a bound refresh
   token is refused with `invalid_target`, never refreshed without its binding.
 
-`createJwtAccessTokenGenerator` puts the bound resource in `aud` in place of
+`jwtTokenGenerator` puts the bound resource in `aud` in place of
 its configured `audience`, for every token the code and refresh grants issue,
 and introspection reports it as `aud` for access and refresh tokens alike. The
 id_token's `aud` remains the client. Tokens from a code issued without a
@@ -402,11 +434,11 @@ the actor:
   levels (default 4).
 - Its scope is the requested scope, which the subject token (and the actor
   token, when sent) must already hold, or the subject's scope when none is
-  requested. `acceptedScope` may narrow it, never widen it.
+  requested. The token policy's `acceptedScope` may narrow it, never widen it.
 - It expires no later than the subject token, and a token service that backs
   the grant ends it when the subject token is revoked.
-- `resource` or `audience` names the target, checked by
-  `tokenService.acceptedResource` with
+- `resource` or `audience` names the target, checked by the `ResourcePolicy`
+  passed as the grant's `resourceIndicators` option, with
   `{ grantType: "urn:ietf:params:oauth:grant-type:token-exchange" }`; without
   either, the subject token's resource binding carries over.
 - The subject token must belong to a user, and an actor token must not
@@ -414,7 +446,7 @@ the actor:
 - A subject token's `may_act` claim limits who may act. The grant reads it
   from the claims the token service returns, or verifies a signed subject
   token with `signingKeys`; pass the same provider as
-  `createJwtAccessTokenGenerator`. Add your own rule with `mayAct`. A token
+  `jwtTokenGenerator`. Add your own rule with `mayAct`. A token
   that carries no new `act` is issued only when the `impersonation` hook
   returns `true`.
 - `onExchange` receives every outcome, issued or refused, for your audit log.
@@ -424,17 +456,21 @@ import type { ClientInterface } from "@udibo/oauth2/server";
 import {
   type ClientServiceInterface,
   type SigningKeyProvider,
-  type TokenServiceInterface,
+  type TokenStore,
   TokenExchangeGrant,
+  type TokenGenerator,
+  type TokenPolicy,
 } from "@udibo/oauth2/server/authorization";
 
 interface User { id: string }
 declare const signingKeys: SigningKeyProvider;
 declare const clientService: ClientServiceInterface<ClientInterface, User>;
-declare const tokenService: TokenServiceInterface<ClientInterface, User>;
+declare const tokenService: TokenStore<ClientInterface, User>;
+declare const tokenPolicy: TokenPolicy<ClientInterface, User>;
+declare const tokenGenerator: TokenGenerator<ClientInterface, User>;
 
 const tokenExchange = new TokenExchangeGrant<ClientInterface, User>({
-  resolve: () => ({ clientService, tokenService }),
+  resolve: () => ({ clientService, tokenService, tokenPolicy, tokenGenerator }),
   issuer: "https://auth.example.com",
   signingKeys,
   onExchange: (event) => {
@@ -452,7 +488,7 @@ confidential clients may use it unless `allowPublicClient` admits one. The
 token service must persist `Token.actor` and `Token.exchangedFrom` and treat a
 token as revoked once the token it was exchanged from is revoked;
 `runTokenExchangeContractTests` from `@udibo/oauth2/testing/contract` checks
-both. `createJwtAccessTokenGenerator` emits `act` when the grant passes it,
+both. `jwtTokenGenerator` emits `act` when the grant passes it,
 introspection responses report it, and a resource server exposes the chain as
 `actor` on the authenticated context, read by `JwksTokenReader` and
 `IntrospectionTokenReader` alike.
@@ -472,12 +508,16 @@ import {
   AuthorizationServer,
   type ClientServiceInterface,
   ClientCredentialsGrant,
-  type TokenServiceInterface,
+  type TokenStore,
+  type TokenGenerator,
+  type TokenPolicy,
 } from "@udibo/oauth2/server/authorization";
 
 interface User { id: string }
 declare const clientService: ClientServiceInterface<ClientInterface, User>;
-declare const tokenService: TokenServiceInterface<ClientInterface, User>;
+declare const tokenService: TokenStore<ClientInterface, User>;
+declare const tokenPolicy: TokenPolicy<ClientInterface, User>;
+declare const tokenGenerator: TokenGenerator<ClientInterface, User>;
 
 const server = new AuthorizationServer({
   resolve: () => ({
@@ -486,7 +526,7 @@ const server = new AuthorizationServer({
   }),
   grants: {
     client_credentials: new ClientCredentialsGrant<ClientInterface, User>({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => ({ clientService, tokenService, tokenPolicy, tokenGenerator }),
     }),
   },
   dpop: { replayStore: new MemoryDpopReplayStore() },
@@ -593,7 +633,7 @@ query string. The server refuses a repeated `response_type`, `client_id`,
 crafted query differently and show the user one client while the code goes to
 another.
 `requestedScope` is only what the client asked for, and the code may be issued
-for a different scope: your token service's `acceptedScope` can replace it with
+for a different scope: your token policy's `acceptedScope` can replace it with
 any scope it returns, a consent handler can return another, and a request that
 names no scope can be granted whatever default `acceptedScope` supplies. Show
 the user the scope being granted from `handleConsent`, which receives the scope
@@ -770,7 +810,7 @@ These protections are on by default, deliberately stricter than RFC 6749:
   client's refresh token stays live; another client's unspent code is consumed,
   like any failed exchange. An OAuth2 error your own service throws keeps the
   status it was constructed with.
-- **`tokenService.acceptedScope` decides the scope of every user token.** The
+- **`tokenPolicy.acceptedScope` decides the scope of every user token.** The
   authorization endpoint and the password and device grants call it for the
   user the token is for, and the client-credentials grant for the client alone.
   The device grant calls it when the device redeems an approved code, for the
@@ -859,7 +899,9 @@ import {
   AuthorizationCodeGrant,
   type AuthorizationCodeServiceInterface,
   type ClientServiceInterface,
-  type AuthorizationCodeTokenService,
+  type AuthorizationCodeTokenStore,
+  type TokenGenerator,
+  type TokenPolicy,
 } from "@udibo/oauth2/server/authorization";
 import type { ClientInterface } from "@udibo/oauth2/server";
 
@@ -872,7 +914,9 @@ interface AppUser {
 }
 
 declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: AuthorizationCodeTokenService<AppClient, AppUser>;
+declare const tokenService: AuthorizationCodeTokenStore<AppClient, AppUser>;
+declare const tokenPolicy: TokenPolicy<AppClient, AppUser>;
+declare const tokenGenerator: TokenGenerator<AppClient, AppUser>;
 declare const authorizationCodeService: AuthorizationCodeServiceInterface<
   AppClient,
   AppUser
@@ -882,7 +926,13 @@ declare const auditLog: {
 };
 
 const codeGrant = new AuthorizationCodeGrant<AppClient, AppUser>({
-  resolve: () => ({ clientService, tokenService, authorizationCodeService }),
+  resolve: () => ({
+    clientService,
+    tokenService,
+    tokenPolicy,
+    tokenGenerator,
+    authorizationCodeService,
+  }),
   onCodeReuse: async (event) => {
     await auditLog.record({
       type: "authorization_code_reuse_detected",
@@ -900,7 +950,7 @@ saved when the code was already claimed. Make `revokeCode` see the token, with
 its `codeVerifierHash`, from the moment the code's claim is visible; committing
 both together does that.
 `runCodeExchangeContractTests` checks it (see
-[testing](testing.md#persistent-storage-contracts)). `MemoryTokenService`
+[testing](testing.md#persistent-storage-contracts)). `MemoryTokenStore`
 implements it when you pass it the `authorizationCodeService` the grant uses,
 and throws `ServerError` from `exchangeCode` without one.
 
@@ -1073,7 +1123,7 @@ working and the tests you would write against a single refresh still pass.
 A record returned from `getRefreshToken` or `getRevokedRefreshToken` may carry
 an empty `accessToken`. The server never reads the access token from those
 lookups, so a store that keeps only digests returns `""` there, as
-`MemoryTokenService` does; it hands the record back to your own `revoke` and
+`MemoryTokenStore` does; it hands the record back to your own `revoke` and
 `rotate` unchanged. A refresh token presented for
 introspection reaches your `canIntrospectToken` and `introspectionClaims` hooks
 as that same record, so those hooks may see an empty `accessToken` and must not
@@ -1084,16 +1134,16 @@ response's `access_token`.
 ## Capping a rotation family's absolute lifetime
 
 Rotation renews the refresh token's lifetime every exchange, so a client that
-refreshes often enough holds a credential forever. Implement
-`refreshTokenFamilyExpiresAt(client, user, familyCreatedAt, scope?)` to put an
+refreshes often enough holds a credential forever. Implement the token
+policy's `refreshTokenFamilyExpiresAt(client, user, familyCreatedAt, scope?)`
+to put an
 absolute ceiling on the family. That gives you the sliding-window-with-maximum
 shape: each exchange renews the refresh token, but the whole chain still dies at
 a fixed point measured from when the family started.
 
 ```ts ignore
-const tokenService = {
-  ...tokenServiceDefaults<AppClient, AppUser>(),
-  ...tokenStorage,
+const tokenPolicy: TokenPolicy<AppClient, AppUser> = {
+  ...defaultTokenPolicy<AppClient, AppUser>(),
   refreshTokenFamilyExpiresAt(
     client: AppClient,
     _user: AppUser,
@@ -1110,7 +1160,7 @@ const tokenService = {
 
 Every rotation's access and refresh expiries are clamped to the date you return,
 and once it has passed the exchange answers `invalid_grant`, so the client must
-obtain a fresh authorization. `tokenServiceDefaults()` implements the method
+obtain a fresh authorization. `defaultTokenPolicy()` implements the method
 from its `refreshTokenMaxLifetime` option (service-wide, and rejected with a
 `TypeError` if it is shorter than `refreshTokenLifetime`); define your own, as
 above, to cap per client. **The method is the whole cap** — return
@@ -1129,7 +1179,9 @@ log:
 import {
   type ClientServiceInterface,
   RefreshTokenGrant,
-  type RefreshTokenService,
+  type RefreshTokenStore,
+  type TokenGenerator,
+  type TokenPolicy,
 } from "@udibo/oauth2/server/authorization";
 import type { ClientInterface } from "@udibo/oauth2/server";
 
@@ -1142,13 +1194,15 @@ interface AppUser {
 }
 
 declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: RefreshTokenService<AppClient, AppUser>;
+declare const tokenService: RefreshTokenStore<AppClient, AppUser>;
+declare const tokenPolicy: TokenPolicy<AppClient, AppUser>;
+declare const tokenGenerator: TokenGenerator<AppClient, AppUser>;
 declare const auditLog: {
   record(entry: Record<string, unknown>): Promise<void>;
 };
 
 const refreshGrant = new RefreshTokenGrant<AppClient, AppUser>({
-  resolve: () => ({ clientService, tokenService }),
+  resolve: () => ({ clientService, tokenService, tokenPolicy, tokenGenerator }),
   onTokenReuse: async (event) => {
     await auditLog.record({
       type: "refresh_token_reuse_detected",
@@ -1163,7 +1217,7 @@ const refreshGrant = new RefreshTokenGrant<AppClient, AppUser>({
 
 A `getRevokedRefreshToken` that forgets revoked records disables reuse
 detection silently: a replayed token simply fails with `invalid_grant`, and a
-theft can't be distinguished from a typo. `MemoryTokenService` keeps them, so
+theft can't be distinguished from a typo. `MemoryTokenStore` keeps them, so
 the detection path is exercisable in tests.
 
 ### Atomic rotation
@@ -1175,7 +1229,7 @@ its family has been revoked; the grant answers `undefined` with `invalid_grant`.
 Stamp the rotated-out record with `rotatedAt`, or `replayGraceSeconds` and the
 revocation endpoint's family revocation stop applying. A concurrent refresh
 either claims the token first or loses the claim and gets a plain
-`invalid_grant`. `MemoryTokenService` implements it.
+`invalid_grant`. `MemoryTokenStore` implements it.
 
 When your `rotate` awaits I/O between its claim and its insert, as a database
 transaction does, `revokeFamily` must still be linearizable with it: once
@@ -1201,7 +1255,9 @@ import {
   type ClientServiceInterface,
   RefreshTokenGrant,
   type TokenReuseEvent,
-  type RefreshTokenService,
+  type RefreshTokenStore,
+  type TokenGenerator,
+  type TokenPolicy,
 } from "@udibo/oauth2/server/authorization";
 import type { ClientInterface } from "@udibo/oauth2/server";
 
@@ -1214,13 +1270,15 @@ interface AppUser {
 }
 
 declare const clientService: ClientServiceInterface<AppClient, AppUser>;
-declare const tokenService: RefreshTokenService<AppClient, AppUser>;
+declare const tokenService: RefreshTokenStore<AppClient, AppUser>;
+declare const tokenPolicy: TokenPolicy<AppClient, AppUser>;
+declare const tokenGenerator: TokenGenerator<AppClient, AppUser>;
 declare function onTokenReuse(
   event: TokenReuseEvent<AppClient, AppUser>,
 ): Promise<void>;
 
 const refreshGrant = new RefreshTokenGrant<AppClient, AppUser>({
-  resolve: () => ({ clientService, tokenService }),
+  resolve: () => ({ clientService, tokenService, tokenPolicy, tokenGenerator }),
   replayGraceSeconds: 10,
   onTokenReuse,
 });
@@ -1244,7 +1302,7 @@ prefer fixing the race at the client, for example with `HonoBff`'s
 The grace needs two things from your token service. `rotate` stamps the
 rotated-out record with `rotatedAt`, which `getRevokedRefreshToken` returns, and
 `hasLiveRefreshToken(familyId)` reports whether the family still has a live
-token. `MemoryTokenService` implements both. `runTokenServiceContractTests`
+token. `MemoryTokenStore` implements both. `runTokenStoreContractTests`
 checks both.
 
 By default the grant measures the window by comparing `rotatedAt` with its own
@@ -1290,8 +1348,8 @@ the store's answer by its own clock with five minutes of tolerance for skew:
 once `rotatedAt` is more than `graceSeconds` plus five minutes in the past, or
 more than five minutes in the future, the replay is treated as reuse whatever
 the store says. A store check with an arithmetic mistake can then excuse
-replays for minutes at most, not for the family's whole life. `MemoryTokenService`
-implements it on its own clock, and `runTokenServiceContractTests` checks that
+replays for minutes at most, not for the family's whole life. `MemoryTokenStore`
+implements it on its own clock, and `runTokenStoreContractTests` checks that
 a store's answer turns false once the window has passed and that the store
 still returns the tombstone inside it.
 
@@ -1335,7 +1393,7 @@ straggling refresh only, never a revocation, and this path does not call
 `onTokenReuse`, since a sign-out is not a replay. It calls the server's
 `onRotatedOutRevocation` instead, once, with the family, the client, the user
 and whether `revokeFamily` revoked anything, so you can record it next to your
-reuse events. `runTokenServiceContractTests`
+reuse events. `runTokenStoreContractTests`
 checks that `getRevokedRefreshToken` returns the family and client from a
 rotated-out token.
 
@@ -1644,15 +1702,15 @@ Add `jwksEndpoint` and `userinfoEndpoint` to your `resolve` context if the
 issuer-derived defaults (`${issuer}/jwks`, `${issuer}/userinfo`) don't match
 where you mounted the routes.
 
-The same `signingKeys` can also back **JWT access tokens**: wire
-`createJwtAccessTokenGenerator({ signingKeys, issuer, audience })` in as your
-token service's `generateAccessToken`, and resource servers can validate offline
+The same `signingKeys` can also back **JWT access tokens**: pass
+`jwtTokenGenerator({ signingKeys, issuer, audience })` to your grants as their
+`tokenGenerator`, and resource servers can validate offline
 against your JWKS endpoint — see
 [Protect an API](./protect-an-api.md#strategy-2-local-jwt-validation-against-the-jwks-endpoint).
 The token store still persists the JWT string, so revocation and introspection
 keep working exactly as with opaque tokens. The JWT's `exp` is the earlier of
 the generator's `lifetimeSeconds` and the expiry the grant stores for the token
-(the token service's `accessTokenExpiresAt`, clamped to any refresh-family cap),
+(the token policy's `accessTokenExpiresAt`, clamped to any refresh-family cap),
 so an offline verifier stops accepting the token when the server does.
 
 The generator refuses to issue an access token longer than its
@@ -1725,7 +1783,7 @@ applies only to JWTs. Introspection reports an audience only for a token bound
 to an RFC 8707 resource, and `IntrospectionTokenReader` checks none. If one
 authorization server serves several APIs and you switch a client to opaque
 tokens, have each API check the introspected `client_id`, or bind the client's
-tokens to a resource with `tokenService.acceptedResource` and have each API
+tokens to a resource with a `ResourcePolicy` and have each API
 check the introspected `aud`, so a token meant for one API is not accepted by
 another.
 
@@ -1779,11 +1837,10 @@ const introspectionClaims = (
 ```
 
 Set `AuthorizationServer.userClaims` to `oidcClaims` for ID tokens and UserInfo,
-`createJwtAccessTokenGenerator.userClaims` to `accessTokenClaims` for JWT access
+`jwtTokenGenerator`'s `userClaims` to `accessTokenClaims` for JWT access
 tokens, and `AuthorizationServer.introspectionClaims` to `introspectionClaims`.
-Custom `generateAccessToken` wrappers must forward the fourth
-(`authenticationContext`) argument to the JWT generator. Tokens without a
-resource owner receive no event context.
+A generator receives the event as the request's `authenticationContext`.
+Tokens without a resource owner receive no event context.
 
 The ID token's `auth_time` and `acr` come from the credential's recorded
 context, whatever `userClaims` returns: each is present exactly when the context

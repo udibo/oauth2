@@ -31,12 +31,12 @@ import { expect, test } from "vitest";
 import { BasicScope } from "@udibo/oauth2/server";
 import { createAuthenticatedTestSession } from "@udibo/oauth2/hono/bff/testing";
 import type { HonoBff } from "@udibo/oauth2/hono/bff";
-import type { TokenServiceInterface } from "@udibo/oauth2/server/authorization";
+import type { TokenStore } from "@udibo/oauth2/server/authorization";
 import type { Hono } from "hono";
 
 declare const app: Hono;
 declare const bff: HonoBff;
-declare const tokenService: TokenServiceInterface<
+declare const tokenService: TokenStore<
   { id: string },
   { id: string }
 >;
@@ -287,11 +287,11 @@ hash column or a `uuid` id column accepts them. The MFA suite checks recovery
 codes only for a user with an active credential, the only user `MfaService`
 issues them to.
 
-`runTokenServiceContractTests` and `runTokenRotationContractTests` build each
+`runTokenStoreContractTests` and `runTokenRotationContractTests` build each
 rotation family's id with `crypto.randomUUID()`, so a store with a `uuid` family
 column runs every family case, and each case sees only its own families. Pass
 `makeFamilyId` to either suite for another id format, and `supportedScope` when
-`acceptedScope` accepts only a fixed vocabulary:
+the store keeps only scopes from a fixed vocabulary:
 
 ```ts
 import type { ClientInterface } from "@udibo/oauth2/server";
@@ -300,8 +300,8 @@ import type {
   UserServiceInterface,
 } from "@udibo/oauth2/server/authorization";
 import {
-  type ContractTokenService,
-  runTokenServiceContractTests,
+  type ContractTokenStore,
+  runTokenStoreContractTests,
 } from "@udibo/oauth2/testing/contract";
 
 interface AppClient extends ClientInterface {
@@ -314,7 +314,7 @@ interface AppUser {
 declare function freshTokenServices(): Promise<{
   userService: UserServiceInterface<AppUser>;
   clientService: ClientServiceInterface<AppClient, AppUser>;
-  tokenService: ContractTokenService<AppClient, AppUser>;
+  tokenService: ContractTokenStore<AppClient, AppUser>;
 }>;
 declare function addUser(
   service: UserServiceInterface<AppUser>,
@@ -326,7 +326,7 @@ declare function addClient(
   client: AppClient,
 ): Promise<void>;
 
-runTokenServiceContractTests<AppClient, AppUser>({
+runTokenStoreContractTests<AppClient, AppUser>({
   makeServices: freshTokenServices,
   addUser,
   addClient,
@@ -335,9 +335,46 @@ runTokenServiceContractTests<AppClient, AppUser>({
 ```
 
 The token service implements every capability the grants call:
-`ContractTokenService` is `TokenServiceInterface` with
-`AuthorizationCodeTokenService`, `DeviceCodeTokenService` and
-`RefreshTokenService`.
+`ContractTokenStore` is `TokenStore` with
+`AuthorizationCodeTokenStore`, `DeviceCodeTokenStore` and
+`RefreshTokenStore`.
+
+A custom token policy or token generator has its own suite.
+`runTokenPolicyContractTests` checks that a supported scope is granted, that
+expiries are in the future and that a refresh family ends no earlier than its
+start, and
+`runTokenGeneratorContractTests` checks that each token string is fresh, for a
+client with a user and one without:
+
+```ts
+import type { ClientInterface } from "@udibo/oauth2/server";
+import type {
+  TokenGenerator,
+  TokenPolicy,
+} from "@udibo/oauth2/server/authorization";
+import {
+  runTokenGeneratorContractTests,
+  runTokenPolicyContractTests,
+} from "@udibo/oauth2/testing/contract";
+
+interface AppClient extends ClientInterface {
+  id: string;
+}
+interface AppUser {
+  id: string;
+  username: string;
+}
+declare const tokenPolicy: TokenPolicy<AppClient, AppUser>;
+declare const tokenGenerator: TokenGenerator<AppClient, AppUser>;
+
+runTokenPolicyContractTests<AppClient, AppUser>({
+  makePolicy: () => tokenPolicy,
+  supportedScope: "openid",
+});
+runTokenGeneratorContractTests<AppClient, AppUser>({
+  makeGenerator: () => tokenGenerator,
+});
+```
 
 The identity user suite covers `IdentityUserStore`, separately from the OAuth2
 `UserServiceInterface`. Its fixture supplies your application's valid sign-up
@@ -409,7 +446,7 @@ rotation partway. Your store's test build awaits `barriers.afterClaim()` inside
 `rotate`, between its claim and its insert, so the suite can hold a rotation at
 that point; a store that never reaches the barrier fails every held case. Set
 `rotateAwaitsBarrier: false` only when `rotate` never awaits between its claim
-and its insert, as in `MemoryTokenService`. The suite then overlaps whole
+and its insert, as in `MemoryTokenStore`. The suite then overlaps whole
 calls, which proves nothing about a gap inside `rotate`:
 
 ```ts
@@ -419,7 +456,7 @@ import type {
   UserServiceInterface,
 } from "@udibo/oauth2/server/authorization";
 import {
-  type RotationTokenService,
+  type RotationTokenStore,
   runTokenRotationContractTests,
   type TokenRotationBarriers,
 } from "@udibo/oauth2/testing/contract";
@@ -434,7 +471,7 @@ interface AppUser {
 declare function freshTokenServices(barriers: TokenRotationBarriers): Promise<{
   userService: UserServiceInterface<AppUser>;
   clientService: ClientServiceInterface<AppClient, AppUser>;
-  tokenService: RotationTokenService<AppClient, AppUser>;
+  tokenService: RotationTokenStore<AppClient, AppUser>;
 }>;
 declare function addUser(
   service: UserServiceInterface<AppUser>,
@@ -453,7 +490,7 @@ runTokenRotationContractTests<AppClient, AppUser>({
 });
 ```
 
-`runTokenServiceContractTests` checks that `revokeCode(code, client)` revokes
+`runTokenStoreContractTests` checks that `revokeCode(code, client)` revokes
 nothing for a client other than the one the code's tokens were issued to, and
 that it ends the refresh tokens rotated from the code's tokens while leaving
 other families live and keeping those families revoked, so a successor saved
@@ -473,13 +510,13 @@ through the authorization code grant, against a replay of the code, and fails
 an exchange partway. The same barrier rule applies: your store's test build
 awaits `barriers.afterClaim()` inside `exchangeCode`, between claiming the code
 and inserting the token, and only a store that never awaits between them sets
-`exchangeAwaitsBarrier: false`, as `MemoryTokenService` does:
+`exchangeAwaitsBarrier: false`, as `MemoryTokenStore` does:
 
 ```ts
 import type { ClientInterface } from "@udibo/oauth2/server";
 import type {
   AuthorizationCodeServiceInterface,
-  AuthorizationCodeTokenService,
+  AuthorizationCodeTokenStore,
   ClientServiceInterface,
   UserServiceInterface,
 } from "@udibo/oauth2/server/authorization";
@@ -502,7 +539,7 @@ declare function freshCodeStores(barriers: CodeExchangeBarriers): Promise<{
     AppClient,
     AppUser
   >;
-  tokenService: AuthorizationCodeTokenService<AppClient, AppUser>;
+  tokenService: AuthorizationCodeTokenStore<AppClient, AppUser>;
 }>;
 declare function addUser(
   service: UserServiceInterface<AppUser>,

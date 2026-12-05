@@ -1,5 +1,5 @@
 suite: token-exchange
-trait: TokenServiceInterface
+trait: TokenStore
 runner: runTokenExchangeContractTests
 source: typescript/src/testing/contract/token-exchange.ts
 cases:

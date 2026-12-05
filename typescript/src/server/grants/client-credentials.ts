@@ -16,15 +16,13 @@ import {
   InvalidTargetError,
   ServerError,
 } from "../../errors.ts";
-import {
-  resourceIndicatorOf,
-  resourcePolicyFor,
-} from "../_resource-indicator.ts";
+import { resourceIndicatorOf } from "../_resource-indicator.ts";
 import {
   authenticateClientCredentials,
   extractClientCredentials,
 } from "../client-authentication.ts";
 import type { Clock } from "../../utils/clock.ts";
+import type { ResourcePolicy } from "../services/token.ts";
 import {
   acceptScope,
   bindingExtensions,
@@ -62,13 +60,10 @@ export interface ClientCredentialsGrantOptions<
   "allowRefreshToken"
 > {
   /**
-   * Opts issuance into single-resource indicators (RFC 8707), decided by the
-   * token service's `acceptedResource`, which must then be implemented.
-   * Defaults to `false`, which ignores `resource` on the request.
-   *
-   * @default false
+   * Opts issuance into single-resource indicators (RFC 8707), each decided by
+   * this policy. Omit it to ignore `resource` on the request.
    */
-  resourceIndicators?: boolean;
+  resourceIndicators?: ResourcePolicy<Client, User, S>;
 }
 
 /**
@@ -91,7 +86,7 @@ export interface ClientCredentialsGrantOptions<
  * **The token need not carry a user.** RFC 6749 §4.4 has no resource owner, so
  * a `ClientServiceInterface.getUser` that resolves nothing is the conformant
  * case, not an error: the grant issues a token whose {@linkcode Token.user} is
- * unset, and `createJwtAccessTokenGenerator` names the client as its subject
+ * unset, and `jwtTokenGenerator` names the client as its subject
  * (RFC 9068 §2.2). Resolving a human owner instead makes the machine
  * indistinguishable from that person — the _Client Impersonating Resource
  * Owner_ attack of RFC 9700 §4.15 — so map a client to a user only when that
@@ -118,8 +113,11 @@ export class ClientCredentialsGrant<
   /** Machine flow — no end-user authentication event, so no id_token. */
   readonly issuesIdToken = false;
 
-  /** Whether issuance binds one RFC 8707 resource per token. */
-  readonly resourceIndicators: boolean;
+  /**
+   * The policy deciding the RFC 8707 resource bound to each token, or
+   * `undefined` when resource indicators are off.
+   */
+  readonly resourcePolicy: ResourcePolicy<Client, User, S> | undefined;
 
   /** Creates the grant from its {@linkcode ClientCredentialsGrantOptions}. */
   constructor(options: ClientCredentialsGrantOptions<Client, User, S>) {
@@ -128,7 +126,7 @@ export class ClientCredentialsGrant<
     this.allowRefreshToken = settings.allowRefreshToken;
     this.clock = settings.clock;
     this.#resolve = options.resolve;
-    this.resourceIndicators = options.resourceIndicators ?? false;
+    this.resourcePolicy = options.resourceIndicators;
   }
 
   /** The services this grant needs for `request`, from its `resolve` option. */
@@ -172,8 +170,7 @@ export class ClientCredentialsGrant<
    * unset when it resolves nothing — a user-less machine token, not a failure.
    *
    * With `resourceIndicators` enabled, the grant validates one absolute
-   * resource URI and requires `tokenService.acceptedResource` to accept it;
-   * the policy receives `{ grantType: "client_credentials" }` as its fifth
+   * resource URI and requires the policy to accept it; the policy receives `{ grantType: "client_credentials" }` as its fifth
    * argument. Without it, `resource` is an ignored extension.
    *
    * @throws {InvalidScopeError} If the requested scope is rejected.
@@ -186,51 +183,44 @@ export class ClientCredentialsGrant<
     body: FormData,
     binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, S>> {
-    const { tokenService, clientService } = await this.resolveServices(request);
+    const services = await this.resolveServices(request);
+    const { tokenService, clientService } = services;
 
     const scopeText = body.get("scope");
-    let scope = parseScope(
+    const requested = parseScope(
       this.Scope,
       typeof scopeText === "string" ? scopeText : undefined,
     );
 
     const user = await clientService.getUser(client);
 
-    const acceptedScope = await acceptScope(client, user, scope, tokenService);
-    scope = acceptedScope ?? undefined;
+    const scope = await acceptScope(
+      client,
+      user,
+      requested,
+      services.tokenPolicy,
+    );
 
     let resource: string | undefined;
-    const resourcePolicy = resourcePolicyFor(
-      this.resourceIndicators,
-      tokenService,
-    );
+    const resourcePolicy = this.resourcePolicy;
     if (resourcePolicy !== undefined) {
       resource = resourceIndicatorOf(body);
       if (
-        (await resourcePolicy.call(
-          tokenService,
-          client,
-          user,
-          resource,
-          scope,
-          { grantType: this.grantType },
-        )) !== true
+        (await resourcePolicy.acceptedResource(client, user, resource, scope, {
+          grantType: this.grantType,
+        })) !== true
       ) {
         throw new InvalidTargetError("invalid resource");
       }
     }
 
-    const token = await generateToken(
-      this,
+    const token = await generateToken(this, services, {
       client,
       user,
       scope,
-      tokenService,
-      undefined,
-      undefined,
       resource,
-      bindingExtensions(binding),
-    );
+      extensions: bindingExtensions(binding),
+    });
     const saved = await tokenService.save(token);
     if (resourcePolicy !== undefined && saved.resource !== resource) {
       throw new ServerError("token storage did not preserve resource");

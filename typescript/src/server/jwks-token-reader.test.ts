@@ -1,3 +1,4 @@
+import { BasicScope } from "../models/scope.ts";
 import { assert, describe, expect, it } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
 import { rejection, thrown } from "../_test_assert.ts";
@@ -14,8 +15,8 @@ import {
 } from "./jwks-token-reader.ts";
 import { ResourceServer } from "./resource-server.ts";
 import {
-  createJwtAccessTokenGenerator,
   generateSigningKey,
+  jwtTokenGenerator,
   type SigningKey,
   StaticSigningKeyProvider,
 } from "./signing-keys.ts";
@@ -1653,12 +1654,16 @@ const mlDsaSupported = await crypto.subtle
   );
 
 async function issueAccessToken(key: SigningKey): Promise<string> {
-  const generate = createJwtAccessTokenGenerator({
+  const { generateAccessToken: generate } = jwtTokenGenerator({
     signingKeys: new StaticSigningKeyProvider(key),
     issuer: ISSUER,
     audience: AUDIENCE,
   });
-  return await generate({ id: "my-client" }, { id: "user-1" }, "read");
+  return await generate({
+    client: { id: "my-client" },
+    user: { id: "user-1" },
+    scope: new BasicScope("read"),
+  });
 }
 
 async function resign(

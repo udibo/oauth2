@@ -4,11 +4,13 @@ import type { BasicScope } from "../../models/scope.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import {
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
 } from "../services.ts";
 import { runSuiteInChild } from "./_test_child.ts";
-import { runTokenServiceContractTests } from "./token.ts";
+import { runTokenStoreContractTests } from "./token.ts";
+import { runTokenPolicyContractTests } from "./token-policy.ts";
+import { defaultTokenPolicy } from "../../server/services/token.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SERIAL_FAMILY = /^fam_[0-9]+$/;
@@ -16,28 +18,23 @@ const SERIAL_FAMILY = /^fam_[0-9]+$/;
 type TestRefreshToken = RefreshToken<TestClient, TestUser, BasicScope>;
 
 /**
- * Wraps the memory store in the checks a typed database column and a fixed
- * scope vocabulary would apply: an argument outside them throws or is refused.
+ * Wraps the memory store in the checks a typed database column would apply:
+ * a family id outside its format throws.
  */
 function typedStore(
-  tokenService: MemoryTokenService<TestClient, TestUser>,
+  tokenService: MemoryTokenStore<TestClient, TestUser>,
   familyId: RegExp,
-  scopes: readonly string[],
-): MemoryTokenService<TestClient, TestUser> {
+): MemoryTokenStore<TestClient, TestUser> {
   const checkFamily = (value: string | undefined): void => {
     if (value !== undefined && !familyId.test(value)) {
       throw new TypeError(`invalid input syntax for family id: "${value}"`);
     }
   };
-  const typed: Partial<MemoryTokenService<TestClient, TestUser>> = {
-    acceptedScope: (client, user, scope) =>
-      scope && ![...scope].every((value) => scopes.includes(value))
-        ? Promise.resolve({ kind: "reject" })
-        : tokenService.acceptedScope(client, user, scope),
+  const typed: Partial<MemoryTokenStore<TestClient, TestUser>> = {
     save: ((token: TestRefreshToken) => {
       checkFamily(token.familyId);
       return tokenService.save(token);
-    }) as MemoryTokenService<TestClient, TestUser>["save"],
+    }) as MemoryTokenStore<TestClient, TestUser>["save"],
     rotate: (current, next) => {
       checkFamily(current.familyId);
       checkFamily(next.familyId);
@@ -63,26 +60,24 @@ function typedStore(
   });
 }
 
-function typedServices(familyId: RegExp, scopes: readonly string[]) {
+function typedServices(familyId: RegExp) {
   const userService = new MemoryUserService<TestUser>();
   const clientService = new MemoryClientService<TestClient, TestUser>(
     userService,
   );
   const tokenService = typedStore(
-    new MemoryTokenService<TestClient, TestUser>({
+    new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
     }),
     familyId,
-    scopes,
   );
   return { userService, clientService, tokenService };
 }
 
-runTokenServiceContractTests<TestClient, TestUser>({
-  describeName:
-    "a store with uuid family ids and a fixed scope vocabulary satisfies the contract",
-  makeServices: () => typedServices(UUID, ["openid", "profile"]),
+runTokenStoreContractTests<TestClient, TestUser>({
+  describeName: "a store with uuid family ids satisfies the contract",
+  makeServices: () => typedServices(UUID),
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client) =>
@@ -91,11 +86,29 @@ runTokenServiceContractTests<TestClient, TestUser>({
   supportedResource: "https://api.example.com/inventory",
 });
 
+runTokenPolicyContractTests<TestClient, TestUser>({
+  describeName:
+    "a policy with a fixed scope vocabulary satisfies the contract with supportedScope",
+  makePolicy: () => {
+    const vocabulary = ["openid", "profile"];
+    return {
+      ...defaultTokenPolicy<TestClient, TestUser>(),
+      acceptedScope: (_client, _user, scope) =>
+        Promise.resolve(
+          scope && ![...scope].every((value) => vocabulary.includes(value))
+            ? { kind: "reject" }
+            : { kind: "accept" },
+        ),
+    };
+  },
+  supportedScope: "openid",
+});
+
 let serial = 0;
-runTokenServiceContractTests<TestClient, TestUser>({
+runTokenStoreContractTests<TestClient, TestUser>({
   describeName:
     "a store with its own family id format satisfies the contract with makeFamilyId",
-  makeServices: () => typedServices(SERIAL_FAMILY, ["read"]),
+  makeServices: () => typedServices(SERIAL_FAMILY),
   addUser: (svc, user, pw) =>
     (svc as MemoryUserService<TestUser>).add(user, pw),
   addClient: (svc, client) =>
@@ -103,7 +116,7 @@ runTokenServiceContractTests<TestClient, TestUser>({
   makeFamilyId: () => `fam_${++serial}`,
 });
 
-describe("runTokenServiceContractTests revokeCode verifier check", () => {
+describe("runTokenStoreContractTests revokeCode verifier check", () => {
   it("fails a store whose revokeCode ignores the verifier by default, and registers an ignored case when it opts out", async () => {
     const run = await runSuiteInChild(
       "src/testing/contract/_test_unbound_revoke_code.ts",
@@ -138,7 +151,7 @@ describe("runTokenServiceContractTests revokeCode verifier check", () => {
   });
 });
 
-describe("runTokenServiceContractTests revokeCode client check", () => {
+describe("runTokenStoreContractTests revokeCode client check", () => {
   it("fails a store whose revokeCode ignores the client by default, and registers an ignored case when it opts out", async () => {
     const run = await runSuiteInChild(
       "src/testing/contract/_test_ungated_revoke_code.ts",
@@ -173,7 +186,7 @@ describe("runTokenServiceContractTests revokeCode client check", () => {
   });
 });
 
-describe("runTokenServiceContractTests single-use claims", () => {
+describe("runTokenStoreContractTests single-use claims", () => {
   const cases: [fault: string, failing: string[]][] = [
     [
       "token-revoke",

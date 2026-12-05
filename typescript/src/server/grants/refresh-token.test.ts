@@ -12,7 +12,7 @@ import {
   basicAuthHeader,
   exchangeToken,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -20,6 +20,14 @@ import {
 } from "../../testing/_test_fixtures.ts";
 import { generateToken } from "./grant.ts";
 import { RefreshTokenGrant } from "./refresh-token.ts";
+import {
+  type TokenPolicy,
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+} from "../services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 /** A client-authenticated refresh-token exchange for the given token. */
 function refreshRequest(refreshToken: string): Request {
@@ -35,38 +43,29 @@ const testClient: TestClient = { id: "client-1", confidential: true };
 async function createTestGrant() {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
+  const tokenService = new MemoryTokenStore({ clientService, userService });
 
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
 
   const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({ clientService, tokenService }),
+    resolve: () => ({
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+    }),
   });
 
   return { grant, clientService, tokenService };
 }
 
 /**
- * MemoryTokenService subclass that doesn't generate new refresh tokens.
- * Used to test the case where we preserve the existing refresh token.
- */
-class NoRotateTokenService extends MemoryTokenService<
-  TestClient,
-  TestUser,
-  BasicScope
-> {
-  override generateRefreshToken(): Promise<string | undefined> {
-    return Promise.resolve(undefined);
-  }
-}
-
-/**
- * MemoryTokenService subclass whose replay-grace verdict is fixed by the test,
+ * MemoryTokenStore subclass whose replay-grace verdict is fixed by the test,
  * standing in for a store that judges the grace on a clock the application
  * does not share.
  */
-class StoreJudgedGraceTokenService extends MemoryTokenService<
+class StoreJudgedGraceTokenService extends MemoryTokenStore<
   TestClient,
   TestUser,
   BasicScope
@@ -86,10 +85,10 @@ class StoreJudgedGraceTokenService extends MemoryTokenService<
 }
 
 /**
- * MemoryTokenService subclass that counts the storage calls a refresh makes,
+ * MemoryTokenStore subclass that counts the storage calls a refresh makes,
  * to pin rotation onto `rotate` when a service implements it.
  */
-class CountingTokenService extends MemoryTokenService<
+class CountingTokenService extends MemoryTokenStore<
   TestClient,
   TestUser,
   BasicScope
@@ -448,80 +447,6 @@ describe("RefreshTokenGrant", () => {
       expect(typeof newToken.accessToken).toBe("string");
       expect(newToken.accessToken !== "old-access").toBe(true);
     });
-
-    it("should preserve existing refresh token when no new one generated", async () => {
-      const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
-      const tokenService = new NoRotateTokenService({
-        clientService,
-        userService,
-      });
-
-      await userService.add(testUser, "password");
-      await clientService.add(testClient, "secret", testUser.id);
-
-      const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-        resolve: () => ({ clientService, tokenService }),
-      });
-
-      const existingToken: RefreshToken<TestClient, TestUser, BasicScope> = {
-        accessToken: "old-access",
-        accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "existing-refresh-token",
-        refreshTokenExpiresAt: new Date(Date.now() + 86400000),
-        client: testClient,
-        user: testUser,
-      };
-      await tokenService.save(existingToken);
-
-      const request = tokenRequest({
-        grant_type: "refresh_token",
-        refresh_token: "existing-refresh-token",
-      });
-
-      const newToken = await exchangeToken(grant, request, testClient);
-
-      expect(newToken.accessToken !== "old-access").toBe(true);
-      expect(newToken.refreshToken).toBe("existing-refresh-token");
-      expect(newToken.refreshTokenExpiresAt?.getTime()).toBe(
-        existingToken.refreshTokenExpiresAt?.getTime(),
-      );
-    });
-
-    it("should preserve refresh token without expiration when no new one generated", async () => {
-      const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
-      const tokenService = new NoRotateTokenService({
-        clientService,
-        userService,
-      });
-
-      await userService.add(testUser, "password");
-      await clientService.add(testClient, "secret", testUser.id);
-
-      const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-        resolve: () => ({ clientService, tokenService }),
-      });
-
-      const existingToken: RefreshToken<TestClient, TestUser, BasicScope> = {
-        accessToken: "old-access",
-        accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "no-expire-refresh",
-        client: testClient,
-        user: testUser,
-      };
-      await tokenService.save(existingToken);
-
-      const request = tokenRequest({
-        grant_type: "refresh_token",
-        refresh_token: "no-expire-refresh",
-      });
-
-      const newToken = await exchangeToken(grant, request, testClient);
-
-      expect(newToken.refreshToken).toBe("no-expire-refresh");
-      expect(newToken.refreshTokenExpiresAt).toBe(undefined);
-    });
   });
 
   describe("atomic rotation", () => {
@@ -557,7 +482,12 @@ describe("RefreshTokenGrant", () => {
       await tokenService.save(parent);
       tokenService.calls = [];
       const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-        resolve: () => ({ clientService, tokenService }),
+        resolve: () => ({
+          clientService,
+          tokenService,
+          tokenPolicy,
+          tokenGenerator,
+        }),
       });
       return { grant, tokenService, client, parent };
     }
@@ -596,7 +526,7 @@ describe("RefreshTokenGrant", () => {
 
   describe("reuse detection", () => {
     async function seedRefreshToken(
-      tokenService: MemoryTokenService<TestClient, TestUser, BasicScope>,
+      tokenService: MemoryTokenStore<TestClient, TestUser, BasicScope>,
       clientService: MemoryClientService<TestClient, TestUser>,
     ): Promise<RefreshToken<TestClient, TestUser, BasicScope>> {
       const client = (await clientService.get("client-1"))!;
@@ -633,14 +563,19 @@ describe("RefreshTokenGrant", () => {
         [];
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService(userService);
-      const tokenService = new MemoryTokenService({
+      const tokenService = new MemoryTokenStore({
         clientService,
         userService,
       });
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
       const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-        resolve: () => ({ clientService, tokenService }),
+        resolve: () => ({
+          clientService,
+          tokenService,
+          tokenPolicy,
+          tokenGenerator,
+        }),
         onTokenReuse: (event) => {
           reuseEvents.push({
             familyId: event.familyId,
@@ -679,14 +614,19 @@ describe("RefreshTokenGrant", () => {
     it("keeps invalid_grant when onTokenReuse throws (fire-and-forget)", async () => {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService(userService);
-      const tokenService = new MemoryTokenService({
+      const tokenService = new MemoryTokenStore({
         clientService,
         userService,
       });
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
       const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-        resolve: () => ({ clientService, tokenService }),
+        resolve: () => ({
+          clientService,
+          tokenService,
+          tokenPolicy,
+          tokenGenerator,
+        }),
         onTokenReuse: () => {
           throw new Error("audit sink down");
         },
@@ -710,7 +650,7 @@ describe("RefreshTokenGrant", () => {
       async function graceGrant(replayGraceSeconds?: number) {
         const userService = new MemoryUserService();
         const clientService = new MemoryClientService(userService);
-        const tokenService = new MemoryTokenService<
+        const tokenService = new MemoryTokenStore<
           TestClient,
           TestUser,
           BasicScope
@@ -719,7 +659,12 @@ describe("RefreshTokenGrant", () => {
         await clientService.add(testClient, "secret", testUser.id);
         const reuseEvents: string[] = [];
         const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-          resolve: () => ({ clientService, tokenService }),
+          resolve: () => ({
+            clientService,
+            tokenService,
+            tokenPolicy,
+            tokenGenerator,
+          }),
           onTokenReuse: (event) => {
             reuseEvents.push(event.familyId);
           },
@@ -900,7 +845,12 @@ describe("RefreshTokenGrant", () => {
         await clientService.add(testClient, "secret", testUser.id);
         const reuseEvents: string[] = [];
         const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-          resolve: () => ({ clientService, tokenService }),
+          resolve: () => ({
+            clientService,
+            tokenService,
+            tokenPolicy,
+            tokenGenerator,
+          }),
           onTokenReuse: (event) => {
             reuseEvents.push(event.familyId);
           },
@@ -1075,19 +1025,40 @@ describe("RefreshTokenGrant", () => {
       options: {
         refreshTokenMaxLifetime?: number;
         client?: TestClient;
-        rotates?: boolean;
       } = {},
     ) {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService(userService);
-      const TokenService =
-        options.rotates === false ? NoRotateTokenService : MemoryTokenService;
-      const tokenService = new TokenService<TestClient, TestUser, BasicScope>({
-        clientService,
-        userService,
-        refreshTokenLifetime: 7 * 24 * 60 * 60,
+      const tokenService = new MemoryTokenStore<
+        TestClient,
+        TestUser,
+        BasicScope
+      >({ clientService, userService });
+      const defaults = defaultTokenPolicy<TestClient, TestUser>({
+        refreshTokenLifetime: Math.min(
+          7 * 24 * 60 * 60,
+          options.refreshTokenMaxLifetime ?? Infinity,
+        ),
         refreshTokenMaxLifetime: options.refreshTokenMaxLifetime,
       });
+      const tokenPolicy: TokenPolicy<TestClient, TestUser> = {
+        ...defaults,
+        refreshTokenFamilyExpiresAt: (client, user, familyCreatedAt, scope) =>
+          client.refreshTokenMaxLifetime === undefined
+            ? defaults.refreshTokenFamilyExpiresAt(
+                client,
+                user,
+                familyCreatedAt,
+                scope,
+              )
+            : Promise.resolve(
+                new Date(
+                  familyCreatedAt.getTime() +
+                    client.refreshTokenMaxLifetime * 1000,
+                ),
+              ),
+      };
+      const services = { tokenPolicy, tokenGenerator };
       await userService.add(testUser, "password");
       await clientService.add(
         options.client ?? testClient,
@@ -1095,14 +1066,14 @@ describe("RefreshTokenGrant", () => {
         testUser.id,
       );
       const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-        resolve: () => ({ clientService, tokenService }),
+        resolve: () => ({ clientService, tokenService, ...services }),
       });
       const client = (await clientService.get("client-1"))!;
-      return { grant, client, clientService, tokenService };
+      return { grant, client, clientService, tokenService, services };
     }
 
     async function seedFamily(
-      tokenService: MemoryTokenService<TestClient, TestUser, BasicScope>,
+      tokenService: MemoryTokenStore<TestClient, TestUser, BasicScope>,
       client: TestClient,
       familyCreatedAt: Date | undefined,
     ): Promise<RefreshToken<TestClient, TestUser, BasicScope>> {
@@ -1269,47 +1240,20 @@ describe("RefreshTokenGrant", () => {
 
     it("clamps a new family's access token when the cap is shorter than the access lifetime", async () => {
       using _time = new FakeTime(START);
-      const { grant, client, tokenService } = await createCappedGrant({
+      const { grant, client, services } = await createCappedGrant({
         refreshTokenMaxLifetime: 600,
       });
 
-      const issued = (await generateToken(
-        grant,
+      const issued = (await generateToken(grant, services, {
         client,
-        testUser,
-        undefined,
-        tokenService,
-      )) as RefreshToken<TestClient, TestUser, BasicScope>;
+        user: testUser,
+      })) as RefreshToken<TestClient, TestUser, BasicScope>;
 
       expect(issued.accessTokenExpiresAt?.getTime()).toBe(
         START.getTime() + 600_000,
       );
       expect(issued.refreshTokenExpiresAt?.getTime()).toBe(
         START.getTime() + 600_000,
-      );
-    });
-
-    it("clamps the preserved refresh token when the service issues no new one", async () => {
-      using _time = new FakeTime(START);
-      const { grant, client, tokenService } = await createCappedGrant({
-        refreshTokenMaxLifetime: 30 * 24 * 60 * 60,
-        rotates: false,
-      });
-      const familyCreatedAt = new Date(START.getTime() - 30 * DAY + 600_000);
-      const original = await seedFamily(tokenService, client, familyCreatedAt);
-
-      const next = (await exchangeToken(
-        grant,
-        refreshRequest(original.refreshToken),
-        client,
-      )) as RefreshToken<TestClient, TestUser, BasicScope>;
-
-      expect(next.refreshToken).toBe(original.refreshToken);
-      expect(next.refreshTokenExpiresAt?.getTime()).toBe(
-        familyCreatedAt.getTime() + 30 * DAY,
-      );
-      expect(next.accessTokenExpiresAt?.getTime()).toBe(
-        familyCreatedAt.getTime() + 30 * DAY,
       );
     });
 

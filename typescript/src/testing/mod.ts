@@ -18,7 +18,7 @@
  *   request the app makes.
  *
  * - **In-memory service implementations.** `MemoryUserService`,
- *   `MemoryClientService`, `MemoryTokenService`,
+ *   `MemoryClientService`, `MemoryTokenStore`,
  *   `MemoryAuthorizationCodeService`, and `MemoryDeviceAuthorizationService`
  *   implement the authorization server's user, client, token,
  *   authorization-code and device-authorization service interfaces, generic
@@ -53,8 +53,8 @@ export {
   MemoryClientService,
   MemoryDeviceAuthorizationService,
   type MemoryDeviceAuthorizationServiceOptions,
-  MemoryTokenService,
-  type MemoryTokenServiceOptions,
+  MemoryTokenStore,
+  type MemoryTokenStoreOptions,
   MemoryUserService,
   type MemoryUserServiceOptions,
   type MemoryUserShape,

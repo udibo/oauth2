@@ -4,7 +4,7 @@ import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
 } from "../services.ts";
 import { runSuiteInChild } from "./_test_child.ts";
@@ -22,7 +22,7 @@ const addClient = (service: unknown, client: TestClient): Promise<void> =>
 
 runDeviceCodeExchangeContractTests<TestClient, TestUser>({
   describeName:
-    "MemoryTokenService paired with its device store satisfies the device code exchange contract",
+    "MemoryTokenStore paired with its device store satisfies the device code exchange contract",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
     const clientService = new MemoryClientService<TestClient, TestUser>(
@@ -33,7 +33,7 @@ runDeviceCodeExchangeContractTests<TestClient, TestUser>({
       TestUser,
       BasicScope
     >({ clientService, userService });
-    const tokenService = new MemoryTokenService<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
       deviceAuthorizationService,

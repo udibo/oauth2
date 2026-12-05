@@ -188,8 +188,7 @@ refreshes it every 10 minutes by default).
 
 ## Move a client between JWT and opaque access tokens
 
-When your token service issues access tokens with
-`createJwtAccessTokenGenerator`, set `accessTokenFormat: "opaque"` on a client
+When your grants issue access tokens with `jwtTokenGenerator`, set `accessTokenFormat: "opaque"` on a client
 to issue it random access tokens that APIs check through introspection. Set it
 back to `"jwt"`, or remove it, to return to signed JWTs. Either way, tokens
 already issued stay valid until they expire, and an API on
@@ -199,7 +198,7 @@ switch a client to opaque tokens:
 - **Audience.** An opaque token carries no audience, and
   `IntrospectionTokenReader` checks none. If one authorization server serves
   several APIs, have each API check the introspected `client_id`, or bind the
-  client's tokens to a resource with `tokenService.acceptedResource` and have
+  client's tokens to a resource with a `ResourcePolicy` and have
   each API check the introspected `aud`. Without one of these, a token meant
   for one API is accepted by another (see
   [Choose each client's access token algorithm and format](become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format)).
@@ -214,7 +213,7 @@ switch a client to opaque tokens:
 | --------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | Checking a token      | The API verifies the signature against the cached JWKS: no call per request.                  | The API calls the introspection endpoint for each request.                              |
 | Revocation            | Takes effect when the token expires; keep lifetimes short.                                    | Takes effect at the next introspection call.                                            |
-| Size                  | 643 bytes with ES256; 3.8 to 6.7 KB with ML-DSA.                                              | 43 bytes from `createJwtAccessTokenGenerator`, with any algorithm.                      |
+| Size                  | 643 bytes with ES256; 3.8 to 6.7 KB with ML-DSA.                                              | 43 bytes from `jwtTokenGenerator`, with any algorithm.                                  |
 | Forged signatures     | A forged signature is accepted while its key is published, so the signature algorithm matters. | Nothing to forge: only the authorization server can say a token is active.            |
 | Availability          | APIs that have fetched the JWKS keep working while the authorization server is down.          | APIs depend on the introspection endpoint for every request.                            |
 | Claims for the API    | In the token.                                                                                 | In the introspection response, once `introspectionClaims` returns them.                 |

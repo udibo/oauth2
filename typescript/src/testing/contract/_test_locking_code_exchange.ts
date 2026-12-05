@@ -5,7 +5,7 @@ import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
 } from "../services.ts";
 import type {
@@ -61,7 +61,7 @@ class LockingAuthorizationCodeService extends MemoryAuthorizationCodeService<
   }
 }
 
-class LockingCodeExchangeTokenService extends MemoryTokenService<
+class LockingCodeExchangeTokenService extends MemoryTokenStore<
   TestClient,
   TestUser,
   BasicScope

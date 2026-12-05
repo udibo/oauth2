@@ -10,7 +10,7 @@ import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -36,6 +36,10 @@ import {
 } from "./signing-keys.ts";
 import { isPublicSuffix } from "./public-suffix/mod.ts";
 import type { IsPublicSuffix } from "./redirect-uri.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 
@@ -71,6 +75,8 @@ function createDeviceServer(
       clientService: services.clientService,
       tokenService: services.tokenService,
       deviceAuthorizationService,
+      tokenPolicy,
+      tokenGenerator,
     }),
   });
   const server = new AuthorizationServer({
@@ -109,7 +115,7 @@ function createTestServices() {
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     authorizationCodeService,
@@ -143,6 +149,8 @@ function createTestServer(
     resolve: () => ({
       clientService: services.clientService,
       tokenService: services.tokenService,
+      tokenPolicy,
+      tokenGenerator,
     }),
   });
 
@@ -150,6 +158,8 @@ function createTestServer(
     resolve: () => ({
       clientService: services.clientService,
       tokenService: services.tokenService,
+      tokenPolicy,
+      tokenGenerator,
     }),
   });
 
@@ -158,6 +168,8 @@ function createTestServer(
       clientService: services.clientService,
       tokenService: services.tokenService,
       authorizationCodeService: services.authorizationCodeService,
+      tokenPolicy,
+      tokenGenerator,
     }),
     allowRefreshToken: true,
     requirePKCE: false,
@@ -227,6 +239,8 @@ describe("AuthorizationServer", () => {
         resolve: () => ({
           clientService: services.clientService,
           tokenService: services.tokenService,
+          tokenPolicy,
+          tokenGenerator,
         }),
       });
       thrown(
@@ -249,7 +263,7 @@ describe("AuthorizationServer", () => {
 
   describe("bearerToken", () => {
     it("should create bearer token response body", () => {
-      const { server, clientService, tokenService } = createTestServer();
+      const { server } = createTestServer();
       const token: Token<TestClient, TestUser> = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
@@ -257,7 +271,7 @@ describe("AuthorizationServer", () => {
         user: testUser,
       };
 
-      const body = server.bearerToken(token, { clientService, tokenService });
+      const body = server.bearerToken(token);
 
       expect(body.token_type).toBe("Bearer");
       expect(body.access_token).toBe("access-123");
@@ -265,7 +279,7 @@ describe("AuthorizationServer", () => {
     });
 
     it("derives expires_in from the token's own expiry, not the service default", () => {
-      const { server, clientService, tokenService } = createTestServer();
+      const { server } = createTestServer();
       const token: Token<TestClient, TestUser> = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() + 120000),
@@ -273,26 +287,26 @@ describe("AuthorizationServer", () => {
         user: testUser,
       };
 
-      const body = server.bearerToken(token, { clientService, tokenService });
+      const body = server.bearerToken(token);
 
       expect(body.expires_in).toBe(120);
     });
 
-    it("falls back to the service lifetime when the token has no expiry", () => {
-      const { server, clientService, tokenService } = createTestServer();
+    it("omits expires_in when the token has no expiry", () => {
+      const { server } = createTestServer();
       const token: Token<TestClient, TestUser> = {
         accessToken: "access-123",
         client: testClient,
         user: testUser,
       };
 
-      const body = server.bearerToken(token, { clientService, tokenService });
+      const body = server.bearerToken(token);
 
-      expect(body.expires_in).toBe(tokenService.accessTokenLifetime);
+      expect(body.expires_in).toBeUndefined();
     });
 
     it("should include refresh-token when present", () => {
-      const { server, clientService, tokenService } = createTestServer();
+      const { server } = createTestServer();
       const token = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
@@ -302,13 +316,13 @@ describe("AuthorizationServer", () => {
         user: testUser,
       };
 
-      const body = server.bearerToken(token, { clientService, tokenService });
+      const body = server.bearerToken(token);
 
       expect(body.refresh_token).toBe("refresh-123");
     });
 
     it("should include scope when present", () => {
-      const { server, clientService, tokenService } = createTestServer();
+      const { server } = createTestServer();
       const token: Token<TestClient, TestUser> = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
@@ -317,7 +331,7 @@ describe("AuthorizationServer", () => {
         scope: new BasicScope("read write"),
       };
 
-      const body = server.bearerToken(token, { clientService, tokenService });
+      const body = server.bearerToken(token);
 
       expect(body.scope).toBe("read write");
     });
@@ -391,7 +405,7 @@ describe("AuthorizationServer", () => {
   describe("handleTokenRequest", () => {
     let server: ReturnType<typeof createTestServer>["server"];
     let clientService: MemoryClientService<TestClient, TestUser>;
-    let tokenService: MemoryTokenService<TestClient, TestUser>;
+    let tokenService: MemoryTokenStore<TestClient, TestUser>;
     let authorizationCodeService: MemoryAuthorizationCodeService<
       TestClient,
       TestUser
@@ -1810,7 +1824,7 @@ describe("AuthorizationServer", () => {
 
   describe("handleRevocationRequest", () => {
     let server: ReturnType<typeof createTestServer>["server"];
-    let tokenService: MemoryTokenService<TestClient, TestUser>;
+    let tokenService: MemoryTokenStore<TestClient, TestUser>;
 
     beforeEach(async () => {
       const result = createTestServer();
@@ -1984,6 +1998,8 @@ describe("AuthorizationServer", () => {
               resolve: () => ({
                 clientService: services.clientService,
                 tokenService,
+                tokenPolicy,
+                tokenGenerator,
               }),
               replayGraceSeconds: options.replayGraceSeconds,
               onTokenReuse: (event) => {
@@ -2001,7 +2017,7 @@ describe("AuthorizationServer", () => {
       }
 
       async function issueFamily(
-        tokenService: MemoryTokenService<TestClient, TestUser>,
+        tokenService: MemoryTokenStore<TestClient, TestUser>,
         client: TestClient = testClient,
         familyId: string = crypto.randomUUID(),
       ) {
@@ -2559,6 +2575,8 @@ describe("AuthorizationServer", () => {
         resolve: () => ({
           clientService: services.clientService,
           tokenService: services.tokenService,
+          tokenPolicy,
+          tokenGenerator,
         }),
       });
 
@@ -2589,6 +2607,8 @@ describe("AuthorizationServer", () => {
         resolve: () => ({
           clientService: services.clientService,
           tokenService: services.tokenService,
+          tokenPolicy,
+          tokenGenerator,
         }),
       });
       const server = new AuthorizationServer({
@@ -2797,6 +2817,8 @@ describe("AuthorizationServer", () => {
       const resolve = () => ({
         clientService: services.clientService,
         tokenService: services.tokenService,
+        tokenPolicy,
+        tokenGenerator,
       });
       const server = new AuthorizationServer({
         resolve: () => ({
@@ -3276,6 +3298,8 @@ describe("AuthorizationServer", () => {
         resolve: () => ({
           clientService: services.clientService,
           tokenService: services.tokenService,
+          tokenPolicy,
+          tokenGenerator,
         }),
       });
 
@@ -3523,7 +3547,7 @@ describe("AuthorizationServer", () => {
     });
 
     let server: ReturnType<typeof createTestServer>["server"];
-    let tokenService: MemoryTokenService<TestClient, TestUser>;
+    let tokenService: MemoryTokenStore<TestClient, TestUser>;
 
     beforeEach(async () => {
       const result = createTestServer();
@@ -3850,6 +3874,8 @@ describe("AuthorizationServer", () => {
         resolve: () => ({
           clientService: services.clientService,
           tokenService: services.tokenService,
+          tokenPolicy,
+          tokenGenerator,
         }),
       });
 
@@ -3858,6 +3884,8 @@ describe("AuthorizationServer", () => {
           clientService: services.clientService,
           tokenService: services.tokenService,
           authorizationCodeService: services.authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
         }),
       });
 
@@ -3914,9 +3942,8 @@ describe("AuthorizationServer", () => {
     function tenantServices(accessTokenLifetime: number) {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService(userService);
-      const tokenService = new MemoryTokenService({
-        clientService,
-        userService,
+      const tokenService = new MemoryTokenStore({ clientService, userService });
+      const tenantPolicy = defaultTokenPolicy<TestClient, TestUser>({
         accessTokenLifetime,
       });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
@@ -3927,6 +3954,7 @@ describe("AuthorizationServer", () => {
         userService,
         clientService,
         tokenService,
+        tenantPolicy,
         authorizationCodeService,
       };
     }
@@ -3960,6 +3988,8 @@ describe("AuthorizationServer", () => {
           return {
             clientService: t.clientService,
             tokenService: t.tokenService,
+            tokenPolicy: t.tenantPolicy,
+            tokenGenerator,
           };
         },
       });
@@ -4130,6 +4160,8 @@ describe("authorization response issuer (RFC 9207)", () => {
         clientService: services.clientService,
         tokenService: services.tokenService,
         authorizationCodeService: services.authorizationCodeService,
+        tokenPolicy,
+        tokenGenerator,
       }),
       requirePKCE: false,
     });
@@ -4329,6 +4361,8 @@ describe("authorization response issuer (RFC 9207)", () => {
           resolve: () => ({
             clientService: services.clientService,
             tokenService: services.tokenService,
+            tokenPolicy,
+            tokenGenerator,
           }),
         }),
       },

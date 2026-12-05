@@ -5,7 +5,7 @@ import {
   basicAuthHeader,
   formRequest,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -31,10 +31,16 @@ import {
   TOKEN_EXCHANGE_GRANT_TYPE,
   TokenExchangeGrant,
 } from "./grants/token-exchange.ts";
-import type { RefreshTokenService } from "./services/token.ts";
 import {
-  createJwtAccessTokenGenerator,
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+  type RefreshTokenStore,
+  type TokenGenerator,
+  type TokenPolicy,
+} from "./services/token.ts";
+import {
   generateSigningKey,
+  jwtTokenGenerator,
   StaticSigningKeyProvider,
   verifyJwt,
 } from "./signing-keys.ts";
@@ -60,7 +66,9 @@ const strict: TestClient = {
 
 type Services = {
   clientService: MemoryClientService<TestClient, TestUser>;
-  tokenService: RefreshTokenService<TestClient, TestUser, BasicScope>;
+  tokenService: RefreshTokenStore<TestClient, TestUser, BasicScope>;
+  tokenPolicy: TokenPolicy<TestClient, TestUser, BasicScope>;
+  tokenGenerator: TokenGenerator<TestClient, TestUser, BasicScope>;
 };
 
 class UnbindingGrant implements Grant<TestClient, TestUser> {
@@ -86,15 +94,9 @@ class UnbindingGrant implements Grant<TestClient, TestUser> {
     _request: Request,
     client: TestClient,
   ): Promise<Token<TestClient, TestUser>> {
-    const { tokenService } = this.#resolve();
-    return await tokenService.save(
-      await generateToken(
-        grantSettings({}),
-        client,
-        undefined,
-        undefined,
-        tokenService,
-      ),
+    const services = this.#resolve();
+    return await services.tokenService.save(
+      await generateToken(grantSettings({}), services, { client }),
     );
   }
 }
@@ -104,8 +106,9 @@ async function setup(
     dpop?: DpopOptions | null;
     issuer?: null;
     tokenService?: (
-      service: MemoryTokenService<TestClient, TestUser, BasicScope>,
-    ) => RefreshTokenService<TestClient, TestUser, BasicScope>;
+      service: MemoryTokenStore<TestClient, TestUser, BasicScope>,
+    ) => RefreshTokenStore<TestClient, TestUser, BasicScope>;
+    tokenGenerator?: TokenGenerator<TestClient, TestUser, BasicScope>;
     server?: Partial<
       AuthorizationServerOptions<TestClient, TestUser, BasicScope>
     >;
@@ -115,7 +118,7 @@ async function setup(
   const clientService = new MemoryClientService<TestClient, TestUser>(
     userService,
   );
-  const memoryTokenService = new MemoryTokenService<
+  const memoryTokenService = new MemoryTokenStore<
     TestClient,
     TestUser,
     BasicScope
@@ -127,7 +130,12 @@ async function setup(
   await clientService.add(mobile);
   await clientService.add(machine, "machine-secret");
   await clientService.add(strict, "strict-secret", user.id);
-  const services: Services = { clientService, tokenService };
+  const services: Services = {
+    clientService,
+    tokenService,
+    tokenPolicy: defaultTokenPolicy(),
+    tokenGenerator: options.tokenGenerator ?? opaqueTokenGenerator(),
+  };
   const resolve = () => ({ ...services, userService });
   const server = new AuthorizationServer({
     resolve: () =>
@@ -592,14 +600,11 @@ describe("DPoP at the token endpoint", () => {
   it("emits cnf in signed access tokens", async () => {
     const signingKey = await generateSigningKey();
     const { post, password } = await setup({
-      tokenService: (service) => {
-        service.generateAccessToken = createJwtAccessTokenGenerator({
-          signingKeys: new StaticSigningKeyProvider(signingKey),
-          issuer: ISSUER,
-          userClaims: () => ({ cnf: { jkt: "forged" } }),
-        });
-        return service;
-      },
+      tokenGenerator: jwtTokenGenerator({
+        signingKeys: new StaticSigningKeyProvider(signingKey),
+        issuer: ISSUER,
+        userClaims: () => ({ cnf: { jkt: "forged" } }),
+      }),
     });
     const key = await generateProofKey();
 

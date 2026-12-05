@@ -92,14 +92,14 @@ export interface ClientInterface {
   idTokenSignedResponseAlg?: SigningAlgorithm;
   /**
    * The JWS algorithm this client's JWT access tokens are signed with.
-   * `createJwtAccessTokenGenerator` reads it; the signing key provider must
+   * `jwtTokenGenerator` reads it; the signing key provider must
    * hold a current key for it, or the token request fails with
    * `server_error`. When omitted, access tokens are signed with the
    * provider's default key. Changing it affects only tokens issued afterwards.
    */
   accessTokenSignedResponseAlg?: SigningAlgorithm;
   /**
-   * Whether `createJwtAccessTokenGenerator` issues this client signed `at+jwt`
+   * Whether `jwtTokenGenerator` issues this client signed `at+jwt`
    * access tokens (`"jwt"`, the default) or random opaque ones (`"opaque"`)
    * that resource servers resolve through introspection. Changing it affects
    * only tokens issued afterwards; tokens already issued stay valid until they

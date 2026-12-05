@@ -15,7 +15,7 @@ import {
   exchangeToken,
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -32,6 +32,10 @@ import {
   type CodeReuseEvent,
 } from "./authorization-code.ts";
 import { RefreshTokenGrant } from "./refresh-token.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "../services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const INHERITED_MEMBER_NAMES = [
   "toString",
@@ -102,7 +106,7 @@ async function createTestGrant(
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     authorizationCodeService,
@@ -115,7 +119,13 @@ async function createTestGrant(
     TestUser,
     BasicScope
   >({
-    resolve: () => ({ clientService, tokenService, authorizationCodeService }),
+    resolve: () => ({
+      clientService,
+      tokenService,
+      authorizationCodeService,
+      tokenPolicy,
+      tokenGenerator,
+    }),
     requirePKCE: false,
     ...options,
   });
@@ -150,7 +160,7 @@ describe("AuthorizationCodeGrant", () => {
         clientService,
         userService,
       });
-      const tokenService = new MemoryTokenService({
+      const tokenService = new MemoryTokenStore({
         clientService,
         userService,
         authorizationCodeService,
@@ -167,6 +177,8 @@ describe("AuthorizationCodeGrant", () => {
           clientService,
           tokenService,
           authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
         }),
         challengeMethods: { custom: customMethod },
       });
@@ -181,7 +193,7 @@ describe("AuthorizationCodeGrant", () => {
         clientService,
         userService,
       });
-      const tokenService = new MemoryTokenService({
+      const tokenService = new MemoryTokenStore({
         clientService,
         userService,
         authorizationCodeService,
@@ -195,6 +207,8 @@ describe("AuthorizationCodeGrant", () => {
           clientService,
           tokenService,
           authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
         }),
       });
 
@@ -339,7 +353,7 @@ describe("AuthorizationCodeGrant", () => {
         clientService,
         userService,
       });
-      const tokenService = new MemoryTokenService({
+      const tokenService = new MemoryTokenStore({
         clientService,
         userService,
         authorizationCodeService,
@@ -354,6 +368,8 @@ describe("AuthorizationCodeGrant", () => {
           clientService,
           tokenService,
           authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
         }),
         challengeMethods: {},
       });
@@ -989,7 +1005,7 @@ describe("AuthorizationCodeGrant", () => {
         clientService,
         userService,
       });
-      const tokenService = new MemoryTokenService({
+      const tokenService = new MemoryTokenStore({
         clientService,
         userService,
         authorizationCodeService,
@@ -1005,6 +1021,8 @@ describe("AuthorizationCodeGrant", () => {
           clientService,
           tokenService,
           authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
         }),
       });
       await authorizationCodeService.save({
@@ -1422,7 +1440,7 @@ describe("AuthorizationCodeGrant", () => {
         clientService,
         userService,
       });
-      const tokenService = new MemoryTokenService({
+      const tokenService = new MemoryTokenStore({
         clientService,
         userService,
         authorizationCodeService,
@@ -1439,6 +1457,8 @@ describe("AuthorizationCodeGrant", () => {
           clientService,
           tokenService,
           authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
         }),
         requirePKCE: false,
       });
@@ -1493,7 +1513,7 @@ describe("AuthorizationCodeGrant", () => {
         clientService,
         userService,
       });
-      const tokenService = new MemoryTokenService({
+      const tokenService = new MemoryTokenStore({
         clientService,
         userService,
         authorizationCodeService,
@@ -1507,6 +1527,8 @@ describe("AuthorizationCodeGrant", () => {
       const services = {
         clientService,
         tokenService,
+        tokenPolicy,
+        tokenGenerator,
         authorizationCodeService,
       };
       const grant = new AuthorizationCodeGrant<
@@ -1575,7 +1597,7 @@ describe("AuthorizationCodeGrant", () => {
     }
 
     async function isLive(
-      tokenService: MemoryTokenService<TestClient, TestUser, BasicScope>,
+      tokenService: MemoryTokenStore<TestClient, TestUser, BasicScope>,
       token: RefreshToken<TestClient, TestUser, BasicScope>,
     ): Promise<boolean> {
       return (
@@ -1713,6 +1735,8 @@ describe("AuthorizationCodeGrant", () => {
               return saved;
             },
           }),
+          tokenPolicy,
+          tokenGenerator,
         }),
         requirePKCE: false,
         onCodeReuse: (event) => {
@@ -1771,6 +1795,8 @@ describe("AuthorizationCodeGrant", () => {
               return found;
             },
           }),
+          tokenPolicy,
+          tokenGenerator,
         }),
         requirePKCE: false,
         onCodeReuse: (event) => {
@@ -2251,10 +2277,9 @@ describe("AuthorizationCodeGrant", () => {
     });
 
     it("consumes the code when issuing its token fails", async () => {
-      const { grant, tokenService, authorizationCodeService } =
-        await createReplayGrant();
+      const { grant, authorizationCodeService } = await createReplayGrant();
       using _signerDown = vi
-        .spyOn(tokenService, "generateAccessToken")
+        .spyOn(tokenGenerator, "generateAccessToken")
         .mockRejectedValue(new Error("signer down"));
 
       await rejection(() => exchange(grant, testClient), Error, "signer down");

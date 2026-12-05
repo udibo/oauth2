@@ -7,7 +7,7 @@ import type {
 } from "../../server/services/token.ts";
 import type { MemoryUserShape } from "../services.ts";
 import type {
-  RotationTokenService,
+  RotationTokenStore,
   TokenRotationBarriers,
 } from "./token-rotation.ts";
 
@@ -26,7 +26,7 @@ type AnyToken<C extends ClientInterface, U> =
 export class LockingTokenService<
   C extends ClientInterface,
   U extends MemoryUserShape,
-> implements RotationTokenService<C, U, BasicScope> {
+> implements RotationTokenStore<C, U, BasicScope> {
   accessTokenLifetime = 3600;
   refreshTokenLifetime = 1_209_600;
   readonly #barriers: TokenRotationBarriers;

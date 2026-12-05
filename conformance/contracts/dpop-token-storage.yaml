@@ -1,5 +1,5 @@
 suite: dpop-token-storage
-trait: TokenServiceInterface
+trait: TokenStore
 runner: runDpopTokenStorageContractTests
 source: typescript/src/testing/contract/dpop.ts
 cases:

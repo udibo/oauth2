@@ -5,7 +5,7 @@ import type { RefreshToken } from "../models/token.ts";
 import type { TestClient, TestUser } from "./_test_fixtures.ts";
 import {
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
 } from "./services.ts";
 
@@ -59,13 +59,13 @@ describe("MemoryUserService credential accessors", () => {
   });
 });
 
-describe("MemoryTokenService.isWithinReplayGrace", () => {
+describe("MemoryTokenStore.isWithinReplayGrace", () => {
   async function tokenStore() {
     const userService = new MemoryUserService<TestUser>();
     const clientService = new MemoryClientService<TestClient, TestUser>(
       userService,
     );
-    const tokenService = new MemoryTokenService<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
     });

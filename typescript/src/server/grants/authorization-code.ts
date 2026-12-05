@@ -4,7 +4,10 @@
  * @module
  */
 
-import type { AuthorizationCodeTokenService } from "../services/token.ts";
+import type {
+  AuthorizationCodeTokenStore,
+  ResourcePolicy,
+} from "../services/token.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { AuthenticationContext } from "../../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../../utils/authentication-context.ts";
@@ -46,6 +49,7 @@ import type { ClientServiceInterface } from "../services/client.ts";
 import type { AuthorizationCodeServiceInterface } from "../services/authorization-code.ts";
 import type { Clock } from "../../utils/clock.ts";
 import {
+  acceptScope,
   bindingExtensions,
   generateToken,
   type Grant,
@@ -62,7 +66,7 @@ export interface AuthorizationCodeGrantServices<
   S extends AbstractScope,
 > extends GrantServices<Client, User, S> {
   /** Issues tokens and exchanges a code for its token in one atomic step. */
-  tokenService: AuthorizationCodeTokenService<Client, User, S>;
+  tokenService: AuthorizationCodeTokenStore<Client, User, S>;
   /** Generates, stores, and looks up authorization codes for the exchange. */
   authorizationCodeService: AuthorizationCodeServiceInterface<Client, User, S>;
 }
@@ -163,30 +167,29 @@ export interface AuthorizationCodeGrantOptions<
    */
   onCodeReuse?: (event: CodeReuseEvent<Client>) => void | Promise<void>;
   /**
-   * Opts this grant into single-resource indicators (RFC 8707). Defaults to
-   * `false`, which leaves `resource` an ignored extension parameter.
+   * Opts this grant into single-resource indicators (RFC 8707), each decided
+   * by this policy. Omit it to leave `resource` an ignored extension
+   * parameter.
    *
-   * When `true`, the authorization endpoint reads zero or one `resource` (an
-   * absolute URI without a fragment, kept exactly as spelled), asks the token
-   * service's `acceptedResource` policy whether it may be bound for the
-   * signed-in user and the consented scope, and stores the accepted value
+   * With a policy, the authorization endpoint reads zero or one `resource` (an
+   * absolute URI without a fragment, kept exactly as spelled), asks the
+   * policy whether it may be bound for the signed-in user and the consented
+   * scope, and stores the accepted value
    * with the code. The token request may then repeat that exact value or omit
    * it; any other value is `invalid_target`, and the code is consumed as on
    * any failed exchange. The access and refresh tokens issued are bound to
    * the stored resource, and a code issued without one yields unbound tokens.
    *
-   * Requires a token service implementing `acceptedResource`, an
-   * authorization code store that round-trips
+   * Requires an authorization code store that round-trips
    * {@linkcode AuthorizationCode.resource}, and a token store that
    * round-trips {@linkcode Token.resource}; the grant refuses to issue a code
    * or token whose store loses the binding. Enable `resourceIndicators` on the
    * {@linkcode RefreshTokenGrant} as well, or refreshing a bound token is
    * refused with `invalid_target`.
    *
-   * @default false
    * @see https://www.rfc-editor.org/rfc/rfc8707.html
    */
-  resourceIndicators?: boolean;
+  resourceIndicators?: ResourcePolicy<Client, User, S>;
 }
 
 interface CodeReplay<Client extends ClientInterface> {
@@ -278,10 +281,11 @@ export class AuthorizationCodeGrant<
    */
   requireClientAuthentication: boolean;
   /**
-   * Whether single-resource indicators are enabled. See
+   * The policy deciding the RFC 8707 resource bound to each code, or
+   * `undefined` when resource indicators are off. See
    * {@linkcode AuthorizationCodeGrantOptions.resourceIndicators}.
    */
-  readonly resourceIndicators: boolean;
+  readonly resourcePolicy: ResourcePolicy<Client, User, S> | undefined;
   readonly #onCodeReuse?: (
     event: CodeReuseEvent<Client>,
   ) => void | Promise<void>;
@@ -298,7 +302,7 @@ export class AuthorizationCodeGrant<
     this.requireClientAuthentication =
       options.requireClientAuthentication ?? true;
     this.#onCodeReuse = options.onCodeReuse;
-    this.resourceIndicators = options.resourceIndicators ?? false;
+    this.resourcePolicy = options.resourceIndicators;
   }
 
   /** The services this grant needs for `request`, from its `resolve` option. */
@@ -417,6 +421,23 @@ export class AuthorizationCodeGrant<
   }
 
   /**
+   * Decides the scope the authorization endpoint grants, by the
+   * `tokenPolicy` this grant resolves for `request`, so the authorization
+   * endpoint and the token request apply one policy.
+   *
+   * @throws {InvalidScopeError} If the policy rejects the scope.
+   */
+  async acceptScope(
+    client: Client,
+    user: User,
+    scope: S | undefined,
+    request: Request,
+  ): Promise<S | undefined> {
+    const { tokenPolicy } = await this.resolveServices(request);
+    return await acceptScope(client, user, scope, tokenPolicy);
+  }
+
+  /**
    * Generates and saves an authorization code. Resolves its own
    * `authorizationCodeService` from the request.
    *
@@ -444,7 +465,7 @@ export class AuthorizationCodeGrant<
       nonce,
       resource,
     } = options;
-    if (resource != null && !this.resourceIndicators) {
+    if (resource != null && !this.resourcePolicy) {
       throw new ServerError("resource requires resourceIndicators");
     }
 
@@ -502,7 +523,7 @@ export class AuthorizationCodeGrant<
    * `authorizationCodeService.revoke`.
    *
    * The grant claims the code and saves the token in one call to
-   * {@linkcode AuthorizationCodeTokenService.exchangeCode}, so a replay always
+   * {@linkcode AuthorizationCodeTokenStore.exchangeCode}, so a replay always
    * finds the token to revoke.
    *
    * A code presented after it was claimed, whether it was gone when the
@@ -521,7 +542,7 @@ export class AuthorizationCodeGrant<
    *
    * The tokens issued are bound to the code's
    * {@linkcode AuthorizationCode.resource}, when it has one. With
-   * {@linkcode resourceIndicators} enabled, a `resource` on the token request
+   * a {@linkcode resourcePolicy}, a `resource` on the token request
    * must equal it exactly, character for character; a different, malformed
    * or repeated value, or any value for a code issued without a resource, is
    * `invalid_target` and consumes the code like the checks above.
@@ -539,8 +560,8 @@ export class AuthorizationCodeGrant<
     body: FormData,
     binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, S>> {
-    const { authorizationCodeService, tokenService } =
-      await this.resolveServices(request);
+    const services = await this.resolveServices(request);
+    const { authorizationCodeService, tokenService } = services;
 
     const code = body.get("code");
     if (typeof code !== "string") {
@@ -560,17 +581,14 @@ export class AuthorizationCodeGrant<
     let token: Token<Client, User, S>;
     try {
       await this.#checkExchange(authorizationCode, client, body);
-      token = await generateToken(
-        this,
+      token = await generateToken(this, services, {
         client,
-        authorizationCode.user,
-        authorizationCode.scope,
-        tokenService,
-        authorizationCode.authenticationContext,
-        undefined,
+        user: authorizationCode.user,
+        scope: authorizationCode.scope ?? undefined,
+        authenticationContext: authorizationCode.authenticationContext,
         resource,
-        bindingExtensions(binding),
-      );
+        extensions: bindingExtensions(binding),
+      });
     } catch (error) {
       await this.#consumeFailedExchange(
         authorizationCodeService,
@@ -603,7 +621,7 @@ export class AuthorizationCodeGrant<
     if (!saved) {
       throw await this.#refuseClaimedCode(tokenService, replay);
     }
-    if (resource !== undefined || this.resourceIndicators) {
+    if (resource !== undefined || this.resourcePolicy) {
       await assertStoredResource(tokenService, saved, resource);
     }
     if (authorizationCode.nonce) saved.nonce = authorizationCode.nonce;
@@ -647,7 +665,7 @@ export class AuthorizationCodeGrant<
       throw new InvalidGrantError("did not expect redirect_uri parameter");
     }
 
-    if (this.resourceIndicators) {
+    if (this.resourcePolicy) {
       const requested = resourceIndicatorOf(body);
       if (
         requested !== undefined &&

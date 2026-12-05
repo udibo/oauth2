@@ -13,7 +13,7 @@ import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -26,6 +26,7 @@ import {
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
 import type { SigningKeyProvider } from "./signing-keys.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
 
 const ORIGIN = "https://auth.example.com";
 const CLIENT_ID = "fixture-client";
@@ -54,7 +55,7 @@ async function createServer(
   const services = {
     clientService,
     userService,
-    tokenService: new MemoryTokenService<TestClient, TestUser>({
+    tokenService: new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
     }),
@@ -66,6 +67,8 @@ async function createServer(
       TestClient,
       TestUser
     >({ clientService, userService }),
+    tokenPolicy: defaultTokenPolicy<TestClient, TestUser>(),
+    tokenGenerator: opaqueTokenGenerator<TestClient, TestUser>(),
   };
   const serverOptions: AuthorizationServerOptions<
     TestClient,

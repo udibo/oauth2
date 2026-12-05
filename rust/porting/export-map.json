@@ -457,6 +457,10 @@
       "crate": "udibo-oauth2-testing",
       "module": "contract"
     },
+    "testing/contract/token-policy.ts": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract"
+    },
     "testing/contract/token-rotation.ts": {
       "crate": "udibo-oauth2-testing",
       "module": "contract"

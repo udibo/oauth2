@@ -6,7 +6,7 @@ import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
 } from "../services.ts";
 import type {
@@ -35,7 +35,7 @@ class DeviceCodeLocks {
   }
 }
 
-class SaveThenRevokeTokenService extends MemoryTokenService<
+class SaveThenRevokeTokenService extends MemoryTokenStore<
   TestClient,
   TestUser,
   BasicScope

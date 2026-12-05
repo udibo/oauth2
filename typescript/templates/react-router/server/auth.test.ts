@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   MemoryAuthorizationCodeService,
-  MemoryTokenService,
+  MemoryTokenStore,
 } from "@udibo/oauth2/testing";
 
 import app from "./auth.ts";
@@ -24,6 +24,7 @@ import {
   DEMO_PASSWORD,
   DEMO_USER,
   sessionStore,
+  tokenGenerator,
   userService,
 } from "./oauth2/server.ts";
 
@@ -775,17 +776,16 @@ describe("password reset", () => {
     await signUpRes.body?.cancel();
     const pending = await pendingCallback(idpSession);
 
-    const generateAccessToken =
-      MemoryTokenService.prototype.generateAccessToken;
+    const generateAccessToken = tokenGenerator.generateAccessToken;
     let resetDuringExchange = false;
     using _interleave = vi
-      .spyOn(MemoryTokenService.prototype, "generateAccessToken")
+      .spyOn(tokenGenerator, "generateAccessToken")
       .mockImplementation(async function (this: unknown, ...args) {
         if (!resetDuringExchange) {
           resetDuringExchange = true;
           await resetPassword(email, "brand-new-secret");
         }
-        return await generateAccessToken.apply(this, args);
+        return await generateAccessToken(...args);
       });
 
     const callback = await followCallback(pending);
@@ -832,14 +832,13 @@ describe("password reset", () => {
     await signUpRes.body?.cancel();
     const pending = await pendingCallback(idpSession);
 
-    const generateAccessToken =
-      MemoryTokenService.prototype.generateAccessToken;
+    const generateAccessToken = tokenGenerator.generateAccessToken;
     const minted = Promise.withResolvers<string>();
     const claim = Promise.withResolvers<void>();
     using _holdExchange = vi
-      .spyOn(MemoryTokenService.prototype, "generateAccessToken")
+      .spyOn(tokenGenerator, "generateAccessToken")
       .mockImplementation(async function (this: unknown, ...args) {
-        const accessToken = await generateAccessToken.apply(this, args);
+        const accessToken = await generateAccessToken(...args);
         minted.resolve(accessToken);
         await claim.promise;
         return accessToken;
@@ -876,10 +875,10 @@ describe("password reset", () => {
       await signUp({ name: "Owner", email, password: "long-enough-1" }),
     );
 
-    const getRefreshToken = MemoryTokenService.prototype.getRefreshToken;
+    const getRefreshToken = MemoryTokenStore.prototype.getRefreshToken;
     let resetDuringRefresh = false;
     using _interleave = vi
-      .spyOn(MemoryTokenService.prototype, "getRefreshToken")
+      .spyOn(MemoryTokenStore.prototype, "getRefreshToken")
       .mockImplementation(async function (this: unknown, refreshToken) {
         const record = await getRefreshToken.call(this, refreshToken);
         if (!resetDuringRefresh && refreshToken === session.refreshToken) {

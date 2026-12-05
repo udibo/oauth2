@@ -10,7 +10,7 @@ import {
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -33,6 +33,13 @@ import {
   deriveCookieKey,
   SESSION_COOKIE_KEY_INFO,
 } from "./_cookie-keys.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+} from "../../../server/services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const SECRET = "test-secret-at-least-32-bytes-long!!";
 const OTHER_SECRET = "another-secret-at-least-32-bytes-long";
@@ -623,7 +630,7 @@ async function buildFixture() {
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     authorizationCodeService,
@@ -645,6 +652,8 @@ async function buildFixture() {
           clientService,
           tokenService,
           authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
         }),
       }),
     },

@@ -35,13 +35,15 @@ import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { DirectClient } from "@udibo/oauth2/client";
 import {
   AuthorizationCodeGrant,
+  defaultTokenPolicy,
   localAuthServerFetch,
+  opaqueTokenGenerator,
   RefreshTokenGrant,
 } from "@udibo/oauth2/server/authorization";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
 } from "@udibo/oauth2/testing";
 
@@ -168,11 +170,14 @@ const authorizationCodeService = new AppAuthorizationCodeService({
   clientService,
   userService,
 });
-const tokenService = new MemoryTokenService({
+const tokenService = new MemoryTokenStore({
   clientService,
   userService,
   authorizationCodeService,
 });
+const tokenPolicy = defaultTokenPolicy<AppClient, AppUser>();
+/** Mints the server's opaque access and refresh tokens. */
+export const tokenGenerator = opaqueTokenGenerator<AppClient, AppUser>();
 
 if (config.demoAccount) {
   await userService.add(DEMO_USER, DEMO_PASSWORD);
@@ -199,12 +204,19 @@ export const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
       resolve: () => ({
         clientService,
         tokenService,
+        tokenPolicy,
+        tokenGenerator,
         authorizationCodeService,
       }),
       allowRefreshToken: true,
     }),
     refresh_token: new RefreshTokenGrant<AppClient, AppUser>({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => ({
+        clientService,
+        tokenService,
+        tokenPolicy,
+        tokenGenerator,
+      }),
     }),
   },
 });

@@ -13,7 +13,7 @@ import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
 } from "../services.ts";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
@@ -24,7 +24,19 @@ import { generateSigningKey, signJwt } from "../../server/signing-keys.ts";
 
 import { runUserServiceContractTests } from "./user.ts";
 import { runClientServiceContractTests } from "./client.ts";
-import { runTokenServiceContractTests } from "./token.ts";
+import { runTokenStoreContractTests } from "./token.ts";
+import {
+  runTokenGeneratorContractTests,
+  runTokenPolicyContractTests,
+} from "./token-policy.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+} from "../../server/services/token.ts";
+import {
+  jwtTokenGenerator,
+  StaticSigningKeyProvider,
+} from "../../server/signing-keys.ts";
 import { runTokenRotationContractTests } from "./token-rotation.ts";
 import { runTokenExchangeContractTests } from "./token-exchange.ts";
 import {
@@ -98,13 +110,13 @@ runClientServiceContractTests<TestClient, TestUser>({
 
 runTokenExchangeContractTests<TestClient, TestUser>({
   describeName:
-    "MemoryTokenService satisfies the token exchange storage contract",
+    "MemoryTokenStore satisfies the token exchange storage contract",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
     const clientService = new MemoryClientService<TestClient, TestUser>(
       userService,
     );
-    const tokenService = new MemoryTokenService<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
     });
@@ -122,13 +134,13 @@ runDpopReplayStoreContractTests({
 });
 
 runDpopTokenStorageContractTests<TestClient, TestUser>({
-  describeName: "MemoryTokenService satisfies the DPoP token storage contract",
+  describeName: "MemoryTokenStore satisfies the DPoP token storage contract",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
     const clientService = new MemoryClientService<TestClient, TestUser>(
       userService,
     );
-    const tokenService = new MemoryTokenService<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
     });
@@ -140,15 +152,15 @@ runDpopTokenStorageContractTests<TestClient, TestUser>({
     (svc as MemoryClientService<TestClient, TestUser>).add(client),
 });
 
-runTokenServiceContractTests<TestClient, TestUser>({
-  describeName: "MemoryTokenService satisfies TokenServiceInterface contract",
+runTokenStoreContractTests<TestClient, TestUser>({
+  describeName: "MemoryTokenStore satisfies TokenStore contract",
   supportedRefreshResource: "https://api.example.com/inventory",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
     const clientService = new MemoryClientService<TestClient, TestUser>(
       userService,
     );
-    const tokenService = new MemoryTokenService<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
     });
@@ -164,15 +176,34 @@ runTokenServiceContractTests<TestClient, TestUser>({
     ),
 });
 
+runTokenPolicyContractTests<TestClient, TestUser>({
+  describeName: "defaultTokenPolicy satisfies TokenPolicy contract",
+  makePolicy: () => defaultTokenPolicy({ refreshTokenMaxLifetime: 30 * 86400 }),
+});
+
+runTokenGeneratorContractTests<TestClient, TestUser>({
+  describeName: "opaqueTokenGenerator satisfies TokenGenerator contract",
+  makeGenerator: () => opaqueTokenGenerator(),
+});
+
+runTokenGeneratorContractTests<TestClient, TestUser>({
+  describeName: "jwtTokenGenerator satisfies TokenGenerator contract",
+  makeGenerator: async () =>
+    jwtTokenGenerator({
+      signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+      issuer: "https://as.example.com",
+    }),
+});
+
 runTokenRotationContractTests<TestClient, TestUser>({
-  describeName: "MemoryTokenService satisfies the rotate contract",
+  describeName: "MemoryTokenStore satisfies the rotate contract",
   rotateAwaitsBarrier: false,
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
     const clientService = new MemoryClientService<TestClient, TestUser>(
       userService,
     );
-    const tokenService = new MemoryTokenService<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
     });
@@ -186,7 +217,7 @@ runTokenRotationContractTests<TestClient, TestUser>({
 
 runCodeExchangeContractTests<TestClient, TestUser>({
   describeName:
-    "MemoryTokenService paired with its code store satisfies the exchangeCode contract",
+    "MemoryTokenStore paired with its code store satisfies the exchangeCode contract",
   supportedResource: "https://api.example.com/inventory",
   exchangeAwaitsBarrier: false,
   makeServices: () => {
@@ -198,7 +229,7 @@ runCodeExchangeContractTests<TestClient, TestUser>({
       TestClient,
       TestUser
     >({ clientService, userService });
-    const tokenService = new MemoryTokenService<TestClient, TestUser>({
+    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
       authorizationCodeService,

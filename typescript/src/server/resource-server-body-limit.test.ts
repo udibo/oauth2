@@ -6,7 +6,7 @@ import { HonoResourceServer } from "../adapters/hono/resource-server.ts";
 import { BasicScope } from "../models/scope.ts";
 import {
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -26,7 +26,7 @@ const testClient: TestClient = { id: "client-1" };
 function createServices() {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
+  const tokenService = new MemoryTokenStore({ clientService, userService });
   return { userService, clientService, tokenService };
 }
 

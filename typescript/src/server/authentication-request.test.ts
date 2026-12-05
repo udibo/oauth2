@@ -11,7 +11,7 @@ import {
   basicAuthHeader,
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -30,6 +30,7 @@ import {
   StaticSigningKeyProvider,
   verifyJwt,
 } from "./signing-keys.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
 
 const ISSUER = "https://auth.example";
 const CALLBACK = "https://app.example/callback";
@@ -61,7 +62,7 @@ async function createServer(
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     authorizationCodeService,
@@ -73,6 +74,8 @@ async function createServer(
     clientService,
     tokenService,
     authorizationCodeService,
+    tokenPolicy: defaultTokenPolicy<TestClient, TestUser>(),
+    tokenGenerator: opaqueTokenGenerator<TestClient, TestUser>(),
   };
   const key = await generateSigningKey();
   const serverOptions: AuthorizationServerOptions<

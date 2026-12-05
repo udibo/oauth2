@@ -139,10 +139,11 @@ export class PasswordGrant<
     body: FormData,
     binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, S>> {
-    const { tokenService, userService } = await this.resolveServices(request);
+    const services = await this.resolveServices(request);
+    const { tokenService, userService } = services;
 
     const scopeText = body.get("scope");
-    let scope = parseScope(
+    const requested = parseScope(
       this.Scope,
       typeof scopeText === "string" ? scopeText : undefined,
     );
@@ -162,20 +163,19 @@ export class PasswordGrant<
       throw new InvalidGrantError("user authentication failed");
     }
 
-    const acceptedScope = await acceptScope(client, user, scope, tokenService);
-    scope = acceptedScope ?? undefined;
+    const scope = await acceptScope(
+      client,
+      user,
+      requested,
+      services.tokenPolicy,
+    );
 
-    const token = await generateToken(
-      this,
+    const token = await generateToken(this, services, {
       client,
       user,
       scope,
-      tokenService,
-      undefined,
-      undefined,
-      undefined,
-      bindingExtensions(binding),
-    );
+      extensions: bindingExtensions(binding),
+    });
     return await tokenService.save(token);
   }
 

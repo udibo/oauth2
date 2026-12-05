@@ -19,7 +19,7 @@ import {
   formRequestInit,
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -31,6 +31,13 @@ import {
 } from "../../server/authorization-server.ts";
 
 import { HonoAuthorizationServer } from "./authorization-server.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+} from "../../server/services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const testUser: TestUser = { id: "user-1", username: "testuser" };
 const testClient: TestClient = {
@@ -53,7 +60,7 @@ function createTestServices() {
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     authorizationCodeService,
@@ -68,6 +75,8 @@ function createTestServer() {
     resolve: () => ({
       clientService: services.clientService,
       tokenService: services.tokenService,
+      tokenPolicy,
+      tokenGenerator,
     }),
   });
 
@@ -76,6 +85,8 @@ function createTestServer() {
       clientService: services.clientService,
       tokenService: services.tokenService,
       authorizationCodeService: services.authorizationCodeService,
+      tokenPolicy,
+      tokenGenerator,
     }),
     requirePKCE: false,
   });
@@ -413,7 +424,7 @@ describe("HonoAuthorizationServer", () => {
     }
 
     async function saveTokens(
-      tokenService: MemoryTokenService<TestClient, TestUser, BasicScope>,
+      tokenService: MemoryTokenStore<TestClient, TestUser, BasicScope>,
       client: TestClient,
       prefix: string,
     ) {
@@ -670,6 +681,8 @@ describe("HonoAuthorizationServer", () => {
               clientService: services.clientService,
               tokenService: services.tokenService,
               authorizationCodeService: services.authorizationCodeService,
+              tokenPolicy,
+              tokenGenerator,
             }),
             challengeMethods: {
               "first-8": (verifier) => Promise.resolve(verifier.slice(0, 8)),
@@ -808,6 +821,8 @@ describe("HonoAuthorizationServer", () => {
           clientService: services.clientService,
           tokenService: services.tokenService,
           authorizationCodeService: services.authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
         }),
         challengeMethods: Object.assign(Object.create(plainOnPrototype), {
           S256: challengeMethods.S256,
@@ -851,6 +866,8 @@ describe("HonoAuthorizationServer", () => {
             resolve: () => ({
               clientService: services.clientService,
               tokenService: services.tokenService,
+              tokenPolicy,
+              tokenGenerator,
             }),
           }),
         },
@@ -1034,6 +1051,8 @@ describe("HonoAuthorizationServer request target authority", () => {
           resolve: () => ({
             clientService: services.clientService,
             tokenService: services.tokenService,
+            tokenPolicy,
+            tokenGenerator,
           }),
         }),
       },

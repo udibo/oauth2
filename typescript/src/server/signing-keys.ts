@@ -24,8 +24,9 @@ import { snapshotAuthenticationContext } from "../utils/authentication-context.t
 import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
 import { ServerError } from "../errors.ts";
 import type { AccessTokenFormat } from "../models/client.ts";
+import type { AbstractScope, BasicScope } from "../models/scope.ts";
 import { assertTokenBudget, assertTokenWithinBudget } from "./_token-budget.ts";
-import type { AccessTokenExtensions } from "./services/token.ts";
+import type { AccessTokenRequest, TokenGenerator } from "./services/token.ts";
 
 /** The JWS algorithms a {@link SigningKey} can sign with. */
 export const SIGNING_ALGORITHMS = [
@@ -56,7 +57,7 @@ export const DEFAULT_MAX_ID_TOKEN_BYTES = 3900;
 
 /**
  * The default largest JWT access token, in bytes, that
- * {@link createJwtAccessTokenGenerator} issues (`maxTokenBytes`). Common
+ * {@link jwtTokenGenerator} issues (`maxTokenBytes`). Common
  * proxies cap one request header at 8 KB, and the token travels in the
  * `Authorization` header. Every algorithm fits with typical claims.
  */
@@ -559,26 +560,8 @@ export async function verifyJwt(
   }
 }
 
-/**
- * Build a `generateAccessToken` implementation that issues **signed JWT
- * access tokens** (RFC 9068 `at+jwt`) instead of opaque strings — the
- * "verifiable signed-token option": resource servers can validate offline
- * against the JWKS endpoint. Wire it into your token service:
- *
- * ```ts
- * class JwtTokenService extends MyTokenService {
- *   override generateAccessToken = createJwtAccessTokenGenerator({
- *     signingKeys, issuer: "https://auth.example.com",
- *   });
- * }
- * ```
- *
- * Your token store persists the JWT string like any access token, so
- * revocation and introspection work as with opaque tokens for readers that
- * consult the store. A resource server that verifies the JWT offline against
- * JWKS does not see a revocation and accepts the token until its `exp`.
- */
-export function createJwtAccessTokenGenerator(options: {
+/** Options for {@linkcode jwtTokenGenerator}. */
+export interface JwtTokenGeneratorOptions {
   /** Keys the tokens are signed with (also served from JWKS). */
   signingKeys: SigningKeyProvider;
   /** The `iss` claim — must match the advertised issuer. */
@@ -587,17 +570,15 @@ export function createJwtAccessTokenGenerator(options: {
    * The `aud` claim — per RFC 9068 an identifier of the resource server(s)
    * the token is intended for (e.g. `https://api.example.com`). Defaults to
    * the client id, which single-resource validators must then accept.
-   * An accepted resource passed as the returned function's sixth argument
-   * overrides this default, restricting the JWT to that exact target.
+   * The request's `resource` overrides this default, restricting the JWT to
+   * that exact target.
    */
   audience?: string;
   /**
    * Upper bound in seconds on the `exp` claim. Defaults to 3600. The claim
-   * is the earlier of this and the expiry the grant passes as the fifth
-   * argument — the token service's `accessTokenExpiresAt`, already clamped to
-   * any refresh-family cap — so an offline verifier never accepts the token
-   * past the server's own expiry. A wrapper that drops that argument falls
-   * back to this lifetime alone.
+   * is the earlier of this and the request's `expiresAt`, the expiry the
+   * grant stores (already clamped to any refresh-family cap), so an offline
+   * verifier never accepts the token past the server's own expiry.
    */
   lifetimeSeconds?: number;
   /** Maps a user to the `sub` claim. Defaults to the user's `id` property. */
@@ -620,8 +601,7 @@ export function createJwtAccessTokenGenerator(options: {
    * `exp`, `jti`, `scope`, `act`, `cnf`) always win — a returned claim under one of those
    * names is discarded, never merged.
    * The fourth argument is the token's recorded authentication event. Return
-   * its fields to emit them, without consulting a newer session. Custom token
-   * service wrappers must forward the fourth `generateAccessToken` argument.
+   * its fields to emit them, without consulting a newer session.
    */
   userClaims?: (
     user: unknown,
@@ -629,21 +609,47 @@ export function createJwtAccessTokenGenerator(options: {
     client?: { id: string },
     authenticationContext?: AuthenticationContext,
   ) => Record<string, unknown> | Promise<Record<string, unknown>>;
-}): (
-  client: JwtAccessTokenClient,
-  user: unknown,
-  scope?: { toString(): string } | null,
-  authenticationContext?: AuthenticationContext,
-  expiresAt?: Date,
-  resource?: string,
-  extensions?: AccessTokenExtensions,
-) => Promise<string> {
+}
+
+/**
+ * A {@linkcode TokenGenerator} that issues **signed JWT access tokens**
+ * (RFC 9068 `at+jwt`), which resource servers can validate offline against
+ * the JWKS endpoint, and opaque refresh tokens. A client whose
+ * `accessTokenFormat` is `"opaque"` gets an opaque access token instead.
+ *
+ * Your token store persists the JWT string like any access token, so
+ * revocation and introspection work as with opaque tokens for readers that
+ * consult the store. A resource server that verifies the JWT offline against
+ * JWKS does not see a revocation and accepts the token until its `exp`.
+ *
+ * @throws {ServerError} From `generateAccessToken`, when a token exceeds
+ * `maxTokenBytes`.
+ *
+ * @example
+ * ```ts
+ * import {
+ *   jwtTokenGenerator,
+ *   StaticSigningKeyProvider,
+ * } from "@udibo/oauth2/server/authorization";
+ *
+ * declare const signingKeys: StaticSigningKeyProvider;
+ * const tokenGenerator = jwtTokenGenerator({
+ *   signingKeys,
+ *   issuer: "https://auth.example.com",
+ * });
+ * ```
+ */
+export function jwtTokenGenerator<
+  Client extends JwtAccessTokenClient,
+  User,
+  Scope extends AbstractScope = BasicScope,
+>(options: JwtTokenGeneratorOptions): TokenGenerator<Client, User, Scope> {
   const lifetime = options.lifetimeSeconds ?? 3600;
   const subjectOf = options.subjectOf ?? defaultSubjectOf;
   const maxTokenBytes = options.maxTokenBytes ?? DEFAULT_MAX_ACCESS_TOKEN_BYTES;
   assertTokenBudget(maxTokenBytes, "maxTokenBytes");
   const clock = options.clock ?? systemClock;
-  return async (
+  const generateAccessToken = async ({
     client,
     user,
     scope,
@@ -651,7 +657,7 @@ export function createJwtAccessTokenGenerator(options: {
     expiresAt,
     resource,
     extensions,
-  ) => {
+  }: AccessTokenRequest<Client, User, Scope>): Promise<string> => {
     if (client.accessTokenFormat === "opaque") return opaqueAccessToken();
     const event = user
       ? snapshotAuthenticationContext(authenticationContext)
@@ -699,10 +705,14 @@ export function createJwtAccessTokenGenerator(options: {
     });
     return token;
   };
+  return {
+    generateAccessToken,
+    generateRefreshToken: () => Promise.resolve(opaqueAccessToken()),
+  };
 }
 
 /**
- * The client fields {@link createJwtAccessTokenGenerator} reads: a
+ * The client fields {@link jwtTokenGenerator} reads: a
  * `ClientInterface` satisfies it.
  */
 export interface JwtAccessTokenClient {

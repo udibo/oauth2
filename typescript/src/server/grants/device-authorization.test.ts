@@ -16,7 +16,7 @@ import {
   exchangeToken,
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -27,6 +27,10 @@ import {
   type DeviceAuthorizationKey,
   deviceAuthorizationKey,
 } from "../services/device-authorization.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "../services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 /**
  * A compare-and-delete device authorization store that holds every write until
@@ -154,7 +158,7 @@ async function createTestGrant() {
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     deviceAuthorizationService,
@@ -167,6 +171,8 @@ async function createTestGrant() {
       clientService,
       tokenService,
       deviceAuthorizationService,
+      tokenPolicy,
+      tokenGenerator,
     }),
   });
 
@@ -196,7 +202,7 @@ async function createGrantWithStore<
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     deviceAuthorizationService,
@@ -210,6 +216,8 @@ async function createGrantWithStore<
       clientService,
       tokenService,
       deviceAuthorizationService,
+      tokenPolicy,
+      tokenGenerator,
     }),
   });
 
@@ -226,9 +234,11 @@ async function createExchangingGrant() {
     TestUser,
     BasicScope
   >({ clientService, userService });
-  const tokenService = new MemoryTokenService<TestClient, TestUser, BasicScope>(
-    { clientService, userService, deviceAuthorizationService },
-  );
+  const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>({
+    clientService,
+    userService,
+    deviceAuthorizationService,
+  });
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
   const grant = new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>({
@@ -236,6 +246,8 @@ async function createExchangingGrant() {
       clientService,
       tokenService,
       deviceAuthorizationService,
+      tokenPolicy,
+      tokenGenerator,
     }),
   });
   await deviceAuthorizationService.save({
@@ -272,9 +284,11 @@ async function createApprovedGrant(options: {
     TestUser,
     BasicScope
   >({ clientService, userService });
-  const tokenService = new MemoryTokenService<TestClient, TestUser, BasicScope>(
-    { clientService, userService, deviceAuthorizationService },
-  );
+  const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>({
+    clientService,
+    userService,
+    deviceAuthorizationService,
+  });
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
   const grant = new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>({
@@ -282,6 +296,8 @@ async function createApprovedGrant(options: {
       clientService,
       tokenService,
       deviceAuthorizationService,
+      tokenPolicy,
+      tokenGenerator,
     }),
   });
   await deviceAuthorizationService.save({
@@ -332,8 +348,8 @@ describe("DeviceAuthorizationGrant", () => {
     });
 
     it("asks acceptedScope about the stored scope for the approving user", async () => {
-      const { tokenService, poll } = await createApprovedGrant({});
-      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      const { poll } = await createApprovedGrant({});
+      using accepted = vi.spyOn(tokenPolicy, "acceptedScope");
 
       await poll();
 
@@ -347,10 +363,10 @@ describe("DeviceAuthorizationGrant", () => {
     it("refuses with invalid_scope, issues nothing and spends the approval when the policy refuses", async () => {
       const { tokenService, deviceAuthorizationService, poll } =
         await createApprovedGrant({});
-      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      using accepted = vi.spyOn(tokenPolicy, "acceptedScope");
       accepted.mockResolvedValue({ kind: "reject" });
       using save = vi.spyOn(tokenService, "save");
-      using generate = vi.spyOn(tokenService, "generateAccessToken");
+      using generate = vi.spyOn(tokenGenerator, "generateAccessToken");
 
       await rejection(poll(), InvalidScopeError, "invalid scope");
 
@@ -363,7 +379,7 @@ describe("DeviceAuthorizationGrant", () => {
 
     it("issues the narrowed scope when the policy narrows it", async () => {
       const { tokenService, poll } = await createApprovedGrant({});
-      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      using accepted = vi.spyOn(tokenPolicy, "acceptedScope");
       accepted.mockResolvedValue({
         kind: "grant",
         scope: new BasicScope("read"),
@@ -380,13 +396,13 @@ describe("DeviceAuthorizationGrant", () => {
     it("refuses with invalid_scope, issues nothing and spends the approval when the policy widens the approved scope", async () => {
       const { tokenService, deviceAuthorizationService, poll } =
         await createApprovedGrant({});
-      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      using accepted = vi.spyOn(tokenPolicy, "acceptedScope");
       accepted.mockResolvedValue({
         kind: "grant",
         scope: new BasicScope("read admin delete"),
       });
       using save = vi.spyOn(tokenService, "save");
-      using generate = vi.spyOn(tokenService, "generateAccessToken");
+      using generate = vi.spyOn(tokenGenerator, "generateAccessToken");
 
       await rejection(
         poll(),
@@ -404,7 +420,7 @@ describe("DeviceAuthorizationGrant", () => {
     it("refuses with invalid_scope and spends the approval when the approval named no scope and the policy returns one", async () => {
       const { tokenService, deviceAuthorizationService, poll } =
         await createApprovedGrant({ scope: "" });
-      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      using accepted = vi.spyOn(tokenPolicy, "acceptedScope");
       accepted.mockResolvedValue({
         kind: "grant",
         scope: new BasicScope("read"),
@@ -424,8 +440,8 @@ describe("DeviceAuthorizationGrant", () => {
     });
 
     it("issues the approved scope unchanged when the policy returns an equal scope", async () => {
-      const { tokenService, poll } = await createApprovedGrant({});
-      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      const { poll } = await createApprovedGrant({});
+      using accepted = vi.spyOn(tokenPolicy, "acceptedScope");
       accepted.mockResolvedValue({
         kind: "grant",
         scope: new BasicScope("admin read"),
@@ -435,8 +451,8 @@ describe("DeviceAuthorizationGrant", () => {
     });
 
     it("records the poll when the policy itself fails, so an immediate retry is told to slow down", async () => {
-      const { tokenService, poll } = await createApprovedGrant({ interval: 5 });
-      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      const { poll } = await createApprovedGrant({ interval: 5 });
+      using accepted = vi.spyOn(tokenPolicy, "acceptedScope");
       accepted.mockRejectedValueOnce(new Error("scope policy unavailable"));
 
       await rejection(poll(), Error, "scope policy unavailable");
@@ -446,10 +462,11 @@ describe("DeviceAuthorizationGrant", () => {
     });
 
     it("keeps the approval claimable when the policy itself fails", async () => {
-      const { tokenService, deviceAuthorizationService, poll } =
-        await createApprovedGrant({});
+      const { deviceAuthorizationService, poll } = await createApprovedGrant(
+        {},
+      );
       const failure = new Error("scope policy unavailable");
-      using accepted = vi.spyOn(tokenService, "acceptedScope");
+      using accepted = vi.spyOn(tokenPolicy, "acceptedScope");
       accepted.mockRejectedValueOnce(failure);
 
       expect(await rejection(poll())).toBe(failure);
@@ -1166,9 +1183,9 @@ describe("DeviceAuthorizationGrant", () => {
     });
 
     it("keeps an approved device code claimable when its token cannot be saved", async () => {
-      const { tokenService, deviceAuthorizationService, poll } =
+      const { deviceAuthorizationService, poll } =
         await createExchangingGrant();
-      using generate = vi.spyOn(tokenService, "generateAccessToken");
+      using generate = vi.spyOn(tokenGenerator, "generateAccessToken");
       generate.mockResolvedValueOnce(
         Symbol("unpersistable") as unknown as string,
       );
@@ -1225,10 +1242,10 @@ describe("DeviceAuthorizationGrant", () => {
     });
 
     it("spends the approval when no token can be issued for it", async () => {
-      const { tokenService, deviceAuthorizationService, poll } =
+      const { deviceAuthorizationService, poll } =
         await createExchangingGrant();
       const failure = new Error("access token could not be minted");
-      using generate = vi.spyOn(tokenService, "generateAccessToken");
+      using generate = vi.spyOn(tokenGenerator, "generateAccessToken");
       generate.mockRejectedValueOnce(failure);
 
       expect(await rejection(poll())).toBe(failure);
@@ -1350,7 +1367,7 @@ describe("DeviceAuthorizationGrant", () => {
         clientService,
         userService,
       });
-      const tokenService = new MemoryTokenService({
+      const tokenService = new MemoryTokenStore({
         clientService,
         userService,
         deviceAuthorizationService,
@@ -1368,6 +1385,8 @@ describe("DeviceAuthorizationGrant", () => {
           clientService,
           tokenService,
           deviceAuthorizationService,
+          tokenPolicy,
+          tokenGenerator,
         }),
         allowRefreshToken: false,
       });

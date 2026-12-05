@@ -13,7 +13,7 @@ import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 
 /**
  * Identifies which grant is asking
- * {@linkcode TokenServiceInterface.acceptedResource} for a decision, passed as
+ * {@linkcode ResourcePolicy.acceptedResource} for a decision, passed as
  * its fifth argument. One policy serves machine issuance
  * (`client_credentials`, where `user` is whatever
  * `ClientServiceInterface.getUser` resolves for the client and nobody
@@ -37,7 +37,7 @@ export interface ResourcePolicyContext {
 
 /**
  * Protocol claims beyond the RFC 9068 set that a grant passes to
- * {@linkcode TokenServiceInterface.generateAccessToken}. A signed-token
+ * {@linkcode TokenGenerator.generateAccessToken}. A signed-token
  * generator must emit each one present: `actor` as the `act` claim and
  * `confirmation` as the `cnf` claim.
  *
@@ -80,7 +80,7 @@ export interface TokenReaderInterface<
 export type TokenTypeHint = "access_token" | "refresh_token";
 
 /**
- * What {@linkcode TokenServiceInterface.acceptedScope} decides: grant the
+ * What {@linkcode TokenPolicy.acceptedScope} decides: grant the
  * requested scope, grant a different one in its place (such as a default when
  * none was requested), or refuse with
  * `invalid_scope`.
@@ -91,158 +91,219 @@ export type ScopeDecision<Scope extends AbstractScope = BasicScope> =
   | { kind: "reject" };
 
 /**
- * Full service interface for token lifecycle management.
+ * What a grant asks a {@linkcode TokenGenerator} to mint as an access token.
  *
- * Extends {@linkcode TokenReaderInterface} with methods for generating,
- * saving, and revoking tokens. Used by the authorization server and
- * its grant types.
+ * `user` is absent for a client acting as its own resource owner (client
+ * credentials); a signed-token generator names the client as the subject
+ * then, per RFC 9068 §2.2. `authenticationContext` is the credential's event,
+ * including the original event on refresh. `expiresAt` is the expiry the
+ * grant will store, already clamped to the refresh family's cap, so a signed
+ * token's `exp` never outlives what the server honors. `resource` is the
+ * RFC 8707 target the token is bound to; a signed token must restrict its
+ * audience to it. `extensions` carries further claims a signed token must
+ * state, such as `act` and `cnf`.
  *
- * **A token need not have a user.** The client credentials grant (RFC 6749
- * §4.4) has no resource owner, so when `ClientServiceInterface.getUser`
- * resolves none it calls `acceptedScope`, `generateAccessToken`, and
- * `accessTokenExpiresAt` with `user: undefined` and saves a {@linkcode Token}
- * whose `user` is unset. An implementation that
- * dereferences `user` without checking will throw on those requests, and a
- * store with a non-nullable user column cannot persist the result — decide
- * scope and lifetime from the client alone when it is absent.
- * `generateRefreshToken` and `refreshTokenExpiresAt` always receive a user:
- * a token with no resource owner is never issued a refresh token.
+ * @example
+ * ```ts
+ * import type { AccessTokenRequest } from "@udibo/oauth2/server/authorization";
+ * import type { ClientInterface } from "@udibo/oauth2/server";
+ *
+ * const request: AccessTokenRequest<ClientInterface, { id: string }> = {
+ *   client: { id: "client-1" },
+ *   user: { id: "user-1" },
+ *   expiresAt: new Date("2026-01-01T01:00:00Z"),
+ * };
+ * ```
  */
-export interface TokenServiceInterface<
+export interface AccessTokenRequest<
   Client extends ClientInterface,
   User,
   Scope extends AbstractScope = BasicScope,
-> extends TokenReaderInterface<Client, User, Scope> {
-  /** Lifetime of access tokens in seconds. */
-  accessTokenLifetime: number;
+> {
+  /** The client the token is issued to. */
+  readonly client: Client;
+  /** The resource owner, absent for client credentials. */
+  readonly user?: User;
+  /** The granted scope. */
+  readonly scope?: Scope;
+  /** The authentication event the token carries. */
+  readonly authenticationContext?: AuthenticationContext;
+  /** The expiry the grant stores for this token. */
+  readonly expiresAt?: Date;
+  /** The RFC 8707 resource the token is bound to. */
+  readonly resource?: string;
+  /** Further claims the token states, such as `act` and `cnf`. */
+  readonly extensions?: AccessTokenExtensions;
+}
 
-  /** Lifetime of refresh tokens in seconds. */
-  refreshTokenLifetime: number;
+/**
+ * What a grant asks a {@linkcode TokenGenerator} to mint as a refresh token.
+ * A token with no resource owner is never issued one, so `user` is required.
+ *
+ * @example
+ * ```ts
+ * import type { RefreshTokenRequest } from "@udibo/oauth2/server/authorization";
+ * import type { ClientInterface } from "@udibo/oauth2/server";
+ *
+ * const request: RefreshTokenRequest<ClientInterface, { id: string }> = {
+ *   client: { id: "client-1" },
+ *   user: { id: "user-1" },
+ * };
+ * ```
+ */
+export interface RefreshTokenRequest<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope = BasicScope,
+> {
+  /** The client the token is issued to. */
+  readonly client: Client;
+  /** The resource owner. */
+  readonly user: User;
+  /** The granted scope. */
+  readonly scope?: Scope;
+}
 
+/**
+ * Mints token strings. The grants resolve one per request with their other
+ * services, as `tokenGenerator`. Use {@linkcode opaqueTokenGenerator} for
+ * random opaque tokens, or `jwtTokenGenerator` for RFC 9068 access tokens.
+ * Whether a refresh token is issued at all is the grant's
+ * `allowRefreshToken` setting, not the generator's.
+ */
+export interface TokenGenerator<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope = BasicScope,
+> {
+  /** Mints an access token string for `request`. */
+  generateAccessToken(
+    request: AccessTokenRequest<Client, User, Scope>,
+  ): Promise<string>;
+  /** Mints a refresh token string for `request`. */
+  generateRefreshToken(
+    request: RefreshTokenRequest<Client, User, Scope>,
+  ): Promise<string>;
+}
+
+/**
+ * Decides what a grant may issue: the scope and the expiries. The grants
+ * resolve one per request with their other services, as `tokenPolicy`. Use
+ * {@linkcode defaultTokenPolicy} for fixed lifetimes that accept the
+ * requested scope.
+ *
+ * `user` is `undefined` for a client acting as its own resource owner (client
+ * credentials); decide from the client alone then.
+ */
+export interface TokenPolicy<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope = BasicScope,
+> {
   /**
    * Decides the scope to grant a client and user: `{ kind: "accept" }` grants
    * the requested scope as-is, `{ kind: "grant", scope }` grants `scope` in
    * its place (RFC 6749 §3.3), and `{ kind: "reject" }` answers
-   * `invalid_scope`. `user` is `undefined` for a client acting as its own
-   * resource owner (client credentials).
+   * `invalid_scope`.
    */
   acceptedScope(
     client: Client,
     user: User | undefined,
-    scope?: Scope | null,
+    scope?: Scope,
   ): Promise<ScopeDecision<Scope>>;
 
-  /**
-   * Decides whether one RFC 8707 resource may be bound to a token. Required
-   * by, and read only by, a grant constructed with `resourceIndicators: true`
-   * (authorization code, at the authorization endpoint; client credentials;
-   * token exchange); such a grant fails with `ServerError` without it. Its
-   * presence alone changes nothing. Called after
-   * client authentication and scope acceptance (after consent at the
-   * authorization endpoint, with the consented scope), even when no resource
-   * was supplied. Only `true` accepts; other results refuse with
-   * `invalid_target`. The URI is validated and passed unchanged; decide
-   * resource availability, client authority and scope compatibility here.
-   * `user` is the signed-in user at the authorization endpoint, and the
-   * client's own user, if any, for client credentials.
-   *
-   * One policy serves both grants. The optional fifth argument names the
-   * grant asking ({@linkcode ResourcePolicyContext}); check `client` as well
-   * as `user`, or a machine client whose `getUser` resolves a person can be
-   * bound to any resource that person may use, with no interaction. The
-   * comparison of the bound value at later steps is exact, so accept only the
-   * canonical spelling of each resource: a variant spelling accepted here is
-   * stored as given and becomes the token's `aud`, which a resource server
-   * expecting the canonical value rejects.
-   *
-   * Enabling resource indicators requires persisting `Token.resource` and forwarding the sixth
-   * `generateAccessToken` argument to signed-token generation. The device
-   * authorization and password grants do not support resource indicators.
-   */
-  acceptedResource?(
-    client: Client,
-    user: User | undefined,
-    resource: string | undefined,
-    scope?: Scope | null,
-    context?: ResourcePolicyContext,
-  ): Promise<boolean>;
-
-  /**
-   * Generates an access token string. `user` is `undefined` for a client
-   * acting as its own resource owner (client credentials) — a signed-token
-   * generator names the client as the subject then, per RFC 9068 §2.2.
-   * Forward `authenticationContext` to a signed-token generator so it uses
-   * the credential's event, including the original event on refresh.
-   * `expiresAt` is the expiry the grant will store for this token — already
-   * clamped to the refresh family's cap when one applies. Forward it too, so
-   * a signed token's `exp` never outlives what the server itself honors; the
-   * grants always pass it, and a wrapper that drops it leaves offline
-   * verifiers accepting the token past its stored expiry.
-   * `resource`, when supplied, is the URI the token is bound to: accepted by
-   * an opted-in client-credentials policy, or carried from a resource-bound
-   * authorization code or refresh token. A signed token must restrict its
-   * audience to this value; dropping it can issue a token for a different
-   * API.
-   * `extensions` carries claims a signed token must state, such as the
-   * `actor` of a token issued by token exchange; forward it unchanged.
-   */
-  generateAccessToken(
-    client: Client,
-    user: User | undefined,
-    scope?: Scope | null,
-    authenticationContext?: AuthenticationContext,
-    expiresAt?: Date,
-    resource?: string,
-    extensions?: AccessTokenExtensions,
-  ): Promise<string>;
-
-  /** Generates a refresh token string. */
-  generateRefreshToken(
-    client: Client,
-    user: User,
-    scope?: Scope | null,
-  ): Promise<string | undefined>;
-
-  /**
-   * Gets the date that a new access token would expire at. `user` is
-   * `undefined` for a client acting as its own resource owner (client
-   * credentials).
-   */
+  /** The expiry of a new access token, or `undefined` for none. */
   accessTokenExpiresAt(
     client: Client,
     user: User | undefined,
-    scope?: Scope | null,
+    scope?: Scope,
   ): Promise<Date | undefined>;
 
-  /** Gets the date that a new refresh token would expire at. */
+  /** The expiry of a new refresh token, or `undefined` for none. */
   refreshTokenExpiresAt(
     client: Client,
     user: User,
-    scope?: Scope | null,
+    scope?: Scope,
   ): Promise<Date | undefined>;
 
   /**
-   * Gets the absolute date a rotation family stops being refreshable, from the
+   * The absolute date a rotation family stops being refreshable, from the
    * family's anchor ({@linkcode RefreshToken.familyCreatedAt}).
    *
    * **This method is the whole cap.** The grants clamp a rotation's access and
    * refresh expiries to the date it returns and answer `invalid_grant` once
    * that date has passed; a refresh-token record without `familyCreatedAt` is
-   * never capped. Return `undefined` and the family is never capped, however
-   * the service is otherwise configured. Implement it to cap per client (see
-   * {@linkcode tokenServiceDefaults} for the service-wide version, its
-   * `refreshTokenMaxLifetime` option).
+   * never capped. Return `undefined` and the family is never capped.
    *
-   * `user` is the refreshed token's own — `undefined` when the store returns a
+   * `user` is the refreshed token's own: `undefined` when the store returns a
    * token that has none, so cap from the client alone in that case.
    */
   refreshTokenFamilyExpiresAt(
     client: Client,
     user: User | undefined,
     familyCreatedAt: Date,
-    scope?: Scope | null,
+    scope?: Scope,
   ): Promise<Date | undefined>;
+}
 
+/**
+ * Decides whether one RFC 8707 resource may be bound to a token. Passed as
+ * the `resourceIndicators` option of the authorization code, client
+ * credentials and token exchange grants, which enables resource indicators on
+ * them.
+ */
+export interface ResourcePolicy<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope = BasicScope,
+> {
+  /**
+   * Resolves `true` to bind `resource` (or no resource, when `undefined`) to
+   * the token; any other result refuses with `invalid_target`. Called after
+   * client authentication and scope acceptance (after consent at the
+   * authorization endpoint, with the consented scope), even when no resource
+   * was supplied. The URI is validated and passed unchanged; decide resource
+   * availability, client authority and scope compatibility here. `user` is
+   * the signed-in user at the authorization endpoint, and the client's own
+   * user, if any, for client credentials.
+   *
+   * One policy serves every grant, and `context` names the one asking.
+   * Check `client` as well as `user`, or a machine client whose `getUser`
+   * resolves a person can be bound to any resource that person may use, with
+   * no interaction. The bound value is compared exactly at later steps, so
+   * accept only the canonical spelling of each resource: a variant accepted
+   * here is stored as given and becomes the token's `aud`, which a resource
+   * server expecting the canonical value rejects.
+   *
+   * Enabling resource indicators requires a token store that persists
+   * `Token.resource`. The device authorization and password grants do not
+   * support resource indicators.
+   */
+  acceptedResource(
+    client: Client,
+    user: User | undefined,
+    resource: string | undefined,
+    scope: Scope | undefined,
+    context: ResourcePolicyContext,
+  ): Promise<boolean>;
+}
+
+/**
+ * Token storage: the store the grants save tokens to, and the reader the
+ * resource server validates them with. It holds no lifetimes and mints no
+ * strings; {@linkcode TokenPolicy} and {@linkcode TokenGenerator} do that.
+ * The grants resolve it per request as `tokenService`.
+ *
+ * **A token need not have a user.** The client credentials grant (RFC 6749
+ * §4.4) has no resource owner, so when `ClientServiceInterface.getUser`
+ * resolves none it saves a {@linkcode Token} whose `user` is unset. A store
+ * with a non-nullable user column cannot persist the result.
+ */
+export interface TokenStore<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope = BasicScope,
+> extends TokenReaderInterface<Client, User, Scope> {
   /**
    * Retrieves an existing token by refresh token. The record's `accessToken`
    * is not read from this lookup and may be an empty string.
@@ -282,7 +343,7 @@ export interface TokenServiceInterface<
    * endpoint and the grants build single-use checks on this boolean, so a
    * revoke that reads then deletes answers true to every overlapping caller.
    * In SQL this is a `DELETE` whose affected-row count is the
-   * answer. `runTokenServiceContractTests` races concurrent callers on one
+   * answer. `runTokenStoreContractTests` races concurrent callers on one
    * refresh token to check it.
    */
   revoke(value: string, tokenType: TokenTypeHint): Promise<boolean>;
@@ -315,7 +376,7 @@ export interface TokenServiceInterface<
    * `/revoke` ends the family without firing `onTokenReuse`; it reports the
    * revocation to `AuthorizationServerOptions.onRotatedOutRevocation` instead.
    *
-   * Make it linearizable with {@linkcode RefreshTokenService.rotate}: once this resolves,
+   * Make it linearizable with {@linkcode RefreshTokenStore.rotate}: once this resolves,
    * the family has no live member and no later `rotate` of a member
    * succeeds, and a `rotate` that committed before this began has its
    * successor revoked. A store whose `rotate` can be paused between its claim
@@ -345,18 +406,16 @@ export interface TokenServiceInterface<
   revokeByUser(userId: string): Promise<boolean>;
 }
 
-/*
-
 /**
- * The token service the authorization code grant needs: a
- * {@linkcode TokenServiceInterface} that also exchanges a code for its token
+ * The token store the authorization code grant needs: a
+ * {@linkcode TokenStore} that also exchanges a code for its token
  * atomically and revokes a replayed code's tokens.
  */
-export interface AuthorizationCodeTokenService<
+export interface AuthorizationCodeTokenStore<
   Client extends ClientInterface,
   User,
   Scope extends AbstractScope = BasicScope,
-> extends TokenServiceInterface<Client, User, Scope> {
+> extends TokenStore<Client, User, Scope> {
   /**
    * Exchanges an authorization code in one atomic step: claims
    * `authorizationCode` as `AuthorizationCodeServiceInterface.revoke`
@@ -426,15 +485,15 @@ export interface AuthorizationCodeTokenService<
 }
 
 /**
- * The token service the device authorization grant needs: a
- * {@linkcode TokenServiceInterface} that also redeems an approved device
+ * The token store the device authorization grant needs: a
+ * {@linkcode TokenStore} that also redeems an approved device
  * authorization for its token atomically.
  */
-export interface DeviceCodeTokenService<
+export interface DeviceCodeTokenStore<
   Client extends ClientInterface,
   User,
   Scope extends AbstractScope = BasicScope,
-> extends TokenServiceInterface<Client, User, Scope> {
+> extends TokenStore<Client, User, Scope> {
   /**
    * Redeems an approved device authorization in one atomic step: claims
    * `authorization` as `DeviceAuthorizationServiceInterface.revoke` would,
@@ -455,15 +514,15 @@ export interface DeviceCodeTokenService<
 }
 
 /**
- * The token service the refresh token grant needs: a
- * {@linkcode TokenServiceInterface} that also rotates refresh tokens
+ * The token store the refresh token grant needs: a
+ * {@linkcode TokenStore} that also rotates refresh tokens
  * atomically and answers the replay-grace questions.
  */
-export interface RefreshTokenService<
+export interface RefreshTokenStore<
   Client extends ClientInterface,
   User,
   Scope extends AbstractScope = BasicScope,
-> extends TokenServiceInterface<Client, User, Scope> {
+> extends TokenStore<Client, User, Scope> {
   /**
    * Rotates a refresh token in one atomic step: claims `current` and persists
    * `next`, its successor in the same family, or does neither. Resolves the
@@ -518,17 +577,16 @@ export interface RefreshTokenService<
   ): Promise<boolean>;
 }
 
-/** Options for {@linkcode tokenServiceDefaults}. */
-export interface TokenServiceDefaultsOptions {
+/** Options for {@linkcode defaultTokenPolicy}. */
+export interface DefaultTokenPolicyOptions {
   /** Lifetime of access tokens in seconds. Defaults to 3600 (1 hour). */
   accessTokenLifetime?: number;
   /** Lifetime of refresh tokens in seconds. Defaults to 1209600 (14 days). */
   refreshTokenLifetime?: number;
   /**
-   * Absolute lifetime of a refresh-token family in seconds, read by
-   * `refreshTokenFamilyExpiresAt`. Omit to leave families uncapped, so
-   * rotation extends a family indefinitely. Must be at least
-   * `refreshTokenLifetime`.
+   * Absolute lifetime of a refresh-token family in seconds. Omit to leave
+   * families uncapped, so rotation extends a family indefinitely. Must be at
+   * least `refreshTokenLifetime`.
    */
   refreshTokenMaxLifetime?: number;
   /** Time source for token expiry. Defaults to {@linkcode systemClock}. */
@@ -536,69 +594,32 @@ export interface TokenServiceDefaultsOptions {
 }
 
 /**
- * The token-service methods {@linkcode tokenServiceDefaults} supplies: scope
- * acceptance, opaque token generation and lifetime-based expiry.
- */
-export type TokenServiceDefaults<
-  Client extends ClientInterface,
-  User,
-  Scope extends AbstractScope = BasicScope,
-> = Pick<
-  TokenServiceInterface<Client, User, Scope>,
-  | "acceptedScope"
-  | "generateAccessToken"
-  | "generateRefreshToken"
-  | "accessTokenExpiresAt"
-  | "refreshTokenExpiresAt"
-  | "refreshTokenFamilyExpiresAt"
->;
-
-/**
- * Default implementations of the token-service methods that are not storage,
- * for a token service to compose with its own storage methods:
+ * A {@linkcode TokenPolicy} with fixed lifetimes that accepts the requested
+ * scope unchanged:
  *
- * - `acceptedScope` accepts the requested scope unchanged.
- * - `generateAccessToken` and `generateRefreshToken` return
- *   `crypto.randomUUID()`.
- * - `accessTokenExpiresAt` and `refreshTokenExpiresAt` are now plus the
- *   configured lifetime (3600 seconds and 14 days by default).
- * - `refreshTokenFamilyExpiresAt` is the family's anchor plus
- *   `refreshTokenMaxLifetime`, or `undefined` when none is configured.
+ * - Access tokens expire `accessTokenLifetime` seconds after issue (1 hour
+ *   by default), refresh tokens `refreshTokenLifetime` seconds after (14 days
+ *   by default).
+ * - A rotation family ends `refreshTokenMaxLifetime` seconds after its
+ *   anchor, or never when that is omitted.
  *
- * Replace any of them by defining your own method after the spread.
+ * Wrap it to decide scope or lifetimes per client.
  *
  * @throws {TypeError} If `refreshTokenLifetime` exceeds
  * `refreshTokenMaxLifetime`, which would truncate every issued refresh token.
  *
  * @example
  * ```ts
- * import {
- *   type TokenServiceInterface,
- *   tokenServiceDefaults,
- * } from "@udibo/oauth2/server/authorization";
- * import type { ClientInterface } from "@udibo/oauth2/server";
+ * import { defaultTokenPolicy } from "@udibo/oauth2/server/authorization";
  *
- * interface AppUser {
- *   id: string;
- * }
- * declare const storage: Omit<
- *   TokenServiceInterface<ClientInterface, AppUser>,
- *   keyof ReturnType<typeof tokenServiceDefaults>
- * >;
- *
- * const tokenService: TokenServiceInterface<ClientInterface, AppUser> = {
- *   ...tokenServiceDefaults({ accessTokenLifetime: 900 }),
- *   ...storage,
- * };
+ * const tokenPolicy = defaultTokenPolicy({ accessTokenLifetime: 900 });
  * ```
  */
-export function tokenServiceDefaults<
+export function defaultTokenPolicy<
   Client extends ClientInterface,
   User,
   Scope extends AbstractScope = BasicScope,
->(
-  options: TokenServiceDefaultsOptions = {},
-): TokenServiceDefaults<Client, User, Scope> {
+>(options: DefaultTokenPolicyOptions = {}): TokenPolicy<Client, User, Scope> {
   const accessTokenLifetime = options.accessTokenLifetime ?? 3600;
   const refreshTokenLifetime = options.refreshTokenLifetime ?? 1209600;
   const refreshTokenMaxLifetime = options.refreshTokenMaxLifetime;
@@ -613,8 +634,6 @@ export function tokenServiceDefaults<
   const clock = options.clock ?? systemClock;
   return {
     acceptedScope: () => Promise.resolve({ kind: "accept" }),
-    generateAccessToken: () => Promise.resolve(crypto.randomUUID()),
-    generateRefreshToken: () => Promise.resolve(crypto.randomUUID()),
     accessTokenExpiresAt: () =>
       Promise.resolve(new Date(clock.now() + accessTokenLifetime * 1000)),
     refreshTokenExpiresAt: () =>
@@ -627,5 +646,28 @@ export function tokenServiceDefaults<
               familyCreatedAt.getTime() + refreshTokenMaxLifetime * 1000,
             ),
       ),
+  };
+}
+
+/**
+ * A {@linkcode TokenGenerator} that mints random opaque tokens
+ * (`crypto.randomUUID()`) for both access and refresh tokens. A resource
+ * server validates them by looking them up in the token store.
+ *
+ * @example
+ * ```ts
+ * import { opaqueTokenGenerator } from "@udibo/oauth2/server/authorization";
+ *
+ * const tokenGenerator = opaqueTokenGenerator();
+ * ```
+ */
+export function opaqueTokenGenerator<
+  Client extends ClientInterface,
+  User,
+  Scope extends AbstractScope = BasicScope,
+>(): TokenGenerator<Client, User, Scope> {
+  return {
+    generateAccessToken: () => Promise.resolve(crypto.randomUUID()),
+    generateRefreshToken: () => Promise.resolve(crypto.randomUUID()),
   };
 }
