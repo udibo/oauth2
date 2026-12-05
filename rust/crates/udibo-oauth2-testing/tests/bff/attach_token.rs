@@ -22,8 +22,8 @@ use udibo_oauth2::services::async_trait;
 use udibo_oauth2_testing::bff::{AuthenticatedTestSession, create_authenticated_test_session};
 
 use crate::{
-    App, Fixture, Req, SESSION, bearer_user, cookie_value, fixture, fixture_with, test_client,
-    test_user,
+    App, CLIENT_ID, Fixture, ISSUER, Req, SESSION, base64url, bearer_user, cookie_value, fixture,
+    fixture_with, test_client, test_user,
 };
 
 struct Subject(BackchannelLogoutSubject);
@@ -134,6 +134,20 @@ fn seed_id_token(store: &MemorySessionStore, value: &str) -> SessionData {
     seeded
 }
 
+fn fresh_id_token() -> String {
+    let claims = serde_json::json!({
+        "iss": ISSUER,
+        "sub": "user-1",
+        "aud": CLIENT_ID,
+        "exp": 4_102_444_800_u64,
+    });
+    format!(
+        "{}.{}.sig",
+        base64url(br#"{"alg":"ES256"}"#),
+        base64url(claims.to_string().as_bytes())
+    )
+}
+
 fn id_token(data: &SessionData) -> Option<String> {
     data.tokens
         .id_token
@@ -167,7 +181,7 @@ fn replaces_the_sessions_id_token_with_the_one_a_refresh_response_carries() {
         .http
         .tamper_tokens(Some(Arc::new(|grant_type, body| {
             if grant_type == "refresh_token" {
-                body["id_token"] = Value::from("fresh-id-token");
+                body["id_token"] = Value::from(fresh_id_token());
             }
         })));
 
@@ -175,7 +189,7 @@ fn replaces_the_sessions_id_token_with_the_one_a_refresh_response_carries() {
 
     let refreshed = stored(&store, &session);
     assert_ne!(access_token(&refreshed), access_token(&seeded));
-    assert_eq!(id_token(&refreshed).as_deref(), Some("fresh-id-token"));
+    assert_eq!(id_token(&refreshed), Some(fresh_id_token()));
 }
 
 #[test]

@@ -682,6 +682,7 @@ fn keeps_the_session_held_at_login_when_max_age_refuses_a_cookie_less_callback()
                 "iss": ISSUER,
                 "sub": "user-1",
                 "aud": crate::CLIENT_ID,
+                "exp": now_seconds() + 3600,
                 "auth_time": now_seconds() - 3600,
             })
             .to_string()

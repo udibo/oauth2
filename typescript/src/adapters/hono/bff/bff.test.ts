@@ -3233,6 +3233,7 @@ describe("HonoBff", () => {
         iss: ISSUER,
         sub: testUser.id,
         aud: testClient.id,
+        exp: nowSeconds() + 3600,
         ...claims,
       })}.sig`;
     }
@@ -3375,12 +3376,12 @@ describe("HonoBff", () => {
     });
 
     it("refuses an ID token it cannot decode", async () => {
-      await expectRefused(
-        await finishSignIn(
-          idTokenBff("not-a-jwt", { extraParams: { max_age: "300" } }),
-        ),
-        "auth_time",
+      const res = await finishSignIn(
+        idTokenBff("not-a-jwt", { extraParams: { max_age: "300" } }),
       );
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe("invalid_grant");
+      expect(cookieValue(res, "oauth2_session")).toBe(undefined);
     });
 
     it("reads a max_age pinned under another letter case", async () => {
@@ -4704,6 +4705,7 @@ describe("HonoBff", () => {
         iss: ISSUER,
         sub: testUser.id,
         aud: testClient.id,
+        exp: Math.floor(Date.now() / 1000) + 3600,
         auth_time: Math.floor(Date.now() / 1000) - 3600,
       })}.sig`;
       const serverFetch = localAuthServerFetch(fixture.authServer);
