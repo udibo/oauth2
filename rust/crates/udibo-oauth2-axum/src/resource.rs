@@ -53,7 +53,7 @@ use http::request::Parts;
 use http::{Method, StatusCode};
 use http_body_util::{BodyExt as _, Limited};
 use tower::{Layer, Service};
-use udibo_oauth2::error::{OAuth2Error, error_response};
+use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::RequireConditions;
 use udibo_oauth2::resource::{Authenticated, ResourceServer};
 use udibo_oauth2::services::{Resolver, ResourceContext};
@@ -241,7 +241,7 @@ where
             .server
             .authenticate(&presented, self.required_scope.as_ref())
             .await
-            .map_err(|error| refusal(&error))?;
+            .map_err(|error| refusal(&self.server, &error))?;
         parts.uri = routed_uri;
         parts.extensions.insert(Protected(authenticated));
         Ok(axum::extract::Request::from_parts(parts, body))
@@ -394,7 +394,7 @@ where
             Some(Protected(authenticated)) => self
                 .require
                 .check(authenticated)
-                .map_err(|error| *refusal(&error)),
+                .map_err(|error| *refusal(&self.require.server, &error)),
         };
         let ready = self.inner.clone();
         let mut inner = std::mem::replace(&mut self.inner, ready);
@@ -407,8 +407,11 @@ where
     }
 }
 
-fn refusal(error: &OAuth2Error) -> Box<axum::response::Response> {
-    Box::new(into_axum(error_response(error)))
+fn refusal<T: OAuth2Types, R>(
+    server: &ResourceServer<T, R>,
+    error: &OAuth2Error,
+) -> Box<axum::response::Response> {
+    Box::new(into_axum(server.error_response(error)))
 }
 
 fn is_form_post(parts: &Parts) -> bool {

@@ -664,7 +664,7 @@
     },
     "errors.ts#OAuth2ProblemDetailsExtensions": {
       "name": "OAuth2Error",
-      "note": "Its `code`, `description` and `uri` carry `error`, `error_description` and `error_uri`; problem-details output waits for the `udibo-http-error` crate (udibo/http-error#19)."
+      "note": "Its `code`, `description` and `uri` carry `error`, `error_description` and `error_uri`; other members are `with_extension`, and `to_http_error`/`problem_details_response` render RFC 9457 problem details."
     },
     "models/responses.ts#OAuth2ErrorCode": {
       "name": "ErrorCode",

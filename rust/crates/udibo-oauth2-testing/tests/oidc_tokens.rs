@@ -666,6 +666,33 @@ mod userinfo {
     }
 
     #[test]
+    fn answers_refusals_as_problem_details_when_the_server_says_so() {
+        let context = context();
+        let server = builder(&context, SignIn::default())
+            .signing_keys(keys())
+            .error_format(udibo_oauth2::error::ErrorFormat::ProblemDetails)
+            .build()
+            .unwrap();
+        let response = userinfo(&server, Some("nope"));
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(response.headers()[CONTENT_TYPE], "application/problem+json");
+        let body = json_body(&response);
+        assert_eq!(body["error"], "invalid_token");
+        assert_eq!(body["status"], 401);
+        assert!(
+            response.headers()[WWW_AUTHENTICATE]
+                .to_str()
+                .unwrap()
+                .contains("error=\"invalid_token\"")
+        );
+        let token = block_on(server.handle_token_request(&token_request("app", "grant_type=nope")));
+        assert_eq!(
+            token.headers()[CONTENT_TYPE],
+            "application/json;charset=UTF-8"
+        );
+    }
+
+    #[test]
     fn answers_401_invalid_token_for_an_unknown_or_expired_token() {
         let context = context();
         let server = oidc(&context, SignIn::default(), &keys());

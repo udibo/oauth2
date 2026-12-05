@@ -40,7 +40,7 @@ use url::Url;
 
 use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::dpop::{DPOP_SIGNING_ALGORITHMS, DpopOptions, DpopProofTarget, verify_with_clock};
-use crate::error::{ErrorCode, OAuth2Error};
+use crate::error::{ErrorCode, ErrorFormat, OAuth2Error};
 use crate::models::{
     ActorClaim, Authorization, AuthorizationFailure, OrganizationMatch, OrganizationRequirement,
     RequireConditions, Token, authorization_from_claims,
@@ -48,7 +48,7 @@ use crate::models::{
 use crate::scope::Scope;
 use crate::secret::SecretString;
 use crate::services::{Resolver, ResourceContext, TokenReader};
-use crate::{OAuth2Types, Request};
+use crate::{OAuth2Types, Request, Response};
 
 mod claims;
 mod combined;
@@ -144,6 +144,7 @@ pub struct ResourceServer<T: OAuth2Types, R> {
     max_token_body_bytes: usize,
     dpop: Option<DpopOptions<T>>,
     dpop_url: DpopUrl,
+    error_format: ErrorFormat,
     types: PhantomData<fn() -> T>,
 }
 
@@ -154,6 +155,7 @@ impl<T: OAuth2Types, R> fmt::Debug for ResourceServer<T, R> {
             .field("clock_skew", &self.clock_skew)
             .field("max_token_body_bytes", &self.max_token_body_bytes)
             .field("dpop", &self.dpop)
+            .field("error_format", &self.error_format)
             .finish_non_exhaustive()
     }
 }
@@ -171,6 +173,7 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
             max_token_body_bytes: DEFAULT_MAX_TOKEN_BODY_BYTES,
             dpop: None,
             dpop_url: Arc::new(request_dpop_url),
+            error_format: ErrorFormat::OAuth2,
             types: PhantomData,
         }
     }
@@ -234,6 +237,27 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
     ) -> Self {
         self.dpop_url = Arc::new(dpop_url);
         self
+    }
+
+    /// Sets the body format of refusals from [`error_response`](Self::error_response):
+    /// the RFC 6749 format (the default) or RFC 9457 problem details. Either
+    /// way a `401` or `403` carries its code in the `WWW-Authenticate`
+    /// challenge.
+    #[must_use]
+    pub fn with_error_format(mut self, error_format: ErrorFormat) -> Self {
+        self.error_format = error_format;
+        self
+    }
+
+    /// The body format of refusals.
+    pub fn error_format(&self) -> ErrorFormat {
+        self.error_format
+    }
+
+    /// Renders `error` as a refusal in the server's [error
+    /// format](Self::with_error_format), with the error's headers.
+    pub fn error_response(&self, error: &OAuth2Error) -> Response {
+        self.error_format.response(error)
     }
 
     /// The protection space challenges name.

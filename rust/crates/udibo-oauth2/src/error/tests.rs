@@ -374,3 +374,55 @@ fn error_response_keeps_every_value_of_a_repeated_header() {
         .collect();
     assert_eq!(values, ["a=1", "b=2"]);
 }
+
+#[test]
+fn problem_details_response_keeps_every_value_of_a_repeated_header() {
+    let mut error = OAuth2Error::from(ErrorCode::InvalidRequest);
+    let headers = error.headers_mut();
+    headers.append(http::header::SET_COOKIE, HeaderValue::from_static("a=1"));
+    headers.append(http::header::SET_COOKIE, HeaderValue::from_static("b=2"));
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/plain"));
+    let response = problem_details_response(&error);
+    let values: Vec<_> = response
+        .headers()
+        .get_all(http::header::SET_COOKIE)
+        .iter()
+        .collect();
+    assert_eq!(values, ["a=1", "b=2"]);
+    assert_eq!(response.headers()[CONTENT_TYPE], PROBLEM_JSON);
+}
+
+#[test]
+fn to_http_error_keeps_the_error_as_its_source_and_hides_a_server_error_message() {
+    let error = OAuth2Error::new(ErrorCode::Server, "pool exhausted");
+    let http_error = error.to_http_error();
+    assert_eq!(http_error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(http_error.message(), "pool exhausted");
+    assert_eq!(
+        http_error.detail(),
+        "The server encountered an unexpected condition."
+    );
+    let source = StdError::source(&http_error)
+        .and_then(|source| source.downcast_ref::<OAuth2Error>())
+        .unwrap();
+    assert_eq!(source, &error);
+}
+
+#[test]
+fn to_http_error_answers_500_for_a_status_outside_the_error_range() {
+    let error = OAuth2Error::new(ErrorCode::InvalidRequest, "odd").with_status(StatusCode::OK);
+    let http_error = error.to_http_error();
+    assert_eq!(http_error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!http_error.expose());
+}
+
+#[test]
+fn the_code_and_uri_win_over_extensions_named_error_and_error_uri() {
+    let error = OAuth2Error::new(ErrorCode::InvalidGrant, "expired")
+        .with_extension("error", "something_else")
+        .with_extension("error_uri", "https://wrong.example");
+    let body = serde_json::to_value(error.problem_details()).unwrap();
+    assert_eq!(body["error"], "invalid_grant");
+    assert!(body.get("error_uri").is_none());
+    assert!(body.get("type").is_none());
+}

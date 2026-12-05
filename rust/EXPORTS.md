@@ -63,7 +63,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `UseDpopNonceError` | `udibo_oauth2::error::ErrorCode::UseDpopNonce` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `OAuth2ErrorClass` |  |  | Not ported: `ErrorCode` is the enum of error kinds; there are no per-kind classes. |
 | `OAuth2ErrorOptions` | `udibo_oauth2::error::OAuth2ErrorOptions` |  |  |
-| `OAuth2ProblemDetailsExtensions` | `udibo_oauth2::error::OAuth2Error` |  | Its `code`, `description` and `uri` carry `error`, `error_description` and `error_uri`; problem-details output waits for the `udibo-http-error` crate (udibo/http-error#19). |
+| `OAuth2ProblemDetailsExtensions` | `udibo_oauth2::error::OAuth2Error` |  | Its `code`, `description` and `uri` carry `error`, `error_description` and `error_uri`; other members are `with_extension`, and `to_http_error`/`problem_details_response` render RFC 9457 problem details. |
 | `AuthenticationOutcome` | `udibo_oauth2::authorization::AuthenticationOutcome` | authorization |  |
 | `satisfiesAuthenticationRequest` | `udibo_oauth2::authorization::satisfies_authentication_request` | authorization |  |
 | `TokenReaderInterface` | `udibo_oauth2::services::TokenReader` | resource, authorization |  |

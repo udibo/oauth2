@@ -2323,6 +2323,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
+name = "udibo-http-error"
+version = "0.1.0"
+source = "git+https://github.com/udibo/http-error?rev=5b63e3a377178dcb9738473c60467e81679f16f3#5b63e3a377178dcb9738473c60467e81679f16f3"
+dependencies = [
+ "http",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "udibo-oauth2"
 version = "0.1.0"
 dependencies = [
@@ -2356,6 +2366,7 @@ dependencies = [
  "subtle",
  "tokio",
  "tracing",
+ "udibo-http-error",
  "url",
  "zeroize",
 ]

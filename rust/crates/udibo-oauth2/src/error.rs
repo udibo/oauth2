@@ -10,6 +10,8 @@ use std::sync::{Arc, LazyLock};
 use bytes::Bytes;
 use http::header::{CONTENT_TYPE, HeaderName, HeaderValue};
 use http::{HeaderMap, StatusCode};
+use serde_json::{Map, Value};
+use udibo_http_error::{HttpError, PROBLEM_JSON, ProblemDetails};
 
 use crate::Response;
 use crate::models::ErrorResponse;
@@ -351,6 +353,7 @@ pub struct OAuth2Error {
     expose: Option<bool>,
     exposed_description: Option<Cow<'static, str>>,
     uri: Option<Cow<'static, str>>,
+    extensions: Option<Box<Map<String, Value>>>,
     headers: Option<Box<HeaderMap>>,
     source: Option<Arc<dyn StdError + Send + Sync>>,
 }
@@ -404,6 +407,28 @@ impl OAuth2Error {
     pub fn with_uri(mut self, uri: impl Into<Cow<'static, str>>) -> Self {
         self.uri = non_empty(uri.into());
         self
+    }
+
+    /// Adds the RFC 9457 extension member `name`, which only the
+    /// [problem details](Self::problem_details) format sends. `error` always
+    /// carries the code and `error_uri` the [`uri`](Self::with_uri), so
+    /// extensions with those names are not sent.
+    #[must_use]
+    pub fn with_extension(mut self, name: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.extensions_mut().insert(name.into(), value.into());
+        self
+    }
+
+    /// The extension members set with
+    /// [`with_extension`](Self::with_extension).
+    pub fn extensions(&self) -> &Map<String, Value> {
+        static NONE: LazyLock<Map<String, Value>> = LazyLock::new(Map::new);
+        self.extensions.as_deref().unwrap_or(&NONE)
+    }
+
+    /// The extension members, to add to or change.
+    pub fn extensions_mut(&mut self) -> &mut Map<String, Value> {
+        self.extensions.get_or_insert_with(Box::default)
     }
 
     /// Sends the header `name` with the error response, replacing any value
@@ -477,6 +502,52 @@ impl OAuth2Error {
             error_uri: self.uri.as_deref().map(str::to_owned),
         }
     }
+
+    /// The error as an [`HttpError`] from `udibo-http-error`: the same
+    /// status, headers and exposure, the code's
+    /// [title](ErrorCode::title), the [exposed
+    /// description](Self::exposed_description) as `detail`, the
+    /// [`uri`](Self::uri) as `type`, and the extensions with `error` (and
+    /// `error_uri` when set). This error is its
+    /// [`source`](StdError::source). A status outside 400 to 599 becomes a
+    /// `500` that exposes nothing.
+    pub fn to_http_error(&self) -> HttpError {
+        let mut extensions = self.extensions().clone();
+        extensions.insert("error".to_owned(), Value::from(self.code.as_str()));
+        match self.uri() {
+            Some(uri) => extensions.insert("error_uri".to_owned(), Value::from(uri)),
+            None => extensions.remove("error_uri"),
+        };
+        let mut headers = self.headers().clone();
+        headers.remove(CONTENT_TYPE);
+        let mut builder = HttpError::builder()
+            .status(self.status)
+            .message(self.description().unwrap_or_default())
+            .title(self.code.title())
+            .detail(self.exposed_description())
+            .expose(self.expose())
+            .extensions(extensions)
+            .headers(headers)
+            .source(self.clone());
+        if let Some(uri) = self.uri() {
+            builder = builder.problem_type(uri);
+        }
+        builder
+            .build()
+            .unwrap_or_else(|_| HttpError::from_error(self.clone()))
+    }
+
+    /// The RFC 9457 problem details body: see
+    /// [`to_http_error`](Self::to_http_error).
+    pub fn problem_details(&self) -> ProblemDetails {
+        self.to_http_error().problem_details()
+    }
+}
+
+impl From<OAuth2Error> for HttpError {
+    fn from(error: OAuth2Error) -> Self {
+        error.to_http_error()
+    }
 }
 
 impl Default for OAuth2Error {
@@ -495,6 +566,7 @@ impl From<ErrorCode> for OAuth2Error {
             expose: None,
             exposed_description: None,
             uri: None,
+            extensions: None,
             headers: None,
             source: None,
         }
@@ -510,6 +582,7 @@ impl PartialEq for OAuth2Error {
             && self.expose == other.expose
             && self.exposed_description == other.exposed_description
             && self.uri == other.uri
+            && self.extensions() == other.extensions()
             && self.headers() == other.headers()
     }
 }
@@ -570,6 +643,63 @@ pub fn error_response(error: &OAuth2Error) -> Response {
         HeaderValue::from_static(ERROR_RESPONSE_CONTENT_TYPE),
     );
     response
+}
+
+/// Renders `error` as RFC 9457 problem details: its status, the
+/// [body](OAuth2Error::problem_details) as `application/problem+json`, and the
+/// error's headers except `Content-Type`.
+///
+/// # Example
+///
+/// ```
+/// use udibo_oauth2::error::{problem_details_response, ErrorCode, OAuth2Error};
+///
+/// let error = OAuth2Error::new(ErrorCode::InsufficientScope, "needs write")
+///     .with_extension("requiredScope", "write");
+/// let response = problem_details_response(&error);
+/// assert_eq!(response.status(), 403);
+/// assert_eq!(response.headers()["content-type"], "application/problem+json");
+/// let body: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
+/// assert_eq!(body["error"], "insufficient_scope");
+/// assert_eq!(body["detail"], "needs write");
+/// assert_eq!(body["requiredScope"], "write");
+/// ```
+pub fn problem_details_response(error: &OAuth2Error) -> Response {
+    let http_error = error.to_http_error();
+    let body = serde_json::to_vec(&http_error.problem_details()).unwrap_or_default();
+    let mut response = Response::new(Bytes::from(body));
+    *response.status_mut() = http_error.status();
+    let headers = response.headers_mut();
+    for (name, value) in http_error.headers() {
+        if name != CONTENT_TYPE {
+            headers.append(name, value.clone());
+        }
+    }
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static(PROBLEM_JSON));
+    response
+}
+
+/// The body format of error responses from a protected resource.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ErrorFormat {
+    /// `{ error, error_description, error_uri }` as JSON (RFC 6749 section
+    /// 5.2), from [`error_response`].
+    #[default]
+    OAuth2,
+    /// RFC 9457 problem details with the OAuth 2.0 members as extensions,
+    /// from [`problem_details_response`].
+    ProblemDetails,
+}
+
+impl ErrorFormat {
+    /// Renders `error` in this format.
+    pub fn response(self, error: &OAuth2Error) -> Response {
+        match self {
+            Self::OAuth2 => error_response(error),
+            Self::ProblemDetails => problem_details_response(error),
+        }
+    }
 }
 
 #[cfg(test)]

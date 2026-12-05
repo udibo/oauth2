@@ -33,7 +33,9 @@ use super::{
 };
 use crate::clock::{Clock, SystemClock, epoch_seconds, is_stored_expired};
 use crate::dpop::{DPOP_SIGNING_ALGORITHMS, DpopOptions, DpopProofTarget, verify_with_clock};
-use crate::error::{ERROR_RESPONSE_CONTENT_TYPE, ErrorCode, OAuth2Error, error_response};
+use crate::error::{
+    ERROR_RESPONSE_CONTENT_TYPE, ErrorCode, ErrorFormat, OAuth2Error, error_response,
+};
 use crate::models::{
     Audience, AuthorizationServerMetadata, Client, IntrospectionResponse, RefreshToken, Token,
     TokenConfirmation, TokenResponse, TokenType, User,
@@ -203,6 +205,7 @@ where
     token_exchange: Option<Box<dyn Grant<T, R::Context>>>,
     grants: Vec<Box<dyn Grant<T, R::Context>>>,
     realm: String,
+    error_format: ErrorFormat,
     clock: Arc<dyn Clock>,
     max_body_bytes: usize,
     discovery_cache_control: String,
@@ -337,6 +340,18 @@ where
     #[must_use]
     pub fn realm(mut self, realm: impl Into<String>) -> Self {
         self.realm = realm.into();
+        self
+    }
+
+    /// Sets the body format of refusals from the server's own protected
+    /// resource, UserInfo, as
+    /// [`ResourceServer::with_error_format`] does. The OAuth endpoints
+    /// (token, revocation, introspection, device authorization, authorize,
+    /// end-session, metadata and JWKS) always answer in the RFC 6749
+    /// format. Defaults to [`ErrorFormat::OAuth2`].
+    #[must_use]
+    pub fn error_format(mut self, error_format: ErrorFormat) -> Self {
+        self.error_format = error_format;
         self
     }
 
@@ -549,7 +564,8 @@ where
         let realm = checked_realm(self.realm)?;
         let mut userinfo = ResourceServer::new(())
             .with_realm(realm.clone())?
-            .with_clock(self.clock.clone());
+            .with_clock(self.clock.clone())
+            .with_error_format(self.error_format);
         if let Some(dpop) = &self.dpop {
             userinfo = userinfo.with_dpop(dpop.clone());
         }
@@ -640,6 +656,7 @@ where
             token_exchange: None,
             grants: Vec::new(),
             realm: DEFAULT_REALM.to_owned(),
+            error_format: ErrorFormat::OAuth2,
             clock: Arc::new(SystemClock),
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
             discovery_cache_control: DEFAULT_DISCOVERY_CACHE_CONTROL.to_owned(),
@@ -1429,7 +1446,7 @@ where
     pub async fn handle_userinfo_request(&self, request: &Request) -> Response {
         self.try_handle_userinfo_request(request)
             .await
-            .unwrap_or_else(|error| error_response(&error))
+            .unwrap_or_else(|error| self.userinfo.error_response(&error))
     }
 
     /// [`handle_userinfo_request`](Self::handle_userinfo_request), returning
