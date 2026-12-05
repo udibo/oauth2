@@ -1,7 +1,6 @@
 package oauth2
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"net/url"
@@ -55,9 +54,7 @@ func ParseBasicAuth(header string) (id, secret string, ok bool) {
 
 // NewVerifier creates a PKCE verifier containing 256 random bits.
 func NewVerifier() string {
-	var secret [32]byte
-	rand.Read(secret[:])
-	return base64.RawURLEncoding.EncodeToString(secret[:])
+	return randomCredential()
 }
 
 // ValidVerifier checks the RFC 7636 verifier grammar.
