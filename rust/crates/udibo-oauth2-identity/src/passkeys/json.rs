@@ -152,9 +152,19 @@ pub struct AuthenticatorAssertionResponseJson {
     pub authenticator_data: String,
     /// The signature, base64url.
     pub signature: String,
-    /// The user handle, base64url, when the authenticator returned one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub user_handle: Option<String>,
+    /// The user handle, base64url: `None` when the member is absent,
+    /// `Some(None)` when it is `null` (which never verifies, as in the
+    /// TypeScript service).
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub user_handle: Option<Option<String>>,
+}
+
+fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }
 
 /// The browser's `navigator.credentials.get()` result, as `toJSON()`

@@ -787,6 +787,62 @@ mod registration {
     }
 
     #[test]
+    fn refuses_an_authentication_ceremony_bound_to_the_same_user() {
+        let setup = setup();
+        let authenticator = authenticator();
+        register(&setup.passkeys, &authenticator);
+        block_on(async {
+            let registration = setup
+                .passkeys
+                .start_registration(&rp(), &ada())
+                .await
+                .unwrap();
+            let authentication = setup
+                .passkeys
+                .start_authentication(&rp(), Some(ADA))
+                .await
+                .unwrap();
+            let response = authenticator
+                .register(&registration.options, Default::default())
+                .unwrap();
+            assert_eq!(
+                setup
+                    .passkeys
+                    .finish_registration(&rp(), &authentication.ceremony_id, ADA, &response, None)
+                    .await
+                    .unwrap(),
+                not_registered(PasskeyRegistrationFailureReason::Invalid)
+            );
+        });
+    }
+
+    #[test]
+    fn refuses_a_ceremony_finished_under_another_relying_party() {
+        let setup = setup();
+        let other = other_rp(ORIGIN);
+        block_on(async {
+            let ceremony = setup
+                .passkeys
+                .start_registration(&rp(), &ada())
+                .await
+                .unwrap();
+            let mut options = ceremony.options.clone();
+            options.rp.id = other.id().to_owned();
+            let response = authenticator()
+                .register(&options, Default::default())
+                .unwrap();
+            assert_eq!(
+                setup
+                    .passkeys
+                    .finish_registration(&other, &ceremony.ceremony_id, ADA, &response, None)
+                    .await
+                    .unwrap(),
+                not_registered(PasskeyRegistrationFailureReason::Invalid)
+            );
+        });
+    }
+
+    #[test]
     fn rejects_a_relying_party_with_no_origins() {
         assert_eq!(
             PasskeyRelyingParty::new("login.example.com", "Example", Vec::<String>::new()),
@@ -1379,6 +1435,153 @@ mod authentication {
     }
 
     #[test]
+    fn refuses_a_sign_in_finished_under_another_relying_party() {
+        let setup = setup();
+        let other = other_rp(ORIGIN);
+        let authenticator = authenticator();
+        register_as(&setup.passkeys, &authenticator, &ada(), &other);
+        block_on(async {
+            let ceremony = setup
+                .passkeys
+                .start_authentication(&rp(), None)
+                .await
+                .unwrap();
+            let response = authenticator
+                .authenticate(
+                    &PasskeyAuthenticationOptions {
+                        rp_id: other.id().to_owned(),
+                        ..ceremony.options.clone()
+                    },
+                    Default::default(),
+                )
+                .unwrap();
+            assert_eq!(
+                setup
+                    .passkeys
+                    .finish_authentication(
+                        &other,
+                        &ceremony.ceremony_id,
+                        &response,
+                        Default::default()
+                    )
+                    .await
+                    .unwrap(),
+                refused(PasskeyVerifyFailureReason::Invalid)
+            );
+        });
+    }
+
+    #[test]
+    fn refuses_a_null_user_handle() {
+        let setup = setup();
+        let authenticator = authenticator();
+        register(&setup.passkeys, &authenticator);
+        block_on(async {
+            let ceremony = setup
+                .passkeys
+                .start_authentication(&rp(), None)
+                .await
+                .unwrap();
+            let response = authenticator
+                .authenticate(&ceremony.options, Default::default())
+                .unwrap();
+            let mut json = serde_json::to_value(&response).unwrap();
+            json["response"]["userHandle"] = serde_json::Value::Null;
+            let response = serde_json::from_value(json).unwrap();
+            assert_eq!(
+                setup
+                    .passkeys
+                    .finish_authentication(
+                        &rp(),
+                        &ceremony.ceremony_id,
+                        &response,
+                        Default::default()
+                    )
+                    .await
+                    .unwrap(),
+                refused(PasskeyVerifyFailureReason::Invalid)
+            );
+        });
+    }
+
+    #[test]
+    fn ignores_a_credential_id_that_is_not_canonical_base64url() {
+        let setup = setup();
+        let authenticator = authenticator();
+        let passkey = register(&setup.passkeys, &authenticator);
+        block_on(async {
+            let ceremony = setup
+                .passkeys
+                .start_authentication(&rp(), None)
+                .await
+                .unwrap();
+            let mut response = authenticator
+                .authenticate(&ceremony.options, Default::default())
+                .unwrap();
+            let mut id = passkey.credential_id.clone();
+            let last = id.pop().unwrap();
+            let sibling = (b'A'..=b'z')
+                .map(char::from)
+                .find(|candidate| {
+                    *candidate != last
+                        && candidate.is_ascii_alphanumeric()
+                        && base64url_decode(&format!("{id}{candidate}")).ok()
+                            == base64url_decode(&passkey.credential_id).ok()
+                })
+                .expect("a non-canonical spelling of the id");
+            response.id = format!("{id}{sibling}");
+            response.raw_id = response.id.clone();
+            assert_eq!(
+                setup
+                    .passkeys
+                    .finish_authentication(
+                        &rp(),
+                        &ceremony.ceremony_id,
+                        &response,
+                        Default::default()
+                    )
+                    .await
+                    .unwrap(),
+                refused(PasskeyVerifyFailureReason::UnknownPasskey)
+            );
+        });
+        assert!(matches!(
+            setup.last_event(),
+            Some(IdentityEvent::PasskeyVerifyFailed {
+                credential_id: None,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn records_the_backed_up_flag_each_use_reports() {
+        let setup = setup();
+        let authenticator = authenticator();
+        let passkey = register(&setup.passkeys, &authenticator);
+        assert!(passkey.backed_up);
+        let result = sign_in_with(
+            &setup.passkeys,
+            &authenticator,
+            TestPasskeyAuthenticateOptions {
+                backed_up: Some(false),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        let PasskeyVerification::Verified { passkey: used, .. } = result else {
+            panic!("verified: {result:?}");
+        };
+        assert!(!used.backed_up);
+        let stored = block_on(setup.store.find_passkey(&passkey.credential_id))
+            .unwrap()
+            .unwrap();
+        assert!(!stored.backed_up);
+        assert!(stored.multi_device);
+    }
+
+    #[test]
     fn refuses_a_second_factor_ceremony_for_a_user_with_no_passkey() {
         let setup = setup();
         let error = block_on(setup.passkeys.start_authentication(&rp(), Some(BOB))).unwrap_err();
@@ -1399,7 +1602,7 @@ mod authentication {
             let mut response = authenticator
                 .authenticate(&ceremony.options, Default::default())
                 .unwrap();
-            response.response.user_handle = Some("dXNlci1ib2I".to_owned());
+            response.response.user_handle = Some(Some("dXNlci1ib2I".to_owned()));
             assert_eq!(
                 setup
                     .passkeys
@@ -1482,6 +1685,18 @@ mod authentication {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn refuses_a_counter_that_falls_back_to_zero() {
+        let setup = setup();
+        let key = counting_key();
+        register(&setup.passkeys, &key);
+        assert!(verified(&sign_in(&setup.passkeys, &key)));
+        assert_eq!(
+            sign_in_with(&setup.passkeys, &key, sign_count(0), None).unwrap(),
+            refused(PasskeyVerifyFailureReason::SignCount)
+        );
     }
 
     #[test]

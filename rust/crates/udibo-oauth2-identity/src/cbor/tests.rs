@@ -29,16 +29,16 @@ fn reads_the_rfc_8949_appendix_a_examples_it_accepts() {
         Cbor::Unsigned(1_000_000_000_000)
     );
     assert_eq!(
-        minimal("1bffffffffffffffff").unwrap(),
+        lenient("1bffffffffffffffff").unwrap(),
         Cbor::Unsigned(u64::MAX)
     );
     assert_eq!(minimal("20").unwrap().as_i64(), Some(-1));
     assert_eq!(minimal("3863").unwrap().as_i64(), Some(-100));
-    assert_eq!(minimal("3bffffffffffffffff").unwrap().as_i64(), None);
+    assert_eq!(lenient("3bffffffffffffffff").unwrap().as_i64(), None);
     assert_eq!(minimal("40").unwrap(), Cbor::Bytes(&[]));
     assert_eq!(minimal("4401020304").unwrap(), Cbor::Bytes(&[1, 2, 3, 4]));
     assert_eq!(minimal("6449455446").unwrap(), Cbor::Text("IETF"));
-    assert_eq!(minimal("62c3bc").unwrap(), Cbor::Text("\u{fc}"));
+    assert_eq!(lenient("62c3bc").unwrap(), Cbor::Text("\u{fc}"));
     assert_eq!(minimal("f4").unwrap(), Cbor::Bool(false));
     assert_eq!(minimal("f5").unwrap(), Cbor::Bool(true));
     assert_eq!(minimal("f6").unwrap(), Cbor::Null);
@@ -109,6 +109,20 @@ fn minimal_encoding_refuses_long_heads_and_floats_that_lenient_reads() {
         assert!(lenient(input).is_ok(), "{input}");
         assert!(minimal(input).is_err(), "{input}");
     }
+}
+
+#[test]
+fn minimal_encoding_refuses_what_simplewebauthns_cbor_cannot_round_trip() {
+    assert_eq!(
+        minimal("1b001fffffffffffff").unwrap(),
+        Cbor::Unsigned((1 << 53) - 1)
+    );
+    assert!(minimal("1b0020000000000000").is_err());
+    assert!(minimal("3b0020000000000000").is_err());
+    assert!(lenient("1b0020000000000000").is_ok());
+    assert!(minimal("62c3a9").is_err());
+    assert!(minimal("a16162c3a9").is_err());
+    assert!(lenient("62c3a9").is_ok());
 }
 
 #[test]

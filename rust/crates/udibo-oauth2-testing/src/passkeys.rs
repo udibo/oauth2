@@ -173,6 +173,9 @@ pub struct TestPasskeyAuthenticateOptions {
     /// Report the passkey as synced or not for this assertion, as an
     /// authenticator whose backup eligibility changed would.
     pub synced: Option<bool>,
+    /// Report only the backed-up flag (BS) this way, keeping backup
+    /// eligibility, as a passkey whose backup lapsed or completed would.
+    pub backed_up: Option<bool>,
 }
 
 /// A credential a [`TestPasskeyAuthenticator`] holds.
@@ -320,8 +323,13 @@ impl TestPasskeyAuthenticator {
         fill_random(&mut id);
         let credential_id = base64url_encode(&id);
         let sign_count = u32::from(self.count_signatures);
-        let mut auth_data =
-            authenticator_data(rp_id, sign_count, self.user_verified, self.synced, true);
+        let mut auth_data = authenticator_data(
+            rp_id,
+            sign_count,
+            self.user_verified,
+            (self.synced, self.synced),
+            true,
+        );
         auth_data.extend_from_slice(&[0; 16]);
         auth_data.extend_from_slice(&(id.len() as u16).to_be_bytes());
         auth_data.extend_from_slice(&id);
@@ -399,13 +407,14 @@ impl TestPasskeyAuthenticator {
         if self.count_signatures {
             credential.credential.sign_count = credential.credential.sign_count.saturating_add(1);
         }
+        let synced = overrides.synced.unwrap_or(self.synced);
         let auth_data = authenticator_data(
             &credential.credential.rp_id,
             overrides
                 .sign_count
                 .unwrap_or(credential.credential.sign_count),
             overrides.user_verified.unwrap_or(self.user_verified),
-            overrides.synced.unwrap_or(self.synced),
+            (synced, overrides.backed_up.unwrap_or(synced)),
             false,
         );
         let client_data = client_data(
@@ -430,7 +439,7 @@ impl TestPasskeyAuthenticator {
                 client_data_json: base64url_encode(&client_data),
                 authenticator_data: base64url_encode(&auth_data),
                 signature: base64url_encode(&signature),
-                user_handle: Some(credential.credential.user_handle.clone()),
+                user_handle: Some(Some(credential.credential.user_handle.clone())),
             },
             authenticator_attachment: Some("platform".to_owned()),
             client_extension_results: Map::new(),
@@ -503,15 +512,18 @@ fn authenticator_data(
     rp_id: &str,
     sign_count: u32,
     user_verified: bool,
-    synced: bool,
+    (eligible, backed_up): (bool, bool),
     attested: bool,
 ) -> Vec<u8> {
     let mut flags = 0x01;
     if user_verified {
         flags |= 0x04;
     }
-    if synced {
-        flags |= 0x08 | 0x10;
+    if eligible {
+        flags |= 0x08;
+    }
+    if backed_up {
+        flags |= 0x10;
     }
     if attested {
         flags |= 0x40;

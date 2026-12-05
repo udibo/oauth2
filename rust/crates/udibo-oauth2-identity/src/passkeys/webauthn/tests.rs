@@ -463,6 +463,13 @@ mod client_data {
     }
 
     #[test]
+    fn refuses_client_data_that_is_not_an_object() {
+        let json = format!(r#"["webauthn.get","{CHALLENGE}","{ORIGIN}",null,null]"#);
+        assert_eq!(check(json.as_bytes(), Ceremony::Get), Err(Invalid));
+        assert_eq!(check(b"null", Ceremony::Get), Err(Invalid));
+    }
+
+    #[test]
     fn refuses_another_origin_or_a_non_string_one() {
         let json =
             format!(r#"{{"type":"webauthn.get","challenge":"{CHALLENGE}","origin":["{ORIGIN}"]}}"#);
@@ -523,4 +530,123 @@ fn formats_the_aaguid_as_a_uuid() {
         format_aaguid(&bytes),
         "00010203-0405-0607-0809-0a0b0c0d0e0f"
     );
+}
+
+mod ceremonies {
+    use super::*;
+
+    fn client_data(kind: &str) -> Vec<u8> {
+        format!(r#"{{"type":"{kind}","challenge":"{CHALLENGE}","origin":"{ORIGIN}"}}"#).into_bytes()
+    }
+
+    fn register(auth_data: Vec<u8>, credential_id: &[u8]) -> Result<VerifiedRegistration, Invalid> {
+        let attestation = enc(&C::M(vec![
+            (C::T("fmt"), C::T("none")),
+            (C::T("attStmt"), C::M(Vec::new())),
+            (C::T("authData"), C::B(auth_data)),
+        ]));
+        let id = base64url_encode(credential_id);
+        let origins = origins();
+        verify_registration(
+            &RegistrationInput {
+                id: &id,
+                raw_id: &id,
+                kind: "public-key",
+                client_data_json: &base64url_encode(&client_data("webauthn.create")),
+                attestation_object: &base64url_encode(&attestation),
+                transports: &[],
+            },
+            &Expected {
+                challenge: CHALLENGE,
+                origins: &origins,
+                rp_id: RP_ID,
+            },
+            &[PasskeyAlgorithm::EdDsa],
+        )
+    }
+
+    fn ed25519() -> (PrivateKey, Vec<u8>) {
+        let key = PrivateKey::generate(PublicKeyAlgorithm::EdDsa).unwrap();
+        let cose = cose_key_of(&key);
+        (key, cose)
+    }
+
+    fn with_rp_hash(mut auth_data: Vec<u8>, rp_id: &str) -> Vec<u8> {
+        auth_data.splice(..32, digest(HashAlgorithm::Sha256, rp_id.as_bytes()));
+        auth_data
+    }
+
+    #[test]
+    fn registers_only_for_this_rp_id_with_user_presence() {
+        let (_, cose) = ed25519();
+        let id = [7; 16];
+        let tail = attested_tail(&id, &cose);
+        assert!(register(auth_data(FLAG_UP | FLAG_AT, 0, &tail), &id).is_ok());
+        assert_eq!(
+            register(
+                with_rp_hash(auth_data(FLAG_UP | FLAG_AT, 0, &tail), "example.com"),
+                &id
+            ),
+            Err(Invalid)
+        );
+        assert_eq!(register(auth_data(FLAG_AT, 0, &tail), &id), Err(Invalid));
+        assert_eq!(register(auth_data(FLAG_UP, 0, &[]), &id), Err(Invalid));
+    }
+
+    #[test]
+    fn registers_credential_ids_of_1_to_1023_bytes() {
+        let (_, cose) = ed25519();
+        for (len, ok) in [(1, true), (1023, true), (1024, false)] {
+            let id = vec![3; len];
+            let bytes = auth_data(FLAG_UP | FLAG_AT, 0, &attested_tail(&id, &cose));
+            assert_eq!(register(bytes, &id).is_ok(), ok, "{len}");
+        }
+        let bytes = auth_data(FLAG_UP | FLAG_AT, 0, &attested_tail(&[], &cose));
+        assert_eq!(register(bytes, &[]), Err(Invalid));
+    }
+
+    fn assert_with(
+        key: &PrivateKey,
+        cose: &[u8],
+        auth_data: Vec<u8>,
+    ) -> Result<VerifiedAssertion, Invalid> {
+        let client_data = client_data("webauthn.get");
+        let mut signed = auth_data.clone();
+        signed.extend(digest(HashAlgorithm::Sha256, &client_data));
+        let signature = key.sign(&signed).unwrap();
+        let origins = origins();
+        verify_assertion(
+            &AssertionInput {
+                id: "AQID",
+                raw_id: "AQID",
+                kind: "public-key",
+                client_data_json: &base64url_encode(&client_data),
+                authenticator_data: &base64url_encode(&auth_data),
+                signature: &base64url_encode(&signature),
+            },
+            &Expected {
+                challenge: CHALLENGE,
+                origins: &origins,
+                rp_id: RP_ID,
+            },
+            cose,
+        )
+    }
+
+    #[test]
+    fn verifies_assertions_only_for_this_rp_id_with_user_presence() {
+        let (key, cose) = ed25519();
+        let verified = assert_with(&key, &cose, auth_data(FLAG_UP | FLAG_UV, 4, &[])).unwrap();
+        assert_eq!(verified.sign_count, 4);
+        assert!(verified.user_verified);
+        assert_eq!(
+            assert_with(
+                &key,
+                &cose,
+                with_rp_hash(auth_data(FLAG_UP, 4, &[]), "example.com")
+            ),
+            Err(Invalid)
+        );
+        assert_eq!(assert_with(&key, &cose, auth_data(0, 4, &[])), Err(Invalid));
+    }
 }

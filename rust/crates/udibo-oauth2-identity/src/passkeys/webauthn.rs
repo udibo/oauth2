@@ -202,9 +202,9 @@ fn is_string(value: Option<&Value>, expected: &str) -> bool {
     matches!(value, Some(Value::String(text)) if text == expected)
 }
 
-/// Checks `clientDataJSON` and answers its raw bytes for hashing. Duplicate
-/// members, a byte-order mark and invalid UTF-8 are refused (stricter than
-/// `JSON.parse`).
+/// Checks `clientDataJSON`, which must be a JSON object, and answers its raw
+/// bytes for hashing. A repeated known member, a byte-order mark and invalid
+/// UTF-8 are refused (stricter than `JSON.parse`).
 fn check_client_data(
     encoded: &str,
     ceremony: Ceremony,
@@ -214,6 +214,9 @@ fn check_client_data(
     if bytes.starts_with(&[0xef, 0xbb, 0xbf]) || std::str::from_utf8(&bytes).is_err() {
         return Err(Invalid);
     }
+    // The derived struct would also read a JSON array; `JSON.parse` gives
+    // an array no `type`, so only an object may verify.
+    serde_json::from_slice::<Map<String, Value>>(&bytes).map_err(|_| Invalid)?;
     let data: ClientData = serde_json::from_slice(&bytes).map_err(|_| Invalid)?;
     let (kind, statuses) = match ceremony {
         Ceremony::Create => ("webauthn.create", ["present", "supported", "not-supported"]),

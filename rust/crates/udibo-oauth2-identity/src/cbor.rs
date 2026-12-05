@@ -5,8 +5,9 @@
 //! by [`MAX_DEPTH`] and container sizes by [`MAX_ELEMENTS`], so hostile input
 //! can neither panic nor allocate much.
 //!
-//! [`Encoding::Minimal`] also refuses any head longer than needed and any
-//! float, so the bytes read are exactly what re-encoding the value gives:
+//! [`Encoding::Minimal`] also refuses any head longer than needed, any
+//! float, any argument above 2^53 - 1 and non-ASCII text, so the bytes
+//! read are exactly what re-encoding the value gives:
 //! SimpleWebAuthn re-encodes the credential public key and the extensions
 //! map and advances by the re-encoded length.
 
@@ -79,12 +80,16 @@ impl<'a> Cbor<'a> {
     }
 }
 
+const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
+
 /// Whether non-minimal encodings are accepted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Encoding {
     /// Any definite-length head.
     Lenient,
-    /// Shortest-form heads only, and no floats.
+    /// Shortest-form heads only, no floats, no argument above 2^53 - 1 and
+    /// ASCII text only: what `@levischuck/tiny-cbor` (behind SimpleWebAuthn)
+    /// re-encodes to the same bytes.
     Minimal,
 }
 
@@ -168,6 +173,9 @@ impl<'a> Reader<'a> {
         if self.encoding == Encoding::Minimal && value < minimum {
             return Err(CborError("non-minimal head"));
         }
+        if self.encoding == Encoding::Minimal && value > MAX_SAFE_INTEGER {
+            return Err(CborError("argument above 2^53 - 1"));
+        }
         Ok(value)
     }
 
@@ -200,6 +208,9 @@ impl<'a> Reader<'a> {
             3 => {
                 let len = self.argument(info)?;
                 let bytes = self.take(len)?;
+                if self.encoding == Encoding::Minimal && !bytes.is_ascii() {
+                    return Err(CborError("non-ASCII text"));
+                }
                 std::str::from_utf8(bytes)
                     .map(Cbor::Text)
                     .map_err(|_| CborError("invalid UTF-8"))
