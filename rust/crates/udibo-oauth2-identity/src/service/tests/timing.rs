@@ -10,8 +10,8 @@ use super::*;
 use crate::lockout::LockoutStatus;
 
 const DEFAULT_FLOOR: Duration = Duration::from_millis(250);
-const FLOOR: Duration = Duration::from_millis(150);
-const NATIVE_KDF: Duration = Duration::from_millis(6);
+pub(in crate::service) const FLOOR: Duration = Duration::from_millis(150);
+pub(in crate::service) const NATIVE_KDF: Duration = Duration::from_millis(6);
 const LEGACY_KDF: Duration = Duration::from_millis(120);
 const RATIO_BRANCHES: [&str; 3] = [
     "unknown identifier",
@@ -20,28 +20,28 @@ const RATIO_BRANCHES: [&str; 3] = [
 ];
 
 #[derive(Clone)]
-struct VirtualTime {
+pub(in crate::service) struct VirtualTime {
     base: Instant,
     elapsed: Arc<Mutex<Duration>>,
 }
 
 impl VirtualTime {
-    fn new() -> Self {
+    pub(in crate::service) fn new() -> Self {
         Self {
             base: Instant::now(),
             elapsed: Arc::default(),
         }
     }
 
-    fn spend(&self, duration: Duration) {
+    pub(in crate::service) fn spend(&self, duration: Duration) {
         *self.elapsed.lock().unwrap() += duration;
     }
 
-    fn now(&self) -> Instant {
+    pub(in crate::service) fn now(&self) -> Instant {
         self.base + *self.elapsed.lock().unwrap()
     }
 
-    fn sleep(&self) -> Sleep {
+    pub(in crate::service) fn sleep(&self) -> Sleep {
         let time = self.clone();
         Arc::new(move |duration| {
             time.spend(duration);
@@ -49,14 +49,14 @@ impl VirtualTime {
         })
     }
 
-    fn elapsed<T>(&self, future: impl Future<Output = T>) -> Duration {
+    pub(in crate::service) fn elapsed<T>(&self, future: impl Future<Output = T>) -> Duration {
         let started = self.now();
         run(future);
         self.now() - started
     }
 }
 
-struct CostedHasher(VirtualTime);
+pub(in crate::service) struct CostedHasher(pub(in crate::service) VirtualTime);
 
 #[async_trait]
 impl PasswordHasherLike for CostedHasher {
@@ -111,9 +111,9 @@ impl LegacyPasswordVerifier for UncheckedVerifier {
 }
 
 #[derive(Default)]
-struct LockoutHolding {
-    user_id: Mutex<String>,
-    over_budget_user_id: Mutex<String>,
+pub(in crate::service) struct LockoutHolding {
+    pub(in crate::service) user_id: Mutex<String>,
+    pub(in crate::service) over_budget_user_id: Mutex<String>,
 }
 
 #[async_trait]

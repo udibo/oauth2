@@ -26,6 +26,7 @@ mod concurrent_lockout;
 mod rehash;
 mod upgrade;
 mod timing;
+mod resolver;
 
 pub(super) type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 pub(super) type Hook<A, R> = Arc<dyn Fn(A) -> BoxFut<Option<Result<R, IdentityError>>> + Send + Sync>;
