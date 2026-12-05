@@ -340,7 +340,10 @@ func (c *DirectClient) exchange(ctx context.Context, target string, form url.Val
 	}
 	if raw, ok := fields["id_token"]; ok {
 		if json.Unmarshal(raw, &t.IDToken) != nil || t.IDToken == "" {
-			return nil, errors.New("invalid ID token member")
+			return nil, ErrInvalidIDToken
+		}
+		if err := c.validateIssuedIDToken(t.IDToken); err != nil {
+			return nil, err
 		}
 	}
 	if raw, ok := fields["refresh_token"]; ok {

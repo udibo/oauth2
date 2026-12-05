@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -91,6 +92,67 @@ func TestVerifyIDToken(t *testing.T) {
 			got, err := client.VerifyIDToken(t.Context(), &oauth2.ClientToken{IDToken: raw, AccessToken: "access"}, "expected")
 			if (err == nil) != tc.want || (got != nil) != tc.want {
 				t.Fatal("ID token acceptance", err)
+			}
+		})
+	}
+}
+
+func TestIDTokenClaimsAtTokenEndpoint(t *testing.T) {
+	mux := http.NewServeMux()
+	upstream := httptest.NewServer(mux)
+	defer upstream.Close()
+	issued := make(chan string, 1)
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"token_type": "Bearer", "access_token": "access", "refresh_token": "next", "id_token": <-issued})
+	})
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: upstream.URL, TokenEndpoint: upstream.URL + "/token", ClientID: "web", ClientSecret: "secret", AllowLoopbackHTTP: true, Clock: func() time.Time { return time.UnixMilli(1000999) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		iss   string
+		aud   any
+		exp   any
+		valid bool
+	}{
+		{"valid", upstream.URL, "web", 1001, true},
+		{"multiple audiences", upstream.URL, []string{"api", "web"}, 1001, true},
+		{"fractional expiry", upstream.URL, "web", 1000.5, true},
+		{"wrong issuer", "https://other.test", "web", 1001, false},
+		{"wrong audience", upstream.URL, []string{"api"}, 1001, false},
+		{"expired at equality", upstream.URL, "web", 1000, false},
+		{"missing exp", upstream.URL, "web", nil, false},
+		{"invalid exp", upstream.URL, "web", "1001", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			claims := map[string]any{"iss": tc.iss, "aud": tc.aud}
+			if tc.exp != nil {
+				claims["exp"] = tc.exp
+			}
+			payload, err := json.Marshal(claims)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// These transport-level tests exercise claim checks independently of
+			// the signature checks in TestVerifyIDToken.
+			raw := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256"}`)) + "." + base64.RawURLEncoding.EncodeToString(payload) + ".c2ln"
+			for _, exchange := range []func() (*oauth2.ClientToken, error){
+				func() (*oauth2.ClientToken, error) { return c.ClientCredentialsToken(t.Context(), oauth2.Scope{}) },
+				func() (*oauth2.ClientToken, error) { return c.Refresh(t.Context(), "original") },
+			} {
+				issued <- raw
+				token, err := exchange()
+				if tc.valid {
+					if err != nil || token == nil || token.IDToken != raw {
+						t.Fatal("valid response refused", err)
+					}
+					continue
+				}
+				e, ok := err.(*oauth2.Error)
+				if token != nil || !ok || !e.IsUpstream() || !errors.Is(err, oauth2.ErrInvalidIDToken) {
+					t.Fatal("invalid ID token released credentials or lost its cause", err)
+				}
 			}
 		})
 	}
