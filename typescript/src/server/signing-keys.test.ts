@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { assert, describe, expect, it } from "vitest";
 import { decodeBase64Url } from "../utils/_encoding.ts";
 import { BasicScope } from "../models/scope.ts";
+import type { UserInterface } from "../models/user.ts";
 import {
   exportSigningKeyJwk,
   generateSigningKey,
@@ -432,7 +433,7 @@ describe("jwtTokenGenerator userClaims", () => {
 
   async function generateAndVerify(
     options: Omit<JwtTokenGeneratorOptions, "signingKeys" | "issuer">,
-    subject: unknown,
+    subject: UserInterface | undefined,
     scope?: BasicScope,
   ): Promise<Record<string, unknown>> {
     const key = await generateSigningKey();
@@ -446,6 +447,30 @@ describe("jwtTokenGenerator userClaims", () => {
     assert.exists(claims);
     return claims!;
   }
+
+  it("refuses the removed subjectOf option instead of ignoring it", async () => {
+    await expect(
+      generateAndVerify({ subjectOf: () => "mapped" } as never, { id: "u" }),
+    ).rejects.toThrow("jwtTokenGenerator no longer takes subjectOf");
+  });
+
+  it("states the user's id as sub, and the client's id without a user", async () => {
+    expect((await generateAndVerify({}, { id: "user-7" })).sub).toBe("user-7");
+    expect((await generateAndVerify({}, undefined)).sub).toBe("client-1");
+  });
+
+  it.each([
+    ["an empty id", { id: "" }],
+    ["no id", {} as UserInterface],
+    ["a numeric id", { id: 7 } as unknown as UserInterface],
+  ])(
+    "refuses a user with %s instead of stating a made-up sub",
+    async (_name, user) => {
+      await expect(generateAndVerify({}, user)).rejects.toThrow(
+        "the user has no id to state as its subject",
+      );
+    },
+  );
 
   it("merges userClaims into the resource owner's access token", async () => {
     const seen: unknown[] = [];
@@ -507,7 +532,7 @@ describe("jwtTokenGenerator userClaims", () => {
           return { permissions: ["posts:write"] };
         },
       },
-      null,
+      undefined,
       new BasicScope("identity:users:read"),
     );
 

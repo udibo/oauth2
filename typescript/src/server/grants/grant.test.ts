@@ -534,6 +534,21 @@ describe("a grant composed from the shared grant functions", () => {
       expect(token.user?.id).toBe(testUser.id);
     });
 
+    it("refuses to issue for a user with no id before saving anything", async () => {
+      const { grant, clientService, services } = createTestGrant();
+      clientService.addClient(testClient, testUser);
+
+      await rejection(
+        grant.generateToken(services, {
+          client: testClient,
+          user: { username: "nameless" } as User,
+          scope: undefined,
+        }),
+        ServerError,
+        "the user has no id to state as its subject",
+      );
+    });
+
     it("should include scope in token when provided", async () => {
       const { grant, clientService, services } = createTestGrant();
       clientService.addClient(testClient, testUser);

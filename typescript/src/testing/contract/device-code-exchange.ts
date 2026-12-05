@@ -45,7 +45,7 @@
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
 import {
@@ -78,7 +78,7 @@ export interface DeviceCodeExchangeBarriers {
 export interface DeviceCodeExchangeContractServices<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** The user service both stores hydrate users from. */
   userService: UserServiceInterface<U>;
@@ -94,7 +94,7 @@ export interface DeviceCodeExchangeContractServices<
 export interface DeviceCodeExchangeContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /**
    * Returns fresh services for each case, with `exchangeDeviceCode` awaiting
@@ -180,7 +180,7 @@ async function settledWithin<T>(
 export function runDeviceCodeExchangeContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 >(options: DeviceCodeExchangeContractOptions<C, U, S>): void {
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;

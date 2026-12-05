@@ -20,7 +20,7 @@
 
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
+import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
 import { InvalidGrantError, InvalidRequestError } from "../../errors.ts";
 import type { UserServiceInterface } from "../services/user.ts";
 import type { Clock } from "../../utils/clock.ts";
@@ -48,7 +48,7 @@ import {
 export interface PasswordGrantServices<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > extends GrantServices<Client, User, S> {
   /** Authenticates the resource owner by username and password. */
   userService: UserServiceInterface<User>;
@@ -56,7 +56,7 @@ export interface PasswordGrantServices<
 
 /** Options for configuring the password grant. */
 export interface PasswordGrantOptions<
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > extends GrantOptions<S> {
   /** Whether to issue a refresh token with the access token. Defaults to `true`. */
   allowRefreshToken?: boolean;
@@ -95,7 +95,7 @@ export class PasswordGrant<
   // oxlint-disable-next-line typescript/no-explicit-any
   User = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  S extends AbstractScope = any,
+  S extends ScopeInterface = any,
 > implements Grant<Client, User, S, PasswordGrantServices<Client, User, S>> {
   /** Constructor used to parse scope strings into scope objects. */
   readonly Scope: ScopeConstructor<S>;

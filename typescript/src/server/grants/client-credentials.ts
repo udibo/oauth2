@@ -6,7 +6,7 @@
 
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
+import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
 import {
   InvalidClientError,
   InvalidTargetError,
@@ -40,7 +40,7 @@ import {
 export type ClientCredentialsGrantServices<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > = GrantServices<Client, User, S>;
 
 /**
@@ -50,7 +50,7 @@ export type ClientCredentialsGrantServices<
 export interface ClientCredentialsGrantOptions<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > extends Omit<GrantOptions<S>, "allowRefreshToken"> {
   /**
    * Opts issuance into single-resource indicators (RFC 8707), each decided by
@@ -91,7 +91,7 @@ export class ClientCredentialsGrant<
   // oxlint-disable-next-line typescript/no-explicit-any
   User = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  S extends AbstractScope = any,
+  S extends ScopeInterface = any,
 > implements Grant<
   Client,
   User,

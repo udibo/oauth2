@@ -11,7 +11,7 @@ import { isPast } from "../utils/_expiry.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { ActorClaim, Token } from "../models/token.ts";
-import type { AbstractScope, ScopeConstructor } from "../models/scope.ts";
+import type { ScopeInterface, ScopeConstructor } from "../models/scope.ts";
 import { BasicScope } from "../models/scope.ts";
 import {
   AccessDeniedError,
@@ -82,7 +82,7 @@ const DPOP_CHALLENGE_ERROR_CODES = new Set([
 export interface ResourceServerServices<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > {
   /** Reads and validates access tokens for this request. */
   tokenService: TokenReaderInterface<Client, User, S>;
@@ -92,7 +92,7 @@ export interface ResourceServerServices<
 export interface ResourceServerContext<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > {
   /** The services to use for this request. */
   services: ResourceServerServices<Client, User, S>;
@@ -109,7 +109,7 @@ export interface ResourceServerContext<
 export interface ResourceServerOptions<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > {
   /**
    * Resolves the per-request configuration — the {@link
@@ -244,7 +244,7 @@ export interface ResourceServerOptions<
 export interface AuthenticatedContext<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 > {
   /** The validated access token backing this request. */
   token: Token<Client, User, S>;
@@ -318,7 +318,7 @@ export interface AuthenticatedContext<
 export class ResourceServer<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** Scope constructor used to parse and compare scopes. */
   Scope: ScopeConstructor<S>;
@@ -326,15 +326,13 @@ export class ResourceServer<
   errorFormat: "oauth2" | "problem-details";
   /** When true, handler boundaries rethrow {@linkcode OAuth2Error} instead of returning a response. */
   throwOnError: boolean;
-  /** Resolves the per-request {@link ResourceServerContext}. */
-  protected resolveContext: (
+  #resolveContext: (
     request: Request,
   ) =>
     | ResourceServerContext<Client, User, S>
     | Promise<ResourceServerContext<Client, User, S>>;
 
-  /** Time source for expiry and DPoP proof-age checks. */
-  protected readonly clock: Clock;
+  readonly #clock: Clock;
   #clockSkewSeconds = 0;
   #maxTokenBodyBytes: number;
   #dpop?: DpopOptions;
@@ -400,10 +398,10 @@ export class ResourceServer<
     assertMaxBodyBytes(this.#maxTokenBodyBytes, "maxTokenBodyBytes");
     this.errorFormat = options.errorFormat ?? "oauth2";
     this.throwOnError = options.throwOnError ?? false;
-    this.resolveContext = options.resolve;
+    this.#resolveContext = options.resolve;
     this.#dpop = options.dpop;
     this.#dpopUrl = options.dpopUrl ?? requestDpopUrl;
-    this.clock = options.clock ?? systemClock;
+    this.#clock = options.clock ?? systemClock;
   }
 
   /**
@@ -630,7 +628,7 @@ export class ResourceServer<
       if (
         isPast(
           token.accessTokenExpiresAt,
-          this.clock.now(),
+          this.#clock.now(),
           this.clockSkewSeconds,
         )
       ) {
@@ -662,7 +660,7 @@ export class ResourceServer<
       throw new AccessDeniedError("authentication required");
     }
 
-    const context = await this.resolveContext(request);
+    const context = await this.#resolveContext(request);
     const token = await this.getToken(presented.accessToken, context.services);
     await this.#assertSender(request, presented, token, context);
 
@@ -710,7 +708,7 @@ export class ResourceServer<
         accessToken: presented.accessToken,
         nonceRequired,
       },
-      { clock: this.clock, ...dpop },
+      { clock: this.#clock, ...dpop },
     ).catch((error: unknown) => {
       throw asUnauthorized(error);
     });
@@ -820,7 +818,7 @@ function asUnauthorized(error: unknown): unknown {
 
 function requestDpopUrl(
   request: Request,
-  context: ResourceServerContext<ClientInterface, unknown, AbstractScope>,
+  context: ResourceServerContext<ClientInterface, unknown, ScopeInterface>,
 ): string | undefined {
   if (!context.origin) return undefined;
   return `${context.origin}${new URL(request.url).pathname}`;

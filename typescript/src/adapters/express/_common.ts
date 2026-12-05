@@ -16,7 +16,7 @@ import {
   type RequireConditions,
 } from "../../models/authorization.ts";
 import type { ClientInterface } from "../../models/client.ts";
-import type { AbstractScope } from "../../models/scope.ts";
+import type { ScopeInterface } from "../../models/scope.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
 import { ResourceServer } from "../../server/resource-server.ts";
 import {
@@ -237,7 +237,7 @@ export function fetchHandler<
 export function createProtectMiddleware<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   server: ResourceServer<Client, User, S>,
   requiredScope?: S,
@@ -267,7 +267,7 @@ export function createProtectMiddleware<
 export function createRequireScopeMiddleware<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   server: ResourceServer<Client, User, S>,
   adapterName: string,
@@ -285,7 +285,7 @@ export function createRequireScopeMiddleware<
 export function createRequireMiddleware<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   server: ResourceServer<Client, User, S>,
   adapterName: string,
@@ -300,7 +300,7 @@ export function createRequireMiddleware<
 function assertingMiddleware<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   server: ResourceServer<Client, User, S>,
   adapterName: string,
@@ -335,7 +335,7 @@ function assertingMiddleware<
 export function authenticateExpressRequest<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   server: ResourceServer<Client, User, S>,
   req: ExpressRequestLike | Request,
@@ -357,7 +357,7 @@ export function authenticateExpressRequest<
 function baseAuthenticate<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   server: ResourceServer<Client, User, S>,
   request: Request,
@@ -377,7 +377,7 @@ function baseAuthenticate<
 export function readContext<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope,
+  S extends ScopeInterface,
 >(
   res: ExpressResponseLike,
   adapterName: string,

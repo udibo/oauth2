@@ -1017,20 +1017,13 @@ describe("TokenExchangeGrant", () => {
       ).rejects.toThrow("actor_token is not active");
     });
 
-    it("names the actor with subjectOf when given", async () => {
-      const { issue, exchange } = await setup({
-        subjectOf: (actorUser) => `user:${actorUser.username}`,
-      });
-      const subjectToken = await issue({ client: app, user });
-      const actorToken = await issue({ client: agent, user: support });
-
-      const token = await exchange({
-        subject_token: subjectToken,
-        actor_token: actorToken,
-        actor_token_type: ACCESS_TOKEN_TYPE,
-      });
-
-      expect(token.actor?.sub).toBe("user:grace");
+    it("refuses the removed subjectOf option instead of ignoring it", () => {
+      expect(
+        () =>
+          new TokenExchangeGrant({
+            subjectOf: () => "mapped",
+          } as never),
+      ).toThrow("TokenExchangeGrant no longer takes subjectOf");
     });
 
     it("refuses an actor whose user has no id to name", async () => {

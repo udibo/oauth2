@@ -6,7 +6,7 @@
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { ClientInterface } from "../../models/client.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 
 /**
  * Service interface for authorization code management.
@@ -14,7 +14,7 @@ import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 export interface AuthorizationCodeServiceInterface<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > {
   /** Generates an authorization code string. */
   generateCode(
@@ -73,7 +73,7 @@ export interface AuthorizationCodeServiceDefaultsOptions {
 export type AuthorizationCodeServiceDefaults<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > = Pick<
   AuthorizationCodeServiceInterface<Client, User, Scope>,
   "generateCode" | "expiresAt"
@@ -110,7 +110,7 @@ export type AuthorizationCodeServiceDefaults<
 export function authorizationCodeServiceDefaults<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 >(
   options: AuthorizationCodeServiceDefaultsOptions = {},
 ): AuthorizationCodeServiceDefaults<Client, User, Scope> {

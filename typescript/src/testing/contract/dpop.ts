@@ -20,7 +20,7 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import type { DpopReplayStore } from "../../server/dpop.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
@@ -83,7 +83,7 @@ export function runDpopReplayStoreContractTests(
 export interface DpopTokenStorageContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** Returns fresh services for each test. */
   makeServices():
@@ -152,7 +152,7 @@ export interface DpopTokenStorageContractOptions<
 export function runDpopTokenStorageContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 >(options: DpopTokenStorageContractOptions<C, U, S>): void {
   const makeUser =
     options.makeUser ??

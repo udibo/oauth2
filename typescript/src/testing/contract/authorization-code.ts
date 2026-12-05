@@ -8,7 +8,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { AuthorizationCodeServiceInterface } from "../../server/services/authorization-code.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
 import type { UserServiceInterface } from "../../server/services/user.ts";
@@ -19,7 +19,7 @@ import { CONCURRENT_CALLERS, race } from "./_race.ts";
 export interface AuthorizationCodeServiceContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** Returns fresh services for each test. */
   makeServices():
@@ -70,7 +70,7 @@ const defaultMakeClient = <C extends ClientInterface>(seq: number): C =>
 export function runAuthorizationCodeServiceContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 >(options: AuthorizationCodeServiceContractOptions<C, U, S>): void {
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;

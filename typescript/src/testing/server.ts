@@ -52,7 +52,7 @@
 import { type Clock, systemClock } from "../utils/clock.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type {
-  AbstractScope,
+  ScopeInterface,
   BasicScope,
   ScopeConstructor,
 } from "../models/scope.ts";
@@ -131,7 +131,7 @@ export interface MemoryAuthorizationServerClientSeed<
 export interface CreateMemoryAuthorizationServerOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** Issuer identifier. Defaults to `"http://localhost"`. */
   issuer?: string;
@@ -190,7 +190,7 @@ export interface CreateMemoryAuthorizationServerOptions<
 export interface MemoryAuthorizationServerHarness<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** The composed authorization server. Use it directly when you want full control. */
   server: AuthorizationServer<C, U, S>;
@@ -284,7 +284,7 @@ const DEFAULT_GRANTS: Required<MemoryAuthorizationServerGrants> = {
 export async function createMemoryAuthorizationServer<
   C extends ClientInterface = ClientInterface,
   U extends MemoryUserShape = MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 >(
   options: CreateMemoryAuthorizationServerOptions<C, U, S> = {},
 ): Promise<MemoryAuthorizationServerHarness<C, U, S>> {

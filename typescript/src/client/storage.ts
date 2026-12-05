@@ -125,15 +125,12 @@ export interface AuthRequestStorage {
    * Returns the record for {@linkcode state} and removes it in one atomic
    * step, or `null` if absent. `DirectClient` claims the record this way
    * before it calls the token endpoint, so of two callbacks racing on one
-   * `state` only one reaches it. Optional for compatibility: without it the
-   * client falls back to `get` then `delete`, which still consumes the record
-   * before the token call but lets concurrent callers that both read it
-   * before either deletes it redeem it twice. Implement it with the backing
-   * store's own atomic primitive (`GETDEL`, `DELETE … RETURNING`) whenever
-   * the store is shared between processes or requests, and check it with
+   * `state` only one reaches it. Implement it with the backing store's own
+   * atomic primitive (`GETDEL`, `DELETE … RETURNING`) whenever the store is
+   * shared between processes or requests, and check it with
    * `runAuthRequestStorageContractTests` from `@udibo/oauth2/testing/contract`.
    */
-  take?(
+  take(
     state: string,
   ): Promise<AuthRequestRecord | null> | AuthRequestRecord | null;
   /** Removes one entry — a claimed or stale one. */

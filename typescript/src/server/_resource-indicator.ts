@@ -5,7 +5,7 @@ import {
   ServerError,
 } from "../errors.ts";
 import type { ClientInterface } from "../models/client.ts";
-import type { AbstractScope } from "../models/scope.ts";
+import type { ScopeInterface } from "../models/scope.ts";
 import type { RefreshToken, Token } from "../models/token.ts";
 import type { TokenStore } from "./services/token.ts";
 
@@ -89,7 +89,7 @@ export function resourceIndicatorOf(
 export async function assertStoredResource<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope,
+  Scope extends ScopeInterface,
 >(
   tokenService: TokenStore<Client, User, Scope>,
   saved: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
@@ -113,7 +113,7 @@ export async function assertStoredResource<
 async function storedResource<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope,
+  Scope extends ScopeInterface,
 >(
   tokenService: TokenStore<Client, User, Scope>,
   saved: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,

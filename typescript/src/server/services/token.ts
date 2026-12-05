@@ -9,7 +9,7 @@ import type {
   Token,
   TokenConfirmation,
 } from "../../models/token.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { OAuth2Error } from "../../errors.ts";
 
 /**
@@ -69,7 +69,7 @@ export interface AccessTokenExtensions {
 export interface TokenReaderInterface<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > {
   /** Retrieves an existing token by access token string. */
   getToken(
@@ -86,7 +86,7 @@ export type TokenTypeHint = "access_token" | "refresh_token";
  * none was requested), or refuse with
  * `invalid_scope`.
  */
-export type ScopeDecision<Scope extends AbstractScope = BasicScope> =
+export type ScopeDecision<Scope extends ScopeInterface = BasicScope> =
   | { kind: "accept" }
   | { kind: "grant"; scope: Scope }
   | { kind: "reject" };
@@ -119,7 +119,7 @@ export type ScopeDecision<Scope extends AbstractScope = BasicScope> =
 export interface AccessTokenRequest<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > {
   /** The client the token is issued to. */
   readonly client: Client;
@@ -155,7 +155,7 @@ export interface AccessTokenRequest<
 export interface RefreshTokenRequest<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > {
   /** The client the token is issued to. */
   readonly client: Client;
@@ -175,7 +175,7 @@ export interface RefreshTokenRequest<
 export interface TokenGenerator<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > {
   /** Mints an access token string for `request`. */
   generateAccessToken(
@@ -199,7 +199,7 @@ export interface TokenGenerator<
 export interface TokenPolicy<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > {
   /**
    * Decides the scope to grant a client and user: `{ kind: "accept" }` grants
@@ -256,7 +256,7 @@ export interface TokenPolicy<
 export interface ResourcePolicy<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > {
   /**
    * Resolves `true` to bind `resource` (or no resource, when `undefined`) to
@@ -303,7 +303,7 @@ export interface ResourcePolicy<
 export interface TokenStore<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > extends TokenReaderInterface<Client, User, Scope> {
   /**
    * Retrieves an existing token by refresh token. The record's `accessToken`
@@ -438,7 +438,7 @@ export type CodeExchange<T> =
 export interface AuthorizationCodeTokenStore<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > extends TokenStore<Client, User, Scope> {
   /**
    * Exchanges the presented authorization `code` in one atomic step: claims
@@ -527,7 +527,7 @@ export interface AuthorizationCodeTokenStore<
 export interface DeviceCodeTokenStore<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > extends TokenStore<Client, User, Scope> {
   /**
    * Redeems the approved device authorization for the presented
@@ -563,7 +563,7 @@ export interface DeviceCodeTokenStore<
 export interface RefreshTokenStore<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 > extends TokenStore<Client, User, Scope> {
   /**
    * Rotates a refresh token in one atomic step: claims `current` and persists
@@ -660,7 +660,7 @@ export interface DefaultTokenPolicyOptions {
 export function defaultTokenPolicy<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 >(options: DefaultTokenPolicyOptions = {}): TokenPolicy<Client, User, Scope> {
   const accessTokenLifetime = options.accessTokenLifetime ?? 3600;
   const refreshTokenLifetime = options.refreshTokenLifetime ?? 1209600;
@@ -706,7 +706,7 @@ export function defaultTokenPolicy<
 export function opaqueTokenGenerator<
   Client extends ClientInterface,
   User,
-  Scope extends AbstractScope = BasicScope,
+  Scope extends ScopeInterface = BasicScope,
 >(): TokenGenerator<Client, User, Scope> {
   return {
     generateAccessToken: () => Promise.resolve(crypto.randomUUID()),

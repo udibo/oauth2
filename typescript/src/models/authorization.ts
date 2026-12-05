@@ -17,7 +17,7 @@
  * @module
  */
 
-import { type AbstractScope, BasicScope } from "./scope.ts";
+import { type ScopeInterface, BasicScope } from "./scope.ts";
 
 /**
  * The active organization a credential was issued in: the one organization
@@ -96,7 +96,7 @@ export type AuthorizationFailure =
 /** The parts an {@link Authorization} is constructed from. */
 export interface AuthorizationInit {
   /** The scope granted to the client, when known. */
-  scope?: AbstractScope | null;
+  scope?: ScopeInterface | null;
   /** Issuer-wide role slugs the subject holds, outside any organization. */
   roles?: Iterable<string>;
   /** Permissions the subject holds (issuer-wide plus the active organization's). */
@@ -132,7 +132,7 @@ export interface AuthorizationInit {
  */
 export class Authorization {
   /** The scope granted to the client, or `null` when unknown. */
-  readonly scope: AbstractScope | null;
+  readonly scope: ScopeInterface | null;
   /** Issuer-wide role slugs the subject holds, outside any organization. */
   readonly roles: ReadonlySet<string>;
   /** Permissions the subject holds in the credential's scope of issue. */
@@ -260,7 +260,7 @@ function stringsOf(value: unknown): string[] {
  */
 export function authorizationFromClaims(
   claims: Record<string, unknown> | null | undefined,
-  scope?: AbstractScope | null,
+  scope?: ScopeInterface | null,
 ): Authorization {
   const orgId = claims?.org_id;
   const orgSlug = claims?.org_slug;

@@ -18,7 +18,7 @@ import { isJwtExpired } from "../utils/_expiry.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
 import type { ClientInterface } from "../models/client.ts";
-import type { AbstractScope, ScopeConstructor } from "../models/scope.ts";
+import type { ScopeInterface, ScopeConstructor } from "../models/scope.ts";
 import { BasicScope } from "../models/scope.ts";
 import type { Token } from "../models/token.ts";
 import {
@@ -86,7 +86,7 @@ export interface JwtAccessTokenClaims {
 export interface JwksTokenReaderOptions<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /**
    * Expected `iss` claim. Also the discovery base when
@@ -478,7 +478,7 @@ function scopeTextOf(claims: JwtAccessTokenClaims): string | undefined {
 export class JwksTokenReader<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > implements TokenReaderInterface<Client, User, S> {
   readonly #issuer: string;
   readonly #audience: string[];

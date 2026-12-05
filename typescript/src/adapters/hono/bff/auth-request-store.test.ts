@@ -79,6 +79,9 @@ function storageApp(options: EncryptedCookieAuthRequestStorageOptions) {
   app.get("/get", async (c) => {
     return c.json(await store.forRequest(c).get(c.req.query("state")!));
   });
+  app.post("/take", async (c) => {
+    return c.json(await store.forRequest(c).take(c.req.query("state")!));
+  });
   app.post("/delete", async (c) => {
     await store.forRequest(c).delete(c.req.query("state")!);
     return c.body(null, 204);
@@ -135,6 +138,27 @@ describe("EncryptedCookieAuthRequestStorage", () => {
     const value = record();
     const cookie = await seal(app, [["state-1", value]]);
     expect(await readBack(app, cookie, "state-1")).toStrictEqual(value);
+  });
+
+  it("takes a record once, leaving the other pending sign-ins", async () => {
+    const value = record();
+    const other = record();
+    const cookie = await seal(app, [
+      ["state-1", value],
+      ["state-2", other],
+    ]);
+    const take = (sent: string | undefined) =>
+      app.request("/take?state=state-1", {
+        method: "POST",
+        headers: sent ? { cookie: sent } : {},
+      });
+
+    const taken = await take(cookie);
+    expect(await taken.json()).toStrictEqual(value);
+    const remaining = cookieHeader(taken, COOKIE_NAME);
+    expect(await readBack(app, remaining, "state-1")).toBe(null);
+    expect(await readBack(app, remaining, "state-2")).toStrictEqual(other);
+    expect(await (await take(remaining)).json()).toBe(null);
   });
 
   it("round-trips the max_age and scope source recorded at login, null included", async () => {

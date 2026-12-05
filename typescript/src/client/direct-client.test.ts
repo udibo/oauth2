@@ -39,8 +39,6 @@ import { base64urlEncode } from "../utils/crypto.ts";
 
 import { DirectClient } from "./direct-client.ts";
 import {
-  type AuthRequestRecord,
-  type AuthRequestStorage,
   MemoryAuthRequestStorage,
   MemoryRefreshTokenStorage,
   MemoryTokenStorage,
@@ -1103,6 +1101,24 @@ describe("DirectClient", () => {
       );
       expect(await storage.get("state-1")).toStrictEqual(null);
     });
+
+    it("refuses a storage without take at construction, naming it", () => {
+      const storage = new MemoryAuthRequestStorage();
+      const legacy = {
+        get: storage.get.bind(storage),
+        set: storage.set.bind(storage),
+        delete: storage.delete.bind(storage),
+        clear: storage.clear.bind(storage),
+      };
+      expect(
+        () =>
+          new DirectClient({
+            clientId: "client",
+            endpoints: { token: TOKEN_URL },
+            authRequestStorage: legacy as never,
+          }),
+      ).toThrow("authRequestStorage must implement take(state)");
+    });
   });
 
   describe("exchangeAuthorizationCode (configured auth-request TTL)", () => {
@@ -1211,45 +1227,6 @@ describe("DirectClient", () => {
         InvalidGrantError,
       );
       expect(await storage.get("state-1")).toStrictEqual(null);
-    });
-
-    it("removes the record before the token call from a store that has no take", async () => {
-      const records = new Map<string, AuthRequestRecord>();
-      const log: string[] = [];
-      const storage: AuthRequestStorage = {
-        get: (state) => {
-          log.push("get");
-          return records.get(state) ?? null;
-        },
-        set: (state, value) => {
-          records.set(state, value);
-        },
-        delete: (state) => {
-          log.push("delete");
-          records.delete(state);
-        },
-        clear: () => records.clear(),
-      };
-      records.set("state-1", {
-        codeVerifier: "v".repeat(43),
-        createdAt: Date.now(),
-      });
-      const client = new DirectClient({
-        clientId: testPublicClient.id,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        authRequestStorage: storage,
-        fetch: ((input: RequestInfo | URL) => {
-          log.push(`fetch ${urlOf(input)}`);
-          return Promise.resolve(
-            jsonResponse({ access_token: "at-1", token_type: "Bearer" }),
-          );
-        }) as typeof fetch,
-      });
-
-      await client.exchangeAuthorizationCode("code-1", "state-1");
-
-      expect(log).toStrictEqual(["get", "delete", `fetch ${TOKEN_URL}`]);
     });
   });
 

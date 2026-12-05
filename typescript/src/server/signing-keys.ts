@@ -25,7 +25,8 @@ import { snapshotAuthenticationContext } from "../utils/authentication-context.t
 import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
 import { ServerError } from "../errors.ts";
 import type { AccessTokenFormat } from "../models/client.ts";
-import type { AbstractScope, BasicScope } from "../models/scope.ts";
+import type { UserInterface } from "../models/user.ts";
+import type { ScopeInterface, BasicScope } from "../models/scope.ts";
 import { assertTokenBudget, assertTokenWithinBudget } from "./_token-budget.ts";
 import type { AccessTokenRequest, TokenGenerator } from "./services/token.ts";
 
@@ -353,9 +354,30 @@ function encodeSegment(value: unknown): string {
   return base64urlEncode(encoder.encode(JSON.stringify(value)));
 }
 
-/** Maps a user to a JWT `sub` claim: the user's `id` property, else the user itself. */
-export function defaultSubjectOf(user: unknown): string {
-  return String((user as { id?: unknown })?.id ?? user);
+/**
+ * Refuses options that still carry the removed `subjectOf` mapper, which an
+ * untyped caller could pass and see silently ignored.
+ * @throws {TypeError} When `options` has a `subjectOf` property.
+ */
+export function assertNoSubjectOf(options: object, owner: string): void {
+  if ("subjectOf" in options) {
+    throw new TypeError(
+      `${owner} no longer takes subjectOf: sub is always the user's id, so ` +
+        "make the subject you issued before each user's id",
+    );
+  }
+}
+
+/**
+ * The `sub` claim for a user: its `id`.
+ * @throws {ServerError} When the user's `id` is not a non-empty string.
+ */
+export function subjectOf(user: UserInterface): string {
+  const id: unknown = user.id;
+  if (typeof id !== "string" || id === "") {
+    throw new ServerError("the user has no id to state as its subject");
+  }
+  return id;
 }
 
 function publicJwkOf(
@@ -580,8 +602,6 @@ export interface JwtTokenGeneratorOptions {
    * verifier never accepts the token past the server's own expiry.
    */
   lifetimeSeconds?: number;
-  /** Maps a user to the `sub` claim. Defaults to the user's `id` property. */
-  subjectOf?: (user: unknown) => string;
   /**
    * Largest access token, in bytes, the generator issues. A token over it is
    * refused with a `ServerError` that names its size, instead of being issued
@@ -640,11 +660,11 @@ export interface JwtTokenGeneratorOptions {
  */
 export function jwtTokenGenerator<
   Client extends JwtAccessTokenClient,
-  User,
-  Scope extends AbstractScope = BasicScope,
+  User extends UserInterface,
+  Scope extends ScopeInterface = BasicScope,
 >(options: JwtTokenGeneratorOptions): TokenGenerator<Client, User, Scope> {
+  assertNoSubjectOf(options, "jwtTokenGenerator");
   const lifetime = options.lifetimeSeconds ?? 3600;
-  const subjectOf = options.subjectOf ?? defaultSubjectOf;
   const maxTokenBytes = options.maxTokenBytes ?? DEFAULT_MAX_ACCESS_TOKEN_BYTES;
   assertTokenBudget(maxTokenBytes, "maxTokenBytes");
   const clock = options.clock ?? systemClock;

@@ -9,7 +9,7 @@ import { setTimeout as delay, setImmediate } from "node:timers/promises";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
-import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
 import {
   type DeviceAuthorizationServiceInterface,
@@ -23,7 +23,7 @@ import { CONCURRENT_CALLERS, race } from "./_race.ts";
 export interface DeviceAuthorizationServiceContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /** Returns fresh services for each test. */
   makeServices():
@@ -78,7 +78,7 @@ const defaultMakeClient = <C extends ClientInterface>(seq: number): C =>
 export function runDeviceAuthorizationServiceContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 >(options: DeviceAuthorizationServiceContractOptions<C, U, S>): void {
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;

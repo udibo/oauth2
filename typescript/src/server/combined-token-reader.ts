@@ -6,7 +6,7 @@
  */
 
 import type { ClientInterface } from "../models/client.ts";
-import type { AbstractScope, BasicScope } from "../models/scope.ts";
+import type { ScopeInterface, BasicScope } from "../models/scope.ts";
 import type { Token } from "../models/token.ts";
 import { base64urlDecode } from "../utils/crypto.ts";
 import { normalizeType } from "./jwks-token-reader.ts";
@@ -16,7 +16,7 @@ import type { TokenReaderInterface } from "./services/token.ts";
 export interface CombinedTokenReaderOptions<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > {
   /**
    * Validates JWT access tokens locally, normally a `JwksTokenReader`. Its
@@ -90,7 +90,7 @@ export interface CombinedTokenReaderOptions<
 export class CombinedTokenReader<
   Client extends ClientInterface,
   User,
-  S extends AbstractScope = BasicScope,
+  S extends ScopeInterface = BasicScope,
 > implements TokenReaderInterface<Client, User, S> {
   readonly #jwt: TokenReaderInterface<Client, User, S>;
   readonly #introspection: TokenReaderInterface<Client, User, S>;
