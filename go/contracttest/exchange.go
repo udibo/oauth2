@@ -1,0 +1,199 @@
+package contracttest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/udibo/oauth2/go"
+)
+
+// ExchangeStore is the pair of grant-specific stores and their backing code
+// services exercised by this kit. A database adapter may compose separate
+// handles backed by the same database.
+type ExchangeStore interface {
+	oauth2.AuthorizationCodeTokenStore
+	oauth2.DeviceCodeTokenStore
+	SaveAuthorizationCode(context.Context, oauth2.AuthorizationCode) error
+	GetAuthorizationCode(context.Context, string) (*oauth2.AuthorizationCode, error)
+	SaveDeviceAuthorization(context.Context, oauth2.DeviceAuthorization) error
+	GetDeviceAuthorization(context.Context, oauth2.DeviceKey) (*oauth2.DeviceAuthorization, error)
+}
+
+type exchangeFixture struct {
+	store  ExchangeStore
+	code   oauth2.AuthorizationCode
+	device oauth2.DeviceAuthorization
+	token  oauth2.Token
+}
+
+func (f exchangeFixture) exchange(ctx context.Context, device bool, token oauth2.Token) (oauth2.CodeExchange, error) {
+	if device {
+		return f.store.ExchangeDeviceCode(ctx, "device", f.device, token)
+	}
+	return f.store.ExchangeCode(ctx, "code", f.code, token)
+}
+
+// CodeExchange runs behavior and race cases common to the code and device
+// contracts. The factory supplies a fresh store and a known client/user pair.
+func CodeExchange(t *testing.T, fresh func(*testing.T) (ExchangeStore, oauth2.GrantSubject, oauth2.Clock)) {
+	t.Helper()
+	setup := func(t *testing.T) exchangeFixture {
+		s, sub, now := fresh(t)
+		end := now().Add(time.Minute)
+		f := exchangeFixture{store: s, code: oauth2.AuthorizationCode{Code: "code", ExpiresAt: end, GrantSubject: sub, Resource: "https://api.example"}, device: oauth2.DeviceAuthorization{DeviceCode: "device", UserCode: "user-code", Authorized: true, ExpiresAt: end, GrantSubject: sub, Interval: 5 * time.Second}, token: oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub, Resource: "https://api.example"}, AccessToken: "access", CodeVerifierHash: "hash"}}
+		if err := s.SaveAuthorizationCode(t.Context(), f.code); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SaveDeviceAuthorization(t.Context(), f.device); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	for _, tc := range []struct {
+		id     string
+		device bool
+	}{
+		{"[contract:code-exchange/keys-claim-saved-token-presented]", false},
+		{"[contract:device-code-exchange/keys-claim-presented-device-code]", true},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			f := setup(t)
+			f.code.Code = "wrong"
+			f.device.DeviceCode = "wrong"
+			r, err := f.exchange(t.Context(), tc.device, f.token)
+			if err != nil || r.Kind != oauth2.Exchanged || r.Token == nil || r.Token.AccessToken != "access" {
+				t.Fatalf("exchange kind %v, error %v", r.Kind, err)
+			}
+			if tc.device {
+				for _, key := range []oauth2.DeviceKey{oauth2.ByDeviceCode("device"), oauth2.ByUserCode("user-code")} {
+					d, err := f.store.GetDeviceAuthorization(t.Context(), key)
+					if err != nil || d != nil {
+						t.Fatal("device authorization survived claim", err)
+					}
+				}
+			} else {
+				c, err := f.store.GetAuthorizationCode(t.Context(), "code")
+				if err != nil || c != nil {
+					t.Fatal("presented code survived", err)
+				}
+				ok, err := f.store.RevokeCode(t.Context(), "wrong", nil, nil)
+				if err != nil || ok {
+					t.Fatal("revoked under wrong code", err)
+				}
+				ok, err = f.store.RevokeCode(t.Context(), "code", nil, nil)
+				if err != nil || !ok {
+					t.Fatal("token missing from presented code", err)
+				}
+			}
+		})
+	}
+	for _, tc := range []struct {
+		id     string
+		device bool
+	}{
+		{"[contract:code-exchange/gives-concurrent-exchanges-code-exactly]", false},
+		{"[contract:device-code-exchange/persists-exactly-token-n-concurrent]", true},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			f := setup(t)
+			type result struct {
+				value string
+				kind  oauth2.ExchangeKind
+				err   error
+			}
+			out := make(chan result, 16)
+			start := make(chan struct{})
+			for i := range cap(out) {
+				go func() {
+					<-start
+					token := f.token
+					token.AccessToken = fmt.Sprintf("access-%d", i)
+					r, err := f.exchange(t.Context(), tc.device, token)
+					out <- result{token.AccessToken, r.Kind, err}
+				}()
+			}
+			close(start)
+			wins := 0
+			for range cap(out) {
+				r := <-out
+				if r.err != nil {
+					t.Fatal(r.err)
+				}
+				got, err := f.store.GetToken(t.Context(), r.value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				switch r.kind {
+				case oauth2.Exchanged:
+					wins++
+					if got == nil {
+						t.Fatal("winner's token missing")
+					}
+				case oauth2.Claimed:
+					if got != nil {
+						t.Fatal("loser's token persisted")
+					}
+				default:
+					t.Fatalf("unexpected exchange outcome %v", r.kind)
+				}
+			}
+			if wins != 1 {
+				t.Fatalf("%d winners, want one", wins)
+			}
+		})
+	}
+}
+
+// RefreshRotation checks that concurrent rotations cannot issue two successors.
+func RefreshRotation(t *testing.T, fresh func(*testing.T) (oauth2.RefreshTokenStore, oauth2.GrantSubject)) {
+	t.Helper()
+	t.Run("[contract:token-rotation/gives-concurrent-rotations-refresh-token]", func(t *testing.T) {
+		s, sub := fresh(t)
+		current := oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: "old-access", Refresh: &oauth2.RefreshCredential{Value: "old-refresh", FamilyID: "family"}}
+		if err := s.Save(t.Context(), current); err != nil {
+			t.Fatal(err)
+		}
+		type result struct {
+			win  bool
+			err  error
+			next string
+		}
+		out := make(chan result, 16)
+		gate := make(chan struct{})
+		for i := range cap(out) {
+			go func() {
+				<-gate
+				next := current
+				next.AccessToken = fmt.Sprintf("a-%d", i)
+				next.Refresh = &oauth2.RefreshCredential{Value: fmt.Sprintf("r-%d", i), FamilyID: "family"}
+				ok, err := s.Rotate(t.Context(), "old-refresh", next)
+				out <- result{ok, err, next.Refresh.Value}
+			}()
+		}
+		close(gate)
+		wins := 0
+		for range cap(out) {
+			r := <-out
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			next, err := s.GetRefreshToken(t.Context(), r.next)
+			if err != nil || (next != nil) != r.win {
+				t.Fatal("successor storage disagrees with rotation", err)
+			}
+			if r.win {
+				wins++
+			}
+		}
+		if wins != 1 {
+			t.Fatalf("%d rotations succeeded, want one", wins)
+		}
+		old, err := s.GetRevokedRefreshToken(t.Context(), "old-refresh")
+		if err != nil || old == nil || old.Refresh == nil || old.Refresh.RotatedAt == nil {
+			t.Fatal(errors.New("missing rotation tombstone"), err)
+		}
+	})
+}

@@ -46,13 +46,10 @@ ids:
   - code-exchange/keeps-tokens-codeverifierhash-so-revokecode
   - code-exchange/revokecode-ignores-presented-verifier-replay
   - code-exchange/refuses-code-was-already-claimed
-  - code-exchange/keys-claim-saved-token-presented
-  - code-exchange/gives-concurrent-exchanges-code-exactly
   - code-exchange/revokes-exchanged-token-codes-own
   - code-exchange/leaves-no-live-token-code
   - code-exchange/refuses-second-exchange-starts-first
   - code-exchange/does-not-hold-exchange-another
-  - code-exchange/leaves-code-claimable-persists-nothing
   - code-exchange/rolls-claim-back-insert-fails
   # The Go contract kit has not ported the device-authorization-service suite. See #422.
   - device-authorization-service/generatedevicecode-generateusercode-produce-unique-strings
@@ -84,10 +81,7 @@ ids:
   # The Go contract kit has not ported the device-code-exchange suite. See #422.
   - device-code-exchange/claims-authorization-both-codes-saves
   - device-code-exchange/refuses-authorization-was-already-claimed
-  - device-code-exchange/keys-claim-presented-device-code
-  - device-code-exchange/persists-exactly-token-n-concurrent
   - device-code-exchange/refuses-second-exchange-starts-first
-  - device-code-exchange/leaves-authorization-claimable-persists-nothing
   - device-code-exchange/rolls-claim-back-insert-fails
   # The Go kit currently exercises the coalescing cache profile. The independent-load adapter profile is pending. See #423.
   - discovery-cache/loads-not-coalesced-overlapping-callers
@@ -274,16 +268,6 @@ ids:
   - token-flow-store/deletebysubject/leaves-other-subjects-other-purposes
   - token-flow-store/deletebysubject/no-op-pair-has-no
   - token-flow-store/deletebysubject/keeps-already-consumed-record-so
-  # The Go contract kit has not ported the token-generator suite. See #422.
-  - token-generator/produces-unique-access-tokens
-  - token-generator/produces-unique-refresh-tokens
-  - token-generator/generates-access-token-client-no-user
-  # The Go contract kit has not ported the token-policy suite. See #422.
-  - token-policy/grants-supported-scope-client-user
-  - token-policy/accepts-scope-client-no-user
-  - token-policy/dates-access-expiry-after-now
-  - token-policy/dates-refresh-expiry-after-now
-  - token-policy/ends-family-after-anchor
   # The Go contract kit has not ported the token-reader suite. See #423.
   - token-reader/echoes-back-access-token-was
   - token-reader/projects-client-token-was-issued
@@ -297,7 +281,6 @@ ids:
   - token-rotation/leaves-no-live-member-code
   - token-rotation/leaves-no-live-member-users
   - token-rotation/revokes-successor-rotation-committed-before
-  - token-rotation/gives-concurrent-rotations-refresh-token
   - token-rotation/refuses-second-rotation-starts-first
   - token-rotation/answers-refresh-loses-claim-concurrent
   - token-rotation/answers-replay-arrives-rotation-held

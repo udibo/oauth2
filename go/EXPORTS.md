@@ -5,6 +5,12 @@
 | OAuth2Error and specific OAuth error classes | Error, ErrorOptions, NewError |
 | toOAuth2Error, isOAuth2Error | ProtocolError, errors.As |
 | oauth2ErrorResponse, Problem Details response | Error.Write with OAuthFormat or ProblemDetailsFormat |
+| TokenReaderInterface, TokenStore, AuthorizationCodeTokenStore, DeviceCodeTokenStore, RefreshTokenStore | TokenReader, TokenStore and the three corresponding grant-specific Go interfaces |
+| MemoryTokenStore, MemoryAuthorizationCodeService, MemoryDeviceAuthorizationService | MemoryTokenStore with model lookups and atomic code and device indexes |
+| CodeExchange, DeviceAuthorizationKey | CodeExchange, SettleCodeExchange and DeviceKey constructed by ByDeviceCode or ByUserCode |
+| TokenPolicy, defaultTokenPolicy | TokenPolicy, NewDefaultTokenPolicy |
+| TokenGenerator, opaqueTokenGenerator | TokenGenerator, OpaqueTokenGenerator |
+| ClientInterface and user model | Client.ClientID(), User.UserID(), GrantSubject.Subject() |
 | Clock, systemClock | Clock, time.Now supplied by the application |
 | Expiry checks | StoredExpired, JWTExpired |
 | BasicScope parser | ParseScope |
