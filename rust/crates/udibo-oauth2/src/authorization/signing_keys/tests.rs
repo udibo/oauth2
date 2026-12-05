@@ -257,8 +257,9 @@ mod keys {
         let names: Vec<&str> = key.public_jwk().keys().map(String::as_str).collect();
         assert_eq!(names, ["alg", "crv", "kid", "kty", "use", "x", "y"]);
         assert_eq!(key.public_jwk()["use"], "sig");
+        let private = key.to_jwk().unwrap()["d"].as_str().unwrap().to_owned();
         let debug = format!("{key:?}");
-        assert!(debug.contains(key.kid()) && !debug.contains("\"d\""));
+        assert!(debug.contains(key.kid()) && !debug.contains(&private));
     }
 
     #[test]
@@ -309,6 +310,20 @@ mod keys {
         assert!(verify_jwt(&token, es256().public_jwk(), &VerifyJwtOptions::default()).is_none());
         let es = es256().sign_jwt(&json!({}), &Map::new()).unwrap();
         assert!(verify_jwt(&es, key.public_jwk(), &VerifyJwtOptions::default()).is_none());
+    }
+
+    #[cfg(feature = "aws-lc-rs")]
+    #[test]
+    fn refuses_an_rsa_key_whose_public_modulus_is_another_keys() {
+        let file = vectors("jws.json");
+        let mut jwk = object(file["keys"]["rs256-a"].clone());
+        jwk.insert("n".into(), file["keys"]["rs256-b"]["n"].clone());
+        let text = error_text(&SigningKey::from_jwk(&jwk).unwrap_err());
+        assert!(
+            text == "the RS256 signing key's public half does not verify its own signature"
+                || text == "could not import the RS256 signing key: invalid key",
+            "{text}"
+        );
     }
 
     #[cfg(not(feature = "aws-lc-rs"))]
@@ -660,6 +675,16 @@ mod jwt_token_generator {
             decode(&issue(&generator, &request).unwrap(), 1)["exp"],
             NOW + 600
         );
+    }
+
+    #[test]
+    fn leaves_out_an_empty_scope() {
+        let generator = generator(StaticSigningKeyProvider::new([es256()]).unwrap());
+        let client = client("app");
+        let scope = BasicScope::default();
+        let mut request = AccessTokenRequest::new(&client);
+        request.scope = Some(&scope);
+        assert!(!decode(&issue(&generator, &request).unwrap(), 1).contains_key("scope"));
     }
 
     #[test]
