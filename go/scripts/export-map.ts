@@ -90,8 +90,10 @@ const partial: Record<string, [string, number]> = {
   signJwt: ["oauthcrypto.SignRS256", 421],
   HonoResourceServer: ["net/http resource handlers", 425], ExpressResourceServer: ["net/http resource handlers", 425],
   HonoAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427], ExpressAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427],
-  runCodeExchangeContractTests: ["contracttest.CodeExchange", 423],
-  runDeviceCodeExchangeContractTests: ["contracttest.CodeExchange", 423],
+  runTokenStoreContractTests: ["contracttest.TokenPersistence (bound client and verifier)",422],
+  runTokenRotationContractTests: ["contracttest.TokenPersistence and RefreshRotation",422],
+  runCodeExchangeContractTests: ["contracttest.CodeExchange and CodeClaims", 423],
+  runDeviceCodeExchangeContractTests: ["contracttest.CodeExchange and CodeClaims", 423],
   runTokenGeneratorContractTests: ["contracttest.TokenGenerator", 423],
   runTokenPolicyContractTests: ["contracttest.TokenPolicy", 423],
 };

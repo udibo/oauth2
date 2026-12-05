@@ -146,3 +146,49 @@ func TestResourceBindingLostByAdapter(t *testing.T) {
 		t.Fatal("credential still active", err)
 	}
 }
+
+func TestAuthorizationCodeGrantReplay(t *testing.T) {
+	for _, tc := range []struct {
+		id         string
+		concurrent bool
+	}{
+		{"revokes-exchanged-token-codes-own", false}, {"leaves-no-live-token-code", true},
+	} {
+		t.Run("[contract:code-exchange/"+tc.id+"]", func(t *testing.T) {
+			base, sub, clock := memoryFixture(t)
+			s, c, r := prepareExchange(t, &faultCodeStore{MemoryTokenStore: base}, sub, clock)
+			type result struct {
+				token *oauth2.Token
+				err   error
+			}
+			exchange := func() result {
+				token, err := (oauth2.AuthorizationCodeGrant{}).Exchange(t.Context(), s, c, r)
+				return result{token, err}
+			}
+			var a, b result
+			if tc.concurrent {
+				start := make(chan struct{})
+				out := make(chan result, 1)
+				go func() { <-start; out <- exchange() }()
+				close(start)
+				b = exchange()
+				a = <-out
+			} else {
+				a = exchange()
+				b = exchange()
+			}
+			if a.err != nil {
+				a, b = b, a
+			}
+			if a.err != nil || a.token == nil || a.token.Refresh == nil || b.token != nil || b.err == nil || oauth2.ProtocolError(b.err).Code() != "invalid_grant" {
+				t.Fatal("expected one issuance and one invalid grant", a.err, b.err)
+			}
+			if live, err := base.GetToken(t.Context(), a.token.AccessToken); live != nil || err != nil {
+				t.Fatal("access token survived code replay", err)
+			}
+			if live, err := base.GetRefreshToken(t.Context(), a.token.Refresh.Value); live != nil || err != nil {
+				t.Fatal("refresh token survived code replay", err)
+			}
+		})
+	}
+}

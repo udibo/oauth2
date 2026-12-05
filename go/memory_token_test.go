@@ -12,9 +12,12 @@ import (
 
 func memoryFixture(t *testing.T) (*oauth2.MemoryTokenStore, oauth2.GrantSubject, oauth2.Clock) {
 	t.Helper()
+	return memoryFixtureAt(t, func() time.Time { return time.Unix(1000, 0) })
+}
+func memoryFixtureAt(t *testing.T, now oauth2.Clock) (*oauth2.MemoryTokenStore, oauth2.GrantSubject, oauth2.Clock) {
+	t.Helper()
 	c := registeredClient("app")
 	u := applicationUser{"u1", "Ada"}
-	now := func() time.Time { return time.Unix(1000, 0) }
 	s, err := oauth2.NewMemoryTokenStore(now, oauth2.ModelLookup{
 		Client: func(ctx context.Context, id string) (oauth2.Client, error) {
 			if id == c.ClientID() {
@@ -23,6 +26,9 @@ func memoryFixture(t *testing.T) (*oauth2.MemoryTokenStore, oauth2.GrantSubject,
 			return nil, nil
 		},
 		User: func(ctx context.Context, id string) (oauth2.User, error) {
+			if id == "u2" {
+				return applicationUser{"u2", "Other"}, nil
+			}
 			if id == u.UserID() {
 				return u, nil
 			}
@@ -35,6 +41,10 @@ func memoryFixture(t *testing.T) (*oauth2.MemoryTokenStore, oauth2.GrantSubject,
 	return s, oauth2.GrantSubject{Client: c, User: u, Scope: []string{"read"}}, now
 }
 func TestStoreContracts(t *testing.T) {
+	contracttest.TokenPersistence(t, func(t *testing.T, now oauth2.Clock) (contracttest.FamilyStore, oauth2.GrantSubject, oauth2.User) {
+		s, sub, _ := memoryFixtureAt(t, now)
+		return s, sub, applicationUser{"u2", "Other"}
+	})
 	contracttest.Delegation(t, func(t *testing.T) (oauth2.TokenStore, oauth2.GrantSubject) {
 		s, sub, _ := memoryFixture(t)
 		return s, sub
@@ -42,6 +52,10 @@ func TestStoreContracts(t *testing.T) {
 	contracttest.DeviceAuthorizations(t, func(t *testing.T) (contracttest.DeviceStore, oauth2.GrantSubject, oauth2.Clock) {
 		s, sub, clock := memoryFixture(t)
 		return s, sub, clock
+	})
+	contracttest.CodeClaims(t, func(t *testing.T) (contracttest.CodeClaimStore, oauth2.GrantSubject, oauth2.Clock) {
+		s, sub, now := memoryFixture(t)
+		return s, sub, now
 	})
 	contracttest.CodeExchange(t, func(t *testing.T) (contracttest.ExchangeStore, oauth2.GrantSubject, oauth2.Clock) {
 		s, sub, now := memoryFixture(t)
