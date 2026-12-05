@@ -19,24 +19,21 @@ func (RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Auth
 	bound := func(t *Token) bool {
 		return t != nil && t.Refresh != nil && t.User != nil && t.Client != nil && t.Client.ClientID() == c.Registration.Client.ClientID() && (t.Confirmation == nil || r.Confirmation != nil && t.Confirmation.Thumbprint == r.Confirmation.Thumbprint)
 	}
-	refuseReuse := func() (*Token, error) {
-		old, err := store.GetRevokedRefreshToken(ctx, value)
-		if err != nil {
-			return nil, err
-		}
-		if bound(old) && old.Refresh.FamilyID != "" {
-			if _, err = store.RevokeFamily(ctx, old.Refresh.FamilyID); err != nil {
-				return nil, err
-			}
-		}
-		return nil, oauthFailure("invalid_grant")
-	}
 	old, err := store.GetRefreshToken(ctx, value)
 	if err != nil {
 		return nil, err
 	}
 	if old == nil {
-		return refuseReuse()
+		spent, err := store.GetRevokedRefreshToken(ctx, value)
+		if err != nil {
+			return nil, err
+		}
+		if bound(spent) && spent.Refresh.FamilyID != "" {
+			if _, err := store.RevokeFamily(ctx, spent.Refresh.FamilyID); err != nil {
+				return nil, err
+			}
+		}
+		return nil, oauthFailure("invalid_grant")
 	}
 	if !bound(old) || StoredExpired(s.Clock(), old.Refresh.ExpiresAt, 0) {
 		return nil, oauthFailure("invalid_grant")
@@ -68,7 +65,8 @@ func (RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Auth
 		return nil, err
 	}
 	if !ok {
-		return refuseReuse()
+		// This request observed a live parent. Another caller won its claim.
+		return nil, oauthFailure("invalid_grant")
 	}
 	if err := checkStoredResource(ctx, store, next, old.Resource); err != nil {
 		return nil, err

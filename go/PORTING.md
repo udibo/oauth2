@@ -103,7 +103,10 @@ configuration. Set `IsPublicSuffix: oauth2.IsPublicSuffix` to enable single-labe
 HTTPS wildcard registrations. Use ASCII (punycode for international domains)
 for wildcard matching. Userinfo and fragments are refused. A public client must present the
 original verifier to revoke a code's issued family through replay. Refresh
-always rotates and uses zero replay grace. Go requires the original key on
+always rotates and uses zero replay grace. When two requests read the same
+live parent, the loser of the atomic rotation receives `invalid_grant` and
+the winner retains its credentials. A later authenticated presentation of
+the spent parent revokes its family. Go requires the original key on
 every DPoP-bound refresh, including confidential clients.
 
 A server can set `ServerServices.ResourcePolicy` to authorize a single

@@ -850,7 +850,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ClientServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runClientServiceContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `ContractTokenStore` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runTokenStoreContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runTokenStoreContractTests` | contracttest.TokenPersistence (bound client and verifier) | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
 | `TokenStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runTokenGeneratorContractTests` | contracttest.TokenGenerator | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runTokenPolicyContractTests` | contracttest.TokenPolicy | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
@@ -863,18 +863,18 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `runDpopReplayStoreContractTests` | contracttest.DPoPReplayStore | Available |
 | `runDpopTokenStorageContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `RotationTokenStore` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runTokenRotationContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runTokenRotationContractTests` | contracttest.TokenPersistence and RefreshRotation | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
 | `TokenRotationBarriers` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `TokenRotationContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `TokenRotationContractServices` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `CodeExchangeBarriers` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `CodeExchangeContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `CodeExchangeContractServices` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runCodeExchangeContractTests` | contracttest.CodeExchange | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runCodeExchangeContractTests` | contracttest.CodeExchange and CodeClaims | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
 | `DeviceCodeExchangeBarriers` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `DeviceCodeExchangeContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `DeviceCodeExchangeContractServices` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runDeviceCodeExchangeContractTests` | contracttest.CodeExchange | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runDeviceCodeExchangeContractTests` | contracttest.CodeExchange and CodeClaims | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runTokenReaderContractTests` | contracttest.TokenReader | Available |
 | `TokenReaderContractFixture` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `TokenReaderContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |

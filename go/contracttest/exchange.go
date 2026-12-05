@@ -75,6 +75,55 @@ func CodeExchange(t *testing.T, fresh func(*testing.T) (ExchangeStore, oauth2.Gr
 			t.Fatal("stored token lost its resource", err)
 		}
 	})
+	for _, id := range []string{"revokes-token-saved-codeverifierhash-was", "keeps-tokens-codeverifierhash-so-revokecode"} {
+		t.Run("[contract:code-exchange/"+id+"]", func(t *testing.T) {
+			f := setup(t)
+			ctx := t.Context()
+			out, err := f.exchange(ctx, false, f.token)
+			if err != nil || out.Kind != oauth2.Exchanged {
+				t.Fatal("code exchange failed", err)
+			}
+			client := f.code.Client.ClientID()
+			if ok, err := f.store.RevokeCode(ctx, "code", &client, new("unrelated-verifier")); err != nil || ok {
+				t.Fatal("wrong verifier revoked token", err)
+			}
+			if token, err := f.store.GetToken(ctx, f.token.AccessToken); token == nil || err != nil {
+				t.Fatal("wrong verifier ended token", err)
+			}
+			if ok, err := f.store.RevokeCode(ctx, "code", &client, &f.token.CodeVerifierHash); err != nil || !ok {
+				t.Fatal("matching verifier did not revoke token", err)
+			}
+			if token, err := f.store.GetToken(ctx, f.token.AccessToken); token != nil || err != nil {
+				t.Fatal("token survived authorized revocation", err)
+			}
+		})
+	}
+	t.Run("[contract:code-exchange/does-not-hold-exchange-another]", func(t *testing.T) {
+		f := setup(t)
+		other := f.code
+		other.Code = "other-code"
+		ctx := t.Context()
+		if err := f.store.SaveAuthorizationCode(ctx, other); err != nil {
+			t.Fatal(err)
+		}
+		exchange := func(c oauth2.AuthorizationCode) (bool, error) {
+			token := f.token
+			token.AccessToken = "access-" + c.Code
+			out, err := f.store.ExchangeCode(ctx, c.Code, c, token)
+			return out.Kind == oauth2.Exchanged, err
+		}
+		results := raceStoreCalls(func() (bool, error) { return exchange(f.code) }, func() (bool, error) { return exchange(other) })
+		for _, r := range results {
+			if !r.ok || r.err != nil {
+				t.Fatal("independent exchange failed", r.err)
+			}
+		}
+		for _, c := range []oauth2.AuthorizationCode{f.code, other} {
+			if got, err := f.store.GetToken(ctx, "access-"+c.Code); got == nil || err != nil {
+				t.Fatal("missing independently exchanged token", err)
+			}
+		}
+	})
 	for _, tc := range []struct {
 		id     string
 		device bool
