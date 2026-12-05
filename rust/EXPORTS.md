@@ -588,16 +588,16 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
-| `BackchannelLogoutSubject` | `udibo_oauth2_axum::bff::BackchannelLogoutSubject` | bff |  |
-| `BffCallbackError` | `udibo_oauth2_axum::bff::BffCallbackError` | bff |  |
-| `HonoBff` | `udibo_oauth2_axum::bff::Bff` | bff |  |
-| `HonoBffBackchannelOptions` | `udibo_oauth2_axum::bff::BffBackchannelOptions` | bff |  |
-| `HonoBffCookieOptions` | `udibo_oauth2_axum::bff::BffCookieOptions` | bff |  |
-| `HonoBffCsrfOptions` | `udibo_oauth2_axum::bff::BffCsrfOptions` | bff |  |
-| `HonoBffOptions` | `udibo_oauth2_axum::bff::BffOptions` | bff |  |
-| `HonoBffPaths` | `udibo_oauth2_axum::bff::BffPaths` | bff |  |
-| `HonoBffResourceServer` | `udibo_oauth2_axum::bff::BffResourceServer` | bff |  |
-| `SessionCookieTooLargeError` | `udibo_oauth2_axum::bff::SessionCookieTooLargeError` | bff |  |
+| `BackchannelLogoutSubject` | `udibo_oauth2::bff::BackchannelLogoutSubject` | bff |  |
+| `BffCallbackError` | `udibo_oauth2::bff::BffCallbackError` | bff |  |
+| `HonoBff` | `udibo_oauth2::bff::Bff` | bff | The framework-free core: `Bff::builder(...)` then `handle_login`, `handle_callback`, `handle_logout`, `handle_session`, `handle_backchannel`, `read_session` and `attach_token`. The axum adapter mounts it at `Bff::paths`. |
+| `HonoBffBackchannelOptions` | `udibo_oauth2::bff::BackchannelLogout` | bff | `BackchannelLogout::new(verifier)` over a `LogoutTokenVerifier`. |
+| `HonoBffCookieOptions` | `udibo_oauth2::bff::BffCookieOptions` | bff | `max_age` is a `CookieMaxAge`: `Session` or a `Duration`. |
+| `HonoBffCsrfOptions` | `udibo_oauth2::bff::CsrfOptions` | bff |  |
+| `HonoBffOptions` | `udibo_oauth2::bff::BffBuilder` | bff | `Bff::builder(client, session_store, auth_request_storage)` with one method per option; `build()` answers a `BffConfigError` instead of throwing. The caller supplies `spawn`, since the crate picks no runtime. |
+| `HonoBffPaths` | `udibo_oauth2::bff::BffPaths` | bff |  |
+| `HonoBffResourceServer` | `udibo_oauth2::bff::BffResourceServer` | bff |  |
+| `SessionCookieTooLargeError` | `udibo_oauth2::bff::SessionCookieTooLarge` | bff |  |
 | `AuthRequestCookieOptions` | `udibo_oauth2::bff::CookieOptions` | bff | One struct for every BFF cookie; `same_site` is the `SameSite` enum. |
 | `AuthRequestStorageFactory` | `udibo_oauth2::bff::AuthRequestStorageFactory` | bff |  |
 | `EncryptedCookieAuthRequestStorage` | `udibo_oauth2::bff::EncryptedCookieAuthRequestStorage` | bff |  |
@@ -624,9 +624,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
-| `CreateTestSessionOptions` | `udibo_oauth2_testing::bff::CreateTestSessionOptions` |  | Session helpers for BFF tests. |
+| `CreateTestSessionOptions` | `udibo_oauth2_testing::bff::TestSession` |  | Session helpers for BFF tests. |
 | `createTestSession` | `udibo_oauth2_testing::bff::create_test_session` |  | Session helpers for BFF tests. |
-| `CreateAuthenticatedTestSessionOptions` | `udibo_oauth2_testing::bff::CreateAuthenticatedTestSessionOptions` |  | Session helpers for BFF tests. |
+| `CreateAuthenticatedTestSessionOptions` | `udibo_oauth2_testing::bff::AuthenticatedTestSession` |  | Session helpers for BFF tests. |
 | `createAuthenticatedTestSession` | `udibo_oauth2_testing::bff::create_authenticated_test_session` |  | Session helpers for BFF tests. |
 | `forceTokenExpiry` | `udibo_oauth2_testing::bff::force_token_expiry` |  | Session helpers for BFF tests. |
 | `readTestSession` | `udibo_oauth2_testing::bff::read_test_session` |  | Session helpers for BFF tests. |
