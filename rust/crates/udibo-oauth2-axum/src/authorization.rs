@@ -209,7 +209,7 @@ where
             async move {
                 match read_request(request, routes.server.max_body_bytes()).await {
                     Ok(request) => into_axum(routes.answer(endpoint, request).await),
-                    Err(response) => response,
+                    Err(response) => *response,
                 }
             }
         }))

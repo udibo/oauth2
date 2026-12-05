@@ -1,5 +1,3 @@
-//! The authorization server's axum routes, driven through `tower::ServiceExt`
-//! over the in-memory context.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
