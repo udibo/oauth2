@@ -29,6 +29,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type {
   Passkey,
@@ -51,6 +52,12 @@ export interface PasskeyStoreContractOptions {
   otherUserId?: string;
   /** Overrides the outer `describe` name. Defaults to `"PasskeyStore contract"`. */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 /** Options for {@link runPasskeyChallengeStoreContractTests}. */
@@ -62,6 +69,12 @@ export interface PasskeyChallengeStoreContractOptions {
    * `"PasskeyChallengeStore contract"`.
    */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 const ML_DSA_87_COSE_KEY_BYTES = 2600;
@@ -94,6 +107,7 @@ function passkey(
 export function runPasskeyStoreContractTests(
   options: PasskeyStoreContractOptions,
 ): void {
+  const clock = options.clock ?? systemClock;
   const USER = options.userId ?? "user-1";
   const OTHER_USER = options.otherUserId ?? "user-2";
 
@@ -176,7 +190,7 @@ export function runPasskeyStoreContractTests(
           previousSignCount: 0,
           signCount: 1,
           backedUp: true,
-          usedAt: new Date(),
+          usedAt: new Date(clock.now()),
         }),
       ).toBe(false);
     });
@@ -243,7 +257,7 @@ export function runPasskeyStoreContractTests(
           previousSignCount: 0,
           signCount: caller + 1,
           backedUp: true,
-          usedAt: new Date(),
+          usedAt: new Date(clock.now()),
         }),
       );
       expect(results.filter(Boolean)).toHaveLength(1);
@@ -271,6 +285,7 @@ export function runPasskeyStoreContractTests(
 export function runPasskeyChallengeStoreContractTests(
   options: PasskeyChallengeStoreContractOptions,
 ): void {
+  const clock = options.clock ?? systemClock;
   describe(options.describeName ?? "PasskeyChallengeStore contract", () => {
     let store: PasskeyChallengeStore;
     const challenge = {
@@ -278,7 +293,7 @@ export function runPasskeyChallengeStoreContractTests(
       ceremony: "authentication" as const,
       rpId: "login.example.com",
       userId: "user-1",
-      expiresAt: Date.now() + 60_000,
+      expiresAt: clock.now() + 60_000,
     };
 
     beforeEach(async () => {

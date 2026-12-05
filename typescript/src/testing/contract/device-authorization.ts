@@ -5,6 +5,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { setTimeout as delay, setImmediate } from "node:timers/promises";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
@@ -64,6 +65,12 @@ export interface DeviceAuthorizationServiceContractOptions<
   makeClient?(seq: number): C;
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 const defaultMakeUser = <U extends MemoryUserShape>(seq: number): U =>
@@ -80,6 +87,7 @@ export function runDeviceAuthorizationServiceContractTests<
   U extends MemoryUserShape,
   S extends ScopeInterface = BasicScope,
 >(options: DeviceAuthorizationServiceContractOptions<C, U, S>): void {
+  const clock = options.clock ?? systemClock;
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;
 
@@ -405,7 +413,7 @@ export function runDeviceAuthorizationServiceContractTests<
       it("approve refuses an expired authorization [contract:device-authorization-service/approve-refuses-expired-authorization]", async () => {
         const auth = {
           ...(await makeDeviceAuth()),
-          expiresAt: new Date(Date.now() - 1000),
+          expiresAt: new Date(clock.now() - 1000),
         };
         await deviceService.save(auth);
         const byUserCode = await deviceService.getByUserCode(auth.userCode);
@@ -422,7 +430,7 @@ export function runDeviceAuthorizationServiceContractTests<
       it("deny refuses an expired authorization [contract:device-authorization-service/deny-refuses-expired-authorization]", async () => {
         const auth = {
           ...(await makeDeviceAuth()),
-          expiresAt: new Date(Date.now() - 1000),
+          expiresAt: new Date(clock.now() - 1000),
         };
         await deviceService.save(auth);
         const byUserCode = await deviceService.getByUserCode(auth.userCode);

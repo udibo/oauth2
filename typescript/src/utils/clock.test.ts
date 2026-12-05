@@ -3,7 +3,7 @@ import { librarySourceMatches } from "../_test_sources.ts";
 import { epochSeconds, systemClock } from "./clock.ts";
 
 const CLOCK_SOURCES = new Set(["utils/clock.ts", "testing/clock.ts"]);
-const REAL_TIME_PREFIXES = ["testing/contract/", "cli/", "react/"];
+const REAL_TIME_PREFIXES = ["cli/", "react/"];
 
 describe("systemClock", () => {
   it("reads the real time", () => {

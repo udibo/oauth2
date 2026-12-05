@@ -5,6 +5,7 @@
  * @module
  */
 
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
@@ -59,6 +60,12 @@ export interface AuthorizationCodeServiceContractOptions<
    * resource.
    */
   supportedResource?: string;
+  /**
+   * The clock the suite builds its fixture times from. Pass the store's own
+   * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 const defaultMakeUser = <U extends MemoryUserShape>(seq: number): U =>
@@ -72,6 +79,7 @@ export function runAuthorizationCodeServiceContractTests<
   U extends MemoryUserShape,
   S extends ScopeInterface = BasicScope,
 >(options: AuthorizationCodeServiceContractOptions<C, U, S>): void {
+  const clock = options.clock ?? systemClock;
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;
 
@@ -103,7 +111,7 @@ export function runAuthorizationCodeServiceContractTests<
 
       it("expiresAt returns a future date [contract:authorization-code-service/expiresat-returns-future-date]", async () => {
         const expires = await codeService.expiresAt(client, user);
-        expect(expires.getTime() > Date.now()).toStrictEqual(true);
+        expect(expires.getTime() > clock.now()).toStrictEqual(true);
       });
 
       it("save + get round-trips an authorization code [contract:authorization-code-service/save-get-round-trips-authorization]", async () => {

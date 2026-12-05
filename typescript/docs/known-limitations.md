@@ -379,30 +379,23 @@ should not be enabled for new deployments.
     such a client revokes nothing either.
     `onCodeReuse` names the presenting client, which is the code's own client
     only when `revokeCode` honors `client`.
-  - Without `exchangeCode`, the grant claims the code and saves its token in
-    two calls. The claim is `AuthorizationCodeServiceInterface.revoke`, which
-    every code store must make an atomic compare-and-delete that answers
-    `true` to one caller only;
-    `runAuthorizationCodeServiceContractTests` races eight callers on one code
-    to check it. A replay that lands between them finds the code claimed but no
-    token yet, so it is refused and the token saved next stays live. With
-    `exchangeCode`, the claim and the save are one step and a replay always
-    finds the token to revoke.
+  - The grant claims the code and saves its token in one step through the
+    required `exchangeCode`, so with a store whose `exchangeCode` is atomic,
+    as the contract requires, a replay finds the token to revoke.
+    Its outcomes are listed in
+    [`spec/exchange.yaml`](https://github.com/udibo/oauth2/blob/main/spec/exchange.yaml).
 
-  `MemoryTokenStore` honors `client` and `codeVerifierHash`, and implements
-  `exchangeCode` when constructed with the `authorizationCodeService` it shares
-  with the grant.
+  `MemoryTokenStore` honors `client` and `codeVerifierHash`. Its
+  `exchangeCode` claims from the `authorizationCodeService` it shares with the
+  grant, and throws `ServerError` when the store was constructed without one.
 
-- **Device authorization grant.** Without
-  `TokenStore.exchangeDeviceCode`, the grant claims an approved
-  device code with `revoke` and then saves its token, so a save that fails
-  after the claim spends the approval and the user must start over. The claim
-  is `DeviceAuthorizationServiceInterface.revoke`, which every device store
-  must make an atomic compare-and-delete that answers `true` to one caller
-  only; `runDeviceAuthorizationServiceContractTests` races eight callers on
-  one authorization to check it.
-  `MemoryTokenStore` implements `exchangeDeviceCode` when constructed with
-  the `deviceAuthorizationService` it shares with the grant. The package never
+- **Device authorization grant.** The grant redeems an approved device code
+  and saves its token in one step through the required
+  `TokenStore.exchangeDeviceCode`, so a save that fails leaves the approval
+  for the device's next poll.
+  `MemoryTokenStore`'s `exchangeDeviceCode` claims from the
+  `deviceAuthorizationService` it shares with the grant, and throws
+  `ServerError` when the store was constructed without one. The package never
   calls `approve` or `deny`; whether a late or repeated decision is refused is
   up to the store, which the contract requires, including for an approval that
   overlaps the claim.

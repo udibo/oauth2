@@ -14,6 +14,7 @@ import {
   InvalidRequestError,
   InvalidScopeError,
   InvalidTargetError,
+  ServerError,
 } from "../../errors.ts";
 import {
   assertStoredResource,
@@ -277,9 +278,14 @@ export class RefreshTokenGrant<
       // revoke the entire family so neither party keeps a live session.
       const replayed =
         await tokenService.getRevokedRefreshToken(refreshTokenStr);
+      if (replayed && typeof replayed.client.id !== "string") {
+        throw new ServerError(
+          "the token store returned a revoked refresh token whose client id is not a string",
+        );
+      }
       if (
         replayed?.familyId &&
-        replayed.client.id.toString() === client.id.toString() &&
+        replayed.client.id === client.id &&
         !(await this.#withinReplayGrace(tokenService, replayed))
       ) {
         const familyRevoked = await tokenService.revokeFamily(
@@ -303,7 +309,7 @@ export class RefreshTokenGrant<
 
     const { client: tokenClient, user } = currentToken;
     const scope = currentToken.scope ?? undefined;
-    if (client.id.toString() !== tokenClient.id.toString()) {
+    if (client.id !== tokenClient.id) {
       throw new InvalidGrantError("refresh_token was issued to another client");
     }
 

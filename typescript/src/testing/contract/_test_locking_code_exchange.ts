@@ -104,7 +104,7 @@ class LockingCodeExchangeTokenService extends MemoryTokenStore<
     token: TestToken,
   ): Promise<CodeExchange<TestToken>> =>
     this.#locked(code, async () => {
-      const pending = { ...token };
+      const pending = { ...token, code };
       if (this.#claimsAtCommit) {
         if (!(await this.#codes.get(code))) return { kind: "claimed" };
       } else if (!(await this.#codes.revokeHeld(code))) {

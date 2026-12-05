@@ -8,7 +8,11 @@
  */
 
 import type { ClientCredentials, ClientInterface } from "../models/client.ts";
-import { InvalidClientError, InvalidRequestError } from "../errors.ts";
+import {
+  InvalidClientError,
+  InvalidRequestError,
+  ServerError,
+} from "../errors.ts";
 import { parseBasicAuth } from "../utils/basic-auth.ts";
 import type { ClientServiceInterface } from "./services/client.ts";
 
@@ -126,6 +130,8 @@ export function extractClientCredentials(
  * credential rules (as the authorization-code grant does for PKCE).
  *
  * @throws {InvalidClientError} If no client matches the credentials.
+ * @throws {ServerError} If the client service returns a client whose id is
+ *   not a string, since grants compare client ids with `===`.
  */
 export async function authenticateClientCredentials<
   Client extends ClientInterface,
@@ -139,6 +145,11 @@ export async function authenticateClientCredentials<
     credentials.clientSecret,
   );
   if (!client) throw new InvalidClientError("client authentication failed");
+  if (typeof client.id !== "string") {
+    throw new ServerError(
+      "the client service returned a client whose id is not a string",
+    );
+  }
   return { client, method: credentials.method };
 }
 

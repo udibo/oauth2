@@ -44,6 +44,7 @@ import {
   runDpopTokenStorageContractTests,
 } from "./dpop.ts";
 import { MemoryDpopReplayStore } from "../../server/dpop.ts";
+import { ManualClock } from "../clock.ts";
 import { runCodeExchangeContractTests } from "./code-exchange.ts";
 import { runTokenReaderContractTests } from "./token-reader.ts";
 import { runAuthorizationCodeServiceContractTests } from "./authorization-code.ts";
@@ -133,6 +134,14 @@ runDpopReplayStoreContractTests({
   makeStore: () => new MemoryDpopReplayStore(),
 });
 
+const replayStoreClock = new ManualClock(Date.UTC(2040, 0, 1));
+runDpopReplayStoreContractTests({
+  describeName:
+    "MemoryDpopReplayStore on a manual clock satisfies the contract built from that clock",
+  clock: replayStoreClock,
+  makeStore: () => new MemoryDpopReplayStore({ clock: replayStoreClock }),
+});
+
 runDpopTokenStorageContractTests<TestClient, TestUser>({
   describeName: "MemoryTokenStore satisfies the DPoP token storage contract",
   makeServices: () => {
@@ -163,6 +172,35 @@ runTokenStoreContractTests<TestClient, TestUser>({
     const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
+    });
+    return { userService, clientService, tokenService };
+  },
+  addUser: (svc, user, pw) =>
+    (svc as MemoryUserService<TestUser>).add(user, pw),
+  addClient: (svc, client, secret, ownerUserId) =>
+    (svc as MemoryClientService<TestClient, TestUser>).add(
+      client,
+      secret,
+      ownerUserId,
+    ),
+});
+
+const tokenStoreClock = new ManualClock(Date.UTC(2040, 0, 1));
+runTokenStoreContractTests<TestClient, TestUser>({
+  describeName:
+    "MemoryTokenStore on a manual clock satisfies the contract built from that clock",
+  supportedRefreshResource: "https://api.example.com/inventory",
+  clock: tokenStoreClock,
+  advance: (ms) => tokenStoreClock.advance(ms),
+  makeServices: () => {
+    const userService = new MemoryUserService<TestUser>();
+    const clientService = new MemoryClientService<TestClient, TestUser>({
+      userService,
+    });
+    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+      clientService,
+      userService,
+      clock: tokenStoreClock,
     });
     return { userService, clientService, tokenService };
   },

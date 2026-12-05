@@ -7,6 +7,7 @@ import {
   InvalidGrantError,
   InvalidRequestError,
   InvalidScopeError,
+  ServerError,
 } from "../../errors.ts";
 import {
   basicAuthHeader,
@@ -574,6 +575,26 @@ describe("RefreshTokenGrant", () => {
       await tokenService.saveRefreshToken(token);
       return token;
     }
+
+    it("refuses a revoked refresh token whose stored client id is not a string, since reuse detection compares ids with ===", async () => {
+      const { grant, clientService, tokenService } = await createTestGrant();
+      const original = await seedRefreshToken(tokenService, clientService);
+      const client = (await clientService.get("client-1"))!;
+      using _ = vi
+        .spyOn(tokenService, "getRevokedRefreshToken")
+        .mockResolvedValue({
+          ...original,
+          client: { ...client, id: 1 as unknown as string },
+        });
+
+      const error = await rejection(
+        () => exchangeToken(grant, refreshRequest("rotated-out"), client),
+        ServerError,
+      );
+      expect(error.message).toBe(
+        "the token store returned a revoked refresh token whose client id is not a string",
+      );
+    });
 
     it("rotations inherit the ancestor's familyId", async () => {
       const { grant, clientService, tokenService } = await createTestGrant();
