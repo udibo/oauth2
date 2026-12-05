@@ -1,0 +1,136 @@
+area: bff.hardening
+tokens: &tokens
+  fake:
+    "POST /token":
+      json:
+        access_token: at-1
+        token_type: Bearer
+        expires_in: 3600
+        refresh_token: rt-1
+        id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
+sign-in: &sign-in
+  - *tokens
+  - browser: GET /auth/login
+    capture: { state: location.query.state }
+  - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+    initiator: cross-site
+scenarios:
+  - id: bff.hardening.pkce-per-login
+    title: With two logins pending in one browser, each callback exchanges the code with the verifier of its own login
+    steps:
+      - *tokens
+      - browser: GET /auth/login
+        capture: { first_state: location.query.state, first_challenge: location.query.code_challenge }
+      - browser: GET /auth/login
+        capture: { second_state: location.query.state, second_challenge: location.query.code_challenge }
+      - browser: GET /auth/callback?code=c-1&state=${first_state}&iss=${issuer}
+        initiator: cross-site
+        expect: { status: 302 }
+      - received: POST /token
+        expect: { request: { form: { code_verifier: { $s256: "${first_challenge}" } } } }
+
+  - id: bff.hardening.return-to-backslash
+    title: A return_to that a browser would read as protocol-relative, such as /\evil.example, falls back to the default
+    configure: { default_return_to: /home }
+    steps:
+      - *tokens
+      - browser: GET /auth/login?return_to=%2F%5Cevil.example%2Fx
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect: { location: { url: "${origin}/home" } }
+
+  - id: bff.hardening.return-to-control-characters
+    title: A return_to with a tab or newline falls back to the default
+    configure: { default_return_to: /home }
+    steps:
+      - *tokens
+      - browser: GET /auth/login?return_to=%2F%09%2Fevil.example
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect: { location: { url: "${origin}/home" } }
+
+  - id: bff.hardening.return-to-path-kept
+    title: A same-origin return_to path with a query comes back unchanged
+    steps:
+      - *tokens
+      - browser: GET /auth/login?return_to=%2Freports%3Fyear%3D2026
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect: { location: { url: "${origin}/reports", query: { year: "2026" } } }
+
+  - id: bff.hardening.session-max-age
+    title: The session cookie lasts 14 days, after which the browser drops it and the session is signed out
+    steps:
+      - *sign-in
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { json: { isAuthenticated: true } }
+      - clock: { advance: 1209601 }
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          sent_cookies: { __Host-oauth2_session: { $absent: true } }
+          json: { isAuthenticated: false }
+
+  - id: bff.hardening.proxy-drops-hop-and-forwarding-headers
+    title: The proxy drops Proxy-Authorization, Forwarded, X-Forwarded-For, TE and headers the browser names in Connection, and keeps Accept
+    steps:
+      - *sign-in
+      - upstream:
+          "GET /v1/items": { json: {} }
+      - browser: GET /api/items
+        kind: fetch
+        headers:
+          x-csrf: "1"
+          proxy-authorization: Basic c2VjcmV0
+          x-forwarded-for: 6.6.6.6
+          forwarded: for=6.6.6.6
+          connection: keep-alive, x-drop
+          x-drop: "1"
+          te: trailers
+          accept: application/json
+      - received: GET /v1/items
+        server: upstream
+        expect:
+          request:
+            headers:
+              accept: application/json
+              proxy-authorization: { $absent: true }
+              x-forwarded-for: { $absent: true }
+              forwarded: { $absent: true }
+              x-drop: { $absent: true }
+              te: { $absent: true }
+
+  - id: bff.hardening.proxy-response-headers
+    title: The proxy keeps the upstream's own headers, drops its Set-Cookie, and maps its Location back under the prefix
+    steps:
+      - *sign-in
+      - upstream:
+          "GET /v1/items": { headers: { set-cookie: "up=1; Path=/", location: /v1/next, x-up: "1" }, json: {} }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          status: 200
+          headers: { x-up: "1", location: /api/next }
+          set_cookie: { up: { $absent: true } }
+
+  - id: bff.hardening.proxy-encoded-traversal
+    title: A proxied path whose encoded slashes hide a dot segment is refused with 400 and never reaches the upstream
+    steps:
+      - *sign-in
+      - browser: GET /api/items%2F..%2F..%2Fadmin
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 400 }
+      - received: GET /admin
+        server: upstream
+        expect: { count: 0 }
+      - received: GET /v1/admin
+        server: upstream
+        expect: { count: 0 }

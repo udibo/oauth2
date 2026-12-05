@@ -83,7 +83,8 @@ such as `clients` are replaced whole. Each step is one of:
 `${name}` inserts a variable; `target` and `issuer` are always defined.
 Expectations match the keys they name; a mapping of `$` keys is a matcher:
 `$type`, `$regex`, `$absent`, `$present`, `$one_of`, `$includes`, `$not`,
-`$space_set` and `$jwt` (`header` and `claims`).
+`$space_set`, `$jwt` (`header` and `claims`) and `$s256` (a PKCE verifier
+whose S256 challenge is the argument).
 
 ## Write a client scenario
 

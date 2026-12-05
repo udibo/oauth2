@@ -44,6 +44,12 @@ describe("match", () => {
     expect(match("a", { $not: "a" })).toHaveLength(1);
     expect(match("openid  email", { $space_set: "email openid" })).toEqual([]);
     expect(match("openid", { $space_set: "email openid" })).toHaveLength(1);
+    expect(
+      match("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", {
+        $s256: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+      }),
+    ).toEqual([]);
+    expect(match("other", { $s256: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM" })).toHaveLength(1);
     expect(match(1, { $nope: 1 })).toEqual(["$: unknown matcher $nope"]);
   });
 

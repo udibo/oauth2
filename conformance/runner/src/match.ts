@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { decodeJwt, decodeProtectedHeader } from "jose";
 
 /** Variables a scenario has captured, plus the built-ins `target` and `issuer`. */
@@ -118,6 +120,13 @@ function matchOperator(
         ...(spec.claims === undefined ? [] : match(claims, spec.claims, `${path}<claims>`)),
       ];
     }
+    case "$s256": {
+      const digest =
+        typeof actual === "string" ? createHash("sha256").update(actual).digest("base64url") : undefined;
+      return digest === argument
+        ? []
+        : [`${path}: expected a PKCE verifier whose S256 challenge is ${show(argument)}, got ${show(actual)}`];
+    }
     case "$space_set": {
       const want = String(argument).split(" ").filter(Boolean).sort();
       const got = typeof actual === "string" ? actual.split(" ").filter(Boolean).sort() : null;
@@ -136,7 +145,7 @@ function matchOperator(
  * names and ignores others; a list matches element by element with the same
  * length; a mapping whose keys all start with `$` is a matcher
  * (`$type`, `$regex`, `$absent`, `$present`, `$one_of`, `$includes`, `$not`,
- * `$jwt`, `$space_set`).
+ * `$jwt`, `$space_set`, `$s256`: a PKCE verifier whose S256 challenge is the argument).
  */
 export function match(actual: unknown, expected: unknown, path = "$"): string[] {
   if (isMatcher(expected)) {
