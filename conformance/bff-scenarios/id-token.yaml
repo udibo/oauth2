@@ -1,0 +1,34 @@
+area: bff.id-token
+login: &login
+  browser: GET /auth/login
+  capture: { state: location.query.state }
+callback: &callback
+  browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+  initiator: cross-site
+  expect:
+    status: 400
+    cookie_absent: [__Host-oauth2_session]
+scenarios:
+  - id: bff.id-token.wrong-audience
+    title: An ID token issued to another client creates no session
+    steps:
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, id_token: { $signed: { claims: { iss: "${issuer}", aud: other-client, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } } } }
+      - *login
+      - *callback
+
+  - id: bff.id-token.wrong-issuer
+    title: An ID token from another issuer creates no session
+    steps:
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, id_token: { $signed: { claims: { iss: "https://evil.example", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } } } }
+      - *login
+      - *callback
+
+  - id: bff.id-token.expired
+    title: An expired ID token creates no session
+    steps:
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: 1767218400, exp: 1767222000 } } } } }
+      - *login
+      - *callback

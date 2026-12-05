@@ -30,8 +30,18 @@
     "issue": "https://github.com/udibo/oauth2/issues/273"
   },
   {
-    "id": "bff.logout.post-answers-303",
-    "reason": "POST /auth/logout answers 302 Found.",
-    "issue": "https://github.com/udibo/oauth2/issues/501"
+    "id": "bff.id-token.wrong-audience",
+    "reason": "The callback decodes the ID token without checking its claims, so an ID token for another audience signs the user in.",
+    "issue": "https://github.com/udibo/oauth2/issues/509"
+  },
+  {
+    "id": "bff.id-token.wrong-issuer",
+    "reason": "The callback decodes the ID token without checking its claims, so an ID token from another issuer signs the user in.",
+    "issue": "https://github.com/udibo/oauth2/issues/509"
+  },
+  {
+    "id": "bff.id-token.expired",
+    "reason": "The callback decodes the ID token without checking its claims, so an expired ID token signs the user in.",
+    "issue": "https://github.com/udibo/oauth2/issues/509"
   }
 ]

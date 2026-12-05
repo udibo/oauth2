@@ -978,7 +978,7 @@ describe("HonoBff", () => {
         method: "POST",
         headers: { cookie, ...CSRF },
       });
-      expect(res.status).toBe(302);
+      expect(res.status).toBe(303);
       await res.body?.cancel();
       expect(await readTestSession(bff, cookie)).toBe(null);
     });
@@ -1873,7 +1873,7 @@ describe("HonoBff", () => {
         "http://localhost/auth/logout?return_to=/done",
         { method: "POST", headers: { cookie: `oauth2_session=${cookie}` } },
       );
-      expect(res.status).toBe(302);
+      expect(res.status).toBe(303);
       const loc = new URL(res.headers.get("Location")!);
       expect(loc.origin + loc.pathname).toBe(`${ISSUER}/end_session`);
       expect(loc.searchParams.get("id_token_hint")).toBe("the-id-token");
@@ -1911,7 +1911,7 @@ describe("HonoBff", () => {
         method: "POST",
         headers: { cookie: `oauth2_session=${cookie}` },
       });
-      expect(res.status).toBe(302);
+      expect(res.status).toBe(303);
       await res.body?.cancel();
       return new URL(res.headers.get("Location")!).searchParams.get(
         "post_logout_redirect_uri",
@@ -2001,7 +2001,7 @@ describe("HonoBff", () => {
           method: "POST",
           headers: { cookie: `oauth2_session=${cookie}` },
         });
-        expect(res.status).toBe(302);
+        expect(res.status).toBe(303);
         expect(res.headers.get("Location")).toBe("/done");
         await res.body?.cancel();
       }
@@ -2022,7 +2022,7 @@ describe("HonoBff", () => {
         method: "POST",
         headers: { cookie: `oauth2_session=${cookie}` },
       });
-      expect(res.status).toBe(302);
+      expect(res.status).toBe(303);
       expect(res.headers.get("Location")).toBe("/done");
       await res.body?.cancel();
     });
@@ -5129,7 +5129,7 @@ describe("HonoBff", () => {
         method: "POST",
         headers: { cookie },
       });
-      expect(res.status).toBe(302);
+      expect(res.status).toBe(303);
       expect(res.headers.get("Location")).toBe("/home");
       const cleared = res.headers.get("set-cookie") ?? "";
       expect(cleared.includes("oauth2_session=")).toStrictEqual(true);

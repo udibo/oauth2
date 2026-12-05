@@ -581,7 +581,7 @@ describe("app-with-own-auth example", () => {
       method: "POST",
       headers: { cookie: `oauth2_session=${session}` },
     });
-    expect(logoutRes.status).toBe(302);
+    expect(logoutRes.status).toBe(303);
 
     const postLogoutProbe = await app.request("/auth/session", {
       headers: { cookie: `oauth2_session=${session}` },

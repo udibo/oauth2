@@ -788,7 +788,7 @@ mod app_with_own_auth_example {
         );
 
         let logout = t.post_empty("/auth/logout", Some(&cookie)).await;
-        assert_eq!(logout.status, StatusCode::FOUND);
+        assert_eq!(logout.status, StatusCode::SEE_OTHER);
         assert_eq!(
             t.get("/auth/session", Some(&cookie)).await.json()["isAuthenticated"],
             false

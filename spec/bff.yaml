@@ -85,7 +85,16 @@ rules:
       Each login starts a new authorization request with its own state and
       PKCE challenge, and the callback exchanges the code with that login's
       verifier.
-    checked_by: [bff.sign-in.each-login-fresh, bff.callback.exchanges-code]
+    checked_by: [bff.sign-in.each-login-fresh, bff.callback.exchanges-code, bff.hardening.pkce-per-login]
+  - id: id-token-claims
+    rule: >-
+      An ID token received at the token endpoint becomes session state only
+      when its iss is the issuer, its aud contains the client id and it has
+      not expired (OpenID Connect Core 1.0 section 3.1.3.7, steps 2, 3 and
+      9); otherwise the callback answers 400 and creates no session. The
+      signature check may rely on TLS to the token endpoint (step 6), so the
+      suite does not pin it (oauth2#509).
+    checked_by: [bff.id-token.wrong-audience, bff.id-token.wrong-issuer, bff.id-token.expired]
   - id: fresh-session-id
     rule: A session cookie present before sign-in is replaced by a new one.
     checked_by: [bff.callback.fixation]
@@ -93,8 +102,15 @@ rules:
     rule: >-
       return_to is honoured only as a path on the BFF's origin; anything
       else, including an absolute or protocol-relative URL, falls back to the
-      default. post_logout_redirect_uri is built the same way.
-    checked_by: [bff.origin.return-to-stays-on-origin, bff.logout.return-to-stays-on-origin]
+      default; so does a path a browser would read as protocol-relative
+      (/\host) or one with control characters. A same-origin path keeps its
+      query. post_logout_redirect_uri is built the same way.
+    checked_by:
+      - bff.origin.return-to-stays-on-origin
+      - bff.logout.return-to-stays-on-origin
+      - bff.hardening.return-to-backslash
+      - bff.hardening.return-to-control-characters
+      - bff.hardening.return-to-path-kept
   - id: configured-origin
     rule: >-
       The redirect_uri and same-origin checks use the configured origin,
@@ -134,14 +150,26 @@ rules:
       The proxy sends the session's access token as a Bearer Authorization
       header in place of any the browser sent, drops the browser's cookies
       and the CSRF header, keeps the method, path below the prefix, query and
-      body, and passes the upstream's status and body back. Without a
-      session it answers 401 and calls nothing.
+      body, and passes the upstream's status and body back. It drops
+      hop-by-hop and forwarding headers (Proxy-Authorization, Forwarded,
+      X-Forwarded-For, TE and any header named in Connection), never passes
+      the upstream's Set-Cookie to the browser, maps an upstream Location
+      back under the prefix, and refuses a path whose encoded slashes hide a dot segment.
+      Without a session it answers 401 and calls nothing.
     checked_by:
       - bff.proxy.forwards-bearer
       - bff.proxy.inbound-authorization-replaced
       - bff.proxy.forwards-body
       - bff.proxy.upstream-error-passes-through
       - bff.proxy.signed-out
+      - bff.hardening.proxy-drops-hop-and-forwarding-headers
+      - bff.hardening.proxy-response-headers
+      - bff.hardening.proxy-encoded-traversal
+  - id: session-max-age
+    rule: >-
+      The session cookie's Max-Age is 14 days (1209600 seconds), and a
+      browser past it is signed out.
+    checked_by: [bff.hardening.session-max-age]
   - id: refresh
     rule: >-
       Within the refresh skew of the access token's expiry the BFF refreshes

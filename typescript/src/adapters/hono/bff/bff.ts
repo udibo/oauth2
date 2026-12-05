@@ -2129,7 +2129,11 @@ export class HonoBff {
     }
   }
 
-  /** Logout handler — revokes the refresh token and clears the session cookie. */
+  /**
+   * Logout handler — revokes the refresh token and clears the session cookie.
+   * A `GET` answers `302 Found`; any other method answers `303 See Other`, so
+   * the browser follows with a `GET`.
+   */
   logoutHandler(): Handler {
     return async (c) => {
       this.#noStore(c);
@@ -2159,6 +2163,7 @@ export class HonoBff {
       }
 
       const returnTo = this.#safeReturnTo(c.req.query("return_to"));
+      const status = c.req.method === "GET" ? 302 : 303;
 
       if (this.#options.rpInitiatedLogout) {
         const endSession = this.#client.endSessionEndpoint;
@@ -2171,12 +2176,12 @@ export class HonoBff {
             "post_logout_redirect_uri",
             new URL(returnTo, origin).toString(),
           );
-          return c.redirect(url.toString());
+          return c.redirect(url.toString(), status);
         }
         this.#warnLogoutIsLocalOnly();
       }
 
-      return c.redirect(returnTo);
+      return c.redirect(returnTo, status);
     };
   }
 
