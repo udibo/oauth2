@@ -125,6 +125,11 @@
     "issue": "https://github.com/udibo/oauth2/issues/429"
   },
   {
+    "id": "dpop.refresh.bound-to-key",
+    "reason": "The native authorization server needs a refresh grant that checks the original proof key.",
+    "issue": "https://github.com/udibo/oauth2/issues/428"
+  },
+  {
     "id": "jwt-access-token.rfc9068.claims-and-type",
     "reason": "The Go authorization and resource server harness is pending.",
     "issue": "https://github.com/udibo/oauth2/issues/429"
@@ -136,11 +141,6 @@
   },
   {
     "id": "jwt-access-token.rfc9068.rs256-per-client",
-    "reason": "The Go authorization and resource server harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "jwt-access-token.opaque.default",
     "reason": "The Go authorization and resource server harness is pending.",
     "issue": "https://github.com/udibo/oauth2/issues/429"
   },

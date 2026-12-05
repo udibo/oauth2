@@ -9,8 +9,6 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
-	"os"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +22,7 @@ func (u userID) UserID() string { return string(u) }
 
 // The Go handler owns every resource decision. The reference authorization
 // server owns the seed, code exchange and introspection for the shared suite.
-func TestSharedBearerScenarios(t *testing.T) {
+func sharedBearerScenarios(t *testing.T, run scenarioRun) {
 	issuer := tsServer(t)
 	target, err := url.Parse(issuer)
 	if err != nil {
@@ -67,10 +65,5 @@ func TestSharedBearerScenarios(t *testing.T) {
 	}
 	server := httptest.NewServer(mux)
 	defer server.Close()
-	cmd := exec.CommandContext(t.Context(), "node", "node_modules/vitest/vitest.mjs", "run", "--project", "suite", "--testNamePattern", `resource\.bearer\.`)
-	cmd.Dir = "../../conformance/runner"
-	cmd.Env = append(os.Environ(), "CONFORMANCE_TARGET="+server.URL, "CONFORMANCE_LANG=go")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("shared resource suite: %v\n%s", err, out)
-	}
+	run(t, "suite", `resource\.bearer\.`, server.URL, "")
 }

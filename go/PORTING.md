@@ -103,3 +103,9 @@ the manual clock control and accept `--port`. The CI interop suite exercises nat
 introspection, revocation, DPoP and token endpoint errors with that handler.
 Authorization code, refresh, device, password and token exchange grants,
 interactive identity and the BFF have separate tracking issues.
+
+The scenario check reads Vitest's JSON reports from the Go client, cross,
+resource and native server runs. Each shared scenario ID must appear exactly
+once across the set of passing IDs and the Go ledger. Some resource scenarios
+still use the TypeScript issuer for setup. A standalone run of every server
+scenario against the Go issuer is tracked in #429.
