@@ -72,6 +72,11 @@ func NewDirectory(ctx context.Context, users []UserFixture, clients []ClientFixt
 		if reg.Client == nil || reg.Client.ClientID() == "" {
 			return nil, errors.New("missing client ID")
 		}
+		for _, grant := range reg.GrantTypes {
+			if _, err := oauth2.ParseGrantType(string(grant)); err != nil {
+				return nil, err
+			}
+		}
 		id := reg.Client.ClientID()
 		if _, ok := d.clients[id]; ok || d.users[id] != nil {
 			return nil, errors.New("duplicate or colliding client ID")

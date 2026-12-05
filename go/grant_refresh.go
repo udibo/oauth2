@@ -9,7 +9,7 @@ import (
 // of a spent token revokes its family.
 type RefreshTokenGrant struct{}
 
-func (RefreshTokenGrant) GrantType() string { return "refresh_token" }
+func (RefreshTokenGrant) GrantType() GrantType { return RefreshTokenGrantType }
 func (RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
 	store := s.RefreshTokens
 	value := r.Form.Get("refresh_token")

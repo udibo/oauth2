@@ -175,7 +175,7 @@ type passwordClients struct{ authRegistry }
 func (r *passwordClients) LookupClient(ctx context.Context, id string) (*oauth2.RegisteredClient, error) {
 	reg, err := r.authRegistry.LookupClient(ctx, id)
 	if reg != nil {
-		reg.GrantTypes = []string{"password"}
+		reg.GrantTypes = []oauth2.GrantType{"password"}
 	}
 	return reg, err
 }

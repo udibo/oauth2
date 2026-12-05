@@ -20,7 +20,7 @@ type PasswordGrant struct {
 	Authenticate func(ctx context.Context, client Client, username, password string) (User, error)
 }
 
-func (PasswordGrant) GrantType() string { return "password" }
+func (PasswordGrant) GrantType() GrantType { return PasswordGrantType }
 func (g PasswordGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
 	if c.Method == AuthNone {
 		return nil, oauthFailure("invalid_client")

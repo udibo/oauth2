@@ -19,7 +19,7 @@ func (*deviceClients) LookupClient(_ context.Context, id string) (*oauth2.Regist
 	if id != "app" {
 		return nil, nil
 	}
-	return &oauth2.RegisteredClient{Client: registeredClient(id), Public: true, GrantTypes: []string{oauth2.DeviceCodeGrantType}}, nil
+	return &oauth2.RegisteredClient{Client: registeredClient(id), Public: true, GrantTypes: []oauth2.GrantType{oauth2.DeviceCodeGrantType}}, nil
 }
 
 func TestDeviceCodeGeneration(t *testing.T) {

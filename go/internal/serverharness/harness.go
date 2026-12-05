@@ -61,14 +61,14 @@ type seed struct {
 	Scopes  []string
 	Clients []struct {
 		ID, Secret   string
-		OwnerID      string   `json:"owner_user_id"`
-		LogoutURIs   []string `json:"post_logout_redirect_uris"`
-		RedirectURIs []string `json:"redirect_uris"`
-		AccessFormat string   `json:"access_token_format"`
-		AccessAlg    string   `json:"access_token_signed_response_alg"`
-		IDAlg        string   `json:"id_token_signed_response_alg"`
-		RequireDPoP  bool     `json:"dpop_bound_access_tokens"`
-		Grants       []string `json:"grant_types"`
+		OwnerID      string             `json:"owner_user_id"`
+		LogoutURIs   []string           `json:"post_logout_redirect_uris"`
+		RedirectURIs []string           `json:"redirect_uris"`
+		AccessFormat string             `json:"access_token_format"`
+		AccessAlg    string             `json:"access_token_signed_response_alg"`
+		IDAlg        string             `json:"id_token_signed_response_alg"`
+		RequireDPoP  bool               `json:"dpop_bound_access_tokens"`
+		Grants       []oauth2.GrantType `json:"grant_types"`
 	}
 	Users []struct {
 		fixtureUser
@@ -226,7 +226,7 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 	}
 	var resourcePolicy oauth2.ResourcePolicy
 	if s.Options.Resources != nil {
-		resourcePolicy = func(_ context.Context, _ oauth2.GrantSubject, resource, grant string) (bool, error) {
+		resourcePolicy = func(_ context.Context, _ oauth2.GrantSubject, resource string, grant oauth2.GrantType) (bool, error) {
 			return resource == "" || slices.Contains(s.Options.Resources, resource), nil
 		}
 	}

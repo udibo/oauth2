@@ -12,7 +12,7 @@ import (
 // ResourcePolicy approves an exact RFC 8707 audience for a new grant. An
 // empty resource represents a request without an indicator. Existing grants
 // can only reuse their originally approved audience.
-type ResourcePolicy func(context.Context, GrantSubject, string, string) (bool, error)
+type ResourcePolicy func(context.Context, GrantSubject, string, GrantType) (bool, error)
 
 var (
 	uriScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.\-]*$`)
@@ -73,7 +73,7 @@ func ResourceIndicator(form url.Values) (string, error) {
 	}
 	return raw, nil
 }
-func acceptedResource(ctx context.Context, policy ResourcePolicy, sub GrantSubject, typ string, form url.Values) (string, error) {
+func acceptedResource(ctx context.Context, policy ResourcePolicy, sub GrantSubject, typ GrantType, form url.Values) (string, error) {
 	raw, err := ResourceIndicator(form)
 	if err != nil {
 		return "", err

@@ -44,7 +44,7 @@ type AuthorizationCodeGrant struct {
 	Approve func(context.Context, *http.Request, AuthorizationPrompt) (AuthorizationApproval, error)
 }
 
-func (AuthorizationCodeGrant) GrantType() string { return "authorization_code" }
+func (AuthorizationCodeGrant) GrantType() GrantType { return AuthorizationCodeGrantType }
 
 func validSubset(subset, superset []string) bool {
 	for _, v := range subset {
@@ -107,7 +107,7 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 		_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
 		return
 	}
-	reg, err := s.options.Services.Clients.LookupClient(r.Context(), q.Get("client_id"))
+	reg, err := lookupRegistration(r.Context(), s.options.Services.Clients, q.Get("client_id"))
 	if err != nil {
 		_ = ProtocolError(err).Write(w, s.options.ErrorFormat)
 		return
@@ -221,7 +221,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if _, err = sub.Subject(); err != nil {
 		return "", err
 	}
-	other, err := s.options.Services.Clients.LookupClient(r.Context(), approval.User.UserID())
+	other, err := lookupRegistration(r.Context(), s.options.Services.Clients, approval.User.UserID())
 	if err != nil {
 		return "", err
 	}
