@@ -11,7 +11,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `AccessTokenFormat` | `udibo_oauth2::models::AccessTokenFormat` |  |  |
 | `ClientCredentials` | `udibo_oauth2::models::ClientCredentials` |  |  |
 | `ClientInterface` | `udibo_oauth2::models::Client` |  |  |
-| `AuthorizeAuthenticationRequest` | `udibo_oauth2::authorization::AuthorizeAuthenticationRequest` | authorization |  |
+| `AuthorizeAuthenticationRequest` | `udibo_oauth2::authorization::AuthorizeAuthentication` | authorization | Dereferences to `AuthenticationRequest`. |
 | `AuthenticationContext` | `udibo_oauth2::models::AuthenticationContext` |  |  |
 | `AuthenticationRequest` | `udibo_oauth2::models::AuthenticationRequest` |  |  |
 | `ActorClaim` | `udibo_oauth2::models::ActorClaim` |  |  |
@@ -94,9 +94,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `AuthorizationServerContext` | `udibo_oauth2::authorization::AuthorizationServerContext` | authorization |  |
 | `AuthorizationServerOptions` | `udibo_oauth2::authorization::AuthorizationServerOptions` | authorization |  |
 | `RotatedOutRevocationEvent` | `udibo_oauth2::authorization::RotatedOutRevocationEvent` | authorization |  |
-| `AuthorizeAuthenticationRequest` | `udibo_oauth2::authorization::AuthorizeAuthenticationRequest` | authorization |  |
-| `AuthenticateUserFn` | `udibo_oauth2::authorization::AuthenticateUserFn` | authorization |  |
-| `HandleConsentFn` | `udibo_oauth2::authorization::HandleConsentFn` | authorization |  |
+| `AuthorizeAuthenticationRequest` | `udibo_oauth2::authorization::AuthorizeAuthentication` | authorization | Dereferences to `AuthenticationRequest`. |
+| `AuthenticateUserFn` | `udibo_oauth2::authorization::AuthenticateUser` | authorization | Trait answering `Authentication` (`Authenticated`, `Respond` or `Denied`). |
+| `HandleConsentFn` | `udibo_oauth2::authorization::HandleConsent` | authorization | Trait answering `Consent` (`Approved`, `Denied` or `Respond`). |
 | `ResolvedEndpoints` | `udibo_oauth2::authorization::ResolvedEndpoints` | authorization |  |
 | `EndpointKey` | `udibo_oauth2::authorization::EndpointKey` | authorization |  |
 | `BUILT_IN_GRANT_TYPES` | `udibo_oauth2::authorization::BUILT_IN_GRANT_TYPES` | authorization |  |

@@ -6,7 +6,7 @@ mod client_credentials;
 mod grant;
 mod issue;
 mod refresh_token;
-mod resource_indicator;
+pub(crate) mod resource_indicator;
 
 /// The grant types the authorization server's built-in slots serve, in the
 /// order `grant_types_supported` lists them. A grant registered with
