@@ -903,11 +903,11 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `IdentityUserStoreContractFixture` | `udibo_oauth2_testing::contract::IdentityUserStoreContractFixture` |  |  |
 | `IdentityUserStoreContractOptions` | `udibo_oauth2_testing::contract::IdentityUserStoreContractOptions` |  |  |
 | `runIdentityUserStoreContractTests` | `udibo_oauth2_testing::contract::run_identity_user_store_contract_tests` |  |  |
-| `IdentitySessionContractState` | `udibo_oauth2_testing::contract::IdentitySessionContractState` |  |  |
-| `ListableSessionServiceContractFixture` | `udibo_oauth2_testing::contract::ListableSessionServiceContractFixture` |  |  |
-| `ListableSessionServiceContractOptions` | `udibo_oauth2_testing::contract::ListableSessionServiceContractOptions` |  |  |
-| `RevocableSessionServiceContractFixture` | `udibo_oauth2_testing::contract::RevocableSessionServiceContractFixture` |  |  |
-| `RevocableSessionServiceContractOptions` | `udibo_oauth2_testing::contract::RevocableSessionServiceContractOptions` |  |  |
+| `IdentitySessionContractState` | `udibo_oauth2_testing::contract::SessionState` |  |  |
+| `ListableSessionServiceContractFixture` | `udibo_oauth2_testing::contract::ListableSessionServiceFixture` |  | A trait the fixture type implements on top of `RevocableSessionServiceFixture`. |
+| `ListableSessionServiceContractOptions` | `udibo_oauth2_testing::contract::ListableSessionServiceFixture` |  | A trait the fixture type implements; `new` builds a fresh fixture per case. |
+| `RevocableSessionServiceContractFixture` | `udibo_oauth2_testing::contract::RevocableSessionServiceFixture` |  | A trait the fixture type implements; `now` stands in for the `clock` option. |
+| `RevocableSessionServiceContractOptions` | `udibo_oauth2_testing::contract::RevocableSessionServiceFixture` |  | A trait the fixture type implements; `new` builds a fresh fixture per case. |
 | `runListableSessionServiceContractTests` | `udibo_oauth2_testing::contract::run_listable_session_service_contract_tests` |  |  |
 | `runRevocableSessionServiceContractTests` | `udibo_oauth2_testing::contract::run_revocable_session_service_contract_tests` |  |  |
 

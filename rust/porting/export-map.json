@@ -1182,6 +1182,25 @@
       "name": "LockoutStoreFixture",
       "note": "A trait the fixture type implements; `new` builds fresh stores per case."
     },
+    "testing/contract/identity-session.ts#IdentitySessionContractState": {
+      "name": "SessionState"
+    },
+    "testing/contract/identity-session.ts#RevocableSessionServiceContractFixture": {
+      "name": "RevocableSessionServiceFixture",
+      "note": "A trait the fixture type implements; `now` stands in for the `clock` option."
+    },
+    "testing/contract/identity-session.ts#RevocableSessionServiceContractOptions": {
+      "name": "RevocableSessionServiceFixture",
+      "note": "A trait the fixture type implements; `new` builds a fresh fixture per case."
+    },
+    "testing/contract/identity-session.ts#ListableSessionServiceContractFixture": {
+      "name": "ListableSessionServiceFixture",
+      "note": "A trait the fixture type implements on top of `RevocableSessionServiceFixture`."
+    },
+    "testing/contract/identity-session.ts#ListableSessionServiceContractOptions": {
+      "name": "ListableSessionServiceFixture",
+      "note": "A trait the fixture type implements; `new` builds a fresh fixture per case."
+    },
     "identity/otp.ts#RequestOtpOptions": {
       "skip": "`EmailOtpService::request(email, purpose, &delivery)` takes the fields as arguments; `OtpDelivery` replaces `onDeliver`."
     },

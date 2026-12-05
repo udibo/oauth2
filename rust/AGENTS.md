@@ -56,9 +56,9 @@ build; set it locally to match.
   directly; the one exception is the identity crate's `bcrypt`, `argon2`
   and `scrypt` features, hashes the provider does not have. `aws-lc-rs` is
   the default backend, `fips` selects its FIPS module (its build needs Go and
-  Perl, so CI builds it on Linux only), and `rust-crypto` is for wasm32. Backends are additive: with both enabled,
-  aws-lc-rs is used; with neither, the crate fails to compile with a message
-  naming the features.
+  Perl, so CI builds it on Linux only), and `rust-crypto` is for wasm32.
+  Backends are additive: with both enabled, aws-lc-rs is used; with neither,
+  the crate fails to compile with a message naming the features.
 - `resource` and `client` must keep building for `wasm32-unknown-unknown` with
   `rust-crypto`; the `wasm` job checks it.
 - New dependencies go in `[workspace.dependencies]` and must pass

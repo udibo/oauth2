@@ -46,6 +46,8 @@ pub mod discovery_cache;
 pub mod dpop_replay_store;
 pub mod dpop_token_storage;
 #[cfg(feature = "identity")]
+pub mod identity_session;
+#[cfg(feature = "identity")]
 pub mod identity_user_store;
 #[cfg(feature = "identity")]
 pub mod lockout_store;
@@ -758,10 +760,15 @@ pub use crate::{
 };
 #[cfg(feature = "identity")]
 pub use crate::{
-    run_identity_user_store_contract_tests, run_lockout_store_contract_tests,
-    run_mfa_store_contract_tests, run_otp_store_contract_tests,
+    run_identity_user_store_contract_tests, run_listable_session_service_contract_tests,
+    run_lockout_store_contract_tests, run_mfa_store_contract_tests, run_otp_store_contract_tests,
     run_passkey_challenge_store_contract_tests, run_passkey_store_contract_tests,
-    run_rate_limit_store_contract_tests, run_token_flow_store_contract_tests,
+    run_rate_limit_store_contract_tests, run_revocable_session_service_contract_tests,
+    run_token_flow_store_contract_tests,
+};
+#[cfg(feature = "identity")]
+pub use identity_session::{
+    ListableSessionServiceFixture, RevocableSessionServiceFixture, SessionState,
 };
 #[cfg(feature = "identity")]
 pub use identity_user_store::{IdentityUserContractProfile, IdentityUserStoreFixture, ResetStep};
