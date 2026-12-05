@@ -1182,6 +1182,37 @@
       "name": "LockoutStoreFixture",
       "note": "A trait the fixture type implements; `new` builds fresh stores per case."
     },
+    "adapters/hono/bff/session-store.ts#BoundedSessionStore": {
+      "skip": "`SessionStore::max_age` answers the bound; there is no separate trait."
+    },
+    "adapters/hono/bff/session-store.ts#DEFAULT_SESSION_MAX_AGE_MS": {
+      "name": "DEFAULT_SESSION_MAX_AGE",
+      "note": "A `Duration`."
+    },
+    "adapters/hono/bff/session-store.ts#EncryptedCookieSessionStoreOptions": {
+      "name": "EncryptedCookieSessionStoreBuilder",
+      "note": "`EncryptedCookieSessionStore::builder(secret)`; `previous_secret` adds rotation entries and `build()` answers a `CookieStoreConfigError` instead of throwing."
+    },
+    "adapters/hono/bff/session-store.ts#MemorySessionStoreOptions": {
+      "skip": "`MemorySessionStore::with_clock`, `with_refresh_lease(lease, sleep)` and `with_refresh_lock_wait(wait, sleep)`; the caller supplies the `Sleep`, since the crate picks no runtime."
+    },
+    "adapters/hono/bff/session-store.ts#sessionStoreMaxAgeMs": {
+      "skip": "`SessionStore::max_age()`."
+    },
+    "adapters/hono/bff/session-store.ts#supportsBackchannelLogout": {
+      "skip": "`SessionStore::backchannel_logout()` answers the capability or `None`."
+    },
+    "adapters/hono/bff/testing.ts#SessionStoreContractOptions": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract",
+      "name": "SessionStoreFixture",
+      "note": "A trait the fixture type implements; `has_refresh_lock` stands in for detection, and `bounded_store` for `makeBoundedStore`."
+    },
+    "adapters/hono/bff/testing.ts#runSessionStoreContractTests": {
+      "crate": "udibo-oauth2-testing",
+      "module": "contract",
+      "name": "run_session_store_contract_tests"
+    },
     "testing/contract/identity-session.ts#IdentitySessionContractState": {
       "name": "SessionState"
     },

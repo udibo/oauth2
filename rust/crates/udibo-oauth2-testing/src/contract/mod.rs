@@ -59,6 +59,8 @@ pub mod otp_store;
 pub mod passkey_store;
 #[cfg(feature = "identity")]
 pub mod rate_limit_store;
+#[cfg(feature = "bff")]
+pub mod session_store;
 pub mod token_exchange;
 #[cfg(feature = "identity")]
 pub mod token_flow_store;
@@ -747,6 +749,8 @@ macro_rules! __contract_suite {
     };
 }
 
+#[cfg(feature = "bff")]
+pub use crate::run_session_store_contract_tests;
 #[cfg(feature = "client")]
 pub use crate::{run_auth_request_storage_contract_tests, run_discovery_cache_contract_tests};
 pub use crate::{
@@ -782,5 +786,7 @@ pub use otp_store::OtpStoreFixture;
 pub use passkey_store::{PasskeyChallengeStoreFixture, PasskeyStoreFixture};
 #[cfg(feature = "identity")]
 pub use rate_limit_store::RateLimitStoreFixture;
+#[cfg(feature = "bff")]
+pub use session_store::SessionStoreFixture;
 #[cfg(feature = "identity")]
 pub use token_flow_store::TokenFlowStoreFixture;

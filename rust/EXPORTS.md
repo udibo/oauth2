@@ -607,18 +607,18 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `DEFAULT_PROXY_FORWARD_HEADERS` | `udibo_oauth2_axum::bff::DEFAULT_PROXY_FORWARD_HEADERS` | bff |  |
 | `HonoBffProxyOptions` | `udibo_oauth2_axum::bff::BffProxyOptions` | bff |  |
 | `BackchannelLogoutStore` | `udibo_oauth2::bff::BackchannelLogoutStore` | bff |  |
-| `BoundedSessionStore` | `udibo_oauth2::bff::BoundedSessionStore` | bff |  |
-| `DEFAULT_SESSION_MAX_AGE_MS` | `udibo_oauth2::bff::DEFAULT_SESSION_MAX_AGE_MS` | bff |  |
+| `BoundedSessionStore` |  |  | Not ported: `SessionStore::max_age` answers the bound; there is no separate trait. |
+| `DEFAULT_SESSION_MAX_AGE_MS` | `udibo_oauth2::bff::DEFAULT_SESSION_MAX_AGE` | bff | A `Duration`. |
 | `EncryptedCookieSessionStore` | `udibo_oauth2::bff::EncryptedCookieSessionStore` | bff |  |
-| `EncryptedCookieSessionStoreOptions` | `udibo_oauth2::bff::EncryptedCookieSessionStoreOptions` | bff |  |
+| `EncryptedCookieSessionStoreOptions` | `udibo_oauth2::bff::EncryptedCookieSessionStoreBuilder` | bff | `EncryptedCookieSessionStore::builder(secret)`; `previous_secret` adds rotation entries and `build()` answers a `CookieStoreConfigError` instead of throwing. |
 | `MemorySessionStore` | `udibo_oauth2::bff::MemorySessionStore` | bff |  |
-| `MemorySessionStoreOptions` | `udibo_oauth2::bff::MemorySessionStoreOptions` | bff |  |
+| `MemorySessionStoreOptions` |  |  | Not ported: `MemorySessionStore::with_clock`, `with_refresh_lease(lease, sleep)` and `with_refresh_lock_wait(wait, sleep)`; the caller supplies the `Sleep`, since the crate picks no runtime. |
 | `RefreshLease` | `udibo_oauth2::bff::RefreshLease` | bff |  |
 | `RefreshLockStore` | `udibo_oauth2::bff::RefreshLockStore` | bff |  |
 | `SessionData` | `udibo_oauth2::bff::SessionData` | bff |  |
 | `SessionStore` | `udibo_oauth2::bff::SessionStore` | bff |  |
-| `sessionStoreMaxAgeMs` | `udibo_oauth2::bff::session_store_max_age_ms` | bff |  |
-| `supportsBackchannelLogout` | `udibo_oauth2::bff::supports_backchannel_logout` | bff |  |
+| `sessionStoreMaxAgeMs` |  |  | Not ported: `SessionStore::max_age()`. |
+| `supportsBackchannelLogout` |  |  | Not ported: `SessionStore::backchannel_logout()` answers the capability or `None`. |
 
 ## `@udibo/oauth2/hono/bff/testing`
 
@@ -630,8 +630,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `createAuthenticatedTestSession` | `udibo_oauth2_testing::bff::create_authenticated_test_session` |  | Session helpers for BFF tests. |
 | `forceTokenExpiry` | `udibo_oauth2_testing::bff::force_token_expiry` |  | Session helpers for BFF tests. |
 | `readTestSession` | `udibo_oauth2_testing::bff::read_test_session` |  | Session helpers for BFF tests. |
-| `SessionStoreContractOptions` | `udibo_oauth2_testing::bff::SessionStoreContractOptions` |  | Session helpers for BFF tests. |
-| `runSessionStoreContractTests` | `udibo_oauth2_testing::bff::run_session_store_contract_tests` |  | Session helpers for BFF tests. |
+| `SessionStoreContractOptions` | `udibo_oauth2_testing::contract::SessionStoreFixture` |  | A trait the fixture type implements; `has_refresh_lock` stands in for detection, and `bounded_store` for `makeBoundedStore`. |
+| `runSessionStoreContractTests` | `udibo_oauth2_testing::contract::run_session_store_contract_tests` |  | Session helpers for BFF tests. |
 
 ## `@udibo/oauth2/hono/identity`
 
