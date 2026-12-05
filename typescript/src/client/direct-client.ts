@@ -352,7 +352,7 @@ export interface DirectClientOptions extends BaseOptions {
   authRequestTtlMs?: number;
   /**
    * Bind the tokens this client receives to a key it holds, with DPoP
-   * (RFC 9449). `true` generates a non-extractable key on first use and keeps
+   * (RFC 9449). `{}` generates a non-extractable key on first use and keeps
    * it in memory for the client's lifetime; `{ key }` uses yours.
    *
    * Every token request then carries a proof, and requests made through
@@ -367,7 +367,7 @@ export interface DirectClientOptions extends BaseOptions {
    * {@link DpopKey} with it (a non-extractable `CryptoKey` can be stored in
    * IndexedDB) and pass it here.
    */
-  dpop?: true | { key: DpopKey };
+  dpop?: { key?: DpopKey };
   /**
    * Time source for token expiry, discovery caching, device-flow deadlines,
    * auth-request ages and DPoP proofs. Defaults to {@linkcode systemClock}.
@@ -380,7 +380,7 @@ export interface AuthorizedRequest {
   /** The request method. Defaults to `GET`. */
   method?: string;
   /** The absolute URL the request goes to. */
-  url: string | URL;
+  url: string;
 }
 
 /** Options accepted by {@link DirectClient.login}. */
@@ -659,9 +659,8 @@ export class DirectClient implements OAuth2ClientBase {
       options.authRequestStorage ??
       browserAuthRequestStorage(this.#authRequestTtlMs, this.#clock);
     this.#dpop = options.dpop !== undefined;
-    if (options.dpop !== undefined && options.dpop !== true) {
-      this.#dpopKey = Promise.resolve(options.dpop.key);
-    }
+    const dpopKey = options.dpop?.key;
+    if (dpopKey !== undefined) this.#dpopKey = Promise.resolve(dpopKey);
   }
 
   /**
@@ -2027,7 +2026,7 @@ export class DirectClient implements OAuth2ClientBase {
     return await this.#authorizationHeaders(
       await this.#currentTokens(false),
       (request.method ?? "GET").toUpperCase(),
-      String(request.url),
+      request.url,
     );
   }
 

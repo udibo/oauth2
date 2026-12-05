@@ -203,8 +203,13 @@ export class HonoAuthorizationServer<
    * `WWW-Authenticate` challenge (RFC 6750 Section 3) on a 401 or 403, or
    * rethrows when `throwOnError` is set.
    */
-  protect(requiredScope?: S | string): MiddlewareHandler {
-    return createProtectMiddleware(this.resourceServer, requiredScope);
+  protect(requiredScope?: string): MiddlewareHandler {
+    return createProtectMiddleware(
+      this.resourceServer,
+      requiredScope === undefined
+        ? undefined
+        : new this.resourceServer.Scope(requiredScope),
+    );
   }
 
   /**
@@ -213,11 +218,11 @@ export class HonoAuthorizationServer<
    * companion to {@link protect} for mounts that need different scopes per
    * route. See {@link HonoResourceServer.requireScope}.
    */
-  requireScope(requiredScope: S | string): MiddlewareHandler {
+  requireScope(requiredScope: string): MiddlewareHandler {
     return createRequireScopeMiddleware(
       this.resourceServer,
       "HonoAuthorizationServer",
-      requiredScope,
+      new this.resourceServer.Scope(requiredScope),
     );
   }
 
@@ -247,7 +252,7 @@ export class HonoAuthorizationServer<
    */
   authenticate(
     c: Context | Request,
-    requiredScope?: S | string,
+    requiredScope?: S,
   ): Promise<AuthenticatedContext<Client, User, S>> {
     return authenticateHonoRequest(this.resourceServer, c, requiredScope);
   }

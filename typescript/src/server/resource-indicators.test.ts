@@ -48,9 +48,9 @@ async function fixture(
   } = {},
 ) {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   if (options.bot) await userService.add(BOT, "unused");
   await clientService.add(
     CLIENT,
@@ -63,7 +63,7 @@ async function fixture(
       (async (client, _user, resource, scope) =>
         client.id === CLIENT.id &&
         resource === RESOURCE &&
-        scope?.has("read") === true),
+        scope?.has(new BasicScope("read")) === true),
   );
   const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
   const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
@@ -458,7 +458,7 @@ describe("resource-bound JWT audience", () => {
     const key = await generateSigningKey();
     const f = await fixture();
     const jwt = jwtTokenGenerator<TestClient, TestUser>({
-      signingKeys: new StaticSigningKeyProvider(key),
+      signingKeys: new StaticSigningKeyProvider([key]),
       issuer: ISSUER,
       audience: OTHER,
     });
@@ -489,7 +489,7 @@ describe("resource-bound JWT audience", () => {
 
   it("overrides configured audience with the accepted target and verifies exact issuer/audience", async () => {
     const key = await generateSigningKey();
-    const provider = new StaticSigningKeyProvider(key);
+    const provider = new StaticSigningKeyProvider([key]);
     const { generateAccessToken: generate } = jwtTokenGenerator<
       TestClient,
       TestUser

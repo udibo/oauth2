@@ -244,7 +244,7 @@ export interface MemoryAuthorizationServerHarness<
    * ```
    */
   authorize(
-    url: string | URL,
+    url: string,
     options?: {
       authenticateUser?: AuthenticateUserFn<U>;
       handleConsent?: HandleConsentFn<C, S>;
@@ -293,7 +293,7 @@ export async function createMemoryAuthorizationServer<
   const enabledGrants = { ...DEFAULT_GRANTS, ...options.grants };
 
   const userService = new MemoryUserService<U>();
-  const clientService = new MemoryClientService<C, U>(userService);
+  const clientService = new MemoryClientService<C, U>({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService<C, U, S>({
     clientService,
     userService,

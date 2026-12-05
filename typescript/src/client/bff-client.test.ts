@@ -224,7 +224,7 @@ describe("BffClient", () => {
       const captures: Capture[] = [];
       const client = new BffClient({
         endpoints: { baseUrl: BASE_URL },
-        csrfHeader: false,
+        csrfHeader: { enabled: false },
         fetch: sessionResponder(
           { isAuthenticated: false, user: null },
           captures,

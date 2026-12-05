@@ -57,7 +57,7 @@ export function createIdentityService(
 ): IdentityService<{ id: string }> {
   return new IdentityService({
     users,
-    tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+    tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
     otp: { store: new MemoryOtpStore() },
     baseUrl: "https://app.example.com",
     rateLimiter: new RateLimiter({ store: new MemoryRateLimitStore() }),

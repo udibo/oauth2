@@ -70,7 +70,7 @@ function configure(body: ClientConfiguration, clock: ManualClock): Session {
     clientId: body.client_id,
     ...(body.client_secret ? { clientSecret: body.client_secret } : {}),
     ...(body.redirect_uri ? { redirectUri: body.redirect_uri } : {}),
-    ...(body.dpop ? { dpop: true as const } : {}),
+    ...(body.dpop ? { dpop: {} } : {}),
     allowInsecureEndpoints: true,
     clock,
     tokenStorage: tokens,

@@ -151,12 +151,20 @@ export type TokenStatus =
   | { status: "expired" }
   | { status: "consumed" };
 
+/** Options for {@link TokenFlowService}. */
+export interface TokenFlowServiceOptions {
+  /** The app-owned store that persists the token records. */
+  store: TokenFlowStore;
+  /** Time source for expiry. Defaults to {@linkcode systemClock}. */
+  clock?: Clock;
+}
+
 /**
  * Issues, validates, and single-use-consumes purpose-scoped tokens.
  *
  * @example
  * ```ts
- * const tokens = new TokenFlowService(store);
+ * const tokens = new TokenFlowService({ store });
  * const { token } = await tokens.create({
  *   purpose: TokenPurpose.PasswordReset, subject: user.id, ttlMs: 3_600_000,
  * });
@@ -170,11 +178,12 @@ export class TokenFlowService {
   readonly #clock: Clock;
 
   /**
-   * Wraps an app-owned {@linkcode TokenFlowStore} that persists the token
-   * records. `options.clock` defaults to {@linkcode systemClock}.
+   * Wraps the app-owned {@linkcode TokenFlowStore} in `options.store`, which
+   * persists the token records. `options.clock` defaults to
+   * {@linkcode systemClock}.
    */
-  constructor(store: TokenFlowStore, options: { clock?: Clock } = {}) {
-    this.#store = store;
+  constructor(options: TokenFlowServiceOptions) {
+    this.#store = options.store;
     this.#clock = options.clock ?? systemClock;
   }
 

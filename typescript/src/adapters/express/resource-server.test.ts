@@ -59,7 +59,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
 
   beforeEach(async () => {
     const userService = new MemoryUserService();
-    const clientService = new MemoryClientService(userService);
+    const clientService = new MemoryClientService({ userService });
     const tokenService = new MemoryTokenStore({ clientService, userService });
     await userService.add(testUser, "password");
     await clientService.add(testClient);
@@ -180,7 +180,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
   it("answers require() scope failures with the insufficient_scope challenge", async () => {
     const app = express();
     app.use("/api", server.protect());
-    app.get("/api/admin", server.require({ scope: "admin" }), (_req, res) => {
+    app.get("/api/admin", server.require({ scope: ["admin"] }), (_req, res) => {
       res.send("admin");
     });
     const origin = await serve(app);
@@ -297,7 +297,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
   it("authenticates an Express request inline", async () => {
     const app = express();
     app.get("/inline", async (req, res) => {
-      const context = await server.authenticate(req, "read");
+      const context = await server.authenticate(req, new BasicScope("read"));
       res.json({ user: context.user?.id });
     });
     const origin = await serve(app);

@@ -153,7 +153,7 @@ const testClient: TestClient = { id: "client-1", confidential: true };
 
 async function createTestGrant() {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService({
     clientService,
     userService,
@@ -195,9 +195,9 @@ async function createGrantWithStore<
   deviceAuthorizationService: Store;
 }> {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const deviceAuthorizationService = createStore({
     clientService,
     userService,
@@ -226,9 +226,9 @@ async function createGrantWithStore<
 
 async function createExchangingGrant() {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
     TestClient,
     TestUser,
@@ -276,9 +276,9 @@ async function createApprovedGrant(options: {
   interval?: number;
 }) {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
     TestClient,
     TestUser,
@@ -1362,7 +1362,7 @@ describe("DeviceAuthorizationGrant", () => {
 
     it("should not include refresh token when allowRefreshToken is false", async () => {
       const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
+      const clientService = new MemoryClientService({ userService });
       const deviceAuthorizationService = new MemoryDeviceAuthorizationService({
         clientService,
         userService,

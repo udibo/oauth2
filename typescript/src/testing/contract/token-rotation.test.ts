@@ -10,9 +10,9 @@ runTokenRotationContractTests<TestClient, TestUser>({
     "a store that awaits between its claim and its insert satisfies the rotation contract when held there",
   makeServices: (barriers) => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const tokenService = new LockingTokenService<TestClient, TestUser>(
       barriers,
     );
@@ -30,9 +30,9 @@ runTokenRotationContractTests<TestClient, TestUser>({
     "a store with fam_<n> family ids satisfies the rotation contract with makeFamilyId",
   makeServices: (barriers) => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const tokenService = new LockingTokenService<TestClient, TestUser>(
       barriers,
       { familyIdFormat: /^fam_[0-9]+$/ },

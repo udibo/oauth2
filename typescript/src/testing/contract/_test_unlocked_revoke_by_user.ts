@@ -8,9 +8,9 @@ runTokenRotationContractTests<TestClient, TestUser>({
     "a store whose revokeByUser deletes the user's live tokens without taking their family locks",
   makeServices: (barriers) => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const tokenService = new LockingTokenService<TestClient, TestUser>(
       barriers,
       { revokeByUserLocksFamilies: false },

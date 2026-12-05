@@ -69,10 +69,10 @@ export interface BffClientOptions extends BaseOptions {
    * preflight a cross-site page cannot pass.
    *
    * Defaults to `{ name: "x-csrf", value: "1" }`, matching `HonoBff`'s
-   * default. Set `false` to send no header (only if the BFF disables its
-   * CSRF check).
+   * default. Set `enabled: false` to send no header (only if the BFF disables
+   * its CSRF check).
    */
-  csrfHeader?: { name?: string; value?: string } | false;
+  csrfHeader?: { enabled?: boolean; name?: string; value?: string };
 }
 
 interface ResolvedBffEndpoints {
@@ -143,7 +143,7 @@ export class BffClient implements OAuth2ClientBase {
     };
     this.#authorizePath = options.authorizePath;
     this.#csrfHeader =
-      options.csrfHeader === false
+      options.csrfHeader?.enabled === false
         ? {}
         : {
             [options.csrfHeader?.name ?? "x-csrf"]:

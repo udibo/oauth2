@@ -28,7 +28,7 @@ const testClient: TestClient = {
 
 async function createTestGrant(options: { allowRefreshToken?: boolean } = {}) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const tokenService = new MemoryTokenStore({ clientService, userService });
 
   await userService.add(testUser, "hunter2");

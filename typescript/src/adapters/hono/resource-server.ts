@@ -79,8 +79,11 @@ export class HonoResourceServer<
    * (RFC 6750 Section 3) on a 401 or 403, or rethrows when `throwOnError` is
    * set.
    */
-  protect(requiredScope?: S | string): MiddlewareHandler {
-    return createProtectMiddleware(this, requiredScope);
+  protect(requiredScope?: string): MiddlewareHandler {
+    return createProtectMiddleware(
+      this,
+      requiredScope === undefined ? undefined : new this.Scope(requiredScope),
+    );
   }
 
   /**
@@ -103,11 +106,11 @@ export class HonoResourceServer<
    * app.post("/api/items", resourceServer.requireScope("write"), create);
    * ```
    */
-  requireScope(requiredScope: S | string): MiddlewareHandler {
+  requireScope(requiredScope: string): MiddlewareHandler {
     return createRequireScopeMiddleware(
       this,
       "HonoResourceServer",
-      requiredScope,
+      new this.Scope(requiredScope),
     );
   }
 
@@ -124,7 +127,10 @@ export class HonoResourceServer<
    * app.use("/api/*", resourceServer.protect());
    * app.post(
    *   "/api/posts",
-   *   resourceServer.require({ scope: "posts:write", permission: "posts:write" }),
+   *   resourceServer.require({
+   *     scope: ["posts:write"],
+   *     permission: ["posts:write"],
+   *   }),
    *   create,
    * );
    * ```
@@ -147,7 +153,7 @@ export class HonoResourceServer<
    */
   override authenticate(
     c: Context | Request,
-    requiredScope?: S | string,
+    requiredScope?: S,
   ): Promise<AuthenticatedContext<Client, User, S>> {
     return authenticateHonoRequest(this, c, requiredScope);
   }

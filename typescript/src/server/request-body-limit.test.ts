@@ -36,7 +36,7 @@ const testClient: TestClient = {
 async function createServer(maxBodyBytes?: number) {
   const calls = { resolve: 0, endSession: 0 };
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService({
     clientService,
     userService,

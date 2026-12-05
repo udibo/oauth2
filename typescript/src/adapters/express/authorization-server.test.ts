@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { BasicScope } from "../../models/scope.ts";
 
 import { AuthorizationCodeGrant } from "../../server/grants/authorization-code.ts";
 import { ClientCredentialsGrant } from "../../server/grants/client-credentials.ts";
@@ -58,7 +59,7 @@ async function createServer(
   options: { maxBodyBytes?: number; clients?: TestClient[] } = {},
 ): Promise<ExpressAuthorizationServer<TestClient, TestUser>> {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
@@ -631,11 +632,15 @@ describe.each(EXPRESS_VERSIONS)(
       app.get("/api/read", server.requireScope("read"), (_req, res) => {
         res.send("read");
       });
-      app.get("/api/write", server.require({ scope: "write" }), (_req, res) => {
-        res.send("written");
-      });
+      app.get(
+        "/api/write",
+        server.require({ scope: ["write"] }),
+        (_req, res) => {
+          res.send("written");
+        },
+      );
       app.get("/inline", (req, res) => {
-        server.authenticate(req, "read").then(
+        server.authenticate(req, new BasicScope("read")).then(
           (context) => {
             res.json({ client: context.client.id });
           },

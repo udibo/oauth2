@@ -55,7 +55,7 @@ const otherClient: TestClient = {
 
 function createTestServices() {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
@@ -992,7 +992,7 @@ describe("HonoAuthorizationServer", () => {
       app.use("/api/*", server.protect());
       app.get("/api/read", server.requireScope("read"), (c) => c.text("r"));
       app.post("/api/write", server.requireScope("write"), (c) => c.text("w"));
-      app.put("/api/write", server.require({ scope: "write" }), (c) =>
+      app.put("/api/write", server.require({ scope: ["write"] }), (c) =>
         c.text("w"),
       );
 

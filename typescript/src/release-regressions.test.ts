@@ -48,7 +48,7 @@ const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 async function refreshFixture() {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const tokenService = new MemoryTokenStore({ clientService, userService });
   const client: TestClient = { id: "client-1", confidential: true };
   const user: TestUser = { id: "user-1", username: "user" };
@@ -304,7 +304,7 @@ for (const legacy of [false, true]) {
         return { hash: password, salt: "salt" };
       },
     };
-    const tokens = new TokenFlowService(new MemoryTokenFlowStore());
+    const tokens = new TokenFlowService({ store: new MemoryTokenFlowStore() });
     const identity = new IdentityService({
       users,
       passwords,

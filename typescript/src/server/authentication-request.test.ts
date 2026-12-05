@@ -57,7 +57,7 @@ async function createServer(
   > = {},
 ) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
@@ -90,7 +90,7 @@ async function createServer(
         requirePKCE: false,
       }),
     },
-    signingKeys: new StaticSigningKeyProvider(key),
+    signingKeys: new StaticSigningKeyProvider([key]),
     ...options,
   };
   return {

@@ -75,10 +75,13 @@ export interface HonoIdentityPaths {
 
 /**
  * Tunes the same-origin guard {@link honoIdentityRoutes} mounts by default.
- * Pass `csrf: false` instead to turn the guard off entirely — only when
- * something in front of these routes already stops cross-site requests.
  */
 export interface HonoIdentityCsrfOptions {
+  /**
+   * Set `false` to turn the guard off entirely, only when something in front
+   * of these routes already stops cross-site requests. Defaults to `true`.
+   */
+  enabled?: boolean;
   /**
    * Additional origins allowed to post to these routes, as exact
    * `scheme://host[:port]` strings (e.g. `"https://app.example.com"`). Use it
@@ -105,10 +108,11 @@ export interface HonoIdentityOptions<User extends IdentityUser> {
    *
    * Refusals get `403` `{ error: "forbidden_origin" }` before any handler runs.
    * Set {@link HonoIdentityCsrfOptions.allowedOrigins} for a legitimate
-   * cross-origin caller, or `false` to disable the guard when a proxy or an
-   * outer middleware already terminates CSRF.
+   * cross-origin caller, or {@link HonoIdentityCsrfOptions.enabled} `false`
+   * to disable the guard when a proxy or an outer middleware already
+   * terminates CSRF.
    */
-  csrf?: HonoIdentityCsrfOptions | false;
+  csrf?: HonoIdentityCsrfOptions;
   /**
    * The most bytes a route reads from a request body. Every route reads its
    * body before anyone is authenticated, so the cap bounds what an anonymous
@@ -299,7 +303,8 @@ function sameOriginGuard(options: HonoIdentityCsrfOptions): MiddlewareHandler {
  * body is all strings.
  *
  * Every mounted route sits behind the same-origin guard described in
- * {@link HonoIdentityOptions.csrf}, which is on unless you pass `csrf: false`.
+ * {@link HonoIdentityOptions.csrf}, which is on unless you pass
+ * `csrf: { enabled: false }`.
  *
  * Every route reads at most {@link HonoIdentityOptions.maxBodyBytes} of its
  * body and answers a larger one with `413`.
@@ -325,7 +330,7 @@ export function honoIdentityRoutes<User extends IdentityUser>(
     ...options.paths,
   };
   const { onAuthenticated, sessionUserId } = options;
-  if (options.csrf !== false) {
+  if (options.csrf?.enabled !== false) {
     app.use("*", sameOriginGuard(options.csrf ?? {}));
   }
 

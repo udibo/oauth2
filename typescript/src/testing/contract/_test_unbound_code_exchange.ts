@@ -20,9 +20,9 @@ class UnboundTokenService extends MemoryTokenStore<TestClient, TestUser> {
 
 function makeServices() {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const authorizationCodeService = new MemoryAuthorizationCodeService<
     TestClient,
     TestUser

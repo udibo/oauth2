@@ -37,9 +37,9 @@ async function setup(
   options: { dpop?: DpopOptions | null; origin?: string | null } = {},
 ) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>({
     clientService,
     userService,
@@ -282,9 +282,9 @@ describe("DPoP at the authorization server", () => {
     },
   ) {
     const userService = new MemoryUserService();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>(
       { clientService, userService },
     );
@@ -306,7 +306,7 @@ describe("DPoP at the authorization server", () => {
           }),
         }),
       },
-      signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+      signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
       dpop: { replayStore: new MemoryDpopReplayStore() },
     });
     const key = await generateProofKey();

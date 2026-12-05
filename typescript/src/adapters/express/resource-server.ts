@@ -80,8 +80,11 @@ export class ExpressResourceServer<
    * response, with a `WWW-Authenticate` challenge (RFC 6750 Section 3) on a
    * 401 or 403, or passes the error to `next` when `throwOnError` is set.
    */
-  protect(requiredScope?: S | string): ExpressMiddleware {
-    return createProtectMiddleware(this, requiredScope);
+  protect(requiredScope?: string): ExpressMiddleware {
+    return createProtectMiddleware(
+      this,
+      requiredScope === undefined ? undefined : new this.Scope(requiredScope),
+    );
   }
 
   /**
@@ -108,11 +111,11 @@ export class ExpressResourceServer<
    * app.post("/api/items", resourceServer.requireScope("write"), create);
    * ```
    */
-  requireScope(requiredScope: S | string): ExpressMiddleware {
+  requireScope(requiredScope: string): ExpressMiddleware {
     return createRequireScopeMiddleware(
       this,
       "ExpressResourceServer",
-      requiredScope,
+      new this.Scope(requiredScope),
     );
   }
 
@@ -135,7 +138,7 @@ export class ExpressResourceServer<
    */
   override authenticate(
     req: ExpressRequestLike | Request,
-    requiredScope?: S | string,
+    requiredScope?: S,
   ): Promise<AuthenticatedContext<Client, User, S>> {
     return authenticateExpressRequest(this, req, requiredScope);
   }

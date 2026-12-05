@@ -33,7 +33,7 @@
  * `GET /auth/logout` navigation — which cannot carry one, and is what the
  * shipped client uses — is guarded by a same-origin check that fails closed.
  * `POST /auth/logout` is the stronger path to adopt. See
- * {@link HonoBffCsrfOptions}; pass `csrf: false` to disable.
+ * {@link HonoBffCsrfOptions}; pass `csrf: { enabled: false }` to disable.
  *
  * Sign-in itself is bound to the browser that started it, and that binding is
  * **not** configurable: `/auth/login` records the `state` it minted in a
@@ -258,10 +258,15 @@ export interface HonoBffCookieOptions {
  * this route with the `x-csrf` header if a forgeable `GET` sign-out matters to
  * you.
  *
- * Pass `csrf: false` to disable (e.g. an example whose page uses hand-written
+ * Pass `csrf: { enabled: false }` to disable (e.g. an example whose page uses hand-written
  * `fetch` for readability, or an app that has not yet migrated its call sites).
  */
 export interface HonoBffCsrfOptions {
+  /**
+   * Set `false` to turn the CSRF check off, only when something in front of
+   * the BFF already stops cross-site requests. Defaults to `true`.
+   */
+  enabled?: boolean;
   /**
    * Header name required on credentialed fetch requests. Defaults to `"x-csrf"`.
    * Matched case-insensitively.
@@ -632,10 +637,10 @@ export interface HonoBffOptions {
   cookie?: HonoBffCookieOptions;
   /**
    * CSRF defense for the credentialed surface. Enabled by default with a
-   * `"x-csrf"` header requirement; pass `false` to disable, or an object to
-   * customize the header. See {@link HonoBffCsrfOptions}.
+   * `"x-csrf"` header requirement; customize the header or turn the check off
+   * with {@link HonoBffCsrfOptions}.
    */
-  csrf?: HonoBffCsrfOptions | false;
+  csrf?: HonoBffCsrfOptions;
   /**
    * OIDC RP-Initiated Logout. When `true` **and** the configured client knows
    * an end-session endpoint (`endpoints.endSession`, or via discovery),
@@ -876,8 +881,8 @@ export interface HonoBffOptions {
    * the refresh remembers which cookie replaced which for `ttlMs` and answers
    * such a request with the new session and its cookie, spending nothing.
    *
-   * Defaults to `{ ttlMs: 10_000, maxEntries: 1000 }`. Pass `false` to turn it
-   * off. Beyond `maxEntries` the oldest entry is dropped. A session that ends
+   * Defaults to `{ ttlMs: 10_000, maxEntries: 1000 }`. Pass
+   * `{ enabled: false }` to turn it off. Beyond `maxEntries` the oldest entry is dropped. A session that ends
    * on this instance (sign-out, a sign-in replacing it, a refused refresh)
    * forgets its whole chain, including a refresh still in flight.
    *
@@ -887,7 +892,11 @@ export interface HonoBffOptions {
    * remembers, so a request on another instance still replays the token. See
    * the session limitations in `docs/known-limitations.md`.
    */
-  rotatedCookieGrace?: { ttlMs?: number; maxEntries?: number } | false;
+  rotatedCookieGrace?: {
+    enabled?: boolean;
+    ttlMs?: number;
+    maxEntries?: number;
+  };
   /**
    * Optional resource server. When provided, {@link HonoBff.protect}
    * becomes available — a single middleware that composes
@@ -948,7 +957,7 @@ function rotatedCookies(
   grace: HonoBffOptions["rotatedCookieGrace"],
   clock: Clock,
 ): RotatedCookies | undefined {
-  if (grace === false) return undefined;
+  if (grace?.enabled === false) return undefined;
   const ttlMs = grace?.ttlMs ?? DEFAULT_ROTATED_COOKIE_GRACE_MS;
   const maxEntries = grace?.maxEntries ?? DEFAULT_ROTATED_COOKIE_MAX_ENTRIES;
   if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
@@ -1041,10 +1050,8 @@ interface ResolvedCsrf {
   headerValue?: string;
 }
 
-function resolveCsrf(
-  opt: HonoBffCsrfOptions | false | undefined,
-): ResolvedCsrf | null {
-  if (opt === false) return null;
+function resolveCsrf(opt: HonoBffCsrfOptions | undefined): ResolvedCsrf | null {
+  if (opt?.enabled === false) return null;
   return {
     headerName: (opt?.headerName ?? "x-csrf").toLowerCase(),
     headerValue: opt?.headerValue,
@@ -2693,6 +2700,10 @@ export class HonoBff {
           "`app.use(bff.attachToken(), resourceServer.protect(scope))`.",
       );
     }
+    const scope =
+      requiredScope === undefined
+        ? undefined
+        : new resourceServer.Scope(requiredScope);
     return async (c, next) => {
       try {
         assertHonoRequestAuthority(c);
@@ -2727,10 +2738,7 @@ export class HonoBff {
             authRequest = new Request(c.req.raw.url);
           }
         }
-        const ctx = await resourceServer.authenticate(
-          authRequest,
-          requiredScope,
-        );
+        const ctx = await resourceServer.authenticate(authRequest, scope);
         c.set(OAUTH2_CONTEXT_KEY, ctx);
         await next();
       } catch (error) {
@@ -2823,7 +2831,7 @@ export class HonoBff {
    * injection. See {@link HonoBffProxyOptions}.
    * @returns A Hono handler to mount on a catch-all route.
    */
-  proxy(target: string | URL, options: HonoBffProxyOptions = {}): Handler {
+  proxy(target: string, options: HonoBffProxyOptions = {}): Handler {
     const base = new URL(target);
     const allowedHeaders = resolveForwardHeaders(
       options.forwardHeaders,

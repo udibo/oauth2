@@ -56,7 +56,7 @@ export function createProtectMiddleware<
   S extends AbstractScope,
 >(
   server: ResourceServer<Client, User, S>,
-  requiredScope?: S | string,
+  requiredScope?: S,
 ): MiddlewareHandler {
   return async (c, next) => {
     try {
@@ -85,7 +85,7 @@ export function createRequireScopeMiddleware<
 >(
   server: ResourceServer<Client, User, S>,
   adapterName: string,
-  requiredScope: S | string,
+  requiredScope: S,
 ): MiddlewareHandler {
   return async (c, next) => {
     const { scope } = readContext<Client, User, S>(c, adapterName);
@@ -139,7 +139,7 @@ export async function authenticateHonoRequest<
 >(
   server: ResourceServer<Client, User, S>,
   c: Context | Request,
-  requiredScope?: S | string,
+  requiredScope?: S,
 ): Promise<AuthenticatedContext<Client, User, S>> {
   const request = c instanceof Request ? c : c.req.raw;
   if (c instanceof Request) assertRequestAuthority(c);
@@ -176,7 +176,7 @@ function baseAuthenticate<
 >(
   server: ResourceServer<Client, User, S>,
   request: Request,
-  requiredScope?: S | string,
+  requiredScope?: S,
 ): Promise<AuthenticatedContext<Client, User, S>> {
   // oxlint-disable-next-line typescript/no-explicit-any
   const base: any = ResourceServer.prototype;

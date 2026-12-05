@@ -117,9 +117,9 @@ export const DEMO_CLIENT: DemoClient = {
 export const DEMO_CLIENT_SECRET = "spa-secret";
 
 export const userService = new MemoryUserService<DemoUser>();
-const clientService = new MemoryClientService<DemoClient, DemoUser>(
+const clientService = new MemoryClientService<DemoClient, DemoUser>({
   userService,
-);
+});
 
 /**
  * The IDP session the current request runs under. `main.ts` enters it for
@@ -405,7 +405,7 @@ export const bff = new HonoBff({
     };
   },
   cookie: { secure: false },
-  csrf: false,
+  csrf: { enabled: false },
 });
 
 /**

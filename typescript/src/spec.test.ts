@@ -18,6 +18,8 @@ import {
   PasskeyService,
 } from "./identity/passkeys/service.ts";
 import type { BasicScope } from "./models/scope.ts";
+import type { ClientInterface } from "./models/client.ts";
+import type { MemoryUserShape } from "./testing/services.ts";
 import {
   AuthorizationServer,
   ENDPOINT_METHODS,
@@ -372,7 +374,7 @@ describe("TypeScript matches spec/endpoints.yaml", () => {
 describe("TypeScript matches spec/defaults.yaml", () => {
   it("uses the token and code lifetimes", async () => {
     const userService = new MemoryUserService();
-    const clientService = new MemoryClientService(userService);
+    const clientService = new MemoryClientService({ userService });
     const now = Date.parse("2026-01-01T00:00:00Z");
     const tokenPolicy = defaultTokenPolicy({ clock: { now: () => now } });
     const client = { id: "client" };
@@ -591,7 +593,7 @@ const signingKey = await generateSigningKey();
 
 async function createServer(configuration: ServerConfiguration) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   await clientService.add({
     id: "client-1",
     secret: "secret",
@@ -611,7 +613,11 @@ async function createServer(configuration: ServerConfiguration) {
     }) as never,
   };
   if (configuration.authorizationCodeGrant) {
-    grants.authorization_code = new AuthorizationCodeGrant({
+    grants.authorization_code = new AuthorizationCodeGrant<
+      ClientInterface,
+      MemoryUserShape,
+      BasicScope
+    >({
       resolve: () => ({
         clientService,
         tokenService,
@@ -628,7 +634,11 @@ async function createServer(configuration: ServerConfiguration) {
     }) as never;
   }
   if (configuration.deviceGrant) {
-    grants[DEVICE_GRANT_TYPE] = new DeviceAuthorizationGrant({
+    grants[DEVICE_GRANT_TYPE] = new DeviceAuthorizationGrant<
+      ClientInterface,
+      MemoryUserShape,
+      BasicScope
+    >({
       resolve: () => ({
         clientService,
         tokenService,

@@ -116,7 +116,7 @@ describe("signing keys", () => {
 
   it("publishes only public material in the JWKS", async () => {
     const key = await generateSigningKey();
-    const provider = new StaticSigningKeyProvider(key);
+    const provider = new StaticSigningKeyProvider([key]);
     const jwks = await provider.getPublicJwks();
     expect(jwks.keys.length).toStrictEqual(1);
     const jwk = jwks.keys[0] as Record<string, unknown>;
@@ -269,7 +269,7 @@ describe("signing keys for more than one algorithm", () => {
   });
 
   it("keeps a single-key provider ES256 only", async () => {
-    const provider = new StaticSigningKeyProvider(await generateSigningKey());
+    const provider = new StaticSigningKeyProvider([await generateSigningKey()]);
 
     expect(provider.signingAlgorithms).toStrictEqual(["ES256"]);
     await expect(provider.getSigningKey("RS256")).rejects.toThrow(
@@ -290,6 +290,16 @@ describe("signing keys for more than one algorithm", () => {
     expect(() => new StaticSigningKeyProvider([])).toThrow(
       "at least one signing key is required",
     );
+  });
+
+  it("refuses a bare key from an untyped caller instead of a key list", async () => {
+    const first = await generateSigningKey();
+    expect(() => new StaticSigningKeyProvider(first as never)).toThrow(
+      "at least one signing key is required",
+    );
+    expect(
+      () => new RotatingSigningKeyProvider({ current: first as never }),
+    ).toThrow("at least one signing key is required");
   });
 
   it("rotates one algorithm while another stays current", async () => {
@@ -325,7 +335,7 @@ describe("RotatingSigningKeyProvider", () => {
     const current = await generateSigningKey();
     const previous = await generateSigningKey();
     const provider = new RotatingSigningKeyProvider({
-      current,
+      current: [current],
       previous: [previous],
     });
 
@@ -339,7 +349,7 @@ describe("RotatingSigningKeyProvider", () => {
     const current = await generateSigningKey();
     const previous = await generateSigningKey();
     const provider = new RotatingSigningKeyProvider({
-      current,
+      current: [current],
       previous: [previous],
     });
 
@@ -362,7 +372,7 @@ describe("RotatingSigningKeyProvider", () => {
     const oldToken = await signJwt(previous, { sub: "grace" });
 
     const provider = new RotatingSigningKeyProvider({
-      current,
+      current: [current],
       previous: [previous],
     });
     const jwks = await provider.getPublicJwks();
@@ -379,7 +389,7 @@ describe("RotatingSigningKeyProvider", () => {
     const current = await generateSigningKey();
     const oldToken = await signJwt(previous, { sub: "grace" });
 
-    const retired = new RotatingSigningKeyProvider({ current });
+    const retired = new RotatingSigningKeyProvider({ current: [current] });
     const jwks = await retired.getPublicJwks();
 
     expect(jwks.keys.length).toStrictEqual(1);
@@ -391,8 +401,8 @@ describe("RotatingSigningKeyProvider", () => {
 
   it("matches the single-key StaticSigningKeyProvider when previous is empty", async () => {
     const key = await generateSigningKey();
-    const rotating = new RotatingSigningKeyProvider({ current: key });
-    const staticProvider = new StaticSigningKeyProvider(key);
+    const rotating = new RotatingSigningKeyProvider({ current: [key] });
+    const staticProvider = new StaticSigningKeyProvider([key]);
 
     expect((await rotating.getSigningKey()).kid).toStrictEqual(
       (await staticProvider.getSigningKey()).kid,
@@ -406,7 +416,7 @@ describe("RotatingSigningKeyProvider", () => {
     const current = await generateSigningKey();
     const alias: SigningKey = { ...current };
     const provider = new RotatingSigningKeyProvider({
-      current,
+      current: [current],
       previous: [alias],
     });
 
@@ -427,7 +437,7 @@ describe("jwtTokenGenerator userClaims", () => {
   ): Promise<Record<string, unknown>> {
     const key = await generateSigningKey();
     const { generateAccessToken: generate } = jwtTokenGenerator({
-      signingKeys: new StaticSigningKeyProvider(key),
+      signingKeys: new StaticSigningKeyProvider([key]),
       issuer: "https://auth.example.com",
       ...options,
     });

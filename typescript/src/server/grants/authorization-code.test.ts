@@ -101,7 +101,7 @@ async function createTestGrant(
   } = {},
 ) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
@@ -155,7 +155,7 @@ describe("AuthorizationCodeGrant", () => {
 
     it("should allow custom challengeMethods", () => {
       const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
+      const clientService = new MemoryClientService({ userService });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
         clientService,
         userService,
@@ -188,7 +188,7 @@ describe("AuthorizationCodeGrant", () => {
 
     it("defaults requirePKCE to true when the option is omitted", () => {
       const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
+      const clientService = new MemoryClientService({ userService });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
         clientService,
         userService,
@@ -348,7 +348,7 @@ describe("AuthorizationCodeGrant", () => {
 
     it("should throw ServerError for unimplemented challenge method", async () => {
       const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
+      const clientService = new MemoryClientService({ userService });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
         clientService,
         userService,
@@ -1000,7 +1000,7 @@ describe("AuthorizationCodeGrant", () => {
 
     it("requires PKCE by default (OAuth 2.1)", async () => {
       const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
+      const clientService = new MemoryClientService({ userService });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
         clientService,
         userService,
@@ -1435,7 +1435,7 @@ describe("AuthorizationCodeGrant", () => {
 
     it("issues a token to only one of two concurrent exchanges of the same code", async () => {
       const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
+      const clientService = new MemoryClientService({ userService });
       const authorizationCodeService = new RacingAuthorizationCodeService({
         clientService,
         userService,
@@ -1508,7 +1508,7 @@ describe("AuthorizationCodeGrant", () => {
       } = {},
     ) {
       const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
+      const clientService = new MemoryClientService({ userService });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
         clientService,
         userService,

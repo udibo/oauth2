@@ -115,9 +115,9 @@ async function setup(
   } = {},
 ) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const memoryTokenService = new MemoryTokenStore<
     TestClient,
     TestUser,
@@ -601,7 +601,7 @@ describe("DPoP at the token endpoint", () => {
     const signingKey = await generateSigningKey();
     const { post, password } = await setup({
       tokenGenerator: jwtTokenGenerator({
-        signingKeys: new StaticSigningKeyProvider(signingKey),
+        signingKeys: new StaticSigningKeyProvider([signingKey]),
         issuer: ISSUER,
         userClaims: () => ({ cnf: { jkt: "forged" } }),
       }),

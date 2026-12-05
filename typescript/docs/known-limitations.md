@@ -657,7 +657,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   neither header and is allowed through by design (that is not CSRF), and an
   intermediary that rewrites those headers defeats it. Safe methods are left to
   the router so preflights still work. Use `csrf: { allowedOrigins: [...] }` for
-  a legitimate cross-origin form, or `csrf: false` when an outer middleware
+  a legitimate cross-origin form, or `csrf: { enabled: false }` when an outer middleware
   already terminates CSRF.
 
 ## Sessions (`@udibo/oauth2/hono/bff`)
@@ -784,7 +784,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   session instead of tripping reuse detection. A cookie store cannot revoke a
   copied cookie anyway, but the grace hides the replay from `onTokenReuse` for
   that window. Shorten it with `rotatedCookieGrace: { ttlMs }`, or turn it off
-  with `rotatedCookieGrace: false` and accept that stragglers sign the user
+  with `rotatedCookieGrace: { enabled: false }` and accept that stragglers sign the user
   out.
 - **A sign-out during a refresh revokes the old refresh token, and only the
   authorization server can reach its successor.** The sign-out request carries

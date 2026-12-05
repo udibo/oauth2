@@ -28,7 +28,7 @@ const testClient: TestClient = { id: "client-1" };
 
 function createTestServices() {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const tokenService = new MemoryTokenStore({ clientService, userService });
   return { userService, clientService, tokenService };
 }
@@ -970,7 +970,10 @@ describe("ResourceServer", () => {
         headers: { Authorization: "Bearer scoped-token" },
       });
 
-      const context = await server.authenticate(request, "read");
+      const context = await server.authenticate(
+        request,
+        new BasicScope("read"),
+      );
 
       expect(context.token.accessToken).toBe("scoped-token");
     });
@@ -1012,7 +1015,7 @@ describe("ResourceServer", () => {
       });
 
       await rejection(
-        () => server.authenticate(request, "write"),
+        () => server.authenticate(request, new BasicScope("write")),
         InsufficientScopeError,
         "insufficient scope",
       );
@@ -1032,7 +1035,7 @@ describe("ResourceServer", () => {
       });
 
       await rejection(
-        () => server.authenticate(request, "read"),
+        () => server.authenticate(request, new BasicScope("read")),
         InsufficientScopeError,
         "insufficient scope",
       );
@@ -1053,7 +1056,7 @@ describe("ResourceServer", () => {
       });
 
       try {
-        await server.authenticate(request, "admin");
+        await server.authenticate(request, new BasicScope("admin"));
         throw new Error("Should have thrown");
       } catch (error) {
         if (error instanceof InsufficientScopeError) {

@@ -110,7 +110,7 @@ const testClient: TestClient = {
 
 function createTestServices() {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
@@ -3941,7 +3941,7 @@ describe("AuthorizationServer", () => {
   describe("resolve (single instance, per-request services)", () => {
     function tenantServices(accessTokenLifetime: number) {
       const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
+      const clientService = new MemoryClientService({ userService });
       const tokenService = new MemoryTokenStore({ clientService, userService });
       const tenantPolicy = defaultTokenPolicy<TestClient, TestUser>({
         accessTokenLifetime,
@@ -4064,7 +4064,7 @@ describe("discovery scopes from per-request context", () => {
       let resolving = 0;
       const server = new AuthorizationServer({
         scopesSupported: defaults,
-        signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+        signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
         grants: {},
         resolve: async (request) => {
           const url = new URL(request.url);

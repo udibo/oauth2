@@ -29,6 +29,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `AuthorizationInit` |  |  | Not ported: `Authorization::new` takes the parts as arguments. |
 | `OrganizationContext` | `udibo_oauth2::models::OrganizationContext` |  |  |
 | `OrganizationMatch` | `udibo_oauth2::models::OrganizationMatch` |  |  |
+| `OrganizationRequirement` | `udibo_oauth2::models::OrganizationRequirement` |  |  |
 | `RequireConditions` | `udibo_oauth2::models::RequireConditions` |  |  |
 | `AccessDeniedError` | `udibo_oauth2::error::ErrorCode::AccessDenied` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `AccountSelectionRequiredError` | `udibo_oauth2::error::ErrorCode::AccountSelectionRequired` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
@@ -308,6 +309,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `authorizationFromClaims` | `udibo_oauth2::models::authorization_from_claims` |  |  |
 | `OrganizationContext` | `udibo_oauth2::models::OrganizationContext` |  |  |
 | `OrganizationMatch` | `udibo_oauth2::models::OrganizationMatch` |  |  |
+| `OrganizationRequirement` | `udibo_oauth2::models::OrganizationRequirement` |  |  |
 | `isOAuth2Error` |  |  | Not ported: Rust's type system answers it: functions return `Result<_, OAuth2Error>`. |
 | `OAuth2Error` | `udibo_oauth2::error::OAuth2Error` |  | Struct holding an `ErrorCode`, status, description, URI and source; `OAuth2Error::default()` is a `server_error`. |
 | `IndexedDBRefreshTokenStorage` |  |  | Not ported: Browser storage; the Rust port skips browser code. |
@@ -340,6 +342,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `ResolvedToken` | `udibo_oauth2_identity::token_flow::ResolvedToken` |  |  |
 | `TokenFlowRecord` | `udibo_oauth2_identity::token_flow::TokenFlowRecord` |  |  |
 | `TokenFlowService` | `udibo_oauth2_identity::token_flow::TokenFlowService` |  |  |
+| `TokenFlowServiceOptions` | `udibo_oauth2_identity::token_flow::TokenFlowServiceOptions` |  |  |
 | `TokenFlowStore` | `udibo_oauth2_identity::token_flow::TokenFlowStore` |  |  |
 | `TokenPurpose` | `udibo_oauth2_identity::token_flow::TokenPurpose` |  |  |
 | `TokenStatus` | `udibo_oauth2_identity::token_flow::TokenStatus` |  |  |
@@ -783,6 +786,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `MemoryAuthorizationCodeService` | `udibo_oauth2_testing::MemoryAuthorizationCodeService` |  |  |
 | `MemoryAuthorizationCodeServiceOptions` |  |  | Not ported: `MemoryAuthorizationCodeService::new` takes the client and user services, then `with_lifetime` and `with_clock`. |
 | `MemoryClientService` | `udibo_oauth2_testing::MemoryClientService` |  |  |
+| `MemoryClientServiceOptions` | `udibo_oauth2_testing::MemoryClientServiceOptions` |  |  |
 | `MemoryDeviceAuthorizationService` | `udibo_oauth2_testing::MemoryDeviceAuthorizationService` |  |  |
 | `MemoryDeviceAuthorizationServiceOptions` |  |  | Not ported: `MemoryDeviceAuthorizationService::new` takes the client and user services, then `with_lifetime`, `with_interval` and `with_clock`. |
 | `MemoryTokenStore` | `udibo_oauth2_testing::MemoryTokenStore` |  |  |

@@ -133,9 +133,9 @@ export interface DpopTokenStorageContractOptions<
  * runDpopTokenStorageContractTests<ClientInterface, User>({
  *   makeServices: () => {
  *     const userService = new MemoryUserService<User>();
- *     const clientService = new MemoryClientService<ClientInterface, User>(
+ *     const clientService = new MemoryClientService<ClientInterface, User>({
  *       userService,
- *     );
+ *     });
  *     const tokenService = new MemoryTokenStore<ClientInterface, User>({
  *       clientService,
  *       userService,

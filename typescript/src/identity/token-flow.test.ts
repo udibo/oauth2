@@ -11,7 +11,7 @@ const HOUR = 3_600_000;
 
 function setup() {
   const store = new MemoryTokenFlowStore();
-  return { store, tokens: new TokenFlowService(store) };
+  return { store, tokens: new TokenFlowService({ store }) };
 }
 
 describe("TokenFlowService", () => {
@@ -207,7 +207,7 @@ describe("TokenFlowService", () => {
         backing.replacePending(record),
       ),
     } satisfies TokenFlowStore;
-    const tokens = new TokenFlowService(store);
+    const tokens = new TokenFlowService({ store });
 
     const { token } = await tokens.create({
       purpose: TokenPurpose.PasswordReset,

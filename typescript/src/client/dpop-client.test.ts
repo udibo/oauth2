@@ -70,9 +70,9 @@ async function setup(
   } = {},
 ) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
@@ -119,7 +119,7 @@ async function setup(
         }),
       }),
     },
-    signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+    signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
     ...(options.authorizationServerDpop === null
       ? {}
       : {
@@ -167,7 +167,7 @@ async function setup(
       clientSecret: "secret",
       issuer: ISSUER,
       fetch: fetchImpl,
-      dpop: true,
+      dpop: {},
       ...overrides,
     });
   }

@@ -42,7 +42,7 @@ const testClient: TestClient = { id: "client-1", confidential: true };
 
 async function createTestGrant() {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const tokenService = new MemoryTokenStore({ clientService, userService });
 
   await userService.add(testUser, "password");
@@ -471,9 +471,9 @@ describe("RefreshTokenGrant", () => {
 
     async function countingGrant() {
       const userService = new MemoryUserService<TestUser>();
-      const clientService = new MemoryClientService<TestClient, TestUser>(
+      const clientService = new MemoryClientService<TestClient, TestUser>({
         userService,
-      );
+      });
       const tokenService = new CountingTokenService({
         clientService,
         userService,
@@ -562,7 +562,7 @@ describe("RefreshTokenGrant", () => {
       const reuseEvents: Array<{ familyId: string; familyRevoked: boolean }> =
         [];
       const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
+      const clientService = new MemoryClientService({ userService });
       const tokenService = new MemoryTokenStore({
         clientService,
         userService,
@@ -613,7 +613,7 @@ describe("RefreshTokenGrant", () => {
 
     it("keeps invalid_grant when onTokenReuse throws (fire-and-forget)", async () => {
       const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
+      const clientService = new MemoryClientService({ userService });
       const tokenService = new MemoryTokenStore({
         clientService,
         userService,
@@ -649,7 +649,7 @@ describe("RefreshTokenGrant", () => {
     describe("judged by the token service's isWithinReplayGrace", () => {
       async function graceGrant(replayGraceSeconds?: number) {
         const userService = new MemoryUserService();
-        const clientService = new MemoryClientService(userService);
+        const clientService = new MemoryClientService({ userService });
         const tokenService = new MemoryTokenStore<
           TestClient,
           TestUser,
@@ -836,7 +836,7 @@ describe("RefreshTokenGrant", () => {
     describe("with a token service that judges the window", () => {
       async function storeJudgedGrant(replayGraceSeconds?: number) {
         const userService = new MemoryUserService();
-        const clientService = new MemoryClientService(userService);
+        const clientService = new MemoryClientService({ userService });
         const tokenService = new StoreJudgedGraceTokenService({
           clientService,
           userService,
@@ -1028,7 +1028,7 @@ describe("RefreshTokenGrant", () => {
       } = {},
     ) {
       const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
+      const clientService = new MemoryClientService({ userService });
       const tokenService = new MemoryTokenStore<
         TestClient,
         TestUser,

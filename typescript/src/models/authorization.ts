@@ -17,7 +17,7 @@
  * @module
  */
 
-import type { AbstractScope } from "./scope.ts";
+import { type AbstractScope, BasicScope } from "./scope.ts";
 
 /**
  * The active organization a credential was issued in: the one organization
@@ -46,35 +46,41 @@ export interface OrganizationContext {
  * object in a handler instead, where the semantics stay visible.
  */
 export interface RequireConditions {
-  /**
-   * Scope the client must have been granted. A space-delimited string or an
-   * array both mean all of the named scopes.
-   */
-  scope?: string | string[];
-  /** Permission(s) the subject must hold ({@link Authorization.can}). */
-  permission?: string | string[];
-  /** Issuer-wide role(s) the subject must hold ({@link Authorization.hasRole}). */
-  role?: string | string[];
+  /** Scope tokens the client must have been granted, all of them. */
+  scope?: readonly string[];
+  /** Permissions the subject must hold, all of them ({@link Authorization.can}). */
+  permission?: readonly string[];
+  /** Issuer-wide roles the subject must hold, all of them ({@link Authorization.hasRole}). */
+  role?: readonly string[];
   /**
    * Role(s) the subject must hold in the active organization
    * ({@link Authorization.hasOrgRole}).
    */
-  orgRole?: string | string[];
+  orgRole?: readonly string[];
   /**
-   * Organization context required: `true` for "any active organization", an
-   * organization id (the `org_id` claim) the active organization must have,
-   * or `{ slug }` for its `org_slug` ({@link Authorization.inOrganization}).
+   * The organization the credential must be issued in
+   * ({@link Authorization.inOrganization}).
    */
-  organization?: true | OrganizationMatch;
+  organization?: OrganizationRequirement;
 }
 
 /**
- * Names one organization for {@link Authorization.inOrganization}: a string
- * is an organization id and matches only the `org_id` claim; `{ slug }`
- * matches only the `org_slug` claim. The two namespaces never mix, so a slug
- * that happens to spell another organization's id cannot pass an id check.
+ * Names one organization for {@link Authorization.inOrganization}: `id`
+ * matches only the `org_id` claim and `slug` only the `org_slug` claim. The
+ * two namespaces never mix, so a slug that happens to spell another
+ * organization's id cannot pass an id check.
  */
-export type OrganizationMatch = string | { slug: string };
+export type OrganizationMatch =
+  | { kind: "id"; id: string }
+  | { kind: "slug"; slug: string };
+
+/**
+ * The organization condition of {@link RequireConditions}: any active
+ * organization, or the one `organization` names.
+ */
+export type OrganizationRequirement =
+  | { kind: "any" }
+  | { kind: "is"; organization: OrganizationMatch };
 
 /**
  * The first condition of a {@link RequireConditions} the authorization does
@@ -83,12 +89,9 @@ export type OrganizationMatch = string | { slug: string };
  * them through its scope assertion so the RFC 6750 `insufficient_scope`
  * challenge stays identical to `requireScope`'s.
  */
-export interface AuthorizationFailure {
-  /** Which check failed. */
-  kind: "organization" | "role" | "orgRole" | "permission";
-  /** The condition value that was not met. */
-  required: string | true | { slug: string };
-}
+export type AuthorizationFailure =
+  | { kind: "organization"; required: OrganizationRequirement }
+  | { kind: "role" | "orgRole" | "permission"; required: string };
 
 /** The parts an {@link Authorization} is constructed from. */
 export interface AuthorizationInit {
@@ -121,9 +124,9 @@ export interface AuthorizationInit {
  *   org_roles: ["admin"],
  * });
  * authorization.can("posts:write"); // true
- * authorization.inOrganization("org-1"); // true — matches the org_id
- * authorization.inOrganization({ slug: "acme" }); // true — matches the org_slug
- * authorization.inOrganization("acme"); // false — a string is always an id
+ * authorization.inOrganization({ kind: "id", id: "org-1" }); // true — matches the org_id
+ * authorization.inOrganization({ kind: "slug", slug: "acme" }); // true — matches the org_slug
+ * authorization.inOrganization({ kind: "id", id: "acme" }); // false — an id never matches the slug
  * authorization.hasRole("admin"); // false — that role is org-scoped
  * ```
  */
@@ -151,7 +154,7 @@ export class Authorization {
    * named scopes. `false` when the granted scope is unknown.
    */
   hasScope(scope: string): boolean {
-    return this.scope?.has(scope) ?? false;
+    return this.scope?.has(new BasicScope(scope)) ?? false;
   }
 
   /**
@@ -173,22 +176,27 @@ export class Authorization {
   }
 
   /**
-   * Whether the credential was issued in an active organization — any one
-   * when called without an argument, the one with this id when given a
-   * string, or the one with this slug when given `{ slug }`. A string never
-   * matches a slug; see {@link OrganizationMatch}.
+   * Whether the credential was issued in an active organization: any one
+   * when called without an argument, or the one `organization` names. An id
+   * never matches a slug; see {@link OrganizationMatch}.
    */
   inOrganization(organization?: OrganizationMatch): boolean {
     if (!this.organization) return false;
     if (organization === undefined) return true;
-    if (typeof organization === "string") {
-      return this.organization.id === organization;
+    switch (organization?.kind) {
+      case "id":
+        return (
+          typeof organization.id === "string" &&
+          this.organization.id === organization.id
+        );
+      case "slug":
+        return (
+          typeof organization.slug === "string" &&
+          this.organization.slug === organization.slug
+        );
+      default:
+        return false;
     }
-    const slug =
-      typeof organization === "object" && organization !== null
-        ? organization.slug
-        : undefined;
-    return typeof slug === "string" && this.organization.slug === slug;
   }
 
   /**
@@ -199,32 +207,37 @@ export class Authorization {
    * permission.
    */
   unmet(conditions: RequireConditions): AuthorizationFailure | undefined {
-    if (
-      conditions.organization !== undefined &&
-      !this.inOrganization(
-        conditions.organization === true ? undefined : conditions.organization,
-      )
-    ) {
-      return { kind: "organization", required: conditions.organization };
+    const requirement = conditions.organization;
+    if (requirement !== undefined && !this.#meets(requirement)) {
+      return { kind: "organization", required: requirement };
     }
-    for (const role of listOf(conditions.role)) {
+    for (const role of conditions.role ?? []) {
       if (!this.hasRole(role)) return { kind: "role", required: role };
     }
-    for (const role of listOf(conditions.orgRole)) {
+    for (const role of conditions.orgRole ?? []) {
       if (!this.hasOrgRole(role)) return { kind: "orgRole", required: role };
     }
-    for (const permission of listOf(conditions.permission)) {
+    for (const permission of conditions.permission ?? []) {
       if (!this.can(permission)) {
         return { kind: "permission", required: permission };
       }
     }
     return undefined;
   }
-}
 
-function listOf(value: string | string[] | undefined): string[] {
-  if (value === undefined) return [];
-  return typeof value === "string" ? [value] : value;
+  #meets(requirement: OrganizationRequirement): boolean {
+    switch (requirement?.kind) {
+      case "any":
+        return this.inOrganization();
+      case "is":
+        return (
+          requirement.organization !== undefined &&
+          this.inOrganization(requirement.organization)
+        );
+      default:
+        return false;
+    }
+  }
 }
 
 function stringsOf(value: unknown): string[] {

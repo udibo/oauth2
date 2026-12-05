@@ -171,7 +171,7 @@ function makeEventService(options?: {
   };
   const service = serviceWithoutSignInFloor({
     users: store,
-    tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+    tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
     sessions: options?.sessions ?? {
       revokeAllByUser: () => Promise.resolve(1),
       revokeOthers: () => Promise.resolve(0),
@@ -214,7 +214,7 @@ function makeService(extra?: { revoked?: string[] }) {
   const revoked = extra?.revoked ?? [];
   const service = serviceWithoutSignInFloor({
     users: store,
-    tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+    tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
     sessions: {
       revokeAllByUser(userId) {
         revoked.push(userId);
@@ -611,7 +611,7 @@ describe("IdentityService", () => {
 
   it("invalidates the minted token and stays uniform when delivery throws", async () => {
     const { store } = makeStore();
-    const tokens = new TokenFlowService(new MemoryTokenFlowStore());
+    const tokens = new TokenFlowService({ store: new MemoryTokenFlowStore() });
     let capturedToken = "";
     const service = serviceWithoutSignInFloor({
       users: store,
@@ -641,7 +641,7 @@ describe("IdentityService", () => {
 
   it("reports invalidated: false and leaves the token live when cleanup fails too", async () => {
     const { store } = makeStore();
-    const tokens = new TokenFlowService(new MemoryTokenFlowStore());
+    const tokens = new TokenFlowService({ store: new MemoryTokenFlowStore() });
     const realConsume = tokens.consume.bind(tokens);
     let failNextConsume = true;
     tokens.consume = (purpose, token) => {
@@ -691,7 +691,7 @@ describe("IdentityService", () => {
 
   it("verifyEmail leaves the link usable when markEmailVerified throws", async () => {
     const { store } = makeStore();
-    const tokens = new TokenFlowService(new MemoryTokenFlowStore());
+    const tokens = new TokenFlowService({ store: new MemoryTokenFlowStore() });
     let failNext = true;
     const marked: string[] = [];
     store.markEmailVerified = (userId) => {
@@ -784,7 +784,7 @@ describe("IdentityService", () => {
           return await store.resetCredential(userId, credential);
         },
       },
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       delivery: {
         sendPasswordReset: (msg) => {
           resetToken = msg.token;
@@ -834,7 +834,7 @@ describe("IdentityService", () => {
 
   it("enforces the password policy on signUp and resetPassword", async () => {
     const { store } = makeStore();
-    const tokens = new TokenFlowService(new MemoryTokenFlowStore());
+    const tokens = new TokenFlowService({ store: new MemoryTokenFlowStore() });
     let resetToken = "";
     const service = serviceWithoutSignInFloor({
       users: store,
@@ -1115,7 +1115,7 @@ describe("IdentityService", () => {
     const sent: DeliveryMessage[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       delivery: {
         sendPasswordReset: (msg) => {
           sent.push(msg);
@@ -1159,7 +1159,7 @@ describe("IdentityService", () => {
     const sent: DeliveryMessage[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       delivery: {
         sendEmailVerification: (msg) => {
           sent.push(msg);
@@ -1201,7 +1201,7 @@ describe("IdentityService", () => {
     const sent: DeliveryMessage[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       delivery: {
         sendPasswordReset: (msg) => {
           sent.push(msg);
@@ -1229,7 +1229,7 @@ describe("IdentityService", () => {
     const sent: DeliveryMessage[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       delivery: {
         sendAccountUnlock: (msg) => {
           sent.push(msg);
@@ -1261,7 +1261,7 @@ describe("IdentityService", () => {
     const events: IdentityEvent[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       delivery: {
         sendPasswordReset: (msg) => {
           sent.push(msg);
@@ -1579,7 +1579,7 @@ describe("IdentityService lockout", () => {
     const events: IdentityEvent[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       lockout: new AccountLockout({
         maxAttempts: 3,
         lockDurationMs: 60_000,
@@ -1747,7 +1747,7 @@ describe("IdentityService lockout", () => {
     let resetMessage: DeliveryMessage | undefined;
     const service = serviceWithoutSignInFloor({
       users: store,
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       lockout: new AccountLockout({
         maxAttempts: 3,
         lockDurationMs: 60_000,
@@ -2645,7 +2645,7 @@ describe("IdentityService upgrade-on-login", () => {
     const sent: string[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       legacyVerifiers: [bcrypt.verifier],
       delivery: {
         sendPasswordReset: (message) => {
@@ -2816,7 +2816,7 @@ describe("IdentityService upgrade-on-login", () => {
     const events: IdentityEvent[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       sessions: {
         revokeAllByUser(id) {
           revoked.push(id);
@@ -3741,7 +3741,7 @@ describe("IdentityService passwordless", () => {
     const events: IdentityEvent[] = [];
     const links: DeliveryMessage[] = [];
     const codes: CodeDeliveryMessage[] = [];
-    const tokens = new TokenFlowService(new MemoryTokenFlowStore());
+    const tokens = new TokenFlowService({ store: new MemoryTokenFlowStore() });
     const service = serviceWithoutSignInFloor({
       users: store,
       tokens,
@@ -4465,18 +4465,20 @@ describe("IdentityService passwordless", () => {
     const service = serviceWithoutSignInFloor({
       users: store,
       tokens: new TokenFlowService({
-        save: (record) =>
-          down
-            ? Promise.reject(new Error("token store down"))
-            : tokenBacking.save(record),
-        get: (hash) => tokenBacking.get(hash),
-        markConsumed: (hash, at) => tokenBacking.markConsumed(hash, at),
-        deleteBySubject: (purpose, subject) =>
-          tokenBacking.deleteBySubject(purpose, subject),
-        replacePending: (record) =>
-          down
-            ? Promise.reject(new Error("token store down"))
-            : tokenBacking.replacePending(record),
+        store: {
+          save: (record) =>
+            down
+              ? Promise.reject(new Error("token store down"))
+              : tokenBacking.save(record),
+          get: (hash) => tokenBacking.get(hash),
+          markConsumed: (hash, at) => tokenBacking.markConsumed(hash, at),
+          deleteBySubject: (purpose, subject) =>
+            tokenBacking.deleteBySubject(purpose, subject),
+          replacePending: (record) =>
+            down
+              ? Promise.reject(new Error("token store down"))
+              : tokenBacking.replacePending(record),
+        },
       }),
       otp: {
         store: {
@@ -4697,7 +4699,7 @@ describe("IdentityService per-flow rate limiters", () => {
     const codes: CodeDeliveryMessage[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       otp: { store: new MemoryOtpStore() },
       delivery: {
         sendSignInCode: (msg) => {
@@ -5018,7 +5020,7 @@ describe("IdentityService resetPassword voids other credentials", () => {
     const codes: CodeDeliveryMessage[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
-      tokens: new TokenFlowService(tokenStore),
+      tokens: new TokenFlowService({ store: tokenStore }),
       otp: { store: new MemoryOtpStore() },
       delivery: {
         sendPasswordReset: (msg) => {
@@ -5103,7 +5105,7 @@ describe("IdentityService mailed links bind to the address they were sent to", (
     ) => IdentityUserStore<TestUser> = (store) => store,
   ) {
     const { store, changeEmail } = makeStore();
-    const tokens = new TokenFlowService(new MemoryTokenFlowStore());
+    const tokens = new TokenFlowService({ store: new MemoryTokenFlowStore() });
     const events: IdentityEvent[] = [];
     const sent = {
       reset: [] as DeliveryMessage[],
@@ -5812,7 +5814,7 @@ describe("IdentityService mail to the stored address", () => {
     const sent: Array<{ hook: string; to: string; token: string }> = [];
     const service = serviceWithoutSignInFloor({
       users,
-      tokens: new TokenFlowService(tokenStore),
+      tokens: new TokenFlowService({ store: tokenStore }),
       otp: { store: new MemoryOtpStore() },
       delivery: {
         sendPasswordReset: (msg) => {
@@ -5864,7 +5866,7 @@ describe("IdentityService mail to the stored address", () => {
     const sent: string[] = [];
     const service = serviceWithoutSignInFloor({
       users: { ...store, emailOf: () => undefined },
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       delivery: {
         sendPasswordReset: (msg) => {
           sent.push(msg.to);
@@ -5924,7 +5926,7 @@ describe("IdentityService mail to the stored address", () => {
         ...store,
         emailOf: () => Promise.reject(new Error("db down")),
       },
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       otp: { store: new MemoryOtpStore() },
       delivery: {
         sendPasswordReset: (msg) => {
@@ -5968,7 +5970,7 @@ describe("IdentityService mail to the stored address", () => {
     const otpStore = new MemoryOtpStore();
     const service = serviceWithoutSignInFloor({
       users: { ...store, emailOf: () => undefined },
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       otp: { store: otpStore },
       delivery: {
         sendSignInLink: (msg) => {

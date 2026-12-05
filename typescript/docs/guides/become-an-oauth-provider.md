@@ -1531,7 +1531,7 @@ import {
 const signingKey = await importSigningKeyJwk(
   JSON.parse(process.env.OIDC_SIGNING_KEY!),
 );
-const signingKeys = new StaticSigningKeyProvider(signingKey);
+const signingKeys = new StaticSigningKeyProvider([signingKey]);
 ```
 
 `StaticSigningKeyProvider` covers the fixed-key case. For rotation, use
@@ -1630,7 +1630,7 @@ import type {
   AuthorizationServerServices,
   SigningKeyProvider,
 } from "@udibo/oauth2/server/authorization";
-import type { BasicScope, ClientInterface } from "@udibo/oauth2/server";
+import { BasicScope, type ClientInterface } from "@udibo/oauth2/server";
 
 interface AppClient extends ClientInterface {
   id: string;
@@ -1659,11 +1659,11 @@ const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
   subjectOf: (user) => user.id,
   userClaims: (user, scope) => {
     const claims: Record<string, unknown> = {};
-    if (scope?.has("profile")) {
+    if (scope?.has(new BasicScope("profile"))) {
       claims.preferred_username = user.username;
       claims.name = user.name;
     }
-    if (scope?.has("email") && user.email) {
+    if (scope?.has(new BasicScope("email")) && user.email) {
       claims.email = user.email;
       claims.email_verified = user.emailVerified ?? false;
     }

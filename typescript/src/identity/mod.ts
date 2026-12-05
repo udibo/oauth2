@@ -77,6 +77,7 @@ export {
   type ResolvedToken,
   type TokenFlowRecord,
   TokenFlowService,
+  type TokenFlowServiceOptions,
   type TokenFlowStore,
   TokenPurpose,
   type TokenStatus,

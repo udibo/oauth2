@@ -177,7 +177,7 @@ export async function idpDev(
   const { keys, source } = await resolveSigningKeys(config);
   const idp = await startDevIdentityProvider({
     config,
-    signingKey: keys,
+    signingKeys: keys,
     adminToken: options.adminToken ?? readVariable(ADMIN_TOKEN_VARIABLE),
     allowRemoteAccess: options.allowRemoteAccess,
   });

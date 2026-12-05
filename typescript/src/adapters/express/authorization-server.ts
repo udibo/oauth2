@@ -192,8 +192,13 @@ export class ExpressAuthorizationServer<
    * this server's token service and stores the authenticated context on
    * `res.locals`. See {@link ExpressResourceServer.protect}.
    */
-  protect(requiredScope?: S | string): ExpressMiddleware {
-    return createProtectMiddleware(this.resourceServer, requiredScope);
+  protect(requiredScope?: string): ExpressMiddleware {
+    return createProtectMiddleware(
+      this.resourceServer,
+      requiredScope === undefined
+        ? undefined
+        : new this.resourceServer.Scope(requiredScope),
+    );
   }
 
   /**
@@ -201,11 +206,11 @@ export class ExpressAuthorizationServer<
    * request carries `requiredScope` without re-validating the token. See
    * {@link ExpressResourceServer.requireScope}.
    */
-  requireScope(requiredScope: S | string): ExpressMiddleware {
+  requireScope(requiredScope: string): ExpressMiddleware {
     return createRequireScopeMiddleware(
       this.resourceServer,
       "ExpressAuthorizationServer",
-      requiredScope,
+      new this.resourceServer.Scope(requiredScope),
     );
   }
 
@@ -229,7 +234,7 @@ export class ExpressAuthorizationServer<
    */
   authenticate(
     req: ExpressRequestLike | Request,
-    requiredScope?: S | string,
+    requiredScope?: S,
   ): Promise<AuthenticatedContext<Client, User, S>> {
     return authenticateExpressRequest(this.resourceServer, req, requiredScope);
   }

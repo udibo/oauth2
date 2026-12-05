@@ -105,9 +105,9 @@ export function lockingDeviceCodeExchangeServices(
   shape: { locksDeviceCodes?: boolean; awaitsBarrier?: boolean } = {},
 ): DeviceCodeExchangeContractServices<TestClient, TestUser> {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
     TestClient,
     TestUser,

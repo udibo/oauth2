@@ -312,25 +312,17 @@ export interface TokenStore<
     refreshToken: string,
   ): Promise<RefreshToken<Client, User, Scope> | undefined>;
 
-  /** Persists a refresh token and returns the saved record. */
-  save(
-    token: RefreshToken<Client, User, Scope>,
-  ): Promise<RefreshToken<Client, User, Scope>>;
-  /** Persists an access token and returns the saved record. */
-  save(token: Token<Client, User, Scope>): Promise<Token<Client, User, Scope>>;
   /**
-   * Persists either token kind and returns the saved record. Preserve
-   * `authenticationContext` on save and every read, including refresh and
-   * revoked records; never reconstruct it from a user's current session.
-   * Preserve `resource` exactly too when resource policy is enabled, on
-   * access, refresh and revoked records alike. The grants refuse a saved
-   * result that loses its binding, and the authorization code and refresh
-   * grants also read a bound token back through `getToken` and
-   * `getRefreshToken` to check it.
+   * Persists an access token, or a refresh token with its access token, and
+   * returns the saved record. Preserve `authenticationContext` on save and
+   * every read, including refresh and revoked records; never reconstruct it
+   * from a user's current session. Preserve `resource` exactly too when
+   * resource policy is enabled, on access, refresh and revoked records alike.
+   * The grants refuse a saved result that loses its binding, and the
+   * authorization code and refresh grants also read a bound token back
+   * through `getToken` and `getRefreshToken` to check it.
    */
-  save(
-    token: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
-  ): Promise<Token<Client, User, Scope> | RefreshToken<Client, User, Scope>>;
+  save<T extends Token<Client, User, Scope>>(token: T): Promise<T>;
 
   /**
    * Revokes a token by its raw value, as the revocation endpoint receives it.

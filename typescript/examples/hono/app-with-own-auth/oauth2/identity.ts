@@ -125,7 +125,9 @@ export const delivery: DeliveryHooks = {
 };
 
 /** Token flow shared with routes that `validate()` without consuming. */
-export const tokens = new TokenFlowService(new MemoryTokenFlowStore());
+export const tokens = new TokenFlowService({
+  store: new MemoryTokenFlowStore(),
+});
 
 /**
  * Ends a user's sessions on a credential change: the IDP login sessions, the

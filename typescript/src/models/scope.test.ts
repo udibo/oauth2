@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { thrown } from "../_test_assert.ts";
 import { InvalidScopeError } from "../errors.ts";
-import { BasicScope, NQCHAR, SCOPE, SCOPE_TOKEN } from "./scope.ts";
+import {
+  type AbstractScope,
+  BasicScope,
+  NQCHAR,
+  SCOPE,
+  SCOPE_TOKEN,
+} from "./scope.ts";
 
 describe("NQCHAR", () => {
   it("should match valid NQCHAR characters", () => {
@@ -143,16 +149,11 @@ describe("BasicScope", () => {
   });
 
   describe("from", () => {
-    it("should create from string", () => {
-      expect(BasicScope.from("a").toString()).toBe("a");
-      expect(BasicScope.from("a b a c").toString()).toBe("a b c");
-    });
-
     it("should create copy from BasicScope", () => {
       const original = new BasicScope("a b c");
       const copy = BasicScope.from(original);
       expect(copy.toString()).toBe("a b c");
-      copy.add("d");
+      copy.add(new BasicScope("d"));
       expect(original.toString()).toBe("a b c");
       expect(copy.toString()).toBe("a b c d");
     });
@@ -161,23 +162,23 @@ describe("BasicScope", () => {
   describe("has", () => {
     it("should return true for contained tokens", () => {
       const scope = new BasicScope("a b c");
-      expect(scope.has("a")).toBe(true);
-      expect(scope.has("b")).toBe(true);
-      expect(scope.has("c")).toBe(true);
+      expect(scope.has(new BasicScope("a"))).toBe(true);
+      expect(scope.has(new BasicScope("b"))).toBe(true);
+      expect(scope.has(new BasicScope("c"))).toBe(true);
     });
 
     it("should return false for non-contained tokens", () => {
       const scope = new BasicScope("a b c");
-      expect(scope.has("d")).toBe(false);
+      expect(scope.has(new BasicScope("d"))).toBe(false);
     });
 
     it("should check multiple tokens", () => {
       const scope = new BasicScope("a b c");
-      expect(scope.has("a b")).toBe(true);
-      expect(scope.has("b c")).toBe(true);
-      expect(scope.has("a b c")).toBe(true);
-      expect(scope.has("c d")).toBe(false);
-      expect(scope.has("d a")).toBe(false);
+      expect(scope.has(new BasicScope("a b"))).toBe(true);
+      expect(scope.has(new BasicScope("b c"))).toBe(true);
+      expect(scope.has(new BasicScope("a b c"))).toBe(true);
+      expect(scope.has(new BasicScope("c d"))).toBe(false);
+      expect(scope.has(new BasicScope("d a"))).toBe(false);
     });
 
     it("should accept BasicScope instance", () => {
@@ -191,15 +192,15 @@ describe("BasicScope", () => {
   describe("add", () => {
     it("should add tokens to scope", () => {
       const scope = new BasicScope();
-      expect(scope.add("a")).toBe(scope);
+      expect(scope.add(new BasicScope("a"))).toBe(scope);
       expect(scope.toString()).toBe("a");
-      expect(scope.add("b")).toBe(scope);
+      expect(scope.add(new BasicScope("b"))).toBe(scope);
       expect(scope.toString()).toBe("a b");
     });
 
     it("should handle duplicates", () => {
       const scope = new BasicScope("a b");
-      scope.add("b c");
+      scope.add(new BasicScope("b c"));
       expect(scope.toString()).toBe("a b c");
     });
 
@@ -211,7 +212,10 @@ describe("BasicScope", () => {
 
     it("should return this for chaining", () => {
       const scope = new BasicScope();
-      scope.add("a").add("b").add("c");
+      scope
+        .add(new BasicScope("a"))
+        .add(new BasicScope("b"))
+        .add(new BasicScope("c"));
       expect(scope.toString()).toBe("a b c");
     });
   });
@@ -219,13 +223,13 @@ describe("BasicScope", () => {
   describe("remove", () => {
     it("should remove tokens from scope", () => {
       const scope = new BasicScope("a b c d e f g");
-      expect(scope.remove("a")).toBe(scope);
+      expect(scope.remove(new BasicScope("a"))).toBe(scope);
       expect(scope.toString()).toBe("b c d e f g");
     });
 
     it("should handle multiple tokens", () => {
       const scope = new BasicScope("a b c d e");
-      scope.remove("b c");
+      scope.remove(new BasicScope("b c"));
       expect(scope.toString()).toBe("a d e");
     });
 
@@ -237,7 +241,7 @@ describe("BasicScope", () => {
 
     it("should handle non-existent tokens gracefully", () => {
       const scope = new BasicScope("a b c");
-      scope.remove("d e");
+      scope.remove(new BasicScope("d e"));
       expect(scope.toString()).toBe("a b c");
     });
   });
@@ -245,17 +249,17 @@ describe("BasicScope", () => {
   describe("equals", () => {
     it("should return true for equal scopes", () => {
       const scope = new BasicScope("a b c");
-      expect(scope.equals("a b c")).toBe(true);
-      expect(scope.equals("b c a")).toBe(true);
+      expect(scope.equals(new BasicScope("a b c"))).toBe(true);
+      expect(scope.equals(new BasicScope("b c a"))).toBe(true);
       expect(scope.equals(new BasicScope("a b c"))).toBe(true);
     });
 
     it("should return false for different scopes", () => {
       const scope = new BasicScope("a b c");
-      expect(scope.equals("a")).toBe(false);
-      expect(scope.equals("a b")).toBe(false);
-      expect(scope.equals("a b c d")).toBe(false);
-      expect(scope.equals("a d c")).toBe(false);
+      expect(scope.equals(new BasicScope("a"))).toBe(false);
+      expect(scope.equals(new BasicScope("a b"))).toBe(false);
+      expect(scope.equals(new BasicScope("a b c d"))).toBe(false);
+      expect(scope.equals(new BasicScope("a d c"))).toBe(false);
     });
   });
 
@@ -268,7 +272,7 @@ describe("BasicScope", () => {
 
     it("should allow adding after clear", () => {
       const scope = new BasicScope("a b c");
-      scope.clear().add("x y");
+      scope.clear().add(new BasicScope("x y"));
       expect(scope.toString()).toBe("x y");
     });
   });
@@ -294,14 +298,12 @@ describe("BasicScope", () => {
       expect(scope2.toString()).toBe("b d e f");
     });
 
-    it("should accept strings as arguments", () => {
-      const intersectionScope = BasicScope.intersection("a b c e", "b d e f");
-      expect(intersectionScope.toString()).toBe("b e");
-    });
-
-    it("should accept mixed BasicScope and string arguments", () => {
-      const scope1 = new BasicScope("a b c e");
-      const intersectionScope = BasicScope.intersection(scope1, "b d e f");
+    it("intersects any AbstractScope, not only BasicScope", () => {
+      const other: AbstractScope = new BasicScope("b d e f");
+      const intersectionScope = BasicScope.intersection(
+        new BasicScope("a b c e"),
+        other,
+      );
       expect(intersectionScope.toString()).toBe("b e");
     });
   });

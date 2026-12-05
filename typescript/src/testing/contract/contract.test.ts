@@ -93,9 +93,9 @@ runClientServiceContractTests<TestClient, TestUser>({
   describeName: "MemoryClientService satisfies ClientServiceInterface contract",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     return { userService, clientService };
   },
   addUser: (svc, user, pw) =>
@@ -113,9 +113,9 @@ runTokenExchangeContractTests<TestClient, TestUser>({
     "MemoryTokenStore satisfies the token exchange storage contract",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
@@ -137,9 +137,9 @@ runDpopTokenStorageContractTests<TestClient, TestUser>({
   describeName: "MemoryTokenStore satisfies the DPoP token storage contract",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
@@ -157,9 +157,9 @@ runTokenStoreContractTests<TestClient, TestUser>({
   supportedRefreshResource: "https://api.example.com/inventory",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
@@ -190,7 +190,7 @@ runTokenGeneratorContractTests<TestClient, TestUser>({
   describeName: "jwtTokenGenerator satisfies TokenGenerator contract",
   makeGenerator: async () =>
     jwtTokenGenerator({
-      signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+      signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
       issuer: "https://as.example.com",
     }),
 });
@@ -200,9 +200,9 @@ runTokenRotationContractTests<TestClient, TestUser>({
   rotateAwaitsBarrier: false,
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,
@@ -222,9 +222,9 @@ runCodeExchangeContractTests<TestClient, TestUser>({
   exchangeAwaitsBarrier: false,
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const authorizationCodeService = new MemoryAuthorizationCodeService<
       TestClient,
       TestUser
@@ -253,9 +253,9 @@ runAuthorizationCodeServiceContractTests<TestClient, TestUser>({
   supportedResource: "https://api.example.com/inventory",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const authorizationCodeService = new MemoryAuthorizationCodeService<
       TestClient,
       TestUser
@@ -277,9 +277,9 @@ runDeviceAuthorizationServiceContractTests<TestClient, TestUser>({
     "MemoryDeviceAuthorizationService satisfies DeviceAuthorizationServiceInterface contract",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
       TestClient,
       TestUser

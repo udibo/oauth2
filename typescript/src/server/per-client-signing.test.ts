@@ -84,7 +84,7 @@ describe("per-client JWT access token algorithm", () => {
 
   it("refuses to sign for a client whose algorithm has no current key", async () => {
     const { generateAccessToken: generate } = jwtTokenGenerator({
-      signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+      signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
       issuer: "https://auth.example.com",
     });
 
@@ -101,7 +101,7 @@ describe("per-client JWT access token algorithm", () => {
 describe("per-client access token format", () => {
   it("issues an opaque access token to a client whose accessTokenFormat is opaque, and a JWT otherwise", async () => {
     const { generateAccessToken: generate } = jwtTokenGenerator({
-      signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+      signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
       issuer: "https://auth.example.com",
     });
 
@@ -157,9 +157,9 @@ describe("checkClientTokenSizes", () => {
   });
 
   it("estimates an ID token with a short nonce at or a little above the size the server issues", async () => {
-    const signingKeys = new StaticSigningKeyProvider(
+    const signingKeys = new StaticSigningKeyProvider([
       await generateSigningKey(),
-    );
+    ]);
     const claims = { name: "Test User", email: "user@example.com" };
     const sizes = await checkClientTokenSizes(
       { id: "client-1" },
@@ -184,9 +184,9 @@ describe("checkClientTokenSizes", () => {
   });
 
   it("accepts a token exactly at its budget and refuses it one byte under", async () => {
-    const signingKeys = new StaticSigningKeyProvider(
+    const signingKeys = new StaticSigningKeyProvider([
       await generateSigningKey(),
-    );
+    ]);
     const options = { signingKeys, issuer: "https://auth.example.com" };
     const { idToken, accessToken } = await checkClientTokenSizes(
       { id: "client-1" },
@@ -217,7 +217,7 @@ describe("checkClientTokenSizes", () => {
     const sizes = await checkClientTokenSizes(
       { id: "machine" },
       {
-        signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+        signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
         issuer: "https://auth.example.com",
         idToken: false,
         maxIdTokenBytes: 1,
@@ -232,7 +232,7 @@ describe("checkClientTokenSizes", () => {
     const sizes = await checkClientTokenSizes(
       { id: "client-1", accessTokenFormat: "opaque" },
       {
-        signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+        signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
         issuer: "https://auth.example.com",
       },
     );
@@ -241,9 +241,9 @@ describe("checkClientTokenSizes", () => {
   });
 
   it("refuses a client whose ID token claims push it past the budget, naming the expected size", async () => {
-    const signingKeys = new StaticSigningKeyProvider(
+    const signingKeys = new StaticSigningKeyProvider([
       await generateSigningKey(),
-    );
+    ]);
 
     await expect(
       checkClientTokenSizes(
@@ -264,7 +264,9 @@ describe("checkClientTokenSizes", () => {
       checkClientTokenSizes(
         { id: "client-1" },
         {
-          signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+          signingKeys: new StaticSigningKeyProvider([
+            await generateSigningKey(),
+          ]),
           issuer: "https://auth.example.com",
           maxAccessTokenBytes: 100,
         },
@@ -307,7 +309,7 @@ describe("checkClientTokenSizes", () => {
 
   it("refuses a client whose ID or access token algorithm has no current key", async () => {
     const options = {
-      signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+      signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
       issuer: "https://auth.example.com",
     };
 

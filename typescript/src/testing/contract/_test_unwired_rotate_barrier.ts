@@ -28,9 +28,9 @@ runTokenRotationContractTests<TestClient, TestUser>({
     "a store that awaits between its claim and its insert, takes no family lock, and leaves the barrier unwired",
   makeServices: (barriers) => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const tokenService = new UnwiredGapTokenService(barriers);
     return { userService, clientService, tokenService };
   },

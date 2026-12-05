@@ -79,9 +79,9 @@ async function fixture(
   } = {},
 ) {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   await userService.add(ALICE, "unused");
   await clientService.add(CLIENT, SECRET);
   const authorizationCodeService = new MemoryAuthorizationCodeService<
@@ -115,7 +115,7 @@ async function fixture(
     options.audience === undefined
       ? opaqueTokenGenerator<TestClient, TestUser>()
       : jwtTokenGenerator<TestClient, TestUser>({
-          signingKeys: new StaticSigningKeyProvider(signingKey),
+          signingKeys: new StaticSigningKeyProvider([signingKey]),
           issuer: ISSUER,
           audience: options.audience,
         });
@@ -138,7 +138,7 @@ async function fixture(
   const server = new AuthorizationServer({
     resolve: () => ({ services, issuer: ISSUER }),
     grants: { authorization_code: codeGrant, refresh_token: refreshGrant },
-    signingKeys: new StaticSigningKeyProvider(signingKey),
+    signingKeys: new StaticSigningKeyProvider([signingKey]),
     introspectionClaims: () => ({ aud: OTHER }),
   });
   const generated = vi.spyOn(tokenGenerator, "generateAccessToken");

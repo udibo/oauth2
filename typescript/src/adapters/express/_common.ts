@@ -237,7 +237,7 @@ export function createProtectMiddleware<
   S extends AbstractScope,
 >(
   server: ResourceServer<Client, User, S>,
-  requiredScope?: S | string,
+  requiredScope?: S,
 ): ExpressMiddleware {
   return (req, res, next) => {
     Promise.resolve()
@@ -268,7 +268,7 @@ export function createRequireScopeMiddleware<
 >(
   server: ResourceServer<Client, User, S>,
   adapterName: string,
-  requiredScope: S | string,
+  requiredScope: S,
 ): ExpressMiddleware {
   return assertingMiddleware(server, adapterName, ({ scope }) =>
     server.assertScope(scope, requiredScope),
@@ -335,7 +335,7 @@ export function authenticateExpressRequest<
 >(
   server: ResourceServer<Client, User, S>,
   req: ExpressRequestLike | Request,
-  requiredScope?: S | string,
+  requiredScope?: S,
 ): Promise<AuthenticatedContext<Client, User, S>> {
   if (!(req instanceof Request)) {
     return baseAuthenticate(
@@ -357,7 +357,7 @@ function baseAuthenticate<
 >(
   server: ResourceServer<Client, User, S>,
   request: Request,
-  requiredScope?: S | string,
+  requiredScope?: S,
 ): Promise<AuthenticatedContext<Client, User, S>> {
   // oxlint-disable-next-line typescript/no-explicit-any
   const base: any = ResourceServer.prototype;

@@ -103,6 +103,7 @@ export {
 export type {
   OrganizationContext,
   OrganizationMatch,
+  OrganizationRequirement,
 } from "../models/authorization.ts";
 export { isOAuth2Error, OAuth2Error } from "../errors.ts";
 export {

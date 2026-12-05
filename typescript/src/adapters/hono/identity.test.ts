@@ -30,7 +30,7 @@ interface TestUser {
 function build(
   withAuthHook = true,
   passwordPolicy?: PasswordPolicy,
-  csrf?: HonoIdentityCsrfOptions | false,
+  csrf?: HonoIdentityCsrfOptions,
   maxBodyBytes?: number,
   sessionUserId: HonoIdentityOptions<TestUser>["sessionUserId"] | null = (c) =>
     c.req.header(SESSION_HEADER),
@@ -85,7 +85,7 @@ function build(
   const sent: DeliveryMessage[] = [];
   const service = new IdentityService<TestUser>({
     users: store,
-    tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+    tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
     passwordPolicy,
     delivery: {
       sendPasswordReset: (m) => {
@@ -379,7 +379,7 @@ describe("honoIdentityRoutes", () => {
     };
     const service = new IdentityService<TestUser>({
       users: store,
-      tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
     });
     const app = new Hono();
     app.route(
@@ -645,8 +645,18 @@ describe("honoIdentityRoutes cross-site protection", () => {
     await res.body?.cancel();
   });
 
-  it("mounts no guard at all when csrf is false", async () => {
-    const { app } = build(true, undefined, false);
+  it("keeps the guard when an untyped caller passes a bare false", async () => {
+    const { app } = build(true, undefined, false as never);
+    const res = await postForm(app, "/auth/signup", credentials, {
+      origin: "https://evil.example",
+      "sec-fetch-site": "cross-site",
+    });
+    expect(res.status).toStrictEqual(403);
+    await res.body?.cancel();
+  });
+
+  it("mounts no guard at all when csrf is disabled", async () => {
+    const { app } = build(true, undefined, { enabled: false });
     const res = await postForm(app, "/auth/signup", credentials, {
       origin: "https://evil.example",
       "sec-fetch-site": "cross-site",

@@ -62,9 +62,9 @@ describe("MemoryUserService credential accessors", () => {
 describe("MemoryTokenStore.isWithinReplayGrace", () => {
   async function tokenStore() {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,
       userService,

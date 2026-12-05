@@ -24,7 +24,7 @@ const testClient: TestClient = { id: "client-1", confidential: true };
 
 async function createTestGrant() {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const tokenService = new MemoryTokenStore({ clientService, userService });
 
   await userService.add(testUser, "password");
@@ -183,7 +183,7 @@ describe("ClientCredentialsGrant", () => {
       ) => ClientServiceInterface<TestClient, TestUser>,
     ) {
       const userService = new MemoryUserService();
-      const memoryClientService = new MemoryClientService(userService);
+      const memoryClientService = new MemoryClientService({ userService });
       await memoryClientService.add(machineClient, "machine-secret");
       await memoryClientService.add(publicClient);
       const clientService =

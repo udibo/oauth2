@@ -107,10 +107,9 @@ export function signingAlgorithmsOf(
 }
 
 function currentKeysByAlgorithm(
-  keys: SigningKey | readonly SigningKey[],
+  list: readonly SigningKey[],
 ): Map<SigningAlgorithm, SigningKey> {
-  const list: readonly SigningKey[] = Array.isArray(keys) ? keys : [keys];
-  if (list.length === 0)
+  if (!Array.isArray(list) || list.length === 0)
     throw new Error("at least one signing key is required");
   const byAlgorithm = new Map<SigningAlgorithm, SigningKey>();
   const kids = new Set<string>();
@@ -166,7 +165,7 @@ export class StaticSigningKeyProvider implements SigningKeyProvider {
    * @throws {Error} When no key is given or two keys share an algorithm or a
    * `kid`.
    */
-  constructor(keys: SigningKey | readonly SigningKey[]) {
+  constructor(keys: readonly SigningKey[]) {
     this.#keys = currentKeysByAlgorithm(keys);
     this.signingAlgorithms = [...this.#keys.keys()];
   }
@@ -187,17 +186,17 @@ export class StaticSigningKeyProvider implements SigningKeyProvider {
 /** Options for {@link RotatingSigningKeyProvider}. */
 export interface RotatingSigningKeyProviderOptions {
   /**
-   * The key new tokens are signed with, or one key per algorithm with the
+   * The keys new tokens are signed with: one, or one per algorithm with the
    * default first. The signing key's `kid` is stamped into every JWS.
    */
-  current: SigningKey | readonly SigningKey[];
+  current: readonly SigningKey[];
   /**
    * Keys retired from signing but still published in JWKS so tokens minted
    * before the rotation keep verifying. Omit (or pass `[]`) for the single-key
    * steady state, where this provider behaves exactly like
    * {@link StaticSigningKeyProvider}.
    */
-  previous?: SigningKey[];
+  previous?: readonly SigningKey[];
 }
 
 /**
@@ -223,7 +222,7 @@ export interface RotatingSigningKeyProviderOptions {
  * @example
  * ```ts
  * const provider = new RotatingSigningKeyProvider({
- *   current: await importSigningKeyJwk(JSON.parse(currentJwk)),
+ *   current: [await importSigningKeyJwk(JSON.parse(currentJwk))],
  *   previous: [await importSigningKeyJwk(JSON.parse(oldJwk))],
  * });
  * ```
@@ -827,7 +826,7 @@ const PLACEHOLDER_43 = "x".repeat(43);
  *   StaticSigningKeyProvider,
  * } from "@udibo/oauth2/server/authorization";
  *
- * const signingKeys = new StaticSigningKeyProvider(await generateSigningKey());
+ * const signingKeys = new StaticSigningKeyProvider([await generateSigningKey()]);
  * const sizes = await checkClientTokenSizes(
  *   { id: "dashboard", idTokenSignedResponseAlg: "ES256" },
  *   {

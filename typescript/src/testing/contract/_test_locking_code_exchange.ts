@@ -155,9 +155,9 @@ export function lockingCodeExchangeServices(
   } = {},
 ): CodeExchangeContractServices<TestClient, TestUser> {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const locks = new CodeLocks();
   const authorizationCodeService = new LockingAuthorizationCodeService(
     { clientService, userService },

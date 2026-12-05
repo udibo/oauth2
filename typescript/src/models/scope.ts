@@ -27,16 +27,16 @@ export interface AbstractScope {
   clear(): this;
 
   /** Adds all scope tokens in the passed in scope to this scope. */
-  add(scope: AbstractScope | string): this;
+  add(scope: AbstractScope): this;
 
   /** Removes all scope tokens in the passed in scope from this scope. */
-  remove(scope: AbstractScope | string): this;
+  remove(scope: AbstractScope): this;
 
   /** Checks that this scope has all scope tokens in the passed in scope. */
-  has(scope: AbstractScope | string): boolean;
+  has(scope: AbstractScope): boolean;
 
   /** Checks that this scope is equal to the passed in scope. */
-  equals(scope: AbstractScope | string): boolean;
+  equals(scope: AbstractScope): boolean;
 
   /** Returns the number of scope tokens. */
   readonly size: number;
@@ -79,29 +79,22 @@ export class BasicScope implements AbstractScope {
     this.tokens = scope ? new Set(scope.match(SCOPE_TOKEN)) : new Set();
   }
 
-  /** Creates a new scope from a scope. */
-  static from(scope: BasicScope | string): BasicScope {
-    if (typeof scope === "string") return new BasicScope(scope);
-    const result = new BasicScope();
-    result.add(scope);
-    return result;
+  /** Creates a new scope with the scope tokens of `scope`. */
+  static from(scope: AbstractScope): BasicScope {
+    return new BasicScope().add(scope);
   }
 
   /** Creates a new scope with all scope tokens from both scopes. */
-  static union(a: BasicScope | string, b: BasicScope | string): BasicScope {
+  static union(a: AbstractScope, b: AbstractScope): BasicScope {
     return BasicScope.from(a).add(b);
   }
 
   /** Creates a new scope with all scope tokens that are present in both scopes. */
-  static intersection(
-    a: BasicScope | string,
-    b: BasicScope | string,
-  ): BasicScope {
+  static intersection(a: AbstractScope, b: AbstractScope): BasicScope {
     const result = new BasicScope();
-    const scopeA = typeof a === "string" ? new BasicScope(a) : a;
-    const scopeB = typeof b === "string" ? new BasicScope(b) : b;
-    for (const token of scopeA) {
-      if (scopeB.tokens.has(token)) result.tokens.add(token);
+    const other = BasicScope.from(b);
+    for (const token of a) {
+      if (other.tokens.has(token)) result.tokens.add(token);
     }
     return result;
   }
@@ -114,9 +107,8 @@ export class BasicScope implements AbstractScope {
   }
 
   /** Adds all scope tokens in the passed in scope to this scope. */
-  add(scope: AbstractScope | string): this {
-    const other = typeof scope === "string" ? new BasicScope(scope) : scope;
-    for (const token of other) {
+  add(scope: AbstractScope): this {
+    for (const token of scope) {
       this.tokens.add(token);
     }
     delete this.stringCache;
@@ -124,9 +116,8 @@ export class BasicScope implements AbstractScope {
   }
 
   /** Removes all scope tokens in the passed in scope from this scope. */
-  remove(scope: AbstractScope | string): this {
-    const other = typeof scope === "string" ? new BasicScope(scope) : scope;
-    for (const token of other) {
+  remove(scope: AbstractScope): this {
+    for (const token of scope) {
       this.tokens.delete(token);
     }
     delete this.stringCache;
@@ -134,19 +125,17 @@ export class BasicScope implements AbstractScope {
   }
 
   /** Checks that this scope has all scope tokens in the passed in scope. */
-  has(scope: AbstractScope | string): boolean {
-    const other = typeof scope === "string" ? new BasicScope(scope) : scope;
-    for (const token of other) {
+  has(scope: AbstractScope): boolean {
+    for (const token of scope) {
       if (!this.tokens.has(token)) return false;
     }
     return true;
   }
 
   /** Checks that this scope is equal to the passed in scope. */
-  equals(scope: AbstractScope | string): boolean {
-    const other = typeof scope === "string" ? new BasicScope(scope) : scope;
-    if (this.tokens.size !== other.size) return false;
-    for (const token of other) {
+  equals(scope: AbstractScope): boolean {
+    if (this.tokens.size !== scope.size) return false;
+    for (const token of scope) {
       if (!this.tokens.has(token)) return false;
     }
     return true;

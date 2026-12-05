@@ -159,7 +159,7 @@ function harness(options?: { withoutSessions?: boolean }) {
   const service = new IdentityService<User>({
     failedSignInFloorMs: 0,
     users: store,
-    tokens: new TokenFlowService(tokens),
+    tokens: new TokenFlowService({ store: tokens }),
     otp: { store: otp },
     passwords: {
       hash: (password) =>

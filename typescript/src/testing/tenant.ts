@@ -841,7 +841,9 @@ export async function createFakeTenant(
 ): Promise<FakeTenant> {
   const issuer = new URL(options.issuer).origin;
   const clock = options.clock ?? systemClock;
-  const signingKeys = new StaticSigningKeyProvider(await generateSigningKey());
+  const signingKeys = new StaticSigningKeyProvider([
+    await generateSigningKey(),
+  ]);
   const users = new Map<string, FakeTenantUser>();
   const userMetadata = new Map<string, Record<string, unknown>>();
   const organizations = new Map<string, Organization>();
@@ -935,7 +937,7 @@ export async function createFakeTenant(
   const clientService = new MemoryClientService<
     FakeTenantClient,
     FakeTenantUser
-  >(userService);
+  >({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService<
     FakeTenantClient,
     FakeTenantUser,
