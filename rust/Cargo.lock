@@ -1527,6 +1527,7 @@ dependencies = [
  "p256",
  "serde_json",
  "sha2",
+ "tracing",
  "udibo-oauth2",
  "udibo-oauth2-identity",
  "url",

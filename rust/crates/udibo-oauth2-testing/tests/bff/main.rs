@@ -14,9 +14,11 @@
     reason = "test helpers fail by panicking; each module uses part of the harness"
 )]
 
+mod backchannel;
 mod cookie_defaults;
 mod csrf;
 mod login_continuation;
+mod rp_logout;
 mod session_cookie_size;
 mod session_lifetime;
 mod store_configuration;
@@ -953,4 +955,54 @@ impl Fixture {
             }
         })));
     }
+}
+
+/// The `WARN` and `ERROR` messages logged while `run` runs on this thread.
+pub(crate) fn warnings_during<R>(run: impl FnOnce() -> R) -> (R, Vec<String>) {
+    let messages = Arc::new(Mutex::new(Vec::new()));
+    let result = tracing::subscriber::with_default(Warnings(Arc::clone(&messages)), run);
+    let messages = messages
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    (result, messages)
+}
+
+struct Warnings(Arc<Mutex<Vec<String>>>);
+
+struct Message(String);
+
+impl tracing::field::Visit for Message {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        if field.name() == "message" {
+            self.0 = format!("{value:?}");
+        }
+    }
+}
+
+impl tracing::Subscriber for Warnings {
+    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+        *metadata.level() <= tracing::Level::WARN
+    }
+
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+
+    fn event(&self, event: &tracing::Event<'_>) {
+        let mut message = Message(String::new());
+        event.record(&mut message);
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(message.0);
+    }
+
+    fn enter(&self, _span: &tracing::span::Id) {}
+
+    fn exit(&self, _span: &tracing::span::Id) {}
 }
