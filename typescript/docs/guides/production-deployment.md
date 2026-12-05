@@ -37,6 +37,7 @@ cookie.
 | Email codes                  | `OtpStore`                                         | Atomic attempt increments; boolean `consume` that retires the pair's older codes; protect low-entropy code hashes                                                          |
 | MFA                          | `MfaStore`                                         | Protect TOTP secrets; atomically consume recovery codes                                                                                   |
 | Rate limits and lockout      | `RateLimitStore` / `LockoutStore`                  | Shared counters and expiry across instances                                                                                               |
+| Shared discovery documents  | `DiscoveryCache`                                   | Never keep a failed load; when overlapping misses share one load, every waiting caller gets its outcome, error included                    |
 
 Run the appropriate contract suite from `@udibo/oauth2/testing/contract` or
 `@udibo/oauth2/hono/bff/testing` against your actual adapter. Test concurrent

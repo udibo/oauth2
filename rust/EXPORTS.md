@@ -886,6 +886,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `runLockoutStoreContractTests` | `udibo_oauth2_testing::contract::run_lockout_store_contract_tests` |  |  |
 | `AuthRequestStorageContractOptions` | `udibo_oauth2_testing::contract::AuthRequestStorageContractOptions` |  |  |
 | `runAuthRequestStorageContractTests` | `udibo_oauth2_testing::contract::run_auth_request_storage_contract_tests` |  |  |
+| `DiscoveryCacheContractOptions` | `udibo_oauth2_testing::contract::DiscoveryCacheFixture` |  | A trait the fixture type implements; `new` builds a fresh cache per case. |
+| `runDiscoveryCacheContractTests` | `udibo_oauth2_testing::contract::run_discovery_cache_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
 | `runTenantContractTests` | `udibo_oauth2_testing::contract::run_tenant_contract_tests` |  |  |
 | `TenantContractClient` | `udibo_oauth2_testing::contract::TenantContractClient` |  |  |
 | `TenantContractFixture` | `udibo_oauth2_testing::contract::TenantContractFixture` |  |  |
