@@ -38,7 +38,7 @@ import {
   type RequireConditions,
 } from "../models/authorization.ts";
 import type { TokenReaderInterface } from "./services/token.ts";
-import { copyErrorHeaders, oauth2ErrorResponse } from "./_error-response.ts";
+import { oauth2ErrorResponse } from "./_error-response.ts";
 import { assertClockSkewSeconds } from "./_clock-skew.ts";
 import {
   assertRealm,
@@ -495,7 +495,7 @@ export class ResourceServer<
     if (this.errorFormat !== "problem-details") {
       return oauth2ErrorResponse(oauth2Error);
     }
-    return copyErrorHeaders(oauth2Error, oauth2Error.getResponse());
+    return oauth2Error.getResponse();
   }
 
   /**

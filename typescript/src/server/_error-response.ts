@@ -7,14 +7,14 @@
 
 import type { OAuth2Error } from "../errors.ts";
 
-/** Copies the error's headers onto the response, except `Content-Type`, which the serializer owns. */
-export function copyErrorHeaders(
+/** Appends the error's headers to a response that carries only `Content-Type`, which the serializer owns, keeping every `Set-Cookie` field in order. */
+function appendErrorHeaders(
   oauth2Error: OAuth2Error,
   response: Response,
 ): Response {
   for (const [key, value] of oauth2Error.headers) {
     if (key.toLowerCase() === "content-type") continue;
-    response.headers.set(key, value);
+    response.headers.append(key, value);
   }
   return response;
 }
@@ -33,7 +33,7 @@ export function oauth2ErrorResponse(oauth2Error: OAuth2Error): Response {
   if (errorUri) {
     body.error_uri = errorUri;
   }
-  return copyErrorHeaders(
+  return appendErrorHeaders(
     oauth2Error,
     new Response(JSON.stringify(body), {
       status: oauth2Error.status,
