@@ -4,6 +4,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 
 use crate::OAuth2Types;
+#[cfg(feature = "authorization")]
+use crate::authorization::IssuedToken;
 use crate::error::OAuth2Error;
 use crate::models::Token;
 #[cfg(feature = "authorization")]
@@ -114,7 +116,7 @@ pub trait TokenStore<T: OAuth2Types>: TokenReader<T> {
 )]
 pub enum CodeExchange<T: OAuth2Types> {
     /// The store claimed the code and saved this token.
-    Exchanged(Token<T>),
+    Exchanged(IssuedToken<T>),
     /// The code was already claimed, or never stored; nothing was saved.
     /// The grant answers `invalid_grant`, and the authorization code grant
     /// checks the presentation for replay.
@@ -130,8 +132,9 @@ pub enum CodeExchange<T: OAuth2Types> {
 #[cfg(feature = "authorization")]
 #[async_trait]
 pub trait AuthorizationCodeTokenStore<T: OAuth2Types>: TokenStore<T> {
-    /// Claims the presented `code` and saves `token`, issued from it, as one
-    /// step, or does neither. Key the claim and the saved token on `code`,
+    /// Claims the presented `code` and saves `token`, issued from it, with its
+    /// refresh token when it has one, as one step, or does neither. Key the
+    /// claim and the saved token on `code`,
     /// never on `authorization_code.code`: `authorization_code` is the
     /// record the grant read for it, passed so the store can check the token
     /// against it. Concurrent calls for one code save exactly one token.
@@ -153,7 +156,7 @@ pub trait AuthorizationCodeTokenStore<T: OAuth2Types>: TokenStore<T> {
         &self,
         code: &str,
         authorization_code: &AuthorizationCode<T>,
-        token: Token<T>,
+        token: IssuedToken<T>,
     ) -> Result<CodeExchange<T>, OAuth2Error>;
 
     /// Revokes every token issued from `code`, and their rotation families as
@@ -191,7 +194,7 @@ pub trait DeviceCodeTokenStore<T: OAuth2Types>: TokenStore<T> {
         &self,
         device_code: &str,
         authorization: &DeviceAuthorization<T>,
-        token: Token<T>,
+        token: IssuedToken<T>,
     ) -> Result<CodeExchange<T>, OAuth2Error>;
 }
 

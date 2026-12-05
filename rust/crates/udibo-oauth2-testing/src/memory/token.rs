@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use udibo_oauth2::OAuth2Types;
+use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::crypto::sha256_hash;
 use udibo_oauth2::error::OAuth2Error;
@@ -433,13 +434,13 @@ where
         &self,
         code: &str,
         _authorization_code: &AuthorizationCode<T>,
-        mut token: Token<T>,
+        mut token: IssuedToken<T>,
     ) -> Result<CodeExchange<T>, OAuth2Error> {
         let codes = self.codes.as_ref().ok_or_else(|| {
             refused("MemoryTokenStore needs an authorization code service to exchange codes")
         })?;
-        token.code = Some(code.to_owned().into());
-        let stored = Self::prepare(&token, None);
+        token.token_mut().code = Some(code.to_owned().into());
+        let stored = Self::prepare(token.token(), token.refresh_token());
         let mut state = lock(&self.state);
         if !codes.claim(&sha256_hash(code)) {
             return Ok(CodeExchange::Claimed);
@@ -491,14 +492,14 @@ where
         &self,
         device_code: &str,
         _authorization: &DeviceAuthorization<T>,
-        token: Token<T>,
+        token: IssuedToken<T>,
     ) -> Result<CodeExchange<T>, OAuth2Error> {
         let devices = self.devices.as_ref().ok_or_else(|| {
             refused(
                 "MemoryTokenStore needs a device authorization service to exchange device codes",
             )
         })?;
-        let stored = Self::prepare(&token, None);
+        let stored = Self::prepare(token.token(), token.refresh_token());
         let mut state = lock(&self.state);
         if !devices.claim(&sha256_hash(device_code)) {
             return Ok(CodeExchange::Claimed);

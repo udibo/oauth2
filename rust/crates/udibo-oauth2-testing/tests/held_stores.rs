@@ -14,6 +14,8 @@ use std::task::{Poll, Waker};
 use std::time::Duration;
 
 use common::{App, Memory, TokenShape};
+use udibo_oauth2::authorization::IssuedToken;
+use udibo_oauth2::authorization::grants::save_issued_token;
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, RefreshToken, Token};
 use udibo_oauth2::services::{
@@ -164,7 +166,7 @@ impl AuthorizationCodeTokenStore<App> for Held {
         &self,
         code: &str,
         authorization_code: &AuthorizationCode<App>,
-        token: Token<App>,
+        token: IssuedToken<App>,
     ) -> Result<CodeExchange<App>, OAuth2Error> {
         let _guard = self.lock(code).await;
         if self.fault == Fault::Burns {
@@ -173,8 +175,10 @@ impl AuthorizationCodeTokenStore<App> for Held {
             }
             self.after_claim().await?;
             let mut token = token;
-            token.code = Some(code.to_owned().into());
-            return self.inner.save(token).await.map(CodeExchange::Exchanged);
+            token.token_mut().code = Some(code.to_owned().into());
+            return save_issued_token(&*self.inner, token)
+                .await
+                .map(CodeExchange::Exchanged);
         }
         if self.codes.get(code).await?.is_none() {
             return Ok(CodeExchange::Claimed);
@@ -204,7 +208,7 @@ impl DeviceCodeTokenStore<App> for Held {
         &self,
         device_code: &str,
         authorization: &DeviceAuthorization<App>,
-        token: Token<App>,
+        token: IssuedToken<App>,
     ) -> Result<CodeExchange<App>, OAuth2Error> {
         let _guard = self.lock(device_code).await;
         if self.fault == Fault::Burns {
@@ -216,7 +220,9 @@ impl DeviceCodeTokenStore<App> for Held {
                 return Ok(CodeExchange::Claimed);
             }
             self.after_claim().await?;
-            return self.inner.save(token).await.map(CodeExchange::Exchanged);
+            return save_issued_token(&*self.inner, token)
+                .await
+                .map(CodeExchange::Exchanged);
         }
         if self
             .devices

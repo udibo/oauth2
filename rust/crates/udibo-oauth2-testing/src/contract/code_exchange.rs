@@ -15,6 +15,7 @@ use std::time::{Duration, SystemTime};
 
 use futures_util::future::maybe_done;
 use udibo_oauth2::OAuth2Types;
+use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::crypto::{random_token, sha256_hash};
 use udibo_oauth2::models::{AuthorizationCode, Token};
 use udibo_oauth2::pkce::{generate_code_challenge, generate_code_verifier};
@@ -387,7 +388,11 @@ pub async fn keys_claim_saved_token_presented<F: ClaimFixture + AuthorizationCod
     let store = fixture.token_store();
 
     let exchange = store
-        .exchange_code(presented.code.code.expose_secret(), &record, token)
+        .exchange_code(
+            presented.code.code.expose_secret(),
+            &record,
+            IssuedToken::Access(token),
+        )
         .await
         .unwrap();
 
