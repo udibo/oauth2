@@ -85,8 +85,11 @@ transport own its network policy. `DoResourceWithRefresh` makes one retry
 for a replayable request after a matching invalid-token challenge and returns
 the updated credential to the session owner.
 
-A Go client exposes upstream protocol errors to its caller with
-`Error.IsUpstream`. Endpoint conversion and response writing redact those
+Direct client operations return a marked `*Error` for failures reported by the
+issuer and failures detected while performing the exchange. This includes
+callback validation, transport timeouts and ID token verification. Callers
+can use `Error.IsUpstream` to inspect the mark and `errors.Is` to inspect an
+underlying diagnostic. A canceled request returns its context error. Endpoint conversion and response writing redact those
 errors to `server_error`. Wrapped service errors retain the cause privately.
 The exchange classifier inspects wrapped local OAuth errors as specified in
 `spec/exchange.yaml`; an upstream error never spends the presented code.

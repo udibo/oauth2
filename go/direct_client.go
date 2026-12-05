@@ -212,7 +212,7 @@ func (c *DirectClient) request(ctx context.Context, target string, form url.Valu
 		if status >= 400 && status < 500 && parseErr == nil {
 			code := memberString(fields, "error")
 			if _, ok := errorCodes[code]; ok {
-				return nil, upstreamError(code, memberString(fields, "error_description"))
+				return nil, upstreamError(code, memberString(fields, "error_description"), nil)
 			}
 		}
 		return nil, fmt.Errorf("protocol endpoint returned HTTP %d", status)
@@ -236,7 +236,8 @@ func (c *DirectClient) endpoint(ctx context.Context, name, explicit string) (str
 }
 
 // Discover returns the validated metadata for this client's issuer.
-func (c *DirectClient) Discover(ctx context.Context) (map[string]json.RawMessage, error) {
+func (c *DirectClient) Discover(ctx context.Context) (result map[string]json.RawMessage, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	issuer := strings.TrimSuffix(c.options.Issuer, "/")
 	if issuer == "" {
 		return nil, errors.New("missing issuer for endpoint discovery")
@@ -303,7 +304,7 @@ type ClientToken struct {
 
 func validateClientScope(scope string) error {
 	if _, err := ParseScope(scope); err != nil {
-		return upstreamError("invalid_scope", "invalid scope token")
+		return upstreamError("invalid_scope", "invalid scope token", nil)
 	}
 	return nil
 }
@@ -311,9 +312,10 @@ func validateClientScope(scope string) error {
 // ClientCredentialsToken exchanges confidential-client credentials. An
 // endpoint returning a sender-constrained token is refused until the client
 // can present the corresponding proof.
-func (c *DirectClient) ClientCredentialsToken(ctx context.Context, scope string) (*ClientToken, error) {
+func (c *DirectClient) ClientCredentialsToken(ctx context.Context, scope string) (result *ClientToken, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	if c.options.ClientSecret == "" {
-		return nil, errors.New("client credentials grant requires a confidential client")
+		return nil, upstreamError("invalid_client", "client credentials grant requires a confidential client", nil)
 	}
 	if err := validateClientScope(scope); err != nil {
 		return nil, err
@@ -376,9 +378,10 @@ func (c *DirectClient) exchange(ctx context.Context, target string, form url.Val
 
 // Introspect requests an RFC 7662 response. Callers making authorization
 // decisions must check active, token type, time, resource and sender binding.
-func (c *DirectClient) Introspect(ctx context.Context, token string) (map[string]json.RawMessage, error) {
+func (c *DirectClient) Introspect(ctx context.Context, token string) (result map[string]json.RawMessage, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	if c.options.ClientSecret == "" {
-		return nil, errors.New("introspection requires client authentication")
+		return nil, upstreamError("invalid_client", "introspection requires client authentication", nil)
 	}
 	target, err := c.endpoint(ctx, "introspection_endpoint", c.options.IntrospectionEndpoint)
 	if err != nil {

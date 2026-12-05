@@ -9,7 +9,8 @@ import (
 // EndSessionURL builds the issuer's RP-initiated logout URL for an
 // application-selected, registered post-logout redirect. If the issuer has
 // no end-session endpoint it returns the local redirect.
-func (c *DirectClient) EndSessionURL(ctx context.Context, redirectURI, idTokenHint string) (string, error) {
+func (c *DirectClient) EndSessionURL(ctx context.Context, redirectURI, idTokenHint string) (result string, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	if err := safeEndpoint(redirectURI, c.options.AllowLoopbackHTTP); err != nil {
 		return "", err
 	}

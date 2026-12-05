@@ -26,7 +26,8 @@ func (c *DirectClient) authRequestKey(browserBinding, redirect, state string) st
 // AuthorizeStored persists the verifier before returning the authorization URL.
 // The caller supplies a high-entropy binding from the initiating browser and
 // supplies the same binding on callback. Keep it out of URLs and logs.
-func (c *DirectClient) AuthorizeStored(ctx context.Context, store AuthRequestStorage, browserBinding, redirectURI, scope string) (string, error) {
+func (c *DirectClient) AuthorizeStored(ctx context.Context, store AuthRequestStorage, browserBinding, redirectURI, scope string) (result string, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	if store == nil || browserBinding == "" {
 		return "", errors.New("authorization storage and browser binding required")
 	}
@@ -45,7 +46,8 @@ func (c *DirectClient) AuthorizeStored(ctx context.Context, store AuthRequestSto
 
 // CallbackStored redeems the initiating browser's request at most once,
 // including when different client instances serve login and callback.
-func (c *DirectClient) CallbackStored(ctx context.Context, store AuthRequestStorage, browserBinding, redirectURI, raw string) (*ClientToken, error) {
+func (c *DirectClient) CallbackStored(ctx context.Context, store AuthRequestStorage, browserBinding, redirectURI, raw string) (result *ClientToken, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	if store == nil || browserBinding == "" {
 		return nil, errors.New("authorization storage and browser binding required")
 	}
