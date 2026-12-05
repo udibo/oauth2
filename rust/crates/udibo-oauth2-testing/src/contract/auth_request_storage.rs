@@ -8,7 +8,7 @@ use std::time::SystemTime;
 
 use udibo_oauth2::client::AuthRequestRecord;
 
-use super::{AuthRequestStorageFixture, ClearScope, race};
+use super::{AuthRequestStorageFixture, CONCURRENT_CALLERS, ClearScope, race};
 
 /// Expands to one test per `auth-request-storage` case, in a module named
 /// `auth_request_storage_contract`, against a fresh store from `$fixture`, an
@@ -37,6 +37,9 @@ macro_rules! run_auth_request_storage_contract_tests {
                 take_hands_record_to_exactly_one_concurrent_taker,
                 take_hands_each_record_to_its_own_taker,
                 take_not_atomic_lets_two_callbacks_redeem_one_state,
+                keeps_record_after_writer_closes,
+                hands_record_to_exactly_one_of_n_independent_handles,
+                independent_handles_not_covered,
             ]
         );
     };
@@ -211,7 +214,7 @@ pub async fn take_returns_none_for_unknown_state<F: AuthRequestStorageFixture>(f
     assert!(store.take("no-such-state").await.unwrap().is_none());
 }
 
-/// Hands one record to exactly one of [`CONCURRENT_CALLERS`](super::CONCURRENT_CALLERS)
+/// Hands one record to exactly one of [`CONCURRENT_CALLERS`]
 /// concurrent takes. Passes without running when the fixture says `take`
 /// is not atomic.
 /// [contract:auth-request-storage/take/hands-record-exactly-n-concurrent]
@@ -258,6 +261,85 @@ pub async fn take_not_atomic_lets_two_callbacks_redeem_one_state<F: AuthRequestS
     if !fixture.atomic_take() {
         eprintln!(
             "not covered: take is not atomic, so two callbacks racing on one state can both redeem it"
+        );
+    }
+}
+
+async fn write_through_closed_handle<F: AuthRequestStorageFixture>(
+    fixture: &F,
+    stored: &AuthRequestRecord,
+) -> bool {
+    let Some(writer) = fixture.open_handle().await else {
+        return false;
+    };
+    writer.set("state-1", stored.clone()).await.unwrap();
+    drop(writer);
+    true
+}
+
+/// Keeps a record written through one handle after that handle closes, so
+/// the worker finishing a sign-in finds what another worker wrote.
+/// [contract:auth-request-storage/independent-handles/keeps-record-after-writer-closes]
+pub async fn keeps_record_after_writer_closes<F: AuthRequestStorageFixture>(fixture: &F) {
+    let stored = record("verifier-1");
+    if !write_through_closed_handle(fixture, &stored).await {
+        return;
+    }
+    let reader = fixture.open_handle().await.unwrap();
+    assert_eq!(
+        reader.get("state-1").await.unwrap(),
+        Some(stored),
+        "a record must outlive the worker connection that wrote it"
+    );
+}
+
+/// Hands a record to exactly one of [`CONCURRENT_CALLERS`] independent
+/// handles taking it at once, and leaves it gone for a fresh handle.
+///
+/// Every handle is opened before any take starts, and the takes run as
+/// concurrent futures on the case's own executor, so a store whose handles
+/// need a runtime such as Tokio's works under `#[tokio::test]`; each handle
+/// holds its own connection, so the takes overlap at the backing store.
+/// [contract:auth-request-storage/independent-handles/hands-record-exactly-n-handles]
+pub async fn hands_record_to_exactly_one_of_n_independent_handles<F: AuthRequestStorageFixture>(
+    fixture: &F,
+) {
+    if !fixture.atomic_take() {
+        return;
+    }
+    let stored = record("verifier-1");
+    if !write_through_closed_handle(fixture, &stored).await {
+        return;
+    }
+    let mut handles = Vec::with_capacity(CONCURRENT_CALLERS);
+    for _ in 0..CONCURRENT_CALLERS {
+        handles.push(fixture.open_handle().await.unwrap());
+    }
+    let results = race(|caller| handles[caller].take("state-1")).await;
+    drop(handles);
+    let winners: Vec<AuthRequestRecord> = results
+        .into_iter()
+        .filter_map(|result| result.unwrap())
+        .collect();
+    assert_eq!(
+        winners,
+        [stored],
+        "workers with their own connections taking one state at once must not each receive the PKCE verifier"
+    );
+    let fresh = fixture.open_handle().await.unwrap();
+    assert!(
+        fresh.get("state-1").await.unwrap().is_none(),
+        "a taken record must be gone for every handle"
+    );
+}
+
+/// Names what goes unchecked when the fixture opens no independent handles:
+/// a record's survival and single redemption across workers.
+/// [contract:auth-request-storage/independent-handles-not-covered]
+pub async fn independent_handles_not_covered<F: AuthRequestStorageFixture>(fixture: &F) {
+    if fixture.open_handle().await.is_none() {
+        eprintln!(
+            "not covered: independent handles, so a record's survival and single redemption across workers is unchecked"
         );
     }
 }

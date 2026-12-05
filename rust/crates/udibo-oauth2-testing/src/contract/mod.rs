@@ -540,7 +540,23 @@ pub trait AuthRequestStorageFixture: Fixture {
     fn atomic_take(&self) -> bool {
         true
     }
+
+    /// Opens a new, independent handle (its own connection) to the backing
+    /// store [`auth_request_storage`](Self::auth_request_storage) uses, as a
+    /// separate worker or process would; dropping it closes it. Defaults to
+    /// `None`, for a store with no handles of its own such as an in-memory
+    /// one, and the suite names the case it leaves unchecked.
+    fn open_handle(&self) -> OpenHandle<'_> {
+        Box::pin(async { None })
+    }
 }
+
+/// What [`AuthRequestStorageFixture::open_handle`] returns: a new handle to
+/// the backing store, or `None` when the store has none.
+#[cfg(feature = "client")]
+pub type OpenHandle<'a> = std::pin::Pin<
+    Box<dyn Future<Output = Option<Box<dyn udibo_oauth2::client::AuthRequestStorage>>> + Send + 'a>,
+>;
 
 /// Builds the cache under test for the `discovery-cache` suite.
 #[cfg(feature = "client")]
