@@ -956,6 +956,9 @@
     },
     "client/storage.ts#MemoryAuthRequestStorageOptions": {
       "skip": "`MemoryAuthRequestStorage` is configured with `with_ttl`, `with_max_entries` and `with_clock`."
+    },
+    "client/direct-client.ts#AuthorizedRequest": {
+      "skip": "`DirectClient::get_authorization_headers` takes the `&Method` and `&Url` directly."
     }
   }
 }
