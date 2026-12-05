@@ -10,6 +10,7 @@
 
 use std::borrow::Cow;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use bytes::Bytes;
 use futures_executor::block_on;
@@ -18,14 +19,15 @@ use http::header::{AUTHORIZATION, CONTENT_TYPE};
 use http::request::Parts;
 use serde_json::Value;
 use udibo_oauth2::authorization::grants::PasswordGrant;
+use udibo_oauth2::authorization::signing_keys::{SigningKey, StaticSigningKeyProvider};
 use udibo_oauth2::authorization::{AuthorizationServer, Endpoints, PasswordContext, ServerContext};
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
-use udibo_oauth2::models::{Client, User};
+use udibo_oauth2::models::{Client, SigningAlgorithm, User};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
-    ClientService, Resolver, ResourceContext, StaticResolver, TokenGenerator, TokenPolicy,
-    UserService, async_trait,
+    ClientService, DefaultTokenPolicy, Resolver, ResourceContext, ScopeDecision, StaticResolver,
+    TokenGenerator, TokenPolicy, UserService, async_trait,
 };
 use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_testing::{MemoryContext, MemoryTokenStore};
@@ -326,4 +328,101 @@ fn hands_get_authenticated_errors_back_unchanged_from_try_handle() {
     .unwrap_err();
     assert_eq!(error.code(), ErrorCode::InvalidGrant);
     assert_eq!(error.description(), Some("account locked"));
+}
+
+struct UsersOnly(DefaultTokenPolicy);
+
+#[async_trait]
+impl TokenPolicy<App> for UsersOnly {
+    async fn accepted_scope(
+        &self,
+        _client: &TestClient,
+        user: Option<&TestUser>,
+        scope: Option<&BasicScope>,
+    ) -> Result<ScopeDecision<BasicScope>, OAuth2Error> {
+        Ok(match (user, scope.map(ToString::to_string).as_deref()) {
+            (None, _) | (_, Some("forbidden")) => ScopeDecision::Reject,
+            _ => ScopeDecision::Accept,
+        })
+    }
+
+    async fn access_token_expires_at(
+        &self,
+        client: &TestClient,
+        user: Option<&TestUser>,
+        scope: Option<&BasicScope>,
+    ) -> Result<Option<SystemTime>, OAuth2Error> {
+        TokenPolicy::<App>::access_token_expires_at(&self.0, client, user, scope).await
+    }
+
+    async fn refresh_token_expires_at(
+        &self,
+        client: &TestClient,
+        user: &TestUser,
+        scope: Option<&BasicScope>,
+    ) -> Result<Option<SystemTime>, OAuth2Error> {
+        TokenPolicy::<App>::refresh_token_expires_at(&self.0, client, user, scope).await
+    }
+
+    async fn refresh_token_family_expires_at(
+        &self,
+        client: &TestClient,
+        user: Option<&TestUser>,
+        family_created_at: SystemTime,
+        scope: Option<&BasicScope>,
+    ) -> Result<Option<SystemTime>, OAuth2Error> {
+        TokenPolicy::<App>::refresh_token_family_expires_at(
+            &self.0,
+            client,
+            user,
+            family_created_at,
+            scope,
+        )
+        .await
+    }
+}
+
+#[test]
+fn hands_the_authenticated_user_to_the_token_policy_and_answers_its_refusal_as_invalid_scope() {
+    let mut context = MemoryContext::<App>::new(Some(ISSUER));
+    context
+        .clients
+        .add(TestClient, Some("secret"), None)
+        .unwrap();
+    context.users.add(TestUser, "correct horse").unwrap();
+    context.policy = Arc::new(UsersOnly(DefaultTokenPolicy::new()));
+    let server = AuthorizationServer::builder(StaticResolver::new(context))
+        .password(PasswordGrant::new())
+        .build()
+        .unwrap();
+    let accepted = send(&server, "username=ada&password=correct+horse&scope=read");
+    assert_eq!(accepted.status(), StatusCode::OK, "{}", json(&accepted));
+    let refused = send(
+        &server,
+        "username=ada&password=correct+horse&scope=forbidden",
+    );
+    assert_eq!(
+        (refused.status(), json(&refused)["error"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("invalid_scope"))
+    );
+}
+
+#[test]
+fn issues_an_id_token_for_the_openid_scope_when_signing_keys_are_set() {
+    let keys = Arc::new(
+        StaticSigningKeyProvider::new([SigningKey::generate(SigningAlgorithm::Es256).unwrap()])
+            .unwrap(),
+    );
+    let server = AuthorizationServer::builder(StaticResolver::new(context()))
+        .password(PasswordGrant::new())
+        .signing_keys(keys)
+        .build()
+        .unwrap();
+    let response = send(&server, "username=ada&password=correct+horse&scope=openid");
+    assert_eq!(response.status(), StatusCode::OK, "{}", json(&response));
+    let id_token = json(&response)["id_token"].as_str().unwrap().to_owned();
+    let payload = id_token.split('.').nth(1).unwrap();
+    let claims: Value =
+        serde_json::from_slice(&udibo_oauth2::crypto::base64url_decode(payload).unwrap()).unwrap();
+    assert_eq!(claims["sub"], "user-1");
 }
