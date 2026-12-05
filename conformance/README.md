@@ -30,6 +30,13 @@ cd conformance/runner && pnpm install
 pnpm conformance --target http://127.0.0.1:53817 --lang typescript
 ```
 
+The Rust server harness runs the same way:
+
+```sh
+(cd rust && cargo run -p udibo-oauth2-conformance --bin harness)
+pnpm conformance --target http://127.0.0.1:53817 --lang rust
+```
+
 A client harness runs the same way with `--client-target`:
 
 ```sh
