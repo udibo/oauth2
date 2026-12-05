@@ -33,6 +33,3 @@ cases:
   - id: client-service/getuser/returns-associated-user-was-registered
     rule: "getUser: returns the associated user when one was registered"
     kind: behavior
-  - id: client-service/getuser/accepts-client-id
-    rule: "getUser: accepts a client id (not just a client object)"
-    kind: behavior

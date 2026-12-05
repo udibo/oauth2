@@ -78,13 +78,9 @@ class RacingAuthorizationCodeService extends MemoryAuthorizationCodeService<
     return authorizationCode;
   }
 
-  override async revoke(
-    authorizationCode:
-      | AuthorizationCode<TestClient, TestUser, BasicScope>
-      | string,
-  ): Promise<boolean> {
+  override async revoke(code: string): Promise<boolean> {
     await this.#bothRead.promise;
-    return await super.revoke(authorizationCode);
+    return await super.revoke(code);
   }
 }
 
@@ -1702,9 +1698,7 @@ describe("AuthorizationCodeGrant", () => {
           authorizationCodeService: passThrough(
             services.authorizationCodeService,
             {
-              revoke: async (
-                code: AuthorizationCode<TestClient, TestUser, BasicScope>,
-              ) => {
+              revoke: async (code: string) => {
                 const claimed =
                   await services.authorizationCodeService.revoke(code);
                 if (claimed) await holdOnce();

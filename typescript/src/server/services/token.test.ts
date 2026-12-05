@@ -14,12 +14,12 @@ describe("tokenServiceDefaults", () => {
   it("accepts the requested scope unchanged", async () => {
     const scope = new BasicScope("read");
     const defaults = tokenServiceDefaults<TestClient, TestUser>();
-    expect(await defaults.acceptedScope(testClient, testUser, scope)).toBe(
-      scope,
-    );
+    expect(
+      await defaults.acceptedScope(testClient, testUser, scope),
+    ).toStrictEqual({ kind: "accept" });
     expect(
       await defaults.acceptedScope(testClient, testUser, undefined),
-    ).toStrictEqual(undefined);
+    ).toStrictEqual({ kind: "accept" });
   });
 
   it("generates a distinct opaque access and refresh token each call", async () => {

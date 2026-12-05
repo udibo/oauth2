@@ -96,7 +96,7 @@ export async function assertStoredResource<
   const stored = await storedResource(tokenService, saved, resource);
   if (stored === "kept") return;
   try {
-    await tokenService.revoke(saved);
+    await tokenService.revoke(saved.accessToken, "access_token");
   } catch (error) {
     console.error(
       "[@udibo/oauth2] could not revoke a token refused at its resource read-back:",

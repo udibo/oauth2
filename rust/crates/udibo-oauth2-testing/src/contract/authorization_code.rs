@@ -6,7 +6,6 @@ use std::time::SystemTime;
 
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::models::{AuthorizationCode, Client as _};
-use udibo_oauth2::services::AuthorizationCodeRef;
 
 use super::{AuthorizationCodeFixture, race};
 
@@ -32,7 +31,6 @@ macro_rules! run_authorization_code_service_contract_tests {
                 preserves_exact_resource_through_save,
                 get_returns_undefined_unknown_code,
                 revoke_deletes_code_string,
-                revoke_deletes_code_object,
                 revoke_returns_false_unknown_code,
                 revoke_answers_false_code_already,
                 revoke_claims_saved_code_exactly,
@@ -179,29 +177,8 @@ pub async fn revoke_deletes_code_string<F: AuthorizationCodeFixture>(fixture: &F
     let code = saved_code(fixture, &setup).await;
     let raw = code.code.expose_secret();
     let codes = fixture.authorization_code_service();
-    assert!(codes.revoke(AuthorizationCodeRef::Code(raw)).await.unwrap());
+    assert!(codes.revoke(raw).await.unwrap());
     assert!(codes.get(raw).await.unwrap().is_none());
-}
-
-/// `revoke` deletes a code given as a record.
-/// [contract:authorization-code-service/revoke-deletes-code-object]
-pub async fn revoke_deletes_code_object<F: AuthorizationCodeFixture>(fixture: &F) {
-    let setup = setup(fixture).await;
-    let code = saved_code(fixture, &setup).await;
-    let codes = fixture.authorization_code_service();
-    assert!(
-        codes
-            .revoke(AuthorizationCodeRef::Record(&code))
-            .await
-            .unwrap()
-    );
-    assert!(
-        codes
-            .get(code.code.expose_secret())
-            .await
-            .unwrap()
-            .is_none()
-    );
 }
 
 /// `revoke` answers `false` for an unknown code.
@@ -210,7 +187,7 @@ pub async fn revoke_returns_false_unknown_code<F: AuthorizationCodeFixture>(fixt
     setup(fixture).await;
     let revoked = fixture
         .authorization_code_service()
-        .revoke(AuthorizationCodeRef::Code("missing"))
+        .revoke("missing")
         .await
         .unwrap();
     assert!(!revoked);
@@ -223,17 +200,9 @@ pub async fn revoke_answers_false_code_already<F: AuthorizationCodeFixture>(fixt
     let code = saved_code(fixture, &setup).await;
     let codes = fixture.authorization_code_service();
     let saved = codes.get(code.code.expose_secret()).await.unwrap().unwrap();
+    assert!(codes.revoke(saved.code.expose_secret()).await.unwrap());
     assert!(
-        codes
-            .revoke(AuthorizationCodeRef::Record(&saved))
-            .await
-            .unwrap()
-    );
-    assert!(
-        !codes
-            .revoke(AuthorizationCodeRef::Record(&saved))
-            .await
-            .unwrap(),
+        !codes.revoke(saved.code.expose_secret()).await.unwrap(),
         "a token request without exchange_code claims the code by revoking it; a second true lets a replay mint another token"
     );
 }
@@ -248,12 +217,7 @@ pub async fn revoke_claims_saved_code_exactly<F: AuthorizationCodeFixture>(fixtu
     let saved = codes.get(code.code.expose_secret()).await.unwrap().unwrap();
     let claims = race(|_| {
         let copy = saved.clone();
-        async move {
-            codes
-                .revoke(AuthorizationCodeRef::Record(&copy))
-                .await
-                .unwrap()
-        }
+        async move { codes.revoke(copy.code.expose_secret()).await.unwrap() }
     })
     .await;
     assert_eq!(

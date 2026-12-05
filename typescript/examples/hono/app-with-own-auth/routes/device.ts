@@ -24,6 +24,7 @@ import { Hono } from "hono";
 
 import { escapeHtml } from "../html.ts";
 import { deviceService, userService } from "../oauth2/server.ts";
+import { deviceAuthorizationKey } from "@udibo/oauth2/server/authorization";
 import { readSessionUserId } from "../sessions.ts";
 
 const app = new Hono();
@@ -70,9 +71,9 @@ app.post("/", async (c) => {
 
   try {
     if (decision === "approve") {
-      await deviceService.approve(auth, user);
+      await deviceService.approve(deviceAuthorizationKey(auth), user);
     } else {
-      await deviceService.deny(auth);
+      await deviceService.deny(deviceAuthorizationKey(auth));
     }
   } catch {
     return c.html(

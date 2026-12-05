@@ -128,7 +128,9 @@ describe("ClientCredentialsGrant", () => {
 
       const token = await exchangeToken(grant, request, testClient);
 
-      expect(await tokenService.revoke(token.accessToken)).toBe(true);
+      expect(await tokenService.revoke(token.accessToken, "access_token")).toBe(
+        true,
+      );
       expect(await tokenService.getToken(token.accessToken)).toBe(undefined);
     });
 

@@ -42,5 +42,5 @@ export interface ClientServiceInterface<Client extends ClientInterface, User> {
    * `undefined` is the conformant case and yields a user-less machine token;
    * see `ClientCredentialsGrant` before mapping a client to a human user.
    */
-  getUser(client: Client | string): Promise<User | undefined>;
+  getUser(client: Client): Promise<User | undefined>;
 }

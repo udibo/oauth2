@@ -6,7 +6,7 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::crypto::{sha256_hash, timing_safe_equal_string};
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::Client as _;
-use udibo_oauth2::services::{ClientRef, ClientService, UserService, async_trait};
+use udibo_oauth2::services::{ClientService, UserService, async_trait};
 
 use super::{lock, refused};
 
@@ -98,7 +98,7 @@ impl<T: OAuth2Types> ClientService<T> for MemoryClientService<T> {
         Ok(authenticated.then(|| entry.client.clone()))
     }
 
-    async fn get_user(&self, client: ClientRef<'_, T>) -> Result<Option<T::User>, OAuth2Error> {
+    async fn get_user(&self, client: &T::Client) -> Result<Option<T::User>, OAuth2Error> {
         let owner = lock(&self.clients)
             .get(client.id())
             .and_then(|entry| entry.owner_user_id.clone());

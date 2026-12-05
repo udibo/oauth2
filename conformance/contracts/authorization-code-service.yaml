@@ -21,9 +21,6 @@ cases:
   - id: authorization-code-service/revoke-deletes-code-string
     rule: "Revoke deletes the code by string"
     kind: behavior
-  - id: authorization-code-service/revoke-deletes-code-object
-    rule: "Revoke deletes the code by object"
-    kind: behavior
   - id: authorization-code-service/revoke-returns-false-unknown-code
     rule: "Revoke returns false for an unknown code"
     kind: behavior

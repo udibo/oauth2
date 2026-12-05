@@ -738,7 +738,7 @@ export class TokenExchangeGrant<
     token: Token<Client, User, S>,
   ): Promise<void> {
     try {
-      await tokenService.revoke(token);
+      await tokenService.revoke(token.accessToken, "access_token");
     } catch (error) {
       console.error(
         "[@udibo/oauth2] could not revoke a token refused at its exchange read-back:",

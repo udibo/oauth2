@@ -11,34 +11,6 @@ use crate::models::AuthorizationCode;
 /// [`AuthorizationCodeService::lifetime`]'s default: 10 minutes.
 pub const DEFAULT_AUTHORIZATION_CODE_LIFETIME: Duration = Duration::from_secs(600);
 
-/// An authorization code record, or only its code string: what
-/// [`AuthorizationCodeService::revoke`] accepts.
-#[derive(Debug)]
-pub enum AuthorizationCodeRef<'a, T: OAuth2Types> {
-    /// A record the caller already holds.
-    Record(&'a AuthorizationCode<T>),
-    /// The raw code.
-    Code(&'a str),
-}
-
-impl<T: OAuth2Types> AuthorizationCodeRef<'_, T> {
-    /// The raw code.
-    pub fn code(&self) -> &str {
-        match self {
-            Self::Record(record) => record.code.expose_secret(),
-            Self::Code(code) => code,
-        }
-    }
-}
-
-impl<T: OAuth2Types> Clone for AuthorizationCodeRef<'_, T> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<T: OAuth2Types> Copy for AuthorizationCodeRef<'_, T> {}
-
 /// Issues and stores authorization codes.
 ///
 /// [`generate_code`](Self::generate_code) and
@@ -107,7 +79,7 @@ pub trait AuthorizationCodeService<T: OAuth2Types>: Send + Sync {
     /// two steps, or answers `true` unconditionally, lets two concurrent
     /// exchanges both claim one code. In SQL this is a
     /// `DELETE ... WHERE code = $1` whose affected-row count is the answer.
-    async fn revoke(&self, code: AuthorizationCodeRef<'_, T>) -> Result<bool, OAuth2Error>;
+    async fn revoke(&self, code: &str) -> Result<bool, OAuth2Error>;
 }
 
 /// A random version 4 UUID, as `crypto.randomUUID()` returns.

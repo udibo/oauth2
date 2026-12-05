@@ -200,7 +200,7 @@ it("release: revoking a hydrated refresh record removes its paired access token"
   const { tokenService, token } = await refreshFixture();
   const hydrated = await tokenService.getRefreshToken(token.refreshToken);
   if (!hydrated) throw new Error("missing fixture token");
-  await tokenService.revoke(hydrated);
+  await tokenService.revoke(hydrated.refreshToken, "refresh_token");
   expect(await tokenService.getToken(token.accessToken)).toStrictEqual(
     undefined,
   );

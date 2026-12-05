@@ -34,18 +34,15 @@ macro_rules! run_device_authorization_service_contract_tests {
                 approve_marks_authorization_approving_user,
                 deny_marks_authorization_denied,
                 update_last_polled_records_poll_time,
-                revoke_deletes_object_string,
                 revoke_answers_true_only_call,
-                revoke_full_record_clears_both,
-                revoke_raw_device_code_clears,
-                revoke_accepts_record_get_by_device_code_returns,
-                revoke_accepts_record_get_by_user_code_returns,
+                revoke_device_code_clears_both,
+                revoke_user_code_clears_both,
                 revoke_answers_true_once_across,
                 revoke_answers_true_exactly_n,
-                revoke_user_code_hydrated_record,
-                approve_accepts_record_get_by_user_code_returns,
-                approve_accepts_record_get_by_device_code_returns,
-                deny_accepts_record_get_by_user_code_returns,
+                revoke_user_code_consumes_device_code,
+                approve_by_user_code,
+                approve_by_device_code,
+                deny_by_user_code,
                 approve_refuses_authorization_was_already,
                 deny_refuses_authorization_was_already,
                 approve_refuses_authorization_user_already,
@@ -55,7 +52,7 @@ macro_rules! run_device_authorization_service_contract_tests {
                 deny_refuses_expired_authorization,
                 approve_takes_effect_exactly_n,
                 approve_racing_claim_never_restores,
-                update_last_polled_accepts_record_get_by_device_code_returns,
+                update_last_polled_by_device_code,
             ]
         );
     };
@@ -196,19 +193,6 @@ async fn revoke<F: DeviceAuthorizationFixture>(fixture: &F, auth: &Authorization
     fixture
         .device_authorization_service()
         .revoke(DeviceAuthorizationKey::of(auth))
-        .await
-        .unwrap()
-}
-
-async fn revoke_device_code<F: DeviceAuthorizationFixture>(
-    fixture: &F,
-    auth: &Authorization<F>,
-) -> bool {
-    fixture
-        .device_authorization_service()
-        .revoke(DeviceAuthorizationKey::DeviceCode(
-            auth.device_code.expose_secret(),
-        ))
         .await
         .unwrap()
 }
@@ -378,21 +362,6 @@ pub async fn update_last_polled_records_poll_time<F: DeviceAuthorizationFixture>
     );
 }
 
-/// `revoke` deletes by record and by device code.
-/// [contract:device-authorization-service/revoke-deletes-object-string]
-pub async fn revoke_deletes_object_string<F: DeviceAuthorizationFixture>(fixture: &F) {
-    let setup = setup(fixture).await;
-    let devices = fixture.device_authorization_service();
-    let auth1 = make_device_auth(fixture, &setup).await;
-    devices.save(auth1.clone()).await.unwrap();
-    assert!(revoke(fixture, &auth1).await);
-    assert!(by_device_code(fixture, &auth1).await.is_none());
-    let auth2 = make_device_auth(fixture, &setup).await;
-    devices.save(auth2.clone()).await.unwrap();
-    assert!(revoke_device_code(fixture, &auth2).await);
-    assert!(by_device_code(fixture, &auth2).await.is_none());
-}
-
 /// `revoke` answers `true` only for the call that removed a live
 /// authorization.
 /// [contract:device-authorization-service/revoke-answers-true-only-call]
@@ -406,45 +375,20 @@ pub async fn revoke_answers_true_only_call<F: DeviceAuthorizationFixture>(fixtur
         .unwrap();
     assert!(revoke(fixture, &auth).await);
     assert!(!revoke(fixture, &auth).await);
-    assert!(!revoke_device_code(fixture, &auth).await);
 }
 
-/// `revoke` by full record clears both lookups.
-/// [contract:device-authorization-service/revoke-full-record-clears-both]
-pub async fn revoke_full_record_clears_both<F: DeviceAuthorizationFixture>(fixture: &F) {
-    let setup = setup(fixture).await;
-    let saved = save_device_auth(fixture, &setup).await;
-    assert!(revoke(fixture, &saved.auth).await);
-    assert_unreachable_by_either_code(fixture, &saved.auth, "full record").await;
-}
-
-/// `revoke` by raw device code clears both lookups.
-/// [contract:device-authorization-service/revoke-raw-device-code-clears]
-pub async fn revoke_raw_device_code_clears<F: DeviceAuthorizationFixture>(fixture: &F) {
-    let setup = setup(fixture).await;
-    let saved = save_device_auth(fixture, &setup).await;
-    assert!(revoke_device_code(fixture, &saved.auth).await);
-    assert_unreachable_by_either_code(fixture, &saved.auth, "device code").await;
-}
-
-/// `revoke` accepts the record `get_by_device_code` returns and clears both
-/// lookups.
-/// [contract:device-authorization-service/revoke-accepts-record-getbydevicecode-returns]
-pub async fn revoke_accepts_record_get_by_device_code_returns<F: DeviceAuthorizationFixture>(
-    fixture: &F,
-) {
+/// `revoke` by device code clears both lookups.
+/// [contract:device-authorization-service/revoke-device-code-clears-both]
+pub async fn revoke_device_code_clears_both<F: DeviceAuthorizationFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let saved = save_device_auth(fixture, &setup).await;
     assert!(revoke(fixture, &saved.by_device_code).await);
     assert_unreachable_by_either_code(fixture, &saved.auth, "device-code record").await;
 }
 
-/// `revoke` accepts the record `get_by_user_code` returns and clears both
-/// lookups.
-/// [contract:device-authorization-service/revoke-accepts-record-getbyusercode-returns]
-pub async fn revoke_accepts_record_get_by_user_code_returns<F: DeviceAuthorizationFixture>(
-    fixture: &F,
-) {
+/// `revoke` by user code clears both lookups.
+/// [contract:device-authorization-service/revoke-user-code-clears-both]
+pub async fn revoke_user_code_clears_both<F: DeviceAuthorizationFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let saved = save_device_auth(fixture, &setup).await;
     assert!(revoke(fixture, &saved.by_user_code).await);
@@ -482,9 +426,9 @@ pub async fn revoke_answers_true_exactly_n<F: DeviceAuthorizationFixture>(fixtur
     }
 }
 
-/// `revoke` of a record from `get_by_user_code` consumes the device code.
-/// [contract:device-authorization-service/revoke-user-code-hydrated-record]
-pub async fn revoke_user_code_hydrated_record<F: DeviceAuthorizationFixture>(fixture: &F) {
+/// `revoke` by user code consumes the device code.
+/// [contract:device-authorization-service/revoke-user-code-consumes-device-code]
+pub async fn revoke_user_code_consumes_device_code<F: DeviceAuthorizationFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let saved = save_device_auth(fixture, &setup).await;
     approve(fixture, &saved.by_user_code, &setup.user)
@@ -500,11 +444,9 @@ pub async fn revoke_user_code_hydrated_record<F: DeviceAuthorizationFixture>(fix
     );
 }
 
-/// `approve` accepts the record `get_by_user_code` returns.
-/// [contract:device-authorization-service/approve-accepts-record-getbyusercode-returns]
-pub async fn approve_accepts_record_get_by_user_code_returns<F: DeviceAuthorizationFixture>(
-    fixture: &F,
-) {
+/// `approve` by user code.
+/// [contract:device-authorization-service/approve-by-user-code]
+pub async fn approve_by_user_code<F: DeviceAuthorizationFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let saved = save_device_auth(fixture, &setup).await;
     let approved = approve(fixture, &saved.by_user_code, &setup.user)
@@ -519,11 +461,9 @@ pub async fn approve_accepts_record_get_by_user_code_returns<F: DeviceAuthorizat
     );
 }
 
-/// `approve` accepts the record `get_by_device_code` returns.
-/// [contract:device-authorization-service/approve-accepts-record-getbydevicecode-returns]
-pub async fn approve_accepts_record_get_by_device_code_returns<F: DeviceAuthorizationFixture>(
-    fixture: &F,
-) {
+/// `approve` by device code.
+/// [contract:device-authorization-service/approve-by-device-code]
+pub async fn approve_by_device_code<F: DeviceAuthorizationFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let saved = save_device_auth(fixture, &setup).await;
     approve(fixture, &saved.by_device_code, &setup.user)
@@ -536,11 +476,9 @@ pub async fn approve_accepts_record_get_by_device_code_returns<F: DeviceAuthoriz
     );
 }
 
-/// `deny` accepts the record `get_by_user_code` returns.
-/// [contract:device-authorization-service/deny-accepts-record-getbyusercode-returns]
-pub async fn deny_accepts_record_get_by_user_code_returns<F: DeviceAuthorizationFixture>(
-    fixture: &F,
-) {
+/// `deny` by user code.
+/// [contract:device-authorization-service/deny-by-user-code]
+pub async fn deny_by_user_code<F: DeviceAuthorizationFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let saved = save_device_auth(fixture, &setup).await;
     let denied = deny(fixture, &saved.by_user_code).await.unwrap();
@@ -769,28 +707,26 @@ pub async fn approve_racing_claim_never_restores<F: DeviceAuthorizationFixture>(
     }
 }
 
-/// `update_last_polled` accepts the record `get_by_device_code` returns.
-/// [contract:device-authorization-service/updatelastpolled-accepts-record-getbydevicecode-returns]
-pub async fn update_last_polled_accepts_record_get_by_device_code_returns<
-    F: DeviceAuthorizationFixture,
->(
-    fixture: &F,
-) {
+/// `update_last_polled` by device code stores the interval it is given.
+/// [contract:device-authorization-service/updatelastpolled-by-device-code]
+pub async fn update_last_polled_by_device_code<F: DeviceAuthorizationFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let saved = save_device_auth(fixture, &setup).await;
-    let devices = fixture.device_authorization_service();
-    let updated = devices
-        .update_last_polled(
-            DeviceAuthorizationKey::of(&saved.by_device_code),
-            devices.interval(),
-        )
+    let slower = saved.by_device_code.interval + Duration::from_secs(5);
+    let updated = fixture
+        .device_authorization_service()
+        .update_last_polled(DeviceAuthorizationKey::of(&saved.by_device_code), slower)
         .await
         .unwrap();
     assert!(updated.last_polled.is_some());
+    assert_eq!(updated.interval, slower);
+    let refetched = by_device_code(fixture, &saved.auth).await.unwrap();
     assert!(
-        by_device_code(fixture, &saved.auth)
-            .await
-            .is_some_and(|auth| auth.last_polled.is_some()),
+        refetched.last_polled.is_some(),
         "the poll time must be visible to the next read"
+    );
+    assert_eq!(
+        refetched.interval, slower,
+        "a slow_down raises the interval the next poll is held to"
     );
 }

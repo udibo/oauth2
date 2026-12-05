@@ -483,7 +483,7 @@ describe("TokenExchangeGrant", () => {
         accessTokenExpiresAt: new Date(Date.now() - 1000),
       });
       const revoked = await issue({ client: app, user });
-      await tokenService.revoke(revoked);
+      await tokenService.revoke(revoked, "access_token");
 
       for (const subjectToken of ["unknown", expired, revoked]) {
         await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
@@ -548,7 +548,13 @@ describe("TokenExchangeGrant", () => {
     it("refuses an acceptedScope hook that widens the scope", async () => {
       const { issue, exchange } = await setup(
         {},
-        { acceptedScope: () => Promise.resolve(new BasicScope("read admin")) },
+        {
+          acceptedScope: () =>
+            Promise.resolve({
+              kind: "grant",
+              scope: new BasicScope("read admin"),
+            }),
+        },
       );
       const subjectToken = await issue({
         client: app,
@@ -624,7 +630,7 @@ describe("TokenExchangeGrant", () => {
       const child = await exchange({ subject_token: subjectToken });
       const grandchild = await exchange({ subject_token: child.accessToken });
 
-      await tokenService.revoke(subjectToken);
+      await tokenService.revoke(subjectToken, "access_token");
 
       expect(await tokenService.getToken(child.accessToken)).toBeUndefined();
       expect(
@@ -892,12 +898,10 @@ describe("TokenExchangeGrant", () => {
       const subjectToken = await issue({ client: app, user });
       const revoked: string[] = [];
       const revoke = tokenService.revoke.bind(tokenService);
-      tokenService.revoke = ((
-        token: Token<TestClient, TestUser, BasicScope>,
-      ) => {
-        revoked.push(token.accessToken);
-        return revoke(token);
-      }) as typeof tokenService.revoke;
+      tokenService.revoke = (value, tokenType) => {
+        revoked.push(value);
+        return revoke(value, tokenType);
+      };
 
       tokenService.getToken = async (accessToken) => {
         const token = await getToken(accessToken);
@@ -927,12 +931,10 @@ describe("TokenExchangeGrant", () => {
       const getToken = tokenService.getToken.bind(tokenService);
       const revoked: string[] = [];
       const revoke = tokenService.revoke.bind(tokenService);
-      tokenService.revoke = ((
-        token: Token<TestClient, TestUser, BasicScope>,
-      ) => {
-        revoked.push(token.accessToken);
-        return revoke(token);
-      }) as typeof tokenService.revoke;
+      tokenService.revoke = (value, tokenType) => {
+        revoked.push(value);
+        return revoke(value, tokenType);
+      };
       if (where === "save") {
         tokenService.save = (async (
           token: Token<TestClient, TestUser, BasicScope>,

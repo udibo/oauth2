@@ -55,9 +55,7 @@ export interface AuthorizationCodeServiceInterface<
    * `runAuthorizationCodeServiceContractTests` races concurrent callers on one
    * code to check it.
    */
-  revoke(
-    authorizationCode: AuthorizationCode<Client, User, Scope> | string,
-  ): Promise<boolean>;
+  revoke(code: string): Promise<boolean>;
 }
 
 /** Options for {@linkcode authorizationCodeServiceDefaults}. */

@@ -813,7 +813,7 @@ describe("RefreshTokenGrant", () => {
       it("treats a replay inside the window as reuse when no successor is live", async () => {
         const { grant, tokenService, client, original, rotated, reuseEvents } =
           await graceGrant(30);
-        await tokenService.revoke(rotated);
+        await tokenService.revoke(rotated.refreshToken, "refresh_token");
 
         await rejection(
           () =>
@@ -833,7 +833,7 @@ describe("RefreshTokenGrant", () => {
           refreshToken: crypto.randomUUID(),
         };
         await tokenService.save(sibling);
-        await tokenService.revoke(sibling);
+        await tokenService.revoke(sibling.refreshToken, "refresh_token");
 
         await rejection(
           () =>
@@ -1005,7 +1005,7 @@ describe("RefreshTokenGrant", () => {
       it("still requires a live successor when the store places the replay inside the window", async () => {
         const { grant, tokenService, client, original, rotated, reuseEvents } =
           await storeJudgedGrant(30);
-        await tokenService.revoke(rotated);
+        await tokenService.revoke(rotated.refreshToken, "refresh_token");
 
         await rejection(
           () =>
@@ -1039,7 +1039,7 @@ describe("RefreshTokenGrant", () => {
           refreshToken: crypto.randomUUID(),
         };
         await tokenService.save(sibling);
-        await tokenService.revoke(sibling);
+        await tokenService.revoke(sibling.refreshToken, "refresh_token");
 
         await rejection(
           () =>

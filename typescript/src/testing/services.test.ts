@@ -88,7 +88,7 @@ describe("MemoryTokenService.isWithinReplayGrace", () => {
 
   it("answers from the rotation time it recorded, not the one on the record passed in", async () => {
     const { tokenService, token } = await tokenStore();
-    await tokenService.revoke(token);
+    await tokenService.revoke(token.refreshToken, "refresh_token");
 
     expect(
       await tokenService.isWithinReplayGrace(

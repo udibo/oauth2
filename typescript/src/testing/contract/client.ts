@@ -198,15 +198,6 @@ export function runClientServiceContractTests<
         const owner = await clientService.getUser(client);
         expect(owner?.id).toStrictEqual(user.id);
       });
-
-      it("accepts a client id (not just a client object) [contract:client-service/getuser/accepts-client-id]", async () => {
-        const user = makeUser(8);
-        const client = makeClient(8);
-        await options.addUser(userService, user, "pw");
-        await options.addClient(clientService, client, undefined, user.id);
-        const owner = await clientService.getUser(client.id);
-        expect(owner?.id).toStrictEqual(user.id);
-      });
     });
   });
 }

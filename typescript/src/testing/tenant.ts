@@ -1,6 +1,7 @@
 import { type Clock, systemClock } from "../utils/clock.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { Token } from "../models/token.ts";
+import type { ScopeDecision } from "../server/services/token.ts";
 import { AuthorizationCodeGrant } from "../server/grants/authorization-code.ts";
 import {
   ClientCredentialsGrant,
@@ -617,16 +618,14 @@ class TenantTokenService extends MemoryTokenService<
     client: FakeTenantClient,
     user: FakeTenantUser | undefined,
     scope?: BasicScope | null,
-  ): Promise<BasicScope | null | undefined | false> {
-    if (!scope || user) return Promise.resolve(scope);
+  ): Promise<ScopeDecision<BasicScope>> {
+    if (!scope || user) return Promise.resolve({ kind: "accept" });
     const requested = [...scope];
-    if (requested.some((name) => OIDC_SCOPES.includes(name))) {
-      return Promise.resolve(false);
-    }
     const ceiling = machineScopeCeiling(client);
-    return Promise.resolve(
-      requested.every((name) => ceiling.includes(name)) ? scope : false,
-    );
+    const allowed =
+      !requested.some((name) => OIDC_SCOPES.includes(name)) &&
+      requested.every((name) => ceiling.includes(name));
+    return Promise.resolve({ kind: allowed ? "accept" : "reject" });
   }
 
   override async generateAccessToken(
@@ -1312,7 +1311,7 @@ export async function createFakeTenant(
       if (credential.boundSessionId !== sessionId || accessToken === keep) {
         continue;
       }
-      await tokenService.revoke(accessToken);
+      await tokenService.revoke(accessToken, "access_token");
       credentials.delete(accessToken);
     }
   };

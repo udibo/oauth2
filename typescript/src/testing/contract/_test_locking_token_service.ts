@@ -1,6 +1,10 @@
 import type { ClientInterface } from "../../models/client.ts";
 import type { BasicScope } from "../../models/scope.ts";
 import type { RefreshToken, Token } from "../../models/token.ts";
+import type {
+  ScopeDecision,
+  TokenTypeHint,
+} from "../../server/services/token.ts";
 import type { MemoryUserShape } from "../services.ts";
 import type {
   RotationTokenService,
@@ -62,9 +66,9 @@ export class LockingTokenService<
   acceptedScope(
     _client: C,
     _user: U | undefined,
-    scope?: BasicScope | null,
-  ): Promise<BasicScope | null | undefined> {
-    return Promise.resolve(scope);
+    _scope?: BasicScope | null,
+  ): Promise<ScopeDecision<BasicScope>> {
+    return Promise.resolve({ kind: "accept" });
   }
 
   generateAccessToken(): Promise<string> {
@@ -120,20 +124,11 @@ export class LockingTokenService<
     return Promise.resolve(token);
   }
 
-  revoke(token: AnyToken<C, U>): Promise<boolean>;
-  revoke(token: string, hint?: string | null): Promise<boolean>;
-  revoke(
-    token: AnyToken<C, U> | string,
-    hint?: string | null,
-  ): Promise<boolean> {
+  revoke(value: string, tokenType: TokenTypeHint): Promise<boolean> {
     const found =
-      typeof token !== "string"
-        ? "refreshToken" in token
-          ? this.#byRefresh.get(token.refreshToken)
-          : this.#byAccess.get(token.accessToken)
-        : hint === "refresh_token"
-          ? this.#byRefresh.get(token)
-          : this.#byAccess.get(token);
+      tokenType === "refresh_token"
+        ? this.#byRefresh.get(value)
+        : this.#byAccess.get(value);
     if (!found) return Promise.resolve(false);
     this.#remove(found);
     return Promise.resolve(true);

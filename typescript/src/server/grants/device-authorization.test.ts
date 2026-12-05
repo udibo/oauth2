@@ -23,6 +23,10 @@ import {
   tokenRequest,
 } from "../../testing/_test_fixtures.ts";
 import { DeviceAuthorizationGrant } from "./device-authorization.ts";
+import {
+  type DeviceAuthorizationKey,
+  deviceAuthorizationKey,
+} from "../services/device-authorization.ts";
 
 /**
  * A compare-and-delete device authorization store that holds every write until
@@ -50,25 +54,19 @@ class RacingDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
   }
 
   override async updateLastPolled(
-    authorization: DeviceAuthorization<TestClient, TestUser, BasicScope>,
+    key: DeviceAuthorizationKey,
+    interval: number,
   ): Promise<DeviceAuthorization<TestClient, TestUser, BasicScope>> {
     await this.#bothRead.promise;
-    return await super.updateLastPolled(authorization);
+    return await super.updateLastPolled(key, interval);
   }
 
-  override async revoke(
-    authorization:
-      | DeviceAuthorization<TestClient, TestUser, BasicScope>
-      | string,
-  ): Promise<boolean> {
+  override async revoke(key: DeviceAuthorizationKey): Promise<boolean> {
     await this.#bothRead.promise;
-    const deviceCode =
-      typeof authorization === "string"
-        ? authorization
-        : authorization.deviceCode;
-    if (this.#claimedDeviceCodes.has(deviceCode)) return false;
-    this.#claimedDeviceCodes.add(deviceCode);
-    return await super.revoke(authorization);
+    const code = key.kind === "deviceCode" ? key.deviceCode : key.userCode;
+    if (this.#claimedDeviceCodes.has(code)) return false;
+    this.#claimedDeviceCodes.add(code);
+    return await super.revoke(key);
   }
 }
 
@@ -89,9 +87,9 @@ class FailingPollWriteService extends MemoryDeviceAuthorizationService<
   readonly failure = new Error("poll-time write failed");
 
   override async updateLastPolled(
-    authorization: DeviceAuthorization<TestClient, TestUser, BasicScope>,
+    key: DeviceAuthorizationKey,
   ): Promise<DeviceAuthorization<TestClient, TestUser, BasicScope>> {
-    if (this.consumedByConcurrentPoll) await super.revoke(authorization);
+    if (this.consumedByConcurrentPoll) await super.revoke(key);
     throw this.failure;
   }
 }
@@ -111,9 +109,9 @@ class UnreachableStoreService extends MemoryDeviceAuthorizationService<
   readonly readFailure = new Error("recheck read failed");
   #reads = 0;
 
-  override updateLastPolled(
-    _authorization: DeviceAuthorization<TestClient, TestUser, BasicScope>,
-  ): Promise<DeviceAuthorization<TestClient, TestUser, BasicScope>> {
+  override updateLastPolled(): Promise<
+    DeviceAuthorization<TestClient, TestUser, BasicScope>
+  > {
     return Promise.reject(this.writeFailure);
   }
 
@@ -138,10 +136,11 @@ class PollWriteCountingService extends MemoryDeviceAuthorizationService<
   pollWrites = 0;
 
   override updateLastPolled(
-    authorization: DeviceAuthorization<TestClient, TestUser, BasicScope>,
+    key: DeviceAuthorizationKey,
+    interval: number,
   ): Promise<DeviceAuthorization<TestClient, TestUser, BasicScope>> {
     this.pollWrites++;
-    return super.updateLastPolled(authorization);
+    return super.updateLastPolled(key, interval);
   }
 }
 
@@ -349,7 +348,7 @@ describe("DeviceAuthorizationGrant", () => {
       const { tokenService, deviceAuthorizationService, poll } =
         await createApprovedGrant({});
       using accepted = vi.spyOn(tokenService, "acceptedScope");
-      accepted.mockResolvedValue(false);
+      accepted.mockResolvedValue({ kind: "reject" });
       using save = vi.spyOn(tokenService, "save");
       using generate = vi.spyOn(tokenService, "generateAccessToken");
 
@@ -365,7 +364,10 @@ describe("DeviceAuthorizationGrant", () => {
     it("issues the narrowed scope when the policy narrows it", async () => {
       const { tokenService, poll } = await createApprovedGrant({});
       using accepted = vi.spyOn(tokenService, "acceptedScope");
-      accepted.mockResolvedValue(new BasicScope("read"));
+      accepted.mockResolvedValue({
+        kind: "grant",
+        scope: new BasicScope("read"),
+      });
 
       const token = await poll();
 
@@ -379,7 +381,10 @@ describe("DeviceAuthorizationGrant", () => {
       const { tokenService, deviceAuthorizationService, poll } =
         await createApprovedGrant({});
       using accepted = vi.spyOn(tokenService, "acceptedScope");
-      accepted.mockResolvedValue(new BasicScope("read admin delete"));
+      accepted.mockResolvedValue({
+        kind: "grant",
+        scope: new BasicScope("read admin delete"),
+      });
       using save = vi.spyOn(tokenService, "save");
       using generate = vi.spyOn(tokenService, "generateAccessToken");
 
@@ -400,7 +405,10 @@ describe("DeviceAuthorizationGrant", () => {
       const { tokenService, deviceAuthorizationService, poll } =
         await createApprovedGrant({ scope: "" });
       using accepted = vi.spyOn(tokenService, "acceptedScope");
-      accepted.mockResolvedValue(new BasicScope("read"));
+      accepted.mockResolvedValue({
+        kind: "grant",
+        scope: new BasicScope("read"),
+      });
       using save = vi.spyOn(tokenService, "save");
 
       await rejection(
@@ -418,7 +426,10 @@ describe("DeviceAuthorizationGrant", () => {
     it("issues the approved scope unchanged when the policy returns an equal scope", async () => {
       const { tokenService, poll } = await createApprovedGrant({});
       using accepted = vi.spyOn(tokenService, "acceptedScope");
-      accepted.mockResolvedValue(new BasicScope("admin read"));
+      accepted.mockResolvedValue({
+        kind: "grant",
+        scope: new BasicScope("admin read"),
+      });
 
       expect((await poll()).scope?.toString()).toBe("admin read");
     });
@@ -1197,7 +1208,11 @@ describe("DeviceAuthorizationGrant", () => {
         () => undefined,
       );
       await Promise.race([saveReached.promise, firstSettled]);
-      expect(await deviceAuthorizationService.revoke(byUserCode)).toBe(false);
+      expect(
+        await deviceAuthorizationService.revoke(
+          deviceAuthorizationKey(byUserCode),
+        ),
+      ).toBe(false);
       saveRelease.resolve();
       await firstSettled;
 

@@ -41,11 +41,16 @@ import type { DeviceAuthorization } from "../models/device-authorization.ts";
 import type { AbstractScope, BasicScope } from "../models/scope.ts";
 import type { AuthorizationCodeServiceInterface } from "../server/services/authorization-code.ts";
 import type { ClientServiceInterface } from "../server/services/client.ts";
-import type { DeviceAuthorizationServiceInterface } from "../server/services/device-authorization.ts";
+import type {
+  DeviceAuthorizationKey,
+  DeviceAuthorizationServiceInterface,
+} from "../server/services/device-authorization.ts";
 import type {
   AuthorizationCodeTokenService,
   DeviceCodeTokenService,
   RefreshTokenService,
+  ScopeDecision,
+  TokenTypeHint,
 } from "../server/services/token.ts";
 import { ServerError } from "../errors.ts";
 import type { UserServiceInterface } from "../server/services/user.ts";
@@ -241,12 +246,10 @@ export class MemoryClientService<
 
   /**
    * Resolves the user registered as the client's owner via the `ownerUserId`
-   * passed to {@linkcode add}, or `undefined` when none was set. Accepts the
-   * client or its id.
+   * passed to {@linkcode add}, or `undefined` when none was set.
    */
-  getUser(client: C | string): Promise<U | undefined> {
-    const id = typeof client === "string" ? client : client.id;
-    const userId = this.#ownerUserIdByClientId.get(id);
+  getUser(client: C): Promise<U | undefined> {
+    const userId = this.#ownerUserIdByClientId.get(client.id);
     if (!userId) return Promise.resolve(undefined);
     return this.#userService.get(userId);
   }
@@ -433,14 +436,15 @@ export class MemoryTokenService<
 
   /**
    * Accepts the requested scope verbatim; the stub performs no scope
-   * narrowing. Return `false` from a subclass to reject a request.
+   * narrowing. Return `{ kind: "reject" }` from a subclass to refuse a
+   * request.
    */
   acceptedScope(
     _client: C,
     _user: U,
-    scope?: S | null,
-  ): Promise<S | null | undefined | false> {
-    return Promise.resolve(scope);
+    _scope?: S | null,
+  ): Promise<ScopeDecision<S>> {
+    return Promise.resolve({ kind: "accept" });
   }
 
   /** Mints a random opaque access token. */
@@ -670,36 +674,13 @@ export class MemoryTokenService<
   }
 
   /**
-   * Removes the given token and its paired access/refresh entry. Resolves
-   * `true` when something was removed, `false` otherwise.
+   * Removes a token by its raw access or refresh token value, as `tokenType`
+   * names. Resolves `true` when something was removed.
    */
-  revoke(token: Token<C, U, S>): Promise<boolean>;
-  /**
-   * Removes the given refresh token and its paired access entry. Resolves
-   * `true` when something was removed, `false` otherwise.
-   */
-  revoke(token: RefreshToken<C, U, S>): Promise<boolean>;
-  /**
-   * Removes a token by its raw string value. Pass `hint` of `"refresh_token"`
-   * to look it up as a refresh token; any other value treats it as an access
-   * token. Resolves `true` when something was removed.
-   */
-  revoke(token: string, hint?: string | null): Promise<boolean>;
-  async revoke(
-    token: Token<C, U, S> | RefreshToken<C, U, S> | string,
-    hint?: string | null,
-  ): Promise<boolean> {
-    if (typeof token !== "string") {
-      if ("refreshToken" in token && token.refreshToken) {
-        hint = "refresh_token";
-        token = token.refreshToken;
-      } else {
-        token = token.accessToken;
-      }
-    }
-    const hashed = await sha256Hash(token);
+  async revoke(value: string, tokenType: TokenTypeHint): Promise<boolean> {
+    const hashed = await sha256Hash(value);
     const stored =
-      hint === "refresh_token"
+      tokenType === "refresh_token"
         ? this.#tokensByRefreshHash.get(hashed)
         : this.#tokensByAccessHash.get(hashed);
     if (!stored) return false;
@@ -1038,16 +1019,10 @@ export class MemoryAuthorizationCodeService<
   }
 
   /**
-   * Removes a code, accepting the record or its raw string. Resolves `true`
-   * when a code was removed, `false` otherwise.
+   * Removes a code by its raw value. Resolves `true` when a code was removed,
+   * `false` otherwise.
    */
-  async revoke(
-    authorizationCode: AuthorizationCode<C, U, S> | string,
-  ): Promise<boolean> {
-    const code =
-      typeof authorizationCode === "string"
-        ? authorizationCode
-        : authorizationCode.code;
+  async revoke(code: string): Promise<boolean> {
     return this.#codes.delete(await sha256Hash(code));
   }
 }
@@ -1233,28 +1208,32 @@ export class MemoryDeviceAuthorizationService<
   }
 
   async #findStored(
-    authorization: DeviceAuthorization<C, U, S>,
+    key: DeviceAuthorizationKey,
   ): Promise<StoredDeviceAuthorization<S> | undefined> {
-    if (authorization.deviceCode) {
-      const stored = this.#byDeviceCode.get(
-        await sha256Hash(authorization.deviceCode),
-      );
-      if (stored) return stored;
+    return key.kind === "deviceCode"
+      ? this.#byDeviceCode.get(await sha256Hash(key.deviceCode))
+      : this.#byUserCode.get(await sha256Hash(key.userCode));
+  }
+
+  async #hydrateFor(
+    stored: StoredDeviceAuthorization<S>,
+    key: DeviceAuthorizationKey,
+  ): Promise<DeviceAuthorization<C, U, S>> {
+    const authorization =
+      key.kind === "deviceCode"
+        ? await this.#hydrate(stored, key.deviceCode, "")
+        : await this.#hydrate(stored, "", key.userCode);
+    if (!authorization) {
+      throw new Error("device authorization's client or user is gone");
     }
-    if (authorization.userCode) {
-      const stored = this.#byUserCode.get(
-        await sha256Hash(authorization.userCode),
-      );
-      if (stored) return stored;
-    }
-    return undefined;
+    return authorization;
   }
 
   async #findPending(
-    authorization: DeviceAuthorization<C, U, S>,
+    key: DeviceAuthorizationKey,
     method: string,
   ): Promise<StoredDeviceAuthorization<S>> {
-    const stored = await this.#findStored(authorization);
+    const stored = await this.#findStored(key);
     if (!stored) {
       throw new Error(`${method}: device authorization not found`);
     }
@@ -1268,26 +1247,21 @@ export class MemoryDeviceAuthorizationService<
   }
 
   /**
-   * Marks the pending authorization granted by `user`, optionally narrowing
-   * `scope`, so a subsequent device-code poll can exchange it for a token.
+   * Marks the pending authorization granted by `user`, optionally replacing
+   * its `scope`, so a subsequent device-code poll can exchange it for a token.
    * Returns the updated record. Throws when the authorization is not stored,
    * has expired, or was already approved or denied.
    */
   async approve(
-    authorization: DeviceAuthorization<C, U, S>,
+    key: DeviceAuthorizationKey,
     user: U,
     scope?: S | null,
   ): Promise<DeviceAuthorization<C, U, S>> {
-    const stored = await this.#findPending(authorization, "approve");
+    const stored = await this.#findPending(key, "approve");
     stored.authorized = true;
     stored.userId = user.id;
     if (scope !== undefined) stored.scope = scope;
-    return {
-      ...authorization,
-      authorized: true,
-      user,
-      scope: stored.scope,
-    };
+    return this.#hydrateFor(stored, key);
   }
 
   /**
@@ -1296,50 +1270,38 @@ export class MemoryDeviceAuthorizationService<
    * has expired, or was already approved or denied.
    */
   async deny(
-    authorization: DeviceAuthorization<C, U, S>,
+    key: DeviceAuthorizationKey,
   ): Promise<DeviceAuthorization<C, U, S>> {
-    const stored = await this.#findPending(authorization, "deny");
+    const stored = await this.#findPending(key, "deny");
     stored.denied = true;
-    return { ...authorization, denied: true };
+    return this.#hydrateFor(stored, key);
   }
 
   /**
-   * Records that the device just polled (and stores its current interval) so
+   * Records that the device just polled, storing its current `interval`, so
    * `slow_down` rate limiting can be enforced. Returns the updated record.
    * Throws when the authorization is not stored.
    */
   async updateLastPolled(
-    authorization: DeviceAuthorization<C, U, S>,
+    key: DeviceAuthorizationKey,
+    interval: number,
   ): Promise<DeviceAuthorization<C, U, S>> {
-    const stored = await this.#findStored(authorization);
+    const stored = await this.#findStored(key);
     if (!stored) {
       throw new Error("updateLastPolled: device authorization not found");
     }
     stored.lastPolled = new Date(this.#clock.now());
-    stored.interval = authorization.interval;
-    return { ...authorization, lastPolled: stored.lastPolled };
+    stored.interval = interval;
+    return this.#hydrateFor(stored, key);
   }
 
   /**
-   * Removes a device authorization, accepting a raw device code or any record
-   * this store returns — including the partially hydrated ones from
-   * {@linkcode getByDeviceCode} and {@linkcode getByUserCode}, which are
-   * resolved back to the stored entry so both its device-code and user-code
-   * index entries are dropped. Resolves `true` only for the call that removed
-   * a live authorization, `false` otherwise.
+   * Removes a device authorization named by either code, dropping both its
+   * device-code and user-code lookups. Resolves `true` only for the call that
+   * removed a live authorization, `false` otherwise.
    */
-  async revoke(
-    authorization: DeviceAuthorization<C, U, S> | string,
-  ): Promise<boolean> {
-    if (typeof authorization === "string") {
-      const hashed = await sha256Hash(authorization);
-      const stored = this.#byDeviceCode.get(hashed);
-      if (!stored) return false;
-      this.#byDeviceCode.delete(hashed);
-      this.#byUserCode.delete(stored.userCodeHash);
-      return true;
-    }
-    const stored = await this.#findStored(authorization);
+  async revoke(key: DeviceAuthorizationKey): Promise<boolean> {
+    const stored = await this.#findStored(key);
     if (!stored) return false;
     const deleted = this.#byDeviceCode.delete(stored.deviceCodeHash);
     this.#byUserCode.delete(stored.userCodeHash);

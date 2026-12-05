@@ -104,7 +104,7 @@ async function fixture(
       code: AuthorizationCode<TestClient, TestUser>,
       token: Bound,
     ) =>
-      (await authorizationCodeService.revoke(code))
+      (await authorizationCodeService.revoke(code.code))
         ? await tokenService.save(token)
         : undefined,
   });
@@ -392,9 +392,10 @@ describe("authorization request with resourceIndicators", () => {
 
   it("asks the policy with the consented scope", async () => {
     const f = await fixture();
-    vi.spyOn(f.tokenService, "acceptedScope").mockResolvedValue(
-      new BasicScope("read"),
-    );
+    vi.spyOn(f.tokenService, "acceptedScope").mockResolvedValue({
+      kind: "grant",
+      scope: new BasicScope("read"),
+    });
     await f.issueCode([RESOURCE], { scope: "read write" });
     expect(f.policy.mock.calls[0]?.[3]?.toString()).toBe("read");
   });

@@ -334,7 +334,9 @@ export function runTokenServiceContractTests<
           user,
           requested,
         );
-        expect(result?.toString()).toStrictEqual(supportedScope);
+        expect(
+          result.kind === "grant" ? result.scope.toString() : result.kind,
+        ).toStrictEqual(result.kind === "grant" ? supportedScope : "accept");
       });
     });
 
@@ -383,7 +385,7 @@ export function runTokenServiceContractTests<
           makeScope(supportedScope),
         );
         assert(
-          result !== false,
+          result.kind !== "reject",
           "scope must not be rejected for lack of a user",
         );
       });
@@ -413,7 +415,9 @@ export function runTokenServiceContractTests<
           undefined,
         );
         await tokenService.save({ accessToken, client });
-        expect(await tokenService.revoke(accessToken)).toBe(true);
+        expect(await tokenService.revoke(accessToken, "access_token")).toBe(
+          true,
+        );
         expect(await tokenService.getToken(accessToken)).toBe(undefined);
       });
     });
@@ -447,34 +451,18 @@ export function runTokenServiceContractTests<
     });
 
     describe("revoke", () => {
-      it("revokes by token object [contract:token-service/revoke/revokes-token-object]", async () => {
-        const accessToken = await tokenService.generateAccessToken(
-          client,
-          user,
-        );
-        const token: Token<C, U, S> = {
-          accessToken,
-          client,
-          user,
-        };
-        await tokenService.save(token);
-        const ok = await tokenService.revoke(token);
-        expect(ok).toBe(true);
-        expect(await tokenService.getToken(accessToken)).toBe(undefined);
-      });
-
       it("revokes by access token string [contract:token-service/revoke/revokes-access-token-string]", async () => {
         const accessToken = await tokenService.generateAccessToken(
           client,
           user,
         );
         await tokenService.save({ accessToken, client, user });
-        const ok = await tokenService.revoke(accessToken);
+        const ok = await tokenService.revoke(accessToken, "access_token");
         expect(ok).toBe(true);
         expect(await tokenService.getToken(accessToken)).toBe(undefined);
       });
 
-      it("revokes by refresh token string when hint='refresh_token' [contract:token-service/revoke/revokes-refresh-token-string-hint]", async () => {
+      it("revokes by refresh token string when tokenType is 'refresh_token' [contract:token-service/revoke/revokes-refresh-token-string-hint]", async () => {
         const accessToken = await tokenService.generateAccessToken(
           client,
           user,
@@ -498,7 +486,9 @@ export function runTokenServiceContractTests<
       });
 
       it("returns false for an unknown token string [contract:token-service/revoke/returns-false-unknown-token-string]", async () => {
-        expect(await tokenService.revoke("missing")).toBe(false);
+        expect(await tokenService.revoke("missing", "access_token")).toBe(
+          false,
+        );
       });
 
       it("answers true only for the call that removed a live token [contract:token-service/revoke/answers-true-only-call-removed]", async () => {
@@ -508,18 +498,24 @@ export function runTokenServiceContractTests<
         );
         const token: Token<C, U, S> = { accessToken, client, user };
         expect(
-          await tokenService.revoke(token),
+          await tokenService.revoke(token.accessToken, "access_token"),
           "a token that was never saved was not revoked by this call — " +
             "answering true makes a single-use check built on the result inert",
         ).toBe(false);
         await tokenService.save(token);
-        expect(await tokenService.revoke(token)).toBe(true);
-        expect(await tokenService.revoke(token)).toBe(false);
+        expect(
+          await tokenService.revoke(token.accessToken, "access_token"),
+        ).toBe(true);
+        expect(
+          await tokenService.revoke(token.accessToken, "access_token"),
+        ).toBe(false);
       });
 
       it(`claims a saved refresh token for exactly one of ${CONCURRENT_CALLERS} concurrent callers [contract:token-service/revoke/claims-saved-refresh-token-exactly]`, async () => {
         const token = await saveFamilyMember(makeFamilyId());
-        const claims = await race(() => tokenService.revoke({ ...token }));
+        const claims = await race(() =>
+          tokenService.revoke(token.refreshToken, "refresh_token"),
+        );
         expect(
           claims.filter(Boolean).length,
           "revoke reports whether this call ended the token; a revoke " +

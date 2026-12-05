@@ -212,10 +212,9 @@ export function parseScope<Scope extends AbstractScope>(
 }
 
 /**
- * Validates and returns the accepted scope for the client and user, per the
- * `TokenServiceInterface.acceptedScope` contract: a returned scope replaces
- * the requested one (narrowing), `null`/`undefined` accepts the requested
- * scope as-is, and `false` rejects.
+ * Returns the scope to grant the client and user, per the
+ * `TokenServiceInterface.acceptedScope` decision: the requested scope on
+ * `accept`, the decision's scope on `narrow`.
  *
  * `user` is `undefined` when the client is acting as its own resource owner
  * (client credentials, RFC 6749 §4.4), so the token service decides scope
@@ -233,11 +232,15 @@ export async function acceptScope<
   scope: Scope | null | undefined,
   tokenService: TokenServiceInterface<Client, User, Scope>,
 ): Promise<Scope | null | undefined> {
-  const acceptedScope = await tokenService.acceptedScope(client, user, scope);
-  if (acceptedScope === false) {
-    throw new InvalidScopeError(scope ? "invalid scope" : "scope required");
+  const decision = await tokenService.acceptedScope(client, user, scope);
+  switch (decision.kind) {
+    case "accept":
+      return scope;
+    case "grant":
+      return decision.scope;
+    case "reject":
+      throw new InvalidScopeError(scope ? "invalid scope" : "scope required");
   }
-  return acceptedScope ?? scope;
 }
 
 /**

@@ -1,8 +1,13 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
+import {
+  type DeviceAuthorizationKey,
+  deviceAuthorizationKey,
+} from "../../server/services/device-authorization.ts";
 import type { BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
+import type { TokenTypeHint } from "../../server/services/token.ts";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
@@ -67,17 +72,12 @@ type TestToken = Token<TestClient, TestUser, BasicScope>;
 
 function stored(
   tokens: MemoryTokenService<TestClient, TestUser>,
-  token: TestToken | string,
-  hint?: string | null,
+  value: string,
+  tokenType: TokenTypeHint,
 ): Promise<TestToken | undefined> {
-  if (typeof token === "string") {
-    return hint === "refresh_token"
-      ? tokens.getRefreshToken(token)
-      : tokens.getToken(token);
-  }
-  return "refreshToken" in token && typeof token.refreshToken === "string"
-    ? tokens.getRefreshToken(token.refreshToken)
-    : tokens.getToken(token.accessToken);
+  return tokenType === "refresh_token"
+    ? tokens.getRefreshToken(value)
+    : tokens.getToken(value);
 }
 
 function memoryServices() {
@@ -125,14 +125,23 @@ type TestDeviceAuthorization = DeviceAuthorization<
 
 function lookUpDevice(
   devices: MemoryDeviceAuthorizationService<TestClient, TestUser>,
-  authorization: TestDeviceAuthorization | string,
+  key: DeviceAuthorizationKey,
 ): Promise<TestDeviceAuthorization | undefined> {
-  if (typeof authorization === "string") {
-    return devices.getByDeviceCode(authorization);
-  }
-  return authorization.deviceCode
-    ? devices.getByDeviceCode(authorization.deviceCode)
-    : devices.getByUserCode(authorization.userCode);
+  return key.kind === "deviceCode"
+    ? devices.getByDeviceCode(key.deviceCode)
+    : devices.getByUserCode(key.userCode);
+}
+
+function savedFor(
+  saved: Map<string, TestDeviceAuthorization>,
+  key: DeviceAuthorizationKey,
+): TestDeviceAuthorization {
+  const full =
+    key.kind === "deviceCode"
+      ? saved.get(`device:${key.deviceCode}`)
+      : saved.get(`user:${key.userCode}`);
+  if (!full) throw new Error("the fixture saw no save for this record");
+  return full;
 }
 
 interface DeviceClaim {
@@ -175,34 +184,24 @@ function isPending(current: TestDeviceAuthorization | undefined): boolean {
 function deviceServicesWithFaulty(
   fault: "revoke" | "approve",
   claims: DeviceClaim,
-  faultyFor: (
-    authorization: TestDeviceAuthorization | string,
-  ) => boolean = () => true,
+  faultyFor: (key: DeviceAuthorizationKey) => boolean = () => true,
 ) {
   const services = memoryServices();
   const devices = new MemoryDeviceAuthorizationService<TestClient, TestUser>(
     services,
   );
   const saved = new Map<string, TestDeviceAuthorization>();
-  const remembered = (authorization: TestDeviceAuthorization) => {
-    const full =
-      saved.get(`device:${authorization.deviceCode}`) ??
-      saved.get(`user:${authorization.userCode}`);
-    if (!full) throw new Error("the fixture saw no save for this record");
-    return full;
-  };
   const deviceAuthorizationService = overridden(
     devices,
     fault === "revoke"
       ? {
-          revoke: (authorization) =>
-            !faultyFor(authorization)
-              ? devices.revoke(authorization)
+          revoke: (key) =>
+            !faultyFor(key)
+              ? devices.revoke(key)
               : claims.claim(
-                  authorization,
-                  async () =>
-                    (await lookUpDevice(devices, authorization)) !== undefined,
-                  () => devices.revoke(authorization),
+                  key,
+                  async () => (await lookUpDevice(devices, key)) !== undefined,
+                  () => devices.revoke(key),
                 ),
         }
       : {
@@ -211,22 +210,22 @@ function deviceServicesWithFaulty(
             saved.set(`user:${authorization.userCode}`, authorization);
             return devices.save(authorization);
           },
-          approve: async (authorization, user, scope) => {
-            if (!faultyFor(authorization)) {
-              return devices.approve(authorization, user, scope);
+          approve: async (key, user, scope) => {
+            if (!faultyFor(key)) {
+              return devices.approve(key, user, scope);
             }
-            const full = remembered(authorization);
+            const full = savedFor(saved, key);
             let pending = false;
             const approved = await claims.claim(
-              authorization,
+              key,
               async () => {
-                pending = isPending(await lookUpDevice(devices, authorization));
+                pending = isPending(await lookUpDevice(devices, key));
                 return pending;
               },
               async () => {
                 if (!pending) return;
                 await delay(WRITE_LATENCY_MS);
-                await devices.revoke(full.deviceCode);
+                await devices.revoke(deviceAuthorizationKey(full));
                 await devices.save({
                   ...full,
                   authorized: true,
@@ -239,7 +238,7 @@ function deviceServicesWithFaulty(
               throw new Error("approve: device authorization is not pending");
             }
             return {
-              ...authorization,
+              ...full,
               authorized: true,
               user,
               scope: scope === undefined ? full.scope : scope,
@@ -268,17 +267,14 @@ function deviceServicesWhoseApproveUpserts() {
       saved.set(`user:${authorization.userCode}`, authorization);
       return devices.save(authorization);
     },
-    approve: async (authorization, user, scope) => {
-      const full =
-        saved.get(`device:${authorization.deviceCode}`) ??
-        saved.get(`user:${authorization.userCode}`);
-      if (!full) throw new Error("the fixture saw no save for this record");
-      if (!isPending(await lookUpDevice(devices, authorization))) {
+    approve: async (key, user, scope) => {
+      const full = savedFor(saved, key);
+      if (!isPending(await lookUpDevice(devices, key))) {
         throw new Error("approve: device authorization is not pending");
       }
       await delay(WRITE_LATENCY_MS);
-      if ((await lookUpDevice(devices, authorization)) !== undefined) {
-        return devices.approve(authorization, user, scope);
+      if ((await lookUpDevice(devices, key)) !== undefined) {
+        return devices.approve(key, user, scope);
       }
       const restored = {
         ...full,
@@ -287,12 +283,7 @@ function deviceServicesWhoseApproveUpserts() {
         scope: scope === undefined ? full.scope : scope,
       };
       await devices.save(restored);
-      return {
-        ...authorization,
-        authorized: true,
-        user,
-        scope: restored.scope,
-      };
+      return restored;
     },
   });
   return { ...services, deviceAuthorizationService };
@@ -310,68 +301,13 @@ if (fault === "code-revoke") {
       );
       const claims = new ReadThenDelete();
       const authorizationCodeService = overridden(codes, {
-        revoke: (authorizationCode) =>
+        revoke: (code) =>
           claims.claim(
-            async () =>
-              (await codes.get(
-                typeof authorizationCode === "string"
-                  ? authorizationCode
-                  : authorizationCode.code,
-              )) !== undefined,
-            () => codes.revoke(authorizationCode),
+            async () => (await codes.get(code)) !== undefined,
+            () => codes.revoke(code),
           ),
       });
       return { ...services, authorizationCodeService };
-    },
-    addUser,
-    addClient,
-  });
-} else if (fault === "code-revoke-marks-record") {
-  runAuthorizationCodeServiceContractTests<TestClient, TestUser>({
-    describeName: "a code store whose revoke marks the record it was handed",
-    makeServices: () => {
-      const services = memoryServices();
-      const codes = new MemoryAuthorizationCodeService<TestClient, TestUser>(
-        services,
-      );
-      const claims = new MarksHandedRecord();
-      const authorizationCodeService = overridden(codes, {
-        revoke: (authorizationCode) =>
-          claims.claim(
-            authorizationCode,
-            async () =>
-              (await codes.get(
-                typeof authorizationCode === "string"
-                  ? authorizationCode
-                  : authorizationCode.code,
-              )) !== undefined,
-            () => codes.revoke(authorizationCode),
-          ),
-      });
-      return { ...services, authorizationCodeService };
-    },
-    addUser,
-    addClient,
-  });
-} else if (fault === "token-revoke-marks-record") {
-  runTokenServiceContractTests<TestClient, TestUser>({
-    describeName: "a token store whose revoke marks the record it was handed",
-    makeServices: () => {
-      const services = memoryServices();
-      const tokens = new MemoryTokenService<TestClient, TestUser>(services);
-      const claims = new MarksHandedRecord();
-      const tokenService = overridden(tokens, {
-        revoke: ((token: TestToken | string, hint?: string | null) =>
-          claims.claim(
-            token,
-            async () => (await stored(tokens, token, hint)) !== undefined,
-            () =>
-              typeof token === "string"
-                ? tokens.revoke(token, hint)
-                : tokens.revoke(token),
-          )) as typeof tokens.revoke,
-      });
-      return { ...services, tokenService };
     },
     addUser,
     addClient,
@@ -391,11 +327,7 @@ if (fault === "code-revoke") {
           saved.add(authorizationCode.code);
           return codes.save(authorizationCode);
         },
-        revoke: async (authorizationCode) => {
-          const code =
-            typeof authorizationCode === "string"
-              ? authorizationCode
-              : authorizationCode.code;
+        revoke: async (code) => {
           await codes.revoke(code);
           return saved.has(code);
         },
@@ -428,8 +360,7 @@ if (fault === "code-revoke") {
       deviceServicesWithFaulty(
         "revoke",
         readThenWrite(),
-        (authorization) =>
-          typeof authorization === "object" && authorization.deviceCode !== "",
+        (key) => key.kind === "deviceCode",
       ),
     addUser,
     addClient,
@@ -442,8 +373,7 @@ if (fault === "code-revoke") {
       deviceServicesWithFaulty(
         "approve",
         readThenWrite(),
-        (authorization) =>
-          typeof authorization === "object" && authorization.deviceCode === "",
+        (key) => key.kind === "userCode",
       ),
     addUser,
     addClient,
@@ -478,14 +408,11 @@ if (fault === "code-revoke") {
       const tokens = new MemoryTokenService<TestClient, TestUser>(services);
       const claims = new ReadThenDelete();
       const tokenService = overridden(tokens, {
-        revoke: ((token: TestToken | string, hint?: string | null) =>
+        revoke: (value: string, tokenType: TokenTypeHint) =>
           claims.claim(
-            async () => (await stored(tokens, token, hint)) !== undefined,
-            () =>
-              typeof token === "string"
-                ? tokens.revoke(token, hint)
-                : tokens.revoke(token),
-          )) as typeof tokens.revoke,
+            async () => (await stored(tokens, value, tokenType)) !== undefined,
+            () => tokens.revoke(value, tokenType),
+          ),
       });
       return { ...services, tokenService };
     },
