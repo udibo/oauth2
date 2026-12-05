@@ -12,10 +12,10 @@ use http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, PRAGMA, WWW_AUTHE
 use http::{HeaderValue, Method, StatusCode};
 
 use super::client_authentication::header_text;
-use super::context::{Endpoint, ServerContext, endpoint_url};
+use super::context::{AuthorizationCodeContext, Endpoint, ServerContext, endpoint_url};
 use super::grants::{
-    BUILT_IN_GRANT_TYPES, ClientCredentialsGrant, Grant, IssuedToken, RefreshTokenGrant,
-    TokenBinding, TokenRequest,
+    AuthorizationCodeGrant, BUILT_IN_GRANT_TYPES, ClientCredentialsGrant, Grant, IssuedToken,
+    RefreshTokenGrant, TokenBinding, TokenRequest,
 };
 use super::{Form, authenticate_client_credentials, extract_client_credentials};
 use crate::clock::{Clock, SystemClock, is_stored_expired};
@@ -26,7 +26,10 @@ use crate::models::{
     TokenConfirmation, TokenResponse, TokenType, User,
 };
 use crate::resource::{DEFAULT_REALM, checked_realm, head_of, quote_realm};
-use crate::services::{RefreshTokenStore, Resolver, TokenReader, TokenStore, TokenTypeHint};
+use crate::services::{
+    AuthorizationCodeTokenStore, RefreshTokenStore, Resolver, TokenReader, TokenStore,
+    TokenTypeHint,
+};
 use crate::{OAuth2Types, Request, Response};
 use url::Url;
 
@@ -164,6 +167,7 @@ where
     R::Context: ServerContext<T>,
 {
     resolver: R,
+    authorization_code: Option<Box<dyn Grant<T, R::Context>>>,
     refresh_token: Option<Box<dyn Grant<T, R::Context>>>,
     client_credentials: Option<Box<dyn Grant<T, R::Context>>>,
     grants: Vec<Box<dyn Grant<T, R::Context>>>,
@@ -196,6 +200,18 @@ impl<T: OAuth2Types, R: Resolver<T>> AuthorizationServerBuilder<T, R>
 where
     R::Context: ServerContext<T>,
 {
+    /// Serves `authorization_code` with `grant`. The context must issue and
+    /// store codes, and its token store must redeem them.
+    #[must_use]
+    pub fn authorization_code(mut self, grant: AuthorizationCodeGrant<T, R::Context>) -> Self
+    where
+        R::Context: AuthorizationCodeContext<T> + 'static,
+        <R::Context as ServerContext<T>>::TokenStore: AuthorizationCodeTokenStore<T>,
+    {
+        self.authorization_code = Some(Box::new(grant));
+        self
+    }
+
     /// Serves `refresh_token` with `grant`. The context's token store must
     /// rotate refresh tokens.
     #[must_use]
@@ -325,8 +341,9 @@ where
     /// `Cache-Control` is not a valid header value.
     pub fn build(self) -> Result<AuthorizationServer<T, R>, OAuth2Error> {
         let mut grants: Vec<Box<dyn Grant<T, R::Context>>> = self
-            .refresh_token
+            .authorization_code
             .into_iter()
+            .chain(self.refresh_token)
             .chain(self.client_credentials)
             .collect();
         for grant in self.grants {
@@ -394,6 +411,7 @@ where
     pub fn builder(resolver: R) -> AuthorizationServerBuilder<T, R> {
         AuthorizationServerBuilder {
             resolver,
+            authorization_code: None,
             refresh_token: None,
             client_credentials: None,
             grants: Vec::new(),

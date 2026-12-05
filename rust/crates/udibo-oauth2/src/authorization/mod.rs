@@ -18,7 +18,7 @@ pub use client_authentication::{
     AuthenticatedClient, ClientAuthMethod, CredentialTransport, PresentedCredentials,
     authenticate_client_credentials, extract_client_credentials,
 };
-pub use context::{Endpoint, Endpoints, ServerContext, endpoint_url};
+pub use context::{AuthorizationCodeContext, Endpoint, Endpoints, ServerContext, endpoint_url};
 pub use form::Form;
 pub use grants::{Grant, IssuedToken, TokenBinding, TokenRequest};
 pub use server::{
