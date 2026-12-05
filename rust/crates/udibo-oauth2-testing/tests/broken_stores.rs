@@ -3,20 +3,23 @@
 mod common;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use common::{App, Memory};
 use udibo_oauth2::error::OAuth2Error;
-use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization};
+use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, RefreshToken, Token};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
-    AuthorizationCodeService, DeviceAuthorizationKey, DeviceAuthorizationService, async_trait,
+    AuthorizationCodeService, AuthorizationCodeTokenStore, DeviceAuthorizationKey,
+    DeviceAuthorizationService, DeviceCodeTokenStore, RefreshTokenStore, TokenReader, TokenStore,
+    TokenTypeHint, async_trait,
 };
 use udibo_oauth2_testing::contract::{
-    ServicesFixture, authorization_code, block_on, device_authorization,
+    ContractTokenStore, Fixture, authorization_code, block_on, device_authorization, token_store,
 };
 
-struct ReadThenDelete<S: ?Sized>(Box<S>);
+struct ReadThenDelete<S: ?Sized>(Arc<S>);
 
 #[async_trait]
 impl<S: AuthorizationCodeService<App> + ?Sized> AuthorizationCodeService<App>
@@ -134,6 +137,113 @@ impl<S: DeviceAuthorizationService<App> + ?Sized> DeviceAuthorizationService<App
     }
 }
 
+#[async_trait]
+impl<S: ContractTokenStore<App> + ?Sized> TokenReader<App> for ReadThenDelete<S> {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, OAuth2Error> {
+        self.0.get_token(access_token).await
+    }
+}
+
+#[async_trait]
+impl<S: ContractTokenStore<App> + ?Sized> TokenStore<App> for ReadThenDelete<S> {
+    async fn get_refresh_token(
+        &self,
+        refresh_token: &str,
+    ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
+        self.0.get_refresh_token(refresh_token).await
+    }
+
+    async fn save(&self, token: Token<App>) -> Result<Token<App>, OAuth2Error> {
+        self.0.save(token).await
+    }
+
+    async fn save_refresh_token(
+        &self,
+        token: RefreshToken<App>,
+    ) -> Result<RefreshToken<App>, OAuth2Error> {
+        self.0.save_refresh_token(token).await
+    }
+
+    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, OAuth2Error> {
+        let live = match token_type {
+            TokenTypeHint::AccessToken => self.0.get_token(value).await?.is_some(),
+            TokenTypeHint::RefreshToken => self.0.get_refresh_token(value).await?.is_some(),
+        };
+        yield_once().await;
+        self.0.revoke(value, token_type).await?;
+        Ok(live)
+    }
+
+    async fn get_revoked_refresh_token(
+        &self,
+        refresh_token: &str,
+    ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
+        self.0.get_revoked_refresh_token(refresh_token).await
+    }
+
+    async fn revoke_family(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+        self.0.revoke_family(family_id).await
+    }
+
+    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, OAuth2Error> {
+        self.0.revoke_by_user(user_id).await
+    }
+}
+
+#[async_trait]
+impl<S: ContractTokenStore<App> + ?Sized> AuthorizationCodeTokenStore<App> for ReadThenDelete<S> {
+    async fn exchange_code(
+        &self,
+        authorization_code: &AuthorizationCode<App>,
+        token: Token<App>,
+    ) -> Result<Option<Token<App>>, OAuth2Error> {
+        self.0.exchange_code(authorization_code, token).await
+    }
+
+    async fn revoke_code(
+        &self,
+        code: &str,
+        client: Option<&common::TestClient>,
+        code_verifier_hash: Option<&str>,
+    ) -> Result<bool, OAuth2Error> {
+        self.0.revoke_code(code, client, code_verifier_hash).await
+    }
+}
+
+#[async_trait]
+impl<S: ContractTokenStore<App> + ?Sized> DeviceCodeTokenStore<App> for ReadThenDelete<S> {
+    async fn exchange_device_code(
+        &self,
+        authorization: &DeviceAuthorization<App>,
+        token: Token<App>,
+    ) -> Result<Option<Token<App>>, OAuth2Error> {
+        self.0.exchange_device_code(authorization, token).await
+    }
+}
+
+#[async_trait]
+impl<S: ContractTokenStore<App> + ?Sized> RefreshTokenStore<App> for ReadThenDelete<S> {
+    async fn rotate(
+        &self,
+        current: &RefreshToken<App>,
+        next: RefreshToken<App>,
+    ) -> Result<Option<RefreshToken<App>>, OAuth2Error> {
+        self.0.rotate(current, next).await
+    }
+
+    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, OAuth2Error> {
+        self.0.has_live_refresh_token(family_id).await
+    }
+
+    async fn is_within_replay_grace(
+        &self,
+        tombstone: &RefreshToken<App>,
+        grace: Duration,
+    ) -> Result<bool, OAuth2Error> {
+        self.0.is_within_replay_grace(tombstone, grace).await
+    }
+}
+
 async fn yield_once() {
     let mut yielded = false;
     std::future::poll_fn(|cx| {
@@ -150,8 +260,9 @@ async fn yield_once() {
 
 async fn broken() -> Memory {
     let mut fixture = Memory::new().await;
-    fixture.codes = Box::new(ReadThenDelete(fixture.codes));
-    fixture.devices = Box::new(ReadThenDelete(fixture.devices));
+    fixture.code_service = Arc::new(ReadThenDelete(fixture.code_service));
+    fixture.device_service = Arc::new(ReadThenDelete(fixture.device_service));
+    fixture.tokens = Arc::new(ReadThenDelete(fixture.tokens));
     fixture
 }
 
@@ -174,9 +285,17 @@ fn device_race_catches_a_read_then_delete_revoke() {
 }
 
 #[test]
+fn token_race_catches_a_read_then_delete_revoke() {
+    assert!(fails(async {
+        token_store::revoke_claims_saved_refresh_token_exactly(&broken().await).await;
+    }));
+}
+
+#[test]
 fn the_same_cases_pass_against_the_atomic_stores() {
     assert!(!fails(async {
         authorization_code::revoke_claims_saved_code_exactly(&Memory::new().await).await;
         device_authorization::revoke_answers_true_exactly_n(&Memory::new().await).await;
+        token_store::revoke_claims_saved_refresh_token_exactly(&Memory::new().await).await;
     }));
 }

@@ -1,9 +1,10 @@
-//! In-memory implementations of the authorization server's storage traits,
+//! In-memory implementations of the servers' storage traits,
 //! for tests and examples. Everything lives in the process and dies with it.
 
 mod authorization_code;
 mod client;
 mod device_authorization;
+mod token;
 mod user;
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -15,6 +16,7 @@ pub use client::MemoryClientService;
 pub use device_authorization::{
     DEFAULT_DEVICE_INTERVAL, DEFAULT_DEVICE_LIFETIME, MemoryDeviceAuthorizationService,
 };
+pub use token::MemoryTokenStore;
 pub use user::{MemoryUserService, MemoryUserShape};
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

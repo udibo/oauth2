@@ -1,9 +1,11 @@
 //! The store contract kit: the cases every implementation of a storage
 //! trait must pass, each tagged with its id from `conformance/contracts/`.
 //!
-//! Implement [`ServicesFixture`] (and [`AuthorizationCodeFixture`] or
-//! [`DeviceAuthorizationFixture`] for those suites) on a type that builds
-//! fresh stores, then expand a suite's macro in a test file. Each case
+//! Implement [`Fixture`] and the suite's fixture trait ([`ServicesFixture`],
+//! and [`AuthorizationCodeFixture`], [`DeviceAuthorizationFixture`] or
+//! [`TokenStoreFixture`] for those suites; [`TokenPolicyFixture`] and
+//! [`TokenGeneratorFixture`] stand alone) on a type that builds fresh
+//! stores, then expand a suite's macro in a test file. Each case
 //! becomes a test named after its id:
 //!
 //! ```ignore
@@ -27,12 +29,18 @@
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
-    reason = "contract cases are tests, and fail by panicking"
+    clippy::print_stderr,
+    reason = "contract cases are tests: they fail by panicking and name uncovered cases on stderr"
 )]
 
 pub mod authorization_code;
 pub mod client;
 pub mod device_authorization;
+pub mod dpop_token_storage;
+pub mod token_exchange;
+pub mod token_generator;
+pub mod token_policy;
+pub mod token_store;
 pub mod user;
 
 use std::future::Future;
@@ -41,24 +49,31 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use udibo_oauth2::OAuth2Types;
+use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::services::{
-    AuthorizationCodeService, ClientService, DeviceAuthorizationService, UserService, async_trait,
+    AuthorizationCodeService, AuthorizationCodeTokenStore, ClientService,
+    DeviceAuthorizationService, DeviceCodeTokenStore, RefreshTokenStore, TokenGenerator,
+    TokenPolicy, UserService, async_trait,
 };
 
 /// How many callers a race case runs at once.
 pub const CONCURRENT_CALLERS: usize = 8;
 
+/// What every suite's fixture does: build itself fresh for each case.
+#[async_trait]
+pub trait Fixture: Send + Sync + Sized + 'static {
+    /// Fresh, empty stores. Each case gets its own; one case leaking state
+    /// into another defeats the contract.
+    async fn new() -> Self;
+}
+
 /// Builds fresh stores for each contract case and adds fixtures to them,
 /// through whatever mechanism the application uses, since adding users and
 /// clients is not part of the storage traits.
 #[async_trait]
-pub trait ServicesFixture: Send + Sync + Sized + 'static {
+pub trait ServicesFixture: Fixture {
     /// The application's types.
     type Types: OAuth2Types;
-
-    /// Fresh, empty stores. Each case gets its own; one case leaking state
-    /// into another defeats the contract.
-    async fn new() -> Self;
 
     /// The user store under test.
     fn user_service(&self) -> &dyn UserService<Self::Types>;
@@ -113,6 +128,119 @@ pub trait AuthorizationCodeFixture: ServicesFixture {
 pub trait DeviceAuthorizationFixture: ServicesFixture {
     /// The device authorization store under test.
     fn device_authorization_service(&self) -> &dyn DeviceAuthorizationService<Self::Types>;
+}
+
+/// A token store with every capability the grants call: what
+/// [`TokenStoreFixture`] hands the token suites. Implemented for every type
+/// that implements the three capability traits.
+pub trait ContractTokenStore<T: OAuth2Types>:
+    AuthorizationCodeTokenStore<T> + DeviceCodeTokenStore<T> + RefreshTokenStore<T>
+{
+}
+
+impl<T: OAuth2Types, S> ContractTokenStore<T> for S where
+    S: AuthorizationCodeTokenStore<T> + DeviceCodeTokenStore<T> + RefreshTokenStore<T> + ?Sized
+{
+}
+
+/// A [`ServicesFixture`] that also has the token store under test, for the
+/// `token-store`, `dpop-token-storage` and `token-exchange` suites.
+pub trait TokenStoreFixture: ServicesFixture {
+    /// The token store under test.
+    fn token_store(&self) -> &dyn ContractTokenStore<Self::Types>;
+
+    /// The scope `value` names. Defaults to parsing it.
+    fn make_scope(&self, value: &str) -> <Self::Types as OAuth2Types>::Scope {
+        value.parse().expect("the fixture scope should parse")
+    }
+
+    /// A scope value the store keeps for the fixture client, set on the
+    /// resource-bound tokens. Defaults to `read`.
+    fn supported_scope(&self) -> String {
+        "read".to_owned()
+    }
+
+    /// A resource indicator whose exact save and read round trip to check,
+    /// when the store backs resource-bound machine tokens; `None` skips that
+    /// case.
+    fn supported_resource(&self) -> Option<String> {
+        None
+    }
+
+    /// A resource indicator whose exact round trip through refresh tokens
+    /// and rotation to check, when the store backs the code and refresh
+    /// grants with resource indicators; `None` skips those cases.
+    fn supported_refresh_resource(&self) -> Option<String> {
+        None
+    }
+
+    /// A new rotation family id the store accepts, distinct on every call.
+    /// Defaults to a random token.
+    fn make_family_id(&self) -> String {
+        udibo_oauth2::crypto::random_token(16)
+    }
+
+    /// `false` when the store's
+    /// [`revoke_code`](AuthorizationCodeTokenStore::revoke_code) deliberately
+    /// ignores its `client`: the client-check cases then pass without
+    /// running, and the case naming what goes unchecked says so on stderr.
+    fn revoke_code_checks_client(&self) -> bool {
+        true
+    }
+
+    /// `false` when the store's
+    /// [`revoke_code`](AuthorizationCodeTokenStore::revoke_code) deliberately
+    /// ignores its `code_verifier_hash`, as for
+    /// [`revoke_code_checks_client`](Self::revoke_code_checks_client).
+    fn revoke_code_checks_verifier(&self) -> bool {
+        true
+    }
+}
+
+/// Builds the token policy under test for the `token-policy` suite.
+pub trait TokenPolicyFixture: Fixture {
+    /// The application's types.
+    type Types: OAuth2Types;
+
+    /// The policy under test.
+    fn token_policy(&self) -> &dyn TokenPolicy<Self::Types>;
+
+    /// The fixture user.
+    fn make_user(&self) -> <Self::Types as OAuth2Types>::User;
+
+    /// The fixture client.
+    fn make_client(&self) -> <Self::Types as OAuth2Types>::Client;
+
+    /// The scope `value` names. Defaults to parsing it.
+    fn make_scope(&self, value: &str) -> <Self::Types as OAuth2Types>::Scope {
+        value.parse().expect("the fixture scope should parse")
+    }
+
+    /// A scope value the policy grants the fixture client. Defaults to
+    /// `read`.
+    fn supported_scope(&self) -> String {
+        "read".to_owned()
+    }
+
+    /// The clock the policy reads. Defaults to the system clock.
+    fn clock(&self) -> &dyn Clock {
+        &SystemClock
+    }
+}
+
+/// Builds the token generator under test for the `token-generator` suite.
+pub trait TokenGeneratorFixture: Fixture {
+    /// The application's types.
+    type Types: OAuth2Types;
+
+    /// The generator under test.
+    fn token_generator(&self) -> &dyn TokenGenerator<Self::Types>;
+
+    /// The fixture user.
+    fn make_user(&self) -> <Self::Types as OAuth2Types>::User;
+
+    /// The fixture client.
+    fn make_client(&self) -> <Self::Types as OAuth2Types>::Client;
 }
 
 /// Runs a case to completion on the current thread. The suite macros call it
@@ -193,7 +321,7 @@ macro_rules! __contract_suite {
                 #[test]
                 fn $case() {
                     $crate::contract::block_on(async {
-                        let fixture = <$fixture as $crate::contract::ServicesFixture>::new().await;
+                        let fixture = <$fixture as $crate::contract::Fixture>::new().await;
                         $crate::contract::$suite::$case(&fixture).await;
                     });
                 }
@@ -207,7 +335,7 @@ macro_rules! __contract_suite {
             $(
                 #[$attribute]
                 async fn $case() {
-                    let fixture = <$fixture as $crate::contract::ServicesFixture>::new().await;
+                    let fixture = <$fixture as $crate::contract::Fixture>::new().await;
                     $crate::contract::$suite::$case(&fixture).await;
                 }
             )*
@@ -217,5 +345,8 @@ macro_rules! __contract_suite {
 
 pub use crate::{
     run_authorization_code_service_contract_tests, run_client_service_contract_tests,
-    run_device_authorization_service_contract_tests, run_user_service_contract_tests,
+    run_device_authorization_service_contract_tests, run_dpop_token_storage_contract_tests,
+    run_token_exchange_contract_tests, run_token_generator_contract_tests,
+    run_token_policy_contract_tests, run_token_store_contract_tests,
+    run_user_service_contract_tests,
 };

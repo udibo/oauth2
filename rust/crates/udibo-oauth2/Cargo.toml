@@ -66,7 +66,7 @@ rust-crypto = [
     "dep:subtle",
 ]
 # The resource server: verify access tokens.
-resource = []
+resource = ["dep:async-trait"]
 # The authorization server.
 authorization = ["dep:async-trait"]
 # The client for confidential and public applications.

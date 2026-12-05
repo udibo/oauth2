@@ -161,22 +161,22 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `TokenExchangeEvent` | `udibo_oauth2::authorization::grants::TokenExchangeEvent` | authorization |  |
 | `TokenExchangeGrantOptions` | `udibo_oauth2::authorization::grants::TokenExchangeGrantOptions` | authorization |  |
 | `TokenExchangeGrantServices` | `udibo_oauth2::authorization::grants::TokenExchangeGrantServices` | authorization |  |
-| `AccessTokenExtensions` | `udibo_oauth2::services::AccessTokenExtensions` | resource, authorization |  |
-| `AccessTokenRequest` | `udibo_oauth2::services::AccessTokenRequest` | resource, authorization |  |
-| `AuthorizationCodeTokenStore` | `udibo_oauth2::services::AuthorizationCodeTokenStore` | resource, authorization |  |
-| `defaultTokenPolicy` | `udibo_oauth2::services::default_token_policy` | resource, authorization |  |
-| `DefaultTokenPolicyOptions` | `udibo_oauth2::services::DefaultTokenPolicyOptions` | resource, authorization |  |
-| `DeviceCodeTokenStore` | `udibo_oauth2::services::DeviceCodeTokenStore` | resource, authorization |  |
-| `opaqueTokenGenerator` | `udibo_oauth2::services::opaque_token_generator` | resource, authorization |  |
-| `RefreshTokenRequest` | `udibo_oauth2::services::RefreshTokenRequest` | resource, authorization |  |
-| `RefreshTokenStore` | `udibo_oauth2::services::RefreshTokenStore` | resource, authorization |  |
-| `ResourcePolicy` | `udibo_oauth2::services::ResourcePolicy` | resource, authorization |  |
-| `ResourcePolicyContext` | `udibo_oauth2::services::ResourcePolicyContext` | resource, authorization |  |
-| `ScopeDecision` | `udibo_oauth2::services::ScopeDecision` | resource, authorization |  |
-| `TokenGenerator` | `udibo_oauth2::services::TokenGenerator` | resource, authorization |  |
-| `TokenPolicy` | `udibo_oauth2::services::TokenPolicy` | resource, authorization |  |
-| `TokenStore` | `udibo_oauth2::services::TokenStore` | resource, authorization |  |
-| `TokenTypeHint` | `udibo_oauth2::services::TokenTypeHint` | resource, authorization |  |
+| `AccessTokenExtensions` | `udibo_oauth2::services::AccessTokenExtensions` | authorization |  |
+| `AccessTokenRequest` | `udibo_oauth2::services::AccessTokenRequest` | authorization |  |
+| `AuthorizationCodeTokenStore` | `udibo_oauth2::services::AuthorizationCodeTokenStore` | authorization |  |
+| `defaultTokenPolicy` | `udibo_oauth2::services::DefaultTokenPolicy` | authorization | A struct: `DefaultTokenPolicy::new()` with `with_access_token_lifetime`, `with_refresh_token_lifetimes` and `with_clock`. |
+| `DefaultTokenPolicyOptions` |  |  | Not ported: `DefaultTokenPolicy` takes its options through builder methods; `with_refresh_token_lifetimes` sets the lifetime and family cap together, so the check between them cannot depend on call order. |
+| `DeviceCodeTokenStore` | `udibo_oauth2::services::DeviceCodeTokenStore` | authorization |  |
+| `opaqueTokenGenerator` | `udibo_oauth2::services::OpaqueTokenGenerator` | authorization | A unit struct implementing `TokenGenerator`. |
+| `RefreshTokenRequest` | `udibo_oauth2::services::RefreshTokenRequest` | authorization |  |
+| `RefreshTokenStore` | `udibo_oauth2::services::RefreshTokenStore` | authorization |  |
+| `ResourcePolicy` | `udibo_oauth2::services::ResourcePolicy` | authorization |  |
+| `ResourcePolicyContext` | `udibo_oauth2::services::ResourcePolicyContext` | authorization |  |
+| `ScopeDecision` | `udibo_oauth2::services::ScopeDecision` | authorization |  |
+| `TokenGenerator` | `udibo_oauth2::services::TokenGenerator` | authorization |  |
+| `TokenPolicy` | `udibo_oauth2::services::TokenPolicy` | authorization |  |
+| `TokenStore` | `udibo_oauth2::services::TokenStore` | authorization | `save` takes a `Token` and `save_refresh_token` a `RefreshToken`, in place of the overloaded `save`. |
+| `TokenTypeHint` | `udibo_oauth2::services::TokenTypeHint` | authorization |  |
 | `ClientServiceInterface` | `udibo_oauth2::services::ClientService` | authorization |  |
 | `AuthorizationCodeServiceDefaults` |  |  | Not ported: The defaults are trait methods; see `authorizationCodeServiceDefaults`. |
 | `authorizationCodeServiceDefaults` |  |  | Not ported: `AuthorizationCodeService`'s `generate_code` and `expires_at` have default methods, configured by overriding `lifetime` and `clock`. |
@@ -786,7 +786,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `MemoryDeviceAuthorizationService` | `udibo_oauth2_testing::MemoryDeviceAuthorizationService` |  |  |
 | `MemoryDeviceAuthorizationServiceOptions` |  |  | Not ported: `MemoryDeviceAuthorizationService::new` takes the client and user services, then `with_lifetime`, `with_interval` and `with_clock`. |
 | `MemoryTokenStore` | `udibo_oauth2_testing::MemoryTokenStore` |  |  |
-| `MemoryTokenStoreOptions` | `udibo_oauth2_testing::MemoryTokenStoreOptions` |  |  |
+| `MemoryTokenStoreOptions` |  |  | Not ported: `MemoryTokenStore::new` takes the client and user services, then `with_authorization_code_service`, `with_device_authorization_service` and `with_clock`. |
 | `MemoryUserService` | `udibo_oauth2_testing::MemoryUserService` |  | Keeps salted SHA-256 password hashes; PHC credentials move to `udibo-oauth2-identity`. |
 | `MemoryUserServiceOptions` |  |  | Not ported: `MemoryUserService::new` takes no options; the password hasher option moves with PHC credentials to `udibo-oauth2-identity`. |
 | `MemoryUserShape` | `udibo_oauth2_testing::MemoryUserShape` |  | A trait with `id()` and `username()`, required of `OAuth2Types::User` by the in-memory stores. |
@@ -825,19 +825,19 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `UserServiceContractOptions` | `udibo_oauth2_testing::contract::ServicesFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
 | `ClientServiceContractOptions` | `udibo_oauth2_testing::contract::ServicesFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
 | `runClientServiceContractTests` | `udibo_oauth2_testing::contract::run_client_service_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
-| `ContractTokenStore` | `udibo_oauth2_testing::contract::ContractTokenStore` |  |  |
-| `runTokenStoreContractTests` | `udibo_oauth2_testing::contract::run_token_store_contract_tests` |  |  |
-| `TokenStoreContractOptions` | `udibo_oauth2_testing::contract::TokenStoreContractOptions` |  |  |
-| `runTokenGeneratorContractTests` | `udibo_oauth2_testing::contract::run_token_generator_contract_tests` |  |  |
-| `runTokenPolicyContractTests` | `udibo_oauth2_testing::contract::run_token_policy_contract_tests` |  |  |
-| `TokenGeneratorContractOptions` | `udibo_oauth2_testing::contract::TokenGeneratorContractOptions` |  |  |
-| `TokenPolicyContractOptions` | `udibo_oauth2_testing::contract::TokenPolicyContractOptions` |  |  |
-| `runTokenExchangeContractTests` | `udibo_oauth2_testing::contract::run_token_exchange_contract_tests` |  |  |
-| `TokenExchangeContractOptions` | `udibo_oauth2_testing::contract::TokenExchangeContractOptions` |  |  |
+| `ContractTokenStore` | `udibo_oauth2_testing::contract::ContractTokenStore` |  | A trait with a blanket impl for every store implementing the three capability traits. |
+| `runTokenStoreContractTests` | `udibo_oauth2_testing::contract::run_token_store_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
+| `TokenStoreContractOptions` | `udibo_oauth2_testing::contract::TokenStoreFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
+| `runTokenGeneratorContractTests` | `udibo_oauth2_testing::contract::run_token_generator_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
+| `runTokenPolicyContractTests` | `udibo_oauth2_testing::contract::run_token_policy_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
+| `TokenGeneratorContractOptions` | `udibo_oauth2_testing::contract::TokenGeneratorFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
+| `TokenPolicyContractOptions` | `udibo_oauth2_testing::contract::TokenPolicyFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
+| `runTokenExchangeContractTests` | `udibo_oauth2_testing::contract::run_token_exchange_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
+| `TokenExchangeContractOptions` | `udibo_oauth2_testing::contract::TokenStoreFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
 | `DpopReplayStoreContractOptions` | `udibo_oauth2_testing::contract::DpopReplayStoreContractOptions` |  |  |
-| `DpopTokenStorageContractOptions` | `udibo_oauth2_testing::contract::DpopTokenStorageContractOptions` |  |  |
+| `DpopTokenStorageContractOptions` | `udibo_oauth2_testing::contract::TokenStoreFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
 | `runDpopReplayStoreContractTests` | `udibo_oauth2_testing::contract::run_dpop_replay_store_contract_tests` |  |  |
-| `runDpopTokenStorageContractTests` | `udibo_oauth2_testing::contract::run_dpop_token_storage_contract_tests` |  |  |
+| `runDpopTokenStorageContractTests` | `udibo_oauth2_testing::contract::run_dpop_token_storage_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
 | `RotationTokenStore` | `udibo_oauth2_testing::contract::RotationTokenStore` |  |  |
 | `runTokenRotationContractTests` | `udibo_oauth2_testing::contract::run_token_rotation_contract_tests` |  |  |
 | `TokenRotationBarriers` | `udibo_oauth2_testing::contract::TokenRotationBarriers` |  |  |

@@ -71,6 +71,15 @@ impl<T: OAuth2Types> MemoryAuthorizationCodeService<T> {
     }
 }
 
+impl<T: OAuth2Types> MemoryAuthorizationCodeService<T> {
+    /// Removes the code stored under `code_hash`, answering whether it was
+    /// there: the claim
+    /// [`MemoryTokenStore::exchange_code`](crate::MemoryTokenStore) makes.
+    pub(crate) fn claim(&self, code_hash: &str) -> bool {
+        lock(&self.codes).remove(code_hash).is_some()
+    }
+}
+
 #[async_trait]
 impl<T: OAuth2Types> AuthorizationCodeService<T> for MemoryAuthorizationCodeService<T>
 where
