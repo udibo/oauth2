@@ -14,11 +14,12 @@ use http::{HeaderValue, Method, StatusCode};
 
 use super::client_authentication::header_text;
 use super::context::{
-    AuthorizationCodeContext, Endpoint, PasswordContext, ServerContext, endpoint_url,
+    AuthorizationCodeContext, DeviceAuthorizationContext, Endpoint, PasswordContext, ServerContext,
+    endpoint_url,
 };
 use super::grants::{
-    AuthorizationCodeGrant, BUILT_IN_GRANT_TYPES, ClientCredentialsGrant, Grant, IssuedToken,
-    PasswordGrant, RefreshTokenGrant, TokenBinding, TokenRequest,
+    AuthorizationCodeGrant, BUILT_IN_GRANT_TYPES, ClientCredentialsGrant, DeviceAuthorizationGrant,
+    Grant, IssuedToken, PasswordGrant, RefreshTokenGrant, TokenBinding, TokenRequest,
 };
 use super::redirect_uri::IsPublicSuffix;
 use super::signing_keys::{
@@ -38,8 +39,8 @@ use crate::models::{
 };
 use crate::resource::{DEFAULT_REALM, ResourceServer, checked_realm, head_of, quote_realm};
 use crate::services::{
-    AuthorizationCodeTokenStore, RefreshTokenStore, Resolver, TokenReader, TokenStore,
-    TokenTypeHint,
+    AuthorizationCodeTokenStore, DeviceCodeTokenStore, RefreshTokenStore, Resolver, TokenReader,
+    TokenStore, TokenTypeHint,
 };
 use crate::{OAuth2Types, Request, Response};
 use url::Url;
@@ -149,6 +150,7 @@ where
     resolver: R,
     grants: Vec<Box<dyn Grant<T, R::Context>>>,
     authorization_code: Option<Arc<AuthorizationCodeGrant<T, R::Context>>>,
+    device_authorization: Option<Arc<DeviceAuthorizationGrant<T>>>,
     is_public_suffix: Option<Arc<IsPublicSuffix>>,
     realm: String,
     clock: Arc<dyn Clock>,
@@ -192,6 +194,8 @@ where
     authorization_code: Option<Box<dyn Grant<T, R::Context>>>,
     authorization_code_grant: Option<Arc<AuthorizationCodeGrant<T, R::Context>>>,
     is_public_suffix: Option<Arc<IsPublicSuffix>>,
+    device_code: Option<Box<dyn Grant<T, R::Context>>>,
+    device_authorization_grant: Option<Arc<DeviceAuthorizationGrant<T>>>,
     refresh_token: Option<Box<dyn Grant<T, R::Context>>>,
     client_credentials: Option<Box<dyn Grant<T, R::Context>>>,
     password: Option<Box<dyn Grant<T, R::Context>>>,
@@ -243,6 +247,21 @@ where
         let grant = Arc::new(grant);
         self.authorization_code = Some(Box::new(grant.clone()));
         self.authorization_code_grant = Some(grant);
+        self
+    }
+
+    /// Serves `urn:ietf:params:oauth:grant-type:device_code` with `grant`.
+    /// The context must issue and poll device authorizations, and its token
+    /// store must redeem device codes.
+    #[must_use]
+    pub fn device_code(mut self, grant: DeviceAuthorizationGrant<T>) -> Self
+    where
+        R::Context: DeviceAuthorizationContext<T> + 'static,
+        <R::Context as ServerContext<T>>::TokenStore: DeviceCodeTokenStore<T>,
+    {
+        let grant = Arc::new(grant);
+        self.device_code = Some(Box::new(grant.clone()));
+        self.device_authorization_grant = Some(grant);
         self
     }
 
@@ -475,6 +494,7 @@ where
         let mut grants: Vec<Box<dyn Grant<T, R::Context>>> = self
             .authorization_code
             .into_iter()
+            .chain(self.device_code)
             .chain(self.refresh_token)
             .chain(self.client_credentials)
             .chain(self.password)
@@ -525,6 +545,7 @@ where
             resolver: self.resolver,
             grants,
             authorization_code: self.authorization_code_grant,
+            device_authorization: self.device_authorization_grant,
             is_public_suffix: self.is_public_suffix,
             realm,
             clock: self.clock,
@@ -592,6 +613,8 @@ where
             authorization_code: None,
             authorization_code_grant: None,
             is_public_suffix: None,
+            device_code: None,
+            device_authorization_grant: None,
             refresh_token: None,
             client_credentials: None,
             password: None,
@@ -1702,6 +1725,7 @@ fn no_store(mut response: Response) -> Response {
 }
 
 mod authorize;
+mod device_authorization;
 mod end_session;
 
 pub use end_session::{EndSession, EndSessionRequest, EndSessionResult};

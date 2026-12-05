@@ -1058,6 +1058,14 @@
       "name": "ServerContext",
       "module": "authorization"
     },
+    "server/grants/device-authorization.ts#DeviceAuthorizationGrantOptions": {
+      "skip": "Replaced by builder methods on `DeviceAuthorizationGrant`: `with_refresh_token` and `with_clock`."
+    },
+    "server/grants/device-authorization.ts#DeviceAuthorizationGrantServices": {
+      "name": "DeviceAuthorizationContext",
+      "module": "authorization",
+      "note": "Capability trait over `ServerContext` adding `device_authorization_service` and `verification_uri`; the `device_code` builder slot also requires a `DeviceCodeTokenStore`."
+    },
     "server/grants/password.ts#PasswordGrantOptions": {
       "skip": "Replaced by builder methods on `PasswordGrant`: `with_refresh_token` and `with_clock`."
     },

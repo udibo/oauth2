@@ -3,12 +3,12 @@ use std::sync::Arc;
 
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::authorization::{
-    AuthorizationCodeContext, Endpoints, PasswordContext, ServerContext,
+    AuthorizationCodeContext, DeviceAuthorizationContext, Endpoints, PasswordContext, ServerContext,
 };
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::services::{
-    AuthorizationCodeService, ClientService, DefaultTokenPolicy, OpaqueTokenGenerator,
-    ResourceContext, TokenGenerator, TokenPolicy, UserService,
+    AuthorizationCodeService, ClientService, DefaultTokenPolicy, DeviceAuthorizationService,
+    OpaqueTokenGenerator, ResourceContext, TokenGenerator, TokenPolicy, UserService,
 };
 
 use super::{
@@ -55,6 +55,9 @@ pub struct MemoryContext<T: OAuth2Types> {
     pub scopes_supported: Option<Vec<String>>,
     /// The claims metadata advertises, overriding the server's.
     pub claims_supported: Option<Vec<String>>,
+    /// The page where users enter device user codes; the device
+    /// authorization endpoint answers `server_error` while it is `None`.
+    pub verification_uri: Option<String>,
 }
 
 impl<T: OAuth2Types> fmt::Debug for MemoryContext<T> {
@@ -105,6 +108,7 @@ where
             generator: Arc::new(OpaqueTokenGenerator),
             scopes_supported: None,
             claims_supported: None,
+            verification_uri: None,
         }
     }
 }
@@ -174,5 +178,18 @@ where
 {
     fn user_service(&self) -> &dyn UserService<T> {
         &*self.users
+    }
+}
+
+impl<T: OAuth2Types> DeviceAuthorizationContext<T> for MemoryContext<T>
+where
+    T::User: MemoryUserShape,
+{
+    fn device_authorization_service(&self) -> &dyn DeviceAuthorizationService<T> {
+        &*self.devices
+    }
+
+    fn verification_uri(&self) -> Option<&str> {
+        self.verification_uri.as_deref()
     }
 }

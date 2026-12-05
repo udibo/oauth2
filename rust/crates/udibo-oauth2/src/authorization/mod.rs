@@ -23,7 +23,8 @@ pub use client_authentication::{
     authenticate_client_credentials, extract_client_credentials,
 };
 pub use context::{
-    AuthorizationCodeContext, Endpoint, Endpoints, PasswordContext, ServerContext, endpoint_url,
+    AuthorizationCodeContext, DeviceAuthorizationContext, Endpoint, Endpoints, PasswordContext,
+    ServerContext, endpoint_url,
 };
 pub use form::Form;
 pub use grants::{Grant, IssuedToken, TokenBinding, TokenRequest};
