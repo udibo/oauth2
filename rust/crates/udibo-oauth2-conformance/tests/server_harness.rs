@@ -1,6 +1,9 @@
 //! The server harness's control API (`conformance/HARNESS.md`). The
 //! protocol behavior behind it is what the conformance runner checks.
+//! The default seed signs with RS256, which the rust-crypto backend cannot
+//! do (it verifies RSA only), so these run on aws-lc-rs.
 
+#![cfg(feature = "aws-lc-rs")]
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
