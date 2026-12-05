@@ -23,8 +23,7 @@ type Handler struct {
 	mu               sync.Mutex
 	client           *oauth2.DirectClient
 	issuer, redirect string
-	pending          *oauth2.AuthorizationRequest
-	token            *oauth2.ClientToken
+	session          *oauth2.ClientSession
 }
 
 func New() *Handler { h := new(Handler); h.seconds.Store(1767225600); return h }
@@ -75,11 +74,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "reset":
 			h.seconds.Store(1767225600)
 			h.client = nil
-			h.token = nil
-			h.pending = nil
+			h.session = nil
 		case "configure":
-			h.pending = nil
-			h.token = nil
+			h.client, h.session = nil, nil
 			if input.TimeoutMS < 0 || int64(input.TimeoutMS) > int64(time.Duration(1<<63-1)/time.Millisecond) {
 				err = errors.New("invalid timeout")
 				break
@@ -93,37 +90,30 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			h.client, err = oauth2.NewDirectClient(oauth2.DirectClientOptions{DisallowPrivateNetwork: input.AllowPrivateNetwork != nil && !*input.AllowPrivateNetwork, DPoPKey: key, Issuer: input.Issuer, ClientID: input.ClientID, ClientSecret: input.ClientSecret, TokenEndpointAuthMethod: input.AuthMethod, Clock: func() time.Time { return time.Unix(h.seconds.Load(), 0) }, AllowLoopbackHTTP: true, HTTPClient: &http.Client{Timeout: time.Duration(input.TimeoutMS) * time.Millisecond}})
+			if err == nil {
+				h.session = h.client.NewSession()
+			}
 			h.issuer = input.Issuer
 			h.redirect = input.Redirect
 		case "authorize":
-			if h.client == nil {
-				err = errors.New("missing client")
-				break
-			}
-			h.pending, err = h.client.AuthorizeWithParams(ctx, h.redirect, input.Scope, input.Extra)
+			var target string
+			target, err = h.session.Authorize(ctx, h.redirect, input.Scope, input.Extra)
 			if err == nil {
-				result = map[string]string{"url": h.pending.URL}
+				result = map[string]string{"url": target}
 			}
 		case "callback":
-			h.token, err = h.pending.Callback(ctx, input.URL)
+			_, err = h.session.Callback(ctx, input.URL)
 		case "refresh":
-			if h.token == nil {
-				err = errors.New("missing token")
-				break
-			}
-			var next *oauth2.ClientToken
-			next, err = h.client.RefreshWithScope(ctx, h.token.RefreshToken, input.Scope)
-			if err == nil {
-				h.token = next
-			}
+			_, err = h.session.Refresh(ctx, input.Scope)
 		case "revoke":
-			if h.token == nil {
+			token := h.session.Token()
+			if token == nil {
 				err = errors.New("missing token")
 				break
 			}
-			value := h.token.AccessToken
+			value := token.AccessToken
 			if input.Hint == "refresh_token" {
-				value = h.token.RefreshToken
+				value = token.RefreshToken
 			}
 			err = h.client.Revoke(ctx, value, input.Hint)
 		case "request":
@@ -142,7 +132,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			var res *http.Response
-			res, h.token, err = h.client.DoResourceWithRefresh(ctx, req, h.issuer, h.token)
+			res, err = h.session.DoResource(ctx, req, h.issuer)
 			if err != nil {
 				break
 			}
@@ -191,7 +181,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		result = map[string]string{"error": code, "error_description": "client operation failed"}
 	} else if strings.HasSuffix(r.URL.Path, "/callback") || strings.HasSuffix(r.URL.Path, "/refresh") {
-		result = map[string]string{"access_token": h.token.AccessToken, "refresh_token": h.token.RefreshToken, "token_type": h.token.TokenType}
+		token := h.session.Token()
+		result = map[string]string{"access_token": token.AccessToken, "refresh_token": token.RefreshToken, "token_type": token.TokenType}
 	}
 	_ = json.NewEncoder(w).Encode(result)
 }
