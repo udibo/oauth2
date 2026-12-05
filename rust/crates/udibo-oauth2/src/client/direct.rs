@@ -863,8 +863,8 @@ impl DirectClient {
         })
     }
 
-    /// Calls `listener` with every [`ClientEvent`] this client emits, until
-    /// the returned subscription is unsubscribed.
+    /// Calls `listener` with every [`ClientEvent`] this client emits, while
+    /// the returned [`Subscription`] is held (see [`Subscription::detach`]).
     pub fn subscribe(
         &self,
         listener: impl Fn(&ClientEvent) + Send + Sync + 'static,
