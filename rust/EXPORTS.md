@@ -638,9 +638,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
 | `HonoIdentityPaths` | `udibo_oauth2_axum::identity::IdentityPaths` | identity |  |
-| `HonoIdentityCsrfOptions` | `udibo_oauth2_axum::identity::IdentityCsrfOptions` | identity |  |
-| `HonoIdentityOptions` | `udibo_oauth2_axum::identity::IdentityOptions` | identity |  |
-| `honoIdentityRoutes` | `udibo_oauth2_axum::identity::identity_routes` | identity |  |
+| `HonoIdentityCsrfOptions` | `udibo_oauth2_axum::identity::IdentityRoutes` | identity | `allowed_origins(..)` and `without_csrf()`; `https()` says the routes are served over TLS axum ends itself, which the `Origin` fallback needs since HTTP/1.1 targets carry no scheme. |
+| `HonoIdentityOptions` | `udibo_oauth2_axum::identity::IdentityRoutes` | identity | Builder methods: `on_authenticated(hook)` (needs `Profile: DeserializeOwned`), `session_user_id(hook)`, `paths(IdentityPaths)`, `max_body_bytes(NonZeroUsize)`, `on_error(hook)`. Hooks take the request `Parts` in place of the Hono `Context`. |
+| `honoIdentityRoutes` | `udibo_oauth2_axum::identity::IdentityRoutes::router` | identity | `IdentityRoutes::new(Arc<IdentityService>)`, then `router()`, which refuses (`IdentityRoutesError`) a path axum cannot route. `tokio_sleep()` gives the `Sleep` the service needs. |
 
 ## `@udibo/oauth2/hono/log`
 

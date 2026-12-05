@@ -60,3 +60,56 @@ pub(crate) fn restore_target(
 pub(crate) fn into_axum(response: Response) -> axum::response::Response {
     response.map(Body::from)
 }
+
+/// Whether the request's `Content-Length` declares more than `max` bytes,
+/// which the receiver refuses from the header alone.
+#[cfg(any(feature = "bff", feature = "identity"))]
+pub(crate) fn declares_more_than(parts: &http::request::Parts, max: usize) -> bool {
+    parts
+        .headers
+        .get(http::header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .is_some_and(|length| usize::try_from(length).map_or(true, |length| length > max))
+}
+
+/// Reads at most `cap` bytes of `body`, stopping there.
+#[cfg(any(feature = "bff", feature = "identity"))]
+pub(crate) async fn read_capped(mut body: Body, cap: usize) -> Result<bytes::Bytes, ()> {
+    use http_body_util::BodyExt as _;
+
+    let mut read = bytes::BytesMut::new();
+    while read.len() < cap {
+        let Some(frame) = body.frame().await else {
+            break;
+        };
+        let frame = frame.map_err(drop)?;
+        if let Ok(data) = frame.into_data() {
+            let room = cap.saturating_sub(read.len());
+            read.extend_from_slice(data.get(..room.min(data.len())).unwrap_or(&data));
+        }
+    }
+    Ok(read.freeze())
+}
+
+#[cfg(all(test, any(feature = "bff", feature = "identity")))]
+mod tests {
+    use std::convert::Infallible;
+
+    use bytes::Bytes;
+
+    use super::*;
+
+    #[test]
+    fn stops_reading_a_body_that_never_ends_at_the_cap() {
+        let endless = futures_util::stream::repeat(Ok::<_, Infallible>(Bytes::from_static(b"abc")));
+        let read = futures_executor::block_on(read_capped(Body::from_stream(endless), 7));
+        assert_eq!(read.unwrap(), "abcabca");
+    }
+
+    #[test]
+    fn reads_a_shorter_body_whole() {
+        let read = futures_executor::block_on(read_capped(Body::from("abc"), 7));
+        assert_eq!(read.unwrap(), "abc");
+    }
+}
