@@ -18,7 +18,8 @@ use crate::error::{ErrorCode, OAuth2Error};
 /// A fixed vocabulary belongs in the
 /// [`TokenPolicy`](crate::services::TokenPolicy)'s accepted-scope decision,
 /// and a hierarchy (`repo` implies `repo:read`) is expanded there at
-/// issuance.
+/// issuance, or honored by an API with the resource server's
+/// `with_scope_predicate`.
 ///
 /// ```
 /// use udibo_oauth2::scope::Scope;
