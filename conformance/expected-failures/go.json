@@ -1,0 +1,732 @@
+[
+  {
+    "id": "authorization-code.pkce.happy-path",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "authorization-code.single-use.reused-code-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "authorization-code.pkce.wrong-verifier-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "authorization-code.redirect-uri.unregistered-not-redirected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "authorization-code.client.unknown-client-not-redirected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "authorization-code.pkce.missing-challenge-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "authorization-code.pkce.plain-method-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "authorization-code.parameters.duplicate-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "authorization-code.token.redirect-uri-mismatch-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "authorization-code.token.other-client-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "authorization-code.consent.denied-redirects-access-denied",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "authorization-code.public-client.no-secret-needed",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "client-credentials.basic.user-less-token",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "client-credentials.basic.form-encoded-credentials",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "client-credentials.post.secret-in-body",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "client-credentials.auth.wrong-secret-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "client-credentials.auth.public-client-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "client-credentials.grant.unregistered-grant-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "client-credentials.scope.unknown-scope-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "client-credentials.auth.two-methods-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "device.authorization.response",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "device.discovery.endpoint",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "device.poll.pending",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "device.poll.slow-down",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "device.poll.approved",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "device.poll.approved-subset",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "device.poll.denied",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "device.poll.expired",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "device.poll.other-client",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "device.authorization.unregistered-client",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "discovery.oauth-metadata.issuer-and-endpoints",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "discovery.oidc-metadata.signing-and-claims",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "discovery.jwks.public-keys-only",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.token.bound-access-token",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.resource.proof-required",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.resource.other-key-refused",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.resource.missing-ath",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.proof.jti-replay",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.proof.wrong-htu",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.proof.wrong-htm",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.proof.stale-iat",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.proof.wrong-typ",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.proof.malformed",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.client.bound-requires-proof",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.nonce.challenge-and-retry",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.nonce.wrong-nonce",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "dpop.refresh.bound-to-key",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "errors.token.unsupported-grant-type",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "errors.token.missing-grant-type",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "errors.token.json-body-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "errors.token.get-not-allowed",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "errors.token.duplicate-parameter-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "introspection.active.reports-token-fields",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "introspection.inactive.unknown-token",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "introspection.auth.unauthenticated-caller-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "jwt-access-token.rfc9068.claims-and-type",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "jwt-access-token.rfc9068.user-subject",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "jwt-access-token.rfc9068.rs256-per-client",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "jwt-access-token.opaque.default",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "jwt-access-token.rfc9068.tampered-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.id-token.claims-and-signature",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.id-token.no-nonce-without-request",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.id-token.rs256-per-client",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.id-token.acr-and-amr-from-login",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.id-token.absent-without-openid",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.prompt.none-with-session",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.prompt.none-without-session",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.prompt.none-combined-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.login.no-session",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.max-age.old-authentication",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.max-age.recent-authentication",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.max-age.invalid",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.authorize.post",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.request-object.rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.request-uri.rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.userinfo.scoped-claims",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.userinfo.post",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.userinfo.no-token",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.userinfo.without-openid",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.logout.registered-redirect",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.logout.unregistered-redirect",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "oidc.logout.client-id-mismatch",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "password.legacy.issues-tokens",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "password.legacy.wrong-password",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "password.legacy.unknown-user",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "password.legacy.client-not-registered",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "refresh.rotation.new-token-each-use",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "refresh.rotation.replay-revokes-family",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "refresh.scope.narrowing-allowed-widening-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "refresh.client-binding.other-client-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "resource-indicators.client-credentials.audience",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "resource-indicators.client-credentials.unknown-resource",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "resource-indicators.client-credentials.relative-uri",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "resource-indicators.client-credentials.fragment",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "resource-indicators.authorization-code.bound",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "resource-indicators.authorization-code.token-mismatch",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "resource-indicators.authorization-code.unknown-resource",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "resource-indicators.refresh.other-resource-refused",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "resource.bearer.missing-token-challenge",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "resource.bearer.invalid-token-challenge",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "resource.bearer.user-token-carries-subject",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "revocation.access-token.revoked-token-stops-working",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "revocation.unknown-token.answers-200",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "revocation.auth.unauthenticated-client-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "revocation.refresh-token.revokes-family",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "token-exchange.delegation.client-as-actor",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "token-exchange.delegation.actor-token",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "token-exchange.delegation.nested-act",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "token-exchange.scope.narrowed",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "token-exchange.scope.widening-rejected",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "token-exchange.subject.machine-token-refused",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "token-exchange.subject.unknown-token",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "token-exchange.subject.unsupported-type",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "token-exchange.revocation.follows-subject",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "token-exchange.client.not-registered",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "token-exchange.target.audience-without-policy",
+    "reason": "The Go authorization and resource server harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/429"
+  },
+  {
+    "id": "client.code-flow.authorize-url",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.state-differs-each-time",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.exchange-basic",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.exchange-basic-encoding",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.exchange-post",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.exchange-public",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.state-mismatch",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.iss-mismatch",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.iss-missing",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.error-response",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.token-error",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.malformed-token-response",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.token-response-without-access-token",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.issuer-query-preserved",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.code-flow.zero-text-scope",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.discovery.issuer-mismatch",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.discovery.cached",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.dpop.token-request-proof",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.dpop.nonce-retry",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.safety.token-timeout",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.safety.private-network-refused",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.tokens.refresh-rotation",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.tokens.refresh-keeps-token-without-rotation",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.tokens.revoke-access-token",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.tokens.bearer-on-resource-requests",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "client.tokens.refresh-on-invalid-token",
+    "reason": "The Go client harness is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "cross.code-flow.sign-in-and-call",
+    "reason": "The Go cross-language harness integration is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "cross.code-flow.refresh-and-revoke",
+    "reason": "The Go cross-language harness integration is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "cross.code-flow.tampered-state",
+    "reason": "The Go cross-language harness integration is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  },
+  {
+    "id": "cross.dpop.bound-call",
+    "reason": "The Go cross-language harness integration is pending.",
+    "issue": "https://github.com/udibo/oauth2/issues/426"
+  }
+]

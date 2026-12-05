@@ -1,0 +1,27 @@
+# Porting OAuth2 to Go
+
+The module path is `github.com/udibo/oauth2/go`. It supports Go 1.26 and later.
+The current revision contains the first foundations for the client and resource server.
+
+| Go decision | Reason |
+| --- | --- |
+| An OAuth error wraps an HTTP problem and implements `error`, `Unwrap` and `StatusCode`. | Handlers can select either wire format. A wrapped operational failure keeps its cause for logs while the client sees the default server error. The serializer owns the content type and preserves repeated response fields. |
+| `Clock` is a function returning `time.Time`. | Applications supply `time.Now` or a manual clock. Stored times compare in milliseconds. JWTs compare whole current seconds with the unrounded numeric claim. |
+| A context is the first argument of each store or loader operation. | Each discovery waiter can stop independently. The last cancellation abandons its load. Later calls can start anew while the old load unwinds. Each caller receives its own metadata bytes. |
+| The memory replay store requires an injected clock and uses one mutex for checking and recording a spend. | Two simultaneous checks for the same proof yield one winner. |
+| PKCE uses `crypto/rand`, `crypto/sha256` and raw URL-safe base64. | These implement S256 directly. The Basic credential encoder applies OAuth form escaping separately to each part before Base64. |
+| Reusable contract suites accept a fresh-store factory and a test clock. | Adapter authors can run the same named subtests. CI checks executed, passing contract IDs from `go test -json` against the shared catalog and `conformance/untested/go.yaml`. |
+| The HTTP error dependency uses an untagged Go pseudo-version. | A clean consumer can resolve the exact implementation via Go modules. A local workspace override is optional. |
+
+## Verification
+
+Run these commands from `go/` with shell pipeline failure propagation enabled.
+
+```sh
+set -o pipefail
+go vet ./...
+go test -race -json ./... | go run ./internal/contractcoverage
+go mod verify
+```
+
+The parity inventory uses the shared scenario ledger in `conformance/expected-failures/go.json`, the Go contract ledger and the [vector inventory](VECTORS.md). The [Go tracker](https://github.com/udibo/oauth2/issues/419) records the work for each gap.

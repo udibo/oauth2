@@ -1,0 +1,116 @@
+// Package oauth2 implements the Udibo OAuth 2.0 protocol contracts.
+package oauth2
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+
+	httperror "github.com/udibo/http-error/go"
+)
+
+// ErrorFormat selects the error body returned by a protocol endpoint.
+type ErrorFormat int
+
+const (
+	OAuthFormat ErrorFormat = iota
+	ProblemDetailsFormat
+)
+
+// ErrorOptions supplies an OAuth error's code, internal diagnostic message,
+// public error URI, extensions and response headers.
+type ErrorOptions struct {
+	Code       string
+	Message    string
+	URI        string
+	Extensions map[string]json.RawMessage
+	Headers    http.Header
+	Cause      error
+}
+
+// Error is a protocol error. Its diagnostic cause is available to errors.Is and errors.As.
+type Error struct {
+	problem   *httperror.Error
+	code, uri string
+}
+
+// NewError creates a protocol error using the status and title in spec/errors.yaml.
+func NewError(o ErrorOptions) (*Error, error) {
+	info, ok := errorCodes[o.Code]
+	if !ok {
+		return nil, fmt.Errorf("unknown OAuth error code %q", o.Code)
+	}
+	ext := make(map[string]json.RawMessage, len(o.Extensions)+2)
+	maps.Copy(ext, o.Extensions)
+	code, _ := json.Marshal(o.Code)
+	ext["error"] = code
+	if o.URI != "" {
+		uri, _ := json.Marshal(o.URI)
+		ext["error_uri"] = uri
+	} else if raw, ok := ext["error_uri"]; ok {
+		if err := json.Unmarshal(raw, &o.URI); err != nil {
+			return nil, fmt.Errorf("error_uri: %w", err)
+		}
+	}
+	h := o.Headers.Clone()
+	if h == nil {
+		h = make(http.Header)
+	}
+	for name := range h {
+		if http.CanonicalHeaderKey(name) == "Content-Type" {
+			delete(h, name)
+		}
+	}
+	problem, err := httperror.New(httperror.Options{Status: &info.status, Title: info.title, Message: o.Message, Type: o.URI, Extensions: ext, Headers: h, Cause: o.Cause})
+	if err != nil {
+		return nil, err
+	}
+	return &Error{problem: problem, code: o.Code, uri: o.URI}, nil
+}
+
+// ProtocolError returns a wrapped OAuth error or converts an operational
+// failure to a redacted server_error.
+func ProtocolError(err error) *Error {
+	var e *Error
+	if errors.As(err, &e) && e != nil {
+		return e
+	}
+	e, _ = NewError(ErrorOptions{Code: "server_error", Message: "unexpected error", Cause: err})
+	return e
+}
+
+func (e *Error) Error() string { return e.problem.Error() }
+func (e *Error) Unwrap() error { return e.problem }
+
+// StatusCode returns the HTTP response status.
+func (e *Error) StatusCode() int { return e.problem.StatusCode() }
+
+// Code returns the OAuth error code.
+func (e *Error) Code() string { return e.code }
+
+// Write writes either supported error format and preserves repeated response headers.
+func (e *Error) Write(w http.ResponseWriter, format ErrorFormat) error {
+	switch format {
+	case ProblemDetailsFormat:
+		return e.problem.Write(w)
+	case OAuthFormat:
+		resp := struct {
+			Code        string `json:"error"`
+			Description string `json:"error_description,omitempty"`
+			URI         string `json:"error_uri,omitempty"`
+		}{e.code, e.problem.Detail(), e.uri}
+		body, err := json.Marshal(resp)
+		if err != nil {
+			return err
+		}
+		maps.Copy(w.Header(), e.problem.Headers())
+		w.Header().Set("Content-Type", "application/json;charset=UTF-8")
+		w.WriteHeader(e.StatusCode())
+		_, err = w.Write(body)
+		return err
+	default:
+		return fmt.Errorf("unknown OAuth error format %d", format)
+	}
+}
