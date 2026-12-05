@@ -235,6 +235,15 @@ impl Decision {
     }
 }
 
+impl<T: OAuth2Types> MemoryDeviceAuthorizationService<T> {
+    /// Removes the authorization stored under `device_code_hash` and its
+    /// user code, answering whether it was there: the claim
+    /// [`MemoryTokenStore::exchange_device_code`](crate::MemoryTokenStore) makes.
+    pub(crate) fn claim(&self, device_code_hash: &str) -> bool {
+        lock(&self.records).remove(device_code_hash)
+    }
+}
+
 #[async_trait]
 impl<T: OAuth2Types> DeviceAuthorizationService<T> for MemoryDeviceAuthorizationService<T>
 where

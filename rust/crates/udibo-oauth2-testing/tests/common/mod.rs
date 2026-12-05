@@ -8,14 +8,16 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::models::Client;
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
-    AuthorizationCodeService, ClientService, DeviceAuthorizationService, UserService, async_trait,
+    AuthorizationCodeService, ClientService, DefaultTokenPolicy, DeviceAuthorizationService,
+    OpaqueTokenGenerator, TokenGenerator, TokenPolicy, UserService, async_trait,
 };
 use udibo_oauth2_testing::contract::{
-    AuthorizationCodeFixture, DeviceAuthorizationFixture, ServicesFixture,
+    AuthorizationCodeFixture, ContractTokenStore, DeviceAuthorizationFixture, Fixture,
+    ServicesFixture, TokenGeneratorFixture, TokenPolicyFixture, TokenStoreFixture,
 };
 use udibo_oauth2_testing::{
     MemoryAuthorizationCodeService, MemoryClientService, MemoryDeviceAuthorizationService,
-    MemoryUserService, MemoryUserShape,
+    MemoryTokenStore, MemoryUserService, MemoryUserShape,
 };
 
 #[derive(Clone, Debug)]
@@ -62,30 +64,48 @@ impl OAuth2Types for App {
 pub struct Memory {
     pub users: Arc<MemoryUserService<App>>,
     pub clients: Arc<MemoryClientService<App>>,
-    pub codes: Box<dyn AuthorizationCodeService<App>>,
-    pub devices: Box<dyn DeviceAuthorizationService<App>>,
+    pub codes: Arc<MemoryAuthorizationCodeService<App>>,
+    pub devices: Arc<MemoryDeviceAuthorizationService<App>>,
+    pub code_service: Arc<dyn AuthorizationCodeService<App>>,
+    pub device_service: Arc<dyn DeviceAuthorizationService<App>>,
+    pub tokens: Arc<dyn ContractTokenStore<App>>,
+    pub policy: DefaultTokenPolicy,
+}
+
+#[async_trait]
+impl Fixture for Memory {
+    async fn new() -> Self {
+        let users = Arc::new(MemoryUserService::new());
+        let clients = Arc::new(MemoryClientService::new(users.clone()));
+        let codes = Arc::new(MemoryAuthorizationCodeService::new(
+            clients.clone(),
+            users.clone(),
+        ));
+        let devices = Arc::new(MemoryDeviceAuthorizationService::new(
+            clients.clone(),
+            users.clone(),
+        ));
+        let tokens: Arc<dyn ContractTokenStore<App>> = Arc::new(
+            MemoryTokenStore::new(clients.clone(), users.clone())
+                .with_authorization_code_service(codes.clone())
+                .with_device_authorization_service(devices.clone()),
+        );
+        Self {
+            code_service: codes.clone(),
+            device_service: devices.clone(),
+            codes,
+            devices,
+            tokens,
+            policy: DefaultTokenPolicy::new(),
+            users,
+            clients,
+        }
+    }
 }
 
 #[async_trait]
 impl ServicesFixture for Memory {
     type Types = App;
-
-    async fn new() -> Self {
-        let users = Arc::new(MemoryUserService::new());
-        let clients = Arc::new(MemoryClientService::new(users.clone()));
-        Self {
-            codes: Box::new(MemoryAuthorizationCodeService::new(
-                clients.clone(),
-                users.clone(),
-            )),
-            devices: Box::new(MemoryDeviceAuthorizationService::new(
-                clients.clone(),
-                users.clone(),
-            )),
-            users,
-            clients,
-        }
-    }
 
     fn user_service(&self) -> &dyn UserService<App> {
         &*self.users
@@ -135,7 +155,7 @@ impl ServicesFixture for Memory {
 
 impl AuthorizationCodeFixture for Memory {
     fn authorization_code_service(&self) -> &dyn AuthorizationCodeService<App> {
-        &*self.codes
+        &*self.code_service
     }
 
     fn supported_resource(&self) -> Option<String> {
@@ -145,6 +165,52 @@ impl AuthorizationCodeFixture for Memory {
 
 impl DeviceAuthorizationFixture for Memory {
     fn device_authorization_service(&self) -> &dyn DeviceAuthorizationService<App> {
-        &*self.devices
+        &*self.device_service
+    }
+}
+
+impl TokenStoreFixture for Memory {
+    fn token_store(&self) -> &dyn ContractTokenStore<App> {
+        &*self.tokens
+    }
+
+    fn supported_resource(&self) -> Option<String> {
+        Some("https://api.example.com/".to_owned())
+    }
+
+    fn supported_refresh_resource(&self) -> Option<String> {
+        Some("https://api.example.com/".to_owned())
+    }
+}
+
+impl TokenPolicyFixture for Memory {
+    type Types = App;
+
+    fn token_policy(&self) -> &dyn TokenPolicy<App> {
+        &self.policy
+    }
+
+    fn make_user(&self) -> TestUser {
+        ServicesFixture::make_user(self, 1)
+    }
+
+    fn make_client(&self) -> TestClient {
+        ServicesFixture::make_client(self, 1, "authorization_code")
+    }
+}
+
+impl TokenGeneratorFixture for Memory {
+    type Types = App;
+
+    fn token_generator(&self) -> &dyn TokenGenerator<App> {
+        &OpaqueTokenGenerator
+    }
+
+    fn make_user(&self) -> TestUser {
+        ServicesFixture::make_user(self, 1)
+    }
+
+    fn make_client(&self) -> TestClient {
+        ServicesFixture::make_client(self, 1, "authorization_code")
     }
 }

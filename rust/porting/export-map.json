@@ -718,6 +718,100 @@
     "testing/contract/device-authorization.ts#DeviceAuthorizationServiceContractOptions": {
       "name": "DeviceAuthorizationFixture",
       "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "server/services/token.ts#TokenStore": {
+      "feature": "authorization",
+      "note": "`save` takes a `Token` and `save_refresh_token` a `RefreshToken`, in place of the overloaded `save`."
+    },
+    "server/services/token.ts#AuthorizationCodeTokenStore": {
+      "feature": "authorization"
+    },
+    "server/services/token.ts#DeviceCodeTokenStore": {
+      "feature": "authorization"
+    },
+    "server/services/token.ts#RefreshTokenStore": {
+      "feature": "authorization"
+    },
+    "server/services/token.ts#TokenTypeHint": {
+      "feature": "authorization"
+    },
+    "server/services/token.ts#ScopeDecision": {
+      "feature": "authorization"
+    },
+    "server/services/token.ts#AccessTokenRequest": {
+      "feature": "authorization"
+    },
+    "server/services/token.ts#AccessTokenExtensions": {
+      "feature": "authorization"
+    },
+    "server/services/token.ts#RefreshTokenRequest": {
+      "feature": "authorization"
+    },
+    "server/services/token.ts#TokenGenerator": {
+      "feature": "authorization"
+    },
+    "server/services/token.ts#TokenPolicy": {
+      "feature": "authorization"
+    },
+    "server/services/token.ts#ResourcePolicy": {
+      "feature": "authorization"
+    },
+    "server/services/token.ts#ResourcePolicyContext": {
+      "feature": "authorization"
+    },
+    "server/services/token.ts#defaultTokenPolicy": {
+      "name": "DefaultTokenPolicy",
+      "feature": "authorization",
+      "note": "A struct: `DefaultTokenPolicy::new()` with `with_access_token_lifetime`, `with_refresh_token_lifetimes` and `with_clock`."
+    },
+    "server/services/token.ts#DefaultTokenPolicyOptions": {
+      "skip": "`DefaultTokenPolicy` takes its options through builder methods; `with_refresh_token_lifetimes` sets the lifetime and family cap together, so the check between them cannot depend on call order."
+    },
+    "server/services/token.ts#opaqueTokenGenerator": {
+      "name": "OpaqueTokenGenerator",
+      "feature": "authorization",
+      "note": "A unit struct implementing `TokenGenerator`."
+    },
+    "testing/services.ts#MemoryTokenStoreOptions": {
+      "skip": "`MemoryTokenStore::new` takes the client and user services, then `with_authorization_code_service`, `with_device_authorization_service` and `with_clock`."
+    },
+    "testing/contract/token.ts#runTokenStoreContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/token-policy.ts#runTokenPolicyContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/token-policy.ts#runTokenGeneratorContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/dpop.ts#runDpopTokenStorageContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/token-exchange.ts#runTokenExchangeContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/token.ts#TokenStoreContractOptions": {
+      "name": "TokenStoreFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/token-policy.ts#TokenPolicyContractOptions": {
+      "name": "TokenPolicyFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/token-policy.ts#TokenGeneratorContractOptions": {
+      "name": "TokenGeneratorFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/dpop.ts#DpopTokenStorageContractOptions": {
+      "name": "TokenStoreFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/token-exchange.ts#TokenExchangeContractOptions": {
+      "name": "TokenStoreFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/token.ts#ContractTokenStore": {
+      "note": "A trait with a blanket impl for every store implementing the three capability traits."
     }
   }
 }

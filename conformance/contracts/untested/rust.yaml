@@ -1,6 +1,6 @@
 # Contract cases Rust lists but has not tagged yet, by the work that ports them.
 ids:
-  # The token service and its exchanges: the second #300 pull request.
+  # Concurrent exchange and rotation schedules: the third #300 pull request.
   - code-exchange/claims-code-saves-token-call
   - code-exchange/keeps-codes-resource-token-saves
   - code-exchange/revokes-token-saved-codeverifierhash-was
@@ -8,8 +8,6 @@ ids:
   - code-exchange/revokecode-ignores-presented-verifier-replay
   - code-exchange/refuses-code-was-already-claimed
   - code-exchange/gives-concurrent-exchanges-code-exactly
-  - code-exchange/revokes-exchanged-token-codes-own
-  - code-exchange/leaves-no-live-token-code
   - code-exchange/refuses-second-exchange-starts-first
   - code-exchange/does-not-hold-exchange-another
   - code-exchange/leaves-code-claimable-persists-nothing
@@ -20,12 +18,6 @@ ids:
   - device-code-exchange/refuses-second-exchange-starts-first
   - device-code-exchange/leaves-authorization-claimable-persists-nothing
   - device-code-exchange/rolls-claim-back-insert-fails
-  - dpop-token-storage/keeps-bound-tokens-confirmation-through
-  - dpop-token-storage/reads-token-saved-without-confirmation
-  - token-exchange/round-trips-nested-actor-chain
-  - token-exchange/leaves-token-saved-without-actor
-  - token-exchange/ends-exchanged-tokens-recursively-subject
-  - token-exchange/keeps-subject-exchanged-token-revoked
   - token-rotation/refuses-rotate-member-family-revoked
   - token-rotation/leaves-no-live-member-family
   - token-rotation/leaves-no-live-member-code
@@ -33,64 +25,14 @@ ids:
   - token-rotation/revokes-successor-rotation-committed-before
   - token-rotation/gives-concurrent-rotations-refresh-token
   - token-rotation/refuses-second-rotation-starts-first
-  - token-rotation/answers-refresh-loses-claim-concurrent
-  - token-rotation/answers-replay-arrives-rotation-held
   - token-rotation/does-not-hold-rotation-another
   - token-rotation/leaves-parent-live-persists-nothing
   - token-rotation/rolls-claim-back-insert-fails
-  - token-policy/grants-supported-scope-client-user
-  - token-policy/accepts-scope-client-no-user
-  - token-policy/dates-access-expiry-after-now
-  - token-policy/dates-refresh-expiry-after-now
-  - token-policy/ends-family-after-anchor
-  - token-generator/produces-unique-access-tokens
-  - token-generator/produces-unique-refresh-tokens
-  - token-generator/generates-access-token-client-no-user
-  - token-store/preserves-exact-resource-through-save
-  - token-store/resource-bound-refresh/preserves-exact-resource-through-save
-  - token-store/resource-bound-refresh/preserves-exact-resource-rotations-successor
-  - token-store/save-gettoken/round-trips-access-only-token
-  - token-store/save-gettoken/returns-undefined-unknown-access-token
-  - token-store/tokens-no-user/round-trips-token-no-user
-  - token-store/tokens-no-user/revokes-token-no-user
-  - token-store/save-getrefreshtoken/round-trips-refresh-token
-  - token-store/save-getrefreshtoken/returns-undefined-unknown-refresh-token
-  - token-store/revoke/revokes-access-token-string
-  - token-store/revoke/revokes-refresh-token-string-hint
-  - token-store/revoke/returns-false-unknown-token-string
-  - token-store/revoke/answers-true-only-call-removed
-  - token-store/revoke/claims-saved-refresh-token-exactly
-  - token-store/revokebyuser/revokes-every-access-refresh-token
-  - token-store/revokebyuser/keeps-users-families-revoked-after
-  - token-store/revokebyuser/answers-false-user-no-tokens
-  - token-store/revokecode/revokes-every-token-issued-under
-  - token-store/revokecode/returns-false-no-tokens-were
-  - token-store/revokecode/revokes-nothing-client-other-than
-  - token-store/revokecode/revokes-client-codes-tokens-were
-  - token-store/revokecode/revokes-nothing-rotated-family-client
-  - token-store/revokecode/revokecode-ignores-presenting-client-any
-  - token-store/revokecode/revokes-nothing-codeverifierhash-other-than
-  - token-store/revokecode/revokes-codeverifierhash-codes-tokens-were
-  - token-store/revokecode/revokes-nothing-another-client-presents
-  - token-store/revokecode/revokes-nothing-codeverifierhash-codes-tokens
-  - token-store/revokecode/revokes-code-saved-codeverifierhash-none
-  - token-store/revokecode/revokes-nothing-rotated-family-codeverifierhash
-  - token-store/revokecode/revokecode-ignores-presented-verifier-replay
-  - token-store/refresh-token-rotation/keeps-rotated-out-refresh-token
-  - token-store/refresh-token-rotation/does-not-report-live-refresh
-  - token-store/refresh-token-rotation/returns-undefined-refresh-token-was
-  - token-store/refresh-token-rotation/revokes-every-live-member-replayed
-  - token-store/refresh-token-rotation/leaves-other-families-untouched
-  - token-store/refresh-token-rotation/returns-false-family-has-no
-  - token-store/refresh-token-rotation/rotates-call-parent-spent-stamped
-  - token-store/refresh-token-rotation/refuses-rotate-refresh-token-no
-  - token-store/refresh-token-rotation/finds-rotated-out-tokens-family
-  - token-store/refresh-token-rotation/revokes-rotated-successors-replayed-codes
-  - token-store/refresh-token-rotation/leaves-rotatedat-unset-token-revoked
-  - token-store/refresh-token-rotation/reports-whether-family-still-has
-  - token-store/refresh-token-rotation/does-not-count-expired-refresh
-  - token-store/refresh-token-rotation/returns-tombstone-token-inside-replay
-  - token-store/refresh-token-rotation/judges-rotated-out-token-inside
+  # Replays through the code and refresh grants (#306 to #310).
+  - code-exchange/revokes-exchanged-token-codes-own
+  - code-exchange/leaves-no-live-token-code
+  - token-rotation/answers-refresh-loses-claim-concurrent
+  - token-rotation/answers-replay-arrives-rotation-held
   # The resource server and client (#301 to #305).
   - dpop-replay-store/spends-key-once
   - dpop-replay-store/spends-distinct-keys-independently
