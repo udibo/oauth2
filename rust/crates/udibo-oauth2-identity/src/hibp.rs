@@ -20,7 +20,7 @@ use bytes::Bytes;
 use udibo_oauth2::crypto::{HashAlgorithm, digest};
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 
-use crate::encoding::{hex, js_trim};
+use crate::encoding::{hex, js_number, js_trim};
 use crate::error::IdentityError;
 use crate::events::{IdentityEvent, IdentityEventHook, dispatch_identity_event};
 use crate::password_policy::PasswordValidator;
@@ -177,25 +177,10 @@ impl BreachedPasswordValidator {
     }
 }
 
-/// The count after a matching suffix, read as JavaScript's `Number` reads a
-/// decimal: an empty field is zero and anything unparsable matches nothing.
+/// The count after a matching suffix, read as JavaScript's `Number` reads
+/// it; a missing field matches nothing.
 fn breach_count(field: Option<&str>) -> Option<f64> {
-    let field = js_trim(field?);
-    if field.is_empty() {
-        return Some(0.0);
-    }
-    match field.strip_prefix('+').unwrap_or(field) {
-        "Infinity" => return Some(f64::INFINITY),
-        "-Infinity" => return Some(f64::NEG_INFINITY),
-        _ => {}
-    }
-    if field
-        .chars()
-        .any(|c| c.is_ascii_alphabetic() && !c.eq_ignore_ascii_case(&'e'))
-    {
-        return None;
-    }
-    field.parse::<f64>().ok()
+    field.map(js_number)
 }
 
 #[async_trait]

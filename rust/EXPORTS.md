@@ -557,14 +557,14 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
-| `LegacyPasswordVerifier` | `udibo_oauth2_identity::migration::LegacyPasswordVerifier` |  |  |
+| `LegacyPasswordVerifier` | `udibo_oauth2_identity::migration::LegacyPasswordVerifier` |  | `verify` answers `Result<bool, PasswordNotCheckedError>`: any other failure is `Ok(false)`, where TypeScript treats a non-`PasswordNotCheckedError` throw as a wrong password. |
 | `PasswordNotCheckedError` | `udibo_oauth2_identity::migration::PasswordNotCheckedError` |  |  |
 | `findLegacyVerifier` | `udibo_oauth2_identity::migration::find_legacy_verifier` |  |  |
 | `verifyLegacyPassword` | `udibo_oauth2_identity::migration::verify_legacy_password` |  |  |
-| `PhcHash` | `udibo_oauth2_identity::migration::PhcHash` |  |  |
+| `PhcHash` | `udibo_oauth2_identity::migration::PhcHash` |  | `version` is `Option<u32>`; `parse_phc` refuses a `v=` field that is not a whole number, where TypeScript keeps `NaN`. |
 | `parsePhc` | `udibo_oauth2_identity::migration::parse_phc` |  |  |
-| `Pbkdf2VerifierOptions` | `udibo_oauth2_identity::migration::Pbkdf2VerifierOptions` |  |  |
-| `pbkdf2Verifier` | `udibo_oauth2_identity::migration::pbkdf2_verifier` |  |  |
+| `Pbkdf2VerifierOptions` |  |  | Not ported: `Pbkdf2Verifier::new().with_id(id)` sets the id. |
+| `pbkdf2Verifier` | `udibo_oauth2_identity::migration::Pbkdf2Verifier` |  | A struct implementing `LegacyPasswordVerifier`. |
 
 ## `@udibo/oauth2/hono/resource-server`
 

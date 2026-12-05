@@ -45,6 +45,52 @@ pub(crate) fn add_span(
         .unwrap_or(now)
 }
 
+/// `Number(value)` as JavaScript converts a string: trimmed, empty is zero,
+/// `Infinity` and the `0x`/`0o`/`0b` prefixes are read, anything else that is
+/// not a decimal literal is `NaN`.
+pub(crate) fn js_number(value: &str) -> f64 {
+    let value = js_trim(value);
+    if value.is_empty() {
+        return 0.0;
+    }
+    match value {
+        "Infinity" | "+Infinity" => return f64::INFINITY,
+        "-Infinity" => return f64::NEG_INFINITY,
+        _ => {}
+    }
+    let radix = match value.get(..2) {
+        Some("0x" | "0X") => Some(16),
+        Some("0o" | "0O") => Some(8),
+        Some("0b" | "0B") => Some(2),
+        _ => None,
+    };
+    if let Some(radix) = radix {
+        let digits = value.get(2..).unwrap_or_default();
+        if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+            return f64::NAN;
+        }
+        return digits.chars().fold(0.0, |total, c| {
+            total * f64::from(radix) + f64::from(c.to_digit(radix).unwrap_or(0))
+        });
+    }
+    if !value
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | 'e' | 'E'))
+    {
+        return f64::NAN;
+    }
+    value.parse::<f64>().unwrap_or(f64::NAN)
+}
+
+/// Standard base64 (`+` and `/`), padding optional, as the TypeScript
+/// decoder reads it; `None` for anything else.
+pub(crate) fn decode_base64(value: &str) -> Option<Vec<u8>> {
+    if value.contains(['-', '_']) {
+        return None;
+    }
+    udibo_oauth2::crypto::base64url_decode(&value.replace('+', "-").replace('/', "_")).ok()
+}
+
 /// Whether `c` is whitespace to JavaScript's `String.prototype.trim` and the
 /// regular expression `\s`: Unicode `White_Space` without U+0085, plus U+FEFF.
 pub(crate) fn is_js_whitespace(c: char) -> bool {
@@ -74,6 +120,36 @@ pub(crate) fn js_length(value: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_numbers_as_javascript_number_does() {
+        for (input, expected) in [
+            ("600000", 600_000.0),
+            (" 42\n", 42.0),
+            ("", 0.0),
+            ("1e3", 1000.0),
+            ("0x10", 16.0),
+            ("0b11", 3.0),
+            ("+5", 5.0),
+            (".5", 0.5),
+            ("Infinity", f64::INFINITY),
+        ] {
+            assert_eq!(js_number(input), expected, "{input:?}");
+        }
+        for input in ["abc", "1e", "inf", "NaN", "0x", "12px", "1_000"] {
+            assert!(js_number(input).is_nan(), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn decodes_standard_base64_with_optional_padding() {
+        assert_eq!(decode_base64("aGFzaA").as_deref(), Some(&b"hash"[..]));
+        assert_eq!(decode_base64("aGFzaA==").as_deref(), Some(&b"hash"[..]));
+        assert_eq!(decode_base64("+/8").as_deref(), Some(&[0xfb, 0xff][..]));
+        assert_eq!(decode_base64("-_8"), None);
+        assert_eq!(decode_base64("a"), None);
+        assert_eq!(decode_base64("!!!"), None);
+    }
 
     #[test]
     fn trims_what_javascript_trims_and_keeps_what_it_keeps() {
