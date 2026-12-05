@@ -17,6 +17,7 @@ pub mod lockout;
 pub mod mfa;
 pub mod migration;
 pub mod otp;
+pub mod passkeys;
 pub mod password;
 pub mod password_policy;
 pub mod rate_limit;
