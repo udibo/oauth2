@@ -1,0 +1,467 @@
+//! The resource server: protect an API with access tokens.
+//!
+//! A [`ResourceServer`] reads the access token a request presents (RFC 6750
+//! sections 2.1 and 2.2), resolves it through the request's
+//! [`ResourceContext`], refuses an unknown or expired token, and checks the
+//! scope and authorization conditions a route needs. Every refusal it
+//! returns as a 401 or 403 carries its `WWW-Authenticate` challenge (RFC
+//! 6750 section 3).
+//!
+//! ```
+//! # use std::sync::Arc;
+//! # use udibo_oauth2::OAuth2Types;
+//! # use udibo_oauth2::resource::ResourceServer;
+//! # use udibo_oauth2::services::{ResourceContext, StaticResolver, TokenReader};
+//! # fn build<T: OAuth2Types>(tokens: Arc<dyn TokenReader<T>>) {
+//! struct Context<T: OAuth2Types> {
+//!     tokens: Arc<dyn TokenReader<T>>,
+//! }
+//!
+//! impl<T: OAuth2Types> ResourceContext<T> for Context<T> {
+//!     type TokenReader = dyn TokenReader<T>;
+//!
+//!     fn token_reader(&self) -> &Self::TokenReader {
+//!         &*self.tokens
+//!     }
+//! }
+//!
+//! let server = ResourceServer::<T, _>::new(StaticResolver::new(Context { tokens }));
+//! # }
+//! ```
+
+use std::fmt;
+use std::marker::PhantomData;
+use std::sync::Arc;
+use std::time::Duration;
+
+use http::header::{AUTHORIZATION, CONTENT_TYPE, WWW_AUTHENTICATE};
+use http::{HeaderValue, Method};
+
+use crate::clock::{Clock, SystemClock};
+use crate::error::{ErrorCode, OAuth2Error};
+use crate::models::{
+    ActorClaim, Authorization, AuthorizationFailure, OrganizationMatch, OrganizationRequirement,
+    RequireConditions, Token, authorization_from_claims,
+};
+use crate::scope::Scope;
+use crate::secret::SecretString;
+use crate::services::{Resolver, ResourceContext, TokenReader};
+use crate::{OAuth2Types, Request};
+
+/// The protection space challenges name by default.
+pub const DEFAULT_REALM: &str = "Service";
+
+/// The largest form body the server reads looking for an `access_token`
+/// (RFC 6750 section 2.2) by default.
+pub const DEFAULT_MAX_TOKEN_BODY_BYTES: usize = 16_384;
+
+/// The leeway applied to an access token's expiry by default.
+pub const DEFAULT_CLOCK_SKEW: Duration = Duration::ZERO;
+
+/// How a request presented its access token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum TokenScheme {
+    /// A bearer token, in the `Authorization` header or the form body.
+    Bearer,
+}
+
+/// The access token a request presents.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct PresentedToken {
+    /// How it was presented.
+    pub scheme: TokenScheme,
+    /// The token itself.
+    pub access_token: SecretString,
+}
+
+/// A request whose access token the server accepted.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct Authenticated<T: OAuth2Types> {
+    /// The token, as its reader resolved it.
+    pub token: Token<T>,
+    /// The scope, roles, permissions and organization the token grants.
+    pub authorization: Authorization<T::Scope>,
+}
+
+impl<T: OAuth2Types> Authenticated<T> {
+    /// The client the token was issued to.
+    pub fn client(&self) -> &T::Client {
+        &self.token.client
+    }
+
+    /// The user the token was issued for, or `None` for a machine token.
+    pub fn user(&self) -> Option<&T::User> {
+        self.token.user.as_ref()
+    }
+
+    /// The scope the token grants.
+    pub fn scope(&self) -> Option<&T::Scope> {
+        self.token.scope.as_ref()
+    }
+
+    /// The actor of a token issued by token exchange (RFC 8693 section 4.1).
+    pub fn actor(&self) -> Option<&ActorClaim> {
+        self.token.actor.as_ref()
+    }
+}
+
+/// Protects an API with access tokens from the token reader each request
+/// resolves to.
+pub struct ResourceServer<T: OAuth2Types, R> {
+    resolver: R,
+    realm: String,
+    clock_skew: Duration,
+    clock: Arc<dyn Clock>,
+    max_token_body_bytes: usize,
+    types: PhantomData<fn() -> T>,
+}
+
+impl<T: OAuth2Types, R> fmt::Debug for ResourceServer<T, R> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ResourceServer")
+            .field("realm", &self.realm)
+            .field("clock_skew", &self.clock_skew)
+            .field("max_token_body_bytes", &self.max_token_body_bytes)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<T: OAuth2Types, R> ResourceServer<T, R> {
+    /// A server that resolves each request's token reader through
+    /// `resolver`, with the default realm, no clock skew and the system
+    /// clock.
+    pub fn new(resolver: R) -> Self {
+        Self {
+            resolver,
+            realm: DEFAULT_REALM.to_owned(),
+            clock_skew: DEFAULT_CLOCK_SKEW,
+            clock: Arc::new(SystemClock),
+            max_token_body_bytes: DEFAULT_MAX_TOKEN_BODY_BYTES,
+            types: PhantomData,
+        }
+    }
+
+    /// Sets the protection space challenges name.
+    ///
+    /// # Errors
+    ///
+    /// When `realm` holds anything but printable ASCII (U+0020 to U+007E).
+    pub fn with_realm(mut self, realm: impl Into<String>) -> Result<Self, OAuth2Error> {
+        let realm = realm.into();
+        if !realm.bytes().all(|byte| (0x20..=0x7e).contains(&byte)) {
+            return Err(OAuth2Error::new(
+                ErrorCode::Server,
+                "the realm must contain only printable ASCII characters (U+0020 to U+007E)",
+            ));
+        }
+        self.realm = realm;
+        Ok(self)
+    }
+
+    /// Sets the leeway applied to an access token's expiry.
+    #[must_use]
+    pub fn with_clock_skew(mut self, clock_skew: Duration) -> Self {
+        self.clock_skew = clock_skew;
+        self
+    }
+
+    /// Sets the time source expiry is judged by.
+    #[must_use]
+    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = clock;
+        self
+    }
+
+    /// Sets the largest form body read looking for an `access_token`. A
+    /// larger body presents no token from its form.
+    #[must_use]
+    pub fn with_max_token_body_bytes(mut self, max_token_body_bytes: usize) -> Self {
+        self.max_token_body_bytes = max_token_body_bytes;
+        self
+    }
+
+    /// The protection space challenges name.
+    pub fn realm(&self) -> &str {
+        &self.realm
+    }
+
+    /// The resolver each request's context comes from.
+    pub fn resolver(&self) -> &R {
+        &self.resolver
+    }
+
+    /// The access token `request` presents: a bearer `Authorization` header
+    /// (RFC 6750 section 2.1), else an `access_token` in a POSTed form body
+    /// no larger than the limit (section 2.2).
+    pub fn presented_token(&self, request: &Request) -> Option<PresentedToken> {
+        let header = request
+            .headers()
+            .get(AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(bearer_token);
+        header
+            .or_else(|| self.form_access_token(request))
+            .map(|access_token| PresentedToken {
+                scheme: TokenScheme::Bearer,
+                access_token: SecretString::new(access_token),
+            })
+    }
+
+    fn form_access_token(&self, request: &Request) -> Option<String> {
+        let form = request.method() == Method::POST
+            && request
+                .headers()
+                .get(CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|value| value.contains("application/x-www-form-urlencoded"));
+        if !form || request.body().len() > self.max_token_body_bytes {
+            return None;
+        }
+        url::form_urlencoded::parse(request.body())
+            .find(|(name, _)| name == "access_token")
+            .map(|(_, value)| value.into_owned())
+    }
+
+    /// The token `access_token` stands for, read through `reader`.
+    ///
+    /// # Errors
+    ///
+    /// `invalid_token` when the reader knows no such token or it has expired,
+    /// allowing the clock skew; any error the reader returns.
+    pub async fn get_token<Reader: TokenReader<T> + ?Sized>(
+        &self,
+        access_token: &str,
+        reader: &Reader,
+    ) -> Result<Token<T>, OAuth2Error> {
+        let token = reader
+            .get_token(access_token)
+            .await?
+            .ok_or_else(|| OAuth2Error::new(ErrorCode::InvalidToken, "invalid access token"))?;
+        if let Some(expires_at) = token.access_token_expires_at {
+            let expired = expires_at
+                .checked_add(self.clock_skew)
+                .is_none_or(|deadline| deadline < self.clock.now());
+            if expired {
+                return Err(OAuth2Error::new(
+                    ErrorCode::InvalidToken,
+                    "access token has expired",
+                ));
+            }
+        }
+        Ok(token)
+    }
+
+    /// Checks that `granted` covers `required`.
+    ///
+    /// # Errors
+    ///
+    /// `insufficient_scope`, challenging for `required`, when it does not.
+    pub fn assert_scope(
+        &self,
+        granted: Option<&T::Scope>,
+        required: &T::Scope,
+    ) -> Result<(), OAuth2Error> {
+        if granted.is_some_and(|granted| granted.has(required)) {
+            return Ok(());
+        }
+        let error = OAuth2Error::new(ErrorCode::InsufficientScope, "insufficient scope");
+        Err(self.challenged(error, Some(&required.to_string())))
+    }
+
+    /// Checks `authenticated` against `conditions`: the scope, then the
+    /// organization, roles and permissions.
+    ///
+    /// # Errors
+    ///
+    /// `insufficient_scope` for a missing scope; `insufficient_permissions`,
+    /// naming the first unmet condition, for the rest; `invalid_scope` when
+    /// a required scope does not parse.
+    pub fn assert_authorized(
+        &self,
+        authenticated: &Authenticated<T>,
+        conditions: &RequireConditions,
+    ) -> Result<(), OAuth2Error> {
+        if !conditions.scope.is_empty() {
+            let required: T::Scope = conditions.scope.join(" ").parse()?;
+            self.assert_scope(authenticated.scope(), &required)?;
+        }
+        match authenticated.authorization.unmet(conditions) {
+            None => Ok(()),
+            Some(failure) => {
+                let error = OAuth2Error::new(
+                    ErrorCode::InsufficientPermissions,
+                    failure_message(&failure),
+                );
+                Err(self.challenged(error, None))
+            }
+        }
+    }
+
+    /// The `WWW-Authenticate` challenge for `error`, if any: the realm, the error
+    /// code and description when RFC 6750 section 3.1 registers the code for
+    /// challenges, and `required_scope` when it is a valid scope.
+    pub fn www_authenticate(
+        &self,
+        error: Option<&OAuth2Error>,
+        required_scope: Option<&str>,
+    ) -> String {
+        let mut parts = vec![format!("realm={}", quote_realm(&self.realm))];
+        if let Some(error) = error.filter(|error| error.code().bearer_challenge()) {
+            parts.push(format!("error=\"{}\"", error.code().as_str()));
+            let description = challenge_description(error.exposed_description());
+            if !description.is_empty() {
+                parts.push(format!("error_description=\"{description}\""));
+            }
+        }
+        if let Some(scope) = required_scope.and_then(challenge_scope) {
+            parts.push(format!("scope=\"{scope}\""));
+        }
+        format!("Bearer {}", parts.join(", "))
+    }
+
+    fn challenged(&self, error: OAuth2Error, required_scope: Option<&str>) -> OAuth2Error {
+        let refused = matches!(error.status().as_u16(), 401 | 403);
+        if !refused || error.headers().contains_key(WWW_AUTHENTICATE) {
+            return error;
+        }
+        match HeaderValue::from_str(&self.www_authenticate(Some(&error), required_scope)) {
+            Ok(challenge) => error.with_header(WWW_AUTHENTICATE, challenge),
+            Err(_) => error,
+        }
+    }
+}
+
+impl<T: OAuth2Types, R: Resolver<T>> ResourceServer<T, R>
+where
+    R::Context: ResourceContext<T>,
+{
+    /// Authenticates `request`: reads its access token, resolves the
+    /// request's context, reads the token through its token reader, and,
+    /// with `required_scope`, checks the token grants it.
+    ///
+    /// # Errors
+    ///
+    /// `access_denied` when the request presents no token; `invalid_token`
+    /// for an unknown or expired one; `insufficient_scope` when it lacks
+    /// `required_scope`; any error the resolver or reader returns. A 401 or
+    /// 403 carries its `WWW-Authenticate` challenge.
+    pub async fn authenticate(
+        &self,
+        request: &Request,
+        required_scope: Option<&T::Scope>,
+    ) -> Result<Authenticated<T>, OAuth2Error> {
+        self.authenticated(request, required_scope)
+            .await
+            .map_err(|error| self.challenged(error, None))
+    }
+
+    async fn authenticated(
+        &self,
+        request: &Request,
+        required_scope: Option<&T::Scope>,
+    ) -> Result<Authenticated<T>, OAuth2Error> {
+        let presented = self
+            .presented_token(request)
+            .ok_or_else(|| OAuth2Error::new(ErrorCode::AccessDenied, "authentication required"))?;
+        let context = self.resolver.resolve(&head_of(request)).await?;
+        let token = self
+            .get_token(
+                presented.access_token.expose_secret(),
+                context.token_reader(),
+            )
+            .await?;
+        if let Some(required) = required_scope {
+            self.assert_scope(token.scope.as_ref(), required)?;
+        }
+        let authorization = authorization_from_claims(token.claims.as_ref(), token.scope.clone());
+        Ok(Authenticated {
+            token,
+            authorization,
+        })
+    }
+}
+
+fn head_of(request: &Request) -> http::request::Parts {
+    let mut head = http::Request::new(());
+    *head.method_mut() = request.method().clone();
+    *head.uri_mut() = request.uri().clone();
+    *head.version_mut() = request.version();
+    *head.headers_mut() = request.headers().clone();
+    *head.extensions_mut() = request.extensions().clone();
+    head.into_parts().0
+}
+
+fn bearer_token(header: &str) -> Option<String> {
+    let trimmed = header.trim_matches(' ');
+    let (scheme, rest) = trimmed.split_once(' ')?;
+    if !scheme.eq_ignore_ascii_case("bearer") {
+        return None;
+    }
+    let token = rest.trim_start_matches(' ');
+    let body = token.trim_end_matches('=');
+    let valid = !body.is_empty()
+        && body
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-._~+/".contains(c));
+    valid.then(|| token.to_owned())
+}
+
+fn quote_realm(realm: &str) -> String {
+    let mut quoted = String::with_capacity(realm.len() + 2);
+    quoted.push('"');
+    for c in realm.chars() {
+        if c == '"' || c == '\\' {
+            quoted.push('\\');
+        }
+        quoted.push(c);
+    }
+    quoted.push('"');
+    quoted
+}
+
+fn challenge_description(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_ascii_control())
+        .map(|c| match c {
+            '"' => '\'',
+            ' ' | '!' | '#'..='[' | ']'..='~' => c,
+            _ => '?',
+        })
+        .collect()
+}
+
+fn challenge_scope(scope: &str) -> Option<String> {
+    let tokens: Vec<&str> = scope.split(' ').filter(|token| !token.is_empty()).collect();
+    let valid = !tokens.is_empty()
+        && tokens.iter().all(|token| {
+            token
+                .chars()
+                .all(|c| matches!(c, '!' | '#'..='[' | ']'..='~'))
+        });
+    valid.then(|| tokens.join(" "))
+}
+
+fn failure_message(failure: &AuthorizationFailure) -> String {
+    match failure {
+        AuthorizationFailure::Organization(OrganizationRequirement::Any) => {
+            "requires organization: an active organization".to_owned()
+        }
+        AuthorizationFailure::Organization(OrganizationRequirement::Is(OrganizationMatch::Id(
+            id,
+        ))) => format!("requires organization: {id}"),
+        AuthorizationFailure::Organization(OrganizationRequirement::Is(
+            OrganizationMatch::Slug(slug),
+        )) => format!("requires organization: slug {slug}"),
+        AuthorizationFailure::Role(role) => format!("requires role: {role}"),
+        AuthorizationFailure::OrgRole(role) => format!("requires organization role: {role}"),
+        AuthorizationFailure::Permission(permission) => {
+            format!("requires permission: {permission}")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -38,6 +38,7 @@ zeroize.workspace = true
 
 
 [dev-dependencies]
+futures-executor.workspace = true
 
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
 getrandom = { workspace = true, optional = true, features = ["wasm_js"] }

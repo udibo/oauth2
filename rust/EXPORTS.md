@@ -224,12 +224,12 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
-| `BEARER_TOKEN` | `udibo_oauth2::resource::BEARER_TOKEN` | resource |  |
+| `BEARER_TOKEN` |  |  | Not ported: `ResourceServer::presented_token` reads the bearer token; the pattern is private. |
 | `DPOP_TOKEN` | `udibo_oauth2::resource::DPOP_TOKEN` | resource |  |
-| `ResourceServerServices` | `udibo_oauth2::resource::ResourceServerServices` | resource |  |
-| `ResourceServerContext` | `udibo_oauth2::resource::ResourceServerContext` | resource |  |
-| `ResourceServerOptions` | `udibo_oauth2::resource::ResourceServerOptions` | resource |  |
-| `AuthenticatedContext` | `udibo_oauth2::resource::AuthenticatedContext` | resource |  |
+| `ResourceServerServices` | `udibo_oauth2::services::ResourceContext` | resource | A trait the resolved context implements; `token_reader` returns the reader for the request. |
+| `ResourceServerContext` | `udibo_oauth2::services::ResourceContext` | resource | A `Resolver` resolves each request's context from its head; `StaticResolver` serves one context to every request. |
+| `ResourceServerOptions` |  |  | Not ported: `ResourceServer::new(resolver)` then `with_realm`, `with_clock_skew`, `with_clock` and `with_max_token_body_bytes`. |
+| `AuthenticatedContext` | `udibo_oauth2::resource::Authenticated` | resource | Holds the token and its authorization; `client`, `user`, `scope` and `actor` read from the token. |
 | `ResourceServer` | `udibo_oauth2::resource::ResourceServer` | resource |  |
 | `CombinedTokenReader` | `udibo_oauth2::resource::CombinedTokenReader` | resource |  |
 | `CombinedTokenReaderOptions` | `udibo_oauth2::resource::CombinedTokenReaderOptions` | resource |  |
@@ -851,9 +851,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `DeviceCodeExchangeContractOptions` | `udibo_oauth2_testing::contract::ClaimFixture` |  | A trait the fixture type implements; `claim_barrier` returns the store's barrier, or `None` when it never awaits between claim and insert. |
 | `DeviceCodeExchangeContractServices` |  |  | Not ported: The fixture builds the stores; `ClaimFixture` and the code or device fixture trait hand them to the cases. |
 | `runDeviceCodeExchangeContractTests` | `udibo_oauth2_testing::contract::run_device_code_exchange_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
-| `runTokenReaderContractTests` | `udibo_oauth2_testing::contract::run_token_reader_contract_tests` |  |  |
-| `TokenReaderContractFixture` | `udibo_oauth2_testing::contract::TokenReaderContractFixture` |  |  |
-| `TokenReaderContractOptions` | `udibo_oauth2_testing::contract::TokenReaderContractOptions` |  |  |
+| `runTokenReaderContractTests` | `udibo_oauth2_testing::contract::run_token_reader_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
+| `TokenReaderContractFixture` | `udibo_oauth2_testing::contract::TokenReaderCase` |  | What `TokenReaderFixture::setup` returns. |
+| `TokenReaderContractOptions` | `udibo_oauth2_testing::contract::TokenReaderFixture` |  | A trait the fixture type implements; `new` builds a fresh reader per case. |
 | `AuthorizationCodeServiceContractOptions` | `udibo_oauth2_testing::contract::AuthorizationCodeFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
 | `runAuthorizationCodeServiceContractTests` | `udibo_oauth2_testing::contract::run_authorization_code_service_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
 | `DeviceAuthorizationServiceContractOptions` | `udibo_oauth2_testing::contract::DeviceAuthorizationFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |

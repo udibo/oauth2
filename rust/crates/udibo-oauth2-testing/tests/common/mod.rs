@@ -4,18 +4,19 @@
 
 use std::marker::PhantomData;
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use udibo_oauth2::OAuth2Types;
-use udibo_oauth2::models::Client;
+use udibo_oauth2::models::{Client, Token};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
     AuthorizationCodeService, ClientService, DefaultTokenPolicy, DeviceAuthorizationService,
-    OpaqueTokenGenerator, TokenGenerator, TokenPolicy, UserService, async_trait,
+    OpaqueTokenGenerator, TokenGenerator, TokenPolicy, TokenReader, UserService, async_trait,
 };
 use udibo_oauth2_testing::contract::{
     AuthorizationCodeFixture, ClaimBarrier, ClaimFixture, ContractTokenStore,
     DeviceAuthorizationFixture, Fixture, ServicesFixture, TokenGeneratorFixture,
-    TokenPolicyFixture, TokenStoreFixture,
+    TokenPolicyFixture, TokenReaderCase, TokenReaderFixture, TokenStoreFixture,
 };
 use udibo_oauth2_testing::{
     MemoryAuthorizationCodeService, MemoryClientService, MemoryDeviceAuthorizationService,
@@ -236,6 +237,38 @@ impl<S: TokenShape> TokenPolicyFixture for Memory<S> {
 
     fn make_client(&self) -> TestClient {
         ServicesFixture::make_client(self, 1, "authorization_code")
+    }
+}
+
+#[async_trait]
+impl<S: TokenShape> TokenReaderFixture for Memory<S> {
+    type Types = App;
+
+    fn token_reader(&self) -> &dyn TokenReader<App> {
+        &*self.tokens
+    }
+
+    async fn setup(&self) -> TokenReaderCase {
+        let user = ServicesFixture::make_user(self, 1);
+        let client = ServicesFixture::make_client(self, 1, "authorization_code");
+        ServicesFixture::add_user(self, &user, "pw").await;
+        ServicesFixture::add_client(self, &client, None, None).await;
+        let expires_at = SystemTime::now() + Duration::from_secs(60);
+        let mut token = Token::new("valid-access-token", client.clone());
+        token.user = Some(user.clone());
+        token.scope = Some("read".parse().unwrap());
+        token.access_token_expires_at = Some(expires_at);
+        self.tokens.save(token).await.unwrap();
+        let mut case = TokenReaderCase::new("valid-access-token", client.id);
+        case.user_id = Some(user.id);
+        case.scope = Some("read".to_owned());
+        case.expires_at = Some(expires_at);
+        case.invalid_access_tokens = vec!["unknown".to_owned(), String::new()];
+        case
+    }
+
+    fn user_id(&self, user: &TestUser) -> String {
+        user.id.clone()
     }
 }
 

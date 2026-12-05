@@ -1,0 +1,482 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "tests fail by panicking"
+)]
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use async_trait::async_trait;
+use bytes::Bytes;
+use futures_executor::block_on;
+use http::StatusCode;
+use http::header::WWW_AUTHENTICATE;
+use serde_json::json;
+
+use super::*;
+use crate::models::Client;
+use crate::scope::BasicScope;
+use crate::services::StaticResolver;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TestClient;
+
+impl Client for TestClient {
+    fn id(&self) -> &str {
+        "client"
+    }
+}
+
+#[derive(Clone, Debug)]
+struct App;
+
+impl OAuth2Types for App {
+    type Client = TestClient;
+    type User = String;
+    type Scope = BasicScope;
+}
+
+#[derive(Debug)]
+struct At(SystemTime);
+
+impl Clock for At {
+    fn now(&self) -> SystemTime {
+        self.0
+    }
+}
+
+#[derive(Default)]
+struct Tokens(HashMap<String, Token<App>>);
+
+#[async_trait]
+impl TokenReader<App> for Tokens {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, OAuth2Error> {
+        Ok(self.0.get(access_token).cloned())
+    }
+}
+
+struct Context(Tokens);
+
+impl ResourceContext<App> for Context {
+    type TokenReader = Tokens;
+
+    fn token_reader(&self) -> &Tokens {
+        &self.0
+    }
+}
+
+type Server = ResourceServer<App, StaticResolver<Context>>;
+
+fn now() -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000)
+}
+
+fn token(value: &str, scope: Option<&str>, expires_at: Option<SystemTime>) -> Token<App> {
+    let mut token = Token::new(value, TestClient);
+    token.user = Some("u1".to_owned());
+    token.scope = scope.map(|scope| scope.parse().unwrap());
+    token.access_token_expires_at = expires_at;
+    token
+}
+
+fn server(tokens: Vec<Token<App>>) -> Server {
+    let tokens = tokens
+        .into_iter()
+        .map(|token| (token.access_token.expose_secret().to_owned(), token))
+        .collect();
+    ResourceServer::new(StaticResolver::new(Context(Tokens(tokens))))
+        .with_clock(Arc::new(At(now())))
+}
+
+fn get(authorization: Option<&str>) -> Request {
+    let mut request = http::Request::get("https://api.test/profile");
+    if let Some(value) = authorization {
+        request = request.header(AUTHORIZATION, value);
+    }
+    request.body(Bytes::new()).unwrap()
+}
+
+fn post_form(body: &str, authorization: Option<&str>) -> Request {
+    let mut request = http::Request::post("https://api.test/profile")
+        .header(CONTENT_TYPE, "application/x-www-form-urlencoded");
+    if let Some(value) = authorization {
+        request = request.header(AUTHORIZATION, value);
+    }
+    request.body(Bytes::from(body.to_owned())).unwrap()
+}
+
+fn challenge(error: &OAuth2Error) -> Option<&str> {
+    error
+        .headers()
+        .get(WWW_AUTHENTICATE)
+        .and_then(|value| value.to_str().ok())
+}
+
+fn scope(value: &str) -> BasicScope {
+    value.parse().unwrap()
+}
+
+#[test]
+fn reads_a_bearer_token_in_any_case_with_surrounding_spaces() {
+    for header in [
+        "Bearer abc.def-ghi_jkl~m+n/o==",
+        "bearer abc.def-ghi_jkl~m+n/o==",
+        "BEARER abc.def-ghi_jkl~m+n/o==",
+        "  Bearer   abc.def-ghi_jkl~m+n/o==  ",
+    ] {
+        assert_eq!(
+            bearer_token(header).as_deref(),
+            Some("abc.def-ghi_jkl~m+n/o=="),
+            "{header}"
+        );
+    }
+}
+
+#[test]
+fn reads_no_bearer_token_from_another_scheme_or_a_malformed_value() {
+    for header in [
+        "Basic dXNlcjpwYXNz",
+        "Bearer",
+        "Bearer ",
+        "Bearer a b",
+        "Bearer ===",
+        "Bearer a=b",
+        "Bearerabc",
+    ] {
+        assert_eq!(bearer_token(header), None, "{header}");
+    }
+}
+
+#[test]
+fn builds_a_bare_challenge_without_an_error() {
+    assert_eq!(
+        server(vec![]).www_authenticate(None, None),
+        "Bearer realm=\"Service\""
+    );
+}
+
+#[test]
+fn names_a_registered_error_code_its_description_and_the_scope() {
+    let server = server(vec![]);
+    let error = OAuth2Error::new(ErrorCode::InvalidToken, "token expired");
+    assert_eq!(
+        server.www_authenticate(Some(&error), None),
+        "Bearer realm=\"Service\", error=\"invalid_token\", error_description=\"token expired\""
+    );
+    assert_eq!(
+        server.www_authenticate(Some(&error), Some("read write")),
+        "Bearer realm=\"Service\", error=\"invalid_token\", error_description=\"token expired\", scope=\"read write\""
+    );
+}
+
+#[test]
+fn omits_a_code_rfc_6750_does_not_register_but_keeps_the_scope() {
+    let server = server(vec![]);
+    for code in [ErrorCode::AccessDenied, ErrorCode::UnauthorizedClient] {
+        let error = OAuth2Error::new(code, "refused");
+        assert_eq!(
+            server.www_authenticate(Some(&error), None),
+            "Bearer realm=\"Service\""
+        );
+        assert_eq!(
+            server.www_authenticate(Some(&error), Some("read")),
+            "Bearer realm=\"Service\", scope=\"read\""
+        );
+    }
+}
+
+#[test]
+fn escapes_a_quote_and_a_backslash_in_the_realm() {
+    let server = server(vec![]).with_realm("a \"b\" \\c").unwrap();
+    assert_eq!(
+        server.www_authenticate(None, None),
+        "Bearer realm=\"a \\\"b\\\" \\\\c\""
+    );
+}
+
+#[test]
+fn refuses_a_realm_outside_printable_ascii_and_keeps_the_default() {
+    for realm in ["Café", "tab\there", "line\nbreak"] {
+        assert!(server(vec![]).with_realm(realm).is_err(), "{realm}");
+    }
+    assert_eq!(server(vec![]).realm(), DEFAULT_REALM);
+}
+
+#[test]
+fn limits_the_description_to_the_rfc_6750_character_set() {
+    let server = server(vec![]);
+    let error = OAuth2Error::new(ErrorCode::InvalidToken, "Caf\u{e9} \"q\" a\\b\u{7}\n🔑");
+    assert_eq!(
+        server.www_authenticate(Some(&error), None),
+        "Bearer realm=\"Service\", error=\"invalid_token\", error_description=\"Caf? 'q' a?b?\""
+    );
+}
+
+#[test]
+fn collapses_spaces_in_the_scope_and_omits_a_scope_with_any_invalid_token() {
+    let server = server(vec![]);
+    assert_eq!(
+        server.www_authenticate(None, Some("read  write")),
+        "Bearer realm=\"Service\", scope=\"read write\""
+    );
+    for scope in [
+        "files:wr\u{ef}te files:read",
+        "read \"admin\"",
+        "read a\\b",
+        "  ",
+    ] {
+        assert_eq!(
+            server.www_authenticate(None, Some(scope)),
+            "Bearer realm=\"Service\"",
+            "{scope}"
+        );
+    }
+}
+
+#[test]
+fn every_challenge_is_a_valid_header_value() {
+    let server = server(vec![]);
+    for text in [
+        "Łódź Projects",
+        "Acme Portal™",
+        "quote \" and backslash \\",
+        "emoji 🔑 書く",
+    ] {
+        let error = OAuth2Error::new(ErrorCode::InsufficientScope, text);
+        let challenge = server.www_authenticate(Some(&error), Some(&format!("read {text}")));
+        assert!(
+            challenge.bytes().all(|byte| (0x20..=0x7e).contains(&byte)),
+            "{challenge}"
+        );
+        assert!(HeaderValue::from_str(&challenge).is_ok());
+    }
+}
+
+#[test]
+fn presents_the_header_token_before_the_form_token() {
+    let server = server(vec![]);
+    let presented = |request: &Request| {
+        server
+            .presented_token(request)
+            .map(|token| token.access_token.expose_secret().to_owned())
+    };
+    assert_eq!(
+        presented(&get(Some("Bearer header"))).as_deref(),
+        Some("header")
+    );
+    assert_eq!(
+        presented(&post_form("access_token=form&x=1", None)).as_deref(),
+        Some("form")
+    );
+    assert_eq!(
+        presented(&post_form("access_token=form", Some("Bearer header"))).as_deref(),
+        Some("header")
+    );
+    assert_eq!(presented(&get(None)), None);
+    assert_eq!(presented(&get(Some("Basic abc"))), None);
+}
+
+#[test]
+fn reads_no_form_token_from_a_get_another_type_or_an_oversized_body() {
+    let server = server(vec![]).with_max_token_body_bytes(20);
+    let get_with_body = http::Request::get("https://api.test/")
+        .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Bytes::from_static(b"access_token=form"))
+        .unwrap();
+    let json_body = http::Request::post("https://api.test/")
+        .header(CONTENT_TYPE, "application/json")
+        .body(Bytes::from_static(b"access_token=form"))
+        .unwrap();
+    let oversized = post_form("access_token=form&padding=xxxxxxxx", None);
+    for request in [get_with_body, json_body, oversized] {
+        assert!(server.presented_token(&request).is_none());
+    }
+    assert!(
+        server
+            .presented_token(&post_form("access_token=form", None))
+            .is_some()
+    );
+}
+
+#[test]
+fn reads_a_live_token_and_one_without_an_expiry() {
+    let server = server(vec![
+        token("live", None, Some(now() + Duration::from_secs(60))),
+        token("forever", None, None),
+    ]);
+    let reader = &server.resolver().clone();
+    let context = block_on(Resolver::<App>::resolve(reader, &get(None).into_parts().0)).unwrap();
+    for value in ["live", "forever"] {
+        let read = block_on(server.get_token(value, context.token_reader())).unwrap();
+        assert_eq!(read.access_token.expose_secret(), value);
+    }
+}
+
+#[test]
+fn refuses_an_unknown_or_expired_token_as_invalid_token() {
+    let server = server(vec![token(
+        "expired",
+        None,
+        Some(now() - Duration::from_millis(1)),
+    )]);
+    let context = block_on(Resolver::<App>::resolve(
+        server.resolver(),
+        &get(None).into_parts().0,
+    ))
+    .unwrap();
+    for (value, description) in [
+        ("unknown", "invalid access token"),
+        ("expired", "access token has expired"),
+    ] {
+        let error = block_on(server.get_token(value, context.token_reader())).unwrap_err();
+        assert_eq!(error.code(), ErrorCode::InvalidToken);
+        assert_eq!(error.description(), Some(description));
+    }
+}
+
+#[test]
+fn applies_the_clock_skew_to_the_expiry() {
+    let expired = token("t", None, Some(now() - Duration::from_secs(30)));
+    let within = server(vec![expired.clone()]).with_clock_skew(Duration::from_secs(31));
+    let beyond = server(vec![expired]).with_clock_skew(Duration::from_secs(29));
+    let read = |server: &Server| {
+        let context = block_on(Resolver::<App>::resolve(
+            server.resolver(),
+            &get(None).into_parts().0,
+        ))
+        .unwrap();
+        block_on(server.get_token("t", context.token_reader())).is_ok()
+    };
+    assert!(read(&within));
+    assert!(!read(&beyond));
+}
+
+#[test]
+fn authenticates_a_token_with_its_client_user_scope_and_claims() {
+    let mut granted = token("t", Some("read write"), None);
+    granted.claims = json!({ "roles": ["admin"] }).as_object().cloned();
+    let server = server(vec![granted]);
+
+    let authenticated =
+        block_on(server.authenticate(&get(Some("Bearer t")), Some(&scope("read")))).unwrap();
+
+    assert_eq!(authenticated.client(), &TestClient);
+    assert_eq!(authenticated.user().map(String::as_str), Some("u1"));
+    assert_eq!(authenticated.scope(), Some(&scope("read write")));
+    assert!(authenticated.authorization.has_role("admin"));
+    assert!(authenticated.actor().is_none());
+}
+
+#[test]
+fn refuses_a_request_without_a_token_with_a_bare_challenge() {
+    let error = block_on(server(vec![]).authenticate(&get(None), None)).unwrap_err();
+    assert_eq!(error.code(), ErrorCode::AccessDenied);
+    assert_eq!(error.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(challenge(&error), Some("Bearer realm=\"Service\""));
+}
+
+#[test]
+fn challenges_an_invalid_token_with_its_code() {
+    let error = block_on(server(vec![]).authenticate(&get(Some("Bearer nope")), None)).unwrap_err();
+    assert_eq!(error.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        challenge(&error),
+        Some(
+            "Bearer realm=\"Service\", error=\"invalid_token\", error_description=\"invalid access token\""
+        )
+    );
+}
+
+#[test]
+fn refuses_missing_scope_with_403_naming_the_required_scope() {
+    let server = server(vec![
+        token("narrow", Some("read"), None),
+        token("none", None, None),
+    ]);
+    for value in ["narrow", "none"] {
+        let error = block_on(server.authenticate(
+            &get(Some(&format!("Bearer {value}"))),
+            Some(&scope("read write")),
+        ))
+        .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::InsufficientScope);
+        assert_eq!(error.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            challenge(&error),
+            Some(
+                "Bearer realm=\"Service\", error=\"insufficient_scope\", error_description=\"insufficient scope\", scope=\"read write\""
+            ),
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn checks_scope_then_the_first_unmet_condition() {
+    let mut granted = token("t", Some("read"), None);
+    granted.claims = json!({ "roles": ["viewer"] }).as_object().cloned();
+    let server = server(vec![granted]);
+    let authenticated = block_on(server.authenticate(&get(Some("Bearer t")), None)).unwrap();
+
+    let mut conditions = RequireConditions {
+        scope: vec!["read".to_owned()],
+        role: vec!["viewer".to_owned()],
+        ..RequireConditions::default()
+    };
+    assert!(
+        server
+            .assert_authorized(&authenticated, &conditions)
+            .is_ok()
+    );
+
+    conditions.scope = vec!["write".to_owned()];
+    let error = server
+        .assert_authorized(&authenticated, &conditions)
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::InsufficientScope);
+
+    conditions.scope = vec![];
+    conditions.role = vec!["admin".to_owned()];
+    let error = server
+        .assert_authorized(&authenticated, &conditions)
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::InsufficientPermissions);
+    assert_eq!(error.description(), Some("requires role: admin"));
+    assert_eq!(challenge(&error), Some("Bearer realm=\"Service\""));
+}
+
+#[test]
+fn names_each_unmet_condition() {
+    let cases = [
+        (
+            AuthorizationFailure::Organization(OrganizationRequirement::Any),
+            "requires organization: an active organization",
+        ),
+        (
+            AuthorizationFailure::Organization(OrganizationRequirement::Is(OrganizationMatch::Id(
+                "org_1".to_owned(),
+            ))),
+            "requires organization: org_1",
+        ),
+        (
+            AuthorizationFailure::Organization(OrganizationRequirement::Is(
+                OrganizationMatch::Slug("acme".to_owned()),
+            )),
+            "requires organization: slug acme",
+        ),
+        (
+            AuthorizationFailure::OrgRole("owner".to_owned()),
+            "requires organization role: owner",
+        ),
+        (
+            AuthorizationFailure::Permission("files:write".to_owned()),
+            "requires permission: files:write",
+        ),
+    ];
+    for (failure, message) in cases {
+        assert_eq!(failure_message(&failure), message);
+    }
+}

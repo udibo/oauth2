@@ -30,6 +30,9 @@ pub mod crypto;
 pub mod error;
 pub mod models;
 pub mod pkce;
+#[cfg(feature = "resource")]
+#[cfg_attr(docsrs, doc(cfg(feature = "resource")))]
+pub mod resource;
 pub mod scope;
 pub mod secret;
 #[cfg(any(feature = "resource", feature = "authorization"))]

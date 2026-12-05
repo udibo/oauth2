@@ -1307,6 +1307,7 @@ dependencies = [
  "base64",
  "bytes",
  "ed25519-dalek",
+ "futures-executor",
  "getrandom",
  "hkdf",
  "hmac",
