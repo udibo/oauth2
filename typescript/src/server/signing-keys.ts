@@ -549,8 +549,7 @@ export async function verifyJwt(
     );
     if (
       !options.ignoreExpiration &&
-      payload.exp !== undefined &&
-      isJwtExpired(payload.exp, (options.clock ?? systemClock).now())
+      isJwtExpired(payload.exp, (options.clock ?? systemClock).now(), 0, false)
     ) {
       return undefined;
     }

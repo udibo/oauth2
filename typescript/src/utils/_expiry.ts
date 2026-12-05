@@ -1,14 +1,19 @@
 /**
  * Whether a JWT `exp` claim has passed at `nowMs`, by `spec/expiry.yaml`:
- * compared in whole seconds, expired when `floor(now / 1000) >= exp + skew`.
+ * compared in seconds, expired when `floor(now / 1000) >= exp + skew`. An
+ * `exp` or skew that is not a finite number counts as expired; a missing
+ * `exp` counts as expired unless `required` is false.
  */
 export function isJwtExpired(
   exp: unknown,
   nowMs: number,
   skewSeconds = 0,
+  required = true,
 ): boolean {
-  if (typeof exp !== "number" || !Number.isFinite(exp)) return true;
-  return Math.floor(nowMs / 1000) >= exp + skewSeconds;
+  if (exp === undefined && !required) return false;
+  if (typeof exp !== "number") return true;
+  const deadline = exp + skewSeconds;
+  return !Number.isFinite(deadline) || Math.floor(nowMs / 1000) >= deadline;
 }
 
 /**

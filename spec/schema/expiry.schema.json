@@ -37,10 +37,11 @@
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["kind", "exp", "now_ms", "expired"],
+            "required": ["kind", "now_ms", "expired"],
             "properties": {
               "kind": { "const": "jwt" },
-              "exp": { "type": "integer" },
+              "exp": {},
+              "required": { "type": "boolean" },
               "now_ms": { "type": "integer" },
               "skew_seconds": { "type": "integer", "minimum": 0 },
               "expired": { "type": "boolean" }
