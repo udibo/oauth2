@@ -71,3 +71,18 @@ fn endpoints_match_the_spec() {
         );
     }
 }
+
+#[test]
+fn introspection_exp_rounds_down_on_both_sides_of_the_epoch() {
+    let at = |millis: i64| {
+        let magnitude = Duration::from_millis(millis.unsigned_abs());
+        if millis < 0 {
+            SystemTime::UNIX_EPOCH - magnitude
+        } else {
+            SystemTime::UNIX_EPOCH + magnitude
+        }
+    };
+    assert_eq!(epoch_seconds_of(at(1_700_000_000_999)), 1_700_000_000);
+    assert_eq!(epoch_seconds_of(at(-500)), -1);
+    assert_eq!(epoch_seconds_of(at(-1000)), -1);
+}

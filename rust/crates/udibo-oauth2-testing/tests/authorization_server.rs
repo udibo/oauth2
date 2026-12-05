@@ -33,7 +33,7 @@ use udibo_oauth2::services::{
     RefreshTokenStore, Resolver, StaticResolver, TokenReader, TokenStore, async_trait,
 };
 use udibo_oauth2::{OAuth2Types, Request, Response};
-use udibo_oauth2_testing::{MemoryContext, MemoryUserShape};
+use udibo_oauth2_testing::MemoryContext;
 
 const ISSUER: &str = "https://auth.example.com";
 const GRANT: &str = "urn:example:issue";
@@ -62,17 +62,22 @@ impl Client for TestClient {
 #[derive(Clone, Debug)]
 struct TestUser {
     id: String,
+    subject: Option<String>,
 }
 
 impl User for TestUser {
     fn id(&self) -> Cow<'_, str> {
         Cow::Borrowed(&self.id)
     }
-}
 
-impl MemoryUserShape for TestUser {
-    fn username(&self) -> &str {
-        &self.id
+    fn subject(&self) -> Cow<'_, str> {
+        self.subject
+            .as_deref()
+            .map_or_else(|| self.id(), Cow::Borrowed)
+    }
+
+    fn username(&self) -> Option<std::borrow::Cow<'_, str>> {
+        Some(std::borrow::Cow::Borrowed(&self.id))
     }
 }
 
@@ -180,6 +185,7 @@ impl Grant<App, Context> for IssueGrant {
 fn user() -> TestUser {
     TestUser {
         id: "user-1".to_owned(),
+        subject: None,
     }
 }
 
@@ -1066,6 +1072,301 @@ mod revocation {
             assert_eq!(response.status(), StatusCode::OK);
         }
         assert!(recorder.events.lock().unwrap().is_empty());
+    }
+}
+
+mod introspection {
+    use super::*;
+
+    fn introspect(body: &str) -> Request {
+        let mut request = form(body);
+        *request.uri_mut() = format!("{ISSUER}/introspect").parse().unwrap();
+        request
+    }
+
+    fn save(harness: &Harness, token: Token<App>) {
+        block_on(harness.context.tokens.save(token)).unwrap();
+    }
+
+    fn token(value: &str, owner: &str) -> Token<App> {
+        let mut token = Token::new(value, client(owner, &[GRANT]));
+        token.access_token_expires_at = Some(now() + Duration::from_millis(3_600_500));
+        token.scope = Some("read write".parse().unwrap());
+        token
+    }
+
+    fn answer(server: &AuthorizationServer<App, Counting>, body: &str) -> Value {
+        let response = block_on(server.handle_introspection_request(&introspect(body)));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_no_store(&response);
+        assert_eq!(
+            response.headers()[CONTENT_TYPE],
+            "application/json;charset=UTF-8"
+        );
+        json_body(&response)
+    }
+
+    #[test]
+    fn describes_an_active_access_token_with_a_user() {
+        let (server, harness) = default_server();
+        let mut active = token("user-token", "other");
+        active.user = Some(user());
+        active.resource = Some("https://api.example.com/".to_owned());
+        save(&harness, active);
+        assert_eq!(
+            answer(&server, "token=user-token"),
+            json!({
+                "active": true,
+                "client_id": "other",
+                "token_type": "Bearer",
+                "aud": "https://api.example.com/",
+                "scope": "read write",
+                "exp": 1_700_003_600,
+                "iss": ISSUER,
+                "sub": "user-1",
+                "username": "user-1",
+            })
+        );
+    }
+
+    #[test]
+    fn states_the_users_subject_not_its_id() {
+        let (server, harness) = default_server();
+        let pairwise = TestUser {
+            id: "user-2".to_owned(),
+            subject: Some("pairwise-2".to_owned()),
+        };
+        harness.context.users.add(pairwise.clone(), "pw").unwrap();
+        let mut active = token("pairwise-token", "app");
+        active.user = Some(pairwise);
+        save(&harness, active);
+        assert_eq!(answer(&server, "token=pairwise-token")["sub"], "pairwise-2");
+    }
+
+    #[test]
+    fn identifies_a_machine_token_by_client_id_alone() {
+        let (server, harness) = harness(vec![IssueGrant::new(GRANT)], |builder| {
+            builder.introspection_claims(Claims)
+        });
+        save(&harness, token("machine-token", "app"));
+        let body = answer(&server, "token=machine-token");
+        assert_eq!(body["client_id"], "app");
+        assert!(body.get("sub").is_none(), "{body}");
+        assert!(body.get("username").is_none(), "{body}");
+        assert_eq!(body["tenant"], "t1");
+    }
+
+    #[test]
+    fn states_dpop_and_the_key_of_a_bound_token() {
+        let (server, harness) = default_server();
+        let mut bound = token("bound-token", "app");
+        bound.confirmation = Some(TokenConfirmation {
+            jkt: "thumbprint".to_owned(),
+        });
+        save(&harness, bound);
+        let body = answer(&server, "token=bound-token");
+        assert_eq!(body["token_type"], "DPoP");
+        assert_eq!(body["cnf"], json!({ "jkt": "thumbprint" }));
+    }
+
+    #[test]
+    fn describes_a_refresh_token_by_its_own_expiry_and_no_token_type() {
+        let mut grant = IssueGrant::new(GRANT);
+        grant.refresh = true;
+        let (server, harness) = harness(vec![grant], |builder| builder);
+        let mut refresh = RefreshToken::new(token("paired-access", "app"), "a-refresh");
+        refresh.token.user = Some(user());
+        refresh.refresh_token_expires_at = Some(now() + Duration::from_secs(86_400));
+        block_on(harness.context.tokens.save_refresh_token(refresh)).unwrap();
+        for hint in [
+            "",
+            "&token_type_hint=refresh_token",
+            "&token_type_hint=access_token",
+        ] {
+            let body = answer(&server, &format!("token=a-refresh{hint}"));
+            assert_eq!(body["active"], true, "{hint}");
+            assert!(body.get("token_type").is_none(), "{body}");
+            assert_eq!(body["exp"], 1_700_086_400, "{hint}");
+        }
+    }
+
+    #[test]
+    fn answers_inactive_for_an_unknown_token_or_one_at_its_expiry_instant() {
+        let (server, harness) = default_server();
+        assert_eq!(answer(&server, "token=unknown"), json!({ "active": false }));
+        for (value, expires_at, active) in [
+            ("at-expiry", now(), false),
+            ("past-expiry", now() - Duration::from_secs(1), false),
+            ("just-before", now() + Duration::from_millis(1), true),
+        ] {
+            let mut stored = token(value, "app");
+            stored.access_token_expires_at = Some(expires_at);
+            save(&harness, stored);
+            let body = answer(&server, &format!("token={value}"));
+            assert_eq!(body["active"], active, "{value}");
+            if !active {
+                assert_eq!(body, json!({ "active": false }));
+            }
+        }
+        let mut forever = token("no-expiry", "app");
+        forever.access_token_expires_at = None;
+        save(&harness, forever);
+        let body = answer(&server, "token=no-expiry");
+        assert_eq!(body["active"], true);
+        assert!(body.get("exp").is_none());
+    }
+
+    struct Claims;
+
+    #[async_trait]
+    impl udibo_oauth2::authorization::IntrospectionClaims<App, Context> for Claims {
+        async fn introspection_claims(
+            &self,
+            _token: &Token<App>,
+            _context: &Context,
+        ) -> Result<serde_json::Map<String, Value>, OAuth2Error> {
+            let claims = json!({
+                "tenant": "t1",
+                "scope": "admin",
+                "client_id": "spoofed",
+                "sub": "spoofed",
+                "username": "spoofed",
+                "act": { "sub": "spoofed", "client_id": "spoofed" },
+                "cnf": { "jkt": "spoofed" },
+                "exp": 1,
+            });
+            Ok(claims.as_object().unwrap().clone())
+        }
+    }
+
+    #[test]
+    fn merges_introspection_claims_with_protocol_members_winning() {
+        let (server, harness) = harness(vec![IssueGrant::new(GRANT)], |builder| {
+            builder.introspection_claims(Claims)
+        });
+        let mut active = token("claims-token", "app");
+        active.user = Some(user());
+        save(&harness, active);
+        let body = answer(&server, "token=claims-token");
+        assert_eq!(body["tenant"], "t1");
+        assert_eq!(body["scope"], "read write");
+        assert_eq!(body["client_id"], "app");
+        assert_eq!(body["sub"], "user-1");
+        assert_eq!(body["exp"], 1_700_003_600);
+        assert!(body.get("act").is_none(), "{body}");
+        assert!(body.get("cnf").is_none(), "{body}");
+
+        let mut forever = token("claims-forever", "app");
+        forever.user = Some(user());
+        forever.access_token_expires_at = None;
+        save(&harness, forever);
+        assert_eq!(answer(&server, "token=claims-forever")["exp"], 1);
+    }
+
+    #[test]
+    fn applies_the_policy_to_resolved_unexpired_tokens() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let recorded = seen.clone();
+        let (server, harness) = harness(vec![IssueGrant::new(GRANT)], move |builder| {
+            builder
+                .can_introspect(
+                    move |client: &TestClient,
+                          token: &Token<App>,
+                          token_type: udibo_oauth2::services::TokenTypeHint| {
+                        recorded
+                            .lock()
+                            .unwrap()
+                            .push((token.client.id.clone(), token_type));
+                        client.id == token.client.id
+                    },
+                )
+                .introspection_claims(Claims)
+        });
+        save(&harness, token("own", "app"));
+        save(&harness, token("foreign", "other"));
+        assert_eq!(answer(&server, "token=own")["active"], true);
+        assert_eq!(answer(&server, "token=foreign"), json!({ "active": false }));
+        assert_eq!(answer(&server, "token=unknown"), json!({ "active": false }));
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [
+                (
+                    "app".to_owned(),
+                    udibo_oauth2::services::TokenTypeHint::AccessToken
+                ),
+                (
+                    "other".to_owned(),
+                    udibo_oauth2::services::TokenTypeHint::AccessToken
+                ),
+            ]
+        );
+    }
+
+    struct Unavailable;
+
+    #[async_trait]
+    impl udibo_oauth2::authorization::CanIntrospect<App, Context> for Unavailable {
+        async fn can_introspect(
+            &self,
+            _client: &TestClient,
+            _token: &Token<App>,
+            _token_type: udibo_oauth2::services::TokenTypeHint,
+            _context: &Context,
+        ) -> Result<bool, OAuth2Error> {
+            Err(OAuth2Error::new(ErrorCode::Server, "policy unavailable"))
+        }
+    }
+
+    #[test]
+    fn fails_closed_when_the_policy_errors() {
+        let (server, harness) = harness(vec![IssueGrant::new(GRANT)], |builder| {
+            builder.can_introspect(Unavailable)
+        });
+        let mut active = token("policy-token", "app");
+        active.user = Some(user());
+        save(&harness, active);
+        let response =
+            block_on(server.handle_introspection_request(&introspect("token=policy-token")));
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = json_body(&response);
+        assert_eq!(body["error"], "server_error");
+        assert!(body.get("active").is_none());
+        assert_no_store(&response);
+    }
+
+    #[test]
+    fn refuses_malformed_or_unauthenticated_requests() {
+        let (server, harness) = default_server();
+        let mut get = introspect("token=a");
+        *get.method_mut() = Method::GET;
+        assert_error(
+            &block_on(server.handle_introspection_request(&get)),
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "method must be POST",
+        );
+        for name in ["token", "token_type_hint", "client_id", "client_secret"] {
+            assert_error(
+                &block_on(server.handle_introspection_request(&introspect(&format!(
+                    "token=a&{name}=b&{name}=c"
+                )))),
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                &format!("{name} parameter must not be repeated"),
+            );
+        }
+        assert_eq!(harness.resolved.load(Ordering::SeqCst), 0);
+        let mut anonymous = introspect("token=a");
+        anonymous.headers_mut().remove(AUTHORIZATION);
+        let response = block_on(server.handle_introspection_request(&anonymous));
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(json_body(&response)["error"], "invalid_client");
+        assert_error(
+            &block_on(server.handle_introspection_request(&introspect("token_type_hint=x"))),
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "token parameter required",
+        );
     }
 }
 
