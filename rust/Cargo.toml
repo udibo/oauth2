@@ -13,10 +13,13 @@ categories = ["authentication", "web-programming"]
 keywords = ["oauth2", "oidc", "authorization", "jwt"]
 
 [workspace.dependencies]
+async-trait = "0.1"
 aws-lc-rs = "1.19"
 aes-gcm = "0.11"
 base64 = "0.23"
 bytes = "1"
+futures-executor = { version = "0.3", default-features = false, features = ["std"] }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
 getrandom = "0.4"
 hkdf = "0.13"

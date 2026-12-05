@@ -662,6 +662,58 @@
     },
     "utils/crypto.ts#unseal": {
       "note": "Returns `Option<Vec<u8>>`: `None` where the TypeScript returns `null`."
+    },
+    "server/services/authorization-code.ts#authorizationCodeServiceDefaults": {
+      "skip": "`AuthorizationCodeService`'s `generate_code` and `expires_at` have default methods, configured by overriding `lifetime` and `clock`."
+    },
+    "server/services/authorization-code.ts#AuthorizationCodeServiceDefaults": {
+      "skip": "The defaults are trait methods; see `authorizationCodeServiceDefaults`."
+    },
+    "server/services/authorization-code.ts#AuthorizationCodeServiceDefaultsOptions": {
+      "skip": "The defaults are trait methods; see `authorizationCodeServiceDefaults`."
+    },
+    "testing/services.ts#MemoryUserShape": {
+      "note": "A trait with `id()` and `username()`, required of `OAuth2Types::User` by the in-memory stores."
+    },
+    "testing/services.ts#MemoryUserService": {
+      "note": "Keeps salted SHA-256 password hashes; PHC credentials move to `udibo-oauth2-identity`."
+    },
+    "testing/services.ts#MemoryUserServiceOptions": {
+      "skip": "`MemoryUserService::new` takes no options; the password hasher option moves with PHC credentials to `udibo-oauth2-identity`."
+    },
+    "testing/services.ts#MemoryAuthorizationCodeServiceOptions": {
+      "skip": "`MemoryAuthorizationCodeService::new` takes the client and user services, then `with_lifetime` and `with_clock`."
+    },
+    "testing/services.ts#MemoryDeviceAuthorizationServiceOptions": {
+      "skip": "`MemoryDeviceAuthorizationService::new` takes the client and user services, then `with_lifetime`, `with_interval` and `with_clock`."
+    },
+    "testing/contract/user.ts#runUserServiceContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/user.ts#UserServiceContractOptions": {
+      "name": "ServicesFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/client.ts#runClientServiceContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/client.ts#ClientServiceContractOptions": {
+      "name": "ServicesFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/authorization-code.ts#runAuthorizationCodeServiceContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/authorization-code.ts#AuthorizationCodeServiceContractOptions": {
+      "name": "AuthorizationCodeFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/device-authorization.ts#runDeviceAuthorizationServiceContractTests": {
+      "note": "A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case."
+    },
+    "testing/contract/device-authorization.ts#DeviceAuthorizationServiceContractOptions": {
+      "name": "DeviceAuthorizationFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
     }
   }
 }

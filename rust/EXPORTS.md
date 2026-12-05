@@ -169,9 +169,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `TokenServiceDefaultsOptions` | `udibo_oauth2::services::TokenServiceDefaultsOptions` | resource, authorization |  |
 | `TokenServiceInterface` | `udibo_oauth2::services::TokenService` | resource, authorization |  |
 | `ClientServiceInterface` | `udibo_oauth2::services::ClientService` | authorization |  |
-| `AuthorizationCodeServiceDefaults` | `udibo_oauth2::services::AuthorizationCodeServiceDefaults` | authorization |  |
-| `authorizationCodeServiceDefaults` | `udibo_oauth2::services::authorization_code_service_defaults` | authorization |  |
-| `AuthorizationCodeServiceDefaultsOptions` | `udibo_oauth2::services::AuthorizationCodeServiceDefaultsOptions` | authorization |  |
+| `AuthorizationCodeServiceDefaults` |  |  | Not ported: The defaults are trait methods; see `authorizationCodeServiceDefaults`. |
+| `authorizationCodeServiceDefaults` |  |  | Not ported: `AuthorizationCodeService`'s `generate_code` and `expires_at` have default methods, configured by overriding `lifetime` and `clock`. |
+| `AuthorizationCodeServiceDefaultsOptions` |  |  | Not ported: The defaults are trait methods; see `authorizationCodeServiceDefaults`. |
 | `AuthorizationCodeServiceInterface` | `udibo_oauth2::services::AuthorizationCodeService` | authorization |  |
 | `DeviceAuthorizationServiceInterface` | `udibo_oauth2::services::DeviceAuthorizationService` | authorization |  |
 | `UserServiceInterface` | `udibo_oauth2::services::UserService` | authorization |  |
@@ -770,15 +770,15 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | --- | --- | --- | --- |
 | `ManualClock` | `udibo_oauth2_testing::clock::ManualClock` |  |  |
 | `MemoryAuthorizationCodeService` | `udibo_oauth2_testing::MemoryAuthorizationCodeService` |  |  |
-| `MemoryAuthorizationCodeServiceOptions` | `udibo_oauth2_testing::MemoryAuthorizationCodeServiceOptions` |  |  |
+| `MemoryAuthorizationCodeServiceOptions` |  |  | Not ported: `MemoryAuthorizationCodeService::new` takes the client and user services, then `with_lifetime` and `with_clock`. |
 | `MemoryClientService` | `udibo_oauth2_testing::MemoryClientService` |  |  |
 | `MemoryDeviceAuthorizationService` | `udibo_oauth2_testing::MemoryDeviceAuthorizationService` |  |  |
-| `MemoryDeviceAuthorizationServiceOptions` | `udibo_oauth2_testing::MemoryDeviceAuthorizationServiceOptions` |  |  |
+| `MemoryDeviceAuthorizationServiceOptions` |  |  | Not ported: `MemoryDeviceAuthorizationService::new` takes the client and user services, then `with_lifetime`, `with_interval` and `with_clock`. |
 | `MemoryTokenService` | `udibo_oauth2_testing::MemoryTokenService` |  |  |
 | `MemoryTokenServiceOptions` | `udibo_oauth2_testing::MemoryTokenServiceOptions` |  |  |
-| `MemoryUserService` | `udibo_oauth2_testing::MemoryUserService` |  |  |
-| `MemoryUserServiceOptions` | `udibo_oauth2_testing::MemoryUserServiceOptions` |  |  |
-| `MemoryUserShape` | `udibo_oauth2_testing::MemoryUserShape` |  |  |
+| `MemoryUserService` | `udibo_oauth2_testing::MemoryUserService` |  | Keeps salted SHA-256 password hashes; PHC credentials move to `udibo-oauth2-identity`. |
+| `MemoryUserServiceOptions` |  |  | Not ported: `MemoryUserService::new` takes no options; the password hasher option moves with PHC credentials to `udibo-oauth2-identity`. |
+| `MemoryUserShape` | `udibo_oauth2_testing::MemoryUserShape` |  | A trait with `id()` and `username()`, required of `OAuth2Types::User` by the in-memory stores. |
 | `createMemoryAuthorizationServer` | `udibo_oauth2_testing::create_memory_authorization_server` |  |  |
 | `CreateMemoryAuthorizationServerOptions` | `udibo_oauth2_testing::CreateMemoryAuthorizationServerOptions` |  |  |
 | `MemoryAuthorizationServerClientSeed` | `udibo_oauth2_testing::MemoryAuthorizationServerClientSeed` |  |  |
@@ -810,10 +810,10 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
-| `runUserServiceContractTests` | `udibo_oauth2_testing::contract::run_user_service_contract_tests` |  |  |
-| `UserServiceContractOptions` | `udibo_oauth2_testing::contract::UserServiceContractOptions` |  |  |
-| `ClientServiceContractOptions` | `udibo_oauth2_testing::contract::ClientServiceContractOptions` |  |  |
-| `runClientServiceContractTests` | `udibo_oauth2_testing::contract::run_client_service_contract_tests` |  |  |
+| `runUserServiceContractTests` | `udibo_oauth2_testing::contract::run_user_service_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
+| `UserServiceContractOptions` | `udibo_oauth2_testing::contract::ServicesFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
+| `ClientServiceContractOptions` | `udibo_oauth2_testing::contract::ServicesFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
+| `runClientServiceContractTests` | `udibo_oauth2_testing::contract::run_client_service_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
 | `ContractTokenService` | `udibo_oauth2_testing::contract::ContractTokenService` |  |  |
 | `runTokenServiceContractTests` | `udibo_oauth2_testing::contract::run_token_service_contract_tests` |  |  |
 | `TokenServiceContractOptions` | `udibo_oauth2_testing::contract::TokenServiceContractOptions` |  |  |
@@ -839,10 +839,10 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `runTokenReaderContractTests` | `udibo_oauth2_testing::contract::run_token_reader_contract_tests` |  |  |
 | `TokenReaderContractFixture` | `udibo_oauth2_testing::contract::TokenReaderContractFixture` |  |  |
 | `TokenReaderContractOptions` | `udibo_oauth2_testing::contract::TokenReaderContractOptions` |  |  |
-| `AuthorizationCodeServiceContractOptions` | `udibo_oauth2_testing::contract::AuthorizationCodeServiceContractOptions` |  |  |
-| `runAuthorizationCodeServiceContractTests` | `udibo_oauth2_testing::contract::run_authorization_code_service_contract_tests` |  |  |
-| `DeviceAuthorizationServiceContractOptions` | `udibo_oauth2_testing::contract::DeviceAuthorizationServiceContractOptions` |  |  |
-| `runDeviceAuthorizationServiceContractTests` | `udibo_oauth2_testing::contract::run_device_authorization_service_contract_tests` |  |  |
+| `AuthorizationCodeServiceContractOptions` | `udibo_oauth2_testing::contract::AuthorizationCodeFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
+| `runAuthorizationCodeServiceContractTests` | `udibo_oauth2_testing::contract::run_authorization_code_service_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
+| `DeviceAuthorizationServiceContractOptions` | `udibo_oauth2_testing::contract::DeviceAuthorizationFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
+| `runDeviceAuthorizationServiceContractTests` | `udibo_oauth2_testing::contract::run_device_authorization_service_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
 | `MfaStoreContractOptions` | `udibo_oauth2_testing::contract::MfaStoreContractOptions` |  |  |
 | `runMfaStoreContractTests` | `udibo_oauth2_testing::contract::run_mfa_store_contract_tests` |  |  |
 | `PasskeyChallengeStoreContractOptions` | `udibo_oauth2_testing::contract::PasskeyChallengeStoreContractOptions` |  |  |

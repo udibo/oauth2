@@ -12,7 +12,9 @@ categories.workspace = true
 keywords.workspace = true
 
 [dependencies]
-udibo-oauth2.workspace = true
+futures-executor.workspace = true
+futures-util.workspace = true
+udibo-oauth2 = { workspace = true, features = ["authorization"] }
 
 [features]
 default = ["aws-lc-rs"]

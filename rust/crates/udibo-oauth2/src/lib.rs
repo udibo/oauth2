@@ -32,6 +32,9 @@ pub mod models;
 pub mod pkce;
 pub mod scope;
 pub mod secret;
+#[cfg(feature = "authorization")]
+#[cfg_attr(docsrs, doc(cfg(feature = "authorization")))]
+pub mod services;
 mod types;
 pub mod url;
 
