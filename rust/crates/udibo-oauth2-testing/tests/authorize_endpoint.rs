@@ -119,6 +119,7 @@ enum SignIn {
     Page,
     Deny,
     Fail,
+    FailWithUri,
 }
 
 impl SignIn {
@@ -210,6 +211,10 @@ impl AuthenticateUser<App, Context> for SignInHook {
             }
             SignIn::Page => Authentication::Respond(page("sign in")),
             SignIn::Deny => Authentication::Denied,
+            SignIn::FailWithUri => {
+                return Err(OAuth2Error::new(ErrorCode::AccessDenied, "account locked")
+                    .with_uri("https://docs.example.com/locked"));
+            }
             SignIn::Fail => {
                 return Err(OAuth2Error::new(
                     ErrorCode::TemporarilyUnavailable,
@@ -315,13 +320,18 @@ struct Options {
     optional_pkce: bool,
     policy: Option<Asked>,
     no_issuer: bool,
+    empty_issuer: bool,
     public_suffix: bool,
     max_body_bytes: Option<usize>,
 }
 
 fn fixture_with(options: Options) -> Fixture {
     let clock = Arc::new(Now(Mutex::new(start())));
-    let issuer = (!options.no_issuer).then_some(ISSUER);
+    let issuer = if options.empty_issuer {
+        Some("")
+    } else {
+        (!options.no_issuer).then_some(ISSUER)
+    };
     let memory = MemoryContext::<App>::with_clock(issuer, clock.clone());
     memory
         .users
@@ -639,6 +649,31 @@ mod issuing {
     }
 
     #[test]
+    fn sends_no_iss_for_an_empty_issuer() {
+        let fixture = fixture_with(Options {
+            empty_issuer: true,
+            ..Options::default()
+        });
+        let url = location(&authorize(&fixture, &get(&query("")), &user()));
+        assert_eq!(param(&url, "iss"), None);
+    }
+
+    #[test]
+    fn issues_a_code_for_an_empty_challenge_method() {
+        let fixture = fixture();
+        let query = format!(
+            "response_type=code&client_id=app&state=xyz&code_challenge={}&code_challenge_method=",
+            challenge()
+        );
+        let code = stored(
+            &fixture,
+            &code_of(&authorize(&fixture, &get(&query), &user())),
+        );
+        assert_eq!(code.challenge.as_deref(), Some(challenge().as_str()));
+        assert_eq!(code.challenge_method, None);
+    }
+
+    #[test]
     fn matches_a_wildcard_registration_only_with_a_public_suffix_check() {
         let redirect = "https://pr-7.preview.example.com/cb";
         let query = format!(
@@ -913,6 +948,20 @@ mod reported_to_the_redirect {
     }
 
     #[test]
+    fn forwards_the_errors_uri() {
+        let response = authorize(
+            &fixture(),
+            &get(&query("")),
+            &SignInHook::new(SignIn::FailWithUri),
+        );
+        assert_error_redirect(&response, "access_denied", "account locked");
+        assert_eq!(
+            param(&location(&response), "error_uri").as_deref(),
+            Some("https://docs.example.com/locked")
+        );
+    }
+
+    #[test]
     fn hides_a_server_error_description_and_keeps_the_state() {
         let fixture = fixture();
         let response = authorize(&fixture, &get(&query("")), &SignInHook::new(SignIn::Fail));
@@ -1094,6 +1143,19 @@ mod consenting {
     }
 
     #[test]
+    fn keeps_the_accepted_scope_when_the_approval_names_none() {
+        let fixture = fixture();
+        let consent = ConsentHook::new(Answer::Approve(None));
+        let response =
+            authorize_with_consent(&fixture, &get(&query("")), &signed_in(None), &consent);
+        let code = stored(&fixture, &code_of(&response));
+        assert_eq!(
+            code.scope.map(|scope| scope.to_string()).as_deref(),
+            Some("read")
+        );
+    }
+
+    #[test]
     fn answers_access_denied_when_the_user_refuses() {
         assert_error_redirect(
             &authorize_with_consent(
@@ -1258,6 +1320,61 @@ mod posted_requests {
         assert_eq!(converted.headers()["x-trace"], "kept");
         assert!(converted.headers().get(CONTENT_LENGTH).is_none());
         assert!(converted.body().is_empty());
+    }
+
+    #[test]
+    fn re_encodes_the_uris_query_as_one_form_query() {
+        let converted = fixture()
+            .server
+            .authorize_request_as_get(&post("a=b%20c+d", "client_id=app", FORM))
+            .unwrap()
+            .unwrap();
+        assert_eq!(converted.uri().query(), Some("a=b+c+d&client_id=app"));
+    }
+
+    #[test]
+    fn keeps_repeated_headers_and_the_http_version() {
+        let mut request = post("", &query(""), FORM);
+        request
+            .headers_mut()
+            .append("x-trace", "second".parse().unwrap());
+        *request.version_mut() = http::Version::HTTP_2;
+        let converted = fixture()
+            .server
+            .authorize_request_as_get(&request)
+            .unwrap()
+            .unwrap();
+        assert_eq!(converted.headers().get_all("x-trace").iter().count(), 2);
+        assert_eq!(converted.version(), http::Version::HTTP_2);
+    }
+
+    #[test]
+    fn accepts_a_form_content_type_in_any_case_and_with_parameters() {
+        for content_type in [
+            "Application/X-WWW-Form-Urlencoded",
+            " application/x-www-form-urlencoded ; charset=utf-8",
+        ] {
+            let response = authorize(&fixture(), &post("", &query(""), content_type), &user());
+            assert!(
+                param(&location(&response), "code").is_some(),
+                "{content_type}"
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_a_content_type_that_only_mentions_a_form() {
+        for content_type in [
+            "text/plain; x=application/x-www-form-urlencoded",
+            "application/x-www-form-urlencodedx",
+        ] {
+            assert_endpoint_error(
+                &authorize(&fixture(), &post("", &query(""), content_type), &user()),
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                "content-type header must be application/x-www-form-urlencoded",
+            );
+        }
     }
 
     #[test]

@@ -12,6 +12,7 @@ use super::{
     invalid_request,
 };
 use crate::authorization::authentication_request::authentication_shortfall;
+use crate::authorization::client_authentication::header_text;
 use crate::authorization::grants::resource_indicator::resource_indicator_of;
 use crate::authorization::grants::{
     AuthorizationCodeGrant, GenerateAuthorizationCode, parse_scope,
@@ -74,8 +75,8 @@ where
     /// When the code grant has resource indicators, the request may carry
     /// one `resource` (RFC 8707); a malformed or repeated value, or one the
     /// grant's resource policy refuses for the user and consented scope, is
-    /// `invalid_target`. A code returned without the accepted resource is
-    /// never sent: the request fails with `server_error`.
+    /// `invalid_target`. The code grant never returns a code whose store
+    /// dropped the accepted resource.
     ///
     /// Without an [`authorization_code`](super::AuthorizationServerBuilder::authorization_code)
     /// grant the endpoint answers `server_error`.
@@ -243,12 +244,6 @@ where
         options.resource = resource.as_deref();
         options.authentication_context = authenticated.authentication_context.as_ref();
         let code = grant.generate_authorization_code(options, &context).await?;
-        if resource_policy.is_some() && code.resource.as_deref() != resource.as_deref() {
-            return Err(OAuth2Error::new(
-                ErrorCode::Server,
-                "authorization code did not keep its resource",
-            ));
-        }
         set_query_parameter(&mut target.url, "code", code.code.expose_secret());
         Ok(redirect_to(&mut target.url, issuer.as_deref()))
     }
@@ -299,8 +294,8 @@ where
     /// authorization request sent as an `application/x-www-form-urlencoded`
     /// body (OpenID Connect Core section 3.1.2.1): it becomes a `GET` to the
     /// same URI whose query carries the body's parameters after any the URI
-    /// already had, with the original headers less those that frame the
-    /// body. Any other request is already in its GET form, including a
+    /// already had, re-encoded as one form query, with the original headers
+    /// less those that frame the body. Any other request is already in its GET form, including a
     /// `POST` whose URL carries `client_id`, such as a consent form
     /// submitted back to the authorization request's own URL.
     ///
@@ -322,19 +317,28 @@ where
         if request.method() != Method::POST {
             return Ok(None);
         }
-        let query = request.uri().query().unwrap_or_default();
-        if Form::parse(query.as_bytes()).has("client_id") {
+        let url_query = Form::parse(request.uri().query().unwrap_or_default().as_bytes());
+        if url_query.has("client_id") {
             return Ok(None);
         }
-        let body = self.read_form(request)?;
+        let content_type = header_text(request.headers(), CONTENT_TYPE).unwrap_or_default();
+        if !is_form_content_type(&content_type) {
+            return Err(invalid_request(
+                "content-type header must be application/x-www-form-urlencoded",
+            ));
+        }
+        if request.body().len() > self.max_body_bytes {
+            return Err(invalid_request(format!(
+                "request body exceeds {} bytes",
+                self.max_body_bytes
+            ))
+            .with_status(StatusCode::PAYLOAD_TOO_LARGE));
+        }
+        let body = Form::parse(request.body());
         let mut serializer = form_urlencoded::Serializer::new(String::new());
+        serializer.extend_pairs(url_query.iter());
         serializer.extend_pairs(body.iter());
-        let appended = serializer.finish();
-        let query = match (query.is_empty(), appended.is_empty()) {
-            (true, _) => appended,
-            (false, true) => query.to_owned(),
-            (false, false) => format!("{query}&{appended}"),
-        };
+        let query = serializer.finish();
         let mut parts = request.uri().clone().into_parts();
         let path = request.uri().path();
         let path_and_query = if query.is_empty() {
@@ -357,6 +361,21 @@ where
         }
         Ok(Some(get))
     }
+}
+
+/// Whether `content_type` names a form body, as TypeScript's
+/// `/^\s*application\/x-www-form-urlencoded\s*(;|$)/i` does.
+fn is_form_content_type(content_type: &str) -> bool {
+    const FORM: &str = "application/x-www-form-urlencoded";
+    let value = content_type.trim_start();
+    let Some(essence) = value.get(..FORM.len()) else {
+        return false;
+    };
+    if !essence.eq_ignore_ascii_case(FORM) {
+        return false;
+    }
+    let rest = value.get(FORM.len()..).unwrap_or_default().trim_start();
+    rest.is_empty() || rest.starts_with(';')
 }
 
 async fn authorize_client<T: OAuth2Types>(
