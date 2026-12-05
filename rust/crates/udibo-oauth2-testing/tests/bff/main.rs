@@ -1,0 +1,672 @@
+//! `Bff` against an embedded `AuthorizationServer`: the cases of
+//! `typescript/src/adapters/hono/bff/bff.test.ts`. The routes are mounted
+//! by [`App`], a stand-in for the adapter that will mount them; cases that
+//! test Hono's own router or TypeScript-only option checks are left out,
+//! as `rust/PORTING.md` records.
+#![cfg(feature = "bff")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    dead_code,
+    unreachable_pub,
+    reason = "test helpers fail by panicking; each module uses part of the harness"
+)]
+
+mod store_configuration;
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
+
+use bytes::Bytes;
+use http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, HOST, LOCATION, SET_COOKIE};
+use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use serde_json::Value;
+use udibo_oauth2::authorization::grants::{AuthorizationCodeGrant, RefreshTokenGrant};
+use udibo_oauth2::authorization::{
+    AuthenticateUser, Authenticated, Authentication, AuthorizationServer, AuthorizeAuthentication,
+};
+use udibo_oauth2::bff::BffCookieOptions;
+use udibo_oauth2::bff::{
+    AttachToken, Bff, BffBuilder, CsrfOptions, MemoryAuthRequestStorageFactory, MemorySessionStore,
+    Spawn,
+};
+use udibo_oauth2::client::{AuthorizationServerEndpoints, DirectClient, DirectClientOptions};
+use udibo_oauth2::clock::Clock;
+use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::models::{Client, User};
+use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::services::{StaticResolver, async_trait};
+use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
+use udibo_oauth2::{OAuth2Types, Request, Response};
+use udibo_oauth2_testing::{MemoryClientService, MemoryContext, MemoryTokenStore};
+use url::Url;
+
+pub(crate) const ISSUER: &str = "http://localhost";
+pub(crate) const TOKEN_URL: &str = "http://localhost/token";
+pub(crate) const AUTHORIZE_URL: &str = "http://localhost/authorize";
+pub(crate) const REVOKE_URL: &str = "http://localhost/revoke";
+pub(crate) const REDIRECT_URI: &str = "http://localhost/auth/callback";
+pub(crate) const CLIENT_ID: &str = "bff-client";
+pub(crate) const CLIENT_SECRET: &str = "shh";
+pub(crate) const SESSION: &str = "oauth2_session";
+
+/// What `DirectClient` puts on every authorize URL for the fixture, sorted.
+pub(crate) const BASE_AUTHORIZE_PARAMS: [&str; 6] = [
+    "client_id",
+    "code_challenge",
+    "code_challenge_method",
+    "redirect_uri",
+    "response_type",
+    "state",
+];
+
+/// Restated rather than imported, so shrinking the list the BFF enforces
+/// cannot also shrink what these tests demand of it.
+pub(crate) const RESERVED_AUTHORIZE_PARAMS: [&str; 10] = [
+    "response_type",
+    "client_id",
+    "redirect_uri",
+    "state",
+    "code_challenge",
+    "code_challenge_method",
+    "response_mode",
+    "nonce",
+    "request",
+    "request_uri",
+];
+
+#[derive(Clone, Debug)]
+pub(crate) struct TestClient {
+    pub(crate) id: String,
+    pub(crate) grants: Vec<String>,
+    pub(crate) redirect_uris: Vec<String>,
+}
+
+impl Client for TestClient {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn grants(&self) -> &[String] {
+        &self.grants
+    }
+
+    fn redirect_uris(&self) -> &[String] {
+        &self.redirect_uris
+    }
+}
+
+pub(crate) fn test_client() -> TestClient {
+    TestClient {
+        id: CLIENT_ID.to_owned(),
+        grants: vec!["authorization_code".to_owned(), "refresh_token".to_owned()],
+        redirect_uris: vec![REDIRECT_URI.to_owned()],
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct TestUser {
+    pub(crate) id: String,
+    pub(crate) username: String,
+}
+
+impl User for TestUser {
+    fn id(&self) -> Cow<'_, str> {
+        Cow::Borrowed(&self.id)
+    }
+
+    fn username(&self) -> Option<Cow<'_, str>> {
+        Some(Cow::Borrowed(&self.username))
+    }
+}
+
+pub(crate) fn test_user() -> TestUser {
+    TestUser {
+        id: "user-1".to_owned(),
+        username: "demo".to_owned(),
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct TestApp;
+
+impl OAuth2Types for TestApp {
+    type Client = TestClient;
+    type User = TestUser;
+    type Scope = BasicScope;
+}
+
+pub(crate) type Context = Arc<MemoryContext<TestApp>>;
+pub(crate) type Server = AuthorizationServer<TestApp, StaticResolver<MemoryContext<TestApp>>>;
+
+/// Rewrites what the token endpoint answers, in place of a spy on the
+/// client's exchange methods.
+pub(crate) type TokenTamper = Arc<dyn Fn(&str, &mut Value) + Send + Sync>;
+
+/// Sends each request to the embedded server's endpoint for its path.
+pub(crate) struct Embedded {
+    server: Arc<Server>,
+    tamper: Mutex<Option<TokenTamper>>,
+    calls: Mutex<HashMap<String, usize>>,
+    bodies: Mutex<Vec<(String, String)>>,
+}
+
+impl Embedded {
+    /// How many requests reached `path`.
+    pub(crate) fn calls(&self, path: &str) -> usize {
+        self.calls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(path)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// The form bodies sent to `path`, oldest first.
+    pub(crate) fn bodies(&self, path: &str) -> Vec<String> {
+        self.bodies
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|(sent_to, _)| sent_to == path)
+            .map(|(_, body)| body.clone())
+            .collect()
+    }
+
+    /// Rewrites token responses with `tamper`, given the `grant_type`.
+    pub(crate) fn tamper_tokens(&self, tamper: Option<TokenTamper>) {
+        *self.tamper.lock().unwrap_or_else(PoisonError::into_inner) = tamper;
+    }
+}
+
+#[async_trait]
+impl HttpClient for Embedded {
+    async fn send(
+        &self,
+        request: http::Request<Bytes>,
+        _limits: HttpLimits,
+    ) -> Result<http::Response<Bytes>, HttpError> {
+        let path = request.uri().path().to_owned();
+        *self
+            .calls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(path.clone())
+            .or_default() += 1;
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        self.bodies
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((path.clone(), body.clone()));
+        let server = &self.server;
+        Ok(match path.as_str() {
+            "/token" => {
+                let response = server.handle_token_request(&request).await;
+                let tamper = self
+                    .tamper
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
+                match tamper {
+                    Some(tamper) if response.status() == StatusCode::OK => {
+                        let grant_type = url::form_urlencoded::parse(body.as_bytes())
+                            .find(|(name, _)| name == "grant_type")
+                            .map(|(_, value)| value.into_owned())
+                            .unwrap_or_default();
+                        let (parts, bytes) = response.into_parts();
+                        let mut json: Value = serde_json::from_slice(&bytes).unwrap();
+                        tamper(&grant_type, &mut json);
+                        http::Response::from_parts(
+                            parts,
+                            Bytes::from(serde_json::to_vec(&json).unwrap()),
+                        )
+                    }
+                    _ => response,
+                }
+            }
+            "/revoke" => server.handle_revocation_request(&request).await,
+            _ => {
+                let mut response = http::Response::new(Bytes::from_static(b"Not Found"));
+                *response.status_mut() = StatusCode::NOT_FOUND;
+                response
+            }
+        })
+    }
+}
+
+struct SignedIn;
+
+#[async_trait]
+impl AuthenticateUser<TestApp, Context> for SignedIn {
+    async fn authenticate(
+        &self,
+        _request: &Request,
+        _context: &Context,
+        _authentication: &AuthorizeAuthentication<'_, TestApp>,
+    ) -> Result<Authentication<TestApp>, OAuth2Error> {
+        Ok(Authentication::Authenticated(Authenticated::new(
+            test_user(),
+        )))
+    }
+}
+
+/// A settable clock, for the fixture's server and for BFFs that take one.
+#[derive(Debug)]
+pub(crate) struct TestClock(Mutex<SystemTime>);
+
+impl TestClock {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self(Mutex::new(SystemTime::now())))
+    }
+
+    pub(crate) fn advance(&self, by: Duration) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) += by;
+    }
+
+    pub(crate) fn set(&self, to: SystemTime) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = to;
+    }
+}
+
+impl Clock for TestClock {
+    fn now(&self) -> SystemTime {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Runs each detached refresh on its own thread.
+pub(crate) fn thread_spawn() -> Spawn {
+    Arc::new(|future| {
+        std::thread::spawn(move || futures_executor::block_on(future));
+    })
+}
+
+pub(crate) struct Fixture {
+    pub(crate) server: Arc<Server>,
+    pub(crate) tokens: Arc<MemoryTokenStore<TestApp>>,
+    pub(crate) clients: Arc<MemoryClientService<TestApp>>,
+    pub(crate) http: Arc<Embedded>,
+    pub(crate) client: Arc<DirectClient>,
+}
+
+pub(crate) fn fixture() -> Fixture {
+    let memory = MemoryContext::<TestApp>::new(Some(ISSUER));
+    memory.users.add(test_user(), "password").unwrap();
+    memory
+        .clients
+        .add(test_client(), Some(CLIENT_SECRET), Some("user-1"))
+        .unwrap();
+    let tokens = Arc::clone(&memory.tokens);
+    let clients = Arc::clone(&memory.clients);
+    let server = Arc::new(
+        AuthorizationServer::builder(StaticResolver::new(memory))
+            .authorization_code(AuthorizationCodeGrant::new())
+            .refresh_token(RefreshTokenGrant::new())
+            .build()
+            .unwrap(),
+    );
+    let http = Arc::new(Embedded {
+        server: Arc::clone(&server),
+        tamper: Mutex::new(None),
+        calls: Mutex::new(HashMap::new()),
+        bodies: Mutex::new(Vec::new()),
+    });
+    let client = Arc::new(
+        DirectClient::new(
+            DirectClientOptions::new(CLIENT_ID, http.clone())
+                .with_client_secret(CLIENT_SECRET)
+                .with_redirect_uri(REDIRECT_URI)
+                .with_allow_insecure_endpoints(true)
+                .with_endpoints(
+                    AuthorizationServerEndpoints::new()
+                        .with_authorization(AUTHORIZE_URL)
+                        .with_token(TOKEN_URL)
+                        .with_revocation(REVOKE_URL),
+                ),
+        )
+        .unwrap(),
+    );
+    Fixture {
+        server,
+        tokens,
+        clients,
+        http,
+        client,
+    }
+}
+
+impl Fixture {
+    /// A builder like the TypeScript `makeBff`: memory stores, `/home`,
+    /// insecure cookies and CSRF off.
+    pub(crate) fn bff(&self) -> BffBuilder {
+        self.csrf_bff().csrf(CsrfOptions::disabled())
+    }
+
+    /// Like [`Fixture::bff`] with CSRF on, the default.
+    pub(crate) fn csrf_bff(&self) -> BffBuilder {
+        Bff::builder(
+            Arc::clone(&self.client),
+            Arc::new(MemorySessionStore::new()),
+            Arc::new(MemoryAuthRequestStorageFactory::new()),
+        )
+        .spawn(thread_spawn())
+        .default_return_to("/home")
+        .cookie(insecure_cookie())
+    }
+
+    /// Signs the user in at the embedded server and answers its redirect to
+    /// the callback.
+    pub(crate) fn authorize(&self, authorize_url: &str) -> String {
+        let request = http::Request::builder()
+            .uri(authorize_url)
+            .body(Bytes::new())
+            .unwrap();
+        let response = futures_executor::block_on(
+            self.server
+                .handle_authorize_request(&request, &SignedIn, None),
+        );
+        assert_eq!(response.status(), StatusCode::FOUND, "{response:?}");
+        header(&response, LOCATION).unwrap()
+    }
+}
+
+pub(crate) fn insecure_cookie() -> BffCookieOptions {
+    let mut cookie = BffCookieOptions::default();
+    cookie.cookie.secure = Some(false);
+    cookie
+}
+
+/// The adapter stand-in: mounts the BFF's routes at its paths, guards
+/// `/api/*` with `attach_token`, and answers 500 for a handler's error.
+pub(crate) struct App {
+    pub(crate) bff: Bff,
+    /// Errors the handlers returned, as the adapter's error hook sees them.
+    pub(crate) errors: Mutex<Vec<OAuth2Error>>,
+    /// Requests the `/api/*` route received after `attach_token`.
+    pub(crate) api_calls: AtomicUsize,
+}
+
+impl App {
+    pub(crate) fn new(bff: Bff) -> Self {
+        Self {
+            bff,
+            errors: Mutex::new(Vec::new()),
+            api_calls: AtomicUsize::new(0),
+        }
+    }
+
+    pub(crate) fn errors(&self) -> Vec<OAuth2Error> {
+        self.errors
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn get(&self, target: &str) -> Response {
+        self.send(Req::get(target))
+    }
+
+    pub(crate) fn send(&self, request: Req) -> Response {
+        futures_executor::block_on(self.handle(request.build()))
+    }
+
+    pub(crate) async fn handle(&self, request: Request) -> Response {
+        let paths = self.bff.paths().clone();
+        let path = request.uri().path().to_owned();
+        let method = request.method().clone();
+        let result = if path == paths.login && (method == Method::GET || method == Method::POST) {
+            self.bff.handle_login(&request).await
+        } else if path == paths.callback && method == Method::GET {
+            Ok(self.bff.handle_callback(&request).await)
+        } else if path == paths.logout && (method == Method::GET || method == Method::POST) {
+            self.bff.handle_logout(&request).await
+        } else if path == paths.session && method == Method::GET {
+            self.bff.handle_session(&request).await
+        } else if path == paths.backchannel
+            && method == Method::POST
+            && self.bff.has_backchannel_logout()
+        {
+            self.bff.handle_backchannel(&request).await
+        } else if path.starts_with("/api/") {
+            self.api(request).await
+        } else {
+            Ok(text(StatusCode::NOT_FOUND, "404 Not Found"))
+        };
+        result.unwrap_or_else(|error| {
+            self.errors
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(error);
+            text(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
+        })
+    }
+
+    async fn api(&self, request: Request) -> Result<Response, OAuth2Error> {
+        let (mut parts, _) = request.into_parts();
+        match self.bff.attach_token(&mut parts).await? {
+            AttachToken::Respond(response) => Ok(response),
+            AttachToken::Continue { set_cookies } => {
+                self.api_calls.fetch_add(1, Ordering::SeqCst);
+                let authorization = parts
+                    .headers
+                    .get(AUTHORIZATION)
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or("")
+                    .to_owned();
+                let mut response = text(StatusCode::OK, &authorization);
+                for cookie in set_cookies {
+                    response.headers_mut().append(SET_COOKIE, cookie);
+                }
+                Ok(response)
+            }
+            _ => panic!("unknown AttachToken outcome"),
+        }
+    }
+}
+
+pub(crate) fn text(status: StatusCode, body: &str) -> Response {
+    let mut response = Response::new(Bytes::from(body.to_owned()));
+    *response.status_mut() = status;
+    response
+}
+
+/// A request as Hono's `app.request` builds one: an absolute
+/// `http://localhost` URL unless the target is absolute.
+pub(crate) struct Req {
+    method: Method,
+    target: String,
+    headers: HeaderMap,
+    body: Bytes,
+}
+
+impl Req {
+    pub(crate) fn get(target: &str) -> Self {
+        Self::new(Method::GET, target)
+    }
+
+    pub(crate) fn post(target: &str) -> Self {
+        Self::new(Method::POST, target)
+    }
+
+    pub(crate) fn new(method: Method, target: &str) -> Self {
+        Self {
+            method,
+            target: target.to_owned(),
+            headers: HeaderMap::new(),
+            body: Bytes::new(),
+        }
+    }
+
+    pub(crate) fn header(mut self, name: &str, value: &str) -> Self {
+        self.headers.append(
+            HeaderName::from_bytes(name.as_bytes()).unwrap(),
+            HeaderValue::from_str(value).unwrap(),
+        );
+        self
+    }
+
+    /// Adds `pairs` to the `Cookie` header, after any it already has.
+    pub(crate) fn cookies<S: AsRef<str>>(mut self, pairs: &[S]) -> Self {
+        let mut all: Vec<String> = self
+            .headers
+            .get(COOKIE)
+            .map(|value| vec![value.to_str().unwrap().to_owned()])
+            .unwrap_or_default();
+        all.extend(pairs.iter().map(|pair| pair.as_ref().to_owned()));
+        if all.is_empty() {
+            return self;
+        }
+        self.headers
+            .insert(COOKIE, HeaderValue::from_str(&all.join("; ")).unwrap());
+        self
+    }
+
+    pub(crate) fn cookie(self, pair: &str) -> Self {
+        self.cookies(&[pair])
+    }
+
+    pub(crate) fn form(mut self, body: &str) -> Self {
+        self.headers.insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/x-www-form-urlencoded"),
+        );
+        self.body = Bytes::from(body.to_owned());
+        self
+    }
+
+    pub(crate) fn body(mut self, body: impl Into<Bytes>) -> Self {
+        self.body = body.into();
+        self
+    }
+
+    pub(crate) fn build(self) -> Request {
+        let uri = if self.target.starts_with('/') {
+            format!("{ISSUER}{}", self.target)
+        } else {
+            self.target
+        };
+        let mut request = http::Request::builder()
+            .method(self.method)
+            .uri(uri.as_str())
+            .body(self.body)
+            .unwrap();
+        if !self.headers.contains_key(HOST)
+            && let Ok(url) = Url::parse(&uri)
+            && let Some(host) = url.host_str()
+        {
+            let host = match url.port() {
+                Some(port) => format!("{host}:{port}"),
+                None => host.to_owned(),
+            };
+            request
+                .headers_mut()
+                .insert(HOST, HeaderValue::from_str(&host).unwrap());
+        }
+        for (name, value) in &self.headers {
+            request.headers_mut().append(name, value.clone());
+        }
+        request
+    }
+}
+
+pub(crate) fn header(response: &Response, name: HeaderName) -> Option<String> {
+    response
+        .headers()
+        .get(name)
+        .map(|value| value.to_str().unwrap().to_owned())
+}
+
+pub(crate) fn set_cookies(response: &Response) -> Vec<String> {
+    response
+        .headers()
+        .get_all(SET_COOKIE)
+        .iter()
+        .map(|value| value.to_str().unwrap().to_owned())
+        .collect()
+}
+
+/// The value of the first `Set-Cookie` for `name`, as the TypeScript
+/// `cookieValue` reads it (`None` when the value is empty).
+pub(crate) fn cookie_value(response: &Response, name: &str) -> Option<String> {
+    set_cookies(response).iter().find_map(|cookie| {
+        let pair = cookie.split(';').next()?;
+        let (key, value) = pair.split_once('=')?;
+        (key == name && !value.is_empty()).then(|| value.to_owned())
+    })
+}
+
+/// The `name=value` pairs a browser keeps from a response.
+pub(crate) fn jar(response: &Response) -> Vec<String> {
+    set_cookies(response)
+        .iter()
+        .map(|cookie| cookie.split(';').next().unwrap_or("").to_owned())
+        .collect()
+}
+
+pub(crate) fn json(response: &Response) -> Value {
+    serde_json::from_slice(response.body()).unwrap()
+}
+
+pub(crate) fn body_text(response: &Response) -> String {
+    String::from_utf8_lossy(response.body()).into_owned()
+}
+
+pub(crate) fn query_param(url: &str, name: &str) -> Option<String> {
+    Url::parse(url)
+        .ok()?
+        .query_pairs()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.into_owned())
+}
+
+pub(crate) struct Begun {
+    pub(crate) callback_path: String,
+    pub(crate) state: String,
+    pub(crate) cookies: Vec<String>,
+}
+
+impl App {
+    /// Drives login and the authorize redirect, stopping at the callback.
+    pub(crate) fn begin_login(&self, fixture: &Fixture, login_path: &str) -> Begun {
+        let login = self.get(login_path);
+        assert_eq!(login.status(), StatusCode::FOUND, "{login:?}");
+        let callback = fixture.authorize(&header(&login, LOCATION).unwrap());
+        Begun {
+            state: query_param(&callback, "state").unwrap(),
+            callback_path: callback.strip_prefix(ISSUER).unwrap().to_owned(),
+            cookies: jar(&login),
+        }
+    }
+
+    /// Drives the whole login flow and answers the callback response.
+    pub(crate) fn complete_login(&self, fixture: &Fixture) -> Response {
+        self.complete_login_with(fixture, "/auth/login", |request| request)
+    }
+
+    pub(crate) fn complete_login_with(
+        &self,
+        fixture: &Fixture,
+        login_path: &str,
+        edit: impl FnOnce(Req) -> Req,
+    ) -> Response {
+        let begun = self.begin_login(fixture, login_path);
+        self.send(edit(Req::get(&begun.callback_path)).cookies(&begun.cookies))
+    }
+
+    /// A `Cookie` header for a session minted by the real login flow.
+    pub(crate) fn login_cookie(&self, fixture: &Fixture) -> String {
+        let callback = self.complete_login(fixture);
+        let name = self.bff.cookie_name().to_owned();
+        format!("{name}={}", cookie_value(&callback, &name).unwrap())
+    }
+}
+
+/// Runs `future` to completion, for the async testing helpers.
+pub(crate) fn run<F: std::future::Future>(future: F) -> F::Output {
+    futures_executor::block_on(future)
+}
