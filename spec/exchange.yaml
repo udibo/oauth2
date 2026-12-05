@@ -1,15 +1,17 @@
 # What the authorization code and device code grants do with each outcome of
 # the token store's exchange (exchangeCode, exchangeDeviceCode). The store
 # keys the claim on the code the client presented, never on the stored
-# record's copy of it. Every implementation replays these rows through both
-# grants, except a row with `only`, which names the one language whose store
-# can produce it.
+# record's copy of it. Every implementation replays every row through both
+# grants.
 #
 # One rule settles a store's error, whether the store returned it as
 # `refused` or failed with it (a thrown error in TypeScript, an `Err` in
 # Rust): an OAuth2 error with a status below 500 refuses the exchange and
 # spends the code; anything else is a failure, which saves nothing, leaves
 # the code claimable for a retry and is answered with the error itself.
+# A failure leaves the code claimable: after a row that consumes nothing and
+# answers with the store's error or server_error, a retry with the same code
+# succeeds once the store recovers.
 #
 # consume: the grant spends the presented code in its code store.
 # replay_check: the authorization code grant checks the presentation for
@@ -71,10 +73,15 @@ outcomes:
       authorization_code: { consume: false, replay_check: false, error: store }
       device_code: { consume: false, replay_check: false, error: store }
   - outcome: failed_other
-    only: typescript
     description: >-
-      The store threw a value that is not an OAuth2 error. It is a failure,
-      answered as server_error. A Rust store fails only with an OAuth2Error.
+      The store failed with an operational error that is not an OAuth2 error,
+      such as a lost database connection. Where it becomes server_error
+      depends on the store's failure channel: where the channel carries any
+      error (a thrown value in TypeScript, an `error` in Go), the grant
+      converts it; where it carries only OAuth2 errors (Rust), the store
+      adapter converts it into a server_error OAuth2 error that keeps the
+      source as its cause. Either way the answer is server_error with nothing
+      from the cause in it, nothing is saved, and the code stays claimable.
     grants:
       authorization_code: { consume: false, replay_check: false, error: server_error }
       device_code: { consume: false, replay_check: false, error: server_error }

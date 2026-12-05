@@ -162,7 +162,7 @@ type ExchangeOutcome =
 const exchangeSpec = readSpec<{
   outcomes: {
     outcome: ExchangeOutcome;
-    only?: "typescript";
+    description: string;
     grants: { authorization_code: ExchangeAction; device_code: ExchangeAction };
   }[];
 }>("exchange.yaml");
@@ -1135,11 +1135,34 @@ describe("TypeScript matches spec/exchange.yaml", () => {
     );
   }
 
-  it("names only TypeScript as a language a row can be limited to", () => {
-    for (const { only } of exchangeSpec.outcomes) {
-      expect([undefined, "typescript"]).toContain(only);
+  it("limits no row to a language, so every implementation replays every row", () => {
+    for (const row of exchangeSpec.outcomes) {
+      expect(Object.keys(row).toSorted(byText)).toEqual(
+        ["description", "grants", "outcome"].toSorted(byText),
+      );
     }
   });
+
+  function leavesCodeClaimable(action: ExchangeAction): boolean {
+    return (
+      !action.consume &&
+      (action.error === "store" || action.error === "server_error")
+    );
+  }
+
+  async function expectRedacted(
+    response: Response,
+    outcome: ExchangeOutcome,
+  ): Promise<void> {
+    const storeError = STORE_ERRORS[outcome]();
+    if (errors.isOAuth2Error(storeError) || !(storeError instanceof Error)) {
+      return;
+    }
+    expect(
+      JSON.stringify(await response.clone().json()),
+      "the answer must carry nothing from the store's operational error",
+    ).not.toContain(storeError.message);
+  }
 
   for (const { outcome, grants } of exchangeSpec.outcomes) {
     it.each([false, true])(
@@ -1149,7 +1172,7 @@ describe("TypeScript matches spec/exchange.yaml", () => {
         const real = fixture.tokenService.exchangeCode.bind(
           fixture.tokenService,
         );
-        using _exchange = vi
+        using exchange = vi
           .spyOn(fixture.tokenService, "exchangeCode")
           .mockImplementation((...args) =>
             stubExchange(outcome, () => real(...args)),
@@ -1157,19 +1180,31 @@ describe("TypeScript matches spec/exchange.yaml", () => {
         using consume = vi.spyOn(fixture.authorizationCodeService, "revoke");
         if (lostConsume) consume.mockResolvedValue(false);
         using replay = vi.spyOn(fixture.tokenService, "revokeCode");
+        const request = () =>
+          fixture.server.handleTokenRequest(
+            tokenRequest(
+              { grant_type: "authorization_code", code: "spec-code" },
+              basicAuthHeader("client-1", "secret"),
+            ),
+          );
 
-        const response = await fixture.server.handleTokenRequest(
-          tokenRequest(
-            { grant_type: "authorization_code", code: "spec-code" },
-            basicAuthHeader("client-1", "secret"),
-          ),
-        );
+        const response = await request();
 
+        await expectRedacted(response, outcome);
         await expectAction(response, outcome, grants.authorization_code, {
           consumed: consume.mock.calls.some(([code]) => code === "spec-code"),
           replayChecked: replay.mock.calls.length > 0,
           lostConsume,
         });
+        if (leavesCodeClaimable(grants.authorization_code)) {
+          exchange.mockRestore();
+          consume.mockRestore();
+          const retry = await request();
+          expect(
+            retry.status,
+            "a retry after the store recovers redeems the same code",
+          ).toBe(200);
+        }
       },
     );
 
@@ -1178,26 +1213,37 @@ describe("TypeScript matches spec/exchange.yaml", () => {
       const real = fixture.tokenService.exchangeDeviceCode.bind(
         fixture.tokenService,
       );
-      using _exchange = vi
+      using exchange = vi
         .spyOn(fixture.tokenService, "exchangeDeviceCode")
         .mockImplementation((...args) =>
           stubExchange(outcome, () => real(...args)),
         );
       using consume = vi.spyOn(fixture.deviceAuthorizationService, "revoke");
       using replay = vi.spyOn(fixture.tokenService, "revokeCode");
+      const request = () =>
+        fixture.server.handleTokenRequest(
+          tokenRequest(
+            { grant_type: DEVICE_GRANT_TYPE, device_code: "spec-device-code" },
+            basicAuthHeader("client-1", "secret"),
+          ),
+        );
 
-      const response = await fixture.server.handleTokenRequest(
-        tokenRequest(
-          { grant_type: DEVICE_GRANT_TYPE, device_code: "spec-device-code" },
-          basicAuthHeader("client-1", "secret"),
-        ),
-      );
+      const response = await request();
 
+      await expectRedacted(response, outcome);
       await expectAction(response, outcome, grants.device_code, {
         consumed: consume.mock.calls.length > 0,
         replayChecked: replay.mock.calls.length > 0,
         lostConsume: false,
       });
+      if (leavesCodeClaimable(grants.device_code)) {
+        exchange.mockRestore();
+        const retry = await request();
+        expect(
+          retry.status,
+          "a retry after the store recovers redeems the same device code",
+        ).toBe(200);
+      }
     });
   }
 });
