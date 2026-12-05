@@ -471,3 +471,20 @@ fn public_helpers_hash_compare_and_generate_tokens() {
     assert_ne!(token, super::random_token(32));
     assert_eq!(super::random_token(0), "");
 }
+
+#[test]
+fn random_uuids_are_version_4() {
+    let uuid = super::random_uuid();
+    assert_eq!(uuid.len(), 36);
+    let parts: Vec<&str> = uuid.split('-').collect();
+    assert_eq!(
+        parts.iter().map(|part| part.len()).collect::<Vec<_>>(),
+        [8, 4, 4, 4, 12]
+    );
+    assert!(parts[2].starts_with('4'));
+    assert!(matches!(
+        parts[3].chars().next(),
+        Some('8' | '9' | 'a' | 'b')
+    ));
+    assert_ne!(uuid, random_uuid());
+}

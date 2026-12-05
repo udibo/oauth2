@@ -1,4 +1,3 @@
-use std::fmt::Write as _;
 use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
@@ -82,43 +81,4 @@ pub trait AuthorizationCodeService<T: OAuth2Types>: Send + Sync {
     async fn revoke(&self, code: &str) -> Result<bool, OAuth2Error>;
 }
 
-/// A random version 4 UUID, as `crypto.randomUUID()` returns.
-pub(crate) fn random_uuid() -> String {
-    let mut bytes = crate::crypto::random_bytes::<16>();
-    if let Some(byte) = bytes.get_mut(6) {
-        *byte = (*byte & 0x0f) | 0x40;
-    }
-    if let Some(byte) = bytes.get_mut(8) {
-        *byte = (*byte & 0x3f) | 0x80;
-    }
-    let mut out = String::with_capacity(36);
-    for (index, byte) in bytes.iter().enumerate() {
-        if matches!(index, 4 | 6 | 8 | 10) {
-            out.push('-');
-        }
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn random_uuids_are_version_4() {
-        let uuid = random_uuid();
-        assert_eq!(uuid.len(), 36);
-        let parts: Vec<&str> = uuid.split('-').collect();
-        assert_eq!(
-            parts.iter().map(|part| part.len()).collect::<Vec<_>>(),
-            [8, 4, 4, 4, 12]
-        );
-        assert!(parts[2].starts_with('4'));
-        assert!(matches!(
-            parts[3].chars().next(),
-            Some('8' | '9' | 'a' | 'b')
-        ));
-        assert_ne!(uuid, random_uuid());
-    }
-}
+pub(crate) use crate::crypto::random_uuid;

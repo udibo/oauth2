@@ -26,7 +26,7 @@ use std::fmt;
 
 pub use base64url::{Base64UrlError, base64url_decode, base64url_encode};
 pub(crate) use jwk::Jwk;
-#[cfg(feature = "resource")]
+#[cfg(any(feature = "resource", all(test, feature = "client")))]
 pub(crate) use jwk::jwk_thumbprint;
 pub use seal::{SealKey, derive_seal_key, seal, seal_json, unseal, unseal_json};
 
@@ -334,6 +334,30 @@ pub(crate) fn random_bytes<const N: usize>() -> [u8; N] {
     let mut bytes = [0; N];
     Active::fill_random(&mut bytes);
     bytes
+}
+
+/// A random version 4 UUID, as `crypto.randomUUID()` returns.
+#[cfg_attr(
+    not(any(feature = "authorization", feature = "client")),
+    allow(dead_code, reason = "used by the authorization and client features")
+)]
+pub(crate) fn random_uuid() -> String {
+    let mut bytes = crate::crypto::random_bytes::<16>();
+    if let Some(byte) = bytes.get_mut(6) {
+        *byte = (*byte & 0x0f) | 0x40;
+    }
+    if let Some(byte) = bytes.get_mut(8) {
+        *byte = (*byte & 0x3f) | 0x80;
+    }
+    let mut out = String::with_capacity(36);
+    for (index, byte) in bytes.iter().enumerate() {
+        if matches!(index, 4 | 6 | 8 | 10) {
+            out.push('-');
+        }
+        use std::fmt::Write as _;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
 }
 
 /// Whether `a` and `b` are equal, in time that depends only on their lengths.
