@@ -24,8 +24,8 @@ use super::discovery_cache::{DEFAULT_DISCOVERY_TTL, DiscoveryCache, DiscoveryCac
 use super::dpop::{DpopKey, DpopProofClaims, create_dpop_proof};
 use super::events::{ClientEvent, EventBus, LogoutReason, Subscription};
 use super::http::{
-    ReportedError, assert_field, assert_token_response, build_error, error_from_response,
-    receive_json, sanitize_provider_text, send, send_guarded, send_within,
+    ReportedError, assert_field, assert_token_response, build_error, client_error,
+    error_from_response, receive_json, sanitize_provider_text, send, send_guarded, send_within,
 };
 use super::storage::{
     AuthRequestRecord, AuthRequestStorage, DEFAULT_AUTH_REQUEST_TTL, MemoryTokenStorage,
@@ -930,7 +930,7 @@ impl DirectClient {
             return Ok(metadata);
         }
         let Some(issuer) = self.issuer.as_deref() else {
-            return Err(OAuth2Error::new(
+            return Err(client_error(
                 ErrorCode::Server,
                 "discovery needs an issuer; this client was given explicit endpoints",
             ));
@@ -980,7 +980,7 @@ impl DirectClient {
             format!("{issuer}/")
         };
         let base = Url::parse(&base).map_err(|error| {
-            OAuth2Error::new(ErrorCode::Server, "the issuer is not a URL").with_source(error)
+            client_error(ErrorCode::Server, "the issuer is not a URL").with_source(error)
         })?;
         let mut last_error = None;
         for path in [
@@ -989,7 +989,7 @@ impl DirectClient {
         ] {
             let attempt = match base.join(path) {
                 Ok(url) => self.fetch_document(url, issuer).await,
-                Err(error) => Err(OAuth2Error::new(
+                Err(error) => Err(client_error(
                     ErrorCode::Server,
                     "could not build the discovery URL",
                 )
@@ -1003,7 +1003,7 @@ impl DirectClient {
                 Err(error) => last_error = Some(error),
             }
         }
-        Err(last_error.unwrap_or_else(|| OAuth2Error::new(ErrorCode::Server, "discovery failed")))
+        Err(last_error.unwrap_or_else(|| client_error(ErrorCode::Server, "discovery failed")))
     }
 
     async fn fetch_document(
@@ -1033,7 +1033,7 @@ impl DirectClient {
                     redirects += 1;
                 }
                 _ => {
-                    return Err(OAuth2Error::new(
+                    return Err(client_error(
                         ErrorCode::Server,
                         format!(
                             "the {WHAT} answered with a redirect (HTTP {}) the client could not \
@@ -1047,7 +1047,7 @@ impl DirectClient {
         let document = receive_json(&response, WHAT)?;
         assert_issuer(&document, issuer)?;
         serde_json::from_value(Value::Object(document)).map_err(|error| {
-            OAuth2Error::new(
+            client_error(
                 ErrorCode::Server,
                 "the discovery document is not authorization server metadata",
             )
@@ -1064,7 +1064,7 @@ impl DirectClient {
 
     async fn require_endpoint(&self, endpoint: Endpoint) -> Result<String, OAuth2Error> {
         self.endpoint(endpoint).await?.ok_or_else(|| {
-            OAuth2Error::new(
+            client_error(
                 ErrorCode::Server,
                 format!("the {} endpoint is not configured", endpoint.name()),
             )
@@ -1127,7 +1127,7 @@ impl DirectClient {
         storage.set(&state, record).await?;
 
         let mut url = Url::parse(&endpoint).map_err(|error| {
-            OAuth2Error::new(ErrorCode::Server, "the authorization endpoint is not a URL")
+            client_error(ErrorCode::Server, "the authorization endpoint is not a URL")
                 .with_source(error)
         })?;
         let mut params: Vec<(String, String)> = url
@@ -1212,15 +1212,11 @@ impl DirectClient {
         let code = params
             .get("code")
             .filter(|value| !value.is_empty())
-            .ok_or_else(|| {
-                OAuth2Error::new(ErrorCode::InvalidRequest, "callback missing `code`")
-            })?;
+            .ok_or_else(|| client_error(ErrorCode::InvalidRequest, "callback missing `code`"))?;
         let state = params
             .get("state")
             .filter(|value| !value.is_empty())
-            .ok_or_else(|| {
-                OAuth2Error::new(ErrorCode::InvalidRequest, "callback missing `state`")
-            })?;
+            .ok_or_else(|| client_error(ErrorCode::InvalidRequest, "callback missing `state`"))?;
 
         let slot = Arc::clone(self.lock().callbacks.entry(code.to_owned()).or_default());
         let result = {
@@ -1335,7 +1331,7 @@ impl DirectClient {
             &accepted,
             metadata.authorization_response_iss_parameter_supported == Some(true),
         );
-        Ok(problem.map(|problem| OAuth2Error::new(ErrorCode::InvalidRequest, problem)))
+        Ok(problem.map(|problem| client_error(ErrorCode::InvalidRequest, problem)))
     }
 
     /// Exchanges an authorization code for tokens **without storing them**
@@ -1371,7 +1367,7 @@ impl DirectClient {
         let record = storage
             .take(state)
             .await?
-            .ok_or_else(|| OAuth2Error::new(ErrorCode::InvalidGrant, "unknown state parameter"))?;
+            .ok_or_else(|| client_error(ErrorCode::InvalidGrant, "unknown state parameter"))?;
         if let Some(ttl) = self.auth_request_ttl {
             let age = self
                 .clock
@@ -1379,7 +1375,7 @@ impl DirectClient {
                 .duration_since(record.created_at)
                 .unwrap_or_default();
             if age > ttl {
-                return Err(OAuth2Error::new(
+                return Err(client_error(
                     ErrorCode::InvalidGrant,
                     "authorization request expired",
                 ));
@@ -1453,7 +1449,7 @@ impl DirectClient {
         scope: Option<&str>,
     ) -> Result<TokenBundle, OAuth2Error> {
         if !self.is_confidential() {
-            return Err(OAuth2Error::new(
+            return Err(client_error(
                 ErrorCode::UnauthorizedClient,
                 "client_credentials needs a confidential client; give the client a secret",
             ));
@@ -1529,12 +1525,12 @@ impl DirectClient {
             (version, refresh_token, revives)
         };
         let session_changed =
-            || OAuth2Error::new(ErrorCode::InvalidGrant, "session changed during refresh");
+            || client_error(ErrorCode::InvalidGrant, "session changed during refresh");
         if version != self.session_version.load(Ordering::SeqCst) {
             return Err(session_changed());
         }
         let Some(mut presented) = refresh_token else {
-            return Err(OAuth2Error::new(
+            return Err(client_error(
                 ErrorCode::InvalidGrant,
                 "no refresh token available",
             ));
@@ -1642,7 +1638,7 @@ impl DirectClient {
         let grant = receive_json(&response, WHAT)?;
         assert_field(&grant, "device_code", WHAT)?;
         serde_json::from_value(Value::Object(grant)).map_err(|error| {
-            OAuth2Error::new(
+            client_error(
                 ErrorCode::Server,
                 "the device authorization endpoint returned a response without a user code, \
                  verification URI or lifetime",
@@ -1678,7 +1674,7 @@ impl DirectClient {
                 .expires_at
                 .is_some_and(|deadline| self.clock.now() >= deadline)
             {
-                return Err(OAuth2Error::new(
+                return Err(client_error(
                     ErrorCode::InvalidGrant,
                     "device code expired before authorization",
                 ));
@@ -1728,7 +1724,7 @@ impl DirectClient {
     ) -> Result<IntrospectionResult, OAuth2Error> {
         const WHAT: &str = "introspection endpoint";
         if !self.is_confidential() {
-            return Err(OAuth2Error::new(
+            return Err(client_error(
                 ErrorCode::UnauthorizedClient,
                 "introspection needs a confidential client (RFC 7662); give the client a secret",
             ));
@@ -1742,7 +1738,7 @@ impl DirectClient {
             .await?;
         let result = receive_json(&response, WHAT)?;
         serde_json::from_value(Value::Object(result)).map_err(|error| {
-            OAuth2Error::new(
+            client_error(
                 ErrorCode::Server,
                 "the introspection endpoint returned a response without `active`",
             )
@@ -1797,8 +1793,7 @@ impl DirectClient {
         const WHAT: &str = "userinfo endpoint";
         let endpoint = self.require_endpoint(Endpoint::UserInfo).await?;
         let url = Url::parse(&endpoint).map_err(|error| {
-            OAuth2Error::new(ErrorCode::Server, "the userinfo endpoint is not a URL")
-                .with_source(error)
+            client_error(ErrorCode::Server, "the userinfo endpoint is not a URL").with_source(error)
         })?;
         let tokens = self.current_tokens(report_transient).await?;
         let mut retried = false;
@@ -1831,7 +1826,7 @@ impl DirectClient {
     /// `server_error` when `id_token` is not a JWS with a JSON object
     /// payload.
     pub fn decode_id_token(&self, id_token: &str) -> Result<UserInfoClaims, OAuth2Error> {
-        let malformed = || OAuth2Error::new(ErrorCode::Server, "malformed id_token");
+        let malformed = || client_error(ErrorCode::Server, "malformed id_token");
         let payload = id_token.split('.').nth(1).ok_or_else(malformed)?;
         let bytes = base64url_decode(payload).map_err(|error| malformed().with_source(error))?;
         serde_json::from_slice(&bytes).map_err(|error| malformed().with_source(error))
@@ -1891,8 +1886,7 @@ impl DirectClient {
             return send_within(&*self.http, request, limits, WHAT).await;
         };
         let url = Url::parse(&request.uri().to_string()).map_err(|error| {
-            OAuth2Error::new(ErrorCode::Server, "the request URL is not absolute")
-                .with_source(error)
+            client_error(ErrorCode::Server, "the request URL is not absolute").with_source(error)
         })?;
         let method = request.method().clone();
         let retry = copy_request(&request)?;
@@ -2168,7 +2162,7 @@ impl DirectClient {
         access_token: Option<&str>,
     ) -> Result<String, OAuth2Error> {
         if !self.dpop {
-            return Err(OAuth2Error::new(
+            return Err(client_error(
                 ErrorCode::Server,
                 "the stored access token is DPoP-bound but this client has no DPoP option",
             ));
@@ -2279,8 +2273,7 @@ impl DirectClient {
         const WHAT: &str = "token endpoint";
         let endpoint = self.require_endpoint(Endpoint::Token).await?;
         let url = Url::parse(&endpoint).map_err(|error| {
-            OAuth2Error::new(ErrorCode::Server, "the token endpoint is not a URL")
-                .with_source(error)
+            client_error(ErrorCode::Server, "the token endpoint is not a URL").with_source(error)
         })?;
         let (headers, body) = self.client_form(&mut body)?;
         let mut retried = false;
@@ -2321,7 +2314,7 @@ impl DirectClient {
     ) -> Result<TokenBundle, OAuth2Error> {
         let _writing = self.session_writes.lock().await;
         let changed = || {
-            OAuth2Error::new(
+            client_error(
                 ErrorCode::InvalidGrant,
                 "session changed during token exchange",
             )
@@ -2489,11 +2482,11 @@ fn rounded_seconds_until(now: SystemTime, expires_at: SystemTime) -> i64 {
 }
 
 fn misconfigured(description: String) -> OAuth2Error {
-    OAuth2Error::new(ErrorCode::Server, description)
+    client_error(ErrorCode::Server, description)
 }
 
 fn request_error(what: &str, error: http::Error) -> OAuth2Error {
-    OAuth2Error::new(
+    client_error(
         ErrorCode::Server,
         format!("could not build the request to the {what}"),
     )
@@ -2502,7 +2495,7 @@ fn request_error(what: &str, error: http::Error) -> OAuth2Error {
 
 fn header_value(value: &str) -> Result<HeaderValue, OAuth2Error> {
     HeaderValue::from_str(value).map_err(|error| {
-        OAuth2Error::new(ErrorCode::Server, "a header value is not valid").with_source(error)
+        client_error(ErrorCode::Server, "a header value is not valid").with_source(error)
     })
 }
 
@@ -2551,7 +2544,7 @@ fn assert_safe_discovered_endpoints(
             continue;
         };
         if let Some(reason) = unsafe_endpoint_reason(value, allow_insecure) {
-            return Err(OAuth2Error::new(
+            return Err(client_error(
                 ErrorCode::Server,
                 format!(
                     "the discovery document's {field} {:?} {reason}. None of the document was \
@@ -2570,13 +2563,13 @@ fn assert_issuer(document: &Map<String, Value>, issuer: &str) -> Result<(), OAut
         .and_then(Value::as_str)
         .filter(|value| !value.is_empty());
     let Some(reported) = reported else {
-        return Err(OAuth2Error::new(
+        return Err(client_error(
             ErrorCode::Server,
             "the discovery document reported no `issuer` (RFC 8414 section 3.3)",
         ));
     };
     if trim_slash(reported) != trim_slash(issuer) {
-        return Err(OAuth2Error::new(
+        return Err(client_error(
             ErrorCode::Server,
             format!(
                 "the discovery document reported issuer \"{}\" but was fetched from \"{issuer}\" \
@@ -2658,7 +2651,7 @@ fn set_param(params: &mut Vec<(String, String)>, name: &str, value: &str) {
 fn with_origin(url: &str, origin: &str) -> Result<String, OAuth2Error> {
     let parse = |value: &str| {
         Url::parse(value).map_err(|error| {
-            OAuth2Error::new(
+            client_error(
                 ErrorCode::Server,
                 format!("{value:?} is not an absolute URL"),
             )

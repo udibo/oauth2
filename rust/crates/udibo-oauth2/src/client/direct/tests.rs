@@ -1572,3 +1572,142 @@ fn rounds_seconds_until_expiry_as_typescript_does() {
         .to_vec();
     assert_eq!(rounded, [1, 2, 0, -1, -2]);
 }
+
+fn upstream_says_no(setup: &Setup, url: &str) {
+    setup.http.json(
+        url,
+        400,
+        json!({"error": "invalid_grant", "error_description": "upstream text"}),
+    );
+}
+
+#[test]
+fn every_error_the_client_returns_is_marked_upstream() {
+    let mut errors: Vec<(&str, OAuth2Error)> = Vec::new();
+
+    let setup = Setup::new();
+    for path in ["oauth-authorization-server", "openid-configuration"] {
+        upstream_says_no(&setup, &format!("{ISSUER}/.well-known/{path}"));
+    }
+    errors.push(("discover", block_on(setup.issuer().discover()).unwrap_err()));
+
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    let state = sign_in(&client, "/");
+    upstream_says_no(&setup, TOKEN);
+    errors.push((
+        "authorization code exchange",
+        block_on(client.handle_authorization_callback(
+            &format!("code=c&state={state}"),
+            &VerifyIssuerOptions::new(),
+        ))
+        .unwrap_err(),
+    ));
+    errors.push((
+        "callback error parameter",
+        block_on(client.handle_authorization_callback(
+            "error=access_denied&error_description=upstream+text&state=s",
+            &VerifyIssuerOptions::new(),
+        ))
+        .unwrap_err(),
+    ));
+    errors.push((
+        "callback without a code",
+        block_on(client.handle_authorization_callback("state=s", &VerifyIssuerOptions::new()))
+            .unwrap_err(),
+    ));
+    errors.push((
+        "unknown state",
+        block_on(
+            client.handle_authorization_callback("code=c&state=x", &VerifyIssuerOptions::new()),
+        )
+        .unwrap_err(),
+    ));
+    upstream_says_no(&setup, TOKEN);
+    errors.push((
+        "refresh token exchange",
+        block_on(client.exchange_refresh_token("r")).unwrap_err(),
+    ));
+    setup.http.json(TOKEN, 200, json!({"token_type": "Bearer"}));
+    errors.push((
+        "malformed token response",
+        block_on(client.exchange_refresh_token("r")).unwrap_err(),
+    ));
+    setup.http.reply(
+        TOKEN,
+        Err(HttpError::Refused {
+            reason: "private address".to_owned(),
+        }),
+    );
+    errors.push((
+        "refused address",
+        block_on(client.exchange_refresh_token("r")).unwrap_err(),
+    ));
+    setup.http.reply(TOKEN, Err(HttpError::Timeout));
+    errors.push((
+        "timeout",
+        block_on(client.exchange_refresh_token("r")).unwrap_err(),
+    ));
+    errors.push((
+        "malformed id token",
+        client.decode_id_token("not-a-jwt").unwrap_err(),
+    ));
+
+    let setup = Setup::new();
+    let client = signed_in(&setup, 3600);
+    upstream_says_no(&setup, TOKEN);
+    errors.push(("refresh", block_on(client.refresh()).unwrap_err()));
+
+    let setup = Setup::new();
+    let client = confidential(&setup);
+    upstream_says_no(&setup, TOKEN);
+    errors.push((
+        "client credentials",
+        block_on(client.get_client_credentials_token(None)).unwrap_err(),
+    ));
+    upstream_says_no(&setup, INTROSPECT);
+    errors.push((
+        "introspection",
+        block_on(client.introspect("t", None)).unwrap_err(),
+    ));
+
+    let setup = Setup::new();
+    let client = full(&setup);
+    errors.push((
+        "introspection by a public client",
+        block_on(client.introspect("t", None)).unwrap_err(),
+    ));
+    upstream_says_no(&setup, REVOKE);
+    errors.push((
+        "revocation",
+        block_on(client.revoke("t", None)).unwrap_err(),
+    ));
+    upstream_says_no(&setup, DEVICE);
+    errors.push((
+        "device authorization",
+        block_on(client.start_device_authorization(None)).unwrap_err(),
+    ));
+    upstream_says_no(&setup, TOKEN);
+    let (options, _) = no_sleep();
+    errors.push((
+        "device token polling",
+        block_on(client.poll_device_token("dc", &options)).unwrap_err(),
+    ));
+    block_on(setup.tokens.set(TokenBundle::new("access"))).unwrap();
+    upstream_says_no(&setup, USERINFO);
+    errors.push(("userinfo", block_on(client.get_user_info()).unwrap_err()));
+
+    for (operation, error) in &errors {
+        assert!(error.is_upstream(), "{operation}: {error:?}");
+        assert!(
+            format!("{error:?}").contains("upstream: true"),
+            "{operation}"
+        );
+    }
+    assert!(
+        errors
+            .iter()
+            .any(|(_, error)| error.code() != ErrorCode::Server),
+        "the table covers codes other than server_error"
+    );
+}

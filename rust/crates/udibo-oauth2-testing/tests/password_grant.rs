@@ -474,7 +474,7 @@ fn upstream_error() -> OAuth2Error {
 #[test]
 fn answers_an_upstream_servers_oauth_error_as_server_error_without_relaying_it() {
     let upstream = upstream_error();
-    assert!(upstream.is_remote());
+    assert!(upstream.is_upstream());
     assert_eq!(upstream.code(), ErrorCode::InvalidClient);
     let server = refusing(upstream_error);
     let response = send(&server, "username=ada&password=correct+horse");
@@ -486,4 +486,63 @@ fn answers_an_upstream_servers_oauth_error_as_server_error_without_relaying_it()
         String::from_utf8_lossy(response.body())
     );
     assert!(!text.contains("upstream"), "{text}");
+}
+
+fn upstream_client(secret: Option<&str>) -> udibo_oauth2::client::DirectClient {
+    let mut endpoints = udibo_oauth2::client::AuthorizationServerEndpoints::new();
+    endpoints.introspection = Some("https://upstream.example.com/introspect".to_owned());
+    endpoints.token = Some("https://upstream.example.com/token".to_owned());
+    let mut options =
+        udibo_oauth2::client::DirectClientOptions::new("upstream-app", Arc::new(RefusingUpstream))
+            .with_endpoints(endpoints);
+    if let Some(secret) = secret {
+        options = options.with_client_secret(secret);
+    }
+    udibo_oauth2::client::DirectClient::new(options).unwrap()
+}
+
+fn public_client_introspection_error() -> OAuth2Error {
+    static ERROR: std::sync::OnceLock<OAuth2Error> = std::sync::OnceLock::new();
+    ERROR
+        .get_or_init(|| block_on(upstream_client(None).introspect("token", None)).unwrap_err())
+        .clone()
+}
+
+fn callback_error() -> OAuth2Error {
+    static ERROR: std::sync::OnceLock<OAuth2Error> = std::sync::OnceLock::new();
+    ERROR
+        .get_or_init(|| {
+            block_on(upstream_client(None).handle_authorization_callback(
+                "error=invalid_scope&error_description=upstream+says&state=s",
+                &udibo_oauth2::client::VerifyIssuerOptions::new(),
+            ))
+            .unwrap_err()
+        })
+        .clone()
+}
+
+#[test]
+fn answers_an_error_the_client_raised_itself_as_server_error_without_relaying_it() {
+    for (raise, code) in [
+        (
+            public_client_introspection_error as fn() -> OAuth2Error,
+            ErrorCode::UnauthorizedClient,
+        ),
+        (callback_error, ErrorCode::InvalidScope),
+    ] {
+        let raised = raise();
+        assert!(raised.is_upstream());
+        assert_eq!(raised.code(), code);
+        let description = raised.description().unwrap().to_owned();
+        let response = send(&refusing(raise), "username=ada&password=correct+horse");
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(json(&response)["error"], "server_error");
+        let text = format!(
+            "{:?}{}",
+            response.headers(),
+            String::from_utf8_lossy(response.body())
+        );
+        assert!(!text.contains(&description), "{text}");
+        assert!(!text.contains("upstream"), "{text}");
+    }
 }

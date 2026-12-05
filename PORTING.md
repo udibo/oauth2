@@ -108,11 +108,21 @@ withdrawn rule keeps its number and says so.
    1. A **local OAuth error**, one the application or the library
       constructed for this response, is answered as itself, with its headers
       filtered to those `spec/errors.yaml` lists for its code.
-   2. A **remote OAuth error**, one the library's own client built from
-      another server's error response (an issuer, a token endpoint, an
-      introspection endpoint), is a distinct type or carries a remote mark,
-      and is answered as `server_error`. Its code, description, URI and
-      headers are never relayed to the caller.
+   2. An **upstream OAuth error**, one the library's own client raised,
+      is a distinct type or carries an upstream mark, and is answered as
+      `server_error`. That covers both an error another server reported (an
+      error response from an issuer, token endpoint or introspection
+      endpoint, or an authorization callback's `error`) and one the client
+      raised itself about that exchange (a malformed response, an issuer or
+      state mismatch, a refused address, a timeout): either way it describes
+      our exchange with the upstream, not the caller's request. Every OAuth
+      error the client module builds goes through one constructor that sets
+      the mark. Its code, description, URI and headers are never relayed to
+      the caller; it is kept as the unexposed cause, and since that cause can
+      hold text the upstream chose, logs treat it as untrusted. A library
+      route that answers from a client error itself (a BFF callback) answers
+      a fixed, library-chosen outcome, never the upstream's description,
+      URI or headers.
    3. **Cancellation** of the request (an aborted signal, a dropped future,
       `context.Canceled`, `OperationCanceledException`) is not an error
       response: it propagates as cancellation, is not logged as a failure,
@@ -138,8 +148,8 @@ withdrawn rule keeps its number and says so.
 
    | Language | Application code writes | The library |
    | --- | --- | --- |
-   | TypeScript | `throw error` (anything) | `toOAuth2Error` at the boundary; a remote error is answered as `server_error` |
-   | Rust | `?` on any `std::error::Error`. Store, hook and policy traits return `ServiceError`: a boxed error with a blanket `From<E: Error>` that does not itself implement `Error`, as `anyhow::Error` does, so `OAuth2Error` converts in like any other error. | downcasts the outermost box to `OAuth2Error`; an `OAuth2Error` the client built from another server's response carries a remote mark (`is_remote`) and is answered as `server_error` |
+   | TypeScript | `throw error` (anything) | `toOAuth2Error` at the boundary; an upstream error (one the library's client raised) is answered as `server_error` |
+   | Rust | `?` on any `std::error::Error`. Store, hook and policy traits return `ServiceError`: a boxed error with a blanket `From<E: Error>` that does not itself implement `Error`, as `anyhow::Error` does, so `OAuth2Error` converts in like any other error. | downcasts the outermost box to `OAuth2Error`; an `OAuth2Error` the library's client raised carries an upstream mark (`is_upstream`) and is answered as `server_error` |
    | Go | `return err` | checks the returned value's own type, not `errors.As`. `spec/exchange.yaml` currently lets Go look through wrapping when classifying a store's exchange error; #490 settles that exception. |
    | Python, PHP, Java, C#, Ruby | raise or throw | catch at the handler and inspect the caught exception, not its cause |
 

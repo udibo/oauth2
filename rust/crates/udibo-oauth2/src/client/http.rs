@@ -17,6 +17,16 @@ pub(crate) const MAX_RESPONSE_BYTES: usize = 64 * 1024;
 /// Wall-clock budget for one call, covering the connect and the body read.
 pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// An error the client raises, marked [`is_upstream`](OAuth2Error::is_upstream)
+/// so a store or hook that returns it with `?` cannot relay it to our own
+/// caller. Every `OAuth2Error` the client module builds goes through here.
+pub(crate) fn client_error(
+    code: ErrorCode,
+    description: impl Into<std::borrow::Cow<'static, str>>,
+) -> OAuth2Error {
+    OAuth2Error::new(code, description).into_upstream()
+}
+
 /// Characters of remote-supplied text kept in an error message.
 const PROVIDER_TEXT_MAX_CHARS: usize = 200;
 
@@ -33,7 +43,7 @@ pub(crate) async fn send_guarded(
 ) -> Result<Response<Bytes>, OAuth2Error> {
     let response = send(http, request, what).await?;
     if response.status().is_redirection() {
-        return Err(OAuth2Error::new(
+        return Err(client_error(
             ErrorCode::Server,
             format!(
                 "the {what} answered with a redirect (HTTP {}), which this client refuses to \
@@ -69,7 +79,7 @@ pub(crate) async fn send_within(
 
 fn transport_error(error: HttpError, what: &str) -> OAuth2Error {
     match error {
-        HttpError::ResponseTooLarge { limit } => OAuth2Error::new(
+        HttpError::ResponseTooLarge { limit } => client_error(
             ErrorCode::Server,
             format!(
                 "the {what} response exceeded {limit} bytes; refusing to parse a response this \
@@ -77,17 +87,17 @@ fn transport_error(error: HttpError, what: &str) -> OAuth2Error {
             ),
         )
         .with_source(error),
-        HttpError::Refused { .. } => OAuth2Error::new(
+        HttpError::Refused { .. } => client_error(
             ErrorCode::Server,
             format!("the request to the {what} was refused ({error})"),
         )
         .with_source(error),
-        HttpError::Timeout => OAuth2Error::new(
+        HttpError::Timeout => client_error(
             ErrorCode::TemporarilyUnavailable,
             format!("could not reach the {what} (timed out)"),
         )
         .with_source(error),
-        _ => OAuth2Error::new(
+        _ => client_error(
             ErrorCode::TemporarilyUnavailable,
             format!(
                 "could not reach the {what} ({})",
@@ -109,7 +119,7 @@ pub(crate) fn receive_json(
         return Err(error_from_response(response, what));
     }
     if body.len() > MAX_RESPONSE_BYTES {
-        return Err(OAuth2Error::new(
+        return Err(client_error(
             ErrorCode::Server,
             format!(
                 "the {what} response exceeded {MAX_RESPONSE_BYTES} bytes; refusing to parse a \
@@ -118,7 +128,7 @@ pub(crate) fn receive_json(
         ));
     }
     let parsed: Value = serde_json::from_slice(body).map_err(|error| {
-        OAuth2Error::new(
+        client_error(
             ErrorCode::Server,
             format!(
                 "the {what} returned {} that was not valid JSON",
@@ -129,7 +139,7 @@ pub(crate) fn receive_json(
     })?;
     match parsed {
         Value::Object(object) => Ok(object),
-        other => Err(OAuth2Error::new(
+        other => Err(client_error(
             ErrorCode::Server,
             format!(
                 "the {what} returned {} where a JSON object was required",
@@ -151,11 +161,10 @@ pub(crate) fn error_from_response(response: &Response<Bytes>, what: &str) -> OAu
     match reported {
         Some(reported) => build_error(&reported, Some(status)),
         None => {
-            let error = OAuth2Error::new(
+            let error = client_error(
                 ErrorCode::Server,
                 format!("{what}: HTTP {}", status.as_u16()),
-            )
-            .into_remote();
+            );
             if status.is_client_error() || status.is_server_error() {
                 error.with_status(status)
             } else {
@@ -186,7 +195,7 @@ pub(crate) fn assert_field(
     }
     match body.get(field) {
         Some(Value::String(value)) if !value.is_empty() => Ok(()),
-        _ => Err(OAuth2Error::new(
+        _ => Err(client_error(
             ErrorCode::Server,
             format!("the {what} returned a success response with no \"{field}\""),
         )),
@@ -247,7 +256,7 @@ pub(crate) fn build_error(reported: &ReportedError, status: Option<StatusCode>) 
             },
         ),
     };
-    let mut error = OAuth2Error::new(code, description).into_remote();
+    let mut error = client_error(code, description);
     if let Some(status) = status.filter(|status| status.as_u16() >= 400) {
         error = error.with_status(status);
     }

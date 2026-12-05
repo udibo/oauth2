@@ -489,19 +489,19 @@ fn names_each_unmet_condition() {
 const STORE_MARKER: &str = "db-host-7 password=hunter2";
 
 struct FailingReader {
-    remote: bool,
+    upstream: bool,
 }
 
 #[async_trait]
 impl TokenReader<App> for FailingReader {
     async fn get_token(&self, _access_token: &str) -> Result<Option<Token<App>>, ServiceError> {
-        if self.remote {
+        if self.upstream {
             return Err(OAuth2Error::new(ErrorCode::InvalidClient, STORE_MARKER)
                 .with_header(
                     WWW_AUTHENTICATE,
                     HeaderValue::from_static("Basic realm=\"hunter2\""),
                 )
-                .into_remote()
+                .into_upstream()
                 .into());
         }
         Err(std::io::Error::other(STORE_MARKER).into())
@@ -535,10 +535,10 @@ fn keeps_a_failing_readers_error_text_out_of_both_error_formats() {
     let cases = [ErrorFormat::OAuth2, ErrorFormat::ProblemDetails]
         .into_iter()
         .flat_map(|format| [(format, false), (format, true)]);
-    for (format, remote) in cases {
+    for (format, upstream) in cases {
         let server =
             ResourceServer::<App, _>::new(StaticResolver::new(FailingContext(FailingReader {
-                remote,
+                upstream,
             })))
             .with_clock(Arc::new(At(now())))
             .with_error_format(format);
