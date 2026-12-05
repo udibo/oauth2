@@ -16,7 +16,7 @@ use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::crypto::{fill_random, sha256_hash, timing_safe_equal_string};
 use udibo_oauth2::secret::SecretString;
 
-use crate::encoding::{is_js_whitespace, js_trim, random_uuid};
+use crate::encoding::{add_span, is_js_whitespace, js_trim, random_uuid};
 use crate::error::IdentityError;
 use crate::rate_limit::{ProtectionMode, RateLimiterLike, enforce_rate_limit};
 
@@ -325,7 +325,7 @@ impl EmailOtpService {
         self.store.invalidate(&email, purpose).await?;
         let code = SecretString::new(generate_numeric_code(self.digits));
         let now = self.clock.now();
-        let expires_at = now + self.ttl;
+        let expires_at = add_span(now, self.ttl);
         let id = random_uuid();
         self.store
             .create(OtpRecord::new(

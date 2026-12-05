@@ -334,3 +334,13 @@ fn keeps_an_identity_error_the_limiter_returns() {
         .unwrap_err();
     assert_eq!(error.code(), IdentityErrorCode::InvalidToken);
 }
+
+#[test]
+fn a_never_ending_window_does_not_overflow_the_clock() {
+    let clock = ManualClock::new();
+    let limiter =
+        limiter(1, Arc::new(MemoryRateLimitStore::new()), &clock).with_window(Duration::MAX);
+    assert!(check(&limiter, "k").allowed);
+    clock.advance(Duration::from_secs(10 * 365 * 24 * 3600));
+    assert!(!check(&limiter, "k").allowed);
+}

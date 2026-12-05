@@ -11,6 +11,7 @@ use async_trait::async_trait;
 use indexmap::IndexMap;
 use udibo_oauth2::clock::{Clock, SystemClock};
 
+use crate::encoding::add_span;
 use crate::error::{IdentityError, IdentityErrorCode};
 use crate::events::{IdentityEvent, IdentityEventHook, dispatch_identity_event};
 
@@ -353,9 +354,9 @@ impl RateLimitStore for MemoryRateLimitStore {
         let bucket = state
             .buckets
             .entry(key.to_owned())
-            .or_insert(RateLimitHit::new(0, now + window));
+            .or_insert(RateLimitHit::new(0, add_span(now, window)));
         if bucket.reset_at <= now {
-            *bucket = RateLimitHit::new(0, now + window);
+            *bucket = RateLimitHit::new(0, add_span(now, window));
         }
         bucket.count += 1;
         let hit = *bucket;

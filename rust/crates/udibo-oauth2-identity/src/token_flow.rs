@@ -13,6 +13,7 @@ use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::crypto::{random_token, sha256_hash};
 use udibo_oauth2::secret::SecretString;
 
+use crate::encoding::add_span;
 use crate::error::IdentityError;
 
 /// Conventional token purposes. A purpose is any string; these are the ones
@@ -285,7 +286,7 @@ impl TokenFlowService {
     pub async fn create(&self, options: CreateTokenOptions) -> Result<CreatedToken, IdentityError> {
         let token = SecretString::new(random_token(32));
         let now = self.clock.now();
-        let expires_at = now + options.ttl;
+        let expires_at = add_span(now, options.ttl);
         let record = TokenFlowRecord {
             token_hash: sha256_hash(token.expose_secret()),
             purpose: options.purpose,

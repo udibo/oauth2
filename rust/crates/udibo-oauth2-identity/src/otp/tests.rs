@@ -654,3 +654,15 @@ fn still_returns_an_expired_record() {
     block_on(store.create(r.clone())).unwrap();
     assert_eq!(active_id(&store, "a@b.co", "signin"), Some(r.id));
 }
+
+#[test]
+fn a_never_expiring_code_does_not_overflow_the_clock() {
+    let setup = Setup::new(|service| service.with_ttl(Duration::MAX));
+    let requested = setup.request("a@example.com", "signin").unwrap();
+    assert!(requested.expires_at > setup.clock.now() + Duration::from_secs(50 * 365 * 24 * 3600));
+    let code = setup.outbox.0.lock().unwrap()[0].0.clone();
+    assert_eq!(
+        setup.verify("a@example.com", "signin", &code),
+        VerifyOtpResult::Success
+    );
+}

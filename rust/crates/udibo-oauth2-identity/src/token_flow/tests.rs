@@ -322,3 +322,17 @@ fn invalidate_drops_the_subjects_pending_tokens_for_that_purpose_only() {
         Some("u1")
     );
 }
+
+#[test]
+fn a_never_expiring_token_does_not_overflow_the_clock() {
+    let (_store, tokens, clock) = setup();
+    let token = create(
+        &tokens,
+        CreateTokenOptions::new(TokenPurpose::PASSWORD_RESET, "u1", Duration::MAX),
+    );
+    clock.advance(Duration::from_secs(10 * 365 * 24 * 3600));
+    assert_eq!(
+        subject(block_on(tokens.validate(TokenPurpose::PASSWORD_RESET, &token)).unwrap()),
+        Some("u1".to_owned())
+    );
+}

@@ -843,3 +843,15 @@ fn memory_store_set_times_new_record_from_its_clock() {
         assert_eq!(store.get("u1", at(NOW + 3_600_000)).await.unwrap(), None);
     });
 }
+
+#[test]
+fn a_permanent_lock_does_not_overflow_the_clock() {
+    block_on(async {
+        let harness = Harness::new();
+        let lockout = harness.lockout(1, Duration::MAX);
+        let result = lockout.record_failure("u1").await.unwrap();
+        assert!(result.just_locked);
+        harness.set(NOW + 10 * 365 * 24 * 3_600_000);
+        assert!(lockout.status("u1").await.unwrap().locked);
+    });
+}

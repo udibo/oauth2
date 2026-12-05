@@ -30,6 +30,21 @@ pub(crate) fn random_uuid() -> String {
     out
 }
 
+/// About a century: the stand-in for "forever" when `now + span` would
+/// overflow `SystemTime`, as TypeScript's `Infinity` durations do.
+const FOREVER: std::time::Duration = std::time::Duration::from_secs(100 * 365 * 24 * 60 * 60);
+
+/// `now + span`, clamped so a huge span (`Duration::MAX` for "never") cannot
+/// panic on overflow.
+pub(crate) fn add_span(
+    now: std::time::SystemTime,
+    span: std::time::Duration,
+) -> std::time::SystemTime {
+    now.checked_add(span)
+        .or_else(|| now.checked_add(FOREVER))
+        .unwrap_or(now)
+}
+
 /// Whether `c` is whitespace to JavaScript's `String.prototype.trim` and the
 /// regular expression `\s`: Unicode `White_Space` without U+0085, plus U+FEFF.
 pub(crate) fn is_js_whitespace(c: char) -> bool {

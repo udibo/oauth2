@@ -19,6 +19,7 @@ use async_trait::async_trait;
 use indexmap::IndexMap;
 use udibo_oauth2::clock::{Clock, SystemClock};
 
+use crate::encoding::add_span;
 use crate::error::IdentityError;
 
 /// One account's lockout state.
@@ -340,7 +341,7 @@ impl AccountLockout {
             }
             match self
                 .store
-                .lock(user_id, failures, now + self.lock_duration, now)
+                .lock(user_id, failures, add_span(now, self.lock_duration), now)
                 .await?
             {
                 Some(until) => {
