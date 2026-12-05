@@ -86,3 +86,17 @@ fn introspection_exp_rounds_down_on_both_sides_of_the_epoch() {
     assert_eq!(epoch_seconds_of(at(-500)), -1);
     assert_eq!(epoch_seconds_of(at(-1000)), -1);
 }
+
+#[test]
+fn built_in_grant_types_follow_the_spec_order() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../spec/metadata.yaml");
+    let text = std::fs::read_to_string(path).unwrap();
+    let order: Vec<&str> = text
+        .split("grant_type_order:\n")
+        .nth(1)
+        .unwrap()
+        .lines()
+        .map_while(|line| line.strip_prefix("  - "))
+        .collect();
+    assert_eq!(order, BUILT_IN_GRANT_TYPES);
+}

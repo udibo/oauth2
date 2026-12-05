@@ -20,6 +20,7 @@ use http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, PRAGMA, WWW_AUTHE
 use http::request::Parts;
 use http::{Method, StatusCode};
 use serde_json::{Value, json};
+use udibo_oauth2::authorization::grants::{BUILT_IN_GRANT_TYPES, ClientCredentialsGrant};
 use udibo_oauth2::authorization::{
     AuthenticatedClient, AuthorizationServer, Grant, IssuedToken, OnRotatedOutRevocation,
     RotatedOutRevocation, ServerContext, TokenBinding, TokenRequest,
@@ -323,7 +324,7 @@ mod build {
         assert_eq!(error.code(), ErrorCode::Server);
         assert_eq!(
             error.description(),
-            Some("two grants are registered for the grant type \"urn:example:issue\"")
+            Some("two grants use the grant type \"urn:example:issue\"; register one")
         );
     }
 
@@ -362,6 +363,35 @@ mod build {
             |builder| builder,
         );
         assert_eq!(server.grant_types().collect::<Vec<_>>(), ["b", "a"]);
+    }
+
+    #[test]
+    fn lists_built_in_slots_first_in_their_order() {
+        let (server, _) = harness(vec![IssueGrant::new("b")], |builder| {
+            builder.client_credentials(ClientCredentialsGrant::new())
+        });
+        assert_eq!(
+            server.grant_types().collect::<Vec<_>>(),
+            ["client_credentials", "b"]
+        );
+    }
+
+    #[test]
+    fn refuses_an_extra_grant_of_a_built_in_type() {
+        for grant_type in BUILT_IN_GRANT_TYPES {
+            let inner = StaticResolver::new(context_with(Some(ISSUER)));
+            let error = AuthorizationServer::<App, _>::builder(inner)
+                .grant(IssueGrant::new(grant_type))
+                .build()
+                .unwrap_err();
+            assert_eq!(error.code(), ErrorCode::Server);
+            assert_eq!(
+                error.description().unwrap(),
+                format!(
+                    "the extra grant \"{grant_type}\" uses a built-in grant type; register it in its own slot"
+                )
+            );
+        }
     }
 }
 
@@ -1420,17 +1450,7 @@ mod metadata {
     }
 
     #[test]
-    fn advertises_the_device_endpoint_with_a_device_grant_or_a_configured_url() {
-        let (server, _) = harness(
-            vec![IssueGrant::new(
-                "urn:ietf:params:oauth:grant-type:device_code",
-            )],
-            |builder| builder,
-        );
-        assert_eq!(
-            document(&server)["device_authorization_endpoint"],
-            format!("{ISSUER}/device_authorization")
-        );
+    fn advertises_the_device_endpoint_only_with_a_configured_url() {
         let (server, _) = default_server();
         assert!(
             document(&server)
