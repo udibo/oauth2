@@ -185,6 +185,35 @@ runTokenStoreContractTests<TestClient, TestUser>({
     ),
 });
 
+const tokenStoreClock = new ManualClock(Date.UTC(2040, 0, 1));
+runTokenStoreContractTests<TestClient, TestUser>({
+  describeName:
+    "MemoryTokenStore on a manual clock satisfies the contract built from that clock",
+  supportedRefreshResource: "https://api.example.com/inventory",
+  clock: tokenStoreClock,
+  advance: (ms) => tokenStoreClock.advance(ms),
+  makeServices: () => {
+    const userService = new MemoryUserService<TestUser>();
+    const clientService = new MemoryClientService<TestClient, TestUser>({
+      userService,
+    });
+    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+      clientService,
+      userService,
+      clock: tokenStoreClock,
+    });
+    return { userService, clientService, tokenService };
+  },
+  addUser: (svc, user, pw) =>
+    (svc as MemoryUserService<TestUser>).add(user, pw),
+  addClient: (svc, client, secret, ownerUserId) =>
+    (svc as MemoryClientService<TestClient, TestUser>).add(
+      client,
+      secret,
+      ownerUserId,
+    ),
+});
+
 runTokenPolicyContractTests<TestClient, TestUser>({
   describeName: "defaultTokenPolicy satisfies TokenPolicy contract",
   makePolicy: () => defaultTokenPolicy({ refreshTokenMaxLifetime: 30 * 86400 }),

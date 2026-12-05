@@ -14,6 +14,7 @@ import {
   InvalidRequestError,
   InvalidScopeError,
   InvalidTargetError,
+  ServerError,
 } from "../../errors.ts";
 import {
   assertStoredResource,
@@ -277,6 +278,11 @@ export class RefreshTokenGrant<
       // revoke the entire family so neither party keeps a live session.
       const replayed =
         await tokenService.getRevokedRefreshToken(refreshTokenStr);
+      if (replayed && typeof replayed.client.id !== "string") {
+        throw new ServerError(
+          "the token store returned a revoked refresh token whose client id is not a string",
+        );
+      }
       if (
         replayed?.familyId &&
         replayed.client.id === client.id &&

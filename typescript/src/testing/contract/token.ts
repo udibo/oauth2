@@ -145,6 +145,12 @@ export interface TokenStoreContractOptions<
    * {@linkcode systemClock}.
    */
   clock?: Clock;
+  /**
+   * Lets `ms` milliseconds pass on the store's clock, for the cases that
+   * need time to elapse. Pass `(ms) => clock.advance(ms)` with a
+   * `ManualClock`. Defaults to waiting that long in real time.
+   */
+  advance?(ms: number): Promise<void> | void;
 }
 
 const defaultMakeUser = <U extends MemoryUserShape>(seq: number): U =>
@@ -169,6 +175,7 @@ export function runTokenStoreContractTests<
   S extends ScopeInterface = BasicScope,
 >(options: TokenStoreContractOptions<C, U, S>): void {
   const clock = options.clock ?? systemClock;
+  const advance = options.advance ?? ((ms: number) => delay(ms));
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;
   const makeScope = options.makeScope ?? defaultMakeScope<S>;
@@ -1020,7 +1027,7 @@ export function runTokenStoreContractTests<
           "a token rotated out a moment ago is inside a one-second grace",
         ).toBe(true);
 
-        await delay(1_200);
+        await advance(1_200);
 
         expect(
           await tokenService.isWithinReplayGrace(tombstone, 1),

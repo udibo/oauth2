@@ -1,5 +1,5 @@
 {
-  "description": "Single resource indicator syntax (RFC 8707) for opted-in resource-bound issuance: one absolute URI without a fragment, kept exactly as spelled. A bracketed host is a valid IPv6 literal as the WHATWG URL parser reads it, with tab, LF and CR refused (the parser would strip them), or an RFC 3986 IPvFuture literal checked by syntax alone; an IPv6 zone identifier is refused. Ports must be digits but their range is not checked. A `valid: false` case is answered with invalid_target.",
+  "description": "Single resource indicator syntax (RFC 8707) for opted-in resource-bound issuance: one absolute URI without a fragment, kept exactly as spelled. Everything except a bracketed host is checked as RFC 3986 syntax, not by a URL library: a port must be digits and its range is not checked (an empty port and :99999 are accepted), and the scheme and host keep their case. A bracketed host is a valid IPv6 literal as the WHATWG URL parser reads it, with tab, LF and CR refused (the parser would strip them), or an RFC 3986 IPvFuture literal checked by syntax alone; an IPv6 zone identifier is refused. A `valid: false` case is answered with invalid_target. This file covers one value's syntax only; repeated resource parameters and matching against the server's resource policy are not here.",
   "cases": [
     {
       "name": "empty",
@@ -38,7 +38,7 @@
     },
     {
       "name": "trailing Unicode separator",
-      "value": "https://api.example.com/workspaces/one ",
+      "value": "https://api.example.com/workspaces/one\u2028",
       "valid": false
     },
     {
@@ -48,7 +48,7 @@
     },
     {
       "name": "Unicode IRI",
-      "value": "https://api.example.com/workspaces/one/é",
+      "value": "https://api.example.com/workspaces/one/\u00e9",
       "valid": false
     },
     {
@@ -185,6 +185,81 @@
       "name": "URN with query",
       "value": "urn:example:inventory?version=1",
       "valid": true
+    },
+    {
+      "name": "IPv6 with an IPv4 tail",
+      "value": "https://[::ffff:192.0.2.1]/api",
+      "valid": true
+    },
+    {
+      "name": "IPv6 unspecified address",
+      "value": "https://[::]/api",
+      "valid": true
+    },
+    {
+      "name": "empty brackets",
+      "value": "https://[]/api",
+      "valid": false
+    },
+    {
+      "name": "IPv6 uppercase hex kept as spelled",
+      "value": "https://[2001:DB8::1]/api",
+      "valid": true
+    },
+    {
+      "name": "IPv6 un-encoded zone identifier",
+      "value": "https://[fe80::1%eth0]/api",
+      "valid": false
+    },
+    {
+      "name": "IPv6 literal with a space",
+      "value": "https://[2001:db8:: 1]/api",
+      "valid": false
+    },
+    {
+      "name": "IPv6 literal with a control character",
+      "value": "https://[2001:db8::\u00011]/api",
+      "valid": false
+    },
+    {
+      "name": "IPvFuture without a version digit",
+      "value": "https://[v.x]/api",
+      "valid": false
+    },
+    {
+      "name": "IPvFuture with a non-hex version",
+      "value": "https://[vG.x]/api",
+      "valid": false
+    },
+    {
+      "name": "scheme only",
+      "value": "https:",
+      "valid": true
+    },
+    {
+      "name": "empty host",
+      "value": "https:///path",
+      "valid": true
+    },
+    {
+      "name": "uppercase scheme kept as spelled",
+      "value": "HTTPS://api.example.com/api",
+      "valid": true
+    },
+    {
+      "name": "percent-encoded NUL in the path",
+      "value": "https://api.example.com/a%00b",
+      "valid": true
+    },
+    {
+      "name": "trailing tab",
+      "value": "https://api.example.com/api\t",
+      "valid": false
+    },
+    {
+      "name": "leading NUL",
+      "value": "\u0000https://api.example.com/api",
+      "valid": false
     }
   ]
 }

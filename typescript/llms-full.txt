@@ -11038,20 +11038,22 @@ should not be enabled for new deployments.
     `onCodeReuse` names the presenting client, which is the code's own client
     only when `revokeCode` honors `client`.
   - The grant claims the code and saves its token in one step through the
-    required `exchangeCode`, so a replay always finds the token to revoke.
+    required `exchangeCode`, so with a store whose `exchangeCode` is atomic,
+    as the contract requires, a replay finds the token to revoke.
     Its outcomes are listed in
     [`spec/exchange.yaml`](https://github.com/udibo/oauth2/blob/main/spec/exchange.yaml).
 
-  `MemoryTokenStore` honors `client` and `codeVerifierHash`, and implements
-  `exchangeCode` when constructed with the `authorizationCodeService` it shares
-  with the grant.
+  `MemoryTokenStore` honors `client` and `codeVerifierHash`. Its
+  `exchangeCode` claims from the `authorizationCodeService` it shares with the
+  grant, and throws `ServerError` when the store was constructed without one.
 
 - **Device authorization grant.** The grant redeems an approved device code
   and saves its token in one step through the required
   `TokenStore.exchangeDeviceCode`, so a save that fails leaves the approval
   for the device's next poll.
-  `MemoryTokenStore` implements `exchangeDeviceCode` when constructed with
-  the `deviceAuthorizationService` it shares with the grant. The package never
+  `MemoryTokenStore`'s `exchangeDeviceCode` claims from the
+  `deviceAuthorizationService` it shares with the grant, and throws
+  `ServerError` when the store was constructed without one. The package never
   calls `approve` or `deny`; whether a late or repeated decision is refused is
   up to the store, which the contract requires, including for an approval that
   overlaps the claim.

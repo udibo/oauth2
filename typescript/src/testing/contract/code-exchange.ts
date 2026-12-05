@@ -487,7 +487,7 @@ export function runCodeExchangeContractTests<
       const exchange = await tokenService.exchangeCode(
         presented.code,
         { ...presented, code: other.code },
-        token,
+        { ...token, code: other.code },
       );
 
       expect(exchange.kind).toBe("exchanged");
@@ -502,6 +502,10 @@ export function runCodeExchangeContractTests<
         await tokenService.revokeCode(presented.code, client),
         "revokeCode must find the token by the presented code",
       ).toBe(true);
+      expect(
+        await tokenService.getToken(token.accessToken),
+        "the token is revoked with the presented code",
+      ).toBe(undefined);
     });
 
     it("gives concurrent exchanges of one code exactly one token [contract:code-exchange/gives-concurrent-exchanges-code-exactly]", async () => {
