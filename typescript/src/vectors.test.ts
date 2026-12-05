@@ -9,6 +9,7 @@ import {
   hashRecoveryCode,
   normalizeRecoveryCode,
 } from "./identity/mfa/recovery-codes.ts";
+import { EncryptedCookieSessionStore } from "./adapters/hono/bff/session-store.ts";
 import { generateTotpCode, verifyTotpCode } from "./identity/mfa/totp.ts";
 import { hashPassword, verifyPassword } from "./identity/password.ts";
 import { BasicScope } from "./models/scope.ts";
@@ -258,6 +259,34 @@ describe("legacy-password-hashes.json", () => {
   for (const c of file.bcrypt) {
     it(`bcrypt is 60 characters: ${c.name}`, () => {
       expect(c.hash).toMatch(/^\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}$/);
+    });
+  }
+});
+
+describe("bff-session-cookie.json", () => {
+  const file = vectors<{
+    secret: string;
+    key_context: string;
+    now_ms: number;
+    session: Record<string, unknown>;
+    minimal: Record<string, unknown>;
+    sealed: Record<string, string>;
+    sealed_minimal: Record<string, string>;
+  }>("bff-session-cookie.json");
+  const store = new EncryptedCookieSessionStore({
+    secret: file.secret,
+    keyContext: file.key_context,
+    clock: { now: () => file.now_ms },
+  });
+
+  for (const [name, sealed] of Object.entries(file.sealed)) {
+    it(`opens ${name}`, async () => {
+      expect(await store.read(sealed)).toMatchObject(file.session);
+    });
+  }
+  for (const [name, sealed] of Object.entries(file.sealed_minimal)) {
+    it(`opens minimal ${name}`, async () => {
+      expect(await store.read(sealed)).toMatchObject(file.minimal);
     });
   }
 });

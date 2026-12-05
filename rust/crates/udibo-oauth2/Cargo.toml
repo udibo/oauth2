@@ -18,6 +18,7 @@ aws-lc-rs = { workspace = true, optional = true }
 base64.workspace = true
 bytes.workspace = true
 ed25519-dalek = { workspace = true, optional = true }
+futures-channel = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true, features = ["std"] }
 getrandom = { workspace = true, optional = true }
 hkdf = { workspace = true, optional = true }
@@ -81,7 +82,7 @@ authorization = ["resource", "dep:async-trait", "dep:tracing"]
 # The client for confidential and public applications.
 client = ["dep:async-trait", "dep:futures-util"]
 # Backend-for-frontend sessions built on the client.
-bff = ["client"]
+bff = ["client", "dep:futures-channel", "dep:tracing"]
 # The public suffix list, for redirect URI and origin checks.
 public-suffix = []
 # HTTP transport for the client and JWKS fetches, through reqwest.

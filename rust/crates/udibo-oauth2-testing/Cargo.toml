@@ -12,6 +12,7 @@ categories.workspace = true
 keywords.workspace = true
 
 [dependencies]
+futures-channel = { workspace = true, optional = true }
 futures-executor.workspace = true
 futures-util.workspace = true
 serde_json = { workspace = true, optional = true }
@@ -34,6 +35,8 @@ aws-lc-rs = ["udibo-oauth2/aws-lc-rs"]
 rust-crypto = ["udibo-oauth2/rust-crypto"]
 # The contract suites for the client's storage.
 client = ["udibo-oauth2/client"]
+# The contract suite for BFF session stores.
+bff = ["client", "udibo-oauth2/bff", "dep:serde_json", "dep:futures-channel"]
 # The contract suites for the identity stores in udibo-oauth2-identity.
 identity = ["dep:udibo-oauth2-identity", "dep:serde_json", "aws-lc-rs", "udibo-oauth2/test-keys"]
 

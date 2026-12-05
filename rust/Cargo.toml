@@ -20,6 +20,7 @@ bcrypt = { version = "0.19", default-features = false, features = ["std"] }
 aes-gcm = "0.11"
 base64 = "0.23"
 bytes = "1"
+futures-channel = { version = "0.3", default-features = false, features = ["alloc"] }
 futures-executor = { version = "0.3", default-features = false, features = ["std"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }

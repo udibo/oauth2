@@ -46,6 +46,8 @@ pub mod discovery_cache;
 pub mod dpop_replay_store;
 pub mod dpop_token_storage;
 #[cfg(feature = "identity")]
+pub mod identity_session;
+#[cfg(feature = "identity")]
 pub mod identity_user_store;
 #[cfg(feature = "identity")]
 pub mod lockout_store;
@@ -57,6 +59,8 @@ pub mod otp_store;
 pub mod passkey_store;
 #[cfg(feature = "identity")]
 pub mod rate_limit_store;
+#[cfg(feature = "bff")]
+pub mod session_store;
 pub mod token_exchange;
 #[cfg(feature = "identity")]
 pub mod token_flow_store;
@@ -745,6 +749,8 @@ macro_rules! __contract_suite {
     };
 }
 
+#[cfg(feature = "bff")]
+pub use crate::run_session_store_contract_tests;
 #[cfg(feature = "client")]
 pub use crate::{run_auth_request_storage_contract_tests, run_discovery_cache_contract_tests};
 pub use crate::{
@@ -758,10 +764,15 @@ pub use crate::{
 };
 #[cfg(feature = "identity")]
 pub use crate::{
-    run_identity_user_store_contract_tests, run_lockout_store_contract_tests,
-    run_mfa_store_contract_tests, run_otp_store_contract_tests,
+    run_identity_user_store_contract_tests, run_listable_session_service_contract_tests,
+    run_lockout_store_contract_tests, run_mfa_store_contract_tests, run_otp_store_contract_tests,
     run_passkey_challenge_store_contract_tests, run_passkey_store_contract_tests,
-    run_rate_limit_store_contract_tests, run_token_flow_store_contract_tests,
+    run_rate_limit_store_contract_tests, run_revocable_session_service_contract_tests,
+    run_token_flow_store_contract_tests,
+};
+#[cfg(feature = "identity")]
+pub use identity_session::{
+    ListableSessionServiceFixture, RevocableSessionServiceFixture, SessionState,
 };
 #[cfg(feature = "identity")]
 pub use identity_user_store::{IdentityUserContractProfile, IdentityUserStoreFixture, ResetStep};
@@ -775,5 +786,7 @@ pub use otp_store::OtpStoreFixture;
 pub use passkey_store::{PasskeyChallengeStoreFixture, PasskeyStoreFixture};
 #[cfg(feature = "identity")]
 pub use rate_limit_store::RateLimitStoreFixture;
+#[cfg(feature = "bff")]
+pub use session_store::SessionStoreFixture;
 #[cfg(feature = "identity")]
 pub use token_flow_store::TokenFlowStoreFixture;

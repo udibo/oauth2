@@ -28,6 +28,9 @@ compile_error!(
 #[cfg_attr(docsrs, doc(cfg(feature = "authorization")))]
 pub mod authorization;
 pub mod basic_auth;
+#[cfg(feature = "bff")]
+#[cfg_attr(docsrs, doc(cfg(feature = "bff")))]
+pub mod bff;
 #[cfg(feature = "client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "client")))]
 pub mod client;
