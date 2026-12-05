@@ -624,11 +624,10 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   your stores let it.** It drops the subject's pending sign-in links
   (`TokenFlowStore.deleteBySubject(TokenPurpose.SignIn, userId)`) and the
   pending sign-in code (`OtpStore.invalidate(email, purpose)`) after the
-  password changes. Both calls are best-effort: `deleteBySubject` is
-  **optional** on `TokenFlowStore`, so a store that does not implement it leaves
-  outstanding links redeemable until they expire, and a store that throws is
-  logged rather than failing the reset — the password has already changed by
-  that point. The OTP half also depends on the reset token carrying
+  password changes. Both calls are best-effort: a store that throws is logged
+  rather than failing the reset, because the password has already changed by
+  that point, and the links or code it failed to drop stay redeemable until
+  they expire. The OTP half also depends on the reset token carrying
   `data.email`, which `requestPasswordReset` sets; an app that mints reset
   tokens by calling `TokenFlowService.create` itself gets the link half only.
   Account-unlock and email-verification links are deliberately untouched —

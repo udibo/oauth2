@@ -35,11 +35,14 @@ import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { DirectClient } from "@udibo/oauth2/client";
 import type { BasicScope } from "@udibo/oauth2/server";
 import {
+  type AuthorizationCode,
   AuthorizationCodeGrant,
+  type AuthorizationCodeServiceInterface,
   ClientCredentialsGrant,
   type DeviceAuthorization,
   DeviceAuthorizationGrant,
   type DeviceAuthorizationKey,
+  type DeviceAuthorizationServiceInterface,
   deviceAuthorizationKey,
   defaultTokenPolicy,
   localAuthServerFetch,
@@ -128,9 +131,8 @@ const clientService = new MemoryClientService<DemoClient, DemoUser>({
  */
 export const issuerSession = new AsyncLocalStorage<string>();
 
-type DemoAuthorizationCode = Parameters<
-  MemoryAuthorizationCodeService<DemoClient, DemoUser>["save"]
->[0];
+type DemoAuthorizationCode = AuthorizationCode<DemoClient, DemoUser>;
+type DemoDeviceAuthorization = DeviceAuthorization<DemoClient, DemoUser>;
 
 interface PendingCode {
   expiresAt: Date;
@@ -138,23 +140,44 @@ interface PendingCode {
 }
 
 /**
- * The in-memory code store plus a by-user index of the codes not yet
- * exchanged, so a password reset can end a code minted before it. Each code
- * also exchanges only while the IDP session that granted it is live, so a
- * code an authorize request saves after the reset ended that session is
- * refused too. A database-backed code store keeps the user and IDP session
- * ids on the code row instead.
+ * Wraps a code store with a by-user index of the codes not yet exchanged, so
+ * a password reset can end a code minted before it. Each code also exchanges
+ * only while the IDP session that granted it is live, so a code an authorize
+ * request saves after the reset ended that session is refused too. A
+ * database-backed code store keeps the user and IDP session ids on the code
+ * row instead.
  */
-class AppAuthorizationCodeService extends MemoryAuthorizationCodeService<
+class SessionBoundCodeService implements AuthorizationCodeServiceInterface<
   DemoClient,
   DemoUser
 > {
+  readonly #codes: AuthorizationCodeServiceInterface<DemoClient, DemoUser>;
   readonly #pendingByUser = new Map<string, Map<string, PendingCode>>();
 
-  override async save(
+  constructor(codes: AuthorizationCodeServiceInterface<DemoClient, DemoUser>) {
+    this.#codes = codes;
+  }
+
+  generateCode(
+    client: DemoClient,
+    user: DemoUser,
+    scope?: BasicScope | null,
+  ): Promise<string> {
+    return this.#codes.generateCode(client, user, scope);
+  }
+
+  expiresAt(
+    client: DemoClient,
+    user: DemoUser,
+    scope?: BasicScope | null,
+  ): Promise<Date> {
+    return this.#codes.expiresAt(client, user, scope);
+  }
+
+  async save(
     authorizationCode: DemoAuthorizationCode,
   ): Promise<DemoAuthorizationCode> {
-    const saved = await super.save(authorizationCode);
+    const saved = await this.#codes.save(authorizationCode);
     let pending = this.#pendingByUser.get(authorizationCode.user.id);
     if (!pending) {
       pending = new Map();
@@ -171,8 +194,8 @@ class AppAuthorizationCodeService extends MemoryAuthorizationCodeService<
     return saved;
   }
 
-  override async get(code: string): Promise<DemoAuthorizationCode | undefined> {
-    const authorizationCode = await super.get(code);
+  async get(code: string): Promise<DemoAuthorizationCode | undefined> {
+    const authorizationCode = await this.#codes.get(code);
     if (!authorizationCode) return undefined;
     const issuerSessionId = this.#pendingByUser
       .get(authorizationCode.user.id)
@@ -183,13 +206,17 @@ class AppAuthorizationCodeService extends MemoryAuthorizationCodeService<
     return authorizationCode;
   }
 
+  revoke(code: string): Promise<boolean> {
+    return this.#codes.revoke(code);
+  }
+
   /** Revokes every code issued to `userId` that has not been exchanged. */
   async revokeAllByUser(userId: string): Promise<void> {
     const pending = this.#pendingByUser.get(userId);
     if (!pending) return;
     for (const code of pending.keys()) {
       pending.delete(code);
-      await this.revoke(code);
+      await this.#codes.revoke(code);
     }
   }
 }
@@ -202,27 +229,69 @@ interface IssuedDeviceCode {
 }
 
 /**
- * The in-memory device store plus a by-user index of the approvals no device
- * has exchanged yet, so a password reset can end an approval given before it.
- * A device's poll also sees its approval only while the IDP session that gave
+ * Wraps a device store with a by-user index of the approvals no device has
+ * exchanged yet, so a password reset can end an approval given before it. A
+ * device's poll also sees its approval only while the IDP session that gave
  * it is live, so an approval stored after the reset ended that session is
  * refused too.
  */
-class AppDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
+class SessionBoundDeviceService implements DeviceAuthorizationServiceInterface<
   DemoClient,
-  DemoUser
+  DemoUser,
+  BasicScope
 > {
+  readonly #devices: DeviceAuthorizationServiceInterface<
+    DemoClient,
+    DemoUser,
+    BasicScope
+  >;
   readonly #approvedByUser = new Map<
     string,
-    Map<string, DeviceAuthorization<DemoClient, DemoUser>>
+    Map<string, DemoDeviceAuthorization>
   >();
   readonly #issuedByDeviceCode = new Map<string, IssuedDeviceCode>();
   readonly #issuedByUserCode = new Map<string, IssuedDeviceCode>();
 
-  override async save(
-    authorization: DeviceAuthorization<DemoClient, DemoUser>,
-  ): Promise<DeviceAuthorization<DemoClient, DemoUser>> {
-    const saved = await super.save(authorization);
+  constructor(
+    devices: DeviceAuthorizationServiceInterface<
+      DemoClient,
+      DemoUser,
+      BasicScope
+    >,
+  ) {
+    this.#devices = devices;
+  }
+
+  get lifetime(): number {
+    return this.#devices.lifetime;
+  }
+
+  get interval(): number {
+    return this.#devices.interval;
+  }
+
+  generateDeviceCode(
+    client: DemoClient,
+    scope?: BasicScope | null,
+  ): Promise<string> {
+    return this.#devices.generateDeviceCode(client, scope);
+  }
+
+  generateUserCode(
+    client: DemoClient,
+    scope?: BasicScope | null,
+  ): Promise<string> {
+    return this.#devices.generateUserCode(client, scope);
+  }
+
+  expiresAt(client: DemoClient, scope?: BasicScope | null): Promise<Date> {
+    return this.#devices.expiresAt(client, scope);
+  }
+
+  async save(
+    authorization: DemoDeviceAuthorization,
+  ): Promise<DemoDeviceAuthorization> {
+    const saved = await this.#devices.save(authorization);
     const now = Date.now();
     for (const [deviceCode, issued] of this.#issuedByDeviceCode) {
       if (issued.expiresAt.getTime() <= now) {
@@ -239,10 +308,10 @@ class AppDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
     return saved;
   }
 
-  override async getByDeviceCode(
+  async getByDeviceCode(
     deviceCode: string,
-  ): Promise<DeviceAuthorization<DemoClient, DemoUser> | undefined> {
-    const authorization = await super.getByDeviceCode(deviceCode);
+  ): Promise<DemoDeviceAuthorization | undefined> {
+    const authorization = await this.#devices.getByDeviceCode(deviceCode);
     if (!authorization?.authorized) return authorization;
     const issuerSessionId =
       this.#issuedByDeviceCode.get(deviceCode)?.issuerSessionId;
@@ -254,17 +323,23 @@ class AppDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
     return authorization;
   }
 
-  override async approve(
+  getByUserCode(
+    userCode: string,
+  ): Promise<DemoDeviceAuthorization | undefined> {
+    return this.#devices.getByUserCode(userCode);
+  }
+
+  async approve(
     key: DeviceAuthorizationKey,
     user: DemoUser,
     scope?: BasicScope | null,
-  ): Promise<DeviceAuthorization<DemoClient, DemoUser>> {
+  ): Promise<DemoDeviceAuthorization> {
     const issued =
       key.kind === "userCode"
         ? this.#issuedByUserCode.get(key.userCode)
         : this.#issuedByDeviceCode.get(key.deviceCode);
     const approvingSessionId = issuerSession.getStore();
-    const approved = await super.approve(key, user, scope);
+    const approved = await this.#devices.approve(key, user, scope);
     if (issued) issued.issuerSessionId = approvingSessionId;
     let pending = this.#approvedByUser.get(user.id);
     if (!pending) {
@@ -279,34 +354,53 @@ class AppDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
     return approved;
   }
 
+  deny(key: DeviceAuthorizationKey): Promise<DemoDeviceAuthorization> {
+    return this.#devices.deny(key);
+  }
+
+  updateLastPolled(
+    key: DeviceAuthorizationKey,
+    interval: number,
+  ): Promise<DemoDeviceAuthorization> {
+    return this.#devices.updateLastPolled(key, interval);
+  }
+
+  revoke(key: DeviceAuthorizationKey): Promise<boolean> {
+    return this.#devices.revoke(key);
+  }
+
   /** Revokes every approval `userId` gave that no device has exchanged. */
   async revokeAllByUser(userId: string): Promise<void> {
     const pending = this.#approvedByUser.get(userId);
     if (!pending) return;
     for (const [userCode, approved] of pending) {
       pending.delete(userCode);
-      await this.revoke(deviceAuthorizationKey(approved));
+      await this.#devices.revoke(deviceAuthorizationKey(approved));
     }
   }
 }
 
-const authorizationCodeService = new AppAuthorizationCodeService({
-  clientService,
-  userService,
-});
 /**
- * Device approvals, paired with the token service below so a device's poll
- * claims its approval and stores its token in one step.
+ * The code and device stores the token store claims from when it exchanges a
+ * code or a device's approval, so the claim and the token save happen in one
+ * step.
  */
-export const deviceService = new AppDeviceAuthorizationService({
+const codeStore = new MemoryAuthorizationCodeService<DemoClient, DemoUser>({
   clientService,
   userService,
 });
+const deviceStore = new MemoryDeviceAuthorizationService<DemoClient, DemoUser>({
+  clientService,
+  userService,
+});
+const authorizationCodeService = new SessionBoundCodeService(codeStore);
+/** Device approvals, bound to the IDP session that gave each one. */
+export const deviceService = new SessionBoundDeviceService(deviceStore);
 const tokenService = new MemoryTokenStore({
   clientService,
   userService,
-  authorizationCodeService,
-  deviceAuthorizationService: deviceService,
+  authorizationCodeService: codeStore,
+  deviceAuthorizationService: deviceStore,
 });
 const tokenPolicy = defaultTokenPolicy<DemoClient, DemoUser>();
 /** Mints the server's opaque access and refresh tokens. */

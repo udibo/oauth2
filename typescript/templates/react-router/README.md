@@ -33,7 +33,7 @@ already wired up:
 Copy this directory, or:
 
 ```bash
-npx degit udibo/oauth2/templates/react-router my-app
+npx degit udibo/oauth2/typescript/templates/react-router my-app
 ```
 
 ### Point `@udibo/oauth2` at a published version
@@ -207,8 +207,8 @@ The demo shortcuts to replace before shipping:
   `@udibo/oauth2/testing/contract` has conformance tests for yours. Keep the
   issuer session's 14-day expiry, which `readSession` enforces.
 - **Keep a password reset ending every session.** The code and token stores
-  need a way to revoke everything one user holds: `AppAuthorizationCodeService`
-  in `server/oauth2/server.ts` keeps a by-user index over the memory store, and
+  need a way to revoke everything one user holds: `SessionBoundCodeService`
+  in `server/oauth2/server.ts` wraps the memory store with a by-user index, and
   the token store implements `revokeByUser`; a database store deletes every row
   for the user id.
   Revoke the codes before the tokens, and keep the code exchange atomic

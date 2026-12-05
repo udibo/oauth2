@@ -33,8 +33,11 @@ import {
 } from "@udibo/oauth2/hono/bff";
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { DirectClient } from "@udibo/oauth2/client";
+import type { BasicScope } from "@udibo/oauth2/server";
 import {
+  type AuthorizationCode,
   AuthorizationCodeGrant,
+  type AuthorizationCodeServiceInterface,
   defaultTokenPolicy,
   localAuthServerFetch,
   opaqueTokenGenerator,
@@ -102,9 +105,7 @@ const clientService = new MemoryClientService<AppClient, AppUser>({
  */
 export const issuerSession = new AsyncLocalStorage<string>();
 
-type AppAuthorizationCode = Parameters<
-  MemoryAuthorizationCodeService<AppClient, AppUser>["save"]
->[0];
+type AppAuthorizationCode = AuthorizationCode<AppClient, AppUser>;
 
 interface PendingCode {
   expiresAt: Date;
@@ -112,23 +113,44 @@ interface PendingCode {
 }
 
 /**
- * The in-memory code store plus a by-user index of the codes not yet
- * exchanged, so a password reset can end a code minted before it. Each code
- * also exchanges only while the issuer session that granted it is live, so a
- * code an authorize request saves after the reset ended that session is
- * refused too. A database-backed code store keeps the user and issuer session
- * ids on the code row instead.
+ * Wraps a code store with a by-user index of the codes not yet exchanged, so
+ * a password reset can end a code minted before it. Each code also exchanges
+ * only while the issuer session that granted it is live, so a code an
+ * authorize request saves after the reset ended that session is refused too.
+ * A database-backed code store keeps the user and issuer session ids on the
+ * code row instead.
  */
-class AppAuthorizationCodeService extends MemoryAuthorizationCodeService<
+class SessionBoundCodeService implements AuthorizationCodeServiceInterface<
   AppClient,
   AppUser
 > {
+  readonly #codes: AuthorizationCodeServiceInterface<AppClient, AppUser>;
   readonly #pendingByUser = new Map<string, Map<string, PendingCode>>();
 
-  override async save(
+  constructor(codes: AuthorizationCodeServiceInterface<AppClient, AppUser>) {
+    this.#codes = codes;
+  }
+
+  generateCode(
+    client: AppClient,
+    user: AppUser,
+    scope?: BasicScope | null,
+  ): Promise<string> {
+    return this.#codes.generateCode(client, user, scope);
+  }
+
+  expiresAt(
+    client: AppClient,
+    user: AppUser,
+    scope?: BasicScope | null,
+  ): Promise<Date> {
+    return this.#codes.expiresAt(client, user, scope);
+  }
+
+  async save(
     authorizationCode: AppAuthorizationCode,
   ): Promise<AppAuthorizationCode> {
-    const saved = await super.save(authorizationCode);
+    const saved = await this.#codes.save(authorizationCode);
     let pending = this.#pendingByUser.get(authorizationCode.user.id);
     if (!pending) {
       pending = new Map();
@@ -145,8 +167,8 @@ class AppAuthorizationCodeService extends MemoryAuthorizationCodeService<
     return saved;
   }
 
-  override async get(code: string): Promise<AppAuthorizationCode | undefined> {
-    const authorizationCode = await super.get(code);
+  async get(code: string): Promise<AppAuthorizationCode | undefined> {
+    const authorizationCode = await this.#codes.get(code);
     if (!authorizationCode) return undefined;
     const issuerSessionId = this.#pendingByUser
       .get(authorizationCode.user.id)
@@ -157,25 +179,34 @@ class AppAuthorizationCodeService extends MemoryAuthorizationCodeService<
     return authorizationCode;
   }
 
+  revoke(code: string): Promise<boolean> {
+    return this.#codes.revoke(code);
+  }
+
   /** Revokes every code issued to `userId` that has not been exchanged. */
   async revokeAllByUser(userId: string): Promise<void> {
     const pending = this.#pendingByUser.get(userId);
     if (!pending) return;
     for (const code of pending.keys()) {
       pending.delete(code);
-      await this.revoke(code);
+      await this.#codes.revoke(code);
     }
   }
 }
 
-const authorizationCodeService = new AppAuthorizationCodeService({
+/**
+ * The code store the token store claims codes from when it exchanges one, so
+ * the claim and the token save happen in one step.
+ */
+const codeStore = new MemoryAuthorizationCodeService<AppClient, AppUser>({
   clientService,
   userService,
 });
+const authorizationCodeService = new SessionBoundCodeService(codeStore);
 const tokenService = new MemoryTokenStore({
   clientService,
   userService,
-  authorizationCodeService,
+  authorizationCodeService: codeStore,
 });
 const tokenPolicy = defaultTokenPolicy<AppClient, AppUser>();
 /** Mints the server's opaque access and refresh tokens. */

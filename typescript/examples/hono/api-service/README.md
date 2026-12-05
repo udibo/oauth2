@@ -38,7 +38,7 @@ endpoint) that needs to accept tokens but has no frontend of its own.
 
 This example is a pnpm workspace member that depends on the package through
 `@udibo/oauth2: workspace:*`, which resolves to the package's built `dist/`.
-From the repository root, install and build once:
+From the `typescript/` directory of the repository, install and build once:
 
 ```bash
 pnpm install

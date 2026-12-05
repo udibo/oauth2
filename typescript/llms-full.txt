@@ -194,7 +194,8 @@ For app-owned login, `verifyCaptcha` checks a bot-challenge token from a
 
 ## Examples
 
-From a checkout of this repository, with Node.js 24.2 or later and pnpm:
+From the `typescript/` directory of a checkout of this repository, with Node.js
+24.2 or later and pnpm:
 
 ```sh
 pnpm install
@@ -837,12 +838,13 @@ together per environment, and the
 ## Run the full example from a clone
 
 Install Node.js 24.2 or later, [pnpm](https://pnpm.io/installation), and Git,
-then check out the public package repository. The example is a workspace member
+then check out the public package repository. The TypeScript package lives in
+its `typescript/` directory, and the example is a workspace member
 that uses the package's built output, so build once before starting it:
 
 ```sh
 git clone https://github.com/udibo/oauth2.git
-cd oauth2
+cd oauth2/typescript
 pnpm install
 pnpm build
 pnpm --filter example-app-with-own-auth start
@@ -882,7 +884,7 @@ then follow these files:
 | [sessions.ts](https://github.com/udibo/oauth2/blob/main/typescript/examples/hono/app-with-own-auth/sessions.ts)               | The example's application session                        |
 | [main.test.ts](https://github.com/udibo/oauth2/blob/main/typescript/examples/hono/app-with-own-auth/main.test.ts)             | Successful flows and refused requests                    |
 
-Run its tests from the repository root:
+Run its tests from the `typescript/` directory:
 
 ```sh
 pnpm --filter example-app-with-own-auth test
@@ -3308,11 +3310,11 @@ approval waiting for the device's next poll (up to 30 minutes in
 a callback URL kept from before it signs the browser back in. Revoke the user's
 pending codes and device approvals (again an index on the user id), and do it
 before revoking the tokens: the grants claim a code or approval and store its
-tokens in one step when the token service implements `exchangeCode` and
+tokens in one step through the token store's `exchangeCode` and
 `exchangeDeviceCode`, so an exchange running during the reset either loses its
-claim or has stored tokens that the token revocation then finds. Pair the token
-service with both stores so those methods exist; without them the grant claims
-first and saves after, and a reset between the two misses the token. An
+claim or has stored tokens that the token revocation then finds.
+`MemoryTokenStore` claims from the code and device stores it is constructed
+with, so pass it both. An
 authorize request or device approval that read the login session just before
 the reset can still save a code or approval after the revocation, so also
 record which login session granted each one and refuse it at exchange once
@@ -4115,11 +4117,6 @@ values, whose conversion to milliseconds is also finite. An invalid value throws
 `RangeError` during construction, rather than producing an HTTP authentication
 refusal. You can change `ResourceServer.clockSkewSeconds` after construction; an
 invalid assignment throws `RangeError` and keeps the previous value.
-
-**Migration:** `ResourceServer.clockSkewSeconds` is now an accessor. Subclasses
-should configure it through the constructor option or assignment, rather than
-redeclaring it as a class field. Code that inspects own properties should read
-this property directly.
 
 **Don't let an `id_token` in.** The three checks above — `typ`, the required
 client-id claim, and the `id_token`-claim rejection — exist because an
@@ -11282,11 +11279,10 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   your stores let it.** It drops the subject's pending sign-in links
   (`TokenFlowStore.deleteBySubject(TokenPurpose.SignIn, userId)`) and the
   pending sign-in code (`OtpStore.invalidate(email, purpose)`) after the
-  password changes. Both calls are best-effort: `deleteBySubject` is
-  **optional** on `TokenFlowStore`, so a store that does not implement it leaves
-  outstanding links redeemable until they expire, and a store that throws is
-  logged rather than failing the reset — the password has already changed by
-  that point. The OTP half also depends on the reset token carrying
+  password changes. Both calls are best-effort: a store that throws is logged
+  rather than failing the reset, because the password has already changed by
+  that point, and the links or code it failed to drop stay redeemable until
+  they expire. The OTP half also depends on the reset token carrying
   `data.email`, which `requestPasswordReset` sets; an app that mints reset
   tokens by calling `TokenFlowService.create` itself gets the link half only.
   Account-unlock and email-verification links are deliberately untouched —
