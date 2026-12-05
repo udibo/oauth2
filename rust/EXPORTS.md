@@ -132,27 +132,27 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `ClientCredentialsGrantOptions` |  |  | Not ported: Replaced by builder methods on `ClientCredentialsGrant`: `with_resource_indicators`. |
 | `ClientCredentialsGrantServices` | `udibo_oauth2::authorization::ServerContext` | authorization |  |
 | `checkClientTokenSizes` | `udibo_oauth2::authorization::signing_keys::check_client_token_sizes` | authorization |  |
-| `CheckClientTokenSizesOptions` | `udibo_oauth2::authorization::signing_keys::CheckClientTokenSizesOptions` | authorization |  |
+| `CheckClientTokenSizesOptions` | `udibo_oauth2::authorization::signing_keys::CheckClientTokenSizesOptions` | authorization | Built with `CheckClientTokenSizesOptions::new(signing_keys, issuer)` and `with_` methods. |
 | `ClientTokenSizes` | `udibo_oauth2::authorization::signing_keys::ClientTokenSizes` | authorization |  |
-| `jwtTokenGenerator` | `udibo_oauth2::authorization::signing_keys::jwt_token_generator` | authorization |  |
-| `JwtTokenGeneratorOptions` | `udibo_oauth2::authorization::signing_keys::JwtTokenGeneratorOptions` | authorization |  |
+| `jwtTokenGenerator` | `udibo_oauth2::authorization::signing_keys::JwtTokenGenerator` | authorization | A struct implementing `TokenGenerator`, built with `JwtTokenGenerator::new(signing_keys, issuer)`. |
+| `JwtTokenGeneratorOptions` |  |  | Not ported: Replaced by builder methods on `JwtTokenGenerator`: `with_audience`, `with_lifetime`, `with_max_token_bytes`, `without_max_token_bytes`, `with_clock` and `with_user_claims` (a `UserClaims` implementation). |
 | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | `udibo_oauth2::authorization::signing_keys::DEFAULT_MAX_ACCESS_TOKEN_BYTES` | authorization |  |
 | `DEFAULT_MAX_ID_TOKEN_BYTES` | `udibo_oauth2::authorization::signing_keys::DEFAULT_MAX_ID_TOKEN_BYTES` | authorization |  |
-| `exportSigningKeyJwk` | `udibo_oauth2::authorization::signing_keys::export_signing_key_jwk` | authorization |  |
-| `GenerateSigningKeyOptions` | `udibo_oauth2::authorization::signing_keys::GenerateSigningKeyOptions` | authorization |  |
-| `generateSigningKey` | `udibo_oauth2::authorization::signing_keys::generate_signing_key` | authorization |  |
-| `importSigningKeyJwk` | `udibo_oauth2::authorization::signing_keys::import_signing_key_jwk` | authorization |  |
+| `exportSigningKeyJwk` | `udibo_oauth2::authorization::signing_keys::SigningKey::to_jwk` | authorization | Returns a `serde_json::Map`. Synchronous. |
+| `GenerateSigningKeyOptions` |  |  | Not ported: `SigningKey::generate` takes the algorithm as its argument. |
+| `generateSigningKey` | `udibo_oauth2::authorization::signing_keys::SigningKey::generate` | authorization | Takes the algorithm; there is no options object. |
+| `importSigningKeyJwk` | `udibo_oauth2::authorization::signing_keys::SigningKey::from_jwk` | authorization | Takes the JWK as a `serde_json::Map`. Synchronous. |
 | `RotatingSigningKeyProvider` | `udibo_oauth2::authorization::signing_keys::RotatingSigningKeyProvider` | authorization |  |
-| `RotatingSigningKeyProviderOptions` | `udibo_oauth2::authorization::signing_keys::RotatingSigningKeyProviderOptions` | authorization |  |
-| `SIGNING_ALGORITHMS` | `udibo_oauth2::authorization::signing_keys::SIGNING_ALGORITHMS` | authorization |  |
+| `RotatingSigningKeyProviderOptions` |  |  | Not ported: `RotatingSigningKeyProvider::new(current, previous)` takes the two key lists. |
+| `SIGNING_ALGORITHMS` | `udibo_oauth2::models::SigningAlgorithm::ALL` |  |  |
 | `SigningAlgorithm` | `udibo_oauth2::models::SigningAlgorithm` |  | In `models` because `Client` names it without the `authorization` feature. |
 | `SigningKey` | `udibo_oauth2::authorization::signing_keys::SigningKey` | authorization |  |
 | `SigningKeyProvider` | `udibo_oauth2::authorization::signing_keys::SigningKeyProvider` | authorization |  |
-| `signJwt` | `udibo_oauth2::authorization::signing_keys::sign_jwt` | authorization |  |
+| `signJwt` | `udibo_oauth2::authorization::signing_keys::SigningKey::sign_jwt` | authorization | Synchronous; the payload is anything that implements `Serialize`. |
 | `StaticSigningKeyProvider` | `udibo_oauth2::authorization::signing_keys::StaticSigningKeyProvider` | authorization |  |
-| `JwtAccessTokenClient` | `udibo_oauth2::authorization::signing_keys::JwtAccessTokenClient` | authorization |  |
+| `JwtAccessTokenClient` |  |  | Not ported: The generator reads the `Client` trait's `access_token_signed_response_alg` and `access_token_format`. |
 | `TokenSize` | `udibo_oauth2::authorization::signing_keys::TokenSize` | authorization |  |
-| `verifyJwt` | `udibo_oauth2::authorization::signing_keys::verify_jwt` | authorization |  |
+| `verifyJwt` | `udibo_oauth2::authorization::signing_keys::verify_jwt` | authorization | Synchronous; returns `Option<Map>` where the TypeScript resolves `undefined`. |
 | `VerifyJwtOptions` | `udibo_oauth2::authorization::signing_keys::VerifyJwtOptions` | authorization |  |
 | `RefreshTokenGrant` | `udibo_oauth2::authorization::grants::RefreshTokenGrant` | authorization |  |
 | `RefreshTokenGrantOptions` |  |  | Not ported: Replaced by builder methods on `RefreshTokenGrant`: `with_replay_grace`, `with_resource_indicators`, `with_clock` and `on_token_reuse`. |
