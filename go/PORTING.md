@@ -61,7 +61,7 @@ serialization. `Refresh` returns the rotated token or retains the old one when
 the issuer omits its replacement. `DoBearer` requires a trusted resource origin
 chosen by the application. It checks the request against that origin before
 attaching the credential. A successful callback supplies OAuth credentials.
-Applications that establish OIDC identity also need ID token verification.
+Applications can verify the ID token from a code exchange with `DirectClient.VerifyIDToken`.
 
 The JWKS reader uses go-jose v4 for asymmetric signature verification and
 accepts ES256 and RS256 by default. It requires the RFC 9068 access-token
@@ -84,6 +84,13 @@ peer during dialing and connects directly. Applications using a custom
 transport own its network policy. `DoResourceWithRefresh` makes one retry
 for a replayable request after a matching invalid-token challenge and returns
 the updated credential to the session owner.
+
+A Go client exposes upstream protocol errors to its caller with
+`Error.IsUpstream`. Endpoint conversion and response writing redact those
+errors to `server_error`. Wrapped service errors retain the cause privately.
+The exchange classifier inspects wrapped local OAuth errors as specified in
+`spec/exchange.yaml`; an upstream error never spends the presented code.
+The BFF callback maps access denial and token refusal to fixed public codes.
 
 ## Authorization server
 
@@ -142,10 +149,10 @@ issuer-signed ID token and passes its subject to the host to end the matching
 browser session. Logout redirects must exactly match the client's registration.
 
 Run `go run ./cmd/conformance-server --exit-with-stdin` to start the seedable
-Go issuer. Add `--client` for the direct client harness. Both accept
+Go issuer. Add `--client` for the direct client harness or `--bff` for the browser BFF harness. All three accept
 `--port` and expose a manual clock. CI runs the full shared server catalog
 against Go and exercises the four cross scenarios with a Go client and Go
-issuer and in both directions with TypeScript. CI archives the shared runner
+issuer and in both directions with TypeScript. The BFF runner exercises real browser-facing routes against its fake issuer and upstream. CI archives the shared runner
 JSON reports for each supported toolchain. The scenario check reconciles the passing IDs with the Go ledger.
 
 ## Identity credentials
@@ -194,10 +201,11 @@ redirect, browser binding and state. It verifies the stored binding, the
 initiating issuer policy and the ten-minute expiry before exchange. The PKCE
 verifier is a credential: protect persisted records and keep them out of logs.
 `DirectClient.AuthorizeStored` and `CallbackStored` expose the same flow
-to applications that manage their own browser sessions. `ResolveUser` can fetch
-trusted UserInfo before the session is created. Raw ID tokens are available
-on `ClientToken` for a host verifier. The session probe returns the resolved
-user and expiry information.
+to applications that manage their own browser sessions. If an ID token is returned, the default handler verifies its
+signature against the configured issuer's JWKS, the issuer and audience,
+expiry, issued-at and optional not-before and access-token hash. The default
+profile accepts ES256 and RS256 for this client as the sole audience. A host
+may supply `ResolveUser` to obtain verified claims through UserInfo instead.
 
 The optional `/api` proxy attaches credentials only to a configured HTTPS
 upstream and strips browser cookies and caller authorization headers.
@@ -206,7 +214,16 @@ adapter serializes refresh per session, gives the callback a temporary lease,
 and enforces a maximum age against the original creation time. Public session
 IDs used for account management are independent of the browser secret.
 Logout locally destroys the session and requests revocation at the issuer.
-GET serves a confirmation form and POST requires the configured browser Origin.
+GET logout requires same-origin browser provenance and redirects with 302.
+POST requires the configured browser Origin and redirects with 303. The BFF
+requires an `x-csrf` header for session reads and unsafe proxy or logout
+requests carrying a session cookie. New cookies use the shared names
+`__Host-oauth2_session` and `__Host-oauth2_login_state`. The handler accepts
+the earlier Go session cookie until logout or expiry. The new session cookie
+lasts 14 days by default, subject to the session store's own lifetime. Sign-in records bind
+the same-origin return path to their PKCE verifier. The proxy refreshes
+within 30 seconds of expiry by default. RP-initiated logout is opt-in and
+sends its hint only to an end-session endpoint on the configured issuer origin.
 
 The pending cookie preserves an omitted `maxAge`, explicit JSON null, and a
 numeric value including zero. `bff.Pending.MaxAgeAbsent` identifies older

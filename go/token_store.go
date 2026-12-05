@@ -108,8 +108,11 @@ type CodeExchange struct {
 func SettleCodeExchange(result CodeExchange, err error) (CodeExchange, error) {
 	if err != nil {
 		var refusal *Error
-		if errors.As(err, &refusal) && refusal != nil && refusal.StatusCode() < 500 {
-			return CodeExchange{Kind: Refused, Refusal: refusal}, nil
+		if errors.As(err, &refusal) && refusal != nil && !refusal.IsUpstream() {
+			if refusal.StatusCode() < 500 {
+				return CodeExchange{Kind: Refused, Refusal: refusal}, nil
+			}
+			return CodeExchange{}, refusal
 		}
 		return CodeExchange{}, ProtocolError(err)
 	}
@@ -124,6 +127,9 @@ func SettleCodeExchange(result CodeExchange, err error) (CodeExchange, error) {
 		}
 	case Refused:
 		if result.Refusal != nil && result.Token == nil {
+			if result.Refusal.IsUpstream() {
+				return CodeExchange{}, ProtocolError(result.Refusal)
+			}
 			if result.Refusal.StatusCode() >= 500 {
 				return CodeExchange{}, result.Refusal
 			}

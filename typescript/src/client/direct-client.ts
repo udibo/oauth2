@@ -77,6 +77,7 @@ import {
   type DiscoveryCache,
 } from "./discovery-cache.ts";
 import { withTake } from "./_auth-request-storage.ts";
+import { assertIdTokenClaims } from "./_id-token.ts";
 import {
   type AuthRequestStorage,
   MemoryAuthRequestStorage,
@@ -491,6 +492,16 @@ export interface PollDeviceTokenOptions {
 
 /** Generic token introspection response. */
 export type IntrospectionResult = IntrospectionResponse;
+
+/** Options accepted by {@link DirectClient.exchangeRefreshToken}. */
+export interface RefreshExchangeOptions {
+  /**
+   * The origin the session signed in at, when {@link LoginOptions.origin}
+   * retargeted it. An `id_token` whose `iss` is the issuer moved to that
+   * origin is accepted as well as the discovered one.
+   */
+  origin?: string;
+}
 
 /** Options accepted by the low-level exchange primitives. */
 export interface ExchangeOptions {
@@ -1199,6 +1210,9 @@ export class DirectClient implements OAuth2ClientInterface {
    * @throws {TemporarilyUnavailableError} when the token endpoint cannot be
    * reached or its response does not arrive in full before the deadline;
    * `cause` is the transport failure.
+   * @throws {ServerError} when the response carries an `id_token` that is not
+   * a JWT, or whose `iss` (the issuer, or the issuer at `origin`), `aud`
+   * or `exp` fails OpenID Connect Core 1.0 §3.1.3.7.
    */
   async exchangeAuthorizationCode(
     code: string,
@@ -1224,7 +1238,7 @@ export class DirectClient implements OAuth2ClientInterface {
     const redirectUri = this.#resolveRedirectUri(options);
     if (redirectUri) body.set("redirect_uri", redirectUri);
 
-    const raw = await this.#postToken(body);
+    const raw = await this.#postToken(body, options.origin);
     return {
       tokens: responseToBundle(raw, this.#clock.now()),
       refreshToken: raw.refresh_token,
@@ -1255,18 +1269,26 @@ export class DirectClient implements OAuth2ClientInterface {
    * nothing — the caller owns concurrency control across its sessions.
    *
    * @param refreshToken The refresh token to redeem.
+   * @param options The `origin` the session signed in at, if any.
    * @returns The new tokens, the rotated refresh token, and the raw response.
+   * @throws {ServerError} when the response carries an `id_token` that is not
+   * a JWT, or whose `iss`, `aud` or `exp` fails OpenID Connect Core 1.0
+   * §3.1.3.7.
    * @throws {TemporarilyUnavailableError} when the token endpoint cannot be
    * reached or its response does not arrive in full before the deadline;
    * `cause` is the transport failure.
    * @throws {OAuth2Error} when the token endpoint rejects the grant.
    */
-  async exchangeRefreshToken(refreshToken: string): Promise<ExchangeResult> {
+  async exchangeRefreshToken(
+    refreshToken: string,
+    options: RefreshExchangeOptions = {},
+  ): Promise<ExchangeResult> {
     const raw = await this.#postToken(
       new URLSearchParams({
         grant_type: "refresh_token",
         refresh_token: refreshToken,
       }),
+      options.origin,
     );
     return {
       tokens: responseToBundle(raw, this.#clock.now()),
@@ -1692,9 +1714,13 @@ export class DirectClient implements OAuth2ClientInterface {
    *
    * **Validates nothing** — not the signature, `iss`, `aud`, `exp`, or
    * `nonce`. Use it only on an `id_token` this client received from its own
-   * token endpoint (which is what {@link getUser} does); the client does not
-   * require that endpoint to be `https`. For a token obtained any other way,
-   * verify it with a JWT library against the server's JWKS.
+   * token endpoint (which is what {@link getUser} does): every token response
+   * is refused unless its `id_token`'s `iss` is the issuer, its `aud`
+   * includes this client and it has not expired.
+   * The signature is not checked there either, since the token came straight
+   * from the token endpoint (OpenID Connect Core 1.0 §3.1.3.7 step 6); the
+   * client does not require that endpoint to be `https`. For a token obtained
+   * any other way, verify it with a JWT library against the server's JWKS.
    *
    * @param idToken A compact-serialized JWS.
    * @returns The decoded payload claims.
@@ -2138,7 +2164,10 @@ export class DirectClient implements OAuth2ClientInterface {
     }
   }
 
-  async #postToken(body: URLSearchParams): Promise<TokenResponse> {
+  async #postToken(
+    body: URLSearchParams,
+    origin?: string,
+  ): Promise<TokenResponse> {
     const endpoint = await this.#requireEndpoint("token");
     const headers: Record<string, string> = {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -2156,6 +2185,18 @@ export class DirectClient implements OAuth2ClientInterface {
       response = await post();
     }
     assertTokenResponse(response, "token endpoint");
+    if (response.id_token !== undefined) {
+      const issuer = this.#metadata?.issuer ?? this.#issuer;
+      const issuers = issuer === undefined ? [] : [issuer];
+      if (issuer !== undefined && origin) {
+        issuers.push(issuerAtOrigin(issuer, origin));
+      }
+      assertIdTokenClaims(response.id_token, {
+        issuers,
+        clientId: this.#clientId,
+        nowMs: this.#clock.now(),
+      });
+    }
     return response as unknown as TokenResponse;
   }
 

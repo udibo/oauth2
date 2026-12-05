@@ -2409,7 +2409,10 @@ export class HonoBff {
     c: Context,
     entry: SessionEntry,
   ): Promise<RefreshOutcome> {
-    const outcome = await this.#sharedRefresh(entry);
+    const outcome = await this.#sharedRefresh(
+      entry,
+      this.#options.resolveOrigin?.(c),
+    );
     if (outcome.status === "refreshed") {
       if (outcome.entry.cookieValue !== entry.cookieValue) {
         const tooLarge = this.#sessionCookieTooLarge(outcome.entry.cookieValue);
@@ -2435,19 +2438,25 @@ export class HonoBff {
     return outcome;
   }
 
-  #sharedRefresh(entry: SessionEntry): Promise<RefreshOutcome> {
+  #sharedRefresh(
+    entry: SessionEntry,
+    origin: string | undefined,
+  ): Promise<RefreshOutcome> {
     const inFlight = this.#refreshes.get(entry.cookieValue);
     if (inFlight) return inFlight;
-    const pending = this.#refreshUnlessReplaced(entry).finally(() => {
+    const pending = this.#refreshUnlessReplaced(entry, origin).finally(() => {
       this.#refreshes.delete(entry.cookieValue);
     });
     this.#refreshes.set(entry.cookieValue, pending);
     return pending;
   }
 
-  async #refreshUnlessReplaced(entry: SessionEntry): Promise<RefreshOutcome> {
+  async #refreshUnlessReplaced(
+    entry: SessionEntry,
+    origin: string | undefined,
+  ): Promise<RefreshOutcome> {
     const memo = this.#rotatedCookies;
-    if (!memo) return await this.#lockedRefresh(entry);
+    if (!memo) return await this.#lockedRefresh(entry, origin);
     let latest = entry.cookieValue;
     for (let hop = 0; hop < MAX_ROTATED_COOKIE_HOPS; hop++) {
       const next = await memo.successor(latest);
@@ -2467,7 +2476,7 @@ export class HonoBff {
     const pending = await memo.start(entry.cookieValue);
     let successor: string | undefined;
     try {
-      const outcome = await this.#lockedRefresh(entry);
+      const outcome = await this.#lockedRefresh(entry, origin);
       if (
         outcome.status === "refreshed" &&
         outcome.entry.cookieValue !== entry.cookieValue
@@ -2501,9 +2510,14 @@ export class HonoBff {
     await this.#store.destroy(cookieValue);
   }
 
-  async #lockedRefresh(entry: SessionEntry): Promise<RefreshOutcome> {
+  async #lockedRefresh(
+    entry: SessionEntry,
+    origin: string | undefined,
+  ): Promise<RefreshOutcome> {
     const store = this.#store;
-    if (!supportsRefreshLock(store)) return await this.#exchangeRefresh(entry);
+    if (!supportsRefreshLock(store)) {
+      return await this.#exchangeRefresh(entry, origin);
+    }
     const { cookieValue } = entry;
     try {
       return await store.withRefreshLock(
@@ -2519,6 +2533,7 @@ export class HonoBff {
           }
           return await this.#exchangeRefresh(
             { cookieValue, data: current },
+            origin,
             lease,
           );
         },
@@ -2530,13 +2545,16 @@ export class HonoBff {
 
   async #exchangeRefresh(
     entry: SessionEntry,
+    origin: string | undefined,
     lease?: RefreshLease,
   ): Promise<RefreshOutcome> {
     const { cookieValue, data } = entry;
     const refreshToken = data.refreshToken;
     if (!refreshToken) return { status: "unavailable" };
     try {
-      const result = await this.#client.exchangeRefreshToken(refreshToken);
+      const result = await this.#client.exchangeRefreshToken(refreshToken, {
+        origin,
+      });
       const earlierIdToken = data.tokens?.idToken;
       const refreshed: SessionData = {
         tokens:

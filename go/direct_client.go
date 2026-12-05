@@ -37,6 +37,7 @@ type DirectClient struct {
 	options DirectClientOptions
 	http    *http.Client
 	cache   DiscoveryCache
+	idKeys  *MemoryDiscoveryCache
 }
 
 // NewDirectClient validates the configured destinations before credentials
@@ -91,7 +92,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 		}
 		client.Transport = publicTransport()
 	}
-	return &DirectClient{options: o, http: client, cache: cache}, nil
+	return &DirectClient{options: o, http: client, cache: cache, idKeys: NewMemoryDiscoveryCache(o.Clock, 30*time.Second, 1)}, nil
 }
 
 func protocolHTTPClient(source *http.Client) *http.Client {
@@ -211,8 +212,7 @@ func (c *DirectClient) request(ctx context.Context, target string, form url.Valu
 		if status >= 400 && status < 500 && parseErr == nil {
 			code := memberString(fields, "error")
 			if _, ok := errorCodes[code]; ok {
-				e, _ := NewError(ErrorOptions{Code: code, Message: memberString(fields, "error_description")})
-				return nil, e
+				return nil, upstreamError(code, memberString(fields, "error_description"))
 			}
 		}
 		return nil, fmt.Errorf("protocol endpoint returned HTTP %d", status)
@@ -301,6 +301,13 @@ type ClientToken struct {
 	ExpiresAt                                            *time.Time
 }
 
+func validateClientScope(scope string) error {
+	if _, err := ParseScope(scope); err != nil {
+		return upstreamError("invalid_scope", "invalid scope token")
+	}
+	return nil
+}
+
 // ClientCredentialsToken exchanges confidential-client credentials. An
 // endpoint returning a sender-constrained token is refused until the client
 // can present the corresponding proof.
@@ -308,7 +315,7 @@ func (c *DirectClient) ClientCredentialsToken(ctx context.Context, scope string)
 	if c.options.ClientSecret == "" {
 		return nil, errors.New("client credentials grant requires a confidential client")
 	}
-	if _, err := ParseScope(scope); err != nil {
+	if err := validateClientScope(scope); err != nil {
 		return nil, err
 	}
 	target, err := c.endpoint(ctx, "token_endpoint", c.options.TokenEndpoint)
@@ -353,7 +360,7 @@ func (c *DirectClient) exchange(ctx context.Context, target string, form url.Val
 		if len(val) == 0 || val[0] != '"' || json.Unmarshal(val, &scope) != nil {
 			return nil, errors.New("invalid token scope")
 		}
-		if _, err = ParseScope(scope); err != nil {
+		if err = validateClientScope(scope); err != nil {
 			return nil, err
 		}
 	}

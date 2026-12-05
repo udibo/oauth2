@@ -57,7 +57,7 @@ func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI, sco
 			return nil, errors.New("redirect URI includes a response parameter")
 		}
 	}
-	if _, err := ParseScope(scope); err != nil {
+	if err := validateClientScope(scope); err != nil {
 		return nil, err
 	}
 	fields, err := c.Discover(ctx)
@@ -162,8 +162,7 @@ func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.V
 		if _, known := errorCodes[query.Get("error")]; !known {
 			return nil, errors.New("authorization endpoint refused request")
 		}
-		e, _ := NewError(ErrorOptions{Code: query.Get("error"), Message: query.Get("error_description")})
-		return nil, e
+		return nil, upstreamError(query.Get("error"), query.Get("error_description"))
 	}
 	code := query.Get("code")
 	if code == "" {
@@ -184,7 +183,7 @@ func (c *DirectClient) Refresh(ctx context.Context, refresh string) (*ClientToke
 
 // RefreshWithScope requests narrowed access on a refresh exchange.
 func (c *DirectClient) RefreshWithScope(ctx context.Context, refresh, scope string) (*ClientToken, error) {
-	if _, err := ParseScope(scope); err != nil {
+	if err := validateClientScope(scope); err != nil {
 		return nil, err
 	}
 	if refresh == "" {
