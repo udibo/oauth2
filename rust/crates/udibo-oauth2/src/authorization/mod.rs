@@ -8,6 +8,7 @@ mod form;
 pub mod grants;
 pub mod redirect_uri;
 mod server;
+pub mod signing_keys;
 
 pub use authentication_request::{
     AuthenticationOutcome, DEFAULT_PROMPT_VALUES_SUPPORTED, parse_authentication_request,

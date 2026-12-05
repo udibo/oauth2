@@ -99,7 +99,7 @@ impl<'a, T: OAuth2Types> RefreshTokenRequest<'a, T> {
 }
 
 /// Mints token values. [`OpaqueTokenGenerator`] issues random strings;
-/// `authorization::signing_keys::jwt_token_generator` signs JWT access tokens.
+/// `authorization::signing_keys::JwtTokenGenerator` signs JWT access tokens.
 #[async_trait]
 pub trait TokenGenerator<T: OAuth2Types>: Send + Sync {
     /// A new access token for `request`.

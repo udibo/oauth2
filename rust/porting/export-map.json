@@ -673,6 +673,49 @@
       "feature": "",
       "note": "In `models` because `Client` names it without the `authorization` feature."
     },
+    "server/signing-keys.ts#SIGNING_ALGORITHMS": {
+      "name": "SigningAlgorithm::ALL",
+      "module": "models",
+      "feature": ""
+    },
+    "server/signing-keys.ts#generateSigningKey": {
+      "name": "SigningKey::generate",
+      "note": "Takes the algorithm; there is no options object."
+    },
+    "server/signing-keys.ts#GenerateSigningKeyOptions": {
+      "skip": "`SigningKey::generate` takes the algorithm as its argument."
+    },
+    "server/signing-keys.ts#importSigningKeyJwk": {
+      "name": "SigningKey::from_jwk",
+      "note": "Takes the JWK as a `serde_json::Map`. Synchronous."
+    },
+    "server/signing-keys.ts#exportSigningKeyJwk": {
+      "name": "SigningKey::to_jwk",
+      "note": "Returns a `serde_json::Map`. Synchronous."
+    },
+    "server/signing-keys.ts#signJwt": {
+      "name": "SigningKey::sign_jwt",
+      "note": "Synchronous; the payload is anything that implements `Serialize`."
+    },
+    "server/signing-keys.ts#verifyJwt": {
+      "note": "Synchronous; returns `Option<Map>` where the TypeScript resolves `undefined`."
+    },
+    "server/signing-keys.ts#RotatingSigningKeyProviderOptions": {
+      "skip": "`RotatingSigningKeyProvider::new(current, previous)` takes the two key lists."
+    },
+    "server/signing-keys.ts#jwtTokenGenerator": {
+      "name": "JwtTokenGenerator",
+      "note": "A struct implementing `TokenGenerator`, built with `JwtTokenGenerator::new(signing_keys, issuer)`."
+    },
+    "server/signing-keys.ts#JwtTokenGeneratorOptions": {
+      "skip": "Replaced by builder methods on `JwtTokenGenerator`: `with_audience`, `with_lifetime`, `with_max_token_bytes`, `without_max_token_bytes`, `with_clock` and `with_user_claims` (a `UserClaims` implementation)."
+    },
+    "server/signing-keys.ts#JwtAccessTokenClient": {
+      "skip": "The generator reads the `Client` trait's `access_token_signed_response_alg` and `access_token_format`."
+    },
+    "server/signing-keys.ts#CheckClientTokenSizesOptions": {
+      "note": "Built with `CheckClientTokenSizesOptions::new(signing_keys, issuer)` and `with_` methods."
+    },
     "utils/clock.ts#systemClock": {
       "name": "SystemClock",
       "note": "A unit struct implementing `Clock`."
