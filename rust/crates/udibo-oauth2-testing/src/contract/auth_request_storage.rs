@@ -6,7 +6,7 @@
 
 use std::time::{Duration, SystemTime};
 
-use udibo_oauth2::client::AuthRequestRecord;
+use udibo_oauth2::client::{AuthRequestRecord, RecordedMaxAge};
 
 use super::{AuthRequestStorageFixture, CONCURRENT_CALLERS, ClearScope, race};
 
@@ -58,7 +58,7 @@ fn record(code_verifier: &str) -> AuthRequestRecord {
     let mut record = AuthRequestRecord::new(code_verifier, now_ms());
     record.return_to = Some("/dashboard".into());
     record.scope = Some("openid profile".into());
-    record.max_age = Some(Some(300));
+    record.max_age = RecordedMaxAge::Seconds(300);
     record.scope_forwarded = Some(true);
     record.replaces_session = Some("session-1".into());
     record
@@ -84,14 +84,15 @@ pub async fn round_trips_every_field_stored<F: AuthRequestStorageFixture>(fixtur
     assert_eq!(store.get("state-1").await.unwrap(), Some(stored));
 }
 
-/// Returns a recorded `max_age` of none as `Some(None)`, not as unrecorded:
-/// `Some(None)` records a sign-in that carried no `max_age`, while `None`
-/// makes the callback fall back to its own pinned `max_age`.
+/// Returns a recorded `max_age` of none as [`RecordedMaxAge::NotRequested`],
+/// not as [`RecordedMaxAge::NotRecorded`]: the first records a sign-in that
+/// carried no `max_age`, while the second makes the callback fall back to its
+/// own pinned `max_age`.
 /// [contract:auth-request-storage/set-get-delete/returns-recorded-maxage-null-null]
 pub async fn returns_recorded_max_age_of_none_as_none<F: AuthRequestStorageFixture>(fixture: &F) {
     let store = fixture.auth_request_storage();
     let mut stored = record("verifier-1");
-    stored.max_age = Some(None);
+    stored.max_age = RecordedMaxAge::NotRequested;
     stored.scope_forwarded = Some(false);
     store.set("state-1", stored.clone()).await.unwrap();
     assert_eq!(store.get("state-1").await.unwrap(), Some(stored));

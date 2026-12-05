@@ -89,6 +89,27 @@ pub trait RefreshTokenStorage: Send + Sync {
     async fn clear(&self) -> Result<(), OAuth2Error>;
 }
 
+/// The `max_age` a sign-in request carried, as recorded with it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum RecordedMaxAge {
+    /// Nothing was recorded, so the callback falls back to the `max_age` it
+    /// pins itself.
+    #[default]
+    NotRecorded,
+    /// The request carried no `max_age`.
+    NotRequested,
+    /// The request carried this `max_age`, in seconds.
+    Seconds(u64),
+}
+
+impl RecordedMaxAge {
+    /// The record for a request that carried `max_age`, or none.
+    #[must_use]
+    pub fn requested(max_age: Option<u64>) -> Self {
+        max_age.map_or(Self::NotRequested, Self::Seconds)
+    }
+}
+
 /// Correlates an authorization redirect with its callback.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -100,10 +121,9 @@ pub struct AuthRequestRecord {
     pub return_to: Option<String>,
     /// The scope requested, space-delimited.
     pub scope: Option<String>,
-    /// The `max_age` the request carried, in seconds: `None` when none was
-    /// recorded, `Some(None)` when the request carried none. A
-    /// backend-for-frontend checks the ID token's `auth_time` against it.
-    pub max_age: Option<Option<u64>>,
+    /// The `max_age` the request carried. A backend-for-frontend checks the
+    /// ID token's `auth_time` against it.
+    pub max_age: RecordedMaxAge,
     /// Whether the browser chose this request's `scope`. A
     /// backend-for-frontend records it beside `max_age`.
     pub scope_forwarded: Option<bool>,
@@ -122,7 +142,7 @@ impl AuthRequestRecord {
             code_verifier: code_verifier.into(),
             return_to: None,
             scope: None,
-            max_age: None,
+            max_age: RecordedMaxAge::NotRecorded,
             scope_forwarded: None,
             replaces_session: None,
             created_at,

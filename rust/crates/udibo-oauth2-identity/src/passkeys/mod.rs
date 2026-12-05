@@ -11,6 +11,7 @@ pub use json::{
     AuthenticatorSelectionCriteria, PasskeyAuthenticationOptions, PasskeyAuthenticationResponse,
     PasskeyRegistrationOptions, PasskeyRegistrationResponse, PublicKeyCredentialDescriptor,
     PublicKeyCredentialParameters, PublicKeyCredentialRpEntity, PublicKeyCredentialUserEntity,
+    UserHandle,
 };
 pub use service::{
     DEFAULT_PASSKEY_ALGORITHMS, FinishPasskeyAuthentication, PASSKEY_AMR, PasskeyAlgorithm,

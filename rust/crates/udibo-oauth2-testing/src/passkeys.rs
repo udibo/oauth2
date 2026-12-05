@@ -14,7 +14,7 @@ use udibo_oauth2::crypto::{
 use udibo_oauth2_identity::passkeys::{
     AuthenticatorAssertionResponseJson, AuthenticatorAttestationResponseJson,
     PasskeyAuthenticationOptions, PasskeyAuthenticationResponse, PasskeyRegistrationOptions,
-    PasskeyRegistrationResponse,
+    PasskeyRegistrationResponse, UserHandle,
 };
 
 /// A signature algorithm [`TestPasskeyAuthenticator`] can create passkeys
@@ -439,7 +439,7 @@ impl TestPasskeyAuthenticator {
                 client_data_json: base64url_encode(&client_data),
                 authenticator_data: base64url_encode(&auth_data),
                 signature: base64url_encode(&signature),
-                user_handle: Some(Some(credential.credential.user_handle.clone())),
+                user_handle: UserHandle::Present(credential.credential.user_handle.clone()),
             },
             authenticator_attachment: Some("platform".to_owned()),
             client_extension_results: Map::new(),

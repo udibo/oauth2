@@ -7,7 +7,9 @@ use serde_json::{Map, Value};
 
 use super::cookie_session::{CookieStoreConfigError, cookie_keys, epoch_ms, from_epoch_ms};
 use super::cookies::{CookieAttributes, CookieJar, CookieOptions, SameSite, resolve_cookie_name};
-use crate::client::{AuthRequestRecord, AuthRequestStorage, MemoryAuthRequestStorage};
+use crate::client::{
+    AuthRequestRecord, AuthRequestStorage, MemoryAuthRequestStorage, RecordedMaxAge,
+};
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::{SealKey, seal, unseal};
 use crate::error::OAuth2Error;
@@ -399,8 +401,14 @@ pub(crate) fn record_to_json(record: &AuthRequestRecord) -> Value {
     if let Some(scope) = &record.scope {
         object.insert("scope".into(), scope.as_str().into());
     }
-    if let Some(max_age) = record.max_age {
-        object.insert("maxAge".into(), max_age.map_or(Value::Null, Value::from));
+    match record.max_age {
+        RecordedMaxAge::NotRecorded => {}
+        RecordedMaxAge::NotRequested => {
+            object.insert("maxAge".into(), Value::Null);
+        }
+        RecordedMaxAge::Seconds(seconds) => {
+            object.insert("maxAge".into(), Value::from(seconds));
+        }
     }
     if let Some(forwarded) = record.scope_forwarded {
         object.insert("scopeForwarded".into(), forwarded.into());
@@ -427,9 +435,9 @@ pub(crate) fn record_from_json(value: &Value) -> Option<AuthRequestRecord> {
     record.scope = optional_string("scope")?;
     record.replaces_session = optional_string("replacesSession")?.map(Into::into);
     record.max_age = match object.get("maxAge") {
-        None => None,
-        Some(Value::Null) => Some(None),
-        Some(number) => Some(Some(whole_seconds(number)?)),
+        None => RecordedMaxAge::NotRecorded,
+        Some(Value::Null) => RecordedMaxAge::NotRequested,
+        Some(number) => RecordedMaxAge::Seconds(whole_seconds(number)?),
     };
     record.scope_forwarded = match object.get("scopeForwarded") {
         None | Some(Value::Null) => None,

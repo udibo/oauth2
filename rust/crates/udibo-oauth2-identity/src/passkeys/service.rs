@@ -13,6 +13,7 @@ use super::json::{
     AuthenticatorSelectionCriteria, PasskeyAuthenticationOptions, PasskeyAuthenticationResponse,
     PasskeyRegistrationOptions, PasskeyRegistrationResponse, PublicKeyCredentialDescriptor,
     PublicKeyCredentialParameters, PublicKeyCredentialRpEntity, PublicKeyCredentialUserEntity,
+    UserHandle,
 };
 use super::store::{
     Passkey, PasskeyAddResult, PasskeyCeremonyKind, PasskeyChallenge, PasskeyChallengeStore,
@@ -714,7 +715,7 @@ impl PasskeyService {
                 .await);
         };
         if bound_user_id.is_some_and(|bound| passkey.user_id != bound)
-            || !user_handle_matches(response.response.user_handle.as_ref(), &passkey.user_id)
+            || !user_handle_matches(&response.response.user_handle, &passkey.user_id)
         {
             let named = bound_user_id.unwrap_or(&passkey.user_id);
             return Ok(self
@@ -1001,10 +1002,12 @@ fn credential_id_of(response: &PasskeyAuthenticationResponse) -> Option<&str> {
     .then_some(id)
 }
 
-fn user_handle_matches(user_handle: Option<&Option<String>>, user_id: &str) -> bool {
+fn user_handle_matches(user_handle: &UserHandle, user_id: &str) -> bool {
     match user_handle {
-        None => true,
-        Some(None) => false,
-        Some(Some(handle)) => handle.is_empty() || *handle == base64url_encode(user_id.as_bytes()),
+        UserHandle::Absent => true,
+        UserHandle::Null => false,
+        UserHandle::Present(handle) => {
+            handle.is_empty() || *handle == base64url_encode(user_id.as_bytes())
+        }
     }
 }

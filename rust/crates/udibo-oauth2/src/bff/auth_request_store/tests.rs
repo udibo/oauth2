@@ -136,10 +136,10 @@ fn takes_a_record_once_leaving_the_other_pending_sign_ins() {
 fn round_trips_the_max_age_and_scope_source_recorded_at_login_null_included() {
     let storage = storage();
     let mut pinned = record(NOW_MS);
-    pinned.max_age = Some(Some(300));
+    pinned.max_age = RecordedMaxAge::Seconds(300);
     pinned.scope_forwarded = Some(true);
     let mut unpinned = record(NOW_MS);
-    unpinned.max_age = Some(None);
+    unpinned.max_age = RecordedMaxAge::NotRequested;
     unpinned.scope_forwarded = Some(false);
     unpinned.scope = Some("openid profile".to_owned());
     unpinned.replaces_session = Some("session-1".into());
@@ -149,7 +149,7 @@ fn round_trips_the_max_age_and_scope_source_recorded_at_login_null_included() {
     );
     assert_same(read_back(&storage, cookie.as_deref(), "state-1"), &pinned);
     let found = read_back(&storage, cookie.as_deref(), "state-2").unwrap();
-    assert_eq!(found.max_age, Some(None));
+    assert_eq!(found.max_age, RecordedMaxAge::NotRequested);
     assert_same(Some(found), &unpinned);
 }
 

@@ -29,7 +29,7 @@ use super::http::{
 };
 use super::storage::{
     AuthRequestRecord, AuthRequestStorage, DEFAULT_AUTH_REQUEST_TTL, MemoryTokenStorage,
-    RefreshTokenStorage, TokenBundle, TokenStorage,
+    RecordedMaxAge, RefreshTokenStorage, TokenBundle, TokenStorage,
 };
 use crate::basic_auth::encode_basic_auth;
 use crate::clock::{Clock, SystemClock};
@@ -573,7 +573,7 @@ pub struct ExchangeResult {
     /// The return-to path recorded at login, unchanged.
     pub return_to: Option<String>,
     /// [`AuthRequestRecord::max_age`] as recorded at login.
-    pub max_age: Option<Option<u64>>,
+    pub max_age: RecordedMaxAge,
     /// [`AuthRequestRecord::scope_forwarded`] as recorded at login.
     pub scope_forwarded: Option<bool>,
     /// [`AuthRequestRecord::replaces_session`] as recorded at login.
@@ -1432,7 +1432,7 @@ impl DirectClient {
             tokens: response_to_bundle(&raw, self.clock.now()),
             refresh_token: string_field(&raw, "refresh_token").map(SecretString::from),
             return_to: None,
-            max_age: None,
+            max_age: RecordedMaxAge::NotRecorded,
             scope_forwarded: None,
             replaces_session: None,
             raw,

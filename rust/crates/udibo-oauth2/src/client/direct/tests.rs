@@ -748,7 +748,7 @@ fn exchange_returns_the_recorded_request_without_storing_tokens() {
     let (seen, _keep) = events(&client);
     let mut record = AuthRequestRecord::new("verifier", setup.clock.now());
     record.return_to = Some("https://elsewhere.example/".to_owned());
-    record.max_age = Some(None);
+    record.max_age = RecordedMaxAge::NotRequested;
     record.scope_forwarded = Some(true);
     record.replaces_session = Some("old-session".into());
     block_on(setup.requests.set("s", record)).unwrap();
@@ -765,7 +765,7 @@ fn exchange_returns_the_recorded_request_without_storing_tokens() {
         result.return_to.as_deref(),
         Some("https://elsewhere.example/")
     );
-    assert_eq!(result.max_age, Some(None));
+    assert_eq!(result.max_age, RecordedMaxAge::NotRequested);
     assert_eq!(result.scope_forwarded, Some(true));
     assert_eq!(
         result.replaces_session.unwrap().expose_secret(),
