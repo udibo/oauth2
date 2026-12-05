@@ -892,7 +892,13 @@ describe("MockOAuth2Provider + useOAuth2", () => {
   it("shows the user once an on-demand refresh revives a reloaded session", async () => {
     const refresh = new MemoryRefreshTokenStorage();
     await refresh.set("rt-1");
-    const claims = btoa(JSON.stringify({ sub: "u-reloaded" }))
+    const claims = btoa(
+      JSON.stringify({
+        sub: "u-reloaded",
+        aud: "spa",
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      }),
+    )
       .replaceAll("+", "-")
       .replaceAll("/", "_")
       .replace(/=+$/, "");

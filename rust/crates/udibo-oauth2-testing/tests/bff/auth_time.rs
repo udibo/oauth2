@@ -26,7 +26,8 @@ use crate::{
 };
 
 fn id_token_with(claims: Value) -> String {
-    let mut payload = json!({ "iss": ISSUER, "sub": "user-1", "aud": CLIENT_ID });
+    let mut payload =
+        json!({ "iss": ISSUER, "sub": "user-1", "aud": CLIENT_ID, "exp": 4_102_444_800_u64 });
     if let (Some(payload), Some(claims)) = (payload.as_object_mut(), claims.as_object()) {
         payload.extend(claims.clone());
     }
@@ -165,10 +166,10 @@ fn allows_an_auth_time_up_to_a_minute_ahead_of_the_bffs_clock() {
 
 #[test]
 fn refuses_an_id_token_it_cannot_decode() {
-    expect_refused(
-        &sign_in(Some("not-a-jwt".to_owned()), pinned("300")),
-        "auth_time",
-    );
+    let response = sign_in(Some("not-a-jwt".to_owned()), pinned("300"));
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{response:?}");
+    assert_eq!(json(&response)["error"], "invalid_grant");
+    assert_eq!(cookie_value(&response, SESSION), None);
 }
 
 #[test]

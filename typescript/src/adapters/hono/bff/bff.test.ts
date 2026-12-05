@@ -3233,6 +3233,7 @@ describe("HonoBff", () => {
         iss: ISSUER,
         sub: testUser.id,
         aud: testClient.id,
+        exp: nowSeconds() + 3600,
         ...claims,
       })}.sig`;
     }
@@ -3375,12 +3376,12 @@ describe("HonoBff", () => {
     });
 
     it("refuses an ID token it cannot decode", async () => {
-      await expectRefused(
-        await finishSignIn(
-          idTokenBff("not-a-jwt", { extraParams: { max_age: "300" } }),
-        ),
-        "auth_time",
+      const res = await finishSignIn(
+        idTokenBff("not-a-jwt", { extraParams: { max_age: "300" } }),
       );
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe("invalid_grant");
+      expect(cookieValue(res, "oauth2_session")).toBe(undefined);
     });
 
     it("reads a max_age pinned under another letter case", async () => {
@@ -4704,6 +4705,7 @@ describe("HonoBff", () => {
         iss: ISSUER,
         sub: testUser.id,
         aud: testClient.id,
+        exp: Math.floor(Date.now() / 1000) + 3600,
         auth_time: Math.floor(Date.now() / 1000) - 3600,
       })}.sig`;
       const serverFetch = localAuthServerFetch(fixture.authServer);
@@ -5499,6 +5501,48 @@ describe("HonoBff", () => {
         seeded.tokens.accessToken,
       );
       expect(afterRefresh.tokens.idToken).toBe("earlier-id-token");
+    });
+
+    it("refreshes at the origin resolveOrigin gives, so the issuer at that origin may sign the ID token", async () => {
+      const { tokenService } = fixture;
+      fixture.lifetimes.accessTokenLifetime = 1;
+      const store = new MemorySessionStore();
+      const options = {
+        ...memoryStores(),
+        client: fixture.oauthClient,
+        cookie: { secure: false },
+        defaultReturnTo: "/",
+        csrf: { enabled: false },
+        refreshSkewSeconds: 60,
+        sessionStore: store,
+      };
+      const resourceServer = new HonoResourceServer({
+        resolve: () => ({ services: { tokenService } }),
+      });
+      const signingIn = new Hono();
+      signingIn.route("/auth", new HonoBff(options).routes());
+      const sess = cookieValue(
+        await completeLogin(signingIn),
+        "oauth2_session",
+      )!;
+
+      const preview = new HonoBff({
+        ...options,
+        resolveOrigin: () => "https://preview.example",
+      });
+      const app = new Hono();
+      app.use("/api/*", preview.attachToken(), resourceServer.protect());
+      app.get("/api/me", (c) => c.json({ ok: true }));
+      using exchange = vi.spyOn(fixture.oauthClient, "exchangeRefreshToken");
+
+      const apiRes = await app.request("/api/me", {
+        headers: { cookie: `oauth2_session=${sess}` },
+      });
+      expect(apiRes.status).toBe(200);
+      await apiRes.body?.cancel();
+      expect(exchange).toHaveBeenCalledWith(expect.any(String), {
+        origin: "https://preview.example",
+      });
     });
 
     it("replaces the session's ID token with the one a refresh response carries", async () => {

@@ -17,13 +17,14 @@ use udibo_oauth2::bff::{
     BackchannelLogout, BackchannelLogoutSubject, EncryptedCookieSessionStore, LogoutTokenVerifier,
     MemorySessionStore, SessionData, SessionStore,
 };
+use udibo_oauth2::client::{DirectClient, DirectClientOptions};
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2_testing::bff::{AuthenticatedTestSession, create_authenticated_test_session};
 
 use crate::{
-    App, Fixture, Req, SESSION, bearer_user, cookie_value, fixture, fixture_with, test_client,
-    test_user,
+    App, CLIENT_ID, CLIENT_SECRET, Fixture, ISSUER, REDIRECT_URI, Req, SESSION, Setup, base64url,
+    bearer_user, cookie_value, fixture, fixture_with, test_client, test_user,
 };
 
 struct Subject(BackchannelLogoutSubject);
@@ -134,6 +135,24 @@ fn seed_id_token(store: &MemorySessionStore, value: &str) -> SessionData {
     seeded
 }
 
+fn fresh_id_token() -> String {
+    id_token_from(ISSUER)
+}
+
+fn id_token_from(issuer: &str) -> String {
+    let claims = serde_json::json!({
+        "iss": issuer,
+        "sub": "user-1",
+        "aud": CLIENT_ID,
+        "exp": 4_102_444_800_u64,
+    });
+    format!(
+        "{}.{}.sig",
+        base64url(br#"{"alg":"ES256"}"#),
+        base64url(claims.to_string().as_bytes())
+    )
+}
+
 fn id_token(data: &SessionData) -> Option<String> {
     data.tokens
         .id_token
@@ -167,7 +186,7 @@ fn replaces_the_sessions_id_token_with_the_one_a_refresh_response_carries() {
         .http
         .tamper_tokens(Some(Arc::new(|grant_type, body| {
             if grant_type == "refresh_token" {
-                body["id_token"] = Value::from("fresh-id-token");
+                body["id_token"] = Value::from(fresh_id_token());
             }
         })));
 
@@ -175,7 +194,7 @@ fn replaces_the_sessions_id_token_with_the_one_a_refresh_response_carries() {
 
     let refreshed = stored(&store, &session);
     assert_ne!(access_token(&refreshed), access_token(&seeded));
-    assert_eq!(id_token(&refreshed).as_deref(), Some("fresh-id-token"));
+    assert_eq!(id_token(&refreshed), Some(fresh_id_token()));
 }
 
 #[test]
@@ -203,4 +222,49 @@ fn keeps_the_sessions_sid_across_a_refresh_so_back_channel_logout_still_matches(
     assert_eq!(logout.status(), StatusCode::OK);
 
     assert!(crate::run(store.read(&session)).unwrap().is_none());
+}
+
+#[test]
+fn accepts_a_refreshed_id_token_from_the_issuer_at_the_origin_resolve_origin_gives() {
+    const PREVIEW: &str = "http://preview.localhost";
+    let fixture = fixture_with(Duration::from_secs(1));
+    let store = Arc::new(MemorySessionStore::new());
+    let signing_in = App::new(refreshing(&fixture, store.clone()).build().unwrap());
+    let session = signed_in(&fixture, &signing_in);
+    let before = access_token(&stored(&store, &session));
+    let client = Arc::new(
+        DirectClient::new(
+            DirectClientOptions::new(CLIENT_ID, fixture.http.clone())
+                .with_client_secret(CLIENT_SECRET)
+                .with_redirect_uri(REDIRECT_URI)
+                .with_issuer(ISSUER)
+                .with_allow_insecure_endpoints(true),
+        )
+        .unwrap(),
+    );
+    let at_preview = App::new(
+        fixture
+            .setup(Setup {
+                client: Some(client),
+                store: Some(store.clone()),
+                ..Setup::default()
+            })
+            .refresh_skew(Duration::from_secs(60))
+            .resolve_origin(Arc::new(|_| Some(PREVIEW.to_owned())))
+            .build()
+            .unwrap(),
+    );
+    fixture
+        .http
+        .tamper_tokens(Some(Arc::new(|grant_type, body| {
+            if grant_type == "refresh_token" {
+                body["id_token"] = Value::from(id_token_from(PREVIEW));
+            }
+        })));
+
+    call_api(&fixture, &at_preview, &session);
+
+    let refreshed = stored(&store, &session);
+    assert_ne!(access_token(&refreshed), before);
+    assert_eq!(id_token(&refreshed), Some(id_token_from(PREVIEW)));
 }

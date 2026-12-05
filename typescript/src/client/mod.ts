@@ -51,6 +51,7 @@ export {
   DirectClient,
   type DirectClientOptions,
   type ExchangeOptions,
+  type RefreshExchangeOptions,
   type ExchangeResult,
   type IntrospectionResult,
   type LoginOptions,
