@@ -35,6 +35,7 @@ sha1 = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 signature = { workspace = true, optional = true }
 subtle = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
 url.workspace = true
 zeroize.workspace = true
 
@@ -73,7 +74,7 @@ rust-crypto = [
 # The resource server: verify access tokens.
 resource = ["dep:async-trait"]
 # The authorization server.
-authorization = ["dep:async-trait"]
+authorization = ["resource", "dep:async-trait", "dep:tracing"]
 # The client for confidential and public applications.
 client = ["dep:async-trait"]
 # Backend-for-frontend sessions built on the client.

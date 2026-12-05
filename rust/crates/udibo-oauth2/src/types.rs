@@ -2,7 +2,7 @@
 
 use std::fmt::Debug;
 
-use crate::models::Client;
+use crate::models::{Client, User};
 use crate::scope::Scope;
 
 /// The client, user and scope types an application uses, named once instead
@@ -11,7 +11,9 @@ use crate::scope::Scope;
 /// # Example
 ///
 /// ```
-/// use udibo_oauth2::models::Client;
+/// use std::borrow::Cow;
+///
+/// use udibo_oauth2::models::{Client, User};
 /// use udibo_oauth2::scope::BasicScope;
 /// use udibo_oauth2::OAuth2Types;
 ///
@@ -36,6 +38,12 @@ use crate::scope::Scope;
 ///     id: String,
 /// }
 ///
+/// impl User for MyUser {
+///     fn id(&self) -> Cow<'_, str> {
+///         Cow::Borrowed(&self.id)
+///     }
+/// }
+///
 /// #[derive(Clone, Debug)]
 /// struct App;
 ///
@@ -48,8 +56,8 @@ use crate::scope::Scope;
 pub trait OAuth2Types: Clone + Debug + Send + Sync + 'static {
     /// The application's client type.
     type Client: Client + Clone + Debug + Send + Sync + 'static;
-    /// The application's user type.
-    type User: Clone + Debug + Send + Sync + 'static;
+    /// The application's user type, which names its id through [`User`].
+    type User: User + Clone + Debug + Send + Sync + 'static;
     /// The application's scope type, usually [`BasicScope`](crate::scope::BasicScope).
     type Scope: Scope + Debug + Send + Sync + 'static;
 }

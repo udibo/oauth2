@@ -45,11 +45,13 @@ pub struct TestUser {
     pub username: String,
 }
 
-impl MemoryUserShape for TestUser {
-    fn id(&self) -> &str {
-        &self.id
+impl udibo_oauth2::models::User for TestUser {
+    fn id(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(&self.id)
     }
+}
 
+impl MemoryUserShape for TestUser {
     fn username(&self) -> &str {
         &self.username
     }

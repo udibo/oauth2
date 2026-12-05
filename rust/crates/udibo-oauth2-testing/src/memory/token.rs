@@ -7,6 +7,7 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::crypto::sha256_hash;
 use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::models::User as _;
 use udibo_oauth2::models::{
     ActorClaim, AuthenticationContext, AuthorizationCode, Client as _, DeviceAuthorization,
     RefreshToken, Token, TokenConfirmation,
@@ -233,7 +234,7 @@ where
             access_token_hash: sha256_hash(token.access_token.expose_secret()),
             access_token_expires_at: token.access_token_expires_at,
             client_id: token.client.id().to_owned(),
-            user_id: token.user.as_ref().map(|user| user.id().to_owned()),
+            user_id: token.user.as_ref().map(|user| user.id().into_owned()),
             scope: token.scope.clone(),
             resource: token.resource.clone(),
             actor: token.actor.clone(),

@@ -158,14 +158,7 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
     ///
     /// When `realm` holds anything but printable ASCII (U+0020 to U+007E).
     pub fn with_realm(mut self, realm: impl Into<String>) -> Result<Self, OAuth2Error> {
-        let realm = realm.into();
-        if !realm.bytes().all(|byte| (0x20..=0x7e).contains(&byte)) {
-            return Err(OAuth2Error::new(
-                ErrorCode::Server,
-                "the realm must contain only printable ASCII characters (U+0020 to U+007E)",
-            ));
-        }
-        self.realm = realm;
+        self.realm = checked_realm(realm.into())?;
         Ok(self)
     }
 
@@ -392,7 +385,18 @@ where
     }
 }
 
-fn head_of(request: &Request) -> http::request::Parts {
+pub(crate) fn checked_realm(realm: String) -> Result<String, OAuth2Error> {
+    if realm.bytes().all(|byte| (0x20..=0x7e).contains(&byte)) {
+        Ok(realm)
+    } else {
+        Err(OAuth2Error::new(
+            ErrorCode::Server,
+            "the realm must contain only printable ASCII characters (U+0020 to U+007E)",
+        ))
+    }
+}
+
+pub(crate) fn head_of(request: &Request) -> http::request::Parts {
     let mut head = http::Request::new(());
     *head.method_mut() = request.method().clone();
     *head.uri_mut() = request.uri().clone();
@@ -417,7 +421,7 @@ fn bearer_token(header: &str) -> Option<String> {
     valid.then(|| token.to_owned())
 }
 
-fn quote_realm(realm: &str) -> String {
+pub(crate) fn quote_realm(realm: &str) -> String {
     let mut quoted = String::with_capacity(realm.len() + 2);
     quoted.push('"');
     for c in realm.chars() {

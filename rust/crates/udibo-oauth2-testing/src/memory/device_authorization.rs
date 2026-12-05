@@ -7,6 +7,7 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::crypto::{base64url_decode, random_token, sha256_hash};
 use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::models::User as _;
 use udibo_oauth2::models::{Client as _, DeviceAuthorization};
 use udibo_oauth2::services::{
     ClientService, DeviceAuthorizationKey, DeviceAuthorizationService, UserService, async_trait,
@@ -305,7 +306,10 @@ where
             scope: authorization.scope.clone(),
             interval: authorization.interval,
             authorized: authorization.authorized,
-            user_id: authorization.user.as_ref().map(|user| user.id().to_owned()),
+            user_id: authorization
+                .user
+                .as_ref()
+                .map(|user| user.id().into_owned()),
             denied: authorization.denied,
             last_polled: authorization.last_polled,
         };
@@ -347,7 +351,7 @@ where
     ) -> Result<DeviceAuthorization<T>, OAuth2Error> {
         let hash = self.decide(key, Decision::Approve, |stored| {
             stored.authorized = true;
-            stored.user_id = Some(user.id().to_owned());
+            stored.user_id = Some(user.id().into_owned());
             if scope.is_some() {
                 stored.scope = scope;
             }

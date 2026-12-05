@@ -7,6 +7,7 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::crypto::sha256_hash;
 use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::models::User as _;
 use udibo_oauth2::models::{AuthorizationCode, Client as _};
 use udibo_oauth2::services::{
     AuthorizationCodeService, ClientService, DEFAULT_AUTHORIZATION_CODE_LIFETIME, UserService,
@@ -125,7 +126,7 @@ where
         let stored = Stored {
             record: authorization_code.clone(),
             client_id: authorization_code.client.id().to_owned(),
-            user_id: authorization_code.user.id().to_owned(),
+            user_id: authorization_code.user.id().into_owned(),
         };
         lock(&self.codes).insert(sha256_hash(authorization_code.code.expose_secret()), stored);
         Ok(authorization_code)
