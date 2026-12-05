@@ -47,6 +47,8 @@ import {
   acceptScope,
   bindingExtensions,
   generateToken,
+  type GrantServiceRequirements,
+  grantServiceRequirements,
   type Grant,
   type GrantOptions,
   type GrantServices,
@@ -256,6 +258,8 @@ export class AuthorizationCodeGrant<
   readonly grantType = "authorization_code";
   /** The code records an end-user authentication, so an id_token may follow. */
   readonly issuesIdToken = true;
+  /** The service methods this grant calls; see {@linkcode Grant.requiredServices}. */
+  readonly requiredServices: GrantServiceRequirements;
   /** The parameters this grant reads once. */
   readonly singletonParameters: readonly string[] = [
     "code",
@@ -290,6 +294,17 @@ export class AuthorizationCodeGrant<
     const settings = grantSettings(options, true);
     this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
+    this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
+      authorizationCodeService: [
+        "expiresAt",
+        "generateCode",
+        "get",
+        "revoke",
+        "save",
+      ],
+      clientService: ["get"],
+      tokenService: ["exchangeCode", "revokeCode"],
+    });
     this.clock = settings.clock;
     this.challengeMethods = options.challengeMethods ?? defaultChallengeMethods;
     this.requirePKCE = options.requirePKCE ?? true;
@@ -328,8 +343,10 @@ export class AuthorizationCodeGrant<
     const { clientService } = services;
     const credentials = extractClientCredentials(request, body);
 
+    const codeVerifier = body.get("code_verifier");
     if (
-      typeof body.get("code_verifier") === "string" &&
+      typeof codeVerifier === "string" &&
+      codeVerifier !== "" &&
       !this.requireClientAuthentication
     ) {
       const client = await clientService.get(credentials.clientId);

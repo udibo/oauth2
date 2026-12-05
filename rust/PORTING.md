@@ -69,6 +69,8 @@ export is mapped in the pull request that adds it.
 | A `Record<string, Fn>` registry (`ChallengeMethods`) | A struct over `HashMap<String, Arc<dyn Trait>>` with `Default` holding the built-ins |
 | A regular expression on input | Hand-written byte checks; add a regex crate only for genuinely regular languages |
 | Web Crypto (`crypto.subtle`, `getRandomValues`) | `crate::crypto`, the provider; never a backend crate directly |
+| A grant's `requiredServices`, checked after each `resolve` | Nothing: the grant's trait bounds on its services do it at compile time |
+| `grants` slots that accept a subclass of a built-in grant | Slots take the built-in grant only; a different grant type goes in `extra` |
 
 ## Traps
 

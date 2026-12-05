@@ -28,6 +28,8 @@ import {
   bindingExtensions,
   capAtFamilyExpiry,
   generateToken,
+  type GrantServiceRequirements,
+  grantServiceRequirements,
   type Grant,
   type GrantOptions,
   type GrantServices,
@@ -168,6 +170,8 @@ export class RefreshTokenGrant<
   readonly grantType = "refresh_token";
   /** A refresh carries the original authentication, so an id_token may follow. */
   readonly issuesIdToken = true;
+  /** The service methods this grant calls; see {@linkcode Grant.requiredServices}. */
+  readonly requiredServices: GrantServiceRequirements;
   /** The parameters this grant reads once. */
   readonly singletonParameters: readonly string[] = ["refresh_token", "scope"];
   #onTokenReuse?: (
@@ -185,6 +189,17 @@ export class RefreshTokenGrant<
     const settings = grantSettings({ ...options, allowRefreshToken: true });
     this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
+    this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
+      tokenService: [
+        "getRefreshToken",
+        "getRevokedRefreshToken",
+        "hasLiveRefreshToken",
+        "isWithinReplayGrace",
+        "revokeFamily",
+        "rotate",
+      ],
+      tokenPolicy: ["refreshTokenFamilyExpiresAt"],
+    });
     this.clock = settings.clock;
     this.#onTokenReuse = options.onTokenReuse;
     const graceSeconds = options.replayGraceSeconds ?? 0;

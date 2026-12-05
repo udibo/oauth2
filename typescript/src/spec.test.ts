@@ -21,6 +21,8 @@ import type { BasicScope } from "./models/scope.ts";
 import { isJwtExpired, isPast } from "./utils/_expiry.ts";
 import {
   AuthorizationServer,
+  type AuthorizationServerGrants,
+  BUILT_IN_GRANT_TYPES,
   ENDPOINT_METHODS,
   ENDPOINT_PATHS,
   type EndpointKey,
@@ -104,6 +106,7 @@ interface MetadataField {
   value?: unknown;
 }
 interface MetadataFile {
+  grant_type_order: string[];
   conditions: { name: string }[];
   fields: MetadataField[];
 }
@@ -195,7 +198,7 @@ describe("spec files", () => {
       "endpoints.yaml": ["endpoints"],
       "errors.yaml": ["errors", "responses"],
       "expiry.yaml": ["cases", "rules", "scope"],
-      "metadata.yaml": ["conditions", "fields"],
+      "metadata.yaml": ["conditions", "fields", "grant_type_order"],
       "passkeys.yaml": ["algorithms", "defaults", "rules"],
     };
     expect(
@@ -599,6 +602,23 @@ describe("TypeScript matches spec/metadata.yaml", () => {
     });
   }
 
+  it("orders the built-in grant types as grant_type_order lists them", async () => {
+    expect(BUILT_IN_GRANT_TYPES).toStrictEqual(metadataSpec.grant_type_order);
+    const { server, context } = await createServer({
+      authorizationCodeGrant: true,
+      deviceGrant: true,
+    });
+    expect(server.getMetadata(context).grant_types_supported).toStrictEqual(
+      metadataSpec.grant_type_order.filter((grantType) =>
+        [
+          "authorization_code",
+          "client_credentials",
+          "urn:ietf:params:oauth:grant-type:device_code",
+        ].includes(grantType),
+      ),
+    );
+  });
+
   it("covers every declared condition", () => {
     const covered = new Set(
       configurations.flatMap((c) => [...conditionsOf(c)]),
@@ -663,18 +683,18 @@ async function createServer(configuration: ServerConfiguration) {
     redirectUris: ["https://example.com/callback"],
   } as never);
   const tokenService = new MemoryTokenStore({ clientService, userService });
-  const grants: Record<string, never> = {
-    clientCredentials: new ClientCredentialsGrant() as never,
+  const grants: AuthorizationServerGrants<TestClient, TestUser, BasicScope> = {
+    clientCredentials: new ClientCredentialsGrant(),
   };
   if (configuration.authorizationCodeGrant) {
     grants.authorizationCode = new AuthorizationCodeGrant({
       ...(configuration.challengeMethods === false
         ? { challengeMethods: {}, requirePKCE: false }
         : {}),
-    }) as never;
+    });
   }
   if (configuration.deviceGrant) {
-    grants.deviceCode = new DeviceAuthorizationGrant() as never;
+    grants.deviceCode = new DeviceAuthorizationGrant();
   }
   const context = {
     services: {

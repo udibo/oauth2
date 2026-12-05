@@ -88,7 +88,6 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `EndSessionContext` | `udibo_oauth2::authorization::EndSessionContext` | authorization |  |
 | `EndSessionResult` | `udibo_oauth2::authorization::EndSessionResult` | authorization |  |
 | `EndSessionFn` | `udibo_oauth2::authorization::EndSessionFn` | authorization |  |
-| `GrantWithServices` |  |  | Not ported: TypeScript type-level check that a slotted grant's services are resolved; Rust grant traits state their service bounds. |
 | `AuthorizationServerGrants` | `udibo_oauth2::authorization::AuthorizationServerGrants` | authorization |  |
 | `AuthorizationServerServices` | `udibo_oauth2::authorization::AuthorizationServerServices` | authorization |  |
 | `AuthorizationServerContext` | `udibo_oauth2::authorization::AuthorizationServerContext` | authorization |  |
@@ -114,6 +113,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `GenerateTokenRequest` | `udibo_oauth2::authorization::grants::GenerateTokenRequest` | authorization |  |
 | `Grant` | `udibo_oauth2::authorization::grants::Grant` | authorization |  |
 | `GrantOptions` | `udibo_oauth2::authorization::grants::GrantOptions` | authorization |  |
+| `GrantServiceRequirements` |  |  | Not ported: Runtime list of the service methods a grant calls; Rust grant traits state their service bounds at compile time. |
+| `grantServiceRequirements` |  |  | Not ported: Runtime list of the service methods a grant calls; Rust grant traits state their service bounds at compile time. |
 | `GrantServices` | `udibo_oauth2::authorization::grants::GrantServices` | authorization |  |
 | `GrantSettings` | `udibo_oauth2::authorization::grants::GrantSettings` | authorization |  |
 | `grantSettings` | `udibo_oauth2::authorization::grants::grant_settings` | authorization |  |

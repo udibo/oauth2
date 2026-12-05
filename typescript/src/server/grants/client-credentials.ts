@@ -24,6 +24,8 @@ import {
   acceptScope,
   bindingExtensions,
   generateToken,
+  type GrantServiceRequirements,
+  grantServiceRequirements,
   type Grant,
   type GrantOptions,
   type GrantServices,
@@ -106,6 +108,8 @@ export class ClientCredentialsGrant<
   readonly grantType = "client_credentials";
   /** Machine flow — no end-user authentication event, so no id_token. */
   readonly issuesIdToken = false;
+  /** The service methods this grant calls; see {@linkcode Grant.requiredServices}. */
+  readonly requiredServices: GrantServiceRequirements;
   /** The parameters this grant reads once. */
   readonly singletonParameters: readonly string[] = ["scope"];
 
@@ -120,6 +124,9 @@ export class ClientCredentialsGrant<
     const settings = grantSettings({ ...options, allowRefreshToken: false });
     this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
+    this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
+      clientService: ["getUser"],
+    });
     this.clock = settings.clock;
     this.resourcePolicy = options.resourceIndicators;
   }

@@ -28,6 +28,8 @@ import {
   acceptScope,
   bindingExtensions,
   generateToken,
+  type GrantServiceRequirements,
+  grantServiceRequirements,
   type Grant,
   type GrantOptions,
   type GrantServices,
@@ -308,6 +310,8 @@ export class TokenExchangeGrant<
     TOKEN_EXCHANGE_GRANT_TYPE;
   /** An exchange records no new authentication event, so no id_token. */
   readonly issuesIdToken = false;
+  /** The service methods this grant calls; see {@linkcode Grant.requiredServices}. */
+  readonly requiredServices: GrantServiceRequirements;
   /** The parameters this grant reads once. */
   readonly singletonParameters: readonly string[] = TOKEN_EXCHANGE_PARAMETERS;
   /** Every response states that an access token was issued. */
@@ -329,6 +333,9 @@ export class TokenExchangeGrant<
     const settings = grantSettings({ ...options, allowRefreshToken: false });
     this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
+    this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
+      tokenService: ["getToken", "revoke"],
+    });
     this.clock = settings.clock;
     this.resourcePolicy = options.resourceIndicators;
     const depth = options.maxActorDepth ?? DEFAULT_MAX_ACTOR_DEPTH;

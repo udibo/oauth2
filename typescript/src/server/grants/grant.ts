@@ -115,6 +115,13 @@ export interface Grant<
    */
   readonly singletonParameters?: readonly string[];
   /**
+   * The methods this grant calls on each service, by service name. The
+   * server checks them on every request after `resolve`, and answers
+   * `server_error` naming the first missing one instead of calling it. Build
+   * it with {@linkcode grantServiceRequirements}.
+   */
+  readonly requiredServices?: GrantServiceRequirements;
+  /**
    * Authenticates the client presenting this grant's token request and says
    * which check ran.
    */
@@ -155,6 +162,55 @@ export interface TokenRequestBinding {
    * receives unbound.
    */
   readonly confirmation?: TokenConfirmation;
+}
+
+/**
+ * The methods a grant calls on each service, by service name, as
+ * {@linkcode Grant.requiredServices} declares them.
+ */
+export type GrantServiceRequirements = Readonly<
+  Record<string, readonly string[]>
+>;
+
+/**
+ * The service methods {@linkcode generateToken} and client authentication
+ * call, plus the refresh-token ones when `allowRefreshToken` is set, merged
+ * with a grant's own `extra` requirements.
+ *
+ * @example
+ * ```ts
+ * import { grantServiceRequirements } from "@udibo/oauth2/server/authorization";
+ *
+ * const required = grantServiceRequirements(false, {
+ *   tokenService: ["getToken"],
+ * });
+ * required.tokenService; // ["save", "getToken"]
+ * ```
+ */
+export function grantServiceRequirements(
+  allowRefreshToken: boolean,
+  extra: GrantServiceRequirements = {},
+): GrantServiceRequirements {
+  const required: Record<string, string[]> = {
+    clientService: ["getAuthenticated"],
+    tokenService: ["save"],
+    tokenPolicy: ["acceptedScope", "accessTokenExpiresAt"],
+    tokenGenerator: ["generateAccessToken"],
+  };
+  if (allowRefreshToken) {
+    required.tokenService!.push("saveRefreshToken");
+    required.tokenPolicy!.push(
+      "refreshTokenExpiresAt",
+      "refreshTokenFamilyExpiresAt",
+    );
+    required.tokenGenerator!.push("generateRefreshToken");
+  }
+  for (const [service, methods] of Object.entries(extra)) {
+    required[service] = [
+      ...new Set([...(required[service] ?? []), ...methods]),
+    ];
+  }
+  return required;
 }
 
 /**

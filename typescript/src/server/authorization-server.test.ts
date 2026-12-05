@@ -313,32 +313,118 @@ describe("AuthorizationServer", () => {
             new Request("https://auth.example.com/token"),
           ),
         ServerError,
-        "the authorizationCode grant needs authorizationCodeService, which resolve did not return",
+        "the authorization_code grant needs authorizationCodeService, which resolve did not return",
       );
     });
 
-    it("rejects at compile time a grant whose services resolve does not return", () => {
+    it("refuses a request whose token store lacks a method a grant calls", async () => {
       const services = createTestServices();
-      const resolved = {
-        clientService: services.clientService,
-        tokenService: services.tokenService,
-        tokenPolicy,
-        tokenGenerator,
-      };
-      const options = (): AuthorizationServerOptions<
-        TestClient,
-        TestUser,
-        BasicScope,
-        typeof resolved
-      > => ({
-        resolve: () => ({ services: resolved }),
-        grants: {
-          clientCredentials: new ClientCredentialsGrant(),
-          // @ts-expect-error the authorization code grant needs authorizationCodeService
-          authorizationCode: new AuthorizationCodeGrant(),
-        },
+      const { exchangeCode: _exchangeCode, ...withoutExchange } =
+        Object.fromEntries(
+          [
+            ...Object.getOwnPropertyNames(
+              Object.getPrototypeOf(services.tokenService),
+            ),
+          ].map((name) => [
+            name,
+            (services.tokenService as unknown as Record<string, unknown>)[name],
+          ]),
+        );
+      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+        resolve: () => ({
+          services: {
+            clientService: services.clientService,
+            tokenService: withoutExchange as never,
+            authorizationCodeService: services.authorizationCodeService,
+            tokenPolicy,
+            tokenGenerator,
+          },
+          issuer: "https://auth.example.com",
+        }),
+        grants: { authorizationCode: new AuthorizationCodeGrant() },
       });
-      expect(typeof options).toBe("function");
+      await rejection(
+        () =>
+          server.authorizationContext(
+            new Request("https://auth.example.com/token"),
+          ),
+        ServerError,
+        "the authorization_code grant needs tokenService.exchangeCode, which resolve did not return",
+      );
+    });
+
+    it("refuses a request whose services hold null for one an extra grant needs", async () => {
+      const services = grantServerServices();
+      const custom = Object.assign(
+        new TokenOnlyGrant("urn:example:grant-type:custom"),
+        { requiredServices: { auditLog: ["record"] } },
+      );
+      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+        resolve: () => ({
+          services: { ...services, auditLog: null } as never,
+          issuer: "https://auth.example.com",
+        }),
+        grants: { extra: [custom] },
+      });
+      await rejection(
+        () =>
+          server.authorizationContext(
+            new Request("https://auth.example.com/token"),
+          ),
+        ServerError,
+        "the urn:example:grant-type:custom grant needs auditLog, which resolve did not return",
+      );
+    });
+
+    it("refuses a custom grant whose client authentication names no method", async () => {
+      const services = createTestServices();
+      await setupTestData(services);
+      const custom = new TokenOnlyGrant("urn:example:grant-type:custom");
+      custom.authenticateClient = () =>
+        Promise.resolve({
+          client: testClient,
+        } as AuthenticatedClient<TestClient>);
+      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+        resolve: () => ({
+          services: {
+            clientService: services.clientService,
+            tokenService: services.tokenService,
+            tokenPolicy,
+            tokenGenerator,
+          },
+          issuer: "https://auth.example.com",
+        }),
+        grants: { extra: [custom] },
+        throwOnError: true,
+      });
+      await rejection(
+        () =>
+          server.handleTokenRequest(
+            formRequest("https://auth.example.com/token", {
+              grant_type: "urn:example:grant-type:custom",
+            }),
+          ),
+        ServerError,
+        "the urn:example:grant-type:custom client authentication returned no method",
+      );
+    });
+
+    it("freezes the grants it serves", () => {
+      const { server } = createTestServer();
+      expect(Object.isFrozen(server.grants)).toBe(true);
+    });
+
+    it("refuses a grants slot that does not exist", () => {
+      const services = grantServerServices();
+      thrown(
+        () =>
+          new AuthorizationServer({
+            resolve: () => ({ services, issuer: "https://auth.example.com" }),
+            grants: { clientCredential: new ClientCredentialsGrant() } as never,
+          }),
+        Error,
+        "grants has no clientCredential slot; register a grant of another type in grants.extra",
+      );
     });
 
     it("lists grant_types_supported in the built-in order, then extra", async () => {

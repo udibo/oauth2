@@ -596,6 +596,25 @@ describe("AuthorizationCodeGrant", () => {
       expect(client.id).toBe("client-1");
     });
 
+    it("authenticates normally on an empty code_verifier under the PKCE-only opt-out", async () => {
+      const { grant, clientService } = await createTestGrant({
+        requireClientAuthentication: false,
+      });
+      await clientService.add(testClient, "secret");
+
+      const request = tokenRequest({
+        client_id: "client-1",
+        code_verifier: "",
+      });
+      const body = await request.clone().formData();
+
+      await rejection(
+        () => grant.authenticateClient({ request, body }, servicesOf(grant)),
+        InvalidClientError,
+        "client authentication failed",
+      );
+    });
+
     it("requires confidential client authentication by default alongside PKCE", async () => {
       const { grant, clientService } = await createTestGrant();
       await clientService.add(testClient, "secret");

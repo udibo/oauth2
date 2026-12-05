@@ -499,8 +499,11 @@
     "server/client-authentication.ts#ClientAuthenticationMethod": {
       "name": "ClientAuthMethod"
     },
-    "server/authorization-server.ts#GrantWithServices": {
-      "skip": "TypeScript type-level check that a slotted grant's services are resolved; Rust grant traits state their service bounds."
+    "server/grants/grant.ts#GrantServiceRequirements": {
+      "skip": "Runtime list of the service methods a grant calls; Rust grant traits state their service bounds at compile time."
+    },
+    "server/grants/grant.ts#grantServiceRequirements": {
+      "skip": "Runtime list of the service methods a grant calls; Rust grant traits state their service bounds at compile time."
     },
     "models/scope.ts#AbstractScope": {
       "name": "Scope",

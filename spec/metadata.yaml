@@ -4,6 +4,17 @@
 #
 # A field appears when every condition in its `when` holds; an empty list means
 # always. A field with `value` always carries exactly that value.
+# grant_types_supported lists the built-in grant types an implementation
+# serves in grant_type_order, then any others in the order they were
+# registered. A grant registered outside the built-in slots may not use one
+# of these types.
+grant_type_order:
+  - authorization_code
+  - urn:ietf:params:oauth:grant-type:device_code
+  - refresh_token
+  - client_credentials
+  - password
+  - urn:ietf:params:oauth:grant-type:token-exchange
 conditions:
   - name: authorization_code_grant
     description: The authorization_code grant is registered.
@@ -46,7 +57,7 @@ fields:
     source: endpoints.yaml
   - name: grant_types_supported
     when: []
-    source: The registered grant types.
+    source: The registered grant types, ordered by grant_type_order.
   - name: token_endpoint_auth_methods_supported
     when: []
     value: [client_secret_basic, client_secret_post, none]

@@ -34,6 +34,8 @@ import {
   acceptScope,
   bindingExtensions,
   generateToken,
+  type GrantServiceRequirements,
+  grantServiceRequirements,
   type Grant,
   type GrantOptions,
   type GrantServices,
@@ -112,6 +114,8 @@ export class DeviceAuthorizationGrant<
   readonly grantType = "urn:ietf:params:oauth:grant-type:device_code";
   /** The user approved on another device, so an id_token may follow. */
   readonly issuesIdToken = true;
+  /** The service methods this grant calls; see {@linkcode Grant.requiredServices}. */
+  readonly requiredServices: GrantServiceRequirements;
   /** The parameters this grant reads once. */
   readonly singletonParameters: readonly string[] = ["device_code"];
 
@@ -120,6 +124,18 @@ export class DeviceAuthorizationGrant<
     const settings = grantSettings(options, true);
     this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
+    this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
+      deviceAuthorizationService: [
+        "expiresAt",
+        "generateDeviceCode",
+        "generateUserCode",
+        "getByDeviceCode",
+        "revoke",
+        "save",
+        "updateLastPolled",
+      ],
+      tokenService: ["exchangeDeviceCode"],
+    });
     this.clock = settings.clock;
   }
 

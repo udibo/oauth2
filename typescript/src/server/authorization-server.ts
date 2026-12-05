@@ -94,22 +94,12 @@ import type {
   DeviceAuthorizationGrant,
   DeviceAuthorizationGrantServices,
 } from "./grants/device-authorization.ts";
-import type {
-  RefreshTokenGrant,
-  RefreshTokenGrantServices,
-} from "./grants/refresh-token.ts";
-import type {
-  ClientCredentialsGrant,
-  ClientCredentialsGrantServices,
-} from "./grants/client-credentials.ts";
-import type {
-  PasswordGrant,
-  PasswordGrantServices,
-} from "./grants/password.ts";
+import type { RefreshTokenGrant } from "./grants/refresh-token.ts";
+import type { ClientCredentialsGrant } from "./grants/client-credentials.ts";
+import type { PasswordGrant } from "./grants/password.ts";
 import {
   TOKEN_EXCHANGE_GRANT_TYPE,
   type TokenExchangeGrant,
-  type TokenExchangeGrantServices,
 } from "./grants/token-exchange.ts";
 import type { ClientServiceInterface } from "./services/client.ts";
 import type { TokenStore } from "./services/token.ts";
@@ -222,29 +212,6 @@ export type EndSessionFn<Client extends ClientInterface> = (
 ) => EndSessionResult | void | Promise<EndSessionResult | void>;
 
 /**
- * A grant the server can only hold when its `resolve` returns the services
- * the grant needs. When it does not, the slot also requires a
- * `missingServices` property naming them, so the registration fails to
- * compile. The check needs the server's `Services` type: it is skipped when
- * the server's type arguments are written out without it.
- */
-export type GrantWithServices<G, Services, Needs> = G &
-  ([Services] extends [Needs]
-    ? unknown
-    : [AuthorizationServerServicesBase] extends [Services]
-      ? unknown
-      : { readonly missingServices: Exclude<keyof Needs, keyof Services> });
-
-type AuthorizationServerServicesBase = AuthorizationServerServices<
-  // oxlint-disable-next-line typescript/no-explicit-any
-  any,
-  // oxlint-disable-next-line typescript/no-explicit-any
-  any,
-  // oxlint-disable-next-line typescript/no-explicit-any
-  any
->;
-
-/**
  * The grants an authorization server serves, one typed slot per built-in
  * grant plus `extra` for any other {@linkcode Grant}. The token endpoint
  * dispatches on each grant's `grantType`; the authorization and device
@@ -276,41 +243,17 @@ export interface AuthorizationServerGrants<
   Services = AuthorizationServerServices<Client, User, S>,
 > {
   /** Serves `authorization_code` and the authorization endpoint. */
-  authorizationCode?: GrantWithServices<
-    AuthorizationCodeGrant<Client, User, S>,
-    Services,
-    AuthorizationCodeGrantServices<Client, User, S>
-  >;
+  authorizationCode?: AuthorizationCodeGrant<Client, User, S>;
   /** Serves the device code grant and the device authorization endpoint. */
-  deviceCode?: GrantWithServices<
-    DeviceAuthorizationGrant<Client, User, S>,
-    Services,
-    DeviceAuthorizationGrantServices<Client, User, S>
-  >;
+  deviceCode?: DeviceAuthorizationGrant<Client, User, S>;
   /** Serves `refresh_token`. */
-  refreshToken?: GrantWithServices<
-    RefreshTokenGrant<Client, User, S>,
-    Services,
-    RefreshTokenGrantServices<Client, User, S>
-  >;
+  refreshToken?: RefreshTokenGrant<Client, User, S>;
   /** Serves `client_credentials`. */
-  clientCredentials?: GrantWithServices<
-    ClientCredentialsGrant<Client, User, S>,
-    Services,
-    ClientCredentialsGrantServices<Client, User, S>
-  >;
+  clientCredentials?: ClientCredentialsGrant<Client, User, S>;
   /** Serves `password`. */
-  password?: GrantWithServices<
-    PasswordGrant<Client, User, S>,
-    Services,
-    PasswordGrantServices<Client, User, S>
-  >;
+  password?: PasswordGrant<Client, User, S>;
   /** Serves token exchange (RFC 8693). */
-  tokenExchange?: GrantWithServices<
-    TokenExchangeGrant<Client, User, S>,
-    Services,
-    TokenExchangeGrantServices<Client, User, S>
-  >;
+  tokenExchange?: TokenExchangeGrant<Client, User, S>;
   /**
    * Any other grants. Each must use a grant type no slot names, built-in or
    * not, and no other grant registered.
@@ -986,22 +929,6 @@ const SLOT_GRANT_TYPES: Readonly<Record<string, string>> = {
   tokenExchange: TOKEN_EXCHANGE_GRANT_TYPE,
 };
 
-const GRANT_SERVICES = [
-  "clientService",
-  "tokenService",
-  "tokenPolicy",
-  "tokenGenerator",
-] as const;
-
-const SLOT_SERVICES: Readonly<Record<string, readonly string[]>> = {
-  authorizationCode: [...GRANT_SERVICES, "authorizationCodeService"],
-  deviceCode: [...GRANT_SERVICES, "deviceAuthorizationService"],
-  refreshToken: GRANT_SERVICES,
-  clientCredentials: GRANT_SERVICES,
-  password: [...GRANT_SERVICES, "userService"],
-  tokenExchange: GRANT_SERVICES,
-};
-
 const FORM_CONTENT_TYPE = /^\s*application\/x-www-form-urlencoded\s*(;|$)/i;
 
 const BODY_FRAMING_HEADERS = [
@@ -1117,6 +1044,12 @@ function grantsByType<
   for (const [slot, grant] of Object.entries(slots)) {
     if (!grant) continue;
     const expected = SLOT_GRANT_TYPES[slot];
+    if (expected === undefined) {
+      throw new Error(
+        `grants has no ${slot} slot; register a grant of another type in ` +
+          "grants.extra",
+      );
+    }
     if (grant.grantType !== expected) {
       throw new Error(
         `the ${slot} slot serves "${expected}" but its grant uses ` +
@@ -1214,7 +1147,7 @@ export class AuthorizationServer<
   readonly #userInfoResourceServer: ResourceServer<Client, User, S>;
   /** Time source for issued-token expiry, codes and DPoP proofs. */
   protected readonly clock: Clock;
-  /** The grants the server serves. */
+  /** The grants the server serves, frozen at construction. */
   readonly grants: AuthorizationServerGrants<Client, User, S, never>;
   readonly #grantsByType: ReadonlyMap<string, Grant<Client, User, S, unknown>>;
   /** Scopes advertised in RFC 8414 metadata, if configured. */
@@ -1261,12 +1194,14 @@ export class AuthorizationServer<
    * Creates an authorization server from the given
    * {@linkcode AuthorizationServerOptions}.
    *
-   * Each request's `resolve` must return every service the slotted grants
-   * need; a request whose services lack one fails with a {@linkcode ServerError}
-   * naming the grant and the missing services.
+   * Each request's `resolve` must return every service method the grants
+   * declare in {@linkcode Grant.requiredServices}; a request whose services
+   * lack one fails with a {@linkcode ServerError} naming the grant and the
+   * first missing service or method.
    *
-   * @throws {Error} If two grants use one grant type, a slot holds a grant
-   *   of another grant type, or an `extra` grant uses a built-in grant type.
+   * @throws {Error} If `grants` names a slot that does not exist, two grants
+   *   use one grant type, a slot holds a grant of another grant type, or an
+   *   `extra` grant uses a built-in grant type.
    * @throws {Error} If `requireOidc` is set without `signingKeys`.
    * @throws {RangeError} If `maxBodyBytes` or `maxTokenBodyBytes` is not a
    *   positive integer.
@@ -1309,14 +1244,15 @@ export class AuthorizationServer<
     this.Scope = this.resourceServer.Scope;
     this.clock = options.clock ?? systemClock;
     this.#resolve = options.resolve;
-    this.grants = { ...options.grants } as AuthorizationServerGrants<
-      Client,
-      User,
-      S,
-      never
-    >;
+    const grants = Object.freeze({
+      ...options.grants,
+      ...(options.grants.extra
+        ? { extra: Object.freeze([...options.grants.extra]) }
+        : {}),
+    });
+    this.grants = grants as AuthorizationServerGrants<Client, User, S, never>;
     this.#grantsByType = grantsByType<Client, User, S, unknown>(
-      options.grants as AuthorizationServerGrants<Client, User, S, unknown>,
+      grants as AuthorizationServerGrants<Client, User, S, unknown>,
     );
     this.scopesSupported = options.scopesSupported;
     this.claimsSupported = options.claimsSupported;
@@ -1398,16 +1334,24 @@ export class AuthorizationServer<
   }
 
   #assertGrantServices(services: Services): void {
-    for (const [slot, grant] of Object.entries(this.grants)) {
-      if (!grant || slot === "extra") continue;
-      const missing = SLOT_SERVICES[slot]!.filter(
-        (name) => (services as Record<string, unknown>)[name] === undefined,
-      );
-      if (missing.length > 0) {
-        throw new ServerError(
-          `the ${slot} grant needs ${missing.join(", ")}, ` +
-            "which resolve did not return",
-        );
+    const resolved = services as Record<string, unknown>;
+    for (const grant of this.#grantsByType.values()) {
+      for (const [name, methods] of Object.entries(
+        grant.requiredServices ?? {},
+      )) {
+        const service = resolved[name] as Record<string, unknown> | null;
+        const missing =
+          service === undefined || service === null
+            ? name
+            : methods
+                .filter((method) => typeof service[method] !== "function")
+                .map((method) => `${name}.${method}`)[0];
+        if (missing !== undefined) {
+          throw new ServerError(
+            `the ${grant.grantType} grant needs ${missing}, ` +
+              "which resolve did not return",
+          );
+        }
       }
     }
   }
@@ -1627,6 +1571,12 @@ export class AuthorizationServer<
     const client = grant
       ? await grant.authenticateClient({ request, body }, context.services)
       : await this.authenticateClient(request, body, context.services);
+    if (typeof client?.method !== "string" || client.method === "") {
+      throw new ServerError(
+        `the ${grant?.grantType ?? "server"} client authentication returned ` +
+          "no method",
+      );
+    }
 
     const grantType = grant?.grantType ?? options.requiredGrantType;
     if (grantType) this.#assertGrantAuthorized(client.client, grantType);
@@ -3268,6 +3218,8 @@ export {
   type GenerateTokenRequest,
   type Grant,
   type GrantOptions,
+  type GrantServiceRequirements,
+  grantServiceRequirements,
   type GrantServices,
   type GrantSettings,
   grantSettings,

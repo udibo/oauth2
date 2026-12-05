@@ -32,6 +32,8 @@ import {
   acceptScope,
   bindingExtensions,
   generateToken,
+  type GrantServiceRequirements,
+  grantServiceRequirements,
   type Grant,
   type GrantOptions,
   type GrantServices,
@@ -105,6 +107,8 @@ export class PasswordGrant<
   readonly grantType = "password";
   /** The password authenticates the user, so an id_token may follow. */
   readonly issuesIdToken = true;
+  /** The service methods this grant calls; see {@linkcode Grant.requiredServices}. */
+  readonly requiredServices: GrantServiceRequirements;
   /** The parameters this grant reads once. */
   readonly singletonParameters: readonly string[] = [
     "username",
@@ -117,6 +121,9 @@ export class PasswordGrant<
     const settings = grantSettings(options, true);
     this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
+    this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
+      userService: ["getAuthenticated"],
+    });
     this.clock = settings.clock;
   }
 

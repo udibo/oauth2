@@ -29,7 +29,10 @@ export interface ClientServiceInterface<Client extends ClientInterface, User> {
    *   the secret missing or wrong, resolve `undefined`.
    *
    * `runClientServiceContractTests` from `@udibo/oauth2/testing/contract` pins
-   * all three rules; run it against your implementation.
+   * all three rules; run it against your implementation. The server labels a
+   * client authenticated by the secret it presented, so a store that lets a
+   * public client resolve with a secret makes the refresh grant skip the
+   * DPoP key check public clients get.
    *
    * @param id The presented `client_id` — unauthenticated input.
    * @param secret The presented `client_secret`, omitted when the request
