@@ -71,7 +71,7 @@ resource = ["dep:async-trait"]
 # The authorization server.
 authorization = ["dep:async-trait"]
 # The client for confidential and public applications.
-client = []
+client = ["dep:async-trait"]
 # Backend-for-frontend sessions built on the client.
 bff = ["client"]
 # The public suffix list, for redirect URI and origin checks.

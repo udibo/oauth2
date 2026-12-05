@@ -48,6 +48,14 @@ use crate::secret::SecretString;
 use crate::services::{Resolver, ResourceContext, TokenReader};
 use crate::{OAuth2Types, Request};
 
+mod claims;
+mod introspection;
+
+pub use introspection::{
+    DEFAULT_INTROSPECTION_TIMEOUT, DEFAULT_MAX_INTROSPECTION_RESPONSE_BYTES, IntrospectionMapper,
+    IntrospectionTokenReader,
+};
+
 /// The protection space challenges name by default.
 pub const DEFAULT_REALM: &str = "Service";
 
