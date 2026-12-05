@@ -80,7 +80,7 @@
       "tokens": null
     },
     {
-      "name": "digit tokens are ordinary text, including \"0\"",
+      "name": "numeric-looking scope tokens stay strings in first-seen order",
       "input": "0 01 1 0",
       "tokens": [
         "0",
