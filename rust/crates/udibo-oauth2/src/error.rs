@@ -5,10 +5,13 @@ use std::borrow::Cow;
 use std::error::Error as StdError;
 use std::fmt;
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
-use http::StatusCode;
+use bytes::Bytes;
+use http::header::{CONTENT_TYPE, HeaderName, HeaderValue};
+use http::{HeaderMap, StatusCode};
 
+use crate::Response;
 use crate::models::ErrorResponse;
 
 /// The kind of an [`OAuth2Error`]: one variant per error code in
@@ -348,6 +351,7 @@ pub struct OAuth2Error {
     expose: Option<bool>,
     exposed_description: Option<Cow<'static, str>>,
     uri: Option<Cow<'static, str>>,
+    headers: Option<Box<HeaderMap>>,
     source: Option<Arc<dyn StdError + Send + Sync>>,
 }
 
@@ -400,6 +404,26 @@ impl OAuth2Error {
     pub fn with_uri(mut self, uri: impl Into<Cow<'static, str>>) -> Self {
         self.uri = non_empty(uri.into());
         self
+    }
+
+    /// Sends the header `name` with the error response, replacing any value
+    /// already set for it, as `Headers.set` does. `Content-Type` belongs to
+    /// [`error_response`] and is never copied from here.
+    #[must_use]
+    pub fn with_header(mut self, name: HeaderName, value: HeaderValue) -> Self {
+        self.headers_mut().insert(name, value);
+        self
+    }
+
+    /// The headers sent with the error response.
+    pub fn headers(&self) -> &HeaderMap {
+        static NONE: LazyLock<HeaderMap> = LazyLock::new(HeaderMap::new);
+        self.headers.as_deref().unwrap_or(&NONE)
+    }
+
+    /// The headers sent with the error response, to add to or change.
+    pub fn headers_mut(&mut self) -> &mut HeaderMap {
+        self.headers.get_or_insert_with(Box::default)
     }
 
     /// Records the error that caused this one. It is never sent to the client.
@@ -471,6 +495,7 @@ impl From<ErrorCode> for OAuth2Error {
             expose: None,
             exposed_description: None,
             uri: None,
+            headers: None,
             source: None,
         }
     }
@@ -485,6 +510,7 @@ impl PartialEq for OAuth2Error {
             && self.expose == other.expose
             && self.exposed_description == other.exposed_description
             && self.uri == other.uri
+            && self.headers() == other.headers()
     }
 }
 
@@ -505,6 +531,47 @@ impl StdError for OAuth2Error {
             .as_deref()
             .map(|source| source as &(dyn StdError + 'static))
     }
+}
+
+/// The `Content-Type` of an [`error_response`].
+pub const ERROR_RESPONSE_CONTENT_TYPE: &str = "application/json;charset=UTF-8";
+
+/// Renders `error` as the RFC 6749 section 5.2 error response: its status,
+/// the [body](OAuth2Error::to_response_body) as
+/// `application/json;charset=UTF-8`, and the error's
+/// [headers](OAuth2Error::with_header) except `Content-Type`.
+///
+/// # Example
+///
+/// ```
+/// use http::header::{CACHE_CONTROL, HeaderValue};
+/// use udibo_oauth2::error::{error_response, ErrorCode, OAuth2Error};
+///
+/// let error = OAuth2Error::new(ErrorCode::InvalidGrant, "invalid code")
+///     .with_header(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+/// let response = error_response(&error);
+/// assert_eq!(response.status(), 400);
+/// assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
+/// assert_eq!(
+///     response.body().as_ref(),
+///     br#"{"error":"invalid_grant","error_description":"invalid code"}"#,
+/// );
+/// ```
+pub fn error_response(error: &OAuth2Error) -> Response {
+    let body = serde_json::to_vec(&error.to_response_body()).unwrap_or_default();
+    let mut response = Response::new(Bytes::from(body));
+    *response.status_mut() = error.status();
+    let headers = response.headers_mut();
+    for (name, value) in error.headers() {
+        if name != CONTENT_TYPE {
+            headers.append(name, value.clone());
+        }
+    }
+    headers.insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static(ERROR_RESPONSE_CONTENT_TYPE),
+    );
+    response
 }
 
 #[cfg(test)]

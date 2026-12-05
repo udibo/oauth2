@@ -271,3 +271,91 @@ fn compares_everything_but_the_source() {
     assert_ne!(b, b.clone().with_expose(false));
     assert_ne!(b, b.clone().with_exposed_description("y"));
 }
+
+#[test]
+fn compares_headers() {
+    let b = OAuth2Error::new(ErrorCode::InvalidGrant, "x");
+    assert_ne!(
+        b,
+        b.clone().with_header(
+            http::header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store")
+        )
+    );
+}
+
+#[test]
+fn with_header_replaces_a_value_already_set() {
+    let error = OAuth2Error::from(ErrorCode::InvalidClient)
+        .with_header(
+            http::header::WWW_AUTHENTICATE,
+            HeaderValue::from_static("Basic"),
+        )
+        .with_header(
+            http::header::WWW_AUTHENTICATE,
+            HeaderValue::from_static("Basic realm=\"service\""),
+        );
+    let values: Vec<_> = error
+        .headers()
+        .get_all(http::header::WWW_AUTHENTICATE)
+        .iter()
+        .collect();
+    assert_eq!(values, ["Basic realm=\"service\""]);
+}
+
+#[test]
+fn error_response_renders_the_rfc_6749_body_status_and_headers() {
+    let mut error = OAuth2Error::new(ErrorCode::InvalidClient, "client authentication failed")
+        .with_uri("https://example.com/errors/invalid_client")
+        .with_header(
+            http::header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        );
+    error
+        .headers_mut()
+        .append(http::header::VARY, HeaderValue::from_static("Origin"));
+    let response = error_response(&error);
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        response.headers()[CONTENT_TYPE],
+        "application/json;charset=UTF-8"
+    );
+    assert_eq!(response.headers()[http::header::CACHE_CONTROL], "no-store");
+    assert_eq!(response.headers()[http::header::VARY], "Origin");
+    assert_eq!(
+        response.body().as_ref(),
+        br#"{"error":"invalid_client","error_description":"client authentication failed","error_uri":"https://example.com/errors/invalid_client"}"#
+    );
+}
+
+#[test]
+fn error_response_keeps_its_own_content_type() {
+    let error = OAuth2Error::from(ErrorCode::InvalidRequest)
+        .with_header(CONTENT_TYPE, HeaderValue::from_static("text/html"));
+    let response = error_response(&error);
+    let values: Vec<_> = response.headers().get_all(CONTENT_TYPE).iter().collect();
+    assert_eq!(values, ["application/json;charset=UTF-8"]);
+}
+
+#[test]
+fn error_response_never_sends_a_server_errors_internal_description() {
+    let response = error_response(&OAuth2Error::new(ErrorCode::Server, "pool exhausted"));
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        response.body().as_ref(),
+        br#"{"error":"server_error","error_description":"The server encountered an unexpected condition."}"#
+    );
+}
+
+#[test]
+fn error_response_answers_with_a_changed_status() {
+    let error = OAuth2Error::new(
+        ErrorCode::InvalidRequest,
+        "request body exceeds 65536 bytes",
+    )
+    .with_status(StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        error_response(&error).status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+}
