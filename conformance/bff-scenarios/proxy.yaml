@@ -1,0 +1,311 @@
+area: bff.proxy
+sign-in: &sign-in
+  - fake:
+      "POST /token":
+        - json:
+            access_token: at-1
+            token_type: Bearer
+            expires_in: 3600
+            refresh_token: rt-1
+            id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
+        - { json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2 } }
+        - { json: { access_token: at-3, token_type: Bearer, expires_in: 3600, refresh_token: rt-3 } }
+  - browser: GET /auth/login
+    capture: { state: location.query.state }
+  - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+    initiator: cross-site
+items: &items
+  upstream:
+    "GET /v1/items": { json: { items: [1, 2] } }
+scenarios:
+  - id: bff.proxy.forwards-bearer
+    title: A proxied request reaches the upstream with the session's access token, without the browser's cookies, and keeps the path and query
+    steps:
+      - *sign-in
+      - *items
+      - browser: GET /api/items?page=2
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          status: 200
+          json: { items: [1, 2] }
+      - received: GET /v1/items
+        server: upstream
+        expect:
+          count: 1
+          request:
+            query: { page: "2" }
+            headers:
+              authorization: Bearer at-1
+              cookie: { $absent: true }
+              x-csrf: { $absent: true }
+
+  - id: bff.proxy.inbound-authorization-replaced
+    title: An Authorization header from the browser never reaches the upstream
+    steps:
+      - *sign-in
+      - *items
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1", authorization: Bearer forged }
+      - received: GET /v1/items
+        server: upstream
+        expect:
+          request: { headers: { authorization: Bearer at-1 } }
+
+  - id: bff.proxy.signed-out
+    title: Without a session the proxy answers 401 and never calls the upstream
+    steps:
+      - *items
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 401 }
+      - received: GET /v1/items
+        server: upstream
+        expect: { count: 0 }
+
+  - id: bff.proxy.refreshes-near-expiry
+    title: Within the refresh skew of expiry, the proxy refreshes once with the stored refresh token and sends the new access token
+    steps:
+      - *sign-in
+      - *items
+      - clock: { advance: 3541 }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 200 }
+      - received: POST /token
+        expect:
+          count: 2
+          request:
+            headers: { authorization: { $regex: "^Basic " } }
+            form: { grant_type: refresh_token, refresh_token: rt-1 }
+      - received: GET /v1/items
+        server: upstream
+        expect: { request: { headers: { authorization: Bearer at-2 } } }
+
+  - id: bff.proxy.no-refresh-outside-skew
+    title: Outside the refresh skew the proxy sends the current access token without refreshing
+    steps:
+      - *sign-in
+      - *items
+      - clock: { advance: 3539 }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 200 }
+      - received: POST /token
+        expect: { count: 1 }
+
+  - id: bff.proxy.rotated-refresh-token-used
+    title: The refresh token a refresh returns is the one the next refresh sends
+    steps:
+      - *sign-in
+      - *items
+      - clock: { advance: 3541 }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+      - clock: { advance: 3600 }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 200 }
+      - received: POST /token
+        expect:
+          count: 3
+          request: { form: { grant_type: refresh_token, refresh_token: rt-2 } }
+      - received: GET /v1/items
+        server: upstream
+        expect: { request: { headers: { authorization: Bearer at-3 } } }
+
+  - id: bff.proxy.refresh-keeps-unrotated-token
+    title: When a refresh returns no refresh token, the next refresh sends the old one
+    steps:
+      - fake:
+          "POST /token":
+            - json:
+                access_token: at-1
+                token_type: Bearer
+                expires_in: 3600
+                refresh_token: rt-1
+                id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
+            - { json: { access_token: at-2, token_type: Bearer, expires_in: 3600 } }
+            - { json: { access_token: at-3, token_type: Bearer, expires_in: 3600 } }
+      - browser: GET /auth/login
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+      - *items
+      - clock: { advance: 3541 }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+      - clock: { advance: 3600 }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 200 }
+      - received: POST /token
+        expect:
+          count: 3
+          request: { form: { grant_type: refresh_token, refresh_token: rt-1 } }
+
+  - id: bff.proxy.single-refresh
+    title: Two proxied requests that both find the token expiring make exactly one refresh, and both reach the upstream with the new token
+    steps:
+      - fake:
+          "POST /token":
+            - json:
+                access_token: at-1
+                token_type: Bearer
+                expires_in: 3600
+                refresh_token: rt-1
+                id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
+            - { hold: refresh, json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2 } }
+      - browser: GET /auth/login
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+      - *items
+      - clock: { advance: 3541 }
+      - parallel:
+          - browser: GET /api/items
+            kind: fetch
+            headers: { x-csrf: "1" }
+            expect: { status: 200 }
+          - browser: GET /api/items
+            kind: fetch
+            headers: { x-csrf: "1" }
+            expect: { status: 200 }
+          - - wait: { route: POST /token, count: 2 }
+            - release: refresh
+      - received: POST /token
+        expect: { count: 2 }
+      - received: GET /v1/items
+        server: upstream
+        index: 0
+        expect: { count: 2, request: { headers: { authorization: Bearer at-2 } } }
+      - received: GET /v1/items
+        server: upstream
+        index: 1
+        expect: { request: { headers: { authorization: Bearer at-2 } } }
+
+  - id: bff.proxy.refresh-failure-retried
+    title: When the token endpoint fails during a refresh, the proxy answers an error and the next request refreshes again
+    steps:
+      - fake:
+          "POST /token":
+            - json:
+                access_token: at-1
+                token_type: Bearer
+                expires_in: 3600
+                refresh_token: rt-1
+                id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
+            - { status: 503, text: unavailable }
+            - { json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2 } }
+      - browser: GET /auth/login
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+      - *items
+      - clock: { advance: 3601 }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: { $not: 200 } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 200 }
+      - received: POST /token
+        expect:
+          count: 3
+          request: { form: { grant_type: refresh_token, refresh_token: rt-1 } }
+      - received: GET /v1/items
+        server: upstream
+        expect: { count: 1, request: { headers: { authorization: Bearer at-2 } } }
+
+  - id: bff.proxy.refresh-invalid-grant
+    title: When the refresh token is refused with invalid_grant, the proxy answers 401 and the session ends
+    steps:
+      - fake:
+          "POST /token":
+            - json:
+                access_token: at-1
+                token_type: Bearer
+                expires_in: 3600
+                refresh_token: rt-1
+                id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
+            - { status: 400, json: { error: invalid_grant } }
+      - browser: GET /auth/login
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+      - *items
+      - clock: { advance: 3601 }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 401 }
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { json: { isAuthenticated: false } }
+      - received: GET /v1/items
+        server: upstream
+        expect: { count: 0 }
+
+  - id: bff.proxy.csrf-on-unsafe-method
+    title: With CSRF at the library default, a proxied POST without the x-csrf header is refused with 403 and never reaches the upstream
+    steps:
+      - *sign-in
+      - upstream:
+          "POST /v1/items": { status: 201, json: { id: 3 } }
+      - browser: POST /api/items
+        kind: fetch
+        initiator: same-origin
+        headers: { content-type: application/json }
+        body: '{"name":"three"}'
+        expect:
+          status: 403
+          json: { error: csrf_validation_failed }
+      - received: POST /v1/items
+        server: upstream
+        expect: { count: 0 }
+
+  - id: bff.proxy.forwards-body
+    title: A proxied POST with the x-csrf header reaches the upstream with its body and content type, and the upstream's status comes back
+    steps:
+      - *sign-in
+      - upstream:
+          "POST /v1/items": { status: 201, json: { id: 3 } }
+      - browser: POST /api/items
+        kind: fetch
+        initiator: same-origin
+        headers: { content-type: application/json, x-csrf: "1" }
+        body: '{"name":"three"}'
+        expect:
+          status: 201
+          json: { id: 3 }
+      - received: POST /v1/items
+        server: upstream
+        expect:
+          count: 1
+          request:
+            body: '{"name":"three"}'
+            headers: { content-type: { $includes: application/json }, authorization: Bearer at-1 }
+
+  - id: bff.proxy.upstream-error-passes-through
+    title: An upstream 5xx comes back to the browser unchanged
+    steps:
+      - *sign-in
+      - upstream:
+          "GET /v1/items": { status: 502, json: { error: upstream_down } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          status: 502
+          json: { error: upstream_down }

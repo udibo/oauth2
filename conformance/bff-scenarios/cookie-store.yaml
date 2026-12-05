@@ -1,0 +1,75 @@
+area: bff.cookie-store
+sign-in: &sign-in
+  - fake:
+      "POST /token":
+        json:
+          access_token: at-1
+          token_type: Bearer
+          expires_in: 3600
+          refresh_token: rt-1
+          id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
+  - browser: GET /auth/login
+    capture: { state: location.query.state }
+  - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+    initiator: cross-site
+scenarios:
+  - id: bff.cookie-store.round-trip
+    title: With encrypted-cookie session and sign-in storage, sign-in completes and the session reads back
+    configure: { session_store: cookie }
+    steps:
+      - *sign-in
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          json: { isAuthenticated: true, user: { sub: user-1 } }
+          sent_cookies: { __Host-oauth2_session: { $not: { $regex: "at-1|rt-1" } } }
+
+  - id: bff.cookie-store.tampered-signed-out
+    title: A tampered encrypted session cookie is signed out
+    configure: { session_store: cookie }
+    steps:
+      - *sign-in
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        capture: { sealed: jar.__Host-oauth2_session }
+      - plant: { name: __Host-oauth2_session, value: "${sealed}x" }
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          json: { isAuthenticated: false, user: null }
+
+  - id: bff.cookie-store.refresh-rewrites-cookie
+    title: A refresh in cookie mode re-seals the session cookie so the rotated refresh token is used next time
+    configure: { session_store: cookie }
+    steps:
+      - fake:
+          "POST /token":
+            - json:
+                access_token: at-1
+                token_type: Bearer
+                expires_in: 3600
+                refresh_token: rt-1
+                id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
+            - { json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2 } }
+            - { json: { access_token: at-3, token_type: Bearer, expires_in: 3600, refresh_token: rt-3 } }
+      - browser: GET /auth/login
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+      - upstream:
+          "GET /v1/items": { json: { items: [] } }
+      - clock: { advance: 3541 }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 200 }
+      - clock: { advance: 3600 }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 200 }
+      - received: POST /token
+        expect: { count: 3, request: { form: { refresh_token: rt-2 } } }

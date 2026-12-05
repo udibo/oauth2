@@ -12,12 +12,16 @@ or behavior differ.
 | [`passkeys.yaml`](passkeys.yaml) | Passkey defaults (algorithms, challenge lifetime, per-user cap, user handle and name limits, the WebAuthn options sent to the browser) and the rules every implementation applies: a backup-eligible flag that changes is refused, and an attestation statement nobody requested is ignored. |
 | [`expiry.yaml`](expiry.yaml) | When a credential has expired: a JWT `exp` compared in whole seconds and a stored expiry time compared in milliseconds, both expired at the boundary (`now >= exp`), with the sites the rule covers and those it does not, and boundary cases every implementation replays. |
 | [`exchange.yaml`](exchange.yaml) | What the authorization code and device code grants do with each outcome of the token store's exchange (`exchanged`, `claimed`, `refused`, and a store that fails): the one rule that settles a store's error, whether the presented code is spent, whether a replay is checked, and the error answered. |
+| [`bff.yaml`](bff.yaml) | What a backend-for-frontend answers on the wire: default routes and cookie names, the CSRF default and header, the session JSON a browser client reads, redirect statuses, refusals, proxying and refresh. Each entry names the BFF conformance scenarios that check it in every language. |
 | [`metadata.yaml`](metadata.yaml) | The discovery fields the authorization server advertises, the conditions under which each appears, and the order of the built-in grant types in `grant_types_supported`. |
 
 Each file has a JSON Schema (draft 2020-12) in [`schema/`](schema/) with the
 same base name. The TypeScript check is `typescript/src/spec.test.ts`: it
 validates every file against its schema, then compares the package with each
-file.
+file. `bff.yaml` is checked over HTTP instead: the test confirms every entry
+names existing scenarios in `conformance/bff-scenarios/` and every scenario is
+named, and the conformance suite runs those scenarios against each language's
+BFF harness.
 
 A change here affects every language. Land it with each implementation updated
 or with an entry in that language's expected-failures ledger.

@@ -1,0 +1,53 @@
+area: bff.sign-in
+scenarios:
+  - id: bff.sign-in.redirects-to-authorize
+    title: The login route redirects to the issuer's authorization endpoint with the code flow, the BFF's redirect_uri, the scope, state and an S256 challenge
+    steps:
+      - browser: GET /auth/login
+        expect:
+          status: 302
+          location:
+            url: "${issuer}/authorize"
+            query:
+              response_type: code
+              client_id: bff
+              redirect_uri: "${origin}/auth/callback"
+              scope: { $space_set: openid profile }
+              state: { $regex: "^[A-Za-z0-9_-]{16,}$" }
+              code_challenge: { $regex: "^[A-Za-z0-9_-]{43}$" }
+              code_challenge_method: S256
+
+  - id: bff.sign-in.login-state-cookie
+    title: The login route sets the login-state cookie HttpOnly, Secure, SameSite=Lax at Path=/ with the __Host- prefix
+    steps:
+      - browser: GET /auth/login
+        expect:
+          set_cookie:
+            __Host-oauth2_login_state:
+              value: { $regex: "." }
+              attributes: { HttpOnly: true, Secure: true, SameSite: Lax, Path: / }
+
+  - id: bff.sign-in.each-login-fresh
+    title: Each login gets a fresh state and PKCE challenge
+    steps:
+      - browser: GET /auth/login
+        capture: { first_state: location.query.state, first_challenge: location.query.code_challenge }
+      - browser: GET /auth/login
+        expect:
+          location:
+            query:
+              state: { $not: "${first_state}" }
+              code_challenge: { $not: "${first_challenge}" }
+
+  - id: bff.sign-in.discovery-failure
+    title: When discovery fails, the login route answers 500 and sets no cookie
+    steps:
+      - fake:
+          "GET /.well-known/openid-configuration": { status: 500, text: down }
+          "GET /.well-known/oauth-authorization-server": { status: 500, text: down }
+      - browser: GET /auth/login
+        expect:
+          status: 500
+          json: { error: server_error }
+          location: null
+          set_cookie: {}

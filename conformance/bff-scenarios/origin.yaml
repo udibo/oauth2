@@ -1,0 +1,35 @@
+area: bff.origin
+scenarios:
+  - id: bff.origin.configured-redirect-uri
+    title: The redirect_uri comes from the configured origin, not the request's Host
+    configure: { origin: "http://localhost:${target_port}" }
+    steps:
+      - browser: GET /auth/login
+        headers: { host: "evil.example" }
+        expect:
+          status: 302
+          location:
+            query: { redirect_uri: "http://localhost:${target_port}/auth/callback" }
+
+  - id: bff.origin.return-to-stays-on-origin
+    title: An absolute or protocol-relative return_to falls back to the default after sign-in
+    configure: { default_return_to: /home }
+    steps:
+      - fake:
+          "POST /token":
+            json:
+              access_token: at-1
+              token_type: Bearer
+              expires_in: 3600
+              refresh_token: rt-1
+              id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
+      - browser: GET /auth/login?return_to=https%3A%2F%2Fevil.example%2Fx
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect: { location: { url: "${origin}/home" } }
+      - browser: GET /auth/login?return_to=%2F%2Fevil.example%2Fx
+        capture: { state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect: { location: { url: "${origin}/home" } }

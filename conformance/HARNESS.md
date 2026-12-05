@@ -6,13 +6,17 @@ HTTP adapter, plus a control API the conformance runner uses to put the server
 in a known state. The runner drives the harness only over HTTP, so the same
 scenarios check TypeScript, Rust and any later port.
 
-There are two kinds of harness:
+There are three kinds of harness:
 
 - A **server harness** wraps the authorization server and a protected resource.
   Server scenarios send it protocol requests and check the responses.
 - A **client harness** wraps `DirectClient`. Client scenarios point it at a
   scriptable fake authorization server inside the runner and check what the
   client sends and how it reacts.
+- A **BFF harness** wraps the backend-for-frontend over `DirectClient`. BFF
+  scenarios act as a browser against its routes, with the runner's fakes as
+  the authorization server and the upstream API. It is optional: a port
+  without a BFF ships no BFF harness and skips the BFF run.
 
 The key words "MUST", "MUST NOT", "SHOULD" and "MAY" are used as in RFC 2119.
 
@@ -185,6 +189,46 @@ the setting.
 
 The client harness MUST use the same injected clock contract (`/__conformance/clock`)
 so expiry handling is deterministic.
+
+## BFF harness control API
+
+The BFF harness serves the language's BFF routes at their defaults
+(`spec/bff.yaml`: `/auth/login`, `/auth/callback`, `/auth/session`,
+`/auth/logout`) and, when `api_upstream` is set, the proxy under
+`api_prefix`. It follows the process rules above and answers `503
+not_seeded` until the first `configure`. Control requests are `POST` with a
+JSON body:
+
+| Path | Body | Answer |
+| --- | --- | --- |
+| `/__conformance/bff/configure` | see below | `204`, or `400` `{ "error": "invalid_request", "error_description": ... }` for a field it does not know or a setting it cannot honour |
+| `/__conformance/bff/reset` | none | `204`; discards the BFF with its sessions, pending sign-ins, cached discovery and in-flight refreshes, and resets the clock |
+| `/__conformance/clock` | `{ "set" }` or `{ "advance" }` | as for the other harnesses; drives token expiry, refresh skew and session age |
+| `GET /__conformance/info` | none | `{ "language": "<name>", "role": "bff" }` |
+
+`configure` builds a new BFF, replacing any earlier one:
+
+- `issuer`, `client_id` (required), `client_secret`, `scope`.
+- `origin`: the BFF's public origin, default the harness's own. The
+  `redirect_uri` is `<origin>/auth/callback`, and same-origin checks and
+  `post_logout_redirect_uri` use it. The runner sends browser requests to the
+  harness with this origin's `Host`; the BFF MUST NOT take its origin from a
+  request's `Host`.
+- `api_upstream` (a URL on the runner's upstream fake) and `api_prefix`
+  (default `/api`): mounts the proxy at `<api_prefix>/*`, forwarding the rest
+  of the path below `api_upstream`.
+- `default_return_to`, `refresh_skew_seconds`, `rp_initiated_logout`.
+- `cookie`: `same_site` (`Strict`, `Lax` or `None`) and `secure`.
+- `csrf`: `enabled`.
+- `session_store`: `memory` or `cookie` (encrypted-cookie session and sign-in
+  storage under a fixed harness secret).
+
+A field the body leaves out MUST stay at the library's default, so scenarios
+run on what an app gets without configuring it; the harness MUST NOT pick its
+own value. Every request the BFF makes goes through the language's own HTTP
+client. A client that refuses private-network addresses MAY reach the
+configured issuer and `api_upstream` origins on loopback, and MUST keep
+refusing every other private address.
 
 ## Versioning
 

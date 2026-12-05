@@ -53,7 +53,14 @@ export function crossEntries(ledger: Map<string, LedgerEntry>): Map<string, Ledg
   return new Map([...ledger].filter(([id]) => id.startsWith("cross.")));
 }
 
-/** The entries for server scenarios: every id that starts with neither `client.` nor `cross.`. */
+/** The entries for BFF scenarios, whose ids start with `bff.`. */
+export function bffEntries(ledger: Map<string, LedgerEntry>): Map<string, LedgerEntry> {
+  return new Map([...ledger].filter(([id]) => id.startsWith("bff.")));
+}
+
+/** The entries for server scenarios: every id that starts with none of `client.`, `cross.` or `bff.`. */
 export function serverEntries(ledger: Map<string, LedgerEntry>): Map<string, LedgerEntry> {
-  return new Map([...ledger].filter(([id]) => !id.startsWith("client.") && !id.startsWith("cross.")));
+  return new Map(
+    [...ledger].filter(([id]) => !id.startsWith("client.") && !id.startsWith("cross.") && !id.startsWith("bff.")),
+  );
 }

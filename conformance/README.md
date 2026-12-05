@@ -9,6 +9,7 @@ TypeScript package and its ports behave the same.
 | [`schema/`](schema/) | JSON Schemas for the harness seed and the scenario files |
 | `scenarios/` | Declarative scenarios, one file per protocol area, each case with a stable id |
 | `client-scenarios/` | Client scenarios against a scripted fake authorization server |
+| `bff-scenarios/` | BFF scenarios: the runner acts as a browser against a BFF harness, with fakes for the authorization server and the upstream API |
 | `vectors/` | Exact-answer fixtures for pure functions that each language loads in its unit tests |
 | `contracts/` | Store contract cases that cannot be tested over HTTP, by id |
 | `expected-failures/` | Each language's ledger of scenario ids it does not pass yet, with an issue for each |
@@ -44,6 +45,15 @@ A client harness runs the same way with `--client-target`:
 pnpm conformance --client-target http://127.0.0.1:53901 --lang typescript
 (cd rust && cargo run -p udibo-oauth2-conformance --bin client-harness)
 pnpm conformance --client-target http://127.0.0.1:53902 --lang rust
+```
+
+A BFF harness runs with `--bff-target`:
+
+```sh
+(cd typescript && node conformance/bff-harness.ts)
+pnpm conformance --bff-target http://127.0.0.1:53903 --lang typescript
+(cd rust && cargo run -p udibo-oauth2-conformance --bin bff-harness)
+pnpm conformance --bff-target http://127.0.0.1:53904 --lang rust
 ```
 
 `.github/workflows/conformance.yml` does the same for every pull request and
@@ -114,3 +124,62 @@ patched by the scenario's optional `seed`, and defines `${issuer}` and
 
 Cross entries share the language's expected-failures ledger.
 
+
+## Write a BFF scenario
+
+BFF scenarios live in `bff-scenarios/`, with areas and ids that start with
+`bff.`. The runner starts two fakes, the authorization server at `${issuer}`
+and the upstream API at `${upstream}`, resets the BFF harness and configures
+it with a default body (client `bff` with secret `bff-secret`, scope `openid
+profile`, `api_upstream` `${upstream}/v1`, `refresh_skew_seconds` 60, every
+other field at the library default). A scenario's `configure` mapping patches
+that body; a `null` member removes a default. `${origin}` is the BFF's origin,
+`${now}` and `${now_plus_hour}` follow the harness clock. A file may define
+shared step lists under any other top-level key and splice them into `steps`
+with YAML aliases. Each step is one of:
+
+- `browser` — a method and path (`GET /auth/login`) the runner requests from
+  the BFF as a browser, never following redirects. Each named `jar` (default
+  `main`) is one browser whose cookie store applies `Set-Cookie` as browsers
+  do: host-only and `Domain` cookies, `Path` matching, `Max-Age` over
+  `Expires` against the harness clock, `Secure` from and to secure contexts
+  (loopback counts), the `__Host-` and `__Secure-` prefix rules, `SameSite=None`
+  only with `Secure`, a missing `SameSite` read as `Lax`, and deletion only of
+  the cookie with the same name, domain and path. `kind` is `navigation`
+  (default) or `fetch`; `initiator` is `none` (default for a navigation),
+  `same-origin` (default for a fetch), `same-site` or `cross-site`. The
+  request carries the `Sec-Fetch-Site`, `Sec-Fetch-Mode`, `Sec-Fetch-Dest` and
+  `Origin` a browser would send and only the cookies `SameSite` allows: no
+  `Strict` cookie on a cross-site request, `Lax` only on a cross-site
+  top-level navigation with a safe method. `headers` adds or, with `null`,
+  removes headers; `form` sends a urlencoded body and `body` a raw one.
+- `follow` — requests the jar's last `Location` (on the BFF's origin) as the
+  next hop of the same redirect chain, so a chain that a cross-site request
+  started stays cross-site.
+- `fake`, `upstream` — scripts the authorization server or the upstream fake,
+  as `fake` does in client scenarios. A response may also `hold` (wait until a
+  `release` step names it) or `drop` the connection. A `{ $signed: { claims,
+  header, key } }` value anywhere in a script is replaced by a JWT signed with
+  the key the issuer fake publishes at `/jwks` (`key: other` signs with an
+  unpublished key, `key: none` makes an `alg: none` token).
+- `metadata` — merges members into the issuer fake's discovery document.
+- `received` — a request a fake recorded (`server: upstream` for the upstream
+  fake), checked as in client scenarios.
+- `wait` — `{ route, count, server }`: waits until a fake has received
+  `count` requests on `route`.
+- `release` — lets the responses held under that name go.
+- `parallel` — runs its steps concurrently; a list inside runs in order. With
+  `hold`, `wait` and `release` it makes a race deterministic.
+- `plant` — `{ name, value, path, jar }`: puts a cookie in a jar as a script or
+  an attacker would.
+- `clock` — the harness clock.
+
+A browser step's `expect` checks `status`, `location` (`url`, `query`; `null`
+for none), `headers`, `json`, `body`, `set_cookie` (by name: `value` and
+`attributes` such as `HttpOnly`, `SameSite`, `Path`, `Max-Age`), `jar` (the
+jar's cookies after the response, by name), `sent_cookies` (the cookies the
+request carried) and `cookie_absent` (names the jar must not hold). `capture`
+reads any of those by dotted path, and `location` alone for the raw header.
+
+Every scenario must be named in `spec/bff.yaml`, whose entries say what each
+one pins. BFF entries share the language's expected-failures ledger.

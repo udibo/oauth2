@@ -4,14 +4,15 @@ import { parseArgs } from "node:util";
 
 /**
  * Parses `--target <url>` (a server harness), `--client-target <url>` (a
- * client harness) or both (the cross run: the client harness against the
- * server harness), with `--lang <name> [--junit <file>]`; throws on a missing
- * or invalid value.
+ * client harness), both (the cross run: the client harness against the
+ * server harness) or `--bff-target <url>` alone (a BFF harness), with
+ * `--lang <name> [--junit <file>]`; throws on a missing or invalid value.
  */
 export function parseCli(argv: string[]): {
   target?: string;
   clientTarget?: string;
-  mode: "server" | "client" | "cross";
+  bffTarget?: string;
+  mode: "server" | "client" | "cross" | "bff";
   lang: string;
   junit?: string;
 } {
@@ -20,6 +21,7 @@ export function parseCli(argv: string[]): {
     options: {
       target: { type: "string" },
       "client-target": { type: "string" },
+      "bff-target": { type: "string" },
       lang: { type: "string" },
       junit: { type: "string" },
     },
@@ -27,25 +29,32 @@ export function parseCli(argv: string[]): {
   });
   const target = values.target;
   const clientTarget = values["client-target"];
-  if (!target && !clientTarget) {
+  const bffTarget = values["bff-target"];
+  if (!target && !clientTarget && !bffTarget) {
     throw new Error(
-      "--target <url> or --client-target <url> is required: the harness URL from its `Listening on` line",
+      "--target <url>, --client-target <url> or --bff-target <url> is required: the harness URL from its `Listening on` line",
     );
   }
-  for (const [flag, value] of [["--target", target], ["--client-target", clientTarget]] as const) {
+  if (bffTarget && (target || clientTarget)) throw new Error("--bff-target runs alone");
+  for (const [flag, value] of [
+    ["--target", target],
+    ["--client-target", clientTarget],
+    ["--bff-target", bffTarget],
+  ] as const) {
     if (value !== undefined && !URL.canParse(value)) throw new Error(`${flag} must be a URL`);
   }
   if (!values.lang) throw new Error("--lang <name> is required, such as typescript or rust");
   return {
     ...(target ? { target } : {}),
     ...(clientTarget ? { clientTarget } : {}),
-    mode: target && clientTarget ? "cross" : target ? "server" : "client",
+    ...(bffTarget ? { bffTarget } : {}),
+    mode: bffTarget ? "bff" : target && clientTarget ? "cross" : target ? "server" : "client",
     lang: values.lang,
     ...(values.junit ? { junit: values.junit } : {}),
   };
 }
 
-const PROJECTS = { server: "suite", client: "client", cross: "cross" } as const;
+const PROJECTS = { server: "suite", client: "client", cross: "cross", bff: "bff" } as const;
 
 if (import.meta.main) {
   const options = parseCli(process.argv.slice(2));
@@ -63,6 +72,7 @@ if (import.meta.main) {
         ...process.env,
         ...(options.target ? { CONFORMANCE_TARGET: options.target } : {}),
         ...(options.clientTarget ? { CONFORMANCE_CLIENT_TARGET: options.clientTarget } : {}),
+        ...(options.bffTarget ? { CONFORMANCE_BFF_TARGET: options.bffTarget } : {}),
         CONFORMANCE_LANG: options.lang,
       },
     },

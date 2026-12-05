@@ -11,6 +11,10 @@ export interface ScriptedResponse {
   text?: string;
   /** Milliseconds to wait before answering, for timeout scenarios. */
   delay_ms?: number;
+  /** Holds the answer until a `release` step names this hold. */
+  hold?: string;
+  /** Drops the connection without answering. */
+  drop?: boolean;
 }
 
 /** A request the fake server received, as scenarios read it. */
@@ -58,13 +62,24 @@ export class FakeServer {
   readonly #server: Server;
   #script = new Map<string, ScriptedResponse[]>();
   #received: (ReceivedRequest & { route: string })[] = [];
+  #holds = new Map<string, (() => void)[]>();
+  #released = new Set<string>();
+  #arrivals: (() => void)[] = [];
+  #jwks: unknown;
+  #metadata: Record<string, unknown> = {};
   url = "";
 
   constructor() {
     this.#server = createServer((request, response) => {
-      void this.#handle(request).then(({ status, headers, body, delay }) => {
+      void this.#handle(request).then(async ({ status, headers, body, delay, hold, drop }) => {
+        if (hold !== undefined) await this.#wait(hold);
         const send = (): void => {
-          if (!response.destroyed) response.writeHead(status, headers).end(body);
+          if (response.destroyed) return;
+          if (drop) {
+            response.socket?.destroy();
+            return;
+          }
+          response.writeHead(status, headers).end(body);
         };
         if (delay > 0) setTimeout(send, delay).unref();
         else send();
@@ -77,6 +92,8 @@ export class FakeServer {
     headers: Record<string, string>;
     body: string;
     delay: number;
+    hold?: string;
+    drop?: boolean;
   }> {
     const url = new URL(request.url ?? "/", this.url);
     const body = await readBody(request);
@@ -95,6 +112,7 @@ export class FakeServer {
       form: isForm ? collectParams(new URLSearchParams(body)) : {},
       body,
     });
+    for (const notify of this.#arrivals.splice(0)) notify();
     const queue = this.#script.get(route);
     const scripted = queue && queue.length > 1 ? queue.shift() : queue?.[0];
     if (scripted) {
@@ -107,6 +125,16 @@ export class FakeServer {
         },
         body: json ?? scripted.text ?? "",
         delay: scripted.delay_ms ?? 0,
+        ...(scripted.hold === undefined ? {} : { hold: scripted.hold }),
+        ...(scripted.drop ? { drop: true } : {}),
+      };
+    }
+    if (request.method === "GET" && url.pathname === "/jwks" && this.#jwks !== undefined) {
+      return {
+        status: 200,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(this.#jwks),
+        delay: 0,
       };
     }
     if (
@@ -117,7 +145,11 @@ export class FakeServer {
       return {
         status: 200,
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(fakeMetadata(this.url)),
+        body: JSON.stringify(
+          Object.fromEntries(
+            Object.entries({ ...fakeMetadata(this.url), ...this.#metadata }).filter(([, value]) => value !== null),
+          ),
+        ),
         delay: 0,
       };
     }
@@ -144,10 +176,57 @@ export class FakeServer {
       .map(({ route: _route, ...request }) => request);
   }
 
-  /** Forgets the script and the recorded requests. */
+  /** Merges `patch` into the discovery document until {@link reset}; a `null` member removes it. */
+  patchMetadata(patch: Record<string, unknown>): void {
+    this.#metadata = { ...this.#metadata, ...patch };
+  }
+
+  /** Serves `jwks` at `GET /jwks` unless a script answers that route. */
+  serveJwks(jwks: unknown): void {
+    this.#jwks = jwks;
+  }
+
+  #wait(hold: string): Promise<void> {
+    if (this.#released.has(hold)) return Promise.resolve();
+    return new Promise((resolve) => {
+      const waiting = this.#holds.get(hold) ?? [];
+      waiting.push(resolve);
+      this.#holds.set(hold, waiting);
+    });
+  }
+
+  /** Lets every response held under `hold` go, and any that arrive later. */
+  release(hold: string): void {
+    this.#released.add(hold);
+    for (const resume of this.#holds.get(hold) ?? []) resume();
+    this.#holds.delete(hold);
+  }
+
+  /** Resolves once `route` has received at least `count` requests; rejects after `timeoutMs`. */
+  async waitForRequests(route: string, count: number, timeoutMs = 5000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (this.received(route).length < count) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        throw new Error(`${route} received ${this.received(route).length} requests, expected ${count}`);
+      }
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, remaining);
+        this.#arrivals.push(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+  }
+
+  /** Forgets the script and the recorded requests, and lets held responses go. */
   reset(): void {
     this.#script.clear();
     this.#received = [];
+    for (const hold of [...this.#holds.keys()]) this.release(hold);
+    this.#released.clear();
+    this.#metadata = {};
   }
 
   /** Stops listening and drops open connections. */

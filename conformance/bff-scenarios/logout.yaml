@@ -1,0 +1,180 @@
+area: bff.logout
+sign-in: &sign-in
+  - fake:
+      "POST /token":
+        json:
+          access_token: at-1
+          token_type: Bearer
+          expires_in: 3600
+          refresh_token: rt-1
+          id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
+      "POST /revoke": { status: 200 }
+  - browser: GET /auth/login
+    capture: { state: location.query.state }
+  - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+    initiator: cross-site
+  - follow: true
+scenarios:
+  - id: bff.logout.post-ends-session
+    title: A same-origin fetch POST to the logout route with the x-csrf header revokes the refresh token with HTTP Basic, deletes the session cookie and redirects
+    steps:
+      - *sign-in
+      - browser: POST /auth/logout
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          status: { $one_of: [302, 303] }
+          cookie_absent: [__Host-oauth2_session]
+      - received: POST /revoke
+        expect:
+          count: 1
+          request:
+            headers: { authorization: { $regex: "^Basic " } }
+            form: { token: rt-1, token_type_hint: refresh_token }
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { json: { isAuthenticated: false } }
+
+  - id: bff.logout.cleared-cookie-matches
+    title: The logout response clears the session cookie with the name and Path it was set with
+    steps:
+      - *sign-in
+      - browser: POST /auth/logout
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          set_cookie:
+            __Host-oauth2_session: { attributes: { Path: /, Secure: true } }
+          cookie_absent: [__Host-oauth2_session]
+
+  - id: bff.logout.end-session-redirect
+    title: With RP-initiated logout on and an end_session_endpoint advertised, logout redirects there with id_token_hint, client_id and post_logout_redirect_uri on the origin
+    configure: { rp_initiated_logout: true }
+    steps:
+      - metadata: { end_session_endpoint: "${issuer}/end-session" }
+      - *sign-in
+      - browser: POST /auth/logout
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          location:
+            url: "${issuer}/end-session"
+            query:
+              id_token_hint: { $jwt: { claims: { sub: user-1 } } }
+              client_id: bff
+              post_logout_redirect_uri: "${origin}/"
+
+  - id: bff.logout.return-to-stays-on-origin
+    title: A logout return_to on another site falls back to the origin's default in post_logout_redirect_uri
+    configure: { rp_initiated_logout: true }
+    steps:
+      - metadata: { end_session_endpoint: "${issuer}/end-session" }
+      - *sign-in
+      - browser: POST /auth/logout?return_to=https%3A%2F%2Fevil.example%2F
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          location:
+            url: "${issuer}/end-session"
+            query: { post_logout_redirect_uri: "${origin}/" }
+
+  - id: bff.logout.end-session-off-by-default
+    title: With RP-initiated logout left at the library default, logout stays local even when the issuer advertises end_session_endpoint
+    steps:
+      - metadata: { end_session_endpoint: "${issuer}/end-session" }
+      - *sign-in
+      - browser: POST /auth/logout
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          location: { url: "${origin}/" }
+
+  - id: bff.logout.without-session
+    title: Logout without a session revokes nothing and redirects to the default
+    steps:
+      - fake:
+          "POST /revoke": { status: 200 }
+      - browser: POST /auth/logout
+        initiator: same-origin
+        expect:
+          location: { url: "${origin}/" }
+      - received: POST /revoke
+        expect: { count: 0 }
+
+  - id: bff.logout.post-answers-303
+    title: A POST to the logout route answers 303 See Other, so the browser follows it with GET, signed in or not
+    steps:
+      - *sign-in
+      - browser: POST /auth/logout
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 303 }
+      - browser: POST /auth/logout
+        initiator: same-origin
+        expect: { status: 303 }
+
+  - id: bff.logout.same-origin-get
+    title: A same-origin GET to the logout route ends the session
+    steps:
+      - *sign-in
+      - browser: GET /auth/logout
+        initiator: same-origin
+        expect:
+          status: 302
+          cookie_absent: [__Host-oauth2_session]
+
+  - id: bff.logout.cross-site-get-refused
+    title: With a SameSite=Lax session cookie, a cross-site top-level GET to the logout route carries the cookie and is refused with 403, and the session survives
+    configure: { cookie: { same_site: Lax } }
+    steps:
+      - *sign-in
+      - browser: GET /auth/logout
+        initiator: cross-site
+        expect:
+          sent_cookies: { __Host-oauth2_session: { $present: true } }
+          status: 403
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { json: { isAuthenticated: true } }
+      - received: POST /revoke
+        expect: { count: 0 }
+
+  - id: bff.logout.cross-site-origin-refused
+    title: Without Sec-Fetch-Site, a logout whose Origin is another site is refused with 403
+    steps:
+      - *sign-in
+      - browser: GET /auth/logout
+        initiator: same-origin
+        headers: { sec-fetch-site: null, sec-fetch-mode: null, sec-fetch-dest: null, origin: "https://attacker.example" }
+        expect: { status: 403 }
+      - received: POST /revoke
+        expect: { count: 0 }
+
+  - id: bff.logout.cross-site-referer-refused
+    title: Without Sec-Fetch-Site or Origin, a logout whose Referer is another site is refused with 403
+    steps:
+      - *sign-in
+      - browser: GET /auth/logout
+        initiator: same-origin
+        headers: { sec-fetch-site: null, sec-fetch-mode: null, sec-fetch-dest: null, referer: "https://attacker.example/page" }
+        expect: { status: 403 }
+
+  - id: bff.logout.null-origin-refused
+    title: Without Sec-Fetch-Site, a logout with Origin null is refused with 403
+    steps:
+      - *sign-in
+      - browser: GET /auth/logout
+        initiator: same-origin
+        headers: { sec-fetch-site: null, sec-fetch-mode: null, sec-fetch-dest: null, origin: "null" }
+        expect: { status: 403 }
+
+  - id: bff.logout.no-provenance-refused
+    title: A logout with no Sec-Fetch-Site, Origin or Referer is refused with 403
+    steps:
+      - *sign-in
+      - browser: GET /auth/logout
+        initiator: same-origin
+        headers: { sec-fetch-site: null, sec-fetch-mode: null, sec-fetch-dest: null }
+        expect: { status: 403 }
