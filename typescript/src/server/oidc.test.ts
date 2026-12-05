@@ -61,7 +61,7 @@ async function createOidcServer(
   }),
 ) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
@@ -93,7 +93,7 @@ async function createOidcServer(
     }),
     grants: { authorization_code: grant },
     scopesSupported: ["openid", "profile", "read"],
-    signingKeys: new StaticSigningKeyProvider(signingKey),
+    signingKeys: new StaticSigningKeyProvider([signingKey]),
     userClaims,
   });
   return { server, grant, tokenService, signingKey };
@@ -105,7 +105,7 @@ function createServer(
   > = {},
 ) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const tokenService = new MemoryTokenStore({ clientService, userService });
   return new AuthorizationServer<TestClient, TestUser, BasicScope>({
     resolve: () => ({
@@ -202,7 +202,7 @@ describe("OIDC issuance", () => {
 
   it("userinfo honors clockSkewSeconds on the bearer token's expiry", async () => {
     const userService = new MemoryUserService();
-    const clientService = new MemoryClientService(userService);
+    const clientService = new MemoryClientService({ userService });
     const tokenService = new MemoryTokenStore({ clientService, userService });
     await userService.add(testUser, "password");
     await clientService.add(testClient, "secret", testUser.id);
@@ -212,7 +212,7 @@ describe("OIDC issuance", () => {
         issuer: "https://auth.example.com",
       }),
       grants: {},
-      signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+      signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
       clockSkewSeconds: 30,
     });
     await tokenService.save({
@@ -282,7 +282,7 @@ describe("OIDC issuance", () => {
 
   it("maps a getPublicJwks outage on /jwks to a clean error response", async () => {
     const userService = new MemoryUserService();
-    const clientService = new MemoryClientService(userService);
+    const clientService = new MemoryClientService({ userService });
     const tokenService = new MemoryTokenStore({ clientService, userService });
     const failingKeys: SigningKeyProvider = {
       getSigningKey: () => Promise.reject(new Error("kms unavailable")),
@@ -391,7 +391,7 @@ describe("OIDC issuance", () => {
 
   it("does not mint an id_token for client_credentials even with openid", async () => {
     const userService = new MemoryUserService();
-    const clientService = new MemoryClientService(userService);
+    const clientService = new MemoryClientService({ userService });
     const tokenService = new MemoryTokenStore({ clientService, userService });
     await userService.add(testUser, "password");
     const machineClient: TestClient = {
@@ -420,7 +420,7 @@ describe("OIDC issuance", () => {
           }),
         }),
       },
-      signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+      signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
     });
 
     const response = await server.handleTokenRequest(
@@ -455,7 +455,7 @@ describe("OIDC issuance", () => {
   it("issues verifiable JWT access tokens via the generator", async () => {
     const signingKey = await generateSigningKey();
     const generator = jwtTokenGenerator<TestClient, TestUser>({
-      signingKeys: new StaticSigningKeyProvider(signingKey),
+      signingKeys: new StaticSigningKeyProvider([signingKey]),
       issuer: "https://auth.example.com",
     });
     const jwt = await generator.generateAccessToken({
@@ -481,7 +481,7 @@ describe("RS256 ID tokens", () => {
     client: TestClient,
   ) {
     const userService = new MemoryUserService();
-    const clientService = new MemoryClientService(userService);
+    const clientService = new MemoryClientService({ userService });
     const authorizationCodeService = new MemoryAuthorizationCodeService({
       clientService,
       userService,
@@ -588,7 +588,7 @@ describe("RS256 ID tokens", () => {
 
   it("answers server_error when the client asks for an algorithm with no current key", async () => {
     const { exchange } = await createServerWithKeys(
-      new StaticSigningKeyProvider(await generateSigningKey()),
+      new StaticSigningKeyProvider([await generateSigningKey()]),
       { ...testClient, idTokenSignedResponseAlg: "RS256" },
     );
     const response = await exchange();
@@ -719,7 +719,7 @@ describe("RP-Initiated Logout", () => {
   ) {
     const calls: EndSessionContext<TestClient>[] = [];
     const userService = new MemoryUserService();
-    const clientService = new MemoryClientService(userService);
+    const clientService = new MemoryClientService({ userService });
     const tokenService = new MemoryTokenStore({ clientService, userService });
     await userService.add(testUser, "password");
     await clientService.add(
@@ -750,7 +750,7 @@ describe("RP-Initiated Logout", () => {
       },
       grants: {},
       signingKeys: new RotatingSigningKeyProvider({
-        current: signingKey,
+        current: [signingKey],
         previous: options.previousKeys,
       }),
       endSession,
@@ -1097,7 +1097,7 @@ describe("RP-Initiated Logout", () => {
   it("ignores id_token_hint when the server has no signing keys", async () => {
     const calls: EndSessionContext<TestClient>[] = [];
     const userService = new MemoryUserService();
-    const clientService = new MemoryClientService(userService);
+    const clientService = new MemoryClientService({ userService });
     const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
       resolve: () => ({
         services: {
@@ -1201,16 +1201,20 @@ describe("RP-Initiated Logout", () => {
     >({
       resolve: () => ({
         services: {
-          clientService: new MemoryClientService(new MemoryUserService()),
+          clientService: new MemoryClientService({
+            userService: new MemoryUserService(),
+          }),
           tokenService: new MemoryTokenStore({
-            clientService: new MemoryClientService(new MemoryUserService()),
+            clientService: new MemoryClientService({
+              userService: new MemoryUserService(),
+            }),
             userService: new MemoryUserService(),
           }),
         },
         issuer: "https://auth.example.com",
       }),
       grants: {},
-      signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+      signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
     });
 
     const response = await withoutSeam.handleEndSessionRequest(
@@ -1251,13 +1255,13 @@ describe("JWT access token expiry", () => {
   }) {
     const signingKey = await generateSigningKey();
     const userService = new MemoryUserService();
-    const clientService = new MemoryClientService(userService);
+    const clientService = new MemoryClientService({ userService });
     const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>(
       { clientService, userService },
     );
     const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>(options);
     const tokenGenerator = jwtTokenGenerator<TestClient, TestUser>({
-      signingKeys: new StaticSigningKeyProvider(signingKey),
+      signingKeys: new StaticSigningKeyProvider([signingKey]),
       issuer: "https://auth.example.com",
       lifetimeSeconds: 3600,
     });
@@ -1385,7 +1389,7 @@ describe("JWT access token expiry", () => {
       familyId: crypto.randomUUID(),
       familyCreatedAt,
     };
-    await tokenService.save(original);
+    await tokenService.saveRefreshToken(original);
 
     const rotated = await exchangeToken(
       grant,
@@ -1414,16 +1418,16 @@ describe("OIDC configuration assertions", () => {
 
   it("reports oidcEnabled true on a server with signing keys", async () => {
     const server = createServer({
-      signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+      signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
     });
     assert(server.oidcEnabled);
   });
 
   it("follows a signingKeys assignment made after construction", async () => {
     const server = createServer();
-    server.signingKeys = new StaticSigningKeyProvider(
+    server.signingKeys = new StaticSigningKeyProvider([
       await generateSigningKey(),
-    );
+    ]);
     assert(server.oidcEnabled);
   });
 
@@ -1441,7 +1445,7 @@ describe("OIDC configuration assertions", () => {
   it("constructs with requireOidc when signing keys are configured", async () => {
     const server = createServer({
       requireOidc: true,
-      signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+      signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
     });
     assert(server.oidcEnabled);
   });

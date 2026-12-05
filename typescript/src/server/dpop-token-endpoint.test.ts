@@ -115,9 +115,9 @@ async function setup(
   } = {},
 ) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const memoryTokenService = new MemoryTokenStore<
     TestClient,
     TestUser,
@@ -380,7 +380,7 @@ describe("DPoP at the token endpoint", () => {
       tokenService: (service) => {
         const getToken = service.getToken.bind(service);
         readStored = getToken;
-        saved = vi.spyOn(service, "save");
+        saved = vi.spyOn(service, "saveRefreshToken");
         service.getToken = async (accessToken) => {
           const token = await getToken(accessToken);
           if (token) delete token.confirmation;
@@ -409,7 +409,7 @@ describe("DPoP at the token endpoint", () => {
     const { post } = await setup({
       tokenService: (service) => {
         readStored = service.getToken.bind(service);
-        saved = vi.spyOn(service, "save");
+        saved = vi.spyOn(service, "saveRefreshToken");
         const getRefreshToken = service.getRefreshToken.bind(service);
         service.getRefreshToken = async (refreshToken) => {
           const token = await getRefreshToken(refreshToken);
@@ -601,7 +601,7 @@ describe("DPoP at the token endpoint", () => {
     const signingKey = await generateSigningKey();
     const { post, password } = await setup({
       tokenGenerator: jwtTokenGenerator({
-        signingKeys: new StaticSigningKeyProvider(signingKey),
+        signingKeys: new StaticSigningKeyProvider([signingKey]),
         issuer: ISSUER,
         userClaims: () => ({ cnf: { jkt: "forged" } }),
       }),

@@ -37,7 +37,7 @@ class UnlockedRotateTokenService extends LockingTokenService<
     this.checkFamilyId(next.familyId);
     if (!(await this.claimRotated(current))) return undefined;
     await this.#barriers.afterClaim();
-    return await this.save({ ...next });
+    return await this.saveRefreshToken({ ...next });
   }
 }
 
@@ -46,9 +46,9 @@ runTokenRotationContractTests<TestClient, TestUser>({
     "a store with fam_<n> family ids whose rotate takes no family lock",
   makeServices: (barriers) => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const tokenService = new UnlockedRotateTokenService(barriers);
     return { userService, clientService, tokenService };
   },

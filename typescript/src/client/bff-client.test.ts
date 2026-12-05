@@ -224,7 +224,7 @@ describe("BffClient", () => {
       const captures: Capture[] = [];
       const client = new BffClient({
         endpoints: { baseUrl: BASE_URL },
-        csrfHeader: false,
+        csrfHeader: { enabled: false },
         fetch: sessionResponder(
           { isAuthenticated: false, user: null },
           captures,
@@ -232,6 +232,16 @@ describe("BffClient", () => {
       });
       await client.getSession();
       expect(new Headers(captures[0].init?.headers).get("x-csrf")).toBe(null);
+    });
+
+    it("refuses a bare false from an untyped caller", () => {
+      expect(
+        () =>
+          new BffClient({
+            endpoints: { baseUrl: BASE_URL },
+            csrfHeader: false as never,
+          }),
+      ).toThrow(TypeError);
     });
   });
 

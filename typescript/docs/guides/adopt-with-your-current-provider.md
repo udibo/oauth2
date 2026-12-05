@@ -187,7 +187,7 @@ How a model written for those libraries maps onto the package's services:
 | `getAccessToken`                                | `getToken` on the token service, which is all a resource server needs                              |
 | `getRefreshToken`                               | `getRefreshToken` on the token service                                                             |
 | `getClient(id, secret)`                         | `ClientServiceInterface.get(id)` and `getAuthenticated(id, secret)`                                |
-| `saveToken`                                     | `save`, `exchangeCode` for the code grant, and `rotate` for a refresh                              |
+| `saveToken`                                     | `save` and `saveRefreshToken`, `exchangeCode` for the code grant, and `rotate` for a refresh       |
 | `revokeToken`                                   | `revoke` for the revocation endpoint; `rotate` claims the old token on a refresh                   |
 | `saveAuthorizationCode`, `getAuthorizationCode` | `save` and `get` on the authorization code service                                                 |
 | `revokeAuthorizationCode`                       | `revoke` on the authorization code service; `exchangeCode` on the token service claims it          |

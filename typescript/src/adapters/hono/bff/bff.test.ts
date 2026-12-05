@@ -186,7 +186,7 @@ async function buildFixture(
   } = {},
 ) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
@@ -324,7 +324,7 @@ describe("HonoBff", () => {
       ...memoryStores(),
       defaultReturnTo: "/home",
       cookie: { secure: false },
-      csrf: false,
+      csrf: { enabled: false },
       ...extra,
     });
   }
@@ -449,7 +449,7 @@ describe("HonoBff", () => {
           client,
           defaultReturnTo: "/home",
           cookie: { secure: false },
-          csrf: false,
+          csrf: { enabled: false },
           resolveUser: () => ({ id: testUser.id }),
           sessionStore: new EncryptedCookieSessionStore({
             secret: SHARED_SECRET,
@@ -500,7 +500,7 @@ describe("HonoBff", () => {
               clientId: testClient.id,
               clientSecret: CLIENT_SECRET,
               endpoints: { token: TOKEN_URL },
-              dpop: true,
+              dpop: {},
             }),
           }),
         TypeError,
@@ -1330,7 +1330,14 @@ describe("HonoBff", () => {
       await ok.body?.cancel();
     });
 
-    it("csrf:false disables the check entirely", async () => {
+    it("refuses a bare false for csrf or rotatedCookieGrace", () => {
+      expect(() => csrfApp({ csrf: false as never })).toThrow(TypeError);
+      expect(() => makeBff({ rotatedCookieGrace: false as never })).toThrow(
+        TypeError,
+      );
+    });
+
+    it("csrf: { enabled: false } disables the check entirely", async () => {
       const bff = makeBff();
       const app = makeApp(bff);
       const cookie = await createTestSession(bff, {
@@ -1355,7 +1362,7 @@ describe("HonoBff", () => {
         ...memoryStores(),
         client: fixture.oauthClient,
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
       });
       const setCookie = await setCookieAfterLogin(bff);
       expect(setCookie.includes("__Host-oauth2_session=")).toStrictEqual(true);
@@ -1377,7 +1384,7 @@ describe("HonoBff", () => {
         ...memoryStores(),
         client: fixture.oauthClient,
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
         cookie: { name: "sess", sameSite: "Lax", secure: true },
       });
       const setCookie = await setCookieAfterLogin(bff);
@@ -1390,7 +1397,7 @@ describe("HonoBff", () => {
         ...memoryStores(),
         client: fixture.oauthClient,
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
         cookie: { domain: "example.com" },
       });
       expect(bff.cookieName).toBe("oauth2_session");
@@ -1401,7 +1408,7 @@ describe("HonoBff", () => {
         ...memoryStores(),
         client: fixture.oauthClient,
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
         cookie: { path: "/app" },
       });
       expect(bff.cookieName).toBe("oauth2_session");
@@ -1412,7 +1419,7 @@ describe("HonoBff", () => {
         ...memoryStores(),
         client: fixture.oauthClient,
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
         cookie: { domain: "example.com" },
       });
       const setCookie = await setCookieAfterLogin(bff);
@@ -1428,7 +1435,7 @@ describe("HonoBff", () => {
         ...memoryStores(),
         client: fixture.oauthClient,
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
         sessionMaxAgeMs: 3600 * 1000,
         cookie: { sameSite: "Lax", maxAge: 3600 },
       });
@@ -1442,7 +1449,7 @@ describe("HonoBff", () => {
             ...memoryStores(),
             client: fixture.oauthClient,
             defaultReturnTo: "/",
-            csrf: false,
+            csrf: { enabled: false },
             cookie: { name: "__Host-sess", domain: "example.com" },
           }),
         Error,
@@ -1457,7 +1464,7 @@ describe("HonoBff", () => {
             ...memoryStores(),
             client: fixture.oauthClient,
             defaultReturnTo: "/",
-            csrf: false,
+            csrf: { enabled: false },
             cookie: { name: "__Host-sess", path: "/app" },
           }),
         Error,
@@ -1472,7 +1479,7 @@ describe("HonoBff", () => {
             ...memoryStores(),
             client: fixture.oauthClient,
             defaultReturnTo: "/",
-            csrf: false,
+            csrf: { enabled: false },
             cookie: { name: "__Host-sess", secure: false },
           }),
         Error,
@@ -1487,7 +1494,7 @@ describe("HonoBff", () => {
             ...memoryStores(),
             client: fixture.oauthClient,
             defaultReturnTo: "/",
-            csrf: false,
+            csrf: { enabled: false },
             cookie: { name: "__Secure-sess", secure: false },
           }),
         Error,
@@ -1502,7 +1509,7 @@ describe("HonoBff", () => {
             ...memoryStores(),
             client: fixture.oauthClient,
             defaultReturnTo: "/",
-            csrf: false,
+            csrf: { enabled: false },
             cookie: { name: "__host-sess", domain: "example.com" },
           }),
         Error,
@@ -1515,7 +1522,7 @@ describe("HonoBff", () => {
         ...memoryStores(),
         client: fixture.oauthClient,
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
         cookie: { name: "__Host-sess", secure: true, path: "/" },
       });
       expect(bff.cookieName).toBe("__Host-sess");
@@ -1526,7 +1533,7 @@ describe("HonoBff", () => {
         ...memoryStores(),
         client: fixture.oauthClient,
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
         cookie: { name: "sess", domain: "example.com" },
       });
       expect(bff.cookieName).toBe("sess");
@@ -1850,7 +1857,7 @@ describe("HonoBff", () => {
         client,
         cookie: { secure: false },
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
         rpInitiatedLogout: true,
         ...extra,
       });
@@ -2039,7 +2046,7 @@ describe("HonoBff", () => {
         client: fixture.oauthClient,
         cookie: { secure: false },
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
         sessionStore: store,
         backchannelLogout: {
           verifyLogoutToken: verify,
@@ -2340,7 +2347,7 @@ describe("HonoBff", () => {
         client,
         cookie: { secure: false },
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
         deriveRedirectUri: true,
       });
       const app = makeApp(bff);
@@ -5458,7 +5465,7 @@ describe("HonoBff", () => {
         client: fixture.oauthClient,
         cookie: { secure: false },
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
         refreshSkewSeconds: 60,
         sessionStore: store,
       });
@@ -5501,7 +5508,7 @@ describe("HonoBff", () => {
         client: fixture.oauthClient,
         cookie: { secure: false },
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
         refreshSkewSeconds: 60,
         sessionStore: store,
       });
@@ -5555,7 +5562,7 @@ describe("HonoBff", () => {
         client: fixture.oauthClient,
         cookie: { secure: false },
         defaultReturnTo: "/",
-        csrf: false,
+        csrf: { enabled: false },
         refreshSkewSeconds: 60,
         sessionStore: store,
         backchannelLogout: { verifyLogoutToken: () => ({ sid: "S1" }) },
@@ -5647,7 +5654,9 @@ describe("HonoBff", () => {
 
     it("authenticates the session against a resolve-configured resource server using the real host", async () => {
       const otherUserService = new MemoryUserService();
-      const otherClientService = new MemoryClientService(otherUserService);
+      const otherClientService = new MemoryClientService({
+        userService: otherUserService,
+      });
       const emptyTokenService = new MemoryTokenStore({
         clientService: otherClientService,
         userService: otherUserService,
@@ -6070,7 +6079,7 @@ describe("HonoBff", () => {
           fetch: () => Promise.reject(new TypeError("connection reset")),
         }),
         cookie: { secure: false },
-        csrf: false,
+        csrf: { enabled: false },
         refreshSkewSeconds: 60,
         ...extra,
       });
@@ -6444,7 +6453,7 @@ describe("HonoBff", () => {
         authRequestStorage: new MemoryAuthRequestStorageFactory(),
         defaultReturnTo: "/home",
         cookie: { secure: false },
-        csrf: false,
+        csrf: { enabled: false },
         refreshSkewSeconds: 60,
       });
       const resourceServer = new HonoResourceServer({
@@ -6799,7 +6808,7 @@ describe("HonoBff", () => {
         authRequestStorage: new MemoryAuthRequestStorageFactory(),
         defaultReturnTo: "/home",
         cookie: { secure: false },
-        csrf: false,
+        csrf: { enabled: false },
         refreshSkewSeconds: 60,
         ...extra,
       });
@@ -6887,7 +6896,7 @@ describe("HonoBff", () => {
     });
 
     it("replays the old refresh token when the grace is turned off", async () => {
-      const app = cookieStoreApp({ rotatedCookieGrace: false });
+      const app = cookieStoreApp({ rotatedCookieGrace: { enabled: false } });
       const { stale } = await refreshedOnce(app);
 
       const straggler = await app.request("/api/me", {

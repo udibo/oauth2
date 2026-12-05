@@ -89,7 +89,7 @@ declare const currentJwk: JsonWebKey;
 declare const previousJwk: JsonWebKey;
 
 const signingKeys = new RotatingSigningKeyProvider({
-  current: await importSigningKeyJwk(currentJwk),
+  current: [await importSigningKeyJwk(currentJwk)],
   previous: [await importSigningKeyJwk(previousJwk)],
 });
 ```

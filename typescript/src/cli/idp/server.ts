@@ -225,9 +225,9 @@ async function createState(
   issuer: { value: string },
 ): Promise<DevIdpState> {
   const userService = new MemoryUserService<DevIdpUser>();
-  const clientService = new MemoryClientService<ClientInterface, DevIdpUser>(
+  const clientService = new MemoryClientService<ClientInterface, DevIdpUser>({
     userService,
-  );
+  });
   const authorizationCodeService = new MemoryAuthorizationCodeService<
     ClientInterface,
     DevIdpUser,
@@ -887,10 +887,10 @@ export interface StartDevIdentityProviderOptions {
   /** Resolved configuration, as returned by the config parser. */
   config: DevIdpConfig;
   /**
-   * Key the server signs id_tokens with and publishes at `/jwks`, or one key
+   * Keys the server signs id_tokens with and publishes at `/jwks`: one, or one
    * per algorithm with the default first.
    */
-  signingKey: SigningKey | readonly SigningKey[];
+  signingKeys: readonly SigningKey[];
   /**
    * Token the admin endpoints require. Generated when omitted; supply one so a
    * CI job can hold it before the server starts.
@@ -922,7 +922,7 @@ export interface StartDevIdentityProviderOptions {
  * ```ts
  * const idp = await startDevIdentityProvider({
  *   config: defaultDevIdpConfig(),
- *   signingKey: await generateSigningKey(),
+ *   signingKeys: [await generateSigningKey()],
  * });
  * try {
  *   const discovery = await fetch(
@@ -947,7 +947,7 @@ export async function startDevIdentityProvider(
   }
   const adminToken = options.adminToken ?? crypto.randomUUID();
   const issuer = { value: config.issuer ?? "" };
-  const signingKeys = new StaticSigningKeyProvider(options.signingKey);
+  const signingKeys = new StaticSigningKeyProvider(options.signingKeys);
   await assertClientsCanBeSigned(config, signingKeys);
   let state = await createState(config, signingKeys, issuer);
 

@@ -685,6 +685,9 @@
     "testing/services.ts#MemoryUserServiceOptions": {
       "skip": "`MemoryUserService::new` takes no options; the password hasher option moves with PHC credentials to `udibo-oauth2-identity`."
     },
+    "testing/services.ts#MemoryClientServiceOptions": {
+      "skip": "`MemoryClientService::new` takes the user service."
+    },
     "testing/services.ts#MemoryAuthorizationCodeServiceOptions": {
       "skip": "`MemoryAuthorizationCodeService::new` takes the client and user services, then `with_lifetime` and `with_clock`."
     },

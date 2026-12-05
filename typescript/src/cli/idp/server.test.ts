@@ -50,7 +50,7 @@ async function withIdp(
 ): Promise<void> {
   const idp = await startDevIdentityProvider({
     config: testConfig(options.config),
-    signingKey: options.signingKey ?? (await generateSigningKey()),
+    signingKeys: [options.signingKey ?? (await generateSigningKey())],
   });
   try {
     await fn(idp);
@@ -437,7 +437,7 @@ describe("dev identity provider RS256 ID tokens", () => {
             : client,
         ),
       }),
-      signingKey: [ec, rsa],
+      signingKeys: [ec, rsa],
     });
     try {
       const rsTokens = await mintTokens(idp, { clientId: "dev-client" });
@@ -473,7 +473,7 @@ describe("dev identity provider RS256 ID tokens", () => {
           },
         ],
       }),
-      signingKey: [ec, rsa],
+      signingKeys: [ec, rsa],
     });
     try {
       const response = await fetch(`${idp.url}/token`, {
@@ -511,7 +511,7 @@ describe("dev identity provider RS256 ID tokens", () => {
             },
           ],
         }),
-        signingKey: await generateSigningKey(),
+        signingKeys: [await generateSigningKey()],
       }),
     ).rejects.toThrow(
       "client rs256-api-client asks for RS256 access tokens, but the provider has no RS256 signing key",
@@ -534,7 +534,7 @@ describe("dev identity provider RS256 ID tokens", () => {
             },
           ],
         }),
-        signingKey: await generateSigningKey({ alg: "ML-DSA-65" }),
+        signingKeys: [await generateSigningKey({ alg: "ML-DSA-65" })],
       });
       await idp.shutdown();
       await idp.finished;
@@ -571,7 +571,7 @@ describe("dev identity provider RS256 ID tokens", () => {
           users,
           clients: [{ ...client, audience: "https://api.example.com" }],
         }),
-        signingKey: await signingKey(),
+        signingKeys: await signingKey(),
       });
       await idp.shutdown();
       await idp.finished;
@@ -586,7 +586,7 @@ describe("dev identity provider RS256 ID tokens", () => {
               },
             ],
           }),
-          signingKey: await signingKey(),
+          signingKeys: await signingKey(),
         }),
       ).rejects.toThrow(
         /^the ML-DSA-87 access token for client pq-api would be about \d+ bytes, over the 7900-byte maxAccessTokenBytes budget for user user-alice$/,
@@ -607,7 +607,7 @@ describe("dev identity provider RS256 ID tokens", () => {
               },
             ],
           }),
-          signingKey: [
+          signingKeys: [
             await generateSigningKey(),
             await generateSigningKey({ alg: "ML-DSA-65" }),
           ],
@@ -629,7 +629,7 @@ describe("dev identity provider RS256 ID tokens", () => {
             },
           ],
         }),
-        signingKey: await generateSigningKey(),
+        signingKeys: [await generateSigningKey()],
       }),
     ).rejects.toThrow(
       "client dev-client asks for RS256 ID tokens, but the provider has no RS256 signing key",
@@ -1232,7 +1232,7 @@ describe("dev identity provider admin authentication", () => {
     const adminToken = "ci-token-value";
     const idp = await startDevIdentityProvider({
       config: testConfig(),
-      signingKey: await generateSigningKey(),
+      signingKeys: [await generateSigningKey()],
       adminToken,
     });
     try {
@@ -1256,7 +1256,7 @@ describe("dev identity provider bind address", () => {
       () =>
         startDevIdentityProvider({
           config: testConfig({ hostname: "0.0.0.0" }),
-          signingKey,
+          signingKeys: [signingKey],
         }),
       Error,
       "refusing to bind 0.0.0.0",
@@ -1266,7 +1266,7 @@ describe("dev identity provider bind address", () => {
   it("binds a non-loopback address when the opt-in is given", async () => {
     const idp = await startDevIdentityProvider({
       config: testConfig({ hostname: "0.0.0.0" }),
-      signingKey: await generateSigningKey(),
+      signingKeys: [await generateSigningKey()],
       allowRemoteAccess: true,
     });
     try {

@@ -25,9 +25,9 @@ runDeviceCodeExchangeContractTests<TestClient, TestUser>({
     "MemoryTokenStore paired with its device store satisfies the device code exchange contract",
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<TestClient, TestUser>(
+    const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
-    );
+    });
     const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
       TestClient,
       TestUser,

@@ -32,6 +32,7 @@ import {
   type GrantServices,
   grantSettings,
   parseScope,
+  saveIssuedToken,
   type TokenRequestBinding,
 } from "./grant.ts";
 
@@ -221,7 +222,7 @@ export class ClientCredentialsGrant<
       resource,
       extensions: bindingExtensions(binding),
     });
-    const saved = await tokenService.save(token);
+    const saved = await saveIssuedToken(tokenService, token);
     if (resourcePolicy !== undefined && saved.resource !== resource) {
       throw new ServerError("token storage did not preserve resource");
     }

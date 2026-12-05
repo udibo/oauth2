@@ -114,7 +114,7 @@ class UnlockedRotateTokenService extends LockingTokenService<
   ): Promise<TestRefreshToken | undefined> {
     if (!(await this.claimRotated(current))) return undefined;
     await this.#barriers.afterClaim();
-    return await this.save({ ...next });
+    return await this.saveRefreshToken({ ...next });
   }
 }
 
@@ -132,9 +132,9 @@ function rotationServices(
   lateMethod: keyof UnlockedRotateTokenService,
 ) {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const calls = new HeldCalls();
   const tokenService = instrumented(
     new UnlockedRotateTokenService(calls.barriers(barriers)),

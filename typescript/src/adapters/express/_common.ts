@@ -11,7 +11,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 
-import type { RequireConditions } from "../../models/authorization.ts";
+import {
+  assertRequireConditions,
+  type RequireConditions,
+} from "../../models/authorization.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { AbstractScope } from "../../models/scope.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
@@ -237,7 +240,7 @@ export function createProtectMiddleware<
   S extends AbstractScope,
 >(
   server: ResourceServer<Client, User, S>,
-  requiredScope?: S | string,
+  requiredScope?: S,
 ): ExpressMiddleware {
   return (req, res, next) => {
     Promise.resolve()
@@ -268,7 +271,7 @@ export function createRequireScopeMiddleware<
 >(
   server: ResourceServer<Client, User, S>,
   adapterName: string,
-  requiredScope: S | string,
+  requiredScope: S,
 ): ExpressMiddleware {
   return assertingMiddleware(server, adapterName, ({ scope }) =>
     server.assertScope(scope, requiredScope),
@@ -288,6 +291,7 @@ export function createRequireMiddleware<
   adapterName: string,
   conditions: RequireConditions,
 ): ExpressMiddleware {
+  assertRequireConditions(conditions);
   return assertingMiddleware(server, adapterName, (context) =>
     server.assertAuthorized(context, conditions),
   );
@@ -335,7 +339,7 @@ export function authenticateExpressRequest<
 >(
   server: ResourceServer<Client, User, S>,
   req: ExpressRequestLike | Request,
-  requiredScope?: S | string,
+  requiredScope?: S,
 ): Promise<AuthenticatedContext<Client, User, S>> {
   if (!(req instanceof Request)) {
     return baseAuthenticate(
@@ -357,7 +361,7 @@ function baseAuthenticate<
 >(
   server: ResourceServer<Client, User, S>,
   request: Request,
-  requiredScope?: S | string,
+  requiredScope?: S,
 ): Promise<AuthenticatedContext<Client, User, S>> {
   // oxlint-disable-next-line typescript/no-explicit-any
   const base: any = ResourceServer.prototype;

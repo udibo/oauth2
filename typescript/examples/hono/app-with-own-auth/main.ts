@@ -130,8 +130,8 @@ app.route(
       if (decision === undefined) {
         const displayScope = requestedScope
           ? BasicScope.intersection(
-              requestedScope.toString(),
-              u.maxScope,
+              requestedScope,
+              new BasicScope(u.maxScope),
             ).toString() || undefined
           : undefined;
         return Promise.resolve(
@@ -141,8 +141,8 @@ app.route(
       if (decision !== "approve") return Promise.resolve({ approved: false });
       if (!requestedScope) return Promise.resolve({ approved: true });
       const granted = BasicScope.intersection(
-        requestedScope.toString(),
-        u.maxScope,
+        requestedScope,
+        new BasicScope(u.maxScope),
       );
       return Promise.resolve({ approved: true, scope: granted });
     },

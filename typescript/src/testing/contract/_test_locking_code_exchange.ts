@@ -1,3 +1,4 @@
+import { saveIssuedToken } from "../../server/grants/grant.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
@@ -115,7 +116,7 @@ class LockingCodeExchangeTokenService extends MemoryTokenStore<
           new TextEncoder().encode(pending.accessToken),
         );
       }
-      await this.save(pending);
+      await saveIssuedToken(this, pending);
       if (this.#claimsAtCommit)
         await this.#codes.revokeHeld(authorizationCode.code);
       return token;
@@ -155,9 +156,9 @@ export function lockingCodeExchangeServices(
   } = {},
 ): CodeExchangeContractServices<TestClient, TestUser> {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const locks = new CodeLocks();
   const authorizationCodeService = new LockingAuthorizationCodeService(
     { clientService, userService },

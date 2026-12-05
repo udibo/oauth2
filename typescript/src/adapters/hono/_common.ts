@@ -11,7 +11,10 @@
 import type { Context, MiddlewareHandler } from "hono";
 
 import type { ClientInterface } from "../../models/client.ts";
-import type { RequireConditions } from "../../models/authorization.ts";
+import {
+  assertRequireConditions,
+  type RequireConditions,
+} from "../../models/authorization.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
 import { ResourceServer } from "../../server/resource-server.ts";
@@ -56,7 +59,7 @@ export function createProtectMiddleware<
   S extends AbstractScope,
 >(
   server: ResourceServer<Client, User, S>,
-  requiredScope?: S | string,
+  requiredScope?: S,
 ): MiddlewareHandler {
   return async (c, next) => {
     try {
@@ -85,7 +88,7 @@ export function createRequireScopeMiddleware<
 >(
   server: ResourceServer<Client, User, S>,
   adapterName: string,
-  requiredScope: S | string,
+  requiredScope: S,
 ): MiddlewareHandler {
   return async (c, next) => {
     const { scope } = readContext<Client, User, S>(c, adapterName);
@@ -113,6 +116,7 @@ export function createRequireMiddleware<
   adapterName: string,
   conditions: RequireConditions,
 ): MiddlewareHandler {
+  assertRequireConditions(conditions);
   return async (c, next) => {
     const context = readContext<Client, User, S>(c, adapterName);
     try {
@@ -139,7 +143,7 @@ export async function authenticateHonoRequest<
 >(
   server: ResourceServer<Client, User, S>,
   c: Context | Request,
-  requiredScope?: S | string,
+  requiredScope?: S,
 ): Promise<AuthenticatedContext<Client, User, S>> {
   const request = c instanceof Request ? c : c.req.raw;
   if (c instanceof Request) assertRequestAuthority(c);
@@ -176,7 +180,7 @@ function baseAuthenticate<
 >(
   server: ResourceServer<Client, User, S>,
   request: Request,
-  requiredScope?: S | string,
+  requiredScope?: S,
 ): Promise<AuthenticatedContext<Client, User, S>> {
   // oxlint-disable-next-line typescript/no-explicit-any
   const base: any = ResourceServer.prototype;

@@ -25,7 +25,7 @@ const testClient: TestClient = { id: "client-1" };
 
 function createServices() {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const tokenService = new MemoryTokenStore({ clientService, userService });
   return { userService, clientService, tokenService };
 }

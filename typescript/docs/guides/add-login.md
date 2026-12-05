@@ -329,7 +329,7 @@ import type { TokenFlowStore } from "@udibo/oauth2/identity";
 
 declare const tokenStore: TokenFlowStore;
 
-const tokens = new TokenFlowService(tokenStore);
+const tokens = new TokenFlowService({ store: tokenStore });
 ```
 
 A `MemoryTokenFlowStore` ships for development and tests.
@@ -931,7 +931,7 @@ declare const auditLog: { record(event: unknown): void };
 
 const identity = new IdentityService<AppUser>({
   users: userStore,
-  tokens: new TokenFlowService(tokenStore),
+  tokens: new TokenFlowService({ store: tokenStore }),
   sessions: sessionService,
   delivery,
   baseUrl: "https://app.example.com",

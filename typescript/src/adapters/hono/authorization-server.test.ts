@@ -55,7 +55,7 @@ const otherClient: TestClient = {
 
 function createTestServices() {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
@@ -428,7 +428,7 @@ describe("HonoAuthorizationServer", () => {
       client: TestClient,
       prefix: string,
     ) {
-      await tokenService.save({
+      await tokenService.saveRefreshToken({
         accessToken: `${prefix}-access`,
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
         refreshToken: `${prefix}-refresh`,
@@ -517,7 +517,7 @@ describe("HonoAuthorizationServer", () => {
       );
 
       const refreshTokenExpiresAt = new Date(Date.now() + 86_400_000);
-      await result.tokenService.save({
+      await result.tokenService.saveRefreshToken({
         accessToken: "expired-access",
         accessTokenExpiresAt: new Date(Date.now() - 1000),
         refreshToken: "live-refresh",
@@ -992,7 +992,7 @@ describe("HonoAuthorizationServer", () => {
       app.use("/api/*", server.protect());
       app.get("/api/read", server.requireScope("read"), (c) => c.text("r"));
       app.post("/api/write", server.requireScope("write"), (c) => c.text("w"));
-      app.put("/api/write", server.require({ scope: "write" }), (c) =>
+      app.put("/api/write", server.require({ scope: ["write"] }), (c) =>
         c.text("w"),
       );
 

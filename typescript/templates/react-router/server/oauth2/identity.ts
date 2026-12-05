@@ -150,7 +150,7 @@ export const lockout = new AccountLockout({ store: new MemoryLockoutStore() });
 /** The own-auth orchestrator behind the `/identity/*` routes. */
 export const identity = new IdentityService<AppUser>({
   users: store,
-  tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+  tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
   sessions: appSessions,
   delivery,
   baseUrl: config.origin,

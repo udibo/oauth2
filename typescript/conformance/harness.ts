@@ -236,9 +236,9 @@ export async function buildFromSeed(
   const options = seed.options ?? {};
   const clock = new ManualClock((seed.clock ?? DEFAULT_CLOCK_SECONDS) * 1000);
   const userService = new MemoryUserService<HarnessUser>();
-  const clientService = new MemoryClientService<ClientInterface, HarnessUser>(
+  const clientService = new MemoryClientService<ClientInterface, HarnessUser>({
     userService,
-  );
+  });
   const authorizationCodeService = new MemoryAuthorizationCodeService<
     ClientInterface,
     HarnessUser,

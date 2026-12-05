@@ -1,4 +1,5 @@
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RequireConditions } from "../../models/authorization.ts";
 import { Hono } from "hono";
 
 import { InvalidRequestError, InvalidTokenError } from "../../errors.ts";
@@ -26,7 +27,7 @@ const testClient: TestClient = { id: "client-1" };
 
 function createTestServices() {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const tokenService = new MemoryTokenStore({ clientService, userService });
   return { userService, clientService, tokenService };
 }
@@ -416,7 +417,7 @@ describe("HonoResourceServer require middleware", () => {
       await next();
     });
     app.use("/api/*", server.protect());
-    app.get("/api/guarded", server.require({ role: "owner" }), (c) =>
+    app.get("/api/guarded", server.require({ role: ["owner"] }), (c) =>
       c.text("ok"),
     );
     app.get("/api/scoped", server.requireScope("admin"), (c) => c.text("ok"));
@@ -441,11 +442,11 @@ describe("HonoResourceServer require middleware", () => {
 
   it("passes when every condition holds", async () => {
     const app = appRequiring({
-      scope: "posts:write",
-      permission: "posts:write",
-      role: "editor",
-      orgRole: "admin",
-      organization: "org-1",
+      scope: ["posts:write"],
+      permission: ["posts:write"],
+      role: ["editor"],
+      orgRole: ["admin"],
+      organization: { kind: "is", organization: { kind: "id", id: "org-1" } },
     });
     const res = await app.request("/api/guarded", {
       headers: { Authorization: "Bearer claimed" },
@@ -465,7 +466,7 @@ describe("HonoResourceServer require middleware", () => {
   });
 
   it("answers a permission failure with a plain 403 and no challenge code", async () => {
-    const app = appRequiring({ permission: "posts:delete" });
+    const app = appRequiring({ permission: ["posts:delete"] });
     const res = await app.request("/api/guarded", {
       headers: { Authorization: "Bearer claimed" },
     });
@@ -476,7 +477,12 @@ describe("HonoResourceServer require middleware", () => {
   });
 
   it("refuses the wrong organization", async () => {
-    const app = appRequiring({ organization: "northwind" });
+    const app = appRequiring({
+      organization: {
+        kind: "is",
+        organization: { kind: "id", id: "northwind" },
+      },
+    });
     const res = await app.request("/api/guarded", {
       headers: { Authorization: "Bearer claimed" },
     });
@@ -486,20 +492,27 @@ describe("HonoResourceServer require middleware", () => {
 
   it("matches a slug only through an explicit slug condition", async () => {
     const bySlug = await appRequiring({
-      organization: { slug: "acme" },
+      organization: {
+        kind: "is",
+        organization: { kind: "slug", slug: "acme" },
+      },
     }).request("/api/guarded", {
       headers: { Authorization: "Bearer claimed" },
     });
     expect(bySlug.status).toBe(200);
 
-    const slugAsId = await appRequiring({ organization: "acme" }).request(
-      "/api/guarded",
-      { headers: { Authorization: "Bearer claimed" } },
-    );
+    const slugAsId = await appRequiring({
+      organization: { kind: "is", organization: { kind: "id", id: "acme" } },
+    }).request("/api/guarded", {
+      headers: { Authorization: "Bearer claimed" },
+    });
     expect(slugAsId.status).toBe(403);
 
     const otherSlug = await appRequiring({
-      organization: { slug: "northwind" },
+      organization: {
+        kind: "is",
+        organization: { kind: "slug", slug: "northwind" },
+      },
     }).request("/api/guarded", {
       headers: { Authorization: "Bearer claimed" },
     });
@@ -509,38 +522,47 @@ describe("HonoResourceServer require middleware", () => {
     );
   });
 
-  it("refuses a malformed organization condition with a 403", async () => {
-    for (const organization of [null, {}, { id: "org-1" }]) {
-      const res = await appRequiring({
-        organization: organization as never,
-      }).request("/api/guarded", {
-        headers: { Authorization: "Bearer claimed" },
-      });
-      expect(res.status, JSON.stringify(organization)).toBe(403);
-      expect((await res.json()).error).toStrictEqual(
-        "insufficient_permissions",
-      );
+  it("refuses malformed conditions when the middleware is built", () => {
+    for (const conditions of [
+      { organization: null },
+      { organization: {} },
+      { organization: { id: "org-1" } },
+      { organization: true },
+      { organization: "org-1" },
+      { organization: { kind: "is" } },
+      { organization: { kind: "is", organization: { slug: "acme" } } },
+      { permission: "posts:write" },
+      { permission: [""] },
+      { role: "" },
+      { orgRole: [1] },
+      { scope: "read" },
+      null,
+    ]) {
+      expect(
+        () => appRequiring(conditions as never),
+        JSON.stringify(conditions),
+      ).toThrow(TypeError);
     }
   });
 
   it("refuses a machine token every non-scope condition", async () => {
-    for (const conditions of [
-      { permission: "posts:write" },
-      { role: "editor" },
-      { orgRole: "admin" },
-      { organization: true as const },
-    ]) {
+    const cases: RequireConditions[] = [
+      { permission: ["posts:write"] },
+      { role: ["editor"] },
+      { orgRole: ["admin"] },
+      { organization: { kind: "any" } },
+    ];
+    for (const conditions of cases) {
       const res = await appRequiring(conditions).request("/api/guarded", {
         headers: { Authorization: "Bearer machine" },
       });
       expect(res.status).toBe(403);
     }
-    const scoped = await appRequiring({ scope: "identity:users:read" }).request(
-      "/api/guarded",
-      {
-        headers: { Authorization: "Bearer machine" },
-      },
-    );
+    const scoped = await appRequiring({
+      scope: ["identity:users:read"],
+    }).request("/api/guarded", {
+      headers: { Authorization: "Bearer machine" },
+    });
     expect(scoped.status).toBe(200);
   });
 
@@ -551,7 +573,7 @@ describe("HonoResourceServer require middleware", () => {
       const { authorization } = server.getContext(c);
       return c.json({
         can: authorization.can("posts:write"),
-        inOrg: authorization.inOrganization("org-1"),
+        inOrg: authorization.inOrganization({ kind: "id", id: "org-1" }),
         hasScope: authorization.hasScope("posts:read"),
       });
     });

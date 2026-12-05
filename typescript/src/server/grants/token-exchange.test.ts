@@ -71,7 +71,7 @@ type Overrides = Partial<
 
 async function setup(options: Options = {}, overrides: Overrides = {}) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>({
     clientService,
     userService,
@@ -791,7 +791,7 @@ describe("TokenExchangeGrant", () => {
       options: (signingKeys: StaticSigningKeyProvider) => Options,
     ) {
       const key = await generateSigningKey();
-      const signingKeys = new StaticSigningKeyProvider(key);
+      const signingKeys = new StaticSigningKeyProvider([key]);
       const { generateAccessToken } = jwtTokenGenerator<
         TestClient,
         TestUser,
@@ -833,9 +833,9 @@ describe("TokenExchangeGrant", () => {
     });
 
     it("refuses a signed subject token no configured key verifies", async () => {
-      const otherKeys = new StaticSigningKeyProvider(
+      const otherKeys = new StaticSigningKeyProvider([
         await generateSigningKey(),
-      );
+      ]);
       const { exchange, subjectToken } = await signedSetup(() => ({
         signingKeys: otherKeys,
       }));
@@ -1247,7 +1247,7 @@ describe("TokenExchangeGrant", () => {
         TestUser,
         BasicScope
       >({
-        signingKeys: new StaticSigningKeyProvider(key),
+        signingKeys: new StaticSigningKeyProvider([key]),
         issuer: "https://issuer.example",
         userClaims: () => ({ act: { sub: "forged" } }),
       });

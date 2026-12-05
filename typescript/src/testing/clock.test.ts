@@ -12,8 +12,8 @@ describe("ManualClock", () => {
     expect(clock.now()).toBe(START + 1_500);
   });
 
-  it("accepts a Date and can be set backwards", () => {
-    const clock = new ManualClock(new Date(START));
+  it("can be set backwards", () => {
+    const clock = new ManualClock(START);
     clock.set(START - 60_000);
     expect(clock.now()).toBe(START - 60_000);
   });
@@ -22,7 +22,8 @@ describe("ManualClock", () => {
     const clock = new ManualClock(START);
     expect(() => clock.advance(-1)).toThrow(RangeError);
     expect(() => clock.advance(Number.NaN)).toThrow(RangeError);
-    expect(() => clock.set(new Date("not a date"))).toThrow(RangeError);
+    expect(() => clock.set(Number.NaN)).toThrow(RangeError);
+    expect(() => clock.set(new Date(START) as never)).toThrow(RangeError);
     expect(() => new ManualClock(Number.POSITIVE_INFINITY)).toThrow(RangeError);
   });
 });

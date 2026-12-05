@@ -45,9 +45,9 @@ async function createServer(
   fetch: (request: Request) => Promise<Response>;
 }> {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   await clientService.add(
     { id: CLIENT_ID, grants: ["client_credentials"] },
     "fixture-secret",

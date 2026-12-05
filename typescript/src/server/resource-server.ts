@@ -30,8 +30,10 @@ import {
   verifyDpopProof,
 } from "./dpop.ts";
 import {
+  assertRequireConditions,
   type Authorization,
   authorizationFromClaims,
+  type OrganizationRequirement,
   type RequireConditions,
 } from "../models/authorization.ts";
 import type { TokenReaderInterface } from "./services/token.ts";
@@ -301,7 +303,10 @@ export interface AuthenticatedContext<
  *
  * app.get("/api/me", async (c) => {
  *   try {
- *     const { user } = await server.authenticate(c.req.raw, "identity:read");
+ *     const { user } = await server.authenticate(
+ *       c.req.raw,
+ *       new server.Scope("identity:read"),
+ *     );
  *     return c.json(user ?? null);
  *   } catch (error) {
  *     return server.handleAuthError(error);
@@ -644,7 +649,7 @@ export class ResourceServer<
    */
   async authenticate(
     request: Request,
-    requiredScope?: S | string,
+    requiredScope?: S,
   ): Promise<AuthenticatedContext<Client, User, S>> {
     const presented = await this.#presentedToken(request);
 
@@ -734,21 +739,19 @@ export class ResourceServer<
     context: AuthenticatedContext<Client, User, S>,
     conditions: RequireConditions,
   ): void {
+    assertRequireConditions(conditions);
     if (conditions.scope !== undefined) {
-      const required =
-        typeof conditions.scope === "string"
-          ? conditions.scope
-          : conditions.scope.join(" ");
-      this.assertScope(context.scope, required);
+      this.assertScope(
+        context.scope,
+        new this.Scope(conditions.scope.join(" ")),
+      );
     }
     const failure = context.authorization.unmet(conditions);
     if (failure) {
       const required =
-        failure.required === true
-          ? "an active organization"
-          : typeof failure.required === "string"
-            ? failure.required
-            : `slug ${String(failure.required?.slug)}`;
+        failure.kind === "organization"
+          ? describeOrganization(failure.required)
+          : failure.required;
       throw new InsufficientPermissionsError(
         `${FAILURE_LABELS[failure.kind]}: ${required}`,
       );
@@ -766,16 +769,26 @@ export class ResourceServer<
    *
    * @throws {InsufficientScopeError} If `granted` lacks `requiredScope` (403).
    */
-  assertScope(granted: S | null | undefined, requiredScope: S | string): void {
-    const scope =
-      typeof requiredScope === "string"
-        ? new this.Scope(requiredScope)
-        : requiredScope;
-    if (!granted?.has(scope)) {
+  assertScope(granted: S | null | undefined, requiredScope: S): void {
+    if (!granted?.has(requiredScope)) {
       throw new InsufficientScopeError("insufficient scope", {
-        extensions: { requiredScope: scope.toString() },
+        extensions: { requiredScope: requiredScope.toString() },
       });
     }
+  }
+}
+
+function describeOrganization(requirement: OrganizationRequirement): string {
+  if (requirement?.kind === "any") return "an active organization";
+  const organization =
+    requirement?.kind === "is" ? requirement.organization : undefined;
+  switch (organization?.kind) {
+    case "id":
+      return String(organization.id);
+    case "slug":
+      return `slug ${String(organization.slug)}`;
+    default:
+      return "a named organization";
   }
 }
 

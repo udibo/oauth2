@@ -1,4 +1,4 @@
-import type { BasicScope } from "../../models/scope.ts";
+import { BasicScope } from "../../models/scope.ts";
 
 const SCOPE_CLAIMS: Readonly<Record<string, readonly string[]>> = {
   profile: [
@@ -40,7 +40,9 @@ export function claimsForScope(
   return Object.fromEntries(
     Object.entries(claims).filter(([name]) => {
       const required = CLAIM_SCOPE.get(name);
-      return required === undefined || scope?.has(required) === true;
+      return (
+        required === undefined || scope?.has(new BasicScope(required)) === true
+      );
     }),
   );
 }

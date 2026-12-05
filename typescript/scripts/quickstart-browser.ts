@@ -57,7 +57,7 @@ export async function checkHostedQuickstart(
       ],
       clients: [client],
     }),
-    signingKey: await generateSigningKey(),
+    signingKeys: [await generateSigningKey()],
   });
 
   try {

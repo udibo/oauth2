@@ -1315,7 +1315,7 @@ describe("HonoBff.proxy", () => {
 
     it("forwards without a CSRF header when CSRF is disabled", async () => {
       const idp = createIdp();
-      const bff = makeBff(idp, { csrf: false });
+      const bff = makeBff(idp, { csrf: { enabled: false } });
       const upstream = createUpstream(() => new Response("[]"));
       const app = makeApp(bff, UPSTREAM, {
         stripPrefix: "/api",

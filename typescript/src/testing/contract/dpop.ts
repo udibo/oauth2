@@ -133,9 +133,9 @@ export interface DpopTokenStorageContractOptions<
  * runDpopTokenStorageContractTests<ClientInterface, User>({
  *   makeServices: () => {
  *     const userService = new MemoryUserService<User>();
- *     const clientService = new MemoryClientService<ClientInterface, User>(
+ *     const clientService = new MemoryClientService<ClientInterface, User>({
  *       userService,
- *     );
+ *     });
  *     const tokenService = new MemoryTokenStore<ClientInterface, User>({
  *       clientService,
  *       userService,
@@ -183,7 +183,7 @@ export function runDpopTokenStorageContractTests<
         user,
         ...(jkt ? { confirmation: { jkt } } : {}),
       };
-      await tokenService.save(token);
+      await tokenService.saveRefreshToken(token);
       return token;
     }
 

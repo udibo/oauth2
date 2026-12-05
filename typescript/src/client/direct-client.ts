@@ -352,7 +352,7 @@ export interface DirectClientOptions extends BaseOptions {
   authRequestTtlMs?: number;
   /**
    * Bind the tokens this client receives to a key it holds, with DPoP
-   * (RFC 9449). `true` generates a non-extractable key on first use and keeps
+   * (RFC 9449). `{}` generates a non-extractable key on first use and keeps
    * it in memory for the client's lifetime; `{ key }` uses yours.
    *
    * Every token request then carries a proof, and requests made through
@@ -367,7 +367,7 @@ export interface DirectClientOptions extends BaseOptions {
    * {@link DpopKey} with it (a non-extractable `CryptoKey` can be stored in
    * IndexedDB) and pass it here.
    */
-  dpop?: true | { key: DpopKey };
+  dpop?: { key?: DpopKey };
   /**
    * Time source for token expiry, discovery caching, device-flow deadlines,
    * auth-request ages and DPoP proofs. Defaults to {@linkcode systemClock}.
@@ -380,7 +380,7 @@ export interface AuthorizedRequest {
   /** The request method. Defaults to `GET`. */
   method?: string;
   /** The absolute URL the request goes to. */
-  url: string | URL;
+  url: string;
 }
 
 /** Options accepted by {@link DirectClient.login}. */
@@ -659,9 +659,8 @@ export class DirectClient implements OAuth2ClientBase {
       options.authRequestStorage ??
       browserAuthRequestStorage(this.#authRequestTtlMs, this.#clock);
     this.#dpop = options.dpop !== undefined;
-    if (options.dpop !== undefined && options.dpop !== true) {
-      this.#dpopKey = Promise.resolve(options.dpop.key);
-    }
+    const dpopKey = options.dpop?.key;
+    if (dpopKey !== undefined) this.#dpopKey = Promise.resolve(dpopKey);
   }
 
   /**
@@ -1008,7 +1007,8 @@ export class DirectClient implements OAuth2ClientBase {
    * {@link verifyAuthorizationResponseIssuer} describes. A refused response
    * is never redeemed.
    *
-   * @param input The callback URL, its query string, or the parsed params.
+   * @param params The callback's response parameters, such as
+   * `new URL(location.href).searchParams`, or the body of a `form_post` response.
    * @param options The `origin` given to {@link login}, when it retargeted
    * the authorize URL, so the issuer at that origin is accepted as `iss`.
    * @returns The persisted tokens and the `returnTo` recorded at login,
@@ -1021,7 +1021,8 @@ export class DirectClient implements OAuth2ClientBase {
    * exchange fails. A code with a typed class, such as `login_required`
    * (`LoginRequiredError`), is thrown as that class.
    * @throws {InvalidRequestError} when the response's `iss` is refused.
-   * @throws {TypeError} when `code` or `state` is missing, or outside a
+   * @throws {TypeError} when `params` is not a `URLSearchParams`, when
+   * `code` or `state` is missing, or outside a
    * browser when the client has no `authRequestStorage` or no
    * `refreshTokenStorage`; checked before the pending request is claimed.
    * @throws {InvalidGrantError} when `state` is unknown or expired.
@@ -1033,16 +1034,18 @@ export class DirectClient implements OAuth2ClientBase {
    *
    * declare const client: DirectClient;
    * const { returnTo } = await client.handleAuthorizationCallback(
-   *   location.href,
+   *   new URL(location.href).searchParams,
    * );
    * location.replace(safeReturnTo(returnTo));
    * ```
    */
   handleAuthorizationCallback(
-    input: URL | URLSearchParams | string,
+    params: URLSearchParams,
     options: VerifyIssuerOptions = {},
   ): Promise<AuthorizationCallbackResult> {
-    const params = toSearchParams(input);
+    if (!(params instanceof URLSearchParams)) {
+      return Promise.reject(notSearchParams());
+    }
     const { origin } = options;
 
     const error = params.get("error");
@@ -1118,7 +1121,8 @@ export class DirectClient implements OAuth2ClientBase {
    * configured with `endpoints` has no issuer to compare against, so it
    * accepts every response.
    *
-   * @param input The callback URL, its query string, or the parsed params.
+   * @param params The callback's response parameters, such as
+   * `new URL(location.href).searchParams`, or the body of a `form_post` response.
    * @param options The `origin` the authorize URL was retargeted at, if any.
    * @throws {InvalidRequestError} when the response is refused.
    * @throws {ServerError} when discovery fails.
@@ -1131,17 +1135,17 @@ export class DirectClient implements OAuth2ClientBase {
    *
    * declare const client: DirectClient;
    * declare const callbackUrl: string;
-   * await client.verifyAuthorizationResponseIssuer(callbackUrl);
+   * await client.verifyAuthorizationResponseIssuer(
+   *   new URL(callbackUrl).searchParams,
+   * );
    * ```
    */
   async verifyAuthorizationResponseIssuer(
-    input: URL | URLSearchParams | string,
+    params: URLSearchParams,
     options: VerifyIssuerOptions = {},
   ): Promise<void> {
-    const refusal = await this.#issuerRefusal(
-      toSearchParams(input),
-      options.origin,
-    );
+    if (!(params instanceof URLSearchParams)) throw notSearchParams();
+    const refusal = await this.#issuerRefusal(params, options.origin);
     if (refusal) throw refusal;
   }
 
@@ -2027,7 +2031,7 @@ export class DirectClient implements OAuth2ClientBase {
     return await this.#authorizationHeaders(
       await this.#currentTokens(false),
       (request.method ?? "GET").toUpperCase(),
-      String(request.url),
+      request.url,
     );
   }
 
@@ -2314,16 +2318,10 @@ function issuerAtOrigin(issuer: string, origin: string): string {
   return `${new URL(origin).origin}${issuer.slice(new URL(issuer).origin.length)}`;
 }
 
-function toSearchParams(
-  input: URL | URLSearchParams | string,
-): URLSearchParams {
-  if (input instanceof URLSearchParams) return input;
-  if (input instanceof URL) return input.searchParams;
-  try {
-    return new URL(input).searchParams;
-  } catch {
-    return new URLSearchParams(input.startsWith("?") ? input.slice(1) : input);
-  }
+function notSearchParams(): TypeError {
+  return new TypeError(
+    "expected the callback's URLSearchParams, e.g. new URL(location.href).searchParams",
+  );
 }
 
 const MISSING_AUTH_REQUEST_STORAGE =

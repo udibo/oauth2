@@ -1595,7 +1595,7 @@ export class AuthorizationServer<
     context: AuthorizationServerContext<Client, User, S>,
   ): Promise<{ idToken: string; alg: string } | undefined> {
     if (!this.signingKeys || !token.user || !context.issuer) return undefined;
-    if (!token.scope?.has("openid")) return undefined;
+    if (!token.scope?.has(new this.Scope("openid"))) return undefined;
 
     const key = await this.#idTokenSigningKey(token.client);
     const now = epochSeconds(this.clock);
@@ -1707,7 +1707,7 @@ export class AuthorizationServer<
     try {
       const { user, scope, token } =
         await this.#userInfoResourceServer.authenticate(request);
-      this.#userInfoResourceServer.assertScope(scope, "openid");
+      this.#userInfoResourceServer.assertScope(scope, new this.Scope("openid"));
       if (!user) {
         throw new InvalidTokenError("access token has no resource owner");
       }
@@ -3054,6 +3054,7 @@ export {
   type GrantSettings,
   grantSettings,
   parseScope,
+  saveIssuedToken,
   type TokenRequestBinding,
 } from "./grants/grant.ts";
 export { AuthorizationCodeGrant } from "./grants/authorization-code.ts";

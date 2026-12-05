@@ -27,7 +27,7 @@ import type { MiddlewareHandler } from "hono";
  * // "/auth/callback?code=[redacted]&state=[redacted]"
  * ```
  */
-export function redactedRequestTarget(url: string | URL): string {
+export function redactedRequestTarget(url: string): string {
   const { pathname, searchParams } = new URL(url);
   const names = [...searchParams.keys()];
   if (names.length === 0) return pathname;

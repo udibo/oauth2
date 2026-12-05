@@ -625,7 +625,7 @@ const CLIENT_SECRET = "shh";
  */
 async function buildFixture() {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
@@ -671,7 +671,7 @@ async function buildFixture() {
       client,
       defaultReturnTo: "/home",
       cookie: { secure: false },
-      csrf: false,
+      csrf: { enabled: false },
       sessionStore: new EncryptedCookieSessionStore({ secret: SECRET }),
       authRequestStorage: options.statelessAuthRequests
         ? new EncryptedCookieAuthRequestStorage({

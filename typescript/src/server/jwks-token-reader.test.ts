@@ -1655,7 +1655,7 @@ const mlDsaSupported = await crypto.subtle
 
 async function issueAccessToken(key: SigningKey): Promise<string> {
   const { generateAccessToken: generate } = jwtTokenGenerator({
-    signingKeys: new StaticSigningKeyProvider(key),
+    signingKeys: new StaticSigningKeyProvider([key]),
     issuer: ISSUER,
     audience: AUDIENCE,
   });

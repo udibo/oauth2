@@ -37,10 +37,10 @@ describe("authentication event propagation", () => {
         redirectUris: ["https://app.example/callback"],
       };
       const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
+      const clientService = new MemoryClientService({ userService });
       const key = await generateSigningKey();
       const tokenGenerator = jwtTokenGenerator<TestClient, TestUser>({
-        signingKeys: new StaticSigningKeyProvider(key),
+        signingKeys: new StaticSigningKeyProvider([key]),
         issuer: "https://auth.example",
         userClaims: (_user, _scope, _client, event) => ({ ...event }),
       });
@@ -79,7 +79,7 @@ describe("authentication event propagation", () => {
             resolve: () => services,
           }),
         },
-        signingKeys: new StaticSigningKeyProvider(key),
+        signingKeys: new StaticSigningKeyProvider([key]),
         userClaims: claims,
         introspectionClaims: (token) => ({ ...token.authenticationContext }),
       });
@@ -181,7 +181,7 @@ describe("authentication event propagation", () => {
     const key = await generateSigningKey();
     let userClaimsCalled = false;
     const tokenGenerator = jwtTokenGenerator<TestClient, TestUser>({
-      signingKeys: new StaticSigningKeyProvider(key),
+      signingKeys: new StaticSigningKeyProvider([key]),
       issuer: "https://auth.example",
       userClaims: (_user, _scope, _client, event) => {
         userClaimsCalled = true;
@@ -213,7 +213,7 @@ describe("authentication event propagation", () => {
 
   it("exposes raw authentication controls to application policy without converting malformed values", () => {
     const userService = new MemoryUserService();
-    const clientService = new MemoryClientService(userService);
+    const clientService = new MemoryClientService({ userService });
     const tokenService = new MemoryTokenStore({ clientService, userService });
     const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
       resolve: () => ({ services: { clientService, tokenService } }),

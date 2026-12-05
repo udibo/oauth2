@@ -971,7 +971,7 @@ Three services back the server:
   `invalid_client`. `runClientServiceContractTests` from
   `@udibo/oauth2/testing/contract` pins all three rules.
 - **`TokenStore<Client, User, Scope>`** — token storage and revocation:
-  `getToken`, `getRefreshToken`, `save`, `revoke`, `getRevokedRefreshToken`,
+  `getToken`, `getRefreshToken`, `save`, `saveRefreshToken`, `revoke`, `getRevokedRefreshToken`,
   `revokeFamily` and `revokeByUser`. `getRevokedRefreshToken` and
   `revokeFamily` drive refresh-token reuse detection (covered below), and
   `revokeByUser(userId)` ends every token issued to a user, refresh-token
@@ -2025,7 +2025,7 @@ and saves its replacement, carrying the original `familyId` **and**
 `familyCreatedAt` forward so an entire rotation chain shares one family and one
 anchor.
 
-Your token service has to round-trip both fields — persist them on `save` and
+Your token service has to round-trip both fields — persist them on `saveRefreshToken` and
 return them from `getRefreshToken` / `getRevokedRefreshToken`. Dropping
 `familyId` disables reuse detection; dropping `familyCreatedAt` disables the
 absolute family cap below, and neither failure announces itself: rotation keeps
@@ -2038,7 +2038,7 @@ lookups, so a store that keeps only digests returns `""` there, as
 `rotate` unchanged. A refresh token presented for
 introspection reaches your `canIntrospectToken` and `introspectionClaims` hooks
 as that same record, so those hooks may see an empty `accessToken` and must not
-rely on it. `save`, `rotate` and the exchange methods return the
+rely on it. `save`, `saveRefreshToken`, `rotate` and the exchange methods return the
 record they were given, access token included: that value becomes the
 response's `access_token`.
 
@@ -2442,7 +2442,7 @@ import {
 const signingKey = await importSigningKeyJwk(
   JSON.parse(process.env.OIDC_SIGNING_KEY!),
 );
-const signingKeys = new StaticSigningKeyProvider(signingKey);
+const signingKeys = new StaticSigningKeyProvider([signingKey]);
 ```
 
 `StaticSigningKeyProvider` covers the fixed-key case. For rotation, use
@@ -2541,7 +2541,7 @@ import type {
   AuthorizationServerServices,
   SigningKeyProvider,
 } from "@udibo/oauth2/server/authorization";
-import type { BasicScope, ClientInterface } from "@udibo/oauth2/server";
+import { BasicScope, type ClientInterface } from "@udibo/oauth2/server";
 
 interface AppClient extends ClientInterface {
   id: string;
@@ -2570,11 +2570,11 @@ const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
   subjectOf: (user) => user.id,
   userClaims: (user, scope) => {
     const claims: Record<string, unknown> = {};
-    if (scope?.has("profile")) {
+    if (scope?.has(new BasicScope("profile"))) {
       claims.preferred_username = user.username;
       claims.name = user.name;
     }
-    if (scope?.has("email") && user.email) {
+    if (scope?.has(new BasicScope("email")) && user.email) {
       claims.email = user.email;
       claims.email_verified = user.emailVerified ?? false;
     }
@@ -3233,7 +3233,7 @@ import type { TokenFlowStore } from "@udibo/oauth2/identity";
 
 declare const tokenStore: TokenFlowStore;
 
-const tokens = new TokenFlowService(tokenStore);
+const tokens = new TokenFlowService({ store: tokenStore });
 ```
 
 A `MemoryTokenFlowStore` ships for development and tests.
@@ -3835,7 +3835,7 @@ declare const auditLog: { record(event: unknown): void };
 
 const identity = new IdentityService<AppUser>({
   users: userStore,
-  tokens: new TokenFlowService(tokenStore),
+  tokens: new TokenFlowService({ store: tokenStore }),
   sessions: sessionService,
   delivery,
   baseUrl: "https://app.example.com",
@@ -4470,22 +4470,26 @@ app.use("/api/*", resourceServer.protect());
 
 app.post(
   "/api/posts",
-  resourceServer.require({ scope: "posts:write", permission: "posts:write" }),
+  resourceServer.require({ scope: ["posts:write"], permission: ["posts:write"] }),
   createPost,
 );
 
 app.delete(
   "/api/orgs/acme/posts/:id",
-  resourceServer.require({ organization: { slug: "acme" }, orgRole: "admin" }),
+  resourceServer.require({
+    organization: { kind: "is", organization: { kind: "slug", slug: "acme" } },
+    orgRole: ["admin"],
+  }),
   removePost,
 );
 ```
 
-An `organization` condition takes `true` for any active organization, an
-organization id as a string, which matches only the `org_id` claim, or
-`{ slug }`, which matches only `org_slug`. A string is never compared with the
-slug, so a slug chosen to spell another organization's id cannot pass an id
-check. Prefer the id when you store one: it never changes, while a slug can be
+An `organization` condition takes `{ kind: "any" }` for any active
+organization, or `{ kind: "is", organization }` for one organization, named by
+`{ kind: "id", id }`, which matches only the `org_id` claim, or
+`{ kind: "slug", slug }`, which matches only `org_slug`. An id is never compared
+with the slug, so a slug chosen to spell another organization's id cannot pass
+an id check. Prefer the id when you store one: it never changes, while a slug can be
 renamed.
 
 `require(conditions)` layers under `protect()` exactly like `requireScope`: AND
@@ -4508,8 +4512,8 @@ const { authorization } = resourceServer.getContext(c);
 authorization.can("posts:write"); // permission — the recommended check
 authorization.hasRole("editor"); // issuer-wide role
 authorization.hasOrgRole("admin"); // role in the active organization
-authorization.inOrganization("org_7Hk2"); // active organization's id (org_id)
-authorization.inOrganization({ slug: "acme" }); // or its slug (org_slug)
+authorization.inOrganization({ kind: "id", id: "org_7Hk2" }); // active organization's id (org_id)
+authorization.inOrganization({ kind: "slug", slug: "acme" }); // or its slug (org_slug)
 authorization.hasScope("posts:read"); // client delegation
 ```
 
@@ -4712,7 +4716,7 @@ await client.getClientCredentialsToken({ scope: "read" });
 const response = await client.fetch("https://api.example.com/api/private");
 ```
 
-`dpop: true` generates a non-extractable key on first use and keeps it in
+`dpop: {}` generates a non-extractable key on first use and keeps it in
 memory. A public client's refresh token is bound to the key too, so a client
 that keeps its refresh token across restarts must keep the key with it and pass
 it back as `{ key }`; a `CryptoKey` can be stored in IndexedDB without
@@ -6854,7 +6858,7 @@ export function createIdentityService(
 ): IdentityService<{ id: string }> {
   return new IdentityService({
     users,
-    tokens: new TokenFlowService(new MemoryTokenFlowStore()),
+    tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
     otp: { store: new MemoryOtpStore() },
     baseUrl: "https://app.example.com",
     rateLimiter: new RateLimiter({ store: new MemoryRateLimitStore() }),
@@ -7979,7 +7983,7 @@ How a model written for those libraries maps onto the package's services:
 | `getAccessToken`                                | `getToken` on the token service, which is all a resource server needs                              |
 | `getRefreshToken`                               | `getRefreshToken` on the token service                                                             |
 | `getClient(id, secret)`                         | `ClientServiceInterface.get(id)` and `getAuthenticated(id, secret)`                                |
-| `saveToken`                                     | `save`, `exchangeCode` for the code grant, and `rotate` for a refresh                              |
+| `saveToken`                                     | `save` and `saveRefreshToken`, `exchangeCode` for the code grant, and `rotate` for a refresh       |
 | `revokeToken`                                   | `revoke` for the revocation endpoint; `rotate` claims the old token on a refresh                   |
 | `saveAuthorizationCode`, `getAuthorizationCode` | `save` and `get` on the authorization code service                                                 |
 | `revokeAuthorizationCode`                       | `revoke` on the authorization code service; `exchangeCode` on the token service claims it          |
@@ -8879,7 +8883,7 @@ declare const currentJwk: JsonWebKey;
 declare const previousJwk: JsonWebKey;
 
 const signingKeys = new RotatingSigningKeyProvider({
-  current: await importSigningKeyJwk(currentJwk),
+  current: [await importSigningKeyJwk(currentJwk)],
   previous: [await importSigningKeyJwk(previousJwk)],
 });
 ```
@@ -10869,7 +10873,7 @@ has these limits:
 - **A login retargeted at another origin accepts two issuers, once the
   callback is told the origin.** The BFF passes its `resolveOrigin` to the
   check. A `DirectClient` that calls `login({ origin })` passes the same origin
-  to `handleAuthorizationCallback(url, { origin })`; without it, only the
+  to `handleAuthorizationCallback(params, { origin })`; without it, only the
   discovered issuer is accepted. With the origin, the client accepts the
   discovered issuer and the same issuer moved to that origin, with its path
   unchanged. That covers servers with one issuer for every host and servers
@@ -11320,7 +11324,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   neither header and is allowed through by design (that is not CSRF), and an
   intermediary that rewrites those headers defeats it. Safe methods are left to
   the router so preflights still work. Use `csrf: { allowedOrigins: [...] }` for
-  a legitimate cross-origin form, or `csrf: false` when an outer middleware
+  a legitimate cross-origin form, or `csrf: { enabled: false }` when an outer middleware
   already terminates CSRF.
 
 ## Sessions (`@udibo/oauth2/hono/bff`)
@@ -11447,7 +11451,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   session instead of tripping reuse detection. A cookie store cannot revoke a
   copied cookie anyway, but the grace hides the replay from `onTokenReuse` for
   that window. Shorten it with `rotatedCookieGrace: { ttlMs }`, or turn it off
-  with `rotatedCookieGrace: false` and accept that stragglers sign the user
+  with `rotatedCookieGrace: { enabled: false }` and accept that stragglers sign the user
   out.
 - **A sign-out during a refresh revokes the old refresh token, and only the
   authorization server can reach its successor.** The sign-out request carries

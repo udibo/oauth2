@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BasicScope } from "../models/scope.ts";
 import { rejection } from "../_test_assert.ts";
 import { encodeBasicAuth } from "../utils/basic-auth.ts";
 import { DirectClient } from "../client/direct-client.ts";
@@ -98,7 +99,7 @@ describe("createMemoryAuthorizationServer", () => {
       new Request("http://api.localhost/resource", {
         headers: { Authorization: `Bearer ${accessToken}` },
       }),
-      "read",
+      new BasicScope("read"),
     );
     expect(context.client.id).toBe("m2m");
     expect(context.user).toBe(undefined);
@@ -219,7 +220,9 @@ describe("createMemoryAuthorizationServer", () => {
     const callbackUrl = redirect.headers.get("Location")!;
     expect(new URL(callbackUrl).searchParams.has("code")).toStrictEqual(true);
 
-    const result = await client.handleAuthorizationCallback(callbackUrl);
+    const result = await client.handleAuthorizationCallback(
+      new URL(callbackUrl).searchParams,
+    );
     expect(typeof result.tokens.accessToken).toBe("string");
   });
 

@@ -174,6 +174,12 @@ export class MemoryUserService<
   }
 }
 
+/** Options for {@link MemoryClientService}. */
+export interface MemoryClientServiceOptions<U> {
+  /** Resolves the owner returned by `getUser` for the client-credentials grant. */
+  userService: UserServiceInterface<U>;
+}
+
 /**
  * In-memory `ClientServiceInterface` implementation.
  *
@@ -194,11 +200,11 @@ export class MemoryClientService<
   /**
    * Creates an empty client store backed by the given user service.
    *
-   * @param userService Resolves the owner returned by {@linkcode getUser}
-   * for the client-credentials grant.
+   * @param options.userService Resolves the owner returned by
+   * {@linkcode getUser} for the client-credentials grant.
    */
-  constructor(userService: UserServiceInterface<U>) {
-    this.#userService = userService;
+  constructor(options: MemoryClientServiceOptions<U>) {
+    this.#userService = options.userService;
   }
 
   /**
@@ -491,15 +497,23 @@ export class MemoryTokenStore<
    * token, plus authorization-code hash when a `code` is present so
    * {@linkcode revokeCode} can find it). Returns the input unchanged.
    */
-  save(token: RefreshToken<C, U, S>): Promise<RefreshToken<C, U, S>>;
-  /**
-   * Persists a token, indexing it by hashed access token (and authorization-code
-   * hash when a `code` is present). Returns the input unchanged.
-   */
-  save(token: Token<C, U, S>): Promise<Token<C, U, S>>;
   async save(
-    token: Token<C, U, S> | RefreshToken<C, U, S>,
-  ): Promise<Token<C, U, S> | RefreshToken<C, U, S>> {
+    token: Token<C, U, S> & { refreshToken?: undefined },
+  ): Promise<Token<C, U, S>> {
+    if (typeof token.refreshToken === "string") {
+      throw new TypeError("save takes no refresh token; use saveRefreshToken");
+    }
+    this.#store(await this.#prepare(token));
+    return token;
+  }
+
+  /**
+   * Persists a token with its refresh token, indexing both hashes like
+   * {@linkcode save}. Returns the input unchanged.
+   */
+  async saveRefreshToken(
+    token: RefreshToken<C, U, S>,
+  ): Promise<RefreshToken<C, U, S>> {
     this.#store(await this.#prepare(token));
     return token;
   }

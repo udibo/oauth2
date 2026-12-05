@@ -51,6 +51,7 @@ export {
   MemoryAuthorizationCodeService,
   type MemoryAuthorizationCodeServiceOptions,
   MemoryClientService,
+  type MemoryClientServiceOptions,
   MemoryDeviceAuthorizationService,
   type MemoryDeviceAuthorizationServiceOptions,
   MemoryTokenStore,

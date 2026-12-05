@@ -48,7 +48,7 @@ async function createServer(options: {
   throwOnError?: boolean;
 }) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
@@ -89,7 +89,7 @@ async function createServer(options: {
       issuer: "https://auth.example.com",
     }),
     grants: { authorization_code: grant, refresh_token: refreshTokenGrant },
-    signingKeys: new StaticSigningKeyProvider(options.key),
+    signingKeys: new StaticSigningKeyProvider([options.key]),
     userClaims: () => claims,
     throwOnError: options.throwOnError ?? false,
     ...(options.maxIdTokenBytes === undefined
@@ -275,7 +275,7 @@ describe("JWT access token size budget", () => {
     options: { maxTokenBytes?: number; claims?: Record<string, unknown> } = {},
   ): Promise<string> {
     const { generateAccessToken: generate } = jwtTokenGenerator({
-      signingKeys: new StaticSigningKeyProvider(key),
+      signingKeys: new StaticSigningKeyProvider([key]),
       issuer: "https://auth.example.com",
       audience: "https://api.example.com",
       userClaims: () => options.claims ?? {},
@@ -315,9 +315,9 @@ describe("JWT access token size budget", () => {
   );
 
   it("refuses a budget that is not a positive number", async () => {
-    const signingKeys = new StaticSigningKeyProvider(
+    const signingKeys = new StaticSigningKeyProvider([
       await generateSigningKey(),
-    );
+    ]);
     expect(() =>
       jwtTokenGenerator({
         signingKeys,

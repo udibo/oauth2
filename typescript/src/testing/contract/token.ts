@@ -211,7 +211,7 @@ export function runTokenStoreContractTests<
       refreshTokenExpiresAt?: Date,
     ): Promise<RefreshToken<C, U, S>> {
       const token = await familyMember(familyId, refreshTokenExpiresAt);
-      await tokenService.save(token);
+      await tokenService.saveRefreshToken(token);
       return token;
     }
 
@@ -267,7 +267,9 @@ export function runTokenStoreContractTests<
 
         it("preserves the exact resource through save, getToken and getRefreshToken [contract:token-store/resource-bound-refresh/preserves-exact-resource-through-save]", async () => {
           const token = await boundMember(makeFamilyId());
-          expect((await tokenService.save(token)).resource).toBe(resource);
+          expect((await tokenService.saveRefreshToken(token)).resource).toBe(
+            resource,
+          );
           expect(
             (await tokenService.getRefreshToken(token.refreshToken))?.resource,
             "getRefreshToken must restore the binding, or refresh mints unbound tokens",
@@ -280,7 +282,7 @@ export function runTokenStoreContractTests<
         it("preserves the exact resource on a rotation's successor and on the rotated-out record [contract:token-store/resource-bound-refresh/preserves-exact-resource-rotations-successor]", async () => {
           const familyId = makeFamilyId();
           const current = await boundMember(familyId);
-          await tokenService.save(current);
+          await tokenService.saveRefreshToken(current);
           const next = await boundMember(familyId);
           const rotated = await tokenService.rotate(current, next);
           expect(rotated?.resource).toBe(resource);
@@ -355,7 +357,7 @@ export function runTokenStoreContractTests<
           client,
           user,
         };
-        await tokenService.save(token);
+        await tokenService.saveRefreshToken(token);
         const fetched = await tokenService.getRefreshToken(refreshToken);
         expect(fetched?.client.id).toStrictEqual(client.id);
       });
@@ -377,7 +379,7 @@ export function runTokenStoreContractTests<
       it("revokes by refresh token string when tokenType is 'refresh_token' [contract:token-store/revoke/revokes-refresh-token-string-hint]", async () => {
         const accessToken = crypto.randomUUID();
         const refreshToken = crypto.randomUUID();
-        await tokenService.save({
+        await tokenService.saveRefreshToken({
           accessToken,
           refreshToken,
           client,
@@ -449,14 +451,14 @@ export function runTokenStoreContractTests<
           familyCreatedAt: __,
           ...familyless
         } = await familyMember(makeFamilyId());
-        await tokenService.save(familyless);
+        await tokenService.saveRefreshToken(familyless);
         const othersToken: RefreshToken<C, U, S> = {
           ...(await familyMember(makeFamilyId())),
           accessToken: crypto.randomUUID(),
           refreshToken: crypto.randomUUID(),
           user: other,
         };
-        await tokenService.save(othersToken);
+        await tokenService.saveRefreshToken(othersToken);
 
         expect(await tokenService.revokeByUser(user.id)).toBe(true);
 
@@ -571,7 +573,7 @@ export function runTokenStoreContractTests<
             ...(await familyMember(family)),
             code: "rotated-replayed-code",
           };
-          await tokenService.save(issued);
+          await tokenService.saveRefreshToken(issued);
           const rotated = await familyMember(family);
           await rotateTo(issued, rotated);
 
@@ -705,7 +707,7 @@ export function runTokenStoreContractTests<
             code: "rotated-bound-code",
             codeVerifierHash: randomVerifierHash(),
           };
-          await tokenService.save(issued);
+          await tokenService.saveRefreshToken(issued);
           const rotated = await familyMember(family);
           await rotateTo(issued, rotated);
 
@@ -903,7 +905,7 @@ export function runTokenStoreContractTests<
       it("revokes the rotated successors of a replayed code's tokens, leaving other families live [contract:token-store/refresh-token-rotation/revokes-rotated-successors-replayed-codes]", async () => {
         const code = "rotated-code";
         const issued = { ...(await familyMember(family)), code };
-        await tokenService.save(issued);
+        await tokenService.saveRefreshToken(issued);
         const rotated = await familyMember(family);
         await rotateTo(issued, rotated);
         const latest = await familyMember(family);

@@ -110,7 +110,7 @@ const testClient: TestClient = {
 
 function createTestServices() {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
     clientService,
     userService,
@@ -570,7 +570,7 @@ describe("AuthorizationServer", () => {
       });
 
       it("answers invalid_grant for another client's refresh token and leaves it live", async () => {
-        await tokenService.save({
+        await tokenService.saveRefreshToken({
           accessToken: "their-access",
           refreshToken: "their-refresh",
           client: otherClient,
@@ -633,7 +633,7 @@ describe("AuthorizationServer", () => {
         client: testClient,
         user: testUser,
       };
-      await tokenService.save(existingToken);
+      await tokenService.saveRefreshToken(existingToken);
 
       const request = tokenRequest(
         {
@@ -1935,7 +1935,7 @@ describe("AuthorizationServer", () => {
         client: testClient,
         user: testUser,
       };
-      await tokenService.save(token);
+      await tokenService.saveRefreshToken(token);
 
       const request = formRequest(
         "http://localhost/revoke",
@@ -2030,7 +2030,7 @@ describe("AuthorizationServer", () => {
           client,
           user: testUser,
         };
-        await tokenService.save(original);
+        await tokenService.saveRefreshToken(original);
         return original;
       }
 
@@ -2384,8 +2384,8 @@ describe("AuthorizationServer", () => {
           refreshToken: crypto.randomUUID(),
           client: otherClient,
         };
-        await tokenService.save(familyless);
-        await tokenService.save(bystander);
+        await tokenService.saveRefreshToken(familyless);
+        await tokenService.saveRefreshToken(bystander);
         const successor = await rotate(rotating, familyless.refreshToken);
         const tombstone = await tokenService.getRevokedRefreshToken(
           familyless.refreshToken,
@@ -3430,7 +3430,7 @@ describe("AuthorizationServer", () => {
           });
           await setupTestData(result);
           await result.clientService.add({ id: "public-client", grants: [] });
-          const token = await result.tokenService.save({
+          const token = await result.tokenService.saveRefreshToken({
             accessToken: "owned-access",
             refreshToken: "owned-refresh",
             accessTokenExpiresAt: new Date(Date.now() + 300_000),
@@ -3941,7 +3941,7 @@ describe("AuthorizationServer", () => {
   describe("resolve (single instance, per-request services)", () => {
     function tenantServices(accessTokenLifetime: number) {
       const userService = new MemoryUserService();
-      const clientService = new MemoryClientService(userService);
+      const clientService = new MemoryClientService({ userService });
       const tokenService = new MemoryTokenStore({ clientService, userService });
       const tenantPolicy = defaultTokenPolicy<TestClient, TestUser>({
         accessTokenLifetime,
@@ -4064,7 +4064,7 @@ describe("discovery scopes from per-request context", () => {
       let resolving = 0;
       const server = new AuthorizationServer({
         scopesSupported: defaults,
-        signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+        signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
         grants: {},
         resolve: async (request) => {
           const url = new URL(request.url);

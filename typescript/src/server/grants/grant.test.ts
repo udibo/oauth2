@@ -159,11 +159,13 @@ class MockTokenStore implements TokenStore<Client, User> {
     return Promise.resolve(undefined);
   }
 
-  save(token: RefreshToken<Client, User>): Promise<RefreshToken<Client, User>>;
-  save(token: Token<Client, User>): Promise<Token<Client, User>>;
-  save(
-    token: Token<Client, User> | RefreshToken<Client, User>,
-  ): Promise<Token<Client, User> | RefreshToken<Client, User>> {
+  save(token: Token<Client, User>): Promise<Token<Client, User>> {
+    return Promise.resolve(token);
+  }
+
+  saveRefreshToken(
+    token: RefreshToken<Client, User>,
+  ): Promise<RefreshToken<Client, User>> {
     return Promise.resolve(token);
   }
 

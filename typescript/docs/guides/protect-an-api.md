@@ -576,22 +576,26 @@ app.use("/api/*", resourceServer.protect());
 
 app.post(
   "/api/posts",
-  resourceServer.require({ scope: "posts:write", permission: "posts:write" }),
+  resourceServer.require({ scope: ["posts:write"], permission: ["posts:write"] }),
   createPost,
 );
 
 app.delete(
   "/api/orgs/acme/posts/:id",
-  resourceServer.require({ organization: { slug: "acme" }, orgRole: "admin" }),
+  resourceServer.require({
+    organization: { kind: "is", organization: { kind: "slug", slug: "acme" } },
+    orgRole: ["admin"],
+  }),
   removePost,
 );
 ```
 
-An `organization` condition takes `true` for any active organization, an
-organization id as a string, which matches only the `org_id` claim, or
-`{ slug }`, which matches only `org_slug`. A string is never compared with the
-slug, so a slug chosen to spell another organization's id cannot pass an id
-check. Prefer the id when you store one: it never changes, while a slug can be
+An `organization` condition takes `{ kind: "any" }` for any active
+organization, or `{ kind: "is", organization }` for one organization, named by
+`{ kind: "id", id }`, which matches only the `org_id` claim, or
+`{ kind: "slug", slug }`, which matches only `org_slug`. An id is never compared
+with the slug, so a slug chosen to spell another organization's id cannot pass
+an id check. Prefer the id when you store one: it never changes, while a slug can be
 renamed.
 
 `require(conditions)` layers under `protect()` exactly like `requireScope`: AND
@@ -614,8 +618,8 @@ const { authorization } = resourceServer.getContext(c);
 authorization.can("posts:write"); // permission — the recommended check
 authorization.hasRole("editor"); // issuer-wide role
 authorization.hasOrgRole("admin"); // role in the active organization
-authorization.inOrganization("org_7Hk2"); // active organization's id (org_id)
-authorization.inOrganization({ slug: "acme" }); // or its slug (org_slug)
+authorization.inOrganization({ kind: "id", id: "org_7Hk2" }); // active organization's id (org_id)
+authorization.inOrganization({ kind: "slug", slug: "acme" }); // or its slug (org_slug)
 authorization.hasScope("posts:read"); // client delegation
 ```
 
@@ -818,7 +822,7 @@ await client.getClientCredentialsToken({ scope: "read" });
 const response = await client.fetch("https://api.example.com/api/private");
 ```
 
-`dpop: true` generates a non-extractable key on first use and keeps it in
+`dpop: {}` generates a non-extractable key on first use and keeps it in
 memory. A public client's refresh token is bound to the key too, so a client
 that keeps its refresh token across restarts must keep the key with it and pass
 it back as `{ key }`; a `CryptoKey` can be stored in IndexedDB without

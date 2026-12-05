@@ -27,7 +27,7 @@ import {
   MemorySessionStore,
   type SessionData,
 } from "./adapters/hono/bff/session-store.ts";
-import { generateToken } from "./server/grants/grant.ts";
+import { generateToken, saveIssuedToken } from "./server/grants/grant.ts";
 import { RefreshTokenGrant } from "./server/grants/refresh-token.ts";
 import {
   exchangeToken,
@@ -48,7 +48,7 @@ const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 async function refreshFixture() {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService(userService);
+  const clientService = new MemoryClientService({ userService });
   const tokenService = new MemoryTokenStore({ clientService, userService });
   const client: TestClient = { id: "client-1", confidential: true };
   const user: TestUser = { id: "user-1", username: "user" };
@@ -62,7 +62,8 @@ async function refreshFixture() {
       tokenGenerator,
     }),
   });
-  const token = await tokenService.save(
+  const token = await saveIssuedToken(
+    tokenService,
     await generateToken(
       grant,
       { tokenPolicy, tokenGenerator },
@@ -304,7 +305,7 @@ for (const legacy of [false, true]) {
         return { hash: password, salt: "salt" };
       },
     };
-    const tokens = new TokenFlowService(new MemoryTokenFlowStore());
+    const tokens = new TokenFlowService({ store: new MemoryTokenFlowStore() });
     const identity = new IdentityService({
       users,
       passwords,

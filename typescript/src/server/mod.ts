@@ -38,6 +38,7 @@ export type {
   AuthorizationInit,
   OrganizationContext,
   OrganizationMatch,
+  OrganizationRequirement,
   RequireConditions,
 } from "../models/authorization.ts";
 

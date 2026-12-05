@@ -173,7 +173,7 @@ on a free port.
 - **Add CSRF protection on `/login`, `/create-account`, and `/consent`** — the
   example omits it for readability. Use Hono's CSRF middleware or a similar
   pattern. The BFF itself ships CSRF protection on by default (a required
-  `x-csrf` header on credentialed requests); this example passes `csrf: false`
+  `x-csrf` header on credentialed requests); this example passes `csrf: { enabled: false }`
   only because the homepage uses hand-written `fetch` calls. Real SPAs use the
   React adapter (or the `BffClient`'s wrapped `fetch`), which sends the header
   automatically — so drop the override and keep the secure default.

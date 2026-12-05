@@ -25,12 +25,12 @@ export class ManualClock implements Clock {
   #now: number;
 
   /**
-   * Starts at `start`, epoch milliseconds or a `Date`. Defaults to the real
-   * time when the clock is created.
+   * Starts at `start`, in epoch milliseconds. Defaults to the real time when
+   * the clock is created. Pass `date.getTime()` to start from a `Date`.
    *
    * @throws {RangeError} If `start` is not a finite time.
    */
-  constructor(start: number | Date = Date.now()) {
+  constructor(start: number = Date.now()) {
     this.#now = toTime(start);
   }
 
@@ -52,19 +52,20 @@ export class ManualClock implements Clock {
   }
 
   /**
-   * Sets the clock to `time`, epoch milliseconds or a `Date`. Unlike
+   * Sets the clock to `time`, in epoch milliseconds. Unlike
    * {@linkcode ManualClock.advance} it may move backwards, to test a clock
    * that jumps.
    *
    * @throws {RangeError} If `time` is not a finite time.
    */
-  set(time: number | Date): void {
+  set(time: number): void {
     this.#now = toTime(time);
   }
 }
 
-function toTime(time: number | Date): number {
-  const ms = typeof time === "number" ? time : time.getTime();
-  if (!Number.isFinite(ms)) throw new RangeError("invalid time");
-  return ms;
+function toTime(time: number): number {
+  if (typeof time !== "number" || !Number.isFinite(time)) {
+    throw new RangeError("invalid time");
+  }
+  return time;
 }

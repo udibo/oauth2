@@ -58,9 +58,9 @@ class SwitchableKeys implements SigningKeyProvider {
 
 async function createDeployment(keys: SigningKey[]) {
   const userService = new MemoryUserService();
-  const clientService = new MemoryClientService<SwitchableClient, TestUser>(
+  const clientService = new MemoryClientService<SwitchableClient, TestUser>({
     userService,
-  );
+  });
   const signingKeys = new SwitchableKeys(keys);
   const tokenService = new MemoryTokenStore<
     SwitchableClient,

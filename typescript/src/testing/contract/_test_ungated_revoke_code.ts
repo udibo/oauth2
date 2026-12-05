@@ -22,9 +22,9 @@ function makeServices(): {
   tokenService: UngatedTokenService;
 } {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const tokenService = new UngatedTokenService({ clientService, userService });
   return { userService, clientService, tokenService };
 }

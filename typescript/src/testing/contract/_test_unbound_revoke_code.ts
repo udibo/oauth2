@@ -18,9 +18,9 @@ function makeServices(): {
   tokenService: UnboundTokenService;
 } {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const tokenService = new UnboundTokenService({ clientService, userService });
   return { userService, clientService, tokenService };
 }

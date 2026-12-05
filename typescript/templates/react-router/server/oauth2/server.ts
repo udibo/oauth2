@@ -92,7 +92,9 @@ export const APP_CLIENT: AppClient = {
 const APP_CLIENT_SECRET = config.clientSecret;
 
 export const userService = new MemoryUserService<AppUser>();
-const clientService = new MemoryClientService<AppClient, AppUser>(userService);
+const clientService = new MemoryClientService<AppClient, AppUser>({
+  userService,
+});
 
 /**
  * The issuer session the current request runs under. `auth.ts` enters it for

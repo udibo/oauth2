@@ -115,11 +115,16 @@ export class LockingTokenService<
   }
 
   save(
+    token: Token<C, U, BasicScope> & { refreshToken?: undefined },
+  ): Promise<Token<C, U, BasicScope>> {
+    this.#insert({ ...token });
+    return Promise.resolve(token);
+  }
+
+  saveRefreshToken(
     token: RefreshToken<C, U, BasicScope>,
-  ): Promise<RefreshToken<C, U, BasicScope>>;
-  save(token: Token<C, U, BasicScope>): Promise<Token<C, U, BasicScope>>;
-  save(token: AnyToken<C, U>): Promise<AnyToken<C, U>> {
-    if ("refreshToken" in token) this.checkFamilyId(token.familyId);
+  ): Promise<RefreshToken<C, U, BasicScope>> {
+    this.checkFamilyId(token.familyId);
     this.#insert({ ...token });
     return Promise.resolve(token);
   }

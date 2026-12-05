@@ -53,9 +53,9 @@ const userClaims = {
 
 async function createHarness(options: { maxTransientAgeMs?: number } = {}) {
   const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<TestClient, TestUser>(
+  const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
-  );
+  });
   const authorizationCodeService = new MemoryAuthorizationCodeService<
     TestClient,
     TestUser,
@@ -86,7 +86,7 @@ async function createHarness(options: { maxTransientAgeMs?: number } = {}) {
       }),
     },
     scopesSupported: ["openid", "email", "profile"],
-    signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
+    signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
     userClaims: () => userClaims,
   });
   const provider = oidcProvider({
