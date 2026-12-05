@@ -11,7 +11,7 @@ use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, RefreshToken, Token};
 use udibo_oauth2::scope::BasicScope;
 use udibo_oauth2::services::{
-    AuthorizationCodeService, AuthorizationCodeTokenStore, DeviceAuthorizationKey,
+    AuthorizationCodeService, AuthorizationCodeTokenStore, CodeExchange, DeviceAuthorizationKey,
     DeviceAuthorizationService, DeviceCodeTokenStore, RefreshTokenStore, TokenReader, TokenStore,
     TokenTypeHint, async_trait,
 };
@@ -194,10 +194,11 @@ impl<S: ContractTokenStore<App> + ?Sized> TokenStore<App> for ReadThenDelete<S> 
 impl<S: ContractTokenStore<App> + ?Sized> AuthorizationCodeTokenStore<App> for ReadThenDelete<S> {
     async fn exchange_code(
         &self,
+        code: &str,
         authorization_code: &AuthorizationCode<App>,
         token: Token<App>,
-    ) -> Result<Option<Token<App>>, OAuth2Error> {
-        self.0.exchange_code(authorization_code, token).await
+    ) -> Result<CodeExchange<App>, OAuth2Error> {
+        self.0.exchange_code(code, authorization_code, token).await
     }
 
     async fn revoke_code(
@@ -214,10 +215,13 @@ impl<S: ContractTokenStore<App> + ?Sized> AuthorizationCodeTokenStore<App> for R
 impl<S: ContractTokenStore<App> + ?Sized> DeviceCodeTokenStore<App> for ReadThenDelete<S> {
     async fn exchange_device_code(
         &self,
+        device_code: &str,
         authorization: &DeviceAuthorization<App>,
         token: Token<App>,
-    ) -> Result<Option<Token<App>>, OAuth2Error> {
-        self.0.exchange_device_code(authorization, token).await
+    ) -> Result<CodeExchange<App>, OAuth2Error> {
+        self.0
+            .exchange_device_code(device_code, authorization, token)
+            .await
     }
 }
 

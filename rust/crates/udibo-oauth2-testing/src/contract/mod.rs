@@ -64,8 +64,9 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::dpop::DpopReplayStore;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, Token};
 use udibo_oauth2::services::{
-    AuthorizationCodeService, AuthorizationCodeTokenStore, ClientService,
+    AuthorizationCodeService, AuthorizationCodeTokenStore, ClientService, CodeExchange,
     DeviceAuthorizationService, DeviceCodeTokenStore, RefreshTokenStore, TokenGenerator,
     TokenPolicy, TokenReader, UserService, async_trait,
 };
@@ -155,6 +156,52 @@ pub trait ContractTokenStore<T: OAuth2Types>:
 impl<T: OAuth2Types, S> ContractTokenStore<T> for S where
     S: AuthorizationCodeTokenStore<T> + DeviceCodeTokenStore<T> + RefreshTokenStore<T> + ?Sized
 {
+}
+
+/// The token `exchange_code` saved for the code `authorization_code` holds,
+/// `None` when the code was claimed, or the store's refusal as an error.
+pub(crate) async fn exchanged_code<T: OAuth2Types>(
+    store: &dyn ContractTokenStore<T>,
+    authorization_code: &AuthorizationCode<T>,
+    token: Token<T>,
+) -> Result<Option<Token<T>>, OAuth2Error> {
+    exchanged(
+        store
+            .exchange_code(
+                authorization_code.code.expose_secret(),
+                authorization_code,
+                token,
+            )
+            .await,
+    )
+}
+
+/// As [`exchanged_code`], for `exchange_device_code` and the device code
+/// `authorization` holds.
+pub(crate) async fn exchanged_device_code<T: OAuth2Types>(
+    store: &dyn ContractTokenStore<T>,
+    authorization: &DeviceAuthorization<T>,
+    token: Token<T>,
+) -> Result<Option<Token<T>>, OAuth2Error> {
+    exchanged(
+        store
+            .exchange_device_code(
+                authorization.device_code.expose_secret(),
+                authorization,
+                token,
+            )
+            .await,
+    )
+}
+
+fn exchanged<T: OAuth2Types>(
+    outcome: Result<CodeExchange<T>, OAuth2Error>,
+) -> Result<Option<Token<T>>, OAuth2Error> {
+    match outcome? {
+        CodeExchange::Exchanged(token) => Ok(Some(token)),
+        CodeExchange::Claimed => Ok(None),
+        CodeExchange::Refused(error) => Err(error),
+    }
 }
 
 /// A [`ServicesFixture`] that also has the token store under test, for the

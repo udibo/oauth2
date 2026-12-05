@@ -45,7 +45,8 @@ pub use resolve::{Resolver, ResourceContext, StaticResolver};
 pub use token::TokenReader;
 #[cfg(feature = "authorization")]
 pub use token::{
-    AuthorizationCodeTokenStore, DeviceCodeTokenStore, RefreshTokenStore, TokenStore, TokenTypeHint,
+    AuthorizationCodeTokenStore, CodeExchange, DeviceCodeTokenStore, RefreshTokenStore, TokenStore,
+    TokenTypeHint,
 };
 #[cfg(feature = "authorization")]
 pub use token_policy::{

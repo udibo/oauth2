@@ -13,8 +13,8 @@ use udibo_oauth2::models::{
     RefreshToken, Token, TokenConfirmation,
 };
 use udibo_oauth2::services::{
-    AuthorizationCodeTokenStore, ClientService, DeviceCodeTokenStore, RefreshTokenStore,
-    TokenReader, TokenStore, TokenTypeHint, UserService, async_trait,
+    AuthorizationCodeTokenStore, ClientService, CodeExchange, DeviceCodeTokenStore,
+    RefreshTokenStore, TokenReader, TokenStore, TokenTypeHint, UserService, async_trait,
 };
 
 use super::{
@@ -431,20 +431,21 @@ where
 {
     async fn exchange_code(
         &self,
-        authorization_code: &AuthorizationCode<T>,
+        code: &str,
+        _authorization_code: &AuthorizationCode<T>,
         mut token: Token<T>,
-    ) -> Result<Option<Token<T>>, OAuth2Error> {
+    ) -> Result<CodeExchange<T>, OAuth2Error> {
         let codes = self.codes.as_ref().ok_or_else(|| {
             refused("MemoryTokenStore needs an authorization code service to exchange codes")
         })?;
-        token.code = Some(authorization_code.code.clone());
+        token.code = Some(code.to_owned().into());
         let stored = Self::prepare(&token, None);
         let mut state = lock(&self.state);
-        if !codes.claim(&sha256_hash(authorization_code.code.expose_secret())) {
-            return Ok(None);
+        if !codes.claim(&sha256_hash(code)) {
+            return Ok(CodeExchange::Claimed);
         }
         state.store(stored);
-        Ok(Some(token))
+        Ok(CodeExchange::Exchanged(token))
     }
 
     async fn revoke_code(
@@ -488,9 +489,10 @@ where
 {
     async fn exchange_device_code(
         &self,
-        authorization: &DeviceAuthorization<T>,
+        device_code: &str,
+        _authorization: &DeviceAuthorization<T>,
         token: Token<T>,
-    ) -> Result<Option<Token<T>>, OAuth2Error> {
+    ) -> Result<CodeExchange<T>, OAuth2Error> {
         let devices = self.devices.as_ref().ok_or_else(|| {
             refused(
                 "MemoryTokenStore needs a device authorization service to exchange device codes",
@@ -498,11 +500,11 @@ where
         })?;
         let stored = Self::prepare(&token, None);
         let mut state = lock(&self.state);
-        if !devices.claim(&sha256_hash(authorization.device_code.expose_secret())) {
-            return Ok(None);
+        if !devices.claim(&sha256_hash(device_code)) {
+            return Ok(CodeExchange::Claimed);
         }
         state.store(stored);
-        Ok(Some(token))
+        Ok(CodeExchange::Exchanged(token))
     }
 }
 
