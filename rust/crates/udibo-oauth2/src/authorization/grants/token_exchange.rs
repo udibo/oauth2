@@ -9,7 +9,9 @@ use super::grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
 use super::issue::{GenerateTokenRequest, accept_scope, generate_token, parse_scope};
 use super::resource_indicator::{resource_indicator_of, single_resource};
 use crate::OAuth2Types;
-use crate::authorization::signing_keys::{SigningKeyProvider, VerifyJwtOptions, verify_jwt};
+use crate::authorization::signing_keys::{
+    SigningKeyProvider, VerifyJwtOptions, subject_of, verify_jwt,
+};
 use crate::authorization::{
     AuthenticatedClient, ClientAuthMethod, Form, ServerContext, authenticate_client_credentials,
     extract_client_credentials,
@@ -17,7 +19,7 @@ use crate::authorization::{
 use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::crypto::sha256_hash;
 use crate::error::{ErrorCode, OAuth2Error};
-use crate::models::{ActorClaim, Client, Token, User};
+use crate::models::{ActorClaim, Client, Token};
 use crate::scope::Scope;
 use crate::services::{
     AccessTokenExtensions, ResourcePolicy, ResourcePolicyContext, TokenPolicy, TokenReader,
@@ -431,10 +433,10 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
                     return Err(invalid_grant("actor_token was issued by token exchange"));
                 }
                 assert_proof_holder(&resolved, binding, "actor_token")?;
-                let sub = resolved.user.as_ref().map_or_else(
-                    || resolved.client.id().to_owned(),
-                    |user| user.id().into_owned(),
-                );
+                let sub = match &resolved.user {
+                    Some(user) => subject_of(user)?,
+                    None => resolved.client.id().to_owned(),
+                };
                 actor_token = Some(resolved);
                 ActorClaim {
                     sub,

@@ -138,6 +138,7 @@ struct Faults {
     drop_on_read: Option<Field>,
     hide_exchanged: bool,
     fail_revoke: bool,
+    nameless_user_on: Option<String>,
 }
 
 struct Store {
@@ -154,6 +155,12 @@ impl TokenReader<App> for Store {
             return Ok(None);
         };
         let faults = self.faults.lock().unwrap();
+        if faults.nameless_user_on.as_deref() == Some(access_token) {
+            token.user = Some(TestUser {
+                id: "",
+                username: "nameless",
+            });
+        }
         if token.exchanged_from.is_some() {
             if faults.hide_exchanged {
                 return Ok(None);
@@ -735,6 +742,24 @@ mod delegation {
             .unwrap();
 
         assert_eq!(token.actor, Some(actor("agent")));
+    }
+
+    #[test]
+    fn refuses_an_actor_whose_user_has_no_id_to_name() {
+        let fixture = setup(|grant| grant);
+        let subject_token = fixture.issue(for_user("app", ADA));
+        let actor_token = fixture.issue(for_user("agent", GRACE));
+        fixture.faults().nameless_user_on = Some(actor_token.clone());
+
+        refused(
+            fixture.exchange(&[
+                ("subject_token", &subject_token),
+                ("actor_token", &actor_token),
+                ("actor_token_type", ACCESS_TOKEN_TYPE),
+            ]),
+            ErrorCode::Server,
+            None,
+        );
     }
 
     #[test]
