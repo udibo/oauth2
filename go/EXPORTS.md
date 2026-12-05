@@ -23,6 +23,7 @@
 | PBKDF2 password hashing, JWK thumbprints | oauthcrypto.PasswordHash and oauthcrypto.JWKThumbprint |
 | DirectClient discovery, client credentials and introspection | NewDirectClient, DirectClient.ClientCredentialsToken, DirectClient.Introspect |
 | IntrospectionTokenReader, ResourceServer bearer middleware | IntrospectionTokenReader.GetToken, BearerHandler, RequestToken |
+| DirectClient.login, handleAuthorizationCallback, refresh, revoke and request | DirectClient.Authorize, AuthorizationRequest.Callback, DirectClient.Refresh, Revoke and DoBearer |
 
 ## Pending export groups
 

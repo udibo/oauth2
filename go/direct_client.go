@@ -20,6 +20,7 @@ import (
 type DirectClientOptions struct {
 	Issuer, ClientID, ClientSecret       string
 	TokenEndpoint, IntrospectionEndpoint string
+	TokenEndpointAuthMethod              ClientAuthMethod
 	Clock                                Clock
 	DiscoveryCache                       DiscoveryCache
 	HTTPClient                           *http.Client
@@ -41,6 +42,25 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	}
 	if o.Issuer == "" && o.TokenEndpoint == "" && o.IntrospectionEndpoint == "" {
 		return nil, errors.New("issuer or explicit endpoint required")
+	}
+	if o.TokenEndpointAuthMethod == "" {
+		if o.ClientSecret == "" {
+			o.TokenEndpointAuthMethod = AuthNone
+		} else {
+			o.TokenEndpointAuthMethod = AuthClientSecretBasic
+		}
+	}
+	switch o.TokenEndpointAuthMethod {
+	case AuthNone:
+		if o.ClientSecret != "" {
+			return nil, errors.New("public client must omit the secret")
+		}
+	case AuthClientSecretBasic, AuthClientSecretPost:
+		if o.ClientSecret == "" {
+			return nil, errors.New("client authentication requires a secret")
+		}
+	default:
+		return nil, errors.New("unknown client authentication method")
 	}
 	for _, value := range []string{o.Issuer, o.TokenEndpoint, o.IntrospectionEndpoint} {
 		if value != "" {
@@ -127,46 +147,61 @@ func memberString(fields map[string]json.RawMessage, name string) string {
 	return value
 }
 
-func (c *DirectClient) request(ctx context.Context, target string, form url.Values, limit int64) (map[string]json.RawMessage, error) {
+func (c *DirectClient) postOrGet(ctx context.Context, target string, form url.Values, limit int64) ([]byte, int, error) {
 	method := http.MethodGet
 	var input io.Reader
 	if form != nil {
 		method = http.MethodPost
+		if o := c.options; o.TokenEndpointAuthMethod != AuthClientSecretBasic {
+			form.Set("client_id", o.ClientID)
+			if o.TokenEndpointAuthMethod == AuthClientSecretPost {
+				form.Set("client_secret", o.ClientSecret)
+			}
+		}
 		input = strings.NewReader(form.Encode())
 	}
 	req, err := http.NewRequestWithContext(ctx, method, target, input)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	req.Header.Set("Accept", "application/json")
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		if c.options.ClientSecret != "" {
+		if c.options.TokenEndpointAuthMethod == AuthClientSecretBasic {
 			req.Header.Set("Authorization", BasicAuth(c.options.ClientID, c.options.ClientSecret))
 		}
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if int64(len(body)) > limit {
-		return nil, errors.New("protocol response exceeded size limit")
+		return nil, 0, errors.New("protocol response exceeded size limit")
 	}
+	return body, resp.StatusCode, nil
+}
+
+func (c *DirectClient) request(ctx context.Context, target string, form url.Values, limit int64) (map[string]json.RawMessage, error) {
+	body, status, err := c.postOrGet(ctx, target, form, limit)
+	if err != nil {
+		return nil, err
+	}
+
 	fields, parseErr := readMembers(body)
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		if resp.StatusCode >= 400 && resp.StatusCode < 500 && parseErr == nil {
+	if status < 200 || status >= 300 {
+		if status >= 400 && status < 500 && parseErr == nil {
 			code := memberString(fields, "error")
 			if _, ok := errorCodes[code]; ok {
 				e, _ := NewError(ErrorOptions{Code: code, Message: memberString(fields, "error_description")})
 				return nil, e
 			}
 		}
-		return nil, fmt.Errorf("protocol endpoint returned HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("protocol endpoint returned HTTP %d", status)
 	}
 	return fields, parseErr
 }
@@ -175,9 +210,22 @@ func (c *DirectClient) endpoint(ctx context.Context, name, explicit string) (str
 	if explicit != "" {
 		return explicit, nil
 	}
+	fields, err := c.Discover(ctx)
+	if err != nil {
+		return "", err
+	}
+	target := memberString(fields, name)
+	if err := safeEndpoint(target, c.options.AllowLoopbackHTTP); err != nil {
+		return "", err
+	}
+	return target, nil
+}
+
+// Discover returns the validated metadata for this client's issuer.
+func (c *DirectClient) Discover(ctx context.Context) (map[string]json.RawMessage, error) {
 	issuer := strings.TrimSuffix(c.options.Issuer, "/")
 	if issuer == "" {
-		return "", errors.New("missing issuer for endpoint discovery")
+		return nil, errors.New("missing issuer for endpoint discovery")
 	}
 	entry, err := c.cache.Resolve(ctx, issuer, func(ctx context.Context) (json.RawMessage, error) {
 		var last error
@@ -191,46 +239,52 @@ func (c *DirectClient) endpoint(ctx context.Context, name, explicit string) (str
 				last = errors.New("discovery issuer mismatch")
 				continue
 			}
-			for _, key := range []string{"authorization_endpoint", "token_endpoint", "introspection_endpoint", "revocation_endpoint", "userinfo_endpoint", "end_session_endpoint", "device_authorization_endpoint", "jwks_uri"} {
-				raw := fields[key]
-				if raw == nil || bytes.Equal(raw, []byte("null")) {
-					continue
-				}
-				var value string
-				if err = json.Unmarshal(raw, &value); err != nil {
-					return nil, errors.New("invalid discovery endpoint")
-				}
-				if value != "" {
-					if err = safeEndpoint(value, c.options.AllowLoopbackHTTP); err != nil {
-						return nil, err
-					}
-				}
+			if err := validateEndpoints(fields, c.options.AllowLoopbackHTTP); err != nil {
+				return nil, err
 			}
 			return json.Marshal(fields)
 		}
 		return nil, last
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	fields, err := readMembers(entry.Metadata)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if strings.TrimSuffix(memberString(fields, "issuer"), "/") != issuer {
-		return "", errors.New("cached discovery issuer mismatch")
+		return nil, errors.New("cached discovery issuer mismatch")
 	}
-	target := memberString(fields, name)
-	if err := safeEndpoint(target, c.options.AllowLoopbackHTTP); err != nil {
-		return "", err
+	if err := validateEndpoints(fields, c.options.AllowLoopbackHTTP); err != nil {
+		return nil, err
 	}
-	return target, nil
+	return fields, nil
+}
+
+func validateEndpoints(fields map[string]json.RawMessage, allowLoopback bool) error {
+	for _, key := range []string{"authorization_endpoint", "token_endpoint", "introspection_endpoint", "revocation_endpoint", "userinfo_endpoint", "end_session_endpoint", "device_authorization_endpoint", "jwks_uri"} {
+		raw := fields[key]
+		if raw == nil || bytes.Equal(raw, []byte("null")) {
+			continue
+		}
+		var value string
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return errors.New("invalid discovery endpoint")
+		}
+		if value != "" {
+			if err := safeEndpoint(value, allowLoopback); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // ClientToken is the credential and metadata returned by a machine grant.
 type ClientToken struct {
-	AccessToken, TokenType, Scope string
-	ExpiresAt                     *time.Time
+	AccessToken, TokenType, Scope, RefreshToken string
+	ExpiresAt                                   *time.Time
 }
 
 // ClientCredentialsToken exchanges confidential-client credentials. An
@@ -251,6 +305,10 @@ func (c *DirectClient) ClientCredentialsToken(ctx context.Context, scope string)
 	if scope != "" {
 		form.Set("scope", scope)
 	}
+	return c.exchange(ctx, target, form)
+}
+
+func (c *DirectClient) exchange(ctx context.Context, target string, form url.Values) (*ClientToken, error) {
 	fields, err := c.request(ctx, target, form, 65536)
 	if err != nil {
 		return nil, err
@@ -261,6 +319,11 @@ func (c *DirectClient) ClientCredentialsToken(ctx context.Context, scope string)
 	t := &ClientToken{AccessToken: memberString(fields, "access_token"), TokenType: memberString(fields, "token_type"), Scope: memberString(fields, "scope")}
 	if t.AccessToken == "" || !strings.EqualFold(t.TokenType, "Bearer") {
 		return nil, errors.New("invalid bearer token response")
+	}
+	if raw, ok := fields["refresh_token"]; ok {
+		if err := json.Unmarshal(raw, &t.RefreshToken); err != nil || t.RefreshToken == "" {
+			return nil, errors.New("invalid refresh token")
+		}
 	}
 	if val, ok := fields["scope"]; ok {
 		var scope string
