@@ -41,9 +41,6 @@ func (r AuthRequestRecord) live(now time.Time) bool {
 }
 
 func (r AuthRequestRecord) clone() AuthRequestRecord {
-	if r.MaxAge != nil {
-		r.MaxAge = new(*r.MaxAge)
-	}
 	if r.RequireIssuer != nil {
 		r.RequireIssuer = new(*r.RequireIssuer)
 	}

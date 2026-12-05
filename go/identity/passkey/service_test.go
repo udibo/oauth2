@@ -222,3 +222,49 @@ func TestSharedPasskeyStores(t *testing.T) {
 		return s, s, clock
 	})
 }
+
+func TestAssertionUserHandle(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		handle any
+		want   bool
+	}{
+		{"omitted", nil, true}, {"null", nil, false}, {"empty", "", true},
+		{"registered owner", enc.EncodeToString([]byte("alice")), true},
+		{"another owner", enc.EncodeToString([]byte("other")), false},
+		{"padded", "YWxpY2U=", false}, {"not a string", 3, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := setup(t)
+			if _, err := a.register(t, map[string]any{}); err != nil {
+				t.Fatal(err)
+			}
+			c, err := a.s.BeginAuthentication(t.Context(), "browser", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var assertion map[string]json.RawMessage
+			if err := json.Unmarshal(a.assertion(t, c, 0x09, 1, origin, true), &assertion); err != nil {
+				t.Fatal(err)
+			}
+			var response map[string]json.RawMessage
+			if err := json.Unmarshal(assertion["response"], &response); err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "omitted" {
+				delete(response, "userHandle")
+			} else {
+				response["userHandle"] = marshal(t, tc.handle)
+			}
+			assertion["response"] = marshal(t, response)
+			result, err := a.s.FinishAuthentication(t.Context(), c.ID, "browser", "", marshal(t, assertion))
+			if tc.want {
+				if err != nil || result == nil || result.UserID != "alice" {
+					t.Fatal("valid assertion refused", err)
+				}
+			} else if result != nil || !errors.Is(err, passkey.ErrInvalid) {
+				t.Fatal("invalid handle accepted", err)
+			}
+		})
+	}
+}

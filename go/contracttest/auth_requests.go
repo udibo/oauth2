@@ -13,7 +13,7 @@ import (
 // A factory returns a clean store using the supplied clock.
 func AuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.AuthRequestStorage) {
 	at := time.UnixMilli(1800000000000)
-	row := oauth2.AuthRequestRecord{CodeVerifier: "verifier", ReturnTo: "/me", Scope: "openid profile", MaxAge: new(int64(300)), ScopeForwarded: true, ScopeForwardedSet: true, ReplacesSession: "previous", CreatedAt: at.UnixMilli(), Binding: "pinned", Issuer: "https://issuer.test", RequireIssuer: new(true)}
+	row := oauth2.AuthRequestRecord{CodeVerifier: "verifier", ReturnTo: "/me", Scope: "openid profile", MaxAge: oauth2.MaxAgeSeconds(300), ScopeForwarded: true, ScopeForwardedSet: true, ReplacesSession: "previous", CreatedAt: at.UnixMilli(), Binding: "pinned", Issuer: "https://issuer.test", RequireIssuer: new(true)}
 	run := func(id string, test func(*testing.T, oauth2.AuthRequestStorage)) {
 		t.Run("[contract:auth-request-storage/"+id+"]", func(t *testing.T) { test(t, fresh(t, func() time.Time { return at })) })
 	}
@@ -45,7 +45,7 @@ func AuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.Auth
 	run("set-get-delete/round-trips-every-field-stored", func(t *testing.T, s oauth2.AuthRequestStorage) { set(t, s, "a", row); get(t, s, "a", &row) })
 	run("set-get-delete/returns-recorded-maxage-null-null", func(t *testing.T, s oauth2.AuthRequestStorage) {
 		r := row
-		r.MaxAge = nil
+		r.MaxAge = oauth2.NoMaxAgeRequested()
 		r.ScopeForwarded = false
 		set(t, s, "a", r)
 		get(t, s, "a", &r)

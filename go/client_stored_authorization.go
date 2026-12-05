@@ -37,7 +37,11 @@ func (c *DirectClient) AuthorizeStored(ctx context.Context, store AuthRequestSto
 	}
 	p := r.pending
 	key := c.authRequestKey(browserBinding, redirectURI, p.state)
-	row := AuthRequestRecord{Binding: key, Issuer: p.issuer, RequireIssuer: new(p.requireIssuer), CodeVerifier: p.verifier, Scope: scope.String(), CreatedAt: p.expires.Add(-authRequestLifetime).UnixMilli()}
+	row := AuthRequestRecord{
+		Binding: key, Issuer: p.issuer, RequireIssuer: new(p.requireIssuer),
+		CodeVerifier: p.verifier, Scope: scope.String(), MaxAge: NoMaxAgeRequested(),
+		CreatedAt: p.expires.Add(-authRequestLifetime).UnixMilli(),
+	}
 	if err = store.Set(ctx, key, row); err != nil {
 		return "", err
 	}
