@@ -1,0 +1,281 @@
+//! `describe("transient refresh failures")` and `describe("a refused
+//! refresh whose fenced destroy loses a race")`. The `protect()` cases and
+//! `describe("auth errors keep the session cookie a refresh set")`, which
+//! need the resource server behind `attach_token`, come with slice C.
+
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
+
+use bytes::Bytes;
+use http::StatusCode;
+use http::header::SET_COOKIE;
+use udibo_oauth2::bff::{
+    BackchannelLogoutStore, LockedRefresh, MemorySessionStore, RefreshLease, RefreshLockStore,
+    SessionData, SessionStore,
+};
+use udibo_oauth2::client::{
+    AuthorizationServerEndpoints, DirectClient, DirectClientOptions, TokenBundle,
+};
+use udibo_oauth2::error::OAuth2Error;
+use udibo_oauth2::services::async_trait;
+use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
+use udibo_oauth2_testing::bff::{TestSession, create_test_session};
+
+use crate::{
+    AUTHORIZE_URL, App, CLIENT_ID, CLIENT_SECRET, REDIRECT_URI, Req, SESSION, Setup, TOKEN_URL,
+    body_text, fixture, json, run, set_cookies,
+};
+
+struct Unreachable;
+
+#[async_trait]
+impl HttpClient for Unreachable {
+    async fn send(
+        &self,
+        _request: http::Request<Bytes>,
+        _limits: HttpLimits,
+    ) -> Result<http::Response<Bytes>, HttpError> {
+        Err(HttpError::Transport(Box::new(std::io::Error::other(
+            "connection reset",
+        ))))
+    }
+}
+
+fn expiring_session(bff: &udibo_oauth2::bff::Bff, refresh_token: &str) -> String {
+    let mut tokens = TokenBundle::new("expiring-access-token");
+    tokens.access_token_expires_at = Some(SystemTime::now() + Duration::from_secs(5));
+    run(create_test_session(
+        bff,
+        TestSession::default()
+            .with_tokens(tokens)
+            .with_refresh_token(refresh_token),
+    ))
+    .unwrap()
+}
+
+fn cookie_value_of(cookie: &str) -> &str {
+    cookie.split_once('=').unwrap().1
+}
+
+#[test]
+fn answers_502_from_attach_token_instead_of_signing_the_user_out() {
+    let fixture = fixture();
+    let client = Arc::new(
+        DirectClient::new(
+            DirectClientOptions::new(CLIENT_ID, Arc::new(Unreachable))
+                .with_client_secret(CLIENT_SECRET)
+                .with_redirect_uri(REDIRECT_URI)
+                .with_allow_insecure_endpoints(true)
+                .with_endpoints(
+                    AuthorizationServerEndpoints::new()
+                        .with_authorization(AUTHORIZE_URL)
+                        .with_token(TOKEN_URL),
+                ),
+        )
+        .unwrap(),
+    );
+    let store = Arc::new(MemorySessionStore::new());
+    let app = App::new(
+        fixture
+            .setup(Setup {
+                client: Some(client),
+                store: Some(store.clone()),
+                ..Setup::default()
+            })
+            .refresh_skew(Duration::from_secs(60))
+            .build()
+            .unwrap(),
+    );
+    let cookie = expiring_session(&app.bff, "refresh-1");
+
+    let response = app.send(Req::get("/api/me").cookie(&cookie));
+
+    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+    assert_eq!(json(&response)["error"], "temporarily_unavailable");
+    assert!(response.headers().get(SET_COOKIE).is_none());
+    assert!(
+        run(store.read(cookie_value_of(&cookie))).unwrap().is_some(),
+        "one bad minute at the IdP must not end the session"
+    );
+    assert_eq!(app.api_calls(), 0);
+}
+
+/// What changes the session between the BFF's re-read and its refused
+/// destroy.
+#[derive(Clone, Copy)]
+enum Race {
+    Nothing,
+    SignOut,
+    PeerRefresh,
+}
+
+/// A store whose lease refuses every destroy, after the race has changed
+/// the session the way a peer or a sign-out would.
+struct RacedLeaseStore {
+    inner: Arc<MemorySessionStore>,
+    race: Mutex<Race>,
+}
+
+impl RacedLeaseStore {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            inner: Arc::new(MemorySessionStore::new()),
+            race: Mutex::new(Race::Nothing),
+        })
+    }
+
+    fn set_race(&self, race: Race) {
+        *self.race.lock().unwrap_or_else(PoisonError::into_inner) = race;
+    }
+}
+
+struct RacedLease {
+    lease: Arc<dyn RefreshLease>,
+    store: Arc<MemorySessionStore>,
+    cookie_value: String,
+    race: Race,
+}
+
+#[async_trait]
+impl RefreshLease for RacedLease {
+    async fn update(&self, data: SessionData) -> Result<String, OAuth2Error> {
+        self.lease.update(data).await
+    }
+
+    async fn destroy(&self, _refresh_token: &str) -> Result<bool, OAuth2Error> {
+        match self.race {
+            Race::Nothing => {}
+            Race::SignOut => self.store.destroy(&self.cookie_value).await?,
+            Race::PeerRefresh => {
+                let mut session = self.store.read(&self.cookie_value).await?.unwrap();
+                let mut tokens = TokenBundle::new("peer-access-token");
+                tokens.access_token_expires_at =
+                    Some(SystemTime::now() + Duration::from_secs(3600));
+                session.tokens = tokens;
+                session.refresh_token = Some("peer-refresh-token".into());
+                self.store.update(&self.cookie_value, session).await?;
+            }
+        }
+        Ok(false)
+    }
+}
+
+#[async_trait]
+impl RefreshLockStore for RacedLeaseStore {
+    async fn with_refresh_lock(
+        &self,
+        cookie_value: &str,
+        refresh: LockedRefresh,
+    ) -> Result<(), OAuth2Error> {
+        let store = self.inner.clone();
+        let race = *self.race.lock().unwrap_or_else(PoisonError::into_inner);
+        let owned = cookie_value.to_owned();
+        self.inner
+            .with_refresh_lock(
+                cookie_value,
+                Box::new(move |lease| {
+                    refresh(Arc::new(RacedLease {
+                        lease,
+                        store,
+                        cookie_value: owned,
+                        race,
+                    }))
+                }),
+            )
+            .await
+    }
+}
+
+#[async_trait]
+impl SessionStore for RacedLeaseStore {
+    async fn create(&self, data: SessionData) -> Result<String, OAuth2Error> {
+        self.inner.create(data).await
+    }
+
+    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, OAuth2Error> {
+        self.inner.read(cookie_value).await
+    }
+
+    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, OAuth2Error> {
+        self.inner.update(cookie_value, data).await
+    }
+
+    async fn destroy(&self, cookie_value: &str) -> Result<(), OAuth2Error> {
+        self.inner.destroy(cookie_value).await
+    }
+
+    fn max_age(&self) -> Option<Duration> {
+        self.inner.max_age()
+    }
+
+    fn refresh_lock(&self) -> Option<&dyn RefreshLockStore> {
+        Some(self)
+    }
+
+    fn backchannel_logout(&self) -> Option<&dyn BackchannelLogoutStore> {
+        self.inner.backchannel_logout()
+    }
+}
+
+fn raced_app(store: &Arc<RacedLeaseStore>) -> (App, String) {
+    let fixture = fixture();
+    let app = App::new(
+        fixture
+            .bff_with_store(store.clone())
+            .refresh_skew(Duration::from_secs(60))
+            .build()
+            .unwrap(),
+    );
+    let cookie = expiring_session(&app.bff, "refresh-the-server-never-issued");
+    (app, cookie)
+}
+
+fn session_cookie_cleared(response: &udibo_oauth2::Response) -> bool {
+    set_cookies(response)
+        .iter()
+        .any(|cookie| cookie.starts_with(&format!("{SESSION}=;")) && cookie.contains("Max-Age=0"))
+}
+
+#[test]
+fn signs_out_when_the_session_ended_before_the_refused_destroy() {
+    let store = RacedLeaseStore::new();
+    let (app, cookie) = raced_app(&store);
+    store.set_race(Race::SignOut);
+
+    let response = app.send(Req::get("/api/token").cookie(&cookie));
+
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "a session that no longer exists has no new holder to protect, so the refresh ends \
+         signed out rather than answering 502"
+    );
+    assert_eq!(body_text(&response), "");
+    assert!(session_cookie_cleared(&response));
+}
+
+#[test]
+fn uses_the_tokens_a_peer_stored_before_the_refused_destroy() {
+    let store = RacedLeaseStore::new();
+    let (app, cookie) = raced_app(&store);
+    store.set_race(Race::PeerRefresh);
+
+    let response = app.send(Req::get("/api/token").cookie(&cookie));
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        body_text(&response),
+        "Bearer peer-access-token",
+        "a peer stored fresh tokens while this refresh was refused, so the request must carry \
+         them instead of failing"
+    );
+    assert!(!session_cookie_cleared(&response));
+    let stored = run(store.read(cookie_value_of(&cookie))).unwrap().unwrap();
+    assert_eq!(
+        stored
+            .refresh_token
+            .as_ref()
+            .map(|token| token.expose_secret()),
+        Some("peer-refresh-token")
+    );
+}
