@@ -83,14 +83,14 @@ outcomes:
       device_code: { consume: false, replay_check: false, error: store }
   - outcome: failed_other
     description: >-
-      The store failed with an operational error that is not an OAuth2 error,
-      such as a lost database connection. Where it becomes server_error
-      depends on the store's failure channel: where the channel carries any
-      error (a thrown value in TypeScript, an `error` in Go), the grant
-      converts it; where it carries only OAuth2 errors (Rust), the store
-      adapter converts it into a server_error OAuth2 error that keeps the
-      source as its cause. Either way the answer is server_error with nothing
-      from the cause in it. When the failure came before the store committed,
+      The store failed with any error that is not an OAuth2 error, such as a
+      lost database connection. Only the outermost error value is inspected:
+      an OAuth2 error wrapped inside another error (a cause, a source, a
+      wrapped Go error) is not looked for, so it lands in this row too. The
+      library converts it at the boundary (a thrown value in TypeScript, an
+      `error` in Go, a `ServiceError` in Rust) into server_error, keeping the
+      original as the unexposed cause, so nothing from it reaches the
+      answer. When the failure came before the store committed,
       nothing is saved and the code stays claimable; after a commit, a retry
       is answered as claimed.
     grants:
