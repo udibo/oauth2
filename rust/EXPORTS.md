@@ -339,11 +339,11 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `PasswordHasherLike` | `udibo_oauth2_identity::password::PasswordHasherLike` |  |  |
 | `PasswordHashParams` | `udibo_oauth2_identity::password::PasswordHashParams` |  |  |
 | `PasswordIdentityService` | `udibo_oauth2_identity::password::PasswordIdentityService` |  |  |
-| `PasswordIdentityServiceOptions` | `udibo_oauth2_identity::password::PasswordIdentityServiceOptions` |  |  |
+| `PasswordIdentityServiceOptions` |  |  | Not ported: `PasswordIdentityService::with_iterations` sets the work factor. |
 | `PBKDF2_SHA256` | `udibo_oauth2_identity::password::PBKDF2_SHA256` |  |  |
 | `verifyPassword` | `udibo_oauth2_identity::password::verify_password` |  |  |
 | `classifyIdentifier` | `udibo_oauth2_identity::identifier::classify_identifier` |  |  |
-| `createIdentifierResolver` | `udibo_oauth2_identity::identifier::create_identifier_resolver` |  |  |
+| `createIdentifierResolver` | `udibo_oauth2_identity::identifier::create_identifier_resolver` |  | Returns an `IdentifierResolver` whose `resolve` method does the lookup. |
 | `IdentifierKind` | `udibo_oauth2_identity::identifier::IdentifierKind` |  |  |
 | `IdentifierLookups` | `udibo_oauth2_identity::identifier::IdentifierLookups` |  |  |
 | `CreatedToken` | `udibo_oauth2_identity::token_flow::CreatedToken` |  |  |
@@ -361,9 +361,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `buildTokenUrl` | `udibo_oauth2_identity::delivery::build_token_url` |  |  |
 | `buildUnlockUrl` | `udibo_oauth2_identity::delivery::build_unlock_url` |  |  |
 | `buildVerificationUrl` | `udibo_oauth2_identity::delivery::build_verification_url` |  |  |
-| `CodeDeliveryHook` | `udibo_oauth2_identity::delivery::CodeDeliveryHook` |  |  |
+| `CodeDeliveryHook` | `udibo_oauth2_identity::delivery::CodeDeliveryHook` |  | Trait with a `deliver` method. |
 | `CodeDeliveryMessage` | `udibo_oauth2_identity::delivery::CodeDeliveryMessage` |  |  |
-| `DeliveryHook` | `udibo_oauth2_identity::delivery::DeliveryHook` |  |  |
+| `DeliveryHook` | `udibo_oauth2_identity::delivery::DeliveryHook` |  | Trait with a `deliver` method. |
 | `DeliveryHooks` | `udibo_oauth2_identity::delivery::DeliveryHooks` |  |  |
 | `DeliveryMessage` | `udibo_oauth2_identity::delivery::DeliveryMessage` |  |  |
 | `createSignInLinkBinding` | `udibo_oauth2_identity::sign_in_link_binding::create_sign_in_link_binding` |  |  |
@@ -374,7 +374,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `ListableSessionService` | `udibo_oauth2_identity::session::ListableSessionService` |  |  |
 | `RevocableSessionService` | `udibo_oauth2_identity::session::RevocableSessionService` |  |  |
 | `SessionSummary` | `udibo_oauth2_identity::session::SessionSummary` |  |  |
-| `supportsSessionListing` | `udibo_oauth2_identity::session::supports_session_listing` |  |  |
+| `supportsSessionListing` |  |  | Not ported: A store offers listing by implementing `ListableSessionService`, checked at compile time. |
 | `ConsumeSignInLinkOptions` | `udibo_oauth2_identity::ConsumeSignInLinkOptions` |  |  |
 | `ConsumeSignInLinkResult` | `udibo_oauth2_identity::ConsumeSignInLinkResult` |  |  |
 | `IdentityRateLimiters` | `udibo_oauth2_identity::IdentityRateLimiters` |  |  |
@@ -410,11 +410,11 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `SignInCodeFailureReason` | `udibo_oauth2_identity::events::SignInCodeFailureReason` |  |  |
 | `SignInFailureReason` | `udibo_oauth2_identity::events::SignInFailureReason` |  |  |
 | `IdentityError` | `udibo_oauth2_identity::error::IdentityError` |  |  |
-| `IdentityErrorCode` | `udibo_oauth2_identity::error::IdentityErrorCode` |  |  |
-| `IdentityErrorOptions` | `udibo_oauth2_identity::error::IdentityErrorOptions` |  |  |
-| `IdentityErrorStatus` | `udibo_oauth2_identity::error::IdentityErrorStatus` |  |  |
-| `identityErrorStatus` | `udibo_oauth2_identity::error::identity_error_status` |  |  |
-| `isIdentityError` | `udibo_oauth2_identity::error::is_identity_error` |  |  |
+| `IdentityErrorCode` | `udibo_oauth2_identity::error::IdentityErrorCode` |  | Adds `Unexpected` (`server_error`, 500) for a store or hook failure, which TypeScript throws as a plain error. |
+| `IdentityErrorOptions` |  |  | Not ported: `IdentityError::with_retry_after` and `with_source` set the options. |
+| `IdentityErrorStatus` |  |  | Not ported: `IdentityErrorCode::status` answers a `u16`. |
+| `identityErrorStatus` | `udibo_oauth2_identity::error::IdentityErrorCode::status` |  |  |
+| `isIdentityError` |  |  | Not ported: Rust errors are typed; match on `IdentityError`. |
 | `MemoryRateLimitStore` | `udibo_oauth2_identity::rate_limit::MemoryRateLimitStore` |  |  |
 | `RateLimiter` | `udibo_oauth2_identity::rate_limit::RateLimiter` |  |  |
 | `RateLimiterLike` | `udibo_oauth2_identity::rate_limit::RateLimiterLike` |  |  |
@@ -429,7 +429,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `VerifyCaptchaOptions` | `udibo_oauth2_identity::captcha::VerifyCaptchaOptions` |  |  |
 | `assertPasswordPolicy` | `udibo_oauth2_identity::password_policy::assert_password_policy` |  |  |
 | `checkPasswordPolicy` | `udibo_oauth2_identity::password_policy::check_password_policy` |  |  |
-| `PasswordPolicy` | `udibo_oauth2_identity::password_policy::PasswordPolicy` |  |  |
+| `PasswordPolicy` | `udibo_oauth2_identity::password_policy::PasswordPolicy` |  | Validators implement `PasswordValidator`; a closure `Fn(&str) -> Option<String>` is one. |
 | `PasswordPolicyResult` | `udibo_oauth2_identity::password_policy::PasswordPolicyResult` |  |  |
 | `BreachedPasswordOptions` | `udibo_oauth2_identity::hibp::BreachedPasswordOptions` |  |  |
 | `breachedPasswordValidator` | `udibo_oauth2_identity::hibp::breached_password_validator` |  |  |

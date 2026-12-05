@@ -1398,7 +1398,12 @@ dependencies = [
 name = "udibo-oauth2-identity"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "futures-executor",
+ "serde",
+ "serde_json",
  "udibo-oauth2",
+ "url",
 ]
 
 [[package]]
