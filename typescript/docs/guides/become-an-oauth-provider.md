@@ -163,21 +163,30 @@ machine-to-machine callers, add `clientCredentials: new ClientCredentialsGrant()
 Leave out the server's type arguments, as above: the server takes its client
 and user types from `clientService` and its scope type from `tokenService`, and
 each grant in a slot takes its types from the server, so neither needs an
-annotation. Every other service must be typed for the same client, user and
-scope: one built without them, such as `new MemoryTokenStore()` beside a
-`MemoryClientService<AppClient, AppUser>`, fails to compile where `resolve`
-returns it. The services are checked against the slotted grants as well: a
-grant whose services `resolve` does not always return, typed for these
-clients and users and with the methods the grant calls, fails to compile with
-an error naming them. Grants in `grants.extra` are checked only per request.
+annotation. Type every service for the same client, user and scope. The
+compiler then checks two things: a slotted grant's services are present,
+always returned and typed for those clients and users, failing with an error
+that names them; and a `tokenService` or grant service typed looser than
+`clientService`, such as `new MemoryTokenStore()` beside a
+`MemoryClientService<AppClient, AppUser>`, fails where `resolve` returns it.
+Per-tenant services typed for different clients fail too: type them for the
+clients' common supertype.
 
-The compile-time check is off, leaving only the per-request `server_error`,
-when the type arguments are written out (`new
-HonoAuthorizationServer<AppClient, AppUser>(…)`), when `resolve` is annotated
-to return `AuthorizationServerContext<AppClient, AppUser, BasicScope>`, and
-when the options are built as `AuthorizationServerOptions<AppClient, AppUser,
-BasicScope>` and passed in. Pass `typeof services` as the fourth type argument
-to keep it with written-out type arguments.
+The compiler does not catch everything. A `clientService` typed wider than the
+other services widens the whole server to its types; a `tokenPolicy` or
+`tokenGenerator` typed for another user compiles; a client service whose
+`getUser` does not carry your user type leaves the user type at
+`UserInterface`; and grants in `grants.extra` are not checked. The server's
+per-request check stays the backstop: a request whose `resolve` leaves out a
+service a grant needs fails with `server_error` naming it.
+
+The compile-time check is off entirely when the type arguments are written
+out (`new HonoAuthorizationServer<AppClient, AppUser>(…)`), when `resolve` is
+annotated to return `AuthorizationServerContext<AppClient, AppUser,
+BasicScope>`, and when the options are built as
+`AuthorizationServerOptions<AppClient, AppUser, BasicScope>` and passed in.
+Pass `typeof services` as the fourth type argument to keep it with written-out
+type arguments.
 
 ### Restrict machine tokens to one resource
 

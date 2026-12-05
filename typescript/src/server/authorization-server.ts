@@ -450,6 +450,13 @@ export interface AuthorizationServerOptions<
    * and Express adapters refuse a request whose URL names another host than
    * its `Host` header, and one whose absolute-form target arrives with no
    * `Host` header; they compare the host and port, never the scheme.
+   *
+   * Without type arguments, the server takes its client and user types from
+   * the returned `clientService` and its scope type from `tokenService`, so
+   * type every service for the same client, user and scope. A `tokenService`
+   * or grant service typed looser than `clientService` fails to compile; a
+   * `clientService` typed wider than the rest widens the whole server, and a
+   * `tokenPolicy` or `tokenGenerator` typed for another user is not caught.
    */
   resolve: (
     request: Request,

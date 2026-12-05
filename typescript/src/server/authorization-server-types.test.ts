@@ -2,12 +2,14 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { ExpressAuthorizationServer } from "../adapters/express/authorization-server.ts";
 import { HonoAuthorizationServer } from "../adapters/hono/authorization-server.ts";
 import type { ClientInterface } from "../models/client.ts";
+import type { UserInterface } from "../models/user.ts";
 import { BasicScope } from "../models/scope.ts";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
   MemoryTokenStore,
   MemoryUserService,
+  type MemoryUserShape,
 } from "../testing/services.ts";
 import {
   AuthorizationServer,
@@ -355,6 +357,116 @@ describe("AuthorizationServer type inference", () => {
       },
     });
     expect(server.grants.extra).toHaveLength(1);
+  });
+
+  describe("known limits the compiler does not catch", () => {
+    interface OtherUser {
+      id: string;
+      username: string;
+      email: string;
+    }
+
+    it("known limit: compiles a token policy or generator typed for another user", () => {
+      const services = appServices();
+      const server = new AuthorizationServer({
+        resolve: () => ({
+          services: {
+            ...services,
+            tokenPolicy: defaultTokenPolicy<AppClient, OtherUser>(),
+            tokenGenerator: opaqueTokenGenerator<AppClient, OtherUser>(),
+          },
+          issuer,
+        }),
+        grants: {},
+      });
+      expectTypeOf(server).toEqualTypeOf<
+        AuthorizationServer<
+          AppClient,
+          AppUser,
+          BasicScope,
+          ServicesOf<typeof server>
+        >
+      >();
+    });
+
+    it("known limit: a client service typed wider than the others widens the whole server", () => {
+      const { clientService: _, ...services } = appServices();
+      const server = new AuthorizationServer({
+        resolve: () => ({
+          services: {
+            ...services,
+            clientService: new MemoryClientService({
+              userService: new MemoryUserService(),
+            }),
+          },
+          issuer,
+        }),
+        grants: {},
+      });
+      expectTypeOf(server).toEqualTypeOf<
+        AuthorizationServer<
+          ClientInterface,
+          MemoryUserShape,
+          BasicScope,
+          ServicesOf<typeof server>
+        >
+      >();
+    });
+
+    it("known limit: a client service that does not carry the user type leaves User at UserInterface", () => {
+      const services = appServices();
+      const clientService = {
+        get: (_id: string): Promise<AppClient | undefined> =>
+          Promise.resolve(undefined),
+        getAuthenticated: (
+          _id: string,
+          _secret?: string,
+        ): Promise<AppClient | undefined> => Promise.resolve(undefined),
+        getUser: (_client: AppClient) => Promise.resolve(undefined),
+      };
+      const server = new AuthorizationServer({
+        resolve: () => ({ services: { ...services, clientService }, issuer }),
+        grants: {},
+      });
+      expectTypeOf(server).toEqualTypeOf<
+        AuthorizationServer<
+          AppClient,
+          UserInterface,
+          BasicScope,
+          ServicesOf<typeof server>
+        >
+      >();
+    });
+
+    it("fails to compile per-tenant services typed for different clients", () => {
+      interface PartnerClient extends ClientInterface {
+        partner: string;
+      }
+      const userService = new MemoryUserService<AppUser>();
+      const clientService = new MemoryClientService<PartnerClient, AppUser>({
+        userService,
+      });
+      const partner = {
+        clientService,
+        tokenService: new MemoryTokenStore<PartnerClient, AppUser>({
+          clientService,
+          userService,
+        }),
+        tokenPolicy: defaultTokenPolicy<PartnerClient, AppUser>(),
+        tokenGenerator: opaqueTokenGenerator<PartnerClient, AppUser>(),
+      };
+      const services = appServices();
+      new AuthorizationServer({
+        resolve: (request) => ({
+          // @ts-expect-error type per-tenant services for their common client supertype
+          services: request.url.startsWith("https://partner.")
+            ? partner
+            : services,
+          issuer,
+        }),
+        grants: {},
+      });
+    });
   });
 });
 
