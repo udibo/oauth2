@@ -1,3 +1,9 @@
+## [0.103.3](https://github.com/udibo/oauth2/compare/0.103.2...0.103.3) (2026-12-05)
+
+### Bug Fixes
+
+* **client:** refuse ID tokens with the wrong iss, aud or an expired exp ([#515](https://github.com/udibo/oauth2/issues/515)) ([a578b97](https://github.com/udibo/oauth2/commit/a578b97fd3abd3817921622dc2e565e0bd6c3171)), closes [#273](https://github.com/udibo/oauth2/issues/273) [#273](https://github.com/udibo/oauth2/issues/273)
+
 ## [0.103.2](https://github.com/udibo/oauth2/compare/0.103.1...0.103.2) (2026-12-05)
 
 ### Bug Fixes

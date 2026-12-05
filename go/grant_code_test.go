@@ -192,3 +192,42 @@ func TestAuthorizationCodeGrantReplay(t *testing.T) {
 		})
 	}
 }
+
+type ownerPolicy struct {
+	oauth2.TokenPolicy
+	seen []oauth2.User
+}
+
+func (p *ownerPolicy) AcceptedScope(ctx context.Context, sub oauth2.GrantSubject) (oauth2.ScopeDecision, error) {
+	p.seen = append(p.seen, sub.User)
+	return p.TokenPolicy.AcceptedScope(ctx, sub)
+}
+func (p *ownerPolicy) AccessTokenExpiresAt(ctx context.Context, sub oauth2.GrantSubject) (*time.Time, error) {
+	p.seen = append(p.seen, sub.User)
+	return p.TokenPolicy.AccessTokenExpiresAt(ctx, sub)
+}
+
+func TestClientCredentialsOwnerPolicy(t *testing.T) {
+	mem, sub, clock := memoryFixture(t)
+	p, err := oauth2.NewDefaultTokenPolicy(oauth2.TokenPolicyOptions{Clock: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := &ownerPolicy{TokenPolicy: p}
+	s := oauth2.ServerServices{Clients: &authRegistry{}, Tokens: mem, Policy: policy, Generator: oauth2.OpaqueTokenGenerator{}, ResourcePolicy: func(_ context.Context, s oauth2.GrantSubject, resource, grant string) (bool, error) {
+		return s.User == sub.User && resource == "urn:api" && grant == "client_credentials", nil
+	}}
+	c := &oauth2.AuthenticatedClient{Method: oauth2.AuthClientSecretBasic, Registration: &oauth2.RegisteredClient{Client: sub.Client, Owner: sub.User}}
+	req := oauth2.GrantRequest{Form: url.Values{"resource": {"urn:api"}}}
+	g := oauth2.ClientCredentialsGrant{}
+	token, err := g.Exchange(t.Context(), s, c, req)
+	if err != nil || token == nil || token.User != sub.User || len(policy.seen) != 2 || policy.seen[0] != sub.User || policy.seen[1] != sub.User {
+		t.Fatalf("owner missing from grant or policy: %v", err)
+	}
+	for _, id := range []string{"", "spa"} {
+		c.Registration.Owner = applicationUser{id, "Invalid"}
+		if token, err := g.Exchange(t.Context(), s, c, req); token != nil || err == nil || len(policy.seen) != 2 {
+			t.Fatal("invalid owner reached issuance")
+		}
+	}
+}

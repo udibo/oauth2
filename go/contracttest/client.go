@@ -68,3 +68,22 @@ func ClientAuthentication(t *testing.T, registry oauth2.ServerClients, publicID,
 		})
 	}
 }
+
+// ClientOwners checks the owners returned with an owned and an unowned client.
+func ClientOwners(t *testing.T, registry oauth2.ServerClients, ownedID, unownedID string, owner oauth2.User) {
+	t.Helper()
+	for _, tc := range []struct {
+		name, client string
+		owner        oauth2.User
+	}{
+		{"resolves-nothing-client-registered-without", unownedID, nil},
+		{"returns-associated-user-was-registered", ownedID, owner},
+	} {
+		t.Run("[contract:client-service/getuser/"+tc.name+"]", func(t *testing.T) {
+			reg, err := registry.LookupClient(t.Context(), tc.client)
+			if err != nil || reg == nil || (reg.Owner == nil) != (tc.owner == nil) || tc.owner != nil && reg.Owner.UserID() != tc.owner.UserID() {
+				t.Errorf("unexpected owner for client %q, error %v", tc.client, err)
+			}
+		})
+	}
+}

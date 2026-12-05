@@ -200,7 +200,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `TokenPolicy` | TokenPolicy | Available |
 | `TokenStore` | TokenStore | Available |
 | `TokenTypeHint` | TokenHint | Available |
-| `ClientServiceInterface` | ServerClients | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
+| `ClientServiceInterface` | ServerClients and RegisteredClient.Owner | Available |
 | `AuthorizationCodeServiceDefaults` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
 | `authorizationCodeServiceDefaults` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
 | `AuthorizationCodeServiceDefaultsOptions` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
@@ -208,7 +208,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DeviceAuthorizationKey` | DeviceKey | Available |
 | `DeviceAuthorizationServiceInterface` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
 | `deviceAuthorizationKey` | ByDeviceCode, ByUserCode | Available |
-| `UserServiceInterface` | Pending | [#422](https://github.com/udibo/oauth2/issues/422) |
+| `UserServiceInterface` | UserService | Available |
 | `AuthorizationCode` | AuthorizationCode | Available |
 | `AuthorizeParameters` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `AuthenticationRequest` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
@@ -808,14 +808,14 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ManualClock` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `MemoryAuthorizationCodeService` | MemoryTokenStore code operations | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
 | `MemoryAuthorizationCodeServiceOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `MemoryClientService` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `MemoryClientServiceOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `MemoryClientService` | oauthtest.Directory | Available |
+| `MemoryClientServiceOptions` | oauthtest.ClientFixture and NewDirectory parameters | Available |
 | `MemoryDeviceAuthorizationService` | MemoryTokenStore device operations | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
 | `MemoryDeviceAuthorizationServiceOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `MemoryTokenStore` | MemoryTokenStore | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
 | `MemoryTokenStoreOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `MemoryUserService` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `MemoryUserServiceOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `MemoryUserService` | oauthtest.Directory | Available |
+| `MemoryUserServiceOptions` | oauthtest.UserFixture and NewDirectory parameters | Available |
 | `MemoryUserShape` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `createMemoryAuthorizationServer` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `CreateMemoryAuthorizationServerOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
@@ -848,10 +848,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `runUserServiceContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runUserServiceContractTests` | contracttest.Users | Available |
 | `UserServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `ClientServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runClientServiceContractTests` | contracttest.ClientAuthentication (lookup and credentials) | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
+| `runClientServiceContractTests` | contracttest.ClientAuthentication and contracttest.ClientOwners | Available |
 | `ContractTokenStore` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runTokenStoreContractTests` | contracttest.TokenPersistence (bound client and verifier) | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
 | `TokenStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |

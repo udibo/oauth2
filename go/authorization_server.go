@@ -40,7 +40,7 @@ type ServerGrant interface {
 	Exchange(context.Context, ServerServices, *AuthenticatedClient, GrantRequest) (*Token, error)
 }
 
-// ClientCredentialsGrant issues user-less access tokens to confidential clients.
+// ClientCredentialsGrant issues access tokens to confidential clients.
 type ClientCredentialsGrant struct{}
 
 func (ClientCredentialsGrant) GrantType() string { return "client_credentials" }
@@ -52,7 +52,12 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 	if err != nil {
 		return nil, err
 	}
-	subject := GrantSubject{Client: client.Registration.Client, Scope: scope}
+	subject := GrantSubject{Client: client.Registration.Client, User: client.Registration.Owner, Scope: scope}
+	if subject.User != nil {
+		if err := validateUserID(ctx, s.Clients, subject.User); err != nil {
+			return nil, err
+		}
+	}
 	subject.Scope, err = approvedScope(ctx, s.Policy, subject)
 	if err != nil {
 		return nil, err
