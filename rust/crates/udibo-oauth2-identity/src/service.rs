@@ -462,6 +462,7 @@ impl<'a> ConsumeSignInLinkOptions<'a> {
 }
 
 type NormalizeIdentifier = Arc<dyn Fn(&str) -> String + Send + Sync>;
+type Monotonic = Arc<dyn Fn() -> Instant + Send + Sync>;
 
 /// Configures an [`IdentityService`]. The order of calls does not matter;
 /// [`build`](Self::build) checks the combination.
@@ -486,6 +487,7 @@ pub struct IdentityServiceBuilder<S: IdentityUserStore> {
     protection_mode: ProtectionMode,
     event_hook: Option<Arc<dyn IdentityEventHook>>,
     clock: Option<Arc<dyn Clock>>,
+    monotonic: Monotonic,
 }
 
 impl<S: IdentityUserStore> fmt::Debug for IdentityServiceBuilder<S> {
@@ -654,6 +656,12 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
         self
     }
 
+    #[cfg(test)]
+    pub(crate) fn monotonic(mut self, monotonic: Monotonic) -> Self {
+        self.monotonic = monotonic;
+        self
+    }
+
     /// The service.
     ///
     /// # Errors
@@ -735,6 +743,7 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
             lockout: self.lockout,
             enforce,
             event_hook: self.event_hook,
+            monotonic: self.monotonic,
         })
     }
 }
@@ -781,6 +790,7 @@ pub struct IdentityService<S: IdentityUserStore> {
     lockout: Option<Arc<dyn AccountLockoutLike>>,
     enforce: bool,
     event_hook: Option<Arc<dyn IdentityEventHook>>,
+    monotonic: Monotonic,
 }
 
 impl<S: IdentityUserStore> fmt::Debug for IdentityService<S> {
@@ -975,6 +985,7 @@ impl<S: IdentityUserStore> IdentityService<S> {
             protection_mode: ProtectionMode::Enforce,
             event_hook: None,
             clock: None,
+            monotonic: Arc::new(Instant::now),
         }
     }
 
@@ -1030,7 +1041,7 @@ impl<S: IdentityUserStore> IdentityService<S> {
         identifier: &str,
         password: &str,
     ) -> Result<Option<S::User>, IdentityError> {
-        let started = Instant::now();
+        let started = (self.monotonic)();
         let identifier = self.canonical_identifier(identifier);
         let window = self.sign_in_window(&identifier);
         self.throttle(
@@ -1920,7 +1931,9 @@ impl<S: IdentityUserStore> IdentityService<S> {
     }
 
     async fn reject_sign_in(&self, started: Instant) -> Option<S::User> {
-        let remaining = self.failed_sign_in_floor.saturating_sub(started.elapsed());
+        let remaining = self
+            .failed_sign_in_floor
+            .saturating_sub((self.monotonic)().saturating_duration_since(started));
         if !remaining.is_zero() {
             (self.sleep)(remaining).await;
         }
