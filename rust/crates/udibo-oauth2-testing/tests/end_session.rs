@@ -285,13 +285,22 @@ fn ends_the_session_and_redirects_to_a_registered_post_logout_redirect_uri_with_
 }
 
 #[test]
-fn redirects_without_state_to_the_registered_uri_verbatim() {
+fn redirects_without_state_or_with_an_empty_one_to_the_registered_uri_verbatim() {
     let logout = setup(Setup::default());
-    let response = logout.send(&get(&[
-        ("client_id", "client-1"),
-        ("post_logout_redirect_uri", POST_LOGOUT),
-    ]));
-    assert_eq!(location(&response), Some(POST_LOGOUT));
+    for params in [
+        vec![
+            ("client_id", "client-1"),
+            ("post_logout_redirect_uri", POST_LOGOUT),
+        ],
+        vec![
+            ("client_id", "client-1"),
+            ("post_logout_redirect_uri", POST_LOGOUT),
+            ("state", ""),
+        ],
+    ] {
+        let response = logout.send(&get(&params));
+        assert_eq!(location(&response), Some(POST_LOGOUT), "{params:?}");
+    }
 }
 
 #[test]
