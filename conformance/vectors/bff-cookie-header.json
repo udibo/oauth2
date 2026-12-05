@@ -1,0 +1,83 @@
+{
+  "description": "How a BFF reads one cookie from a Cookie header (TypeScript: Hono's getCookie; Rust: CookieJar::get). The first pair whose trimmed name matches and whose value is well formed wins; quotes around the value are dropped and %XX escapes decoded where they decode as UTF-8.",
+  "cases": [
+    {
+      "name": "first of duplicates wins",
+      "cookie": "other=1; sid=first; sid=second",
+      "cookie_name": "sid",
+      "value": "first"
+    },
+    {
+      "name": "malformed first skipped",
+      "cookie": "sid=bad\\value; sid=good",
+      "cookie_name": "sid",
+      "value": "good"
+    },
+    {
+      "name": "missing",
+      "cookie": "other=1",
+      "cookie_name": "sid",
+      "value": null
+    },
+    {
+      "name": "spaces and tabs trimmed",
+      "cookie": " \tsid = value\t",
+      "cookie_name": "sid",
+      "value": "value"
+    },
+    {
+      "name": "surrounding quotes dropped",
+      "cookie": "sid=\"quoted\"",
+      "cookie_name": "sid",
+      "value": "quoted"
+    },
+    {
+      "name": "utf-8 escapes decoded",
+      "cookie": "sid=caf%C3%A9",
+      "cookie_name": "sid",
+      "value": "café"
+    },
+    {
+      "name": "undecodable escape kept",
+      "cookie": "sid=%E0%A4%A",
+      "cookie_name": "sid",
+      "value": "%E0%A4%A"
+    },
+    {
+      "name": "decodable runs decoded, others kept",
+      "cookie": "sid=ok%20then%FF",
+      "cookie_name": "sid",
+      "value": "ok then%FF"
+    },
+    {
+      "name": "lone percent kept",
+      "cookie": "sid=50%",
+      "cookie_name": "sid",
+      "value": "50%"
+    },
+    {
+      "name": "pair without equals ignored",
+      "cookie": "sid; sid=value",
+      "cookie_name": "sid",
+      "value": "value"
+    },
+    {
+      "name": "empty value",
+      "cookie": "sid=",
+      "cookie_name": "sid",
+      "value": ""
+    },
+    {
+      "name": "prefix names are exact",
+      "cookie": "__host-sid=lower; __Host-sid=exact",
+      "cookie_name": "__Host-sid",
+      "value": "exact"
+    },
+    {
+      "name": "value keeps inner equals",
+      "cookie": "sid=a=b",
+      "cookie_name": "sid",
+      "value": "a=b"
+    }
+  ]
+}
