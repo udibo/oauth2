@@ -1,3 +1,13 @@
+## [0.98.0](https://github.com/udibo/oauth2/compare/0.97.0...0.98.0) (2026-12-05)
+
+### ⚠ BREAKING CHANGES
+
+* **typescript:** exchangeCode(code, authorizationCode, token) and exchangeDeviceCode(deviceCode, authorization, token) return CodeExchange; a store failure of 500 or more, thrown or refused, no longer spends the code.
+
+### Code Refactoring
+
+* **typescript:** return a tagged result from the code exchange ([#390](https://github.com/udibo/oauth2/issues/390)) ([ad73f7a](https://github.com/udibo/oauth2/commit/ad73f7a87a503441de04a5962bc0a1d189503f46)), closes [#366](https://github.com/udibo/oauth2/issues/366)
+
 ## [0.97.0](https://github.com/udibo/oauth2/compare/0.96.1...0.97.0) (2026-12-05)
 
 ### ⚠ BREAKING CHANGES
