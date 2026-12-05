@@ -14,6 +14,9 @@
     reason = "test helpers fail by panicking; each module uses part of the harness"
 )]
 
+mod csrf;
+mod login_continuation;
+mod session_cookie_size;
 mod store_configuration;
 
 use std::borrow::Cow;
@@ -32,8 +35,9 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::bff::BffCookieOptions;
 use udibo_oauth2::bff::{
-    AttachToken, Bff, BffBuilder, CsrfOptions, MemoryAuthRequestStorageFactory, MemorySessionStore,
-    Spawn,
+    AttachToken, AuthRequestStorageFactory, BackchannelLogoutStore, Bff, BffBuilder, CsrfOptions,
+    MemoryAuthRequestStorageFactory, MemorySessionStore, RefreshLockStore, SessionData,
+    SessionStore, Spawn,
 };
 use udibo_oauth2::client::{AuthorizationServerEndpoints, DirectClient, DirectClientOptions};
 use udibo_oauth2::clock::Clock;
@@ -148,10 +152,15 @@ pub(crate) type Server = AuthorizationServer<TestApp, StaticResolver<MemoryConte
 /// client's exchange methods.
 pub(crate) type TokenTamper = Arc<dyn Fn(&str, &mut Value) + Send + Sync>;
 
+/// Answers the token endpoint in the server's place, given the
+/// `grant_type`; `None` lets the server answer.
+pub(crate) type CannedTokens = Arc<dyn Fn(&str) -> Option<(StatusCode, Value)> + Send + Sync>;
+
 /// Sends each request to the embedded server's endpoint for its path.
 pub(crate) struct Embedded {
     server: Arc<Server>,
     tamper: Mutex<Option<TokenTamper>>,
+    canned: Mutex<Option<CannedTokens>>,
     calls: Mutex<HashMap<String, usize>>,
     bodies: Mutex<Vec<(String, String)>>,
 }
@@ -176,6 +185,11 @@ impl Embedded {
             .filter(|(sent_to, _)| sent_to == path)
             .map(|(_, body)| body.clone())
             .collect()
+    }
+
+    /// Answers token requests with `canned` where it has an answer.
+    pub(crate) fn can_tokens(&self, canned: Option<CannedTokens>) {
+        *self.canned.lock().unwrap_or_else(PoisonError::into_inner) = canned;
     }
 
     /// Rewrites token responses with `tamper`, given the `grant_type`.
@@ -206,6 +220,24 @@ impl HttpClient for Embedded {
         let server = &self.server;
         Ok(match path.as_str() {
             "/token" => {
+                let grant_type = url::form_urlencoded::parse(body.as_bytes())
+                    .find(|(name, _)| name == "grant_type")
+                    .map(|(_, value)| value.into_owned())
+                    .unwrap_or_default();
+                let canned = self
+                    .canned
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
+                if let Some((status, body)) = canned.and_then(|canned| canned(&grant_type)) {
+                    let mut response =
+                        http::Response::new(Bytes::from(serde_json::to_vec(&body).unwrap()));
+                    *response.status_mut() = status;
+                    response
+                        .headers_mut()
+                        .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+                    return Ok(response);
+                }
                 let response = server.handle_token_request(&request).await;
                 let tamper = self
                     .tamper
@@ -214,10 +246,6 @@ impl HttpClient for Embedded {
                     .clone();
                 match tamper {
                     Some(tamper) if response.status() == StatusCode::OK => {
-                        let grant_type = url::form_urlencoded::parse(body.as_bytes())
-                            .find(|(name, _)| name == "grant_type")
-                            .map(|(_, value)| value.into_owned())
-                            .unwrap_or_default();
                         let (parts, bytes) = response.into_parts();
                         let mut json: Value = serde_json::from_slice(&bytes).unwrap();
                         tamper(&grant_type, &mut json);
@@ -313,6 +341,7 @@ pub(crate) fn fixture() -> Fixture {
     let http = Arc::new(Embedded {
         server: Arc::clone(&server),
         tamper: Mutex::new(None),
+        canned: Mutex::new(None),
         calls: Mutex::new(HashMap::new()),
         bodies: Mutex::new(Vec::new()),
     });
@@ -344,19 +373,63 @@ impl Fixture {
     /// A builder like the TypeScript `makeBff`: memory stores, `/home`,
     /// insecure cookies and CSRF off.
     pub(crate) fn bff(&self) -> BffBuilder {
-        self.csrf_bff().csrf(CsrfOptions::disabled())
+        self.setup(Setup::default())
     }
 
     /// Like [`Fixture::bff`] with CSRF on, the default.
     pub(crate) fn csrf_bff(&self) -> BffBuilder {
-        Bff::builder(
-            Arc::clone(&self.client),
-            Arc::new(MemorySessionStore::new()),
-            Arc::new(MemoryAuthRequestStorageFactory::new()),
+        self.setup(Setup {
+            csrf: true,
+            ..Setup::default()
+        })
+    }
+
+    /// Like [`Fixture::bff`] over `store`.
+    pub(crate) fn bff_with_store(&self, store: Arc<dyn SessionStore>) -> BffBuilder {
+        self.setup(Setup {
+            store: Some(store),
+            ..Setup::default()
+        })
+    }
+
+    pub(crate) fn setup(&self, setup: Setup) -> BffBuilder {
+        let builder = Bff::builder(
+            setup.client.unwrap_or_else(|| Arc::clone(&self.client)),
+            setup
+                .store
+                .unwrap_or_else(|| Arc::new(MemorySessionStore::new())),
+            setup
+                .auth_requests
+                .unwrap_or_else(|| Arc::new(MemoryAuthRequestStorageFactory::new())),
         )
         .spawn(thread_spawn())
         .default_return_to("/home")
-        .cookie(insecure_cookie())
+        .cookie(insecure_cookie());
+        if setup.csrf {
+            builder
+        } else {
+            builder.csrf(CsrfOptions::disabled())
+        }
+    }
+
+    /// A client registered on `https://app.example`, for a BFF behind a
+    /// TLS-terminating proxy that hands it plain `http://app.example`
+    /// requests.
+    pub(crate) fn proxied_client(&self, redirect_uri: Option<&str>) -> Arc<DirectClient> {
+        let mut options = DirectClientOptions::new(CLIENT_ID, self.http.clone())
+            .with_client_secret(CLIENT_SECRET)
+            .with_allow_insecure_endpoints(true)
+            .with_endpoints(
+                AuthorizationServerEndpoints::new()
+                    .with_authorization(AUTHORIZE_URL)
+                    .with_token(TOKEN_URL)
+                    .with_revocation(REVOKE_URL)
+                    .with_end_session("https://idp.example/end_session"),
+            );
+        if let Some(redirect_uri) = redirect_uri {
+            options = options.with_redirect_uri(redirect_uri);
+        }
+        Arc::new(DirectClient::new(options).unwrap())
     }
 
     /// Signs the user in at the embedded server and answers its redirect to
@@ -373,6 +446,15 @@ impl Fixture {
         assert_eq!(response.status(), StatusCode::FOUND, "{response:?}");
         header(&response, LOCATION).unwrap()
     }
+}
+
+/// What a test changes from the default BFF.
+#[derive(Default)]
+pub(crate) struct Setup {
+    pub(crate) client: Option<Arc<DirectClient>>,
+    pub(crate) store: Option<Arc<dyn SessionStore>>,
+    pub(crate) auth_requests: Option<Arc<dyn AuthRequestStorageFactory>>,
+    pub(crate) csrf: bool,
 }
 
 pub(crate) fn insecure_cookie() -> BffCookieOptions {
@@ -398,6 +480,10 @@ impl App {
             errors: Mutex::new(Vec::new()),
             api_calls: AtomicUsize::new(0),
         }
+    }
+
+    pub(crate) fn api_calls(&self) -> usize {
+        self.api_calls.load(Ordering::SeqCst)
     }
 
     pub(crate) fn errors(&self) -> Vec<OAuth2Error> {
@@ -669,4 +755,193 @@ impl App {
 /// Runs `future` to completion, for the async testing helpers.
 pub(crate) fn run<F: std::future::Future>(future: F) -> F::Output {
     futures_executor::block_on(future)
+}
+
+/// Wraps a store to record what the BFF asked of it and to answer `create`
+/// with a fixed value, in place of a spy.
+pub(crate) struct SpyStore {
+    pub(crate) inner: Arc<dyn SessionStore>,
+    pub(crate) create_answer: Mutex<Option<String>>,
+    pub(crate) destroyed: Mutex<Vec<String>>,
+    pub(crate) creates: AtomicUsize,
+    pub(crate) updates: AtomicUsize,
+    pub(crate) reads: AtomicUsize,
+}
+
+impl SpyStore {
+    pub(crate) fn new(inner: Arc<dyn SessionStore>) -> Arc<Self> {
+        Arc::new(Self {
+            inner,
+            create_answer: Mutex::new(None),
+            destroyed: Mutex::new(Vec::new()),
+            creates: AtomicUsize::new(0),
+            updates: AtomicUsize::new(0),
+            reads: AtomicUsize::new(0),
+        })
+    }
+
+    pub(crate) fn answer_create(&self, value: &str) {
+        *self
+            .create_answer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(value.to_owned());
+    }
+
+    pub(crate) fn destroyed(&self) -> Vec<String> {
+        self.destroyed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+#[async_trait]
+impl SessionStore for SpyStore {
+    async fn create(&self, data: SessionData) -> Result<String, OAuth2Error> {
+        self.creates.fetch_add(1, Ordering::SeqCst);
+        let answer = self
+            .create_answer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        match answer {
+            Some(value) => Ok(value),
+            None => self.inner.create(data).await,
+        }
+    }
+
+    async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, OAuth2Error> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.inner.read(cookie_value).await
+    }
+
+    async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, OAuth2Error> {
+        self.updates.fetch_add(1, Ordering::SeqCst);
+        self.inner.update(cookie_value, data).await
+    }
+
+    async fn destroy(&self, cookie_value: &str) -> Result<(), OAuth2Error> {
+        self.destroyed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(cookie_value.to_owned());
+        self.inner.destroy(cookie_value).await
+    }
+
+    fn max_age(&self) -> Option<Duration> {
+        self.inner.max_age()
+    }
+
+    fn refresh_lock(&self) -> Option<&dyn RefreshLockStore> {
+        self.inner.refresh_lock()
+    }
+
+    fn backchannel_logout(&self) -> Option<&dyn BackchannelLogoutStore> {
+        self.inner.backchannel_logout()
+    }
+
+    fn keeps_session_in_cookie(&self) -> bool {
+        self.inner.keeps_session_in_cookie()
+    }
+}
+
+/// A signature algorithm's name and fixed signature length.
+#[derive(Clone, Copy)]
+pub(crate) struct Alg(pub(crate) &'static str, pub(crate) usize);
+
+pub(crate) const ML_DSA_44: Alg = Alg("ML-DSA-44", 2420);
+pub(crate) const ES256: Alg = Alg("ES256", 64);
+
+pub(crate) fn base64url(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(bytes.len() * 4 / 3 + 3);
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, byte)| n | (u32::from(*byte) << (16 - 8 * i)));
+        for i in 0..=chunk.len() {
+            out.push(char::from(ALPHABET[((n >> (18 - 6 * i)) & 63) as usize]));
+        }
+    }
+    out
+}
+
+fn random_bytes(len: usize) -> Vec<u8> {
+    let mut bytes = vec![0u8; len];
+    udibo_oauth2::crypto::fill_random(&mut bytes);
+    bytes
+}
+
+fn random_id() -> String {
+    base64url(&random_bytes(16))
+}
+
+/// A JWT with realistic claims and a random signature of the algorithm's
+/// fixed length, so its size matches one signed with it.
+pub(crate) fn sized_jwt(alg: Alg, claims: &Value) -> String {
+    let header = serde_json::json!({ "alg": alg.0, "typ": "JWT", "kid": "2026-12-signing" });
+    format!(
+        "{}.{}.{}",
+        base64url(header.to_string().as_bytes()),
+        base64url(claims.to_string().as_bytes()),
+        base64url(&random_bytes(alg.1))
+    )
+}
+
+pub(crate) struct SizedTokens {
+    pub(crate) access_token: String,
+    pub(crate) id_token: String,
+}
+
+pub(crate) fn sized_tokens(alg: Alg) -> SizedTokens {
+    let iat = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    SizedTokens {
+        access_token: sized_jwt(
+            alg,
+            &serde_json::json!({
+                "iss": "https://auth.example.com",
+                "sub": "9f1c2b7e-4d3a-4e8b-a6f0-2c5d8e1b3a79",
+                "iat": iat,
+                "exp": iat + 3600,
+                "aud": "https://api.example.com",
+                "client_id": CLIENT_ID,
+                "scope": "openid profile email offline_access",
+                "jti": random_id(),
+            }),
+        ),
+        id_token: sized_jwt(
+            alg,
+            &serde_json::json!({
+                "iss": "https://auth.example.com",
+                "sub": "9f1c2b7e-4d3a-4e8b-a6f0-2c5d8e1b3a79",
+                "iat": iat,
+                "exp": iat + 3600,
+                "aud": CLIENT_ID,
+                "auth_time": iat,
+                "nonce": random_id(),
+                "sid": random_id(),
+                "email": "alex.rivera@example.com",
+                "email_verified": true,
+                "name": "Alex Rivera",
+            }),
+        ),
+    }
+}
+
+impl Fixture {
+    /// Swaps `tokens` into what the code exchange answers.
+    pub(crate) fn issue_on_sign_in(&self, tokens: &SizedTokens) {
+        let access = tokens.access_token.clone();
+        let id = tokens.id_token.clone();
+        self.http.tamper_tokens(Some(Arc::new(move |grant, body| {
+            if grant == "authorization_code" {
+                body["access_token"] = Value::from(access.clone());
+                body["id_token"] = Value::from(id.clone());
+            }
+        })));
+    }
 }
