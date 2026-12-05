@@ -112,10 +112,14 @@ impl fmt::Debug for TotpKey<'_> {
 
 impl TotpKey<'_> {
     fn bytes(self) -> Result<Vec<u8>, IdentityError> {
-        match self {
-            Self::Base32(base32) => decode_totp_secret(base32),
-            Self::Bytes(bytes) => Ok(bytes.to_vec()),
+        let key = match self {
+            Self::Base32(base32) => decode_totp_secret(base32)?,
+            Self::Bytes(bytes) => bytes.to_vec(),
+        };
+        if key.is_empty() {
+            return Err(invalid("totp secret must not be empty"));
         }
+        Ok(key)
     }
 }
 
@@ -242,7 +246,11 @@ fn hotp(key: &[u8], counter: u64, settings: &TotpSettings) -> String {
         Some(modulus) => binary % modulus,
         None => binary,
     };
-    format!("{value:0width$}", width = digits as usize)
+    let value = value.to_string();
+    let padding = (digits as usize).saturating_sub(value.len());
+    let mut code = "0".repeat(padding);
+    code.push_str(&value);
+    code
 }
 
 /// The time-step counter for `at`: `floor(unix seconds / period)`, negative
@@ -260,7 +268,7 @@ fn time_step(at: SystemTime, period_seconds: NonZeroU32) -> i128 {
 ///
 /// # Errors
 ///
-/// `Unexpected` when a base32 key is not valid base32, or `at` falls in a
+/// `Unexpected` when the key is empty or not valid base32, or `at` falls in a
 /// time step before 1970.
 ///
 /// ```
@@ -310,7 +318,7 @@ pub enum TotpVerification {
 ///
 /// # Errors
 ///
-/// `Unexpected` when a base32 key is not valid base32.
+/// `Unexpected` when the key is empty or not valid base32.
 ///
 /// ```
 /// use std::time::{Duration, UNIX_EPOCH};

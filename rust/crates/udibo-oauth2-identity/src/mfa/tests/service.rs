@@ -728,12 +728,10 @@ fn resets_the_rate_limit_window_on_successful_recovery_verification() {
     run(async {
         let Setup { mfa, clock, .. } = limited(2, Duration::from_secs(3600));
         let enrolled = enroll(&mfa, &clock, "u1").await;
-        for round in 0..3 {
+        for code in enrolled.recovery_codes.iter().take(3) {
             assert_eq!(mfa.verify("u1", "000000", None).await.unwrap(), INVALID);
             assert!(matches!(
-                mfa.verify("u1", enrolled.recovery_codes[round].expose_secret(), None)
-                    .await
-                    .unwrap(),
+                mfa.verify("u1", code.expose_secret(), None).await.unwrap(),
                 MfaVerification::Recovery { .. }
             ));
         }
@@ -1078,6 +1076,37 @@ fn reports_enrollment_status_across_none_pending_and_active() {
             mfa.enrollment_status("u1").await.unwrap(),
             MfaEnrollmentStatus::None
         );
+    });
+}
+
+#[test]
+fn accepts_a_code_one_step_old_on_confirmation_and_verification_by_default() {
+    run(async {
+        let Setup { mfa, clock, .. } = setup();
+        let started = start(&mfa, "u1").await;
+        let confirm_code = code(&started.base32, &clock);
+        clock.advance(PERIOD);
+        confirmed_codes(mfa.confirm_enrollment("u1", &confirm_code).await.unwrap());
+
+        clock.advance(PERIOD);
+        let late = code(&started.base32, &clock);
+        clock.advance(PERIOD);
+        assert_eq!(
+            mfa.verify("u1", &late, None).await.unwrap(),
+            MfaVerification::Totp
+        );
+    });
+}
+
+#[test]
+fn fails_closed_when_the_stored_secret_decodes_to_nothing() {
+    run(async {
+        let Setup { mfa, store, .. } = setup();
+        store.set_pending_totp("u1", "=").await.unwrap();
+        assert!(store.activate_totp("u1", "=", 0).await.unwrap());
+
+        let error = mfa.verify("u1", "123456", None).await.unwrap_err();
+        assert_eq!(error.code(), IdentityErrorCode::Unexpected);
     });
 }
 

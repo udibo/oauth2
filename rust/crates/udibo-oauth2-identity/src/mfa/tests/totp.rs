@@ -320,3 +320,29 @@ fn debug_redacts_the_generated_secret() {
         "{printed}"
     );
 }
+
+#[test]
+fn refuses_a_key_that_decodes_to_nothing() {
+    let settings = TotpSettings::default();
+    for key in [
+        TotpKey::Base32(""),
+        TotpKey::Base32("="),
+        TotpKey::Base32("===="),
+        TotpKey::Base32(" \u{feff}"),
+        TotpKey::Bytes(b""),
+    ] {
+        assert!(generate_totp_code(key, at_ms(59_000), &settings).is_err());
+        assert!(verify_totp_code(key, "123456", at_ms(59_000), &settings, 1).is_err());
+    }
+}
+
+#[test]
+fn zero_pads_a_digit_count_beyond_the_formatter_width_without_panicking() {
+    let settings = digits(70_000);
+    let minted = code(TotpKey::Bytes(SHA1_SEED), 59_000, &settings);
+    assert_eq!(minted.len(), 70_000);
+    assert!(matches!(
+        verify(&minted, 59_000, &settings, 0),
+        TotpVerification::Valid { .. }
+    ));
+}
