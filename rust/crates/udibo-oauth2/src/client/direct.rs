@@ -4,14 +4,18 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use futures_util::lock::Mutex as AsyncMutex;
-use http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue, LOCATION};
-use http::{HeaderMap, Method, Request};
+use http::header::{
+    ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue, LOCATION, WWW_AUTHENTICATE,
+};
+use http::{HeaderMap, Method, Request, StatusCode};
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 use url::{Host, Position, Url, form_urlencoded};
@@ -20,8 +24,8 @@ use super::discovery_cache::{DEFAULT_DISCOVERY_TTL, DiscoveryCache, DiscoveryCac
 use super::dpop::{DpopKey, DpopProofClaims, create_dpop_proof};
 use super::events::{ClientEvent, EventBus, LogoutReason, Subscription};
 use super::http::{
-    ReportedError, assert_token_response, build_error, receive_json, sanitize_provider_text, send,
-    send_guarded,
+    ReportedError, assert_field, assert_token_response, build_error, error_from_response,
+    receive_json, sanitize_provider_text, send, send_guarded, send_within,
 };
 use super::storage::{
     AuthRequestRecord, AuthRequestStorage, DEFAULT_AUTH_REQUEST_TTL, MemoryTokenStorage,
@@ -29,11 +33,14 @@ use super::storage::{
 };
 use crate::basic_auth::encode_basic_auth;
 use crate::clock::{Clock, SystemClock};
+use crate::crypto::base64url_decode;
 use crate::error::{ErrorCode, OAuth2Error};
-use crate::models::{AuthorizationServerMetadata, TokenType};
+use crate::models::{
+    AuthorizationServerMetadata, DeviceAuthorizationResponse, IntrospectionResponse, TokenType,
+};
 use crate::pkce::{generate_code_challenge, generate_code_verifier, generate_state};
 use crate::secret::SecretString;
-use crate::transport::HttpClient;
+use crate::transport::{HttpClient, HttpLimits};
 use crate::url::{SafeReturnToOptions, safe_return_to};
 
 const REFRESH_SKEW: Duration = Duration::from_secs(30);
@@ -178,6 +185,11 @@ impl AuthorizationServerEndpoints {
 enum Endpoint {
     Authorization,
     Token,
+    Revocation,
+    Introspection,
+    DeviceAuthorization,
+    UserInfo,
+    EndSession,
 }
 
 impl Endpoint {
@@ -185,6 +197,11 @@ impl Endpoint {
         match self {
             Self::Authorization => "authorization",
             Self::Token => "token",
+            Self::Revocation => "revocation",
+            Self::Introspection => "introspection",
+            Self::DeviceAuthorization => "device authorization",
+            Self::UserInfo => "userinfo",
+            Self::EndSession => "end-session",
         }
     }
 
@@ -192,6 +209,11 @@ impl Endpoint {
         match self {
             Self::Authorization => endpoints.authorization.clone(),
             Self::Token => endpoints.token.clone(),
+            Self::Revocation => endpoints.revocation.clone(),
+            Self::Introspection => endpoints.introspection.clone(),
+            Self::DeviceAuthorization => endpoints.device_authorization.clone(),
+            Self::UserInfo => endpoints.user_info.clone(),
+            Self::EndSession => endpoints.end_session.clone(),
         }
     }
 }
@@ -558,6 +580,119 @@ pub struct ExchangeResult {
     pub replaces_session: Option<SecretString>,
     /// The token endpoint's response as it arrived.
     pub raw: Map<String, Value>,
+}
+
+/// The claims the userinfo endpoint or an ID token carries.
+pub type UserInfoClaims = Map<String, Value>;
+
+/// What [`DirectClient::introspect`] returns; check `active`.
+pub type IntrospectionResult = IntrospectionResponse;
+
+/// Waits for a duration, for [`DirectClient::poll_device_token`]: the
+/// crate has no async runtime of its own, so the caller supplies its timer.
+pub type Sleep = Arc<dyn Fn(Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
+
+/// Options for [`DirectClient::poll_device_token`].
+///
+/// To cancel polling, drop the future.
+#[derive(Clone)]
+#[must_use]
+pub struct PollDeviceTokenOptions {
+    interval: Option<u64>,
+    expires_at: Option<SystemTime>,
+    sleep: Sleep,
+}
+
+impl PollDeviceTokenOptions {
+    /// Polls with `sleep` as the timer between attempts, such as
+    /// `|delay| tokio::time::sleep(delay)`.
+    pub fn new<F>(sleep: impl Fn(Duration) -> F + Send + Sync + 'static) -> Self
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        Self {
+            interval: None,
+            expires_at: None,
+            sleep: Arc::new(move |delay| Box::pin(sleep(delay))),
+        }
+    }
+
+    /// Waits at least `seconds` between polls, as the device authorization
+    /// response's `interval` says. Defaults to RFC 8628's 5; at least 1.
+    pub fn with_interval(mut self, seconds: u64) -> Self {
+        self.interval = Some(seconds);
+        self
+    }
+
+    /// Gives up at `expires_at`, from the response's `expires_in`.
+    pub fn with_expires_at(mut self, expires_at: SystemTime) -> Self {
+        self.expires_at = Some(expires_at);
+        self
+    }
+}
+
+impl fmt::Debug for PollDeviceTokenOptions {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("PollDeviceTokenOptions")
+            .field("interval", &self.interval)
+            .field("expires_at", &self.expires_at)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Options for [`DirectClient::logout`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[must_use]
+pub struct LogoutOptions {
+    return_to: Option<String>,
+}
+
+impl LogoutOptions {
+    /// No options.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Where the end-session endpoint returns the user, sent as
+    /// `post_logout_redirect_uri`.
+    pub fn with_return_to(mut self, return_to: impl Into<String>) -> Self {
+        self.return_to = Some(return_to.into());
+        self
+    }
+}
+
+/// What [`DirectClient::logout`] returns.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct LogoutRedirect {
+    /// The end-session URL to send the user to, to end the authorization
+    /// server's own session; `None` when sign-out finished locally.
+    pub url: Option<String>,
+}
+
+/// Who is signed in, as the client sees it.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct SessionState {
+    /// Whether a session is active.
+    pub is_authenticated: bool,
+    /// The user's claims, when known.
+    pub user: Option<UserInfoClaims>,
+    /// Seconds until the access token expires, when known; schedule
+    /// [`DirectClient::renew_session`] before then.
+    pub session_expires_in: Option<u64>,
+    /// A URL that ends the session; always `None` for a [`DirectClient`],
+    /// which signs out with [`DirectClient::logout`].
+    pub logout_url: Option<String>,
+}
+
+impl SessionState {
+    /// The signed-out state.
+    #[must_use]
+    pub fn signed_out() -> Self {
+        Self::default()
+    }
 }
 
 #[derive(Default)]
@@ -1460,6 +1595,481 @@ impl DirectClient {
         })
     }
 
+    /// Starts the device authorization flow (RFC 8628 section 3.1) for a
+    /// device without a browser. Show the response's `user_code` and
+    /// `verification_uri`, then pass `device_code` to
+    /// [`poll_device_token`](Self::poll_device_token). `scope` overrides the
+    /// client's default.
+    ///
+    /// # Errors
+    ///
+    /// - `server_error` when the client has no refresh-token storage or no
+    ///   device authorization endpoint, or the response has no `device_code`.
+    /// - `temporarily_unavailable` when the endpoint cannot be reached.
+    /// - The error the endpoint returned.
+    pub async fn start_device_authorization(
+        &self,
+        scope: Option<&str>,
+    ) -> Result<DeviceAuthorizationResponse, OAuth2Error> {
+        const WHAT: &str = "device authorization endpoint";
+        self.require_refresh_token_storage()?;
+        let mut body = vec![("client_id", self.client_id.clone())];
+        if let Some(scope) = scope
+            .or(self.scope.as_deref())
+            .filter(|value| !value.is_empty())
+        {
+            body.push(("scope", scope.to_owned()));
+        }
+        let response = self
+            .post_form(Endpoint::DeviceAuthorization, body, WHAT)
+            .await?;
+        let grant = receive_json(&response, WHAT)?;
+        assert_field(&grant, "device_code", WHAT)?;
+        serde_json::from_value(Value::Object(grant)).map_err(|error| {
+            OAuth2Error::new(
+                ErrorCode::Server,
+                "the device authorization endpoint returned a response without a user code, \
+                 verification URI or lifetime",
+            )
+            .with_source(error)
+        })
+    }
+
+    /// Polls the token endpoint with a device code (RFC 8628 section 3.4)
+    /// until the user approves, then stores the tokens and emits
+    /// [`ClientEvent::Authenticated`]. `authorization_pending` waits the
+    /// interval and polls again; `slow_down` adds 5 seconds to it first.
+    ///
+    /// # Errors
+    ///
+    /// - `server_error` when the client has no refresh-token storage.
+    /// - `invalid_grant` when the options' expiry passes first.
+    /// - `access_denied` when the user declines, `expired_token` when the
+    ///   server reports the code expired, or any other error the token
+    ///   endpoint returns.
+    /// - `temporarily_unavailable` when the token endpoint cannot be
+    ///   reached; polling stops.
+    pub async fn poll_device_token(
+        &self,
+        device_code: &str,
+        options: &PollDeviceTokenOptions,
+    ) -> Result<TokenBundle, OAuth2Error> {
+        self.require_refresh_token_storage()?;
+        let version = self.session_version.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut interval = options.interval.unwrap_or(5).max(1);
+        loop {
+            if options
+                .expires_at
+                .is_some_and(|deadline| self.clock.now() >= deadline)
+            {
+                return Err(OAuth2Error::new(
+                    ErrorCode::InvalidGrant,
+                    "device code expired before authorization",
+                ));
+            }
+            let attempt = self
+                .post_token(vec![
+                    (
+                        "grant_type",
+                        "urn:ietf:params:oauth:grant-type:device_code".to_owned(),
+                    ),
+                    ("device_code", device_code.to_owned()),
+                    ("client_id", self.client_id.clone()),
+                ])
+                .await;
+            match attempt {
+                Ok(raw) => {
+                    let tokens = self.save_tokens(&raw, version, false).await?;
+                    self.events.emit(&ClientEvent::Authenticated {
+                        tokens: tokens.clone(),
+                    });
+                    return Ok(tokens);
+                }
+                Err(error) if error.code() == ErrorCode::AuthorizationPending => {}
+                Err(error) if error.code() == ErrorCode::SlowDown => interval += 5,
+                Err(error) => return Err(error),
+            }
+            (options.sleep)(Duration::from_secs(interval)).await;
+        }
+    }
+
+    /// Asks the introspection endpoint (RFC 7662) whether `token` is active
+    /// and what it carries. `token_type_hint` (`access_token` or
+    /// `refresh_token`) tells the server which kind to look up first.
+    ///
+    /// # Errors
+    ///
+    /// - `unauthorized_client` for a public client: RFC 7662 needs an
+    ///   authenticated caller.
+    /// - `server_error` when no introspection endpoint is configured or the
+    ///   response is not an introspection response.
+    /// - `temporarily_unavailable` when the endpoint cannot be reached.
+    /// - The error the endpoint returned.
+    pub async fn introspect(
+        &self,
+        token: &str,
+        token_type_hint: Option<&str>,
+    ) -> Result<IntrospectionResult, OAuth2Error> {
+        const WHAT: &str = "introspection endpoint";
+        if !self.is_confidential() {
+            return Err(OAuth2Error::new(
+                ErrorCode::UnauthorizedClient,
+                "introspection needs a confidential client (RFC 7662); give the client a secret",
+            ));
+        }
+        let response = self
+            .post_form(
+                Endpoint::Introspection,
+                token_form(token, token_type_hint),
+                WHAT,
+            )
+            .await?;
+        let result = receive_json(&response, WHAT)?;
+        serde_json::from_value(Value::Object(result)).map_err(|error| {
+            OAuth2Error::new(
+                ErrorCode::Server,
+                "the introspection endpoint returned a response without `active`",
+            )
+            .with_source(error)
+        })
+    }
+
+    /// Revokes `token` at the revocation endpoint (RFC 7009). It leaves this
+    /// client's storage alone; [`logout`](Self::logout) does both.
+    ///
+    /// # Errors
+    ///
+    /// - `server_error` when no revocation endpoint is configured.
+    /// - `temporarily_unavailable` when the endpoint cannot be reached.
+    /// - The error the endpoint returned.
+    pub async fn revoke(
+        &self,
+        token: &str,
+        token_type_hint: Option<&str>,
+    ) -> Result<(), OAuth2Error> {
+        const WHAT: &str = "revocation endpoint";
+        let response = self
+            .post_form(
+                Endpoint::Revocation,
+                token_form(token, token_type_hint),
+                WHAT,
+            )
+            .await?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(error_from_response(&response, WHAT))
+        }
+    }
+
+    /// Fetches the OpenID Connect userinfo endpoint with the current access
+    /// token, refreshing it first when it is about to expire. A DPoP-bound
+    /// token that the server answers with a nonce challenge is retried once
+    /// with the nonce.
+    ///
+    /// # Errors
+    ///
+    /// - `server_error` when no userinfo endpoint is configured.
+    /// - The errors of [`refresh`](Self::refresh) when a refresh is needed.
+    /// - `temporarily_unavailable` when the endpoint cannot be reached.
+    /// - The error the endpoint returned.
+    pub async fn get_user_info(&self) -> Result<UserInfoClaims, OAuth2Error> {
+        self.fetch_user_info(true).await
+    }
+
+    async fn fetch_user_info(&self, report_transient: bool) -> Result<UserInfoClaims, OAuth2Error> {
+        const WHAT: &str = "userinfo endpoint";
+        let endpoint = self.require_endpoint(Endpoint::UserInfo).await?;
+        let url = Url::parse(&endpoint).map_err(|error| {
+            OAuth2Error::new(ErrorCode::Server, "the userinfo endpoint is not a URL")
+                .with_source(error)
+        })?;
+        let tokens = self.current_tokens(report_transient).await?;
+        let mut retried = false;
+        loop {
+            let mut headers = self.authorization_headers(&tokens, &Method::GET, &url)?;
+            headers.insert(ACCEPT, JSON);
+            let mut request = Request::get(url.as_str())
+                .body(Bytes::new())
+                .map_err(|error| request_error(WHAT, error))?;
+            *request.headers_mut() = headers;
+            let response = send_guarded(&*self.http, request, WHAT).await?;
+            self.record_dpop_nonce(&url, response.headers());
+            if tokens.token_type == TokenType::DPoP && !retried && asks_for_dpop_nonce(&response) {
+                retried = true;
+                continue;
+            }
+            return receive_json(&response, WHAT);
+        }
+    }
+
+    /// Decodes an OpenID Connect ID token's payload.
+    ///
+    /// **It verifies nothing**: not the signature, `iss`, `aud`, `exp` or
+    /// `nonce`. Use it only on an ID token this client received from its own
+    /// token endpoint, as [`get_user`](Self::get_user) does; verify any other
+    /// against the server's JWKS.
+    ///
+    /// # Errors
+    ///
+    /// `server_error` when `id_token` is not a JWS with a JSON object
+    /// payload.
+    pub fn decode_id_token(&self, id_token: &str) -> Result<UserInfoClaims, OAuth2Error> {
+        let malformed = || OAuth2Error::new(ErrorCode::Server, "malformed id_token");
+        let payload = id_token.split('.').nth(1).ok_or_else(malformed)?;
+        let bytes = base64url_decode(payload).map_err(|error| malformed().with_source(error))?;
+        serde_json::from_slice(&bytes).map_err(|error| malformed().with_source(error))
+    }
+
+    /// Sends `request` with the current access token, through the client's
+    /// [`HttpClient`] within `limits`.
+    ///
+    /// A DPoP-bound token goes as `Authorization: DPoP` with a proof for this
+    /// request, and a `401` asking for a DPoP nonce is retried once with it.
+    /// A `401` whose challenge says `error="invalid_token"` is retried once
+    /// after a [`refresh`](Self::refresh); any other `401` is returned as it
+    /// is, and so is the first `401` when the refresh fails. A request that
+    /// already has an `Authorization` header, or a client with no stored
+    /// token, is sent unchanged. The stored token is sent even when it has
+    /// expired, so send only requests meant for the APIs it is for.
+    ///
+    /// # Errors
+    ///
+    /// `temporarily_unavailable` when the request cannot be sent, and
+    /// `server_error` when the client refuses it or its response is too
+    /// large.
+    pub async fn fetch(
+        &self,
+        request: Request<Bytes>,
+        limits: HttpLimits,
+    ) -> Result<http::Response<Bytes>, OAuth2Error> {
+        let stored = self.token_storage.get().await?;
+        let retry = copy_request(&request)?;
+        let first = self.send_with_token(request, stored, limits).await?;
+        if first.status() != StatusCode::UNAUTHORIZED
+            || !challenge_names_error(first.headers(), "invalid_token")
+        {
+            return Ok(first);
+        }
+        let Ok(access_token) = self.refresh().await else {
+            return Ok(first);
+        };
+        let refreshed = self
+            .token_storage
+            .get()
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| TokenBundle::new(access_token));
+        self.send_with_token(retry, Some(refreshed), limits).await
+    }
+
+    async fn send_with_token(
+        &self,
+        request: Request<Bytes>,
+        tokens: Option<TokenBundle>,
+        limits: HttpLimits,
+    ) -> Result<http::Response<Bytes>, OAuth2Error> {
+        const WHAT: &str = "resource server";
+        let Some(tokens) = tokens.filter(|_| !request.headers().contains_key(AUTHORIZATION)) else {
+            return send_within(&*self.http, request, limits, WHAT).await;
+        };
+        let url = Url::parse(&request.uri().to_string()).map_err(|error| {
+            OAuth2Error::new(ErrorCode::Server, "the request URL is not absolute")
+                .with_source(error)
+        })?;
+        let method = request.method().clone();
+        let retry = copy_request(&request)?;
+        let mut request = request;
+        request
+            .headers_mut()
+            .extend(self.authorization_headers(&tokens, &method, &url)?);
+        let first = send_within(&*self.http, request, limits, WHAT).await?;
+        self.record_dpop_nonce(&url, first.headers());
+        if tokens.token_type != TokenType::DPoP || !asks_for_dpop_nonce(&first) {
+            return Ok(first);
+        }
+        let mut retry = retry;
+        retry
+            .headers_mut()
+            .extend(self.authorization_headers(&tokens, &method, &url)?);
+        let response = send_within(&*self.http, retry, limits, WHAT).await?;
+        self.record_dpop_nonce(&url, response.headers());
+        Ok(response)
+    }
+
+    /// Revokes the stored refresh token (best effort), clears the stored
+    /// session, emits [`ClientEvent::LoggedOut`], and returns the OpenID
+    /// Connect end-session URL when the server has one, with
+    /// `id_token_hint` and the options' `post_logout_redirect_uri`.
+    ///
+    /// A storage that cannot be read skips the revocation or the hint
+    /// rather than failing the sign-out. The revocation is attempted even
+    /// when clearing fails.
+    ///
+    /// # Errors
+    ///
+    /// The error clearing the storage returned, in which case nothing is
+    /// emitted.
+    pub async fn logout(&self, options: &LogoutOptions) -> Result<LogoutRedirect, OAuth2Error> {
+        let version = self.session_version.fetch_add(1, Ordering::SeqCst) + 1;
+        let refresh_token = self.read_refresh_token(false).await.ok().flatten();
+        let id_token = self
+            .token_storage
+            .get()
+            .await
+            .ok()
+            .flatten()
+            .and_then(|tokens| tokens.id_token);
+        if version != self.session_version.load(Ordering::SeqCst) {
+            return Ok(LogoutRedirect::default());
+        }
+        let cleared = self.clear_session().await;
+        if cleared.is_ok() {
+            self.events.emit(&ClientEvent::LoggedOut {
+                reason: LogoutReason::User,
+            });
+        }
+        if let Some(refresh_token) = refresh_token {
+            let _ = self
+                .revoke(refresh_token.expose_secret(), Some("refresh_token"))
+                .await;
+        }
+        cleared?;
+        let Ok(Some(end_session)) = self.endpoint(Endpoint::EndSession).await else {
+            return Ok(LogoutRedirect::default());
+        };
+        let Ok(mut url) = Url::parse(&end_session) else {
+            return Ok(LogoutRedirect::default());
+        };
+        let mut params: Vec<(String, String)> = url
+            .query_pairs()
+            .map(|(name, value)| (name.into_owned(), value.into_owned()))
+            .collect();
+        if let Some(id_token) = &id_token {
+            set_param(&mut params, "id_token_hint", id_token.expose_secret());
+        }
+        if let Some(return_to) = options
+            .return_to
+            .as_deref()
+            .filter(|value| !value.is_empty())
+        {
+            set_param(&mut params, "post_logout_redirect_uri", return_to);
+        }
+        url.set_query(None);
+        if !params.is_empty() {
+            url.query_pairs_mut().extend_pairs(&params);
+        }
+        Ok(LogoutRedirect {
+            url: Some(url.into()),
+        })
+    }
+
+    /// The signed-in user's claims: the decoded ID token when one was
+    /// issued, otherwise the userinfo endpoint when one is known, otherwise
+    /// `None`. `None` too when no token is stored.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`decode_id_token`](Self::decode_id_token) or
+    /// [`get_user_info`](Self::get_user_info), or of the token storage.
+    pub async fn get_user(&self) -> Result<Option<UserInfoClaims>, OAuth2Error> {
+        self.resolve_user(true).await
+    }
+
+    async fn resolve_user(
+        &self,
+        report_transient: bool,
+    ) -> Result<Option<UserInfoClaims>, OAuth2Error> {
+        let Some(tokens) = self.token_storage.get().await? else {
+            return Ok(None);
+        };
+        if let Some(id_token) = &tokens.id_token {
+            return self.decode_id_token(id_token.expose_secret()).map(Some);
+        }
+        if self.lock().endpoints.user_info.is_some() {
+            return self.fetch_user_info(report_transient).await.map(Some);
+        }
+        Ok(None)
+    }
+
+    /// The session as this client sees it, from the stored tokens; there is
+    /// no network call unless the claims come from the userinfo endpoint.
+    ///
+    /// It is authenticated while a non-empty access token is stored and not
+    /// past its expiry. An expired one that a stored refresh token could
+    /// revive, or a refresh token with no access token at all, also reads as
+    /// authenticated, with `session_expires_in` of 0 and, for the latter, no
+    /// user: call [`renew_session`](Self::renew_session) to revive it.
+    ///
+    /// It never fails: an error reports the signed-out state and emits
+    /// [`ClientEvent::Error`].
+    pub async fn get_session(&self) -> SessionState {
+        self.session(false).await
+    }
+
+    /// Refreshes the access token, then reports the session. It never
+    /// fails and never emits [`ClientEvent::Error`], since it runs on a
+    /// timer: a dead grant has already cleared the session and emitted
+    /// [`ClientEvent::LoggedOut`], and any other failure leaves the stored
+    /// tokens as they were. A client without a refresh token cannot renew.
+    pub async fn renew_session(&self) -> SessionState {
+        let _ = self.shared_refresh(false).await;
+        self.session(true).await
+    }
+
+    async fn session(&self, quiet: bool) -> SessionState {
+        match self.read_session(quiet).await {
+            Ok(state) => state,
+            Err(error) => {
+                if !quiet {
+                    self.emit_error(&error);
+                }
+                SessionState::signed_out()
+            }
+        }
+    }
+
+    async fn read_session(&self, quiet: bool) -> Result<SessionState, OAuth2Error> {
+        let tokens = self
+            .token_storage
+            .get()
+            .await?
+            .filter(|tokens| !tokens.access_token.is_empty());
+        let Some(tokens) = tokens else {
+            if self.stored_refresh_token().await?.is_none() {
+                return Ok(SessionState::signed_out());
+            }
+            return Ok(SessionState {
+                is_authenticated: true,
+                user: None,
+                session_expires_in: Some(0),
+                logout_url: None,
+            });
+        };
+        let expires_in = tokens
+            .access_token_expires_at
+            .map(|expires_at| rounded_seconds_until(self.clock.now(), expires_at));
+        if expires_in.is_some_and(|seconds| seconds <= 0)
+            && self.stored_refresh_token().await?.is_none()
+        {
+            return Ok(SessionState::signed_out());
+        }
+        Ok(SessionState {
+            is_authenticated: true,
+            user: self.resolve_user(!quiet).await?,
+            session_expires_in: expires_in.map(|seconds| u64::try_from(seconds).unwrap_or(0)),
+            logout_url: None,
+        })
+    }
+
+    async fn stored_refresh_token(&self) -> Result<Option<SecretString>, OAuth2Error> {
+        match &self.refresh_token_storage {
+            Some(storage) => storage.get().await,
+            None => Ok(None),
+        }
+    }
+
     /// The current access token, refreshed first when it expires within 30
     /// seconds or no bundle is stored.
     ///
@@ -1467,7 +2077,7 @@ impl DirectClient {
     ///
     /// The errors of [`refresh`](Self::refresh), when a refresh is needed.
     pub async fn get_access_token(&self) -> Result<SecretString, OAuth2Error> {
-        Ok(self.current_tokens().await?.access_token)
+        Ok(self.current_tokens(true).await?.access_token)
     }
 
     /// The headers that authorize one request with the current access
@@ -1486,7 +2096,16 @@ impl DirectClient {
         method: &Method,
         url: &Url,
     ) -> Result<HeaderMap, OAuth2Error> {
-        let tokens = self.current_tokens().await?;
+        let tokens = self.current_tokens(true).await?;
+        self.authorization_headers(&tokens, method, url)
+    }
+
+    fn authorization_headers(
+        &self,
+        tokens: &TokenBundle,
+        method: &Method,
+        url: &Url,
+    ) -> Result<HeaderMap, OAuth2Error> {
         let mut headers = HeaderMap::new();
         let token = tokens.access_token.expose_secret();
         if tokens.token_type == TokenType::DPoP {
@@ -1499,7 +2118,7 @@ impl DirectClient {
         Ok(headers)
     }
 
-    async fn current_tokens(&self) -> Result<TokenBundle, OAuth2Error> {
+    async fn current_tokens(&self, report_transient: bool) -> Result<TokenBundle, OAuth2Error> {
         if let Some(tokens) = self.token_storage.get().await? {
             let fresh = tokens.access_token_expires_at.is_none_or(|expires_at| {
                 expires_at
@@ -1510,7 +2129,7 @@ impl DirectClient {
                 return Ok(tokens);
             }
         }
-        let access_token = self.shared_refresh(true).await?;
+        let access_token = self.shared_refresh(report_transient).await?;
         Ok(self
             .token_storage
             .get()
@@ -1593,16 +2212,10 @@ impl DirectClient {
         ))
     }
 
-    async fn post_token(
+    fn client_form(
         &self,
-        mut body: Vec<(&'static str, String)>,
-    ) -> Result<Map<String, Value>, OAuth2Error> {
-        const WHAT: &str = "token endpoint";
-        let endpoint = self.require_endpoint(Endpoint::Token).await?;
-        let url = Url::parse(&endpoint).map_err(|error| {
-            OAuth2Error::new(ErrorCode::Server, "the token endpoint is not a URL")
-                .with_source(error)
-        })?;
+        body: &mut Vec<(&'static str, String)>,
+    ) -> Result<(HeaderMap, Bytes), OAuth2Error> {
         let mut headers = HeaderMap::new();
         headers.insert(CONTENT_TYPE, FORM);
         headers.insert(ACCEPT, JSON);
@@ -1622,9 +2235,38 @@ impl DirectClient {
         }
         let body = Bytes::from(
             form_urlencoded::Serializer::new(String::new())
-                .extend_pairs(&body)
+                .extend_pairs(body.iter())
                 .finish(),
         );
+        Ok((headers, body))
+    }
+
+    async fn post_form(
+        &self,
+        endpoint: Endpoint,
+        mut body: Vec<(&'static str, String)>,
+        what: &str,
+    ) -> Result<http::Response<Bytes>, OAuth2Error> {
+        let url = self.require_endpoint(endpoint).await?;
+        let (headers, body) = self.client_form(&mut body)?;
+        let mut request = Request::post(url.as_str())
+            .body(body)
+            .map_err(|error| request_error(what, error))?;
+        *request.headers_mut() = headers;
+        send_guarded(&*self.http, request, what).await
+    }
+
+    async fn post_token(
+        &self,
+        mut body: Vec<(&'static str, String)>,
+    ) -> Result<Map<String, Value>, OAuth2Error> {
+        const WHAT: &str = "token endpoint";
+        let endpoint = self.require_endpoint(Endpoint::Token).await?;
+        let url = Url::parse(&endpoint).map_err(|error| {
+            OAuth2Error::new(ErrorCode::Server, "the token endpoint is not a URL")
+                .with_source(error)
+        })?;
+        let (headers, body) = self.client_form(&mut body)?;
         let mut retried = false;
         loop {
             let mut headers = headers.clone();
@@ -1708,6 +2350,17 @@ impl DirectClient {
             return Ok(ClearOutcome::Replaced(stored));
         }
         self.session_version.fetch_add(1, Ordering::SeqCst);
+        self.clear_stores().await?;
+        Ok(ClearOutcome::Cleared)
+    }
+
+    async fn clear_session(&self) -> Result<(), OAuth2Error> {
+        self.session_version.fetch_add(1, Ordering::SeqCst);
+        let _writing = self.session_writes.lock().await;
+        self.clear_stores().await
+    }
+
+    async fn clear_stores(&self) -> Result<(), OAuth2Error> {
         self.token_storage.clear().await?;
         if let Some(storage) = &self.refresh_token_storage {
             storage.clear().await?;
@@ -1715,7 +2368,7 @@ impl DirectClient {
         if let Some(storage) = &self.auth_request_storage {
             storage.clear().await?;
         }
-        Ok(ClearOutcome::Cleared)
+        Ok(())
     }
 
     fn emit_error(&self, error: &OAuth2Error) {
@@ -1773,6 +2426,50 @@ impl CallbackParams {
             .map(|(_, value)| value.as_str())
             .collect()
     }
+}
+
+fn token_form(token: &str, token_type_hint: Option<&str>) -> Vec<(&'static str, String)> {
+    let mut body = vec![("token", token.to_owned())];
+    if let Some(hint) = token_type_hint.filter(|value| !value.is_empty()) {
+        body.push(("token_type_hint", hint.to_owned()));
+    }
+    body
+}
+
+fn challenge_names_error(headers: &HeaderMap, code: &str) -> bool {
+    let wanted = format!("error=\"{code}\"");
+    headers.get_all(WWW_AUTHENTICATE).iter().any(|value| {
+        let compact: String = String::from_utf8_lossy(value.as_bytes())
+            .chars()
+            .filter(|character| !character.is_whitespace())
+            .collect();
+        compact.to_ascii_lowercase().contains(&wanted)
+    })
+}
+
+fn asks_for_dpop_nonce(response: &http::Response<Bytes>) -> bool {
+    response.status() == StatusCode::UNAUTHORIZED
+        && response.headers().contains_key(DPOP_NONCE)
+        && challenge_names_error(response.headers(), "use_dpop_nonce")
+}
+
+fn copy_request(request: &Request<Bytes>) -> Result<Request<Bytes>, OAuth2Error> {
+    let mut copy = Request::builder()
+        .method(request.method().clone())
+        .uri(request.uri().clone())
+        .version(request.version())
+        .body(request.body().clone())
+        .map_err(|error| request_error("resource server", error))?;
+    *copy.headers_mut() = request.headers().clone();
+    Ok(copy)
+}
+
+fn rounded_seconds_until(now: SystemTime, expires_at: SystemTime) -> i64 {
+    let millis = match expires_at.duration_since(now) {
+        Ok(ahead) => i128::try_from(ahead.as_millis()).unwrap_or(i128::MAX),
+        Err(behind) => -i128::try_from(behind.duration().as_millis()).unwrap_or(i128::MAX),
+    };
+    i64::try_from(millis.saturating_add(500).div_euclid(1000)).unwrap_or(i64::MAX)
 }
 
 fn misconfigured(description: String) -> OAuth2Error {

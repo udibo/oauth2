@@ -52,7 +52,17 @@ pub(crate) async fn send(
     request: Request<Bytes>,
     what: &str,
 ) -> Result<Response<Bytes>, OAuth2Error> {
-    http.send(request, limits())
+    send_within(http, request, limits(), what).await
+}
+
+/// Sends one request within `limits`, whatever status it answers with.
+pub(crate) async fn send_within(
+    http: &dyn HttpClient,
+    request: Request<Bytes>,
+    limits: HttpLimits,
+    what: &str,
+) -> Result<Response<Bytes>, OAuth2Error> {
+    http.send(request, limits)
         .await
         .map_err(|error| transport_error(error, what))
 }

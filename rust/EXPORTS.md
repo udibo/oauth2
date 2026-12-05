@@ -259,14 +259,14 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
-| `BaseLoginOptions` | `udibo_oauth2::client::BaseLoginOptions` | client |  |
-| `BaseOptions` | `udibo_oauth2::client::BaseOptions` | client |  |
-| `LoginRedirect` | `udibo_oauth2::client::LoginRedirect` | client |  |
+| `BaseLoginOptions` |  |  | Not ported: `LoginOptions` holds these options; Rust has one client. |
+| `BaseOptions` |  |  | Not ported: `DirectClientOptions` holds these options; `fetch` is the `HttpClient` given to `DirectClientOptions::new`. |
+| `LoginRedirect` |  |  | Not ported: `DirectClient::login` returns an `AuthorizationRedirect`. |
 | `LogoutOptions` | `udibo_oauth2::client::LogoutOptions` | client |  |
 | `LogoutRedirect` | `udibo_oauth2::client::LogoutRedirect` | client |  |
-| `OAuth2ClientInterface` | `udibo_oauth2::client::OAuth2Client` | client |  |
+| `OAuth2ClientInterface` |  |  | Not ported: Rust has one client, `DirectClient`, so no shared interface. |
 | `SessionState` | `udibo_oauth2::client::SessionState` | client |  |
-| `SIGNED_OUT` | `udibo_oauth2::client::SIGNED_OUT` | client |  |
+| `SIGNED_OUT` | `udibo_oauth2::client::SessionState::signed_out` | client | A constructor returning the signed-out state. |
 | `UserInfoClaims` | `udibo_oauth2::client::UserInfoClaims` | client |  |
 | `BffClient` |  |  | Not ported: Browser-side client for a BFF; the Rust port skips browser code. |
 | `BffClientOptions` |  |  | Not ported: Browser-side client for a BFF; the Rust port skips browser code. |
@@ -275,7 +275,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `AuthorizationRedirect` | `udibo_oauth2::client::AuthorizationRedirect` | client |  |
 | `AuthorizedRequest` |  |  | Not ported: `DirectClient::get_authorization_headers` takes the `&Method` and `&Url` directly. |
 | `AuthorizationServerEndpoints` | `udibo_oauth2::client::AuthorizationServerEndpoints` | client |  |
-| `DeviceAuthorizationOptions` | `udibo_oauth2::client::DeviceAuthorizationOptions` | client |  |
+| `DeviceAuthorizationOptions` |  |  | Not ported: `DirectClient::start_device_authorization` takes the scope as an `Option<&str>`. |
 | `DirectClient` | `udibo_oauth2::client::DirectClient` | client |  |
 | `DirectClientOptions` | `udibo_oauth2::client::DirectClientOptions` | client |  |
 | `ExchangeOptions` | `udibo_oauth2::client::ExchangeOptions` | client |  |
