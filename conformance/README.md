@@ -42,6 +42,8 @@ A client harness runs the same way with `--client-target`:
 ```sh
 (cd typescript && node conformance/client-harness.ts)
 pnpm conformance --client-target http://127.0.0.1:53901 --lang typescript
+(cd rust && cargo run -p udibo-oauth2-conformance --bin client-harness)
+pnpm conformance --client-target http://127.0.0.1:53902 --lang rust
 ```
 
 `.github/workflows/conformance.yml` does the same for every pull request and
