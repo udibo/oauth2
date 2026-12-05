@@ -220,3 +220,19 @@ migration. It checks cost and memory bounds before invoking Go's crypto
 implementations. Argon2 imports return `identity.ErrPasswordFormat`; the Go
 crypto package lacks the historical Argon2d and version 16 variants in the
 shared fixture.
+
+### Account protection
+
+`identity.RateLimiter` uses fixed windows on an injected clock. The default
+allows ten hits in fifteen minutes. The password handler's optional `RateLimit`
+hook runs before the request body is read. A host can supply a trusted key to
+`Require` and the handler returns HTTP 429 with the retry time.
+
+`identity.AccountLockout.CheckPassword` reserves an attempt against the
+server-resolved account before checking its password. The threshold attempt
+can still succeed. An unchecked attempt against an active lock is released,
+a verified login clears the count, and an ambiguous verifier error leaves
+the attempt counted. The conditional lock checks that the threshold still
+stands, so releases by concurrent requests cannot count the same attempt twice.
+The memory adapters are bounded and process-local. Replicas can share the
+same policy by supplying a common atomic store.
