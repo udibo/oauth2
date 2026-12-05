@@ -18,7 +18,12 @@ allow = [
 ]
 
 # The FIPS module carries parts of OpenSSL under its original licence.
-exceptions = [{ crate = "aws-lc-fips-sys", allow = ["OpenSSL"] }]
+# The Mozilla root certificates reqwest's platform verifier falls back to are
+# published under a permissive data licence.
+exceptions = [
+    { crate = "aws-lc-fips-sys", allow = ["OpenSSL"] },
+    { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
+]
 
 [licenses.private]
 ignore = true

@@ -30,6 +30,7 @@ p256 = { workspace = true, optional = true }
 p384 = { workspace = true, optional = true }
 p521 = { workspace = true, optional = true }
 pbkdf2 = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
 rsa = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
@@ -37,6 +38,7 @@ sha1 = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 signature = { workspace = true, optional = true }
 subtle = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true, features = ["net", "time"] }
 tracing = { workspace = true, optional = true }
 url.workspace = true
 zeroize.workspace = true
@@ -44,6 +46,7 @@ zeroize.workspace = true
 
 [dev-dependencies]
 futures-executor.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "time"] }
 
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
 getrandom = { workspace = true, optional = true, features = ["wasm_js"] }
@@ -85,8 +88,9 @@ client = ["dep:async-trait", "dep:futures-util"]
 bff = ["client", "dep:futures-channel", "dep:tracing"]
 # The public suffix list, for redirect URI and origin checks.
 public-suffix = []
-# HTTP transport for the client and JWKS fetches, through reqwest.
-reqwest = []
+# `transport::ReqwestHttpClient`, an `HttpClient` over reqwest with rustls, for the
+# resource server and client. Not for wasm32.
+reqwest = ["dep:reqwest", "dep:tokio", "dep:async-trait"]
 
 [package.metadata.docs.rs]
 # Every feature but `fips`, whose build needs Go and Perl.
