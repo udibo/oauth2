@@ -10,3 +10,8 @@ git_release_enable = true
 
 [changelog]
 protect_breaking_commits = true
+
+# The conformance harnesses are test tooling: never versioned or tagged.
+[[package]]
+name = "udibo-oauth2-conformance"
+release = false

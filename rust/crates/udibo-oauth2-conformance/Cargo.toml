@@ -1,0 +1,46 @@
+[package]
+name = "udibo-oauth2-conformance"
+description = "The Rust conformance harnesses the language-neutral suite in conformance/ drives. Not published."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+async-trait.workspace = true
+axum = { workspace = true, features = ["http1", "tokio"] }
+bytes.workspace = true
+http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["net", "rt"] }
+tower = { workspace = true, features = ["util"] }
+udibo-oauth2 = { workspace = true, features = ["authorization", "resource"] }
+udibo-oauth2-axum = { path = "../udibo-oauth2-axum", default-features = false, features = ["authorization"] }
+udibo-oauth2-testing = { path = "../udibo-oauth2-testing", default-features = false }
+url.workspace = true
+
+[features]
+default = ["aws-lc-rs"]
+# Cryptography from aws-lc-rs.
+aws-lc-rs = [
+    "udibo-oauth2/aws-lc-rs",
+    "udibo-oauth2-axum/aws-lc-rs",
+    "udibo-oauth2-testing/aws-lc-rs",
+]
+# Pure-Rust cryptography from RustCrypto.
+rust-crypto = [
+    "udibo-oauth2/rust-crypto",
+    "udibo-oauth2-axum/rust-crypto",
+    "udibo-oauth2-testing/rust-crypto",
+]
+
+[[bin]]
+name = "harness"
+path = "src/bin/harness.rs"
+
+[lints]
+workspace = true
