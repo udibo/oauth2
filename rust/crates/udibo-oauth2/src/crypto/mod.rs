@@ -37,9 +37,10 @@ pub(crate) type Active = aws_lc::AwsLc;
 #[cfg(all(feature = "rust-crypto", not(feature = "aws-lc-rs")))]
 pub(crate) type Active = rust_crypto::RustCrypto;
 
-/// A hash function, for digests, HMAC and PBKDF2.
+/// A hash function, for [`digest`], [`hmac()`] and [`pbkdf2()`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum HashAlgorithm {
+#[non_exhaustive]
+pub enum HashAlgorithm {
     /// SHA-1, only for TOTP and legacy password hashes.
     Sha1,
     /// SHA-256.
@@ -52,7 +53,7 @@ pub(crate) enum HashAlgorithm {
 
 impl HashAlgorithm {
     /// The digest length in bytes.
-    pub(crate) fn output_len(self) -> usize {
+    pub fn output_len(self) -> usize {
         match self {
             Self::Sha1 => 20,
             Self::Sha256 => 32,
@@ -361,8 +362,59 @@ pub(crate) fn random_uuid() -> String {
 }
 
 /// Whether `a` and `b` are equal, in time that depends only on their lengths.
-pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     Active::constant_time_eq(a, b)
+}
+
+/// The digest of `data` under `algorithm`, on the crate's crypto backend.
+///
+/// ```
+/// use udibo_oauth2::crypto::{HashAlgorithm, digest};
+///
+/// assert_eq!(digest(HashAlgorithm::Sha1, b"abc").len(), 20);
+/// ```
+pub fn digest(algorithm: HashAlgorithm, data: &[u8]) -> Vec<u8> {
+    Active::digest(algorithm, data)
+}
+
+/// The HMAC of `data` under `key` with `algorithm`, on the crate's crypto
+/// backend. Compare MACs with [`constant_time_eq`].
+pub fn hmac(algorithm: HashAlgorithm, key: &[u8], data: &[u8]) -> Vec<u8> {
+    Active::hmac(algorithm, key, data)
+}
+
+/// PBKDF2 with HMAC over `algorithm` (RFC 8018), filling `out`, on the crate's
+/// crypto backend. An empty `out` is left as it is.
+///
+/// ```
+/// use std::num::NonZeroU32;
+/// use udibo_oauth2::crypto::{HashAlgorithm, pbkdf2};
+///
+/// let mut key = [0; 32];
+/// pbkdf2(HashAlgorithm::Sha256, b"password", b"salt", NonZeroU32::MIN, &mut key);
+/// assert_eq!(key[..4], [0x12, 0x0f, 0xb6, 0xcf]);
+/// ```
+pub fn pbkdf2(
+    algorithm: HashAlgorithm,
+    password: &[u8],
+    salt: &[u8],
+    iterations: std::num::NonZeroU32,
+    out: &mut [u8],
+) {
+    if out.is_empty() {
+        return;
+    }
+    let _ = Active::pbkdf2(algorithm, password, salt, iterations.get(), out);
+}
+
+/// Fills `dest` from the operating system's secure random number generator.
+///
+/// # Panics
+///
+/// When the operating system cannot supply random bytes, as Web Crypto's
+/// `getRandomValues` throws.
+pub fn fill_random(dest: &mut [u8]) {
+    Active::fill_random(dest);
 }
 
 /// The SHA-256 digest of `value`'s UTF-8 bytes, in lowercase hex.

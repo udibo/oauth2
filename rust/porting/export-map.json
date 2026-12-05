@@ -1117,6 +1117,39 @@
     "testing/contract/discovery-cache.ts#DiscoveryCacheContractOptions": {
       "name": "DiscoveryCacheFixture",
       "note": "A trait the fixture type implements; `new` builds a fresh cache per case."
+    },
+    "identity/password.ts#PasswordIdentityServiceOptions": {
+      "skip": "`PasswordIdentityService::with_iterations` sets the work factor."
+    },
+    "identity/session.ts#supportsSessionListing": {
+      "skip": "A store offers listing by implementing `ListableSessionService`, checked at compile time."
+    },
+    "identity/errors.ts#IdentityErrorOptions": {
+      "skip": "`IdentityError::with_retry_after` and `with_source` set the options."
+    },
+    "identity/errors.ts#IdentityErrorStatus": {
+      "skip": "`IdentityErrorCode::status` answers a `u16`."
+    },
+    "identity/errors.ts#identityErrorStatus": {
+      "name": "IdentityErrorCode::status"
+    },
+    "identity/errors.ts#isIdentityError": {
+      "skip": "Rust errors are typed; match on `IdentityError`."
+    },
+    "identity/errors.ts#IdentityErrorCode": {
+      "note": "Adds `Unexpected` (`server_error`, 500) for a store or hook failure, which TypeScript throws as a plain error."
+    },
+    "identity/identifier.ts#createIdentifierResolver": {
+      "note": "Returns an `IdentifierResolver` whose `resolve` method does the lookup."
+    },
+    "identity/delivery.ts#DeliveryHook": {
+      "note": "Trait with a `deliver` method."
+    },
+    "identity/delivery.ts#CodeDeliveryHook": {
+      "note": "Trait with a `deliver` method."
+    },
+    "identity/password-policy.ts#PasswordPolicy": {
+      "note": "Validators implement `PasswordValidator`; a closure `Fn(&str) -> Option<String>` is one."
     }
   }
 }

@@ -12,7 +12,14 @@ categories.workspace = true
 keywords.workspace = true
 
 [dependencies]
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 udibo-oauth2 = { workspace = true, features = ["authorization", "aws-lc-rs"] }
+url.workspace = true
+
+[dev-dependencies]
+futures-executor.workspace = true
 
 [features]
 # aws-lc-rs's FIPS 140-3 validated module.
