@@ -65,6 +65,25 @@ scenarios:
               code_verifier: { $regex: "^[A-Za-z0-9._~-]{43,128}$" }
               client_secret: { $absent: true }
 
+  - id: client.code-flow.exchange-basic-encoding
+    title: The client form-url-encodes its id and secret in the Basic header, byte for byte as vectors/basic-auth.json
+    steps:
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600 } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: "(it's)!", client_secret: "~*", redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: openid }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 200 }
+      - received: POST /token
+        expect:
+          count: 1
+          request:
+            headers: { authorization: "Basic JTI4aXQlMjdzJTI5JTIxOiU3RSo=" }
+
   - id: client.code-flow.exchange-post
     title: A client registered for client_secret_post sends its credentials in the form body
     steps:
