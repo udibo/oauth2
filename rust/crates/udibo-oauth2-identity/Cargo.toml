@@ -23,6 +23,7 @@ udibo-oauth2 = { workspace = true, features = ["authorization", "client", "aws-l
 url.workspace = true
 
 [dev-dependencies]
+udibo-oauth2 = { workspace = true, features = ["test-keys"] }
 futures-executor.workspace = true
 futures-util.workspace = true
 

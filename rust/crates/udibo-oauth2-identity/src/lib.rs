@@ -5,6 +5,7 @@
 //! FIPS 140-3 validated module.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+mod cbor;
 mod encoding;
 
 pub mod captcha;

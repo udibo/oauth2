@@ -525,8 +525,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
 | `DEFAULT_PASSKEY_ALGORITHMS` | `udibo_oauth2_identity::passkeys::DEFAULT_PASSKEY_ALGORITHMS` |  |  |
-| `FinishPasskeyAuthenticationOptions` | `udibo_oauth2_identity::passkeys::FinishPasskeyAuthenticationOptions` |  |  |
-| `FinishPasskeyRegistrationOptions` | `udibo_oauth2_identity::passkeys::FinishPasskeyRegistrationOptions` |  |  |
+| `FinishPasskeyAuthenticationOptions` | `udibo_oauth2_identity::passkeys::FinishPasskeyAuthentication` |  | Only the optional `user_id` and `rate_limit_key`; the relying party, ceremony id and response are arguments of `finish_authentication`. |
+| `FinishPasskeyRegistrationOptions` |  |  | Not ported: `finish_registration(relying_party, ceremony_id, user_id, &response, name)` takes the fields as arguments. |
 | `MemoryPasskeyChallengeStore` | `udibo_oauth2_identity::passkeys::MemoryPasskeyChallengeStore` |  |  |
 | `MemoryPasskeyStore` | `udibo_oauth2_identity::passkeys::MemoryPasskeyStore` |  |  |
 | `Passkey` | `udibo_oauth2_identity::passkeys::Passkey` |  |  |
@@ -539,19 +539,19 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `PasskeyChallenge` | `udibo_oauth2_identity::passkeys::PasskeyChallenge` |  |  |
 | `PasskeyChallengeStore` | `udibo_oauth2_identity::passkeys::PasskeyChallengeStore` |  |  |
 | `PasskeyRegistration` | `udibo_oauth2_identity::passkeys::PasskeyRegistration` |  |  |
-| `PasskeyRegistrationFailureReason` | `udibo_oauth2_identity::passkeys::PasskeyRegistrationFailureReason` |  |  |
+| `PasskeyRegistrationFailureReason` | `udibo_oauth2_identity::events::PasskeyRegistrationFailureReason` |  |  |
 | `PasskeyRegistrationOptions` | `udibo_oauth2_identity::passkeys::PasskeyRegistrationOptions` |  |  |
 | `PasskeyRegistrationResponse` | `udibo_oauth2_identity::passkeys::PasskeyRegistrationResponse` |  |  |
 | `PasskeyRelyingParty` | `udibo_oauth2_identity::passkeys::PasskeyRelyingParty` |  |  |
 | `PasskeyService` | `udibo_oauth2_identity::passkeys::PasskeyService` |  |  |
-| `PasskeyServiceOptions` | `udibo_oauth2_identity::passkeys::PasskeyServiceOptions` |  |  |
+| `PasskeyServiceOptions` |  |  | Not ported: `PasskeyService::new(store, challenges)` with `with_max_passkeys_per_user`, `with_challenge_ttl`, `with_algorithms`, `with_rate_limiter`, `with_protection_mode`, `with_event_hook` and `with_clock`. |
 | `PasskeyStore` | `udibo_oauth2_identity::passkeys::PasskeyStore` |  |  |
 | `PasskeyUse` | `udibo_oauth2_identity::passkeys::PasskeyUse` |  |  |
 | `PasskeyUser` | `udibo_oauth2_identity::passkeys::PasskeyUser` |  |  |
 | `PasskeyVerification` | `udibo_oauth2_identity::passkeys::PasskeyVerification` |  |  |
-| `PasskeyVerifyFailureReason` | `udibo_oauth2_identity::passkeys::PasskeyVerifyFailureReason` |  |  |
-| `StartPasskeyAuthenticationOptions` | `udibo_oauth2_identity::passkeys::StartPasskeyAuthenticationOptions` |  |  |
-| `StartPasskeyRegistrationOptions` | `udibo_oauth2_identity::passkeys::StartPasskeyRegistrationOptions` |  |  |
+| `PasskeyVerifyFailureReason` | `udibo_oauth2_identity::events::PasskeyVerifyFailureReason` |  |  |
+| `StartPasskeyAuthenticationOptions` |  |  | Not ported: `start_authentication(&relying_party, user_id)` takes the fields as arguments. |
+| `StartPasskeyRegistrationOptions` |  |  | Not ported: `start_registration(&relying_party, &user)` takes the fields as arguments. |
 
 ## `@udibo/oauth2/identity/migration`
 
@@ -827,7 +827,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `TestPasskeyAlgorithm` | `udibo_oauth2_testing::passkeys::TestPasskeyAlgorithm` |  |  |
 | `TestPasskeyAuthenticateOptions` | `udibo_oauth2_testing::passkeys::TestPasskeyAuthenticateOptions` |  |  |
 | `TestPasskeyAuthenticator` | `udibo_oauth2_testing::passkeys::TestPasskeyAuthenticator` |  |  |
-| `TestPasskeyAuthenticatorOptions` | `udibo_oauth2_testing::passkeys::TestPasskeyAuthenticatorOptions` |  |  |
+| `TestPasskeyAuthenticatorOptions` |  |  | Not ported: `TestPasskeyAuthenticator::new(origin)` with `with_algorithms`, `with_user_verified`, `with_synced` and `with_count_signatures`. |
 | `TestPasskeyCredential` | `udibo_oauth2_testing::passkeys::TestPasskeyCredential` |  |  |
 | `TestPasskeyRegisterOptions` | `udibo_oauth2_testing::passkeys::TestPasskeyRegisterOptions` |  |  |
 
