@@ -216,6 +216,33 @@ export function runTokenFlowStoreContractTests(
     });
 
     describe("replacePending", () => {
+      it("round-trips every field of the new record [contract:token-flow-store/replacepending/round-trips-every-field-new]", async () => {
+        await store.save(record({ tokenHash: hash("old") }));
+        const replacement = record({
+          tokenHash: hash("new"),
+          expiresAt: clock.now() + 120_000,
+          createdAt: clock.now() - 1000,
+          data: {
+            email: "user@example.com",
+            binding: "a-sign-in-link-binding",
+            nested: { list: [1, "two"] },
+          },
+        });
+        await store.replacePending(replacement);
+        const fetched = await store.get(hash("new"));
+        assert(fetched !== null, "the replacement must be readable back");
+        expect(fetched.purpose).toStrictEqual(replacement.purpose);
+        expect(fetched.subject).toStrictEqual(replacement.subject);
+        expect(
+          fetched.data,
+          "replacePending is how the service stores every delivered link; " +
+            "a dropped binding turns a browser-bound link into an unbound one",
+        ).toStrictEqual(replacement.data);
+        expect(fetched.expiresAt).toBe(replacement.expiresAt);
+        expect(fetched.createdAt).toBe(replacement.createdAt);
+        expect(fetched.consumedAt).toBe(undefined);
+      });
+
       it("replaces the pair's pending records with the new one [contract:token-flow-store/replacepending/replaces-pairs-pending-records-new]", async () => {
         await store.save(record({ tokenHash: hash("old") }));
         await store.replacePending(record({ tokenHash: hash("new") }));

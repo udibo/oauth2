@@ -35,6 +35,9 @@ cases:
   - id: token-flow-store/replacepending/replaces-pairs-pending-records-new
     rule: "replacePending: replaces the pair's pending records with the new one"
     kind: behavior
+  - id: token-flow-store/replacepending/round-trips-every-field-new
+    rule: "replacePending: round-trips every field of the new record"
+    kind: behavior
   - id: token-flow-store/replacepending/keeps-consumed-records-other-subjects
     rule: "replacePending: keeps consumed records, other subjects and other purposes"
     kind: behavior
