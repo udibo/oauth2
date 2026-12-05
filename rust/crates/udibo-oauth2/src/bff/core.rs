@@ -906,10 +906,12 @@ impl Bff {
     ) -> Result<String, BffCallbackError> {
         let inner = &self.inner;
         if let Some(error) = query_first(url, "error").filter(|error| !error.is_empty()) {
-            return Err(refusal(
-                &error,
-                &query_first(url, "error_description").unwrap_or_default(),
-            ));
+            let code = if AUTHORIZATION_RESPONSE_ERRORS.contains(&error.as_str()) {
+                error.as_str()
+            } else {
+                "invalid_request"
+            };
+            return Err(refusal(code, AUTHORIZATION_REFUSED));
         }
         let code = query_first(url, "code").filter(|code| !code.is_empty());
         let state = query_first(url, "state").filter(|state| !state.is_empty());
@@ -2011,6 +2013,33 @@ fn auth_time_shortfall(
     }
     None
 }
+
+/// The codes an authorization response may carry (RFC 6749 §4.1.2.1, OpenID
+/// Connect Core 1.0 §3.1.2.6, RFC 8707 §2); the callback answers any other
+/// as `invalid_request`.
+const AUTHORIZATION_RESPONSE_ERRORS: [&str; 17] = [
+    "invalid_request",
+    "unauthorized_client",
+    "access_denied",
+    "unsupported_response_type",
+    "invalid_scope",
+    "server_error",
+    "temporarily_unavailable",
+    "invalid_target",
+    "interaction_required",
+    "login_required",
+    "account_selection_required",
+    "consent_required",
+    "invalid_request_uri",
+    "invalid_request_object",
+    "request_not_supported",
+    "request_uri_not_supported",
+    "registration_not_supported",
+];
+
+/// The callback's description for an error response, in place of the
+/// authorization server's own text, which anyone can put in the URL.
+const AUTHORIZATION_REFUSED: &str = "the authorization server refused the sign-in";
 
 fn refusal(error: &str, description: &str) -> BffCallbackError {
     BffCallbackError {

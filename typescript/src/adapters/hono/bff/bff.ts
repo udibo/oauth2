@@ -380,8 +380,13 @@ export interface HonoBffBackchannelOptions {
  */
 export interface BffCallbackError {
   /**
-   * OAuth2-style error code: the IDP's `error` (e.g. `access_denied`),
-   * `invalid_request` (missing `code`/`state`, a `state` this browser never
+   * OAuth2-style error code: the authorization server's `error` when it is
+   * one an authorization response may carry (RFC 6749 §4.1.2.1, OpenID
+   * Connect Core 1.0 §3.1.2.6, RFC 8707), such as `access_denied`, with the
+   * fixed description "the authorization server refused the sign-in" (its
+   * own `error_description` and any other code are not passed on: anyone can
+   * craft the callback URL; read the query from the request if needed),
+   * `invalid_request` (an `error` that is not such a code, missing `code`/`state`, a `state` this browser never
    * started — see {@link HonoBffOptions.loginStateTtlMs} — or an `iss` the
    * client refused, see `DirectClient.verifyAuthorizationResponseIssuer`),
    * `server_error` or `temporarily_unavailable` (discovery failed or
@@ -1418,6 +1423,28 @@ function assertStoresConfigured(options: Partial<HonoBffOptions>): void {
   }
 }
 
+const AUTHORIZATION_RESPONSE_ERRORS: ReadonlySet<string> = new Set([
+  "invalid_request",
+  "unauthorized_client",
+  "access_denied",
+  "unsupported_response_type",
+  "invalid_scope",
+  "server_error",
+  "temporarily_unavailable",
+  "invalid_target",
+  "interaction_required",
+  "login_required",
+  "account_selection_required",
+  "consent_required",
+  "invalid_request_uri",
+  "invalid_request_object",
+  "request_not_supported",
+  "request_uri_not_supported",
+  "registration_not_supported",
+]);
+
+const AUTHORIZATION_REFUSED = "the authorization server refused the sign-in";
+
 /**
  * Backend-for-Frontend adapter for Hono. Construct once per app, mount
  * `routes()` under `/auth`, and use `attachToken()` as middleware on
@@ -1951,10 +1978,13 @@ export class HonoBff {
       const issuerRefusal = await this.#issuerRefusal(c, params);
       if (issuerRefusal) return await fail(issuerRefusal);
 
-      if (params.get("error")) {
+      const refused = params.get("error");
+      if (refused) {
         return await fail({
-          error: params.get("error")!,
-          error_description: params.get("error_description") ?? "",
+          error: AUTHORIZATION_RESPONSE_ERRORS.has(refused)
+            ? refused
+            : "invalid_request",
+          error_description: AUTHORIZATION_REFUSED,
         });
       }
 
