@@ -38,8 +38,8 @@ use axum::body::Body;
 use axum::middleware::Next;
 use axum::routing::{MethodRouter, any, get, post};
 use bytes::Bytes;
-use http::header::SET_COOKIE;
 use http::HeaderValue;
+use http::header::SET_COOKIE;
 #[cfg(feature = "resource")]
 use udibo_oauth2::OAuth2Types;
 #[cfg(feature = "resource")]
