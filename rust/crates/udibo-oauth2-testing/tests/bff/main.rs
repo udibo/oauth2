@@ -17,6 +17,7 @@
 mod backchannel;
 mod cookie_defaults;
 mod csrf;
+mod extra_params;
 mod login_continuation;
 mod rp_logout;
 mod session_cookie_size;
