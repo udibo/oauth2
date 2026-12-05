@@ -43,6 +43,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 udibo-oauth2 = { path = "crates/udibo-oauth2", version = "0.1.0", default-features = false }
+udibo-oauth2-identity = { path = "crates/udibo-oauth2-identity", version = "0.1.0" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -352,9 +352,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `ResolvedToken` | `udibo_oauth2_identity::token_flow::ResolvedToken` |  |  |
 | `TokenFlowRecord` | `udibo_oauth2_identity::token_flow::TokenFlowRecord` |  |  |
 | `TokenFlowService` | `udibo_oauth2_identity::token_flow::TokenFlowService` |  |  |
-| `TokenFlowServiceOptions` | `udibo_oauth2_identity::token_flow::TokenFlowServiceOptions` |  |  |
+| `TokenFlowServiceOptions` |  |  | Not ported: `TokenFlowService::new(store)` takes the store; `with_clock` sets the clock. |
 | `TokenFlowStore` | `udibo_oauth2_identity::token_flow::TokenFlowStore` |  |  |
-| `TokenPurpose` | `udibo_oauth2_identity::token_flow::TokenPurpose` |  |  |
+| `TokenPurpose` | `udibo_oauth2_identity::token_flow::TokenPurpose` |  | A unit struct of `&str` constants (`TokenPurpose::PASSWORD_RESET`); purposes are plain strings, so applications can add their own. |
 | `TokenStatus` | `udibo_oauth2_identity::token_flow::TokenStatus` |  |  |
 | `buildResetUrl` | `udibo_oauth2_identity::delivery::build_reset_url` |  |  |
 | `buildSignInUrl` | `udibo_oauth2_identity::delivery::build_sign_in_url` |  |  |
@@ -388,23 +388,23 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `VerifyEmailResult` | `udibo_oauth2_identity::VerifyEmailResult` |  |  |
 | `VerifySignInCodeResult` | `udibo_oauth2_identity::VerifySignInCodeResult` |  |  |
 | `EmailOtpService` | `udibo_oauth2_identity::otp::EmailOtpService` |  |  |
-| `EmailOtpServiceOptions` | `udibo_oauth2_identity::otp::EmailOtpServiceOptions` |  |  |
+| `EmailOtpServiceOptions` |  |  | Not ported: `EmailOtpService::new(store)` with `with_digits`, `with_ttl`, `with_max_attempts`, `with_rate_limiter`, `with_protection_mode` and `with_clock`. |
 | `MemoryOtpStore` | `udibo_oauth2_identity::otp::MemoryOtpStore` |  |  |
 | `OtpRecord` | `udibo_oauth2_identity::otp::OtpRecord` |  |  |
 | `OtpStore` | `udibo_oauth2_identity::otp::OtpStore` |  |  |
 | `RequestedOtp` | `udibo_oauth2_identity::otp::RequestedOtp` |  |  |
-| `RequestOtpOptions` | `udibo_oauth2_identity::otp::RequestOtpOptions` |  |  |
-| `VerifyOtpOptions` | `udibo_oauth2_identity::otp::VerifyOtpOptions` |  |  |
+| `RequestOtpOptions` |  |  | Not ported: `EmailOtpService::request(email, purpose, &delivery)` takes the fields as arguments; `OtpDelivery` replaces `onDeliver`. |
+| `VerifyOtpOptions` |  |  | Not ported: `EmailOtpService::verify(email, purpose, code)` takes the fields as arguments. |
 | `VerifyOtpResult` | `udibo_oauth2_identity::otp::VerifyOtpResult` |  |  |
 | `AccountLockout` | `udibo_oauth2_identity::lockout::AccountLockout` |  |  |
 | `AccountLockoutLike` | `udibo_oauth2_identity::lockout::AccountLockoutLike` |  |  |
-| `AccountLockoutOptions` | `udibo_oauth2_identity::lockout::AccountLockoutOptions` |  |  |
+| `AccountLockoutOptions` |  |  | Not ported: `AccountLockout::new(store)` takes the required store; `with_max_attempts`, `with_lock_duration` and `with_clock` set the rest. |
 | `LockoutFailureResult` | `udibo_oauth2_identity::lockout::LockoutFailureResult` |  |  |
 | `LockoutRecord` | `udibo_oauth2_identity::lockout::LockoutRecord` |  |  |
 | `LockoutStatus` | `udibo_oauth2_identity::lockout::LockoutStatus` |  |  |
 | `LockoutStore` | `udibo_oauth2_identity::lockout::LockoutStore` |  |  |
 | `MemoryLockoutStore` | `udibo_oauth2_identity::lockout::MemoryLockoutStore` |  |  |
-| `MemoryLockoutStoreOptions` | `udibo_oauth2_identity::lockout::MemoryLockoutStoreOptions` |  |  |
+| `MemoryLockoutStoreOptions` |  |  | Not ported: `MemoryLockoutStore::new()` with `with_ttl(Option<Duration>)`, `with_max_entries(Option<NonZeroUsize>)` and `with_clock`; `None` stands for `Infinity`. |
 | `IdentityEvent` | `udibo_oauth2_identity::events::IdentityEvent` |  |  |
 | `IdentityEventHook` | `udibo_oauth2_identity::events::IdentityEventHook` |  |  |
 | `SignInCodeFailureReason` | `udibo_oauth2_identity::events::SignInCodeFailureReason` |  |  |
@@ -418,7 +418,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `MemoryRateLimitStore` | `udibo_oauth2_identity::rate_limit::MemoryRateLimitStore` |  |  |
 | `RateLimiter` | `udibo_oauth2_identity::rate_limit::RateLimiter` |  |  |
 | `RateLimiterLike` | `udibo_oauth2_identity::rate_limit::RateLimiterLike` |  |  |
-| `RateLimiterOptions` | `udibo_oauth2_identity::rate_limit::RateLimiterOptions` |  |  |
+| `RateLimiterOptions` |  |  | Not ported: `RateLimiter::new(store)` with `with_limit`, `with_window` and `with_clock`. |
 | `RateLimitResult` | `udibo_oauth2_identity::rate_limit::RateLimitResult` |  |  |
 | `RateLimitStore` | `udibo_oauth2_identity::rate_limit::RateLimitStore` |  |  |
 | `CaptchaOutcome` | `udibo_oauth2_identity::captcha::CaptchaOutcome` |  |  |
@@ -879,12 +879,12 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `runPasskeyChallengeStoreContractTests` | `udibo_oauth2_testing::contract::run_passkey_challenge_store_contract_tests` |  |  |
 | `runPasskeyStoreContractTests` | `udibo_oauth2_testing::contract::run_passkey_store_contract_tests` |  |  |
 | `runTokenFlowStoreContractTests` | `udibo_oauth2_testing::contract::run_token_flow_store_contract_tests` |  |  |
-| `TokenFlowStoreContractOptions` | `udibo_oauth2_testing::contract::TokenFlowStoreContractOptions` |  |  |
-| `OtpStoreContractOptions` | `udibo_oauth2_testing::contract::OtpStoreContractOptions` |  |  |
+| `TokenFlowStoreContractOptions` | `udibo_oauth2_testing::contract::TokenFlowStoreFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
+| `OtpStoreContractOptions` | `udibo_oauth2_testing::contract::OtpStoreFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
 | `runOtpStoreContractTests` | `udibo_oauth2_testing::contract::run_otp_store_contract_tests` |  |  |
-| `RateLimitStoreContractOptions` | `udibo_oauth2_testing::contract::RateLimitStoreContractOptions` |  |  |
+| `RateLimitStoreContractOptions` | `udibo_oauth2_testing::contract::RateLimitStoreFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
 | `runRateLimitStoreContractTests` | `udibo_oauth2_testing::contract::run_rate_limit_store_contract_tests` |  |  |
-| `LockoutStoreContractOptions` | `udibo_oauth2_testing::contract::LockoutStoreContractOptions` |  |  |
+| `LockoutStoreContractOptions` | `udibo_oauth2_testing::contract::LockoutStoreFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |
 | `runLockoutStoreContractTests` | `udibo_oauth2_testing::contract::run_lockout_store_contract_tests` |  |  |
 | `AuthRequestStorageContractOptions` | `udibo_oauth2_testing::contract::AuthRequestStorageContractOptions` |  |  |
 | `runAuthRequestStorageContractTests` | `udibo_oauth2_testing::contract::run_auth_request_storage_contract_tests` |  |  |

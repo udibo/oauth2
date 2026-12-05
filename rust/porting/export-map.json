@@ -1150,6 +1150,46 @@
     },
     "identity/password-policy.ts#PasswordPolicy": {
       "note": "Validators implement `PasswordValidator`; a closure `Fn(&str) -> Option<String>` is one."
+    },
+    "identity/token-flow.ts#TokenFlowServiceOptions": {
+      "skip": "`TokenFlowService::new(store)` takes the store; `with_clock` sets the clock."
+    },
+    "identity/rate-limit.ts#RateLimiterOptions": {
+      "skip": "`RateLimiter::new(store)` with `with_limit`, `with_window` and `with_clock`."
+    },
+    "identity/otp.ts#EmailOtpServiceOptions": {
+      "skip": "`EmailOtpService::new(store)` with `with_digits`, `with_ttl`, `with_max_attempts`, `with_rate_limiter`, `with_protection_mode` and `with_clock`."
+    },
+    "identity/lockout.ts#AccountLockoutOptions": {
+      "skip": "`AccountLockout::new(store)` takes the required store; `with_max_attempts`, `with_lock_duration` and `with_clock` set the rest."
+    },
+    "identity/lockout.ts#MemoryLockoutStoreOptions": {
+      "skip": "`MemoryLockoutStore::new()` with `with_ttl(Option<Duration>)`, `with_max_entries(Option<NonZeroUsize>)` and `with_clock`; `None` stands for `Infinity`."
+    },
+    "testing/contract/token-flow-store.ts#TokenFlowStoreContractOptions": {
+      "name": "TokenFlowStoreFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/otp-store.ts#OtpStoreContractOptions": {
+      "name": "OtpStoreFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/rate-limit-store.ts#RateLimitStoreContractOptions": {
+      "name": "RateLimitStoreFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/lockout-store.ts#LockoutStoreContractOptions": {
+      "name": "LockoutStoreFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "identity/otp.ts#RequestOtpOptions": {
+      "skip": "`EmailOtpService::request(email, purpose, &delivery)` takes the fields as arguments; `OtpDelivery` replaces `onDeliver`."
+    },
+    "identity/otp.ts#VerifyOtpOptions": {
+      "skip": "`EmailOtpService::verify(email, purpose, code)` takes the fields as arguments."
+    },
+    "identity/token-flow.ts#TokenPurpose": {
+      "note": "A unit struct of `&str` constants (`TokenPurpose::PASSWORD_RESET`); purposes are plain strings, so applications can add their own."
     }
   }
 }
