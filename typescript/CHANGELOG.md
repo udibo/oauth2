@@ -1,3 +1,9 @@
+## [0.100.0](https://github.com/udibo/oauth2/compare/0.99.2...0.100.0) (2026-12-05)
+
+### Features
+
+* **typescript:** add the discovery cache contract suite ([#409](https://github.com/udibo/oauth2/issues/409)) ([be4a847](https://github.com/udibo/oauth2/commit/be4a847ed94de38c4a81969d704cdb1fb5e99e26))
+
 ## [0.99.2](https://github.com/udibo/oauth2/compare/0.99.1...0.99.2) (2026-12-05)
 
 ### Bug Fixes
