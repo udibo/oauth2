@@ -1,22 +1,5 @@
 # Contract cases Rust lists but has not tagged yet, by the work that ports them.
 ids:
-  # The resource server and client (#301 to #305).
-  - token-flow-store/save-get/returns-null-unknown-token-hash
-  - token-flow-store/save-get/round-trips-every-field-saved
-  - token-flow-store/save-get/returns-expired-record-rather-than
-  - token-flow-store/save-get/keeps-records-different-hashes-independent
-  - token-flow-store/markconsumed/claims-live-record-stamps
-  - token-flow-store/markconsumed/refuses-record-already-consumed-keeping
-  - token-flow-store/markconsumed/refuses-unknown-token-hash
-  - token-flow-store/markconsumed/claims-token-exactly-n-concurrent
-  - token-flow-store/markconsumed/claims-both-tokens-two-different
-  - token-flow-store/replacepending/replaces-pairs-pending-records-new
-  - token-flow-store/replacepending/keeps-consumed-records-other-subjects
-  - token-flow-store/replacepending/leaves-exactly-n-concurrent-replacements
-  - token-flow-store/deletebysubject/drops-pending-tokens
-  - token-flow-store/deletebysubject/leaves-other-subjects-other-purposes
-  - token-flow-store/deletebysubject/no-op-pair-has-no
-  - token-flow-store/deletebysubject/keeps-already-consumed-record-so
   # BFF sessions (#311 to #317).
   - listable-session-service/returns-empty-list-user-without
   - listable-session-service/lists-only-owners-live-sessions

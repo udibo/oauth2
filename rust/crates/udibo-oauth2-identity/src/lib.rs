@@ -9,8 +9,15 @@ mod encoding;
 
 pub mod delivery;
 pub mod error;
+pub mod events;
 pub mod identifier;
+pub mod otp;
 pub mod password;
 pub mod password_policy;
+pub mod rate_limit;
 pub mod session;
 pub mod sign_in_link_binding;
+pub mod token_flow;
+
+#[cfg(test)]
+mod test_support;
