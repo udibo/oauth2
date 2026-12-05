@@ -3,6 +3,7 @@ package bff
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/udibo/oauth2/go"
@@ -22,22 +22,18 @@ const pendingCookie = "__Host-udibo-pending"
 type Options struct {
 	Client   *oauth2.DirectClient
 	Sessions SessionStore
-	Clock    func() time.Time
+	// AuthRequests holds browser-bound PKCE records. Replicas must share an
+	// atomic backend. A nil store uses a bounded process-local memory store.
+	AuthRequests oauth2.AuthRequestStorage
+	Clock        func() time.Time
 	// Origin is the public HTTPS origin. ProxyBase optionally mounts /api/.
 	Origin, Scope, ProxyBase string
 	// ResolveUser supplies verified claims. An implementation may use the
 	// issuer's UserInfo endpoint. Credentials never appear in /auth/session.
 	ResolveUser func(context.Context, *oauth2.ClientToken) (map[string]json.RawMessage, error)
 }
-type pendingFlow struct {
-	req               *oauth2.AuthorizationRequest
-	binding, replaces [32]byte
-	expires           time.Time
-}
 type Handler struct {
 	opts           Options
-	mu             sync.Mutex
-	flows          map[string]pendingFlow
 	upstreamOrigin string
 }
 
@@ -49,7 +45,13 @@ func New(o Options) (*Handler, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || o.Origin != "https://"+u.Host {
 		return nil, errors.New("BFF requires a public HTTPS origin")
 	}
-	h := &Handler{opts: o, flows: map[string]pendingFlow{}}
+	if o.AuthRequests == nil {
+		o.AuthRequests, err = oauth2.NewMemoryAuthRequestStorage(o.Clock, 10000)
+		if err != nil {
+			return nil, err
+		}
+	}
+	h := &Handler{opts: o}
 	if o.ProxyBase != "" {
 		up, err := url.Parse(o.ProxyBase)
 		if err != nil || up.Scheme != "https" || up.Host == "" || up.User != nil || up.Fragment != "" {
@@ -118,56 +120,35 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 var errRequest = errors.New("invalid browser request")
 
+func browserBinding(pending, session string) string {
+	// The fixed-length session digest also binds anonymous (empty) sessions.
+	sessionHash := sha256.Sum256([]byte(session))
+	return pending + "." + hex.EncodeToString(sessionHash[:])
+}
+
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
-	req, err := h.opts.Client.Authorize(r.Context(), h.opts.Origin+"/auth/callback", h.opts.Scope)
+	pending := readBrowserCookie(r, pendingCookie)
+	if pending == "" {
+		pending = cookieID()
+	}
+	binding := browserBinding(pending, readBrowserCookie(r, sessionCookie))
+	target, err := h.opts.Client.AuthorizeStored(r.Context(), h.opts.AuthRequests, binding, h.opts.Origin+"/auth/callback", h.opts.Scope)
 	if err != nil {
 		return err
 	}
-	u, err := url.Parse(req.URL)
-	if err != nil {
-		return err
-	}
-	state := u.Query().Get("state")
-	if state == "" {
-		return errRequest
-	}
-	binding := readBrowserCookie(r, pendingCookie)
-	if binding == "" {
-		binding = cookieID()
-	}
-	now := h.opts.Clock()
-	h.mu.Lock()
-	for k, f := range h.flows {
-		if !now.Before(f.expires) {
-			delete(h.flows, k)
-		}
-	}
-	h.flows[state] = pendingFlow{req: req, binding: sha256.Sum256([]byte(binding)), replaces: sha256.Sum256([]byte(readBrowserCookie(r, sessionCookie))), expires: now.Add(10 * time.Minute)}
-	h.mu.Unlock()
-	putCookie(w, pendingCookie, binding, 600)
-	http.Redirect(w, r, req.URL, http.StatusFound)
+	putCookie(w, pendingCookie, pending, 600)
+	http.Redirect(w, r, target, http.StatusFound)
 	return nil
 }
+
 func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
-	q, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(q["state"]) != 1 {
+	pending := readBrowserCookie(r, pendingCookie)
+	if pending == "" {
 		return errRequest
 	}
-	state := q.Get("state")
-	binding := readBrowserCookie(r, pendingCookie)
 	old := readBrowserCookie(r, sessionCookie)
-	h.mu.Lock()
-	flow, ok := h.flows[state]
-	if !ok || binding == "" || sha256.Sum256([]byte(binding)) != flow.binding || sha256.Sum256([]byte(old)) != flow.replaces {
-		h.mu.Unlock()
-		return errRequest
-	}
-	delete(h.flows, state)
-	h.mu.Unlock()
-	if !h.opts.Clock().Before(flow.expires) {
-		return errRequest
-	}
-	token, err := flow.req.Callback(r.Context(), h.opts.Origin+"/auth/callback?"+r.URL.RawQuery)
+	redirect := h.opts.Origin + "/auth/callback"
+	token, err := h.opts.Client.CallbackStored(r.Context(), h.opts.AuthRequests, browserBinding(pending, old), redirect, redirect+"?"+r.URL.RawQuery)
 	if err != nil {
 		return errRequest
 	}

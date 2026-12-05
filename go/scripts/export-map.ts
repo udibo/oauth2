@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_exports.ts";
 
 const implemented: Record<string, string> = {
+  AuthRequestRecord: "AuthRequestRecord", AuthRequestStorage: "AuthRequestStorage",
+  MemoryAuthRequestStorage: "MemoryAuthRequestStorage", MemoryAuthRequestStorageOptions: "NewMemoryAuthRequestStorage parameters",
+  runAuthRequestStorageContractTests: "contracttest.AuthRequests (scoped clear and atomic take)",
   matchRedirectUri:"MatchRedirectURI", isPublicSuffix:"IsPublicSuffix",
   LEGACY_PBKDF2_ITERATIONS:"identity.LegacyPasswordIterations",
   honoIdentityRoutes:"identity.NewHandler", HonoIdentityOptions:"identity.HandlerOptions",

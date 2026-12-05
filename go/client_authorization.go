@@ -73,7 +73,7 @@ func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI, sco
 	if err != nil {
 		return nil, err
 	}
-	p := &pendingAuthorization{client: c, state: NewVerifier(), verifier: NewVerifier(), redirect: redirectURI, issuer: memberString(fields, "issuer"), expires: c.options.Clock().Add(10 * time.Minute)}
+	p := &pendingAuthorization{client: c, state: NewVerifier(), verifier: NewVerifier(), redirect: redirectURI, issuer: memberString(fields, "issuer"), expires: c.options.Clock().Add(authRequestLifetime)}
 	if v := fields["authorization_response_iss_parameter_supported"]; v != nil {
 		var required *bool
 		if json.Unmarshal(v, &required) != nil || required == nil {
@@ -103,14 +103,11 @@ func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI, sco
 	return &AuthorizationRequest{URL: u.String(), pending: p}, nil
 }
 
-// Callback validates the reply and consumes the pending request before the
-// network exchange. Its token result is for OAuth access, not user identity.
-func (a *AuthorizationRequest) Callback(ctx context.Context, raw string) (*ClientToken, error) {
-	if a == nil || a.pending == nil {
-		return nil, errors.New("missing pending authorization")
+func callbackQuery(redirect, raw string) (url.Values, error) {
+	expected, err := url.Parse(redirect)
+	if err != nil {
+		return nil, err
 	}
-	p := a.pending
-	expected, _ := url.Parse(p.redirect)
 	u, err := url.Parse(raw)
 	if err != nil || u.User != nil || strings.Contains(raw, "#") || u.Scheme != expected.Scheme || u.Host != expected.Host || u.EscapedPath() != expected.EscapedPath() {
 		return nil, errors.New("callback redirect mismatch")
@@ -129,6 +126,24 @@ func (a *AuthorizationRequest) Callback(ctx context.Context, raw string) (*Clien
 			return nil, errors.New("repeated callback parameter")
 		}
 	}
+	return query, nil
+}
+
+// Callback validates the reply and consumes the pending request before the
+// network exchange. Its token result is for OAuth access, not user identity.
+func (a *AuthorizationRequest) Callback(ctx context.Context, raw string) (*ClientToken, error) {
+	if a == nil || a.pending == nil {
+		return nil, errors.New("missing pending authorization")
+	}
+	p := a.pending
+	query, err := callbackQuery(p.redirect, raw)
+	if err != nil {
+		return nil, err
+	}
+	return p.exchangeCallback(ctx, query)
+}
+
+func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.Values) (*ClientToken, error) {
 	if subtle.ConstantTimeCompare([]byte(p.state), []byte(query.Get("state"))) != 1 {
 		return nil, errors.New("callback state mismatch")
 	}
