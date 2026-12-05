@@ -46,6 +46,8 @@ pub mod discovery_cache;
 pub mod dpop_replay_store;
 pub mod dpop_token_storage;
 #[cfg(feature = "identity")]
+pub mod lockout_store;
+#[cfg(feature = "identity")]
 pub mod otp_store;
 #[cfg(feature = "identity")]
 pub mod rate_limit_store;
@@ -750,9 +752,11 @@ pub use crate::{
 };
 #[cfg(feature = "identity")]
 pub use crate::{
-    run_otp_store_contract_tests, run_rate_limit_store_contract_tests,
-    run_token_flow_store_contract_tests,
+    run_lockout_store_contract_tests, run_otp_store_contract_tests,
+    run_rate_limit_store_contract_tests, run_token_flow_store_contract_tests,
 };
+#[cfg(feature = "identity")]
+pub use lockout_store::LockoutStoreFixture;
 #[cfg(feature = "identity")]
 pub use otp_store::OtpStoreFixture;
 #[cfg(feature = "identity")]

@@ -11,6 +11,7 @@ pub mod delivery;
 pub mod error;
 pub mod events;
 pub mod identifier;
+pub mod lockout;
 pub mod otp;
 pub mod password;
 pub mod password_policy;
