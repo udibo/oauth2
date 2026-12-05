@@ -24,6 +24,8 @@
 | DirectClient discovery, client credentials and introspection | NewDirectClient, DirectClient.ClientCredentialsToken, DirectClient.Introspect |
 | IntrospectionTokenReader, ResourceServer bearer middleware | IntrospectionTokenReader.GetToken, BearerHandler, RequestToken |
 | DirectClient.login, handleAuthorizationCallback, refresh, revoke and request | DirectClient.Authorize, AuthorizationRequest.Callback, DirectClient.Refresh, Revoke and DoBearer |
+| JwksTokenReader, RS256 compact signing | NewJWKSTokenReader, JWKSTokenReader.GetToken, oauthcrypto.SignRS256 |
+| DPoP client and resource proof verification | DPoPKey, DPoPVerifier, DPoPHandler and DirectClient.DoResource |
 
 ## Pending export groups
 

@@ -170,21 +170,6 @@
     "issue": "https://github.com/udibo/oauth2/issues/429"
   },
   {
-    "id": "dpop.resource.proof-required",
-    "reason": "The Go authorization and resource server harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "dpop.resource.other-key-refused",
-    "reason": "The Go authorization and resource server harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "dpop.resource.missing-ath",
-    "reason": "The Go authorization and resource server harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
     "id": "dpop.proof.jti-replay",
     "reason": "The Go authorization and resource server harness is pending.",
     "issue": "https://github.com/udibo/oauth2/issues/429"
@@ -563,30 +548,5 @@
     "id": "token-exchange.target.audience-without-policy",
     "reason": "The Go authorization and resource server harness is pending.",
     "issue": "https://github.com/udibo/oauth2/issues/429"
-  },
-  {
-    "id": "client.dpop.token-request-proof",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.dpop.nonce-retry",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.safety.private-network-refused",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "client.tokens.refresh-on-invalid-token",
-    "reason": "The Go client harness is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
-  },
-  {
-    "id": "cross.dpop.bound-call",
-    "reason": "The Go cross-language harness integration is pending.",
-    "issue": "https://github.com/udibo/oauth2/issues/426"
   }
 ]

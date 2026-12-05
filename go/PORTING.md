@@ -43,7 +43,7 @@ through application callbacks. Its optional issuer and audience constrain the
 introspection result. `BearerHandler` authenticates an Authorization header
 and places the verified token in the downstream request context. It rejects
 sender-bound tokens and checks each required scope before invoking the handler.
-Form and query credential transport, JWKS and DPoP are tracked
+Form and query credential transport are tracked
 in the Go plan.
 
 The interoperability tests run the shared resource bearer scenarios with Go
@@ -62,3 +62,26 @@ the issuer omits its replacement. `DoBearer` requires a trusted resource origin
 chosen by the application. It checks the request against that origin before
 attaching the credential. A successful callback supplies OAuth credentials.
 Applications that establish OIDC identity also need ID token verification.
+
+The JWKS reader uses go-jose v4 for asymmetric signature verification and
+accepts ES256 and RS256 by default. It requires the RFC 9068 access-token
+profile, the issuer and the resource audience. A valid signature is checked
+before any model lookup. The reader refetches the key set after 30 seconds
+using the injected clock. Unknown key IDs share that cache, bounding issuer
+requests during rotation. A failed refresh reaches the caller as an
+operational error. RS256 signing accepts crypto.Signer for hardware-backed
+keys and uses the reference member ordering for deterministic shared vectors.
+
+DPoP uses a P-256 signing key supplied by the application. Proofs bind the
+method, public URL and, for resource requests, the access token. The resource
+handler builds the expected URL from its configured public origin and checks
+the embedded key against the token confirmation before spending the proof.
+The token client retries a nonce challenge once with a fresh proof.
+Server-issued nonce policy and proactive nonce caching remain open in #424
+and #425.
+
+With `DisallowPrivateNetwork`, the built-in transport checks the resolved
+peer during dialing and connects directly. Applications using a custom
+transport own its network policy. `DoResourceWithRefresh` makes one retry
+for a replayable request after a matching invalid-token challenge and returns
+the updated credential to the session owner.
