@@ -36,7 +36,7 @@ use super::session_store::{
 };
 use crate::client::{
     AuthRequestRecord, AuthRequestStorage, DirectClient, ExchangeOptions, LoginOptions,
-    SessionState, UserInfoClaims, authorize_param_name_refusal,
+    RecordedMaxAge, SessionState, UserInfoClaims, authorize_param_name_refusal,
 };
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::{base64url_decode, base64url_encode, sha256_hash, timing_safe_equal_string};
@@ -850,7 +850,7 @@ impl Bff {
         }
         let recording = Recording {
             storage: inner.auth_requests.for_request(&jar),
-            max_age: Some(inner.extra.max_age),
+            max_age: RecordedMaxAge::requested(inner.extra.max_age),
             scope_forwarded: inner.extra.scope_forwarded,
             replaces_session: inner.session_to_replace(&jar).await,
         };
@@ -1000,8 +1000,11 @@ impl Bff {
             .and_then(Value::as_str)
             .map(str::to_owned);
         let (max_age, scope_forwarded) = match exchanged.max_age {
-            None => (inner.extra.max_age, inner.extra.scope_forwarded),
-            Some(recorded) => (recorded, exchanged.scope_forwarded != Some(false)),
+            RecordedMaxAge::NotRecorded => (inner.extra.max_age, inner.extra.scope_forwarded),
+            RecordedMaxAge::NotRequested => (None, exchanged.scope_forwarded != Some(false)),
+            RecordedMaxAge::Seconds(seconds) => {
+                (Some(seconds), exchanged.scope_forwarded != Some(false))
+            }
         };
         if let Some(max_age) = max_age
             && (id_token.is_some() || scope_forwarded)
@@ -2023,7 +2026,7 @@ fn end_session_url(
 /// client stores.
 struct Recording {
     storage: Arc<dyn AuthRequestStorage>,
-    max_age: Option<Option<u64>>,
+    max_age: RecordedMaxAge,
     scope_forwarded: bool,
     replaces_session: Option<crate::secret::SecretString>,
 }

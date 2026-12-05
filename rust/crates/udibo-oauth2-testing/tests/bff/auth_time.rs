@@ -14,7 +14,9 @@ use udibo_oauth2::bff::{
     AuthRequestStorageFactory, BffBuilder, BffCallbackError, CookieOptions,
     EncryptedCookieAuthRequestStorage, MemoryAuthRequestStorageFactory, OnCallbackError,
 };
-use udibo_oauth2::client::{AuthRequestRecord, AuthRequestStorage, MemoryAuthRequestStorage};
+use udibo_oauth2::client::{
+    AuthRequestRecord, AuthRequestStorage, MemoryAuthRequestStorage, RecordedMaxAge,
+};
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::services::async_trait;
 
@@ -473,7 +475,7 @@ fn refuses_a_missing_id_token_when_the_recorded_scope_source_is_missing() {
 }
 
 fn without_recorded_controls(record: &mut AuthRequestRecord) {
-    record.max_age = None;
+    record.max_age = RecordedMaxAge::NotRecorded;
     record.scope_forwarded = None;
 }
 

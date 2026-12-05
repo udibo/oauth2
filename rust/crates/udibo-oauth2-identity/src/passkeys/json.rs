@@ -152,19 +152,46 @@ pub struct AuthenticatorAssertionResponseJson {
     pub authenticator_data: String,
     /// The signature, base64url.
     pub signature: String,
-    /// The user handle, base64url: `None` when the member is absent,
-    /// `Some(None)` when it is `null` (which never verifies, as in the
-    /// TypeScript service).
-    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
-    pub user_handle: Option<Option<String>>,
+    /// The user handle. A `null` one never verifies, as in the TypeScript
+    /// service.
+    #[serde(skip_serializing_if = "UserHandle::is_absent")]
+    pub user_handle: UserHandle,
 }
 
-fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
+/// The `userHandle` member of an assertion response, whose absence and
+/// `null` mean different things.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum UserHandle {
+    /// The member is absent.
+    #[default]
+    Absent,
+    /// The member is `null`.
+    Null,
+    /// The user handle, base64url.
+    Present(String),
+}
+
+impl UserHandle {
+    /// Whether the member is absent.
+    #[must_use]
+    pub fn is_absent(&self) -> bool {
+        matches!(self, Self::Absent)
+    }
+}
+
+impl Serialize for UserHandle {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Absent | Self::Null => serializer.serialize_none(),
+            Self::Present(handle) => serializer.serialize_str(handle),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for UserHandle {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Option::<String>::deserialize(deserializer)?.map_or(Self::Null, Self::Present))
+    }
 }
 
 /// The browser's `navigator.credentials.get()` result, as `toJSON()`

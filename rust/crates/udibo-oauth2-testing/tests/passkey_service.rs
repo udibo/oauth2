@@ -32,7 +32,7 @@ use udibo_oauth2_identity::passkeys::{
     MemoryPasskeyStore, PASSKEY_AMR, Passkey, PasskeyAddResult, PasskeyAlgorithm,
     PasskeyAuthenticationOptions, PasskeyConfigError, PasskeyRegistration, PasskeyRelyingParty,
     PasskeyService, PasskeyStore, PasskeyUse, PasskeyUser, PasskeyVerification,
-    PublicKeyCredentialParameters,
+    PublicKeyCredentialParameters, UserHandle,
 };
 use udibo_oauth2_identity::rate_limit::{
     MemoryRateLimitStore, ProtectionMode, RateLimitResult, RateLimiter, RateLimiterLike,
@@ -1602,7 +1602,7 @@ mod authentication {
             let mut response = authenticator
                 .authenticate(&ceremony.options, Default::default())
                 .unwrap();
-            response.response.user_handle = Some(Some("dXNlci1ib2I".to_owned()));
+            response.response.user_handle = UserHandle::Present("dXNlci1ib2I".to_owned());
             assert_eq!(
                 setup
                     .passkeys

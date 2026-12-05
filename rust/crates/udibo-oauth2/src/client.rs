@@ -59,6 +59,6 @@ pub use discovery_cache::{
 pub use events::{ClientEvent, EventBus, LogoutReason, Subscription};
 pub use storage::{
     AuthRequestRecord, AuthRequestStorage, DEFAULT_AUTH_REQUEST_TTL, DEFAULT_MAX_AUTH_REQUESTS,
-    MemoryAuthRequestStorage, MemoryRefreshTokenStorage, MemoryTokenStorage, RefreshTokenStorage,
-    TokenBundle, TokenStorage,
+    MemoryAuthRequestStorage, MemoryRefreshTokenStorage, MemoryTokenStorage, RecordedMaxAge,
+    RefreshTokenStorage, TokenBundle, TokenStorage,
 };
