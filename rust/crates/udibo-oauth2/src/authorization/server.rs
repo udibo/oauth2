@@ -505,14 +505,16 @@ where
             }
             return Ok(None);
         };
-        let url = endpoint_url(context, Endpoint::Token)
-            .and_then(|url| Url::parse(&url).ok())
-            .ok_or_else(|| {
-                OAuth2Error::new(
-                    ErrorCode::Server,
-                    "DPoP needs a resolved token endpoint URL",
-                )
-            })?;
+        let configured = endpoint_url(context, Endpoint::Token).ok_or_else(|| {
+            OAuth2Error::new(
+                ErrorCode::Server,
+                "DPoP needs a resolved token endpoint URL",
+            )
+        })?;
+        // An unparsable endpoint matches no proof's htu, as in TypeScript.
+        let url = Url::parse(&configured)
+            .or_else(|_| Url::parse("about:invalid"))
+            .map_err(OAuth2Error::unexpected)?;
         let nonce_required = match dpop.nonce() {
             Some(nonce) => nonce.required(Some(client)).await?,
             None => false,

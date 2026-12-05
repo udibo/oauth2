@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use futures_executor::block_on;
-use http::header::{AUTHORIZATION, CONTENT_TYPE, HOST};
+use http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, HOST, PRAGMA};
 use http::{Method, StatusCode};
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey};
@@ -53,6 +53,9 @@ impl Client for TestClient {
     }
 
     fn grants(&self) -> &[String] {
+        if self.id == "no-grants" {
+            return &[];
+        }
         static GRANTS: std::sync::LazyLock<Vec<String>> =
             std::sync::LazyLock::new(|| vec!["client_credentials".to_owned(), NO_BIND.to_owned()]);
         &GRANTS
@@ -164,6 +167,20 @@ struct Nonces {
     asked: Arc<AtomicUsize>,
 }
 
+/// Nonces with the default `required`.
+struct Always;
+
+#[async_trait]
+impl DpopNonceOptions<App> for Always {
+    async fn issue(&self) -> Result<String, OAuth2Error> {
+        Ok("server-nonce".to_owned())
+    }
+
+    async fn check(&self, nonce: &str) -> Result<bool, OAuth2Error> {
+        Ok(nonce == "server-nonce")
+    }
+}
+
 #[async_trait]
 impl DpopNonceOptions<App> for Nonces {
     async fn issue(&self) -> Result<String, OAuth2Error> {
@@ -196,6 +213,17 @@ fn fixture_with(
 ) -> Fixture {
     let mut context = MemoryContext::<App>::with_clock(issuer, Arc::new(At));
     context.endpoints.token = token_endpoint.map(str::to_owned);
+    context
+        .clients
+        .add(
+            TestClient {
+                id: "no-grants".to_owned(),
+                dpop: false,
+            },
+            Some("secret"),
+            None,
+        )
+        .unwrap();
     for (id, dpop) in [("app", false), ("bound", true)] {
         context
             .clients
@@ -447,6 +475,8 @@ fn asks_for_the_server_nonce_then_accepts_a_proof_carrying_it() {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"], "use_dpop_nonce");
     assert_eq!(response.headers()[DPOP_NONCE], "server-nonce");
+    assert_eq!(response.headers()[CACHE_CONTROL], "no-store");
+    assert_eq!(response.headers()[PRAGMA], "no-cache");
 
     let retried = token_request(
         "app",
@@ -496,6 +526,72 @@ fn advertises_es256_proofs_in_metadata_only_when_dpop_is_configured() {
     assert!(
         metadata(&fixture_with(Some(ISSUER), None, None))
             .get("dpop_signing_alg_values_supported")
+            .is_none()
+    );
+}
+
+#[test]
+fn requires_a_nonce_from_every_client_when_the_hook_names_no_exemption() {
+    let fixture = fixture_with(Some(ISSUER), None, Some(dpop_options().with_nonce(Always)));
+    let request = token_request(
+        "app",
+        "client_credentials",
+        Some(&ProofKey::new(7).proof("p1", TOKEN_URL, None)),
+    );
+    let (response, body) = send(&fixture, &request);
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "use_dpop_nonce");
+}
+
+#[test]
+fn serves_bearer_clients_and_refuses_every_proof_when_the_endpoint_is_unparsable() {
+    let fixture = fixture_with(Some(ISSUER), Some("/token"), Some(dpop_options()));
+    let (response, body) = send(&fixture, &token_request("app", "client_credentials", None));
+    assert_eq!(response.status(), StatusCode::OK, "{body}");
+    assert_eq!(body["token_type"], "Bearer");
+    let request = token_request(
+        "app",
+        "client_credentials",
+        Some(&ProofKey::new(7).proof("p1", "/token", None)),
+    );
+    let (response, body) = send(&fixture, &request);
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_dpop_proof");
+    assert_eq!(body["error_description"], "DPoP proof htu does not match");
+}
+
+#[test]
+fn authenticates_and_authorizes_the_client_before_checking_the_proof() {
+    let fixture = fixture();
+    let garbage = Some("not a proof");
+    let mut wrong_secret = token_request("app", "client_credentials", garbage);
+    wrong_secret.headers_mut().insert(
+        AUTHORIZATION,
+        encode_basic_auth("app", "wrong").parse().unwrap(),
+    );
+    let (response, body) = send(&fixture, &wrong_secret);
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{body}");
+    assert_eq!(body["error"], "invalid_client");
+    let (response, body) = send(
+        &fixture,
+        &token_request("no-grants", "client_credentials", garbage),
+    );
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "unauthorized_client");
+}
+
+#[test]
+fn checks_the_proof_before_the_grant_issues() {
+    let fixture = fixture();
+    let (response, body) = send(
+        &fixture,
+        &token_request("app", NO_BIND, Some("not a proof")),
+    );
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_dpop_proof");
+    assert!(
+        block_on(fixture.context.tokens.get_token("unbound"))
+            .unwrap()
             .is_none()
     );
 }
