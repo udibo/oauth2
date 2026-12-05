@@ -20,6 +20,7 @@ use crate::test_support::ManualClock;
 use crate::token_flow::{MemoryTokenFlowStore, TokenFlowStore};
 
 mod basics;
+mod cancel_safety;
 mod concurrent_lockout;
 mod events;
 mod lockout;
