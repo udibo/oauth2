@@ -1,3 +1,9 @@
+## [0.103.0](https://github.com/udibo/oauth2/compare/0.102.1...0.103.0) (2026-12-05)
+
+### Features
+
+* **typescript:** check that a discovery follower's cancellation keeps the shared load ([#453](https://github.com/udibo/oauth2/issues/453)) ([70e0a75](https://github.com/udibo/oauth2/commit/70e0a7556dbad433cdf6a2fa25309e0ef3757cd9))
+
 ## [0.102.1](https://github.com/udibo/oauth2/compare/0.102.0...0.102.1) (2026-12-05)
 
 ### Bug Fixes
