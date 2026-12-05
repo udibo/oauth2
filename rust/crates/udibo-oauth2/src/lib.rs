@@ -53,8 +53,11 @@ pub mod secret;
 #[cfg(any(feature = "resource", feature = "authorization"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "resource", feature = "authorization"))))]
 pub mod services;
-#[cfg(any(feature = "resource", feature = "client"))]
-#[cfg_attr(docsrs, doc(cfg(any(feature = "resource", feature = "client"))))]
+#[cfg(any(feature = "resource", feature = "client", feature = "reqwest"))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(feature = "resource", feature = "client", feature = "reqwest")))
+)]
 pub mod transport;
 mod types;
 pub mod url;
