@@ -12,6 +12,7 @@ Rust API. Run every command from `rust/`.
 | `udibo-oauth2-axum` | axum adapters, one feature per role |
 | `udibo-oauth2-testing` | Test helpers for applications: in-memory stores, fixed clocks, token builders |
 | `udibo-oauth2-cli` | The `udibo-oauth2` binary |
+| `examples/*` | Runnable examples, ports of `typescript/examples/` (`publish = false`) |
 
 Port a module by [`PORTING.md`](PORTING.md): its workflow, naming rule,
 pattern map, traps and review rule. [`EXPORTS.md`](EXPORTS.md), generated from
