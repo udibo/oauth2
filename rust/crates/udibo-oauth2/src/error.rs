@@ -563,9 +563,7 @@ pub fn error_response(error: &OAuth2Error) -> Response {
     *response.status_mut() = error.status();
     let headers = response.headers_mut();
     for (name, value) in error.headers() {
-        if name != CONTENT_TYPE {
-            headers.append(name, value.clone());
-        }
+        headers.append(name, value.clone());
     }
     headers.insert(
         CONTENT_TYPE,

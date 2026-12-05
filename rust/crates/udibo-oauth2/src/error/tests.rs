@@ -359,3 +359,18 @@ fn error_response_answers_with_a_changed_status() {
         StatusCode::PAYLOAD_TOO_LARGE
     );
 }
+
+#[test]
+fn error_response_keeps_every_value_of_a_repeated_header() {
+    let mut error = OAuth2Error::from(ErrorCode::InvalidRequest);
+    let headers = error.headers_mut();
+    headers.append(http::header::SET_COOKIE, HeaderValue::from_static("a=1"));
+    headers.append(http::header::SET_COOKIE, HeaderValue::from_static("b=2"));
+    let response = error_response(&error);
+    let values: Vec<_> = response
+        .headers()
+        .get_all(http::header::SET_COOKIE)
+        .iter()
+        .collect();
+    assert_eq!(values, ["a=1", "b=2"]);
+}
