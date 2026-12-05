@@ -1296,6 +1296,28 @@ describe("DeviceAuthorizationGrant", () => {
       ).toBe(undefined);
     });
 
+    it("still answers the store's refusal when spending the approval fails", async () => {
+      const { tokenService, deviceAuthorizationService, poll } =
+        await createExchangingGrant();
+      using _refused = vi
+        .spyOn(tokenService, "exchangeDeviceCode")
+        .mockResolvedValueOnce({
+          kind: "refused",
+          error: new InvalidScopeError("scope no longer allowed"),
+        });
+      using _revoke = vi
+        .spyOn(deviceAuthorizationService, "revoke")
+        .mockRejectedValueOnce(new Error("store down"));
+      using logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      await rejection(poll(), InvalidScopeError, "scope no longer allowed");
+
+      expect(logged).toHaveBeenCalledWith(
+        "[@udibo/oauth2] could not consume the device code of a refused exchange:",
+        "store down",
+      );
+    });
+
     it("spends the approval when the store throws an OAuth2 client error", async () => {
       const { tokenService, deviceAuthorizationService, poll } =
         await createExchangingGrant();
