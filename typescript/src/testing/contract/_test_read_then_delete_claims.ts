@@ -12,12 +12,12 @@ import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
 } from "../services.ts";
 import { runAuthorizationCodeServiceContractTests } from "./authorization-code.ts";
 import { runDeviceAuthorizationServiceContractTests } from "./device-authorization.ts";
-import { runTokenServiceContractTests } from "./token.ts";
+import { runTokenStoreContractTests } from "./token.ts";
 
 /**
  * Answers a claim from a read and then deletes in a separate step. Every call
@@ -71,7 +71,7 @@ function overridden<T extends object>(target: T, overrides: Overrides<T>): T {
 type TestToken = Token<TestClient, TestUser, BasicScope>;
 
 function stored(
-  tokens: MemoryTokenService<TestClient, TestUser>,
+  tokens: MemoryTokenStore<TestClient, TestUser>,
   value: string,
   tokenType: TokenTypeHint,
 ): Promise<TestToken | undefined> {
@@ -401,11 +401,11 @@ if (fault === "code-revoke") {
     addClient,
   });
 } else {
-  runTokenServiceContractTests<TestClient, TestUser>({
+  runTokenStoreContractTests<TestClient, TestUser>({
     describeName: "a token store whose revoke reads then deletes",
     makeServices: () => {
       const services = memoryServices();
-      const tokens = new MemoryTokenService<TestClient, TestUser>(services);
+      const tokens = new MemoryTokenStore<TestClient, TestUser>(services);
       const claims = new ReadThenDelete();
       const tokenService = overridden(tokens, {
         revoke: (value: string, tokenType: TokenTypeHint) =>

@@ -14,7 +14,7 @@ import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -49,6 +49,13 @@ import { MemoryDiscoveryCache } from "./discovery-cache.ts";
 import { controlTimeouts } from "../_test_timeouts.ts";
 import { serveNoHeaders, serveStalledBody } from "./_test_interrupted_body.ts";
 import type { OAuth2ClientEvent } from "./events.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+} from "../server/services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const ISSUER = "http://localhost";
 const TOKEN_URL = `${ISSUER}/token`;
@@ -91,7 +98,7 @@ async function buildFixture() {
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     authorizationCodeService,
@@ -106,20 +113,38 @@ async function buildFixture() {
   await clientService.add(testPublicClient, undefined, testUser.id);
 
   const authorizationCodeGrant = new AuthorizationCodeGrant({
-    resolve: () => ({ clientService, tokenService, authorizationCodeService }),
+    resolve: () => ({
+      clientService,
+      tokenService,
+      authorizationCodeService,
+      tokenPolicy,
+      tokenGenerator,
+    }),
     allowRefreshToken: true,
   });
   const clientCredentialsGrant = new ClientCredentialsGrant({
-    resolve: () => ({ clientService, tokenService }),
+    resolve: () => ({
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+    }),
   });
   const refreshTokenGrant = new RefreshTokenGrant({
-    resolve: () => ({ clientService, tokenService }),
+    resolve: () => ({
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+    }),
   });
   const deviceAuthorizationGrant = new DeviceAuthorizationGrant({
     resolve: () => ({
       clientService,
       tokenService,
       deviceAuthorizationService,
+      tokenPolicy,
+      tokenGenerator,
     }),
     allowRefreshToken: true,
   });

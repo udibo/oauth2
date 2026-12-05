@@ -23,7 +23,6 @@ import { isIPv4 } from "node:net";
 
 import { serve as serveNode } from "@hono/node-server";
 
-import type { AuthenticationContext } from "../../models/authentication.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { BasicScope } from "../../models/scope.ts";
 import {
@@ -36,10 +35,15 @@ import { AuthorizationCodeGrant } from "../../server/grants/authorization-code.t
 import { ClientCredentialsGrant } from "../../server/grants/client-credentials.ts";
 import { PasswordGrant } from "../../server/grants/password.ts";
 import { RefreshTokenGrant } from "../../server/grants/refresh-token.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+  type TokenGenerator,
+} from "../../server/services/token.ts";
 import { satisfiesAuthenticationRequest } from "../../server/authentication-request.ts";
 import {
   checkClientTokenSizes,
-  createJwtAccessTokenGenerator,
+  jwtTokenGenerator,
   type SigningKey,
   type SigningKeyProvider,
   StaticSigningKeyProvider,
@@ -57,8 +61,7 @@ import { safeReturnTo } from "../../utils/url.ts";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
-  type MemoryTokenServiceOptions,
+  MemoryTokenStore,
   MemoryUserService,
 } from "../../testing/services.ts";
 
@@ -136,48 +139,30 @@ interface DevIdpState {
   secrets: Map<string, string>;
 }
 
-class DevIdpTokenService extends MemoryTokenService<
-  ClientInterface,
-  DevIdpUser,
-  BasicScope
-> {
-  readonly #jwtAudiences: ReadonlyMap<string, string>;
-  readonly #signingKeys: SigningKeyProvider;
-  readonly #issuer: { value: string };
-
-  constructor(
-    options: MemoryTokenServiceOptions<ClientInterface, DevIdpUser, BasicScope>,
-    jwt: {
-      audiences: ReadonlyMap<string, string>;
-      signingKeys: SigningKeyProvider;
-      issuer: { value: string };
+function devIdpTokenGenerator(jwt: {
+  audiences: ReadonlyMap<string, string>;
+  signingKeys: SigningKeyProvider;
+  issuer: { value: string };
+  lifetimeSeconds: number;
+}): TokenGenerator<ClientInterface, DevIdpUser, BasicScope> {
+  const opaque = opaqueTokenGenerator<
+    ClientInterface,
+    DevIdpUser,
+    BasicScope
+  >();
+  return {
+    generateAccessToken: (request) => {
+      const audience = jwt.audiences.get(request.client.id);
+      if (audience === undefined) return opaque.generateAccessToken(request);
+      return jwtTokenGenerator<ClientInterface, DevIdpUser, BasicScope>({
+        signingKeys: jwt.signingKeys,
+        issuer: jwt.issuer.value,
+        audience,
+        lifetimeSeconds: jwt.lifetimeSeconds,
+      }).generateAccessToken(request);
     },
-  ) {
-    super(options);
-    this.#jwtAudiences = jwt.audiences;
-    this.#signingKeys = jwt.signingKeys;
-    this.#issuer = jwt.issuer;
-  }
-
-  override generateAccessToken(
-    client: ClientInterface,
-    user: DevIdpUser | undefined,
-    scope?: BasicScope | null,
-    authenticationContext?: AuthenticationContext,
-    expiresAt?: Date,
-    resource?: string,
-  ): Promise<string> {
-    const audience = this.#jwtAudiences.get(client.id);
-    if (audience === undefined) {
-      return super.generateAccessToken(client, user as DevIdpUser, scope);
-    }
-    return createJwtAccessTokenGenerator({
-      signingKeys: this.#signingKeys,
-      issuer: this.#issuer.value,
-      audience,
-      lifetimeSeconds: this.accessTokenLifetime,
-    })(client, user, scope, authenticationContext, expiresAt, resource);
-  }
+    generateRefreshToken: (request) => opaque.generateRefreshToken(request),
+  };
 }
 
 async function assertClientsCanBeSigned(
@@ -249,15 +234,27 @@ async function createState(
     BasicScope
   >({ clientService, userService });
   const sessions = new Map<string, DevIdpSession>();
-  const tokenService = new DevIdpTokenService(
-    {
-      clientService,
-      userService,
-      accessTokenLifetime: config.accessTokenLifetime,
-      authorizationCodeService,
-    },
-    { audiences: jwtAudiences(config), signingKeys, issuer },
-  );
+  const tokenService = new MemoryTokenStore<
+    ClientInterface,
+    DevIdpUser,
+    BasicScope
+  >({ clientService, userService, authorizationCodeService });
+  const tokenPolicy = defaultTokenPolicy<
+    ClientInterface,
+    DevIdpUser,
+    BasicScope
+  >({ accessTokenLifetime: config.accessTokenLifetime });
+  const issuing = {
+    clientService,
+    tokenService,
+    tokenPolicy,
+    tokenGenerator: devIdpTokenGenerator({
+      audiences: jwtAudiences(config),
+      signingKeys,
+      issuer,
+      lifetimeSeconds: config.accessTokenLifetime,
+    }),
+  };
 
   const grants: AuthorizationServerOptions<
     ClientInterface,
@@ -266,28 +263,24 @@ async function createState(
   >["grants"] = {};
   if (config.grants.authorization_code) {
     grants.authorization_code = new AuthorizationCodeGrant({
-      resolve: () => ({
-        clientService,
-        tokenService,
-        authorizationCodeService,
-      }),
+      resolve: () => ({ ...issuing, authorizationCodeService }),
       allowRefreshToken: config.grants.refresh_token,
       requirePKCE: config.requirePKCE,
     });
   }
   if (config.grants.client_credentials) {
     grants.client_credentials = new ClientCredentialsGrant({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => issuing,
     });
   }
   if (config.grants.refresh_token) {
     grants.refresh_token = new RefreshTokenGrant({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => issuing,
     });
   }
   if (config.grants.password) {
     grants.password = new PasswordGrant({
-      resolve: () => ({ clientService, tokenService, userService }),
+      resolve: () => ({ ...issuing, userService }),
     });
   }
 

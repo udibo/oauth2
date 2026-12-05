@@ -32,26 +32,42 @@ import { RefreshTokenGrant } from "./server/grants/refresh-token.ts";
 import {
   exchangeToken,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
   tokenRequest,
 } from "./testing/_test_fixtures.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+} from "./server/services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 async function refreshFixture() {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
+  const tokenService = new MemoryTokenStore({ clientService, userService });
   const client: TestClient = { id: "client-1", confidential: true };
   const user: TestUser = { id: "user-1", username: "user" };
   await userService.add(user, "password");
   await clientService.add(client, "secret");
   const grant = new RefreshTokenGrant<TestClient, TestUser>({
-    resolve: () => ({ clientService, tokenService }),
+    resolve: () => ({
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+    }),
   });
   const token = await tokenService.save(
-    await generateToken(grant, client, user, undefined, tokenService),
+    await generateToken(
+      grant,
+      { tokenPolicy, tokenGenerator },
+      { client, user },
+    ),
   );
   if (!("refreshToken" in token)) {
     throw new Error("fixture needs a refresh token");

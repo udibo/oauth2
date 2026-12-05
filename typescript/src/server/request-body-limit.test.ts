@@ -6,7 +6,7 @@ import {
   basicAuthHeader,
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -14,6 +14,7 @@ import {
 import { AuthorizationServer } from "./authorization-server.ts";
 import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
 import { DeviceAuthorizationGrant } from "./grants/device-authorization.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
 
 const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 const DEFAULT_LIMIT = 64 * 1024;
@@ -40,14 +41,19 @@ async function createServer(maxBodyBytes?: number) {
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     deviceAuthorizationService,
   });
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
-  const grantResolve = () => ({ clientService, tokenService });
+  const grantResolve = () => ({
+    clientService,
+    tokenService,
+    tokenPolicy: defaultTokenPolicy<TestClient, TestUser>(),
+    tokenGenerator: opaqueTokenGenerator<TestClient, TestUser>(),
+  });
   const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
     resolve: () => {
       calls.resolve++;

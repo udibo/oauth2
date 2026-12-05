@@ -192,7 +192,7 @@ How a model written for those libraries maps onto the package's services:
 | `saveAuthorizationCode`, `getAuthorizationCode` | `save` and `get` on the authorization code service                                                 |
 | `revokeAuthorizationCode`                       | `revoke` on the authorization code service; `exchangeCode` on the token service claims it          |
 | No equivalent                                   | `revokeCode` on the token service, which revokes the tokens issued from a code presented twice     |
-| `validateScope`                                 | `acceptedScope(client, user, scope)`                                                               |
+| `validateScope`                                 | `acceptedScope(client, user, scope)` on the token policy                                           |
 | `verifyScope`                                   | `protect(scope)` or `requireScope(scope)` in middleware                                            |
 
 The token service must implement `rotate` for the refresh grant and

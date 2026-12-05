@@ -4,7 +4,7 @@ import type { BasicScope } from "../models/scope.ts";
 import {
   basicAuthHeader,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -17,8 +17,8 @@ import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
 import { IntrospectionTokenReader } from "./introspection-token-reader.ts";
 import { JwksTokenReader } from "./jwks-token-reader.ts";
 import {
-  createJwtAccessTokenGenerator,
   generateSigningKey,
+  jwtTokenGenerator,
   RotatingSigningKeyProvider,
   type SigningAlgorithm,
   type SigningKey,
@@ -26,6 +26,7 @@ import {
   signJwt,
 } from "./signing-keys.ts";
 import type { TokenReaderInterface } from "./services/token.ts";
+import { defaultTokenPolicy } from "./services/token.ts";
 
 const ISSUER = "https://auth.example.com";
 const API = "https://api.example.com";
@@ -61,12 +62,13 @@ async function createDeployment(keys: SigningKey[]) {
     userService,
   );
   const signingKeys = new SwitchableKeys(keys);
-  const tokenService = new MemoryTokenService<
+  const tokenService = new MemoryTokenStore<
     SwitchableClient,
     TestUser,
     BasicScope
   >({ clientService, userService });
-  tokenService.generateAccessToken = createJwtAccessTokenGenerator({
+  const tokenPolicy = defaultTokenPolicy<SwitchableClient, TestUser>();
+  const tokenGenerator = jwtTokenGenerator<SwitchableClient, TestUser>({
     signingKeys,
     issuer: ISSUER,
     audience: API,
@@ -92,7 +94,12 @@ async function createDeployment(keys: SigningKey[]) {
     }),
     grants: {
       client_credentials: new ClientCredentialsGrant({
-        resolve: () => ({ clientService, tokenService }),
+        resolve: () => ({
+          clientService,
+          tokenService,
+          tokenPolicy,
+          tokenGenerator,
+        }),
       }),
     },
     signingKeys,

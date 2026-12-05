@@ -4,7 +4,7 @@ import type { Token } from "../models/token.ts";
 import {
   basicAuthHeader,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -24,6 +24,10 @@ import {
   generateSigningKey,
   StaticSigningKeyProvider,
 } from "./signing-keys.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const ORIGIN = "https://api.example.com";
 const client: TestClient = { id: "app" };
@@ -36,9 +40,10 @@ async function setup(
   const clientService = new MemoryClientService<TestClient, TestUser>(
     userService,
   );
-  const tokenService = new MemoryTokenService<TestClient, TestUser, BasicScope>(
-    { clientService, userService },
-  );
+  const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>({
+    clientService,
+    userService,
+  });
   await userService.add(user, "password");
   await clientService.add(client, "secret");
   const server = new ResourceServer<TestClient, TestUser>({
@@ -280,11 +285,9 @@ describe("DPoP at the authorization server", () => {
     const clientService = new MemoryClientService<TestClient, TestUser>(
       userService,
     );
-    const tokenService = new MemoryTokenService<
-      TestClient,
-      TestUser,
-      BasicScope
-    >({ clientService, userService });
+    const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>(
+      { clientService, userService },
+    );
     await userService.add(user, "password");
     await clientService.add({ ...client, grants: ["password"] }, "secret");
     const server = new AuthorizationServer({
@@ -294,7 +297,13 @@ describe("DPoP at the authorization server", () => {
       }),
       grants: {
         password: new PasswordGrant({
-          resolve: () => ({ clientService, tokenService, userService }),
+          resolve: () => ({
+            clientService,
+            tokenService,
+            userService,
+            tokenPolicy,
+            tokenGenerator,
+          }),
         }),
       },
       signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),

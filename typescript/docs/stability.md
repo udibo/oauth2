@@ -61,7 +61,7 @@ subpath is a compatibility change.
   signature moved. Accepting a request that used to be refused, such as an
   authorization request sent as a form `POST`, is additive.
 - The documented storage/service seams (`ClientServiceInterface`,
-  `TokenServiceInterface`, `IdentityUserStore`, `RateLimitStore`, …): **adding a
+  `TokenStore`, `IdentityUserStore`, `RateLimitStore`, …): **adding a
   required member is breaking**; adding an optional member is not.
 
 Not public API: anything under `src/` not reachable from an export, test

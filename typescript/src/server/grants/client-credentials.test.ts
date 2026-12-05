@@ -4,7 +4,7 @@ import {
   basicAuthHeader,
   exchangeToken,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -14,6 +14,10 @@ import { encodeBasicAuth } from "../../utils/basic-auth.ts";
 import { AuthorizationServer } from "../authorization-server.ts";
 import type { ClientServiceInterface } from "../services/client.ts";
 import { ClientCredentialsGrant } from "./client-credentials.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "../services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const testUser: TestUser = { id: "user-1", username: "service-account" };
 const testClient: TestClient = { id: "client-1", confidential: true };
@@ -21,12 +25,17 @@ const testClient: TestClient = { id: "client-1", confidential: true };
 async function createTestGrant() {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
+  const tokenService = new MemoryTokenStore({ clientService, userService });
 
   await userService.add(testUser, "password");
 
   const grant = new ClientCredentialsGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({ clientService, tokenService }),
+    resolve: () => ({
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+    }),
   });
 
   return { grant, clientService, tokenService };
@@ -179,7 +188,7 @@ describe("ClientCredentialsGrant", () => {
       await memoryClientService.add(publicClient);
       const clientService =
         wrapClientService?.(memoryClientService) ?? memoryClientService;
-      const tokenService = new MemoryTokenService({
+      const tokenService = new MemoryTokenStore({
         clientService: memoryClientService,
         userService,
       });
@@ -190,7 +199,14 @@ describe("ClientCredentialsGrant", () => {
             TestClient,
             TestUser,
             BasicScope
-          >({ resolve: () => ({ clientService, tokenService }) }),
+          >({
+            resolve: () => ({
+              clientService,
+              tokenService,
+              tokenPolicy,
+              tokenGenerator,
+            }),
+          }),
         },
       });
     }

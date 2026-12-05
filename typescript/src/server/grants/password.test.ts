@@ -7,13 +7,17 @@ import {
   basicAuthHeader,
   exchangeToken,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
   tokenRequest,
 } from "../../testing/_test_fixtures.ts";
 import { PasswordGrant } from "./password.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "../services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const testUser: TestUser = { id: "user-1", username: "kyle" };
 const testClient: TestClient = {
@@ -25,12 +29,18 @@ const testClient: TestClient = {
 async function createTestGrant(options: { allowRefreshToken?: boolean } = {}) {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
+  const tokenService = new MemoryTokenStore({ clientService, userService });
 
   await userService.add(testUser, "hunter2");
 
   const grant = new PasswordGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({ clientService, tokenService, userService }),
+    resolve: () => ({
+      clientService,
+      tokenService,
+      userService,
+      tokenPolicy,
+      tokenGenerator,
+    }),
     ...options,
   });
 

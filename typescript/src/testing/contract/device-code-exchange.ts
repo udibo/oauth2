@@ -1,5 +1,5 @@
 /**
- * Contract test suite for {@link DeviceCodeTokenService.exchangeDeviceCode},
+ * Contract test suite for {@link DeviceCodeTokenStore.exchangeDeviceCode},
  * the atomic redemption of an approved device authorization (RFC 8628).
  *
  * The suite checks the exchange under concurrent callers: eight exchanges of
@@ -13,7 +13,7 @@
  * inside `exchangeDeviceCode`, between its claim and its insert, so the suite
  * can hold an exchange there; a store that never reaches the barrier fails
  * every held case. Only a store whose `exchangeDeviceCode` never awaits
- * between its claim and its insert, such as `MemoryTokenService` paired with
+ * between its claim and its insert, such as `MemoryTokenStore` paired with
  * its device store, opts out with `exchangeAwaitsBarrier: false`.
  *
  * @example Verify a database-backed store
@@ -52,14 +52,14 @@ import {
   type DeviceAuthorizationServiceInterface,
   deviceAuthorizationKey,
 } from "../../server/services/device-authorization.ts";
-import type { DeviceCodeTokenService } from "../../server/services/token.ts";
+import type { DeviceCodeTokenStore } from "../../server/services/token.ts";
 import type { UserServiceInterface } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
 import { CONCURRENT_CALLERS, race } from "./_race.ts";
 
 /**
  * The point inside a store's
- * {@linkcode DeviceCodeTokenService.exchangeDeviceCode} at which
+ * {@linkcode DeviceCodeTokenStore.exchangeDeviceCode} at which
  * {@link runDeviceCodeExchangeContractTests} holds an exchange. Wire it into a
  * test build of the store.
  */
@@ -87,7 +87,7 @@ export interface DeviceCodeExchangeContractServices<
   /** The device store `exchangeDeviceCode` claims authorizations from. */
   deviceAuthorizationService: DeviceAuthorizationServiceInterface<C, U, S>;
   /** The token service under test. It must implement `exchangeDeviceCode`. */
-  tokenService: DeviceCodeTokenService<C, U, S>;
+  tokenService: DeviceCodeTokenStore<C, U, S>;
 }
 
 /** Options for {@link runDeviceCodeExchangeContractTests}. */
@@ -121,7 +121,7 @@ export interface DeviceCodeExchangeContractOptions<
   /**
    * Whether `exchangeDeviceCode` awaits `barriers.afterClaim()`. Defaults to
    * `true`. Set `false` only when it never awaits between its claim and its
-   * insert, as in `MemoryTokenService`; the held cases are then skipped.
+   * insert, as in `MemoryTokenStore`; the held cases are then skipped.
    */
   exchangeAwaitsBarrier?: boolean;
   /**
@@ -175,7 +175,7 @@ async function settledWithin<T>(
 
 /**
  * Runs the device code exchange contract suite against a token service that
- * implements {@linkcode DeviceCodeTokenService.exchangeDeviceCode}.
+ * implements {@linkcode DeviceCodeTokenStore.exchangeDeviceCode}.
  */
 export function runDeviceCodeExchangeContractTests<
   C extends ClientInterface,
@@ -188,10 +188,10 @@ export function runDeviceCodeExchangeContractTests<
   const blockedAfterMs = options.blockedAfterMs ?? 100;
 
   describe(
-    options.describeName ?? "TokenServiceInterface.exchangeDeviceCode contract",
+    options.describeName ?? "TokenStore.exchangeDeviceCode contract",
     () => {
       let deviceService: DeviceAuthorizationServiceInterface<C, U, S>;
-      let tokenService: DeviceCodeTokenService<C, U, S>;
+      let tokenService: DeviceCodeTokenStore<C, U, S>;
       let user: U;
       let client: C;
       let armed: Hold | undefined;
@@ -247,7 +247,7 @@ export function runDeviceCodeExchangeContractTests<
 
       async function tokenFor(): Promise<Token<C, U, S>> {
         return {
-          accessToken: await tokenService.generateAccessToken(client, user),
+          accessToken: crypto.randomUUID(),
           accessTokenExpiresAt: new Date(Date.now() + 60_000),
           client,
           user,

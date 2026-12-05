@@ -41,14 +41,16 @@ import {
   DeviceAuthorizationGrant,
   type DeviceAuthorizationKey,
   deviceAuthorizationKey,
+  defaultTokenPolicy,
   localAuthServerFetch,
+  opaqueTokenGenerator,
   RefreshTokenGrant,
 } from "@udibo/oauth2/server/authorization";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
 } from "@udibo/oauth2/testing";
 
@@ -300,12 +302,15 @@ export const deviceService = new AppDeviceAuthorizationService({
   clientService,
   userService,
 });
-const tokenService = new MemoryTokenService({
+const tokenService = new MemoryTokenStore({
   clientService,
   userService,
   authorizationCodeService,
   deviceAuthorizationService: deviceService,
 });
+const tokenPolicy = defaultTokenPolicy<DemoClient, DemoUser>();
+/** Mints the server's opaque access and refresh tokens. */
+export const tokenGenerator = opaqueTokenGenerator<DemoClient, DemoUser>();
 
 await userService.add(ADMIN_USER, "password");
 await userService.add(STANDARD_USER, "password");
@@ -327,21 +332,35 @@ export const authServer = new HonoAuthorizationServer<DemoClient, DemoUser>({
       resolve: () => ({
         clientService,
         tokenService,
+        tokenPolicy,
+        tokenGenerator,
         authorizationCodeService,
       }),
       allowRefreshToken: true,
     }),
     client_credentials: new ClientCredentialsGrant<DemoClient, DemoUser>({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => ({
+        clientService,
+        tokenService,
+        tokenPolicy,
+        tokenGenerator,
+      }),
     }),
     refresh_token: new RefreshTokenGrant<DemoClient, DemoUser>({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => ({
+        clientService,
+        tokenService,
+        tokenPolicy,
+        tokenGenerator,
+      }),
     }),
     "urn:ietf:params:oauth:grant-type:device_code":
       new DeviceAuthorizationGrant<DemoClient, DemoUser>({
         resolve: () => ({
           clientService,
           tokenService,
+          tokenPolicy,
+          tokenGenerator,
           deviceAuthorizationService: deviceService,
         }),
         allowRefreshToken: true,

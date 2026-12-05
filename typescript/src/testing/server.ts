@@ -1,6 +1,6 @@
 /**
  * One-shot factory that wires the {@link MemoryUserService},
- * {@link MemoryClientService}, {@link MemoryTokenService},
+ * {@link MemoryClientService}, {@link MemoryTokenStore},
  * {@link MemoryAuthorizationCodeService}, and
  * {@link MemoryDeviceAuthorizationService} into a real
  * {@link AuthorizationServer}, seeds it from the supplied users / clients,
@@ -70,12 +70,18 @@ import { ClientCredentialsGrant } from "../server/grants/client-credentials.ts";
 import { DeviceAuthorizationGrant } from "../server/grants/device-authorization.ts";
 import { PasswordGrant } from "../server/grants/password.ts";
 import { RefreshTokenGrant } from "../server/grants/refresh-token.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+  type TokenGenerator,
+  type TokenPolicy,
+} from "../server/services/token.ts";
 
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type MemoryUserShape,
 } from "./services.ts";
@@ -168,6 +174,16 @@ export interface CreateMemoryAuthorizationServerOptions<
   users?: ReadonlyArray<MemoryAuthorizationServerUserSeed<U>>;
   /** Clients to seed before the server is returned. */
   clients?: ReadonlyArray<MemoryAuthorizationServerClientSeed<C>>;
+  /**
+   * The token policy every grant uses. Defaults to
+   * `defaultTokenPolicy({ clock })`.
+   */
+  tokenPolicy?: TokenPolicy<C, U, S>;
+  /**
+   * The token generator every grant uses. Defaults to
+   * `opaqueTokenGenerator()`.
+   */
+  tokenGenerator?: TokenGenerator<C, U, S>;
 }
 
 /** Harness returned by {@link createMemoryAuthorizationServer}. */
@@ -182,7 +198,9 @@ export interface MemoryAuthorizationServerHarness<
   services: {
     userService: MemoryUserService<U>;
     clientService: MemoryClientService<C, U>;
-    tokenService: MemoryTokenService<C, U, S>;
+    tokenService: MemoryTokenStore<C, U, S>;
+    tokenPolicy: TokenPolicy<C, U, S>;
+    tokenGenerator: TokenGenerator<C, U, S>;
     authorizationCodeService: MemoryAuthorizationCodeService<C, U, S>;
     deviceAuthorizationService: MemoryDeviceAuthorizationService<C, U, S>;
   };
@@ -281,7 +299,7 @@ export async function createMemoryAuthorizationServer<
     userService,
     clock,
   });
-  const tokenService = new MemoryTokenService<C, U, S>({
+  const tokenService = new MemoryTokenStore<C, U, S>({
     clientService,
     userService,
     authorizationCodeService,
@@ -292,15 +310,14 @@ export async function createMemoryAuthorizationServer<
     U,
     S
   >({ clientService, userService, clock });
+  const tokenPolicy = options.tokenPolicy ?? defaultTokenPolicy({ clock });
+  const tokenGenerator = options.tokenGenerator ?? opaqueTokenGenerator();
+  const issuing = { clientService, tokenService, tokenPolicy, tokenGenerator };
 
   const grants: AuthorizationServerOptions<C, U, S>["grants"] = {};
   if (enabledGrants.authorization_code) {
     grants.authorization_code = new AuthorizationCodeGrant<C, U, S>({
-      resolve: () => ({
-        clientService,
-        tokenService,
-        authorizationCodeService,
-      }),
+      resolve: () => ({ ...issuing, authorizationCodeService }),
       Scope: options.Scope,
       clock,
       allowRefreshToken: enabledGrants.refresh_token,
@@ -308,21 +325,21 @@ export async function createMemoryAuthorizationServer<
   }
   if (enabledGrants.client_credentials) {
     grants.client_credentials = new ClientCredentialsGrant<C, U, S>({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => issuing,
       Scope: options.Scope,
       clock,
     });
   }
   if (enabledGrants.refresh_token) {
     grants.refresh_token = new RefreshTokenGrant<C, U, S>({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => issuing,
       Scope: options.Scope,
       clock,
     });
   }
   if (enabledGrants.password) {
     grants.password = new PasswordGrant<C, U, S>({
-      resolve: () => ({ clientService, tokenService, userService }),
+      resolve: () => ({ ...issuing, userService }),
       Scope: options.Scope,
       clock,
     });
@@ -330,11 +347,7 @@ export async function createMemoryAuthorizationServer<
   if (enabledGrants.device_code) {
     grants["urn:ietf:params:oauth:grant-type:device_code"] =
       new DeviceAuthorizationGrant<C, U, S>({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          deviceAuthorizationService,
-        }),
+        resolve: () => ({ ...issuing, deviceAuthorizationService }),
         Scope: options.Scope,
         clock,
         allowRefreshToken: enabledGrants.refresh_token,
@@ -387,6 +400,8 @@ export async function createMemoryAuthorizationServer<
       userService,
       clientService,
       tokenService,
+      tokenPolicy,
+      tokenGenerator,
       authorizationCodeService,
       deviceAuthorizationService,
     },

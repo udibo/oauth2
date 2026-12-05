@@ -3,10 +3,10 @@ import type { AccessTokenFormat } from "../models/client.ts";
 import { decodeBase64Url } from "../utils/_encoding.ts";
 import {
   checkClientTokenSizes,
-  createJwtAccessTokenGenerator,
   DEFAULT_MAX_ACCESS_TOKEN_BYTES,
   DEFAULT_MAX_ID_TOKEN_BYTES,
   generateSigningKey,
+  jwtTokenGenerator,
   type SigningAlgorithm,
   StaticSigningKeyProvider,
   signJwt,
@@ -43,16 +43,15 @@ async function es256AndRs256(): Promise<StaticSigningKeyProvider> {
 describe("per-client JWT access token algorithm", () => {
   it("signs a client's access tokens with its accessTokenSignedResponseAlg and others with the default key", async () => {
     const signingKeys = await es256AndRs256();
-    const generate = createJwtAccessTokenGenerator({
+    const { generateAccessToken: generate } = jwtTokenGenerator({
       signingKeys,
       issuer: "https://auth.example.com",
     });
 
-    const rs256 = await generate(
-      { id: "rs256-client", accessTokenSignedResponseAlg: "RS256" },
-      undefined,
-    );
-    const fallback = await generate({ id: "plain-client" }, undefined);
+    const rs256 = await generate({
+      client: { id: "rs256-client", accessTokenSignedResponseAlg: "RS256" },
+    });
+    const fallback = await generate({ client: { id: "plain-client" } });
 
     expect(headerOf(rs256)).toMatchObject({ alg: "RS256", typ: "at+jwt" });
     expect(headerOf(fallback)).toMatchObject({ alg: "ES256", typ: "at+jwt" });
@@ -70,31 +69,29 @@ describe("per-client JWT access token algorithm", () => {
         await generateSigningKey(),
         await generateSigningKey({ alg: "ML-DSA-65" }),
       ]);
-      const generate = createJwtAccessTokenGenerator({
+      const { generateAccessToken: generate } = jwtTokenGenerator({
         signingKeys,
         issuer: "https://auth.example.com",
       });
 
-      const token = await generate(
-        { id: "pq-api", accessTokenSignedResponseAlg: "ML-DSA-65" },
-        undefined,
-      );
+      const token = await generate({
+        client: { id: "pq-api", accessTokenSignedResponseAlg: "ML-DSA-65" },
+      });
 
       expect(headerOf(token).alg).toBe("ML-DSA-65");
     },
   );
 
   it("refuses to sign for a client whose algorithm has no current key", async () => {
-    const generate = createJwtAccessTokenGenerator({
+    const { generateAccessToken: generate } = jwtTokenGenerator({
       signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
       issuer: "https://auth.example.com",
     });
 
     await expect(
-      generate(
-        { id: "rs256-client", accessTokenSignedResponseAlg: "RS256" },
-        undefined,
-      ),
+      generate({
+        client: { id: "rs256-client", accessTokenSignedResponseAlg: "RS256" },
+      }),
     ).rejects.toThrow(
       "client rs256-client requests RS256 access tokens, but no current RS256 signing key is configured",
     );
@@ -103,29 +100,26 @@ describe("per-client JWT access token algorithm", () => {
 
 describe("per-client access token format", () => {
   it("issues an opaque access token to a client whose accessTokenFormat is opaque, and a JWT otherwise", async () => {
-    const generate = createJwtAccessTokenGenerator({
+    const { generateAccessToken: generate } = jwtTokenGenerator({
       signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
       issuer: "https://auth.example.com",
     });
 
-    const opaque = await generate(
-      { id: "opaque-client", accessTokenFormat: "opaque" },
-      undefined,
-    );
-    const jwt = await generate(
-      { id: "jwt-client", accessTokenFormat: "jwt" },
-      undefined,
-    );
-    const unset = await generate({ id: "unset-client" }, undefined);
+    const opaque = await generate({
+      client: { id: "opaque-client", accessTokenFormat: "opaque" },
+    });
+    const jwt = await generate({
+      client: { id: "jwt-client", accessTokenFormat: "jwt" },
+    });
+    const unset = await generate({ client: { id: "unset-client" } });
 
     expect(opaque).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(jwt.split(".")).toHaveLength(3);
     expect(unset.split(".")).toHaveLength(3);
     expect(
-      await generate(
-        { id: "opaque-client", accessTokenFormat: "opaque" },
-        undefined,
-      ),
+      await generate({
+        client: { id: "opaque-client", accessTokenFormat: "opaque" },
+      }),
     ).not.toBe(opaque);
   });
 });

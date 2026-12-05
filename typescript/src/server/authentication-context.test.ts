@@ -1,11 +1,12 @@
 import { assert, describe, expect, it } from "vitest";
 import type { AuthenticationContext } from "../models/authentication.ts";
 import { BasicScope } from "../models/scope.ts";
+import { systemClock } from "../utils/clock.ts";
 import {
   basicAuthHeader,
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -16,11 +17,14 @@ import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { generateToken } from "./grants/grant.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import {
-  createJwtAccessTokenGenerator,
   generateSigningKey,
+  jwtTokenGenerator,
   StaticSigningKeyProvider,
   verifyJwt,
 } from "./signing-keys.ts";
+import { defaultTokenPolicy } from "./services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
 
 describe("authentication event propagation", () => {
   for (const recorded of ["verified", "unknown", "legacy"]) {
@@ -35,18 +39,16 @@ describe("authentication event propagation", () => {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService(userService);
       const key = await generateSigningKey();
-      class JwtTokens extends MemoryTokenService<TestClient, TestUser> {
-        override generateAccessToken = createJwtAccessTokenGenerator({
-          signingKeys: new StaticSigningKeyProvider(key),
-          issuer: "https://auth.example",
-          userClaims: (_user, _scope, _client, event) => ({ ...event }),
-        });
-      }
+      const tokenGenerator = jwtTokenGenerator<TestClient, TestUser>({
+        signingKeys: new StaticSigningKeyProvider(key),
+        issuer: "https://auth.example",
+        userClaims: (_user, _scope, _client, event) => ({ ...event }),
+      });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
         clientService,
         userService,
       });
-      const tokenService = new JwtTokens({
+      const tokenService = new MemoryTokenStore<TestClient, TestUser>({
         clientService,
         userService,
         authorizationCodeService,
@@ -57,6 +59,8 @@ describe("authentication event propagation", () => {
         userService,
         clientService,
         tokenService,
+        tokenPolicy,
+        tokenGenerator,
         authorizationCodeService,
       };
       const claims = (
@@ -174,31 +178,28 @@ describe("authentication event propagation", () => {
   }
 
   it("does not attach a user event to a token without a user", async () => {
-    const userService = new MemoryUserService();
-    const clientService = new MemoryClientService(userService);
     const key = await generateSigningKey();
     let userClaimsCalled = false;
-    class JwtTokens extends MemoryTokenService<TestClient, TestUser> {
-      override generateAccessToken = createJwtAccessTokenGenerator({
-        signingKeys: new StaticSigningKeyProvider(key),
-        issuer: "https://auth.example",
-        userClaims: (_user, _scope, _client, event) => {
-          userClaimsCalled = true;
-          return { ...event };
-        },
-      });
-    }
-    const tokenService = new JwtTokens({ clientService, userService });
-    const grant = new RefreshTokenGrant<TestClient, TestUser>({
-      resolve: () => ({ clientService, tokenService }),
+    const tokenGenerator = jwtTokenGenerator<TestClient, TestUser>({
+      signingKeys: new StaticSigningKeyProvider(key),
+      issuer: "https://auth.example",
+      userClaims: (_user, _scope, _client, event) => {
+        userClaimsCalled = true;
+        return { ...event };
+      },
     });
     const token = await generateToken(
-      grant,
-      { id: "machine" },
-      undefined,
-      new BasicScope("read"),
-      tokenService,
-      { auth_time: 1000, acr: "mfa", amr: ["pwd", "otp", "mfa"] },
+      { allowRefreshToken: true, clock: systemClock },
+      { tokenPolicy, tokenGenerator },
+      {
+        client: { id: "machine" },
+        scope: new BasicScope("read"),
+        authenticationContext: {
+          auth_time: 1000,
+          acr: "mfa",
+          amr: ["pwd", "otp", "mfa"],
+        },
+      },
     );
     expect(token.authenticationContext).toStrictEqual(undefined);
     const claims = await verifyJwt(token.accessToken, key.publicJwk);
@@ -213,7 +214,7 @@ describe("authentication event propagation", () => {
   it("exposes raw authentication controls to application policy without converting malformed values", () => {
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService(userService);
-    const tokenService = new MemoryTokenService({ clientService, userService });
+    const tokenService = new MemoryTokenStore({ clientService, userService });
     const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
       resolve: () => ({ services: { clientService, tokenService } }),
       grants: {},

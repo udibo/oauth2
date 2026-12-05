@@ -1,12 +1,12 @@
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
 } from "../services.ts";
-import { runTokenServiceContractTests } from "./token.ts";
+import { runTokenStoreContractTests } from "./token.ts";
 
-class UnboundTokenService extends MemoryTokenService<TestClient, TestUser> {
+class UnboundTokenService extends MemoryTokenStore<TestClient, TestUser> {
   override revokeCode(code: string, client?: TestClient): Promise<boolean> {
     return super.revokeCode(code, client);
   }
@@ -43,14 +43,14 @@ const addClient = (
     ownerUserId,
   );
 
-runTokenServiceContractTests<TestClient, TestUser>({
+runTokenStoreContractTests<TestClient, TestUser>({
   describeName: "a token service whose revokeCode ignores the verifier",
   makeServices,
   addUser,
   addClient,
 });
 
-runTokenServiceContractTests<TestClient, TestUser>({
+runTokenStoreContractTests<TestClient, TestUser>({
   describeName:
     "a token service whose revokeCode ignores the verifier, opted out",
   revokeCodeChecksVerifier: false,

@@ -18,7 +18,7 @@ import {
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -31,6 +31,13 @@ import {
   MemoryAuthRequestStorage,
   MemoryRefreshTokenStorage,
 } from "./storage.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+} from "../server/services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const ISSUER = "http://localhost";
 const API = "https://api.example.com";
@@ -70,7 +77,7 @@ async function setup(
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     authorizationCodeService,
@@ -90,14 +97,26 @@ async function setup(
           clientService,
           tokenService,
           authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
         }),
         allowRefreshToken: true,
       }),
       client_credentials: new ClientCredentialsGrant({
-        resolve: () => ({ clientService, tokenService }),
+        resolve: () => ({
+          clientService,
+          tokenService,
+          tokenPolicy,
+          tokenGenerator,
+        }),
       }),
       refresh_token: new RefreshTokenGrant({
-        resolve: () => ({ clientService, tokenService }),
+        resolve: () => ({
+          clientService,
+          tokenService,
+          tokenPolicy,
+          tokenGenerator,
+        }),
       }),
     },
     signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),

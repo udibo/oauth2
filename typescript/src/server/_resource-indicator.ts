@@ -7,7 +7,7 @@ import {
 import type { ClientInterface } from "../models/client.ts";
 import type { AbstractScope } from "../models/scope.ts";
 import type { RefreshToken, Token } from "../models/token.ts";
-import type { TokenServiceInterface } from "./services/token.ts";
+import type { TokenStore } from "./services/token.ts";
 
 const PATH = /^(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[A-Fa-f0-9]{2})*$/;
 const QUERY = /^(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[A-Fa-f0-9]{2})*$/;
@@ -89,7 +89,7 @@ export async function assertStoredResource<
   User,
   Scope extends AbstractScope,
 >(
-  tokenService: TokenServiceInterface<Client, User, Scope>,
+  tokenService: TokenStore<Client, User, Scope>,
   saved: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
   resource: string | undefined,
 ): Promise<void> {
@@ -113,7 +113,7 @@ async function storedResource<
   User,
   Scope extends AbstractScope,
 >(
-  tokenService: TokenServiceInterface<Client, User, Scope>,
+  tokenService: TokenStore<Client, User, Scope>,
   saved: Token<Client, User, Scope> | RefreshToken<Client, User, Scope>,
   resource: string | undefined,
 ): Promise<"kept" | "changed" | "gone"> {
@@ -127,28 +127,4 @@ async function storedResource<
   const refresh = await tokenService.getRefreshToken(refreshToken);
   if (!refresh) return "gone";
   return refresh.resource === resource ? "kept" : "changed";
-}
-
-/**
- * The token service's resource policy when a grant enables resource
- * indicators, `undefined` when it does not.
- *
- * @throws {ServerError} When resource indicators are enabled and the token
- * service has no `acceptedResource`.
- */
-export function resourcePolicyFor<
-  Client extends ClientInterface,
-  User,
-  S extends AbstractScope,
->(
-  resourceIndicators: boolean,
-  tokenService: TokenServiceInterface<Client, User, S>,
-): TokenServiceInterface<Client, User, S>["acceptedResource"] {
-  if (!resourceIndicators) return undefined;
-  if (!tokenService.acceptedResource) {
-    throw new ServerError(
-      "resourceIndicators requires tokenService.acceptedResource",
-    );
-  }
-  return tokenService.acceptedResource;
 }

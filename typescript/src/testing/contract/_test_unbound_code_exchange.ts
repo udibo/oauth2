@@ -5,14 +5,14 @@ import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
 } from "../services.ts";
 import { runCodeExchangeContractTests } from "./code-exchange.ts";
 
 type TestToken = Token<TestClient, TestUser, BasicScope>;
 
-class UnboundTokenService extends MemoryTokenService<TestClient, TestUser> {
+class UnboundTokenService extends MemoryTokenStore<TestClient, TestUser> {
   override revokeCode(code: string, client?: TestClient): Promise<boolean> {
     return super.revokeCode(code, client);
   }

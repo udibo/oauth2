@@ -9,7 +9,7 @@
  * @module
  */
 
-import type { DeviceCodeTokenService } from "../services/token.ts";
+import type { DeviceCodeTokenStore, TokenPolicy } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
 import type {
@@ -28,7 +28,6 @@ import {
 } from "../../errors.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import type { DeviceAuthorizationServiceInterface } from "../services/device-authorization.ts";
-import type { TokenServiceInterface } from "../services/token.ts";
 import type { Clock } from "../../utils/clock.ts";
 import {
   acceptScope,
@@ -51,7 +50,7 @@ export interface DeviceAuthorizationGrantServices<
   S extends AbstractScope,
 > extends GrantServices<Client, User, S> {
   /** Issues tokens and redeems an approved device code in one atomic step. */
-  tokenService: DeviceCodeTokenService<Client, User, S>;
+  tokenService: DeviceCodeTokenStore<Client, User, S>;
   /** Generates, stores, and polls device/user codes for the device flow. */
   deviceAuthorizationService: DeviceAuthorizationServiceInterface<
     Client,
@@ -197,11 +196,11 @@ export class DeviceAuthorizationGrant<
    * The device code is claimed by revoking it once the user has approved, so
    * concurrent polls of one approved device code cannot both receive a token.
    * The claim and the token's save are one call to
-   * {@linkcode DeviceCodeTokenService.exchangeDeviceCode}, so a save that
+   * {@linkcode DeviceCodeTokenStore.exchangeDeviceCode}, so a save that
    * fails leaves the approval for the next poll. A token that cannot be
    * generated spends it.
    * Before issuing, the stored scope goes through
-   * {@linkcode TokenServiceInterface.acceptedScope} for the approving user, as
+   * {@linkcode TokenPolicy.acceptedScope} for the approving user, as
    * on every other grant: a refusal spends the approval and answers
    * `invalid_scope`, a returned scope within the approved one replaces it, a
    * returned scope the user did not approve (any scope at all when the
@@ -234,8 +233,8 @@ export class DeviceAuthorizationGrant<
     body: FormData,
     binding?: TokenRequestBinding,
   ): Promise<Token<Client, User, S>> {
-    const { deviceAuthorizationService, tokenService } =
-      await this.resolveServices(request);
+    const services = await this.resolveServices(request);
+    const { deviceAuthorizationService, tokenService } = services;
 
     const deviceCode = body.get("device_code");
     if (typeof deviceCode !== "string") {
@@ -300,12 +299,17 @@ export class DeviceAuthorizationGrant<
       deviceAuthorizationService,
       authorization,
       client,
-      tokenService,
+      services.tokenPolicy,
       deviceCode,
     );
     let token: Token<Client, User, S>;
     try {
-      token = await this.#issue(client, user, scope, tokenService, binding);
+      token = await generateToken(this, services, {
+        client,
+        user,
+        scope,
+        extensions: bindingExtensions(binding),
+      });
     } catch (error) {
       await deviceAuthorizationService.revoke({
         kind: "deviceCode",
@@ -326,18 +330,17 @@ export class DeviceAuthorizationGrant<
     >,
     authorization: DeviceAuthorization<Client, User, S>,
     client: Client,
-    tokenService: TokenServiceInterface<Client, User, S>,
+    tokenPolicy: TokenPolicy<Client, User, S>,
     deviceCode: string,
   ): Promise<S | undefined> {
     let accepted: S | undefined;
     try {
-      accepted =
-        (await acceptScope(
-          client,
-          authorization.user,
-          authorization.scope,
-          tokenService,
-        )) ?? undefined;
+      accepted = await acceptScope(
+        client,
+        authorization.user,
+        authorization.scope ?? undefined,
+        tokenPolicy,
+      );
     } catch (error) {
       if (error instanceof InvalidScopeError) {
         await deviceAuthorizationService.revoke({
@@ -361,26 +364,6 @@ export class DeviceAuthorizationGrant<
       throw new InvalidScopeError("accepted scope exceeds the approved scope");
     }
     return accepted;
-  }
-
-  async #issue(
-    client: Client,
-    user: User,
-    scope: S | null | undefined,
-    tokenService: TokenServiceInterface<Client, User, S>,
-    binding: TokenRequestBinding | undefined,
-  ): Promise<Token<Client, User, S>> {
-    return await generateToken(
-      this,
-      client,
-      user,
-      scope,
-      tokenService,
-      undefined,
-      undefined,
-      undefined,
-      bindingExtensions(binding),
-    );
   }
 
   async #recordPoll(

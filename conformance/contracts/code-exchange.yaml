@@ -1,5 +1,5 @@
 suite: code-exchange
-trait: TokenServiceInterface
+trait: AuthorizationCodeTokenStore
 runner: runCodeExchangeContractTests
 source: typescript/src/testing/contract/code-exchange.ts
 cases:

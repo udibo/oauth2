@@ -4,7 +4,7 @@ import {
   basicAuthHeader,
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -14,13 +14,17 @@ import { AuthorizationServer } from "./authorization-server.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import {
-  createJwtAccessTokenGenerator,
   DEFAULT_MAX_ACCESS_TOKEN_BYTES,
   DEFAULT_MAX_ID_TOKEN_BYTES,
   generateSigningKey,
+  jwtTokenGenerator,
   type SigningKey,
   StaticSigningKeyProvider,
 } from "./signing-keys.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const mlDsaSupported = await crypto.subtle
   .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
@@ -49,7 +53,7 @@ async function createServer(options: {
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     authorizationCodeService,
@@ -57,14 +61,27 @@ async function createServer(options: {
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
   const grant = new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({ clientService, tokenService, authorizationCodeService }),
+    resolve: () => ({
+      clientService,
+      tokenService,
+      authorizationCodeService,
+      tokenPolicy,
+      tokenGenerator,
+    }),
     requirePKCE: false,
   });
   const refreshTokenGrant = new RefreshTokenGrant<
     TestClient,
     TestUser,
     BasicScope
-  >({ resolve: () => ({ clientService, tokenService }) });
+  >({
+    resolve: () => ({
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+    }),
+  });
   let claims = options.claims ?? {};
   const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
     resolve: () => ({
@@ -257,7 +274,7 @@ describe("JWT access token size budget", () => {
     key: SigningKey,
     options: { maxTokenBytes?: number; claims?: Record<string, unknown> } = {},
   ): Promise<string> {
-    const generate = createJwtAccessTokenGenerator({
+    const { generateAccessToken: generate } = jwtTokenGenerator({
       signingKeys: new StaticSigningKeyProvider(key),
       issuer: "https://auth.example.com",
       audience: "https://api.example.com",
@@ -266,7 +283,11 @@ describe("JWT access token size budget", () => {
         ? {}
         : { maxTokenBytes: options.maxTokenBytes }),
     });
-    return await generate({ id: "client-1" }, { id: "user-1" }, "read");
+    return await generate({
+      client: { id: "client-1" },
+      user: { id: "user-1" },
+      scope: new BasicScope("read"),
+    });
   }
 
   it("refuses an access token over its budget and issues one at it", async () => {
@@ -298,7 +319,7 @@ describe("JWT access token size budget", () => {
       await generateSigningKey(),
     );
     expect(() =>
-      createJwtAccessTokenGenerator({
+      jwtTokenGenerator({
         signingKeys,
         issuer: "https://auth.example.com",
         maxTokenBytes: 0,

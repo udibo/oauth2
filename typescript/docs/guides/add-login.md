@@ -400,8 +400,8 @@ copied before the reset keeps working until the session's maximum age: destroy
 the user's BFF sessions with the session store's `destroyByLogout({ sub })`,
 and revoke every token issued to the user with the token store's
 `revokeByUser(userId)`, which also ends their refresh-token families
-(`MemoryTokenService` implements it; a database store needs an index on the
-user id, and `runTokenServiceContractTests` and
+(`MemoryTokenStore` implements it; a database store needs an index on the
+user id, and `runTokenStoreContractTests` and
 `runTokenRotationContractTests` check it). `EncryptedCookieSessionStore` keeps
 no server-side record and cannot end a user's sessions; revoking the tokens is
 then what stops `bff.protect()` accepting them.

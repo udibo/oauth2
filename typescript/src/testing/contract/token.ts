@@ -1,20 +1,18 @@
 /**
- * Contract test suite for {@link ContractTokenService} implementations.
+ * Contract test suite for {@link ContractTokenStore} implementations.
  *
  * Verifies the methods the framework actually calls during the OAuth2
- * flows: token persistence, refresh-token lookup, revocation by token
- * value or by authorization code, and per-(client, user) lifetime/scope
- * generation.
+ * flows: token persistence, refresh-token lookup, and revocation by token
+ * value, by user or by authorization code.
  *
  * Both a token with a user and a token without one are exercised. The client
  * credentials grant (RFC 6749 §4.4) has no resource owner, so the framework
- * calls `acceptedScope`, `generateAccessToken`, and `accessTokenExpiresAt`
- * with `user: undefined` and persists a token whose `user` is unset — a store
- * that requires a user cannot hold a machine token.
+ * persists a token whose `user` is unset — a store that requires a user cannot
+ * hold a machine token.
  *
- * The service implements every token capability the grants call:
- * {@linkcode AuthorizationCodeTokenService}, {@linkcode DeviceCodeTokenService}
- * and {@linkcode RefreshTokenService}. `rotate`'s single-caller contract is
+ * The store implements every token capability the grants call:
+ * {@linkcode AuthorizationCodeTokenStore}, {@linkcode DeviceCodeTokenStore}
+ * and {@linkcode RefreshTokenStore}. `rotate`'s single-caller contract is
  * checked here; `runTokenRotationContractTests` checks it under concurrent
  * callers.
  *
@@ -29,28 +27,28 @@ import type { AbstractScope } from "../../models/scope.ts";
 import type { RefreshToken, Token } from "../../models/token.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
 import type {
-  AuthorizationCodeTokenService,
-  DeviceCodeTokenService,
-  RefreshTokenService,
+  AuthorizationCodeTokenStore,
+  DeviceCodeTokenStore,
+  RefreshTokenStore,
 } from "../../server/services/token.ts";
 import type { UserServiceInterface } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
 import { CONCURRENT_CALLERS, race } from "./_race.ts";
 
 /**
- * A token service with every capability the grants call: the one
- * {@link runTokenServiceContractTests} checks.
+ * A token store with every capability the grants call: the one
+ * {@link runTokenStoreContractTests} checks.
  */
-export type ContractTokenService<
+export type ContractTokenStore<
   C extends ClientInterface,
   U,
   S extends AbstractScope = BasicScope,
-> = AuthorizationCodeTokenService<C, U, S> &
-  DeviceCodeTokenService<C, U, S> &
-  RefreshTokenService<C, U, S>;
+> = AuthorizationCodeTokenStore<C, U, S> &
+  DeviceCodeTokenStore<C, U, S> &
+  RefreshTokenStore<C, U, S>;
 
-/** Options for {@link runTokenServiceContractTests}. */
-export interface TokenServiceContractOptions<
+/** Options for {@link runTokenStoreContractTests}. */
+export interface TokenStoreContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
   S extends AbstractScope = BasicScope,
@@ -60,12 +58,12 @@ export interface TokenServiceContractOptions<
     | Promise<{
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        tokenService: ContractTokenService<C, U, S>;
+        tokenService: ContractTokenStore<C, U, S>;
       }>
     | {
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        tokenService: ContractTokenService<C, U, S>;
+        tokenService: ContractTokenStore<C, U, S>;
       };
   /** Persists a user with the given password into the user service under test. */
   addUser(
@@ -87,11 +85,9 @@ export interface TokenServiceContractOptions<
   /** Builds a scope from its string value. Defaults to a {@linkcode BasicScope}. */
   makeScope?(value: string): S;
   /**
-   * A scope value the service accepts for the fixture client. The
-   * `acceptedScope` case with a user requests it and expects it back
-   * unchanged; the case with no user requests it and expects it not to be
-   * refused. Set it when `acceptedScope` refuses scopes outside a fixed
-   * vocabulary, for example `"openid"`. Defaults to `"read"`.
+   * A scope value the store can persist for the fixture client, set on the
+   * resource-bound tokens. Set it when the store only keeps scopes from a
+   * fixed vocabulary, for example `"openid"`. Defaults to `"read"`.
    */
   supportedScope?: string;
   /**
@@ -160,12 +156,12 @@ const randomVerifierHash = (): string =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
 
-/** Runs the {@link ContractTokenService} contract suite. */
-export function runTokenServiceContractTests<
+/** Runs the {@link ContractTokenStore} contract suite. */
+export function runTokenStoreContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
   S extends AbstractScope = BasicScope,
->(options: TokenServiceContractOptions<C, U, S>): void {
+>(options: TokenStoreContractOptions<C, U, S>): void {
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;
   const makeScope = options.makeScope ?? defaultMakeScope<S>;
@@ -174,10 +170,10 @@ export function runTokenServiceContractTests<
   const expectCodeClientCheck = options.revokeCodeChecksClient ?? true;
   const expectCodeVerifierCheck = options.revokeCodeChecksVerifier ?? true;
 
-  describe(options.describeName ?? "TokenServiceInterface contract", () => {
+  describe(options.describeName ?? "TokenStore contract", () => {
     let userService: UserServiceInterface<U>;
     let clientService: ClientServiceInterface<C, U>;
-    let tokenService: ContractTokenService<C, U, S>;
+    let tokenService: ContractTokenStore<C, U, S>;
     let user: U;
     let client: C;
 
@@ -196,11 +192,8 @@ export function runTokenServiceContractTests<
       familyId: string,
       refreshTokenExpiresAt = new Date(Date.now() + 600_000),
     ): Promise<RefreshToken<C, U, S>> {
-      const accessToken = await tokenService.generateAccessToken(client, user);
-      const refreshToken = (await tokenService.generateRefreshToken(
-        client,
-        user,
-      ))!;
+      const accessToken = crypto.randomUUID();
+      const refreshToken = crypto.randomUUID();
       return {
         accessToken,
         accessTokenExpiresAt: new Date(Date.now() + 60_000),
@@ -239,13 +232,10 @@ export function runTokenServiceContractTests<
 
     if (options.supportedResource !== undefined) {
       for (const withUser of [false, true]) {
-        it(`preserves the exact resource through save and lookup with${withUser ? "" : "out"} a user [contract:token-service/preserves-exact-resource-through-save]`, async () => {
+        it(`preserves the exact resource through save and lookup with${withUser ? "" : "out"} a user [contract:token-store/preserves-exact-resource-through-save]`, async () => {
           const resource = options.supportedResource!;
           const token: Token<C, U, S> = {
-            accessToken: await tokenService.generateAccessToken(
-              client,
-              withUser ? user : undefined,
-            ),
+            accessToken: crypto.randomUUID(),
             client,
             scope: makeScope(supportedScope),
             resource,
@@ -275,7 +265,7 @@ export function runTokenServiceContractTests<
           };
         }
 
-        it("preserves the exact resource through save, getToken and getRefreshToken [contract:token-service/resource-bound-refresh/preserves-exact-resource-through-save]", async () => {
+        it("preserves the exact resource through save, getToken and getRefreshToken [contract:token-store/resource-bound-refresh/preserves-exact-resource-through-save]", async () => {
           const token = await boundMember(makeFamilyId());
           expect((await tokenService.save(token)).resource).toBe(resource);
           expect(
@@ -287,7 +277,7 @@ export function runTokenServiceContractTests<
           ).toBe(resource);
         });
 
-        it("preserves the exact resource on a rotation's successor and on the rotated-out record [contract:token-service/resource-bound-refresh/preserves-exact-resource-rotations-successor]", async () => {
+        it("preserves the exact resource on a rotation's successor and on the rotated-out record [contract:token-store/resource-bound-refresh/preserves-exact-resource-rotations-successor]", async () => {
           const familyId = makeFamilyId();
           const current = await boundMember(familyId);
           await tokenService.save(current);
@@ -308,44 +298,9 @@ export function runTokenServiceContractTests<
       });
     }
 
-    describe("generateAccessToken / generateRefreshToken", () => {
-      it("produces unique access tokens [contract:token-service/generateaccesstoken-generaterefreshtoken/produces-unique-access-tokens]", async () => {
-        const a = await tokenService.generateAccessToken(client, user);
-        const b = await tokenService.generateAccessToken(client, user);
-        expect(typeof a).toStrictEqual("string");
-        expect(typeof b).toStrictEqual("string");
-        assert(a !== b, "access tokens should not collide");
-      });
-
-      it("produces unique refresh tokens (or undefined to opt out) [contract:token-service/generateaccesstoken-generaterefreshtoken/produces-unique-refresh-tokens]", async () => {
-        const a = await tokenService.generateRefreshToken(client, user);
-        const b = await tokenService.generateRefreshToken(client, user);
-        if (a !== undefined && b !== undefined) {
-          assert(a !== b, "refresh tokens should not collide");
-        }
-      });
-    });
-
-    describe("acceptedScope", () => {
-      it("returns the requested scope unchanged for the simple case [contract:token-service/acceptedscope/returns-requested-scope-unchanged-simple]", async () => {
-        const requested = makeScope(supportedScope);
-        const result = await tokenService.acceptedScope(
-          client,
-          user,
-          requested,
-        );
-        expect(
-          result.kind === "grant" ? result.scope.toString() : result.kind,
-        ).toStrictEqual(result.kind === "grant" ? supportedScope : "accept");
-      });
-    });
-
     describe("save + getToken", () => {
-      it("round-trips an access-only token [contract:token-service/save-gettoken/round-trips-access-only-token]", async () => {
-        const accessToken = await tokenService.generateAccessToken(
-          client,
-          user,
-        );
+      it("round-trips an access-only token [contract:token-store/save-gettoken/round-trips-access-only-token]", async () => {
+        const accessToken = crypto.randomUUID();
         const expiresAt = new Date(Date.now() + 60_000);
         const token: Token<C, U, S> = {
           accessToken,
@@ -364,56 +319,22 @@ export function runTokenServiceContractTests<
         );
       });
 
-      it("returns undefined for an unknown access token [contract:token-service/save-gettoken/returns-undefined-unknown-access-token]", async () => {
+      it("returns undefined for an unknown access token [contract:token-store/save-gettoken/returns-undefined-unknown-access-token]", async () => {
         expect(await tokenService.getToken("nope")).toBe(undefined);
       });
     });
 
     describe("tokens with no user", () => {
-      it("generates an access token for a client with no user [contract:token-service/tokens-no-user/generates-access-token-client-no]", async () => {
-        const accessToken = await tokenService.generateAccessToken(
-          client,
-          undefined,
-        );
-        expect(typeof accessToken).toStrictEqual("string");
-      });
-
-      it("accepts scope for a client with no user [contract:token-service/tokens-no-user/accepts-scope-client-no-user]", async () => {
-        const result = await tokenService.acceptedScope(
-          client,
-          undefined,
-          makeScope(supportedScope),
-        );
-        assert(
-          result.kind !== "reject",
-          "scope must not be rejected for lack of a user",
-        );
-      });
-
-      it("dates the expiry of an access token with no user [contract:token-service/tokens-no-user/dates-expiry-access-token-no]", async () => {
-        const expiresAt = await tokenService.accessTokenExpiresAt(
-          client,
-          undefined,
-        );
-        if (expiresAt) assert(expiresAt.getTime() > Date.now());
-      });
-
-      it("round-trips a token with no user [contract:token-service/tokens-no-user/round-trips-token-no-user]", async () => {
-        const accessToken = await tokenService.generateAccessToken(
-          client,
-          undefined,
-        );
+      it("round-trips a token with no user [contract:token-store/tokens-no-user/round-trips-token-no-user]", async () => {
+        const accessToken = crypto.randomUUID();
         await tokenService.save({ accessToken, client });
         const fetched = await tokenService.getToken(accessToken);
         expect(fetched?.client.id).toStrictEqual(client.id);
         expect(fetched?.user).toBe(undefined);
       });
 
-      it("revokes a token with no user [contract:token-service/tokens-no-user/revokes-token-no-user]", async () => {
-        const accessToken = await tokenService.generateAccessToken(
-          client,
-          undefined,
-        );
+      it("revokes a token with no user [contract:token-store/tokens-no-user/revokes-token-no-user]", async () => {
+        const accessToken = crypto.randomUUID();
         await tokenService.save({ accessToken, client });
         expect(await tokenService.revoke(accessToken, "access_token")).toBe(
           true,
@@ -423,15 +344,9 @@ export function runTokenServiceContractTests<
     });
 
     describe("save + getRefreshToken", () => {
-      it("round-trips a refresh token [contract:token-service/save-getrefreshtoken/round-trips-refresh-token]", async () => {
-        const accessToken = await tokenService.generateAccessToken(
-          client,
-          user,
-        );
-        const refreshToken = (await tokenService.generateRefreshToken(
-          client,
-          user,
-        ))!;
+      it("round-trips a refresh token [contract:token-store/save-getrefreshtoken/round-trips-refresh-token]", async () => {
+        const accessToken = crypto.randomUUID();
+        const refreshToken = crypto.randomUUID();
         const token: RefreshToken<C, U, S> = {
           accessToken,
           accessTokenExpiresAt: new Date(Date.now() + 60_000),
@@ -445,32 +360,23 @@ export function runTokenServiceContractTests<
         expect(fetched?.client.id).toStrictEqual(client.id);
       });
 
-      it("returns undefined for an unknown refresh token [contract:token-service/save-getrefreshtoken/returns-undefined-unknown-refresh-token]", async () => {
+      it("returns undefined for an unknown refresh token [contract:token-store/save-getrefreshtoken/returns-undefined-unknown-refresh-token]", async () => {
         expect(await tokenService.getRefreshToken("nope")).toBe(undefined);
       });
     });
 
     describe("revoke", () => {
-      it("revokes by access token string [contract:token-service/revoke/revokes-access-token-string]", async () => {
-        const accessToken = await tokenService.generateAccessToken(
-          client,
-          user,
-        );
+      it("revokes by access token string [contract:token-store/revoke/revokes-access-token-string]", async () => {
+        const accessToken = crypto.randomUUID();
         await tokenService.save({ accessToken, client, user });
         const ok = await tokenService.revoke(accessToken, "access_token");
         expect(ok).toBe(true);
         expect(await tokenService.getToken(accessToken)).toBe(undefined);
       });
 
-      it("revokes by refresh token string when tokenType is 'refresh_token' [contract:token-service/revoke/revokes-refresh-token-string-hint]", async () => {
-        const accessToken = await tokenService.generateAccessToken(
-          client,
-          user,
-        );
-        const refreshToken = (await tokenService.generateRefreshToken(
-          client,
-          user,
-        ))!;
+      it("revokes by refresh token string when tokenType is 'refresh_token' [contract:token-store/revoke/revokes-refresh-token-string-hint]", async () => {
+        const accessToken = crypto.randomUUID();
+        const refreshToken = crypto.randomUUID();
         await tokenService.save({
           accessToken,
           refreshToken,
@@ -485,17 +391,14 @@ export function runTokenServiceContractTests<
         expect(await tokenService.getToken(accessToken)).toBe(undefined);
       });
 
-      it("returns false for an unknown token string [contract:token-service/revoke/returns-false-unknown-token-string]", async () => {
+      it("returns false for an unknown token string [contract:token-store/revoke/returns-false-unknown-token-string]", async () => {
         expect(await tokenService.revoke("missing", "access_token")).toBe(
           false,
         );
       });
 
-      it("answers true only for the call that removed a live token [contract:token-service/revoke/answers-true-only-call-removed]", async () => {
-        const accessToken = await tokenService.generateAccessToken(
-          client,
-          user,
-        );
+      it("answers true only for the call that removed a live token [contract:token-store/revoke/answers-true-only-call-removed]", async () => {
+        const accessToken = crypto.randomUUID();
         const token: Token<C, U, S> = { accessToken, client, user };
         expect(
           await tokenService.revoke(token.accessToken, "access_token"),
@@ -511,7 +414,7 @@ export function runTokenServiceContractTests<
         ).toBe(false);
       });
 
-      it(`claims a saved refresh token for exactly one of ${CONCURRENT_CALLERS} concurrent callers [contract:token-service/revoke/claims-saved-refresh-token-exactly]`, async () => {
+      it(`claims a saved refresh token for exactly one of ${CONCURRENT_CALLERS} concurrent callers [contract:token-store/revoke/claims-saved-refresh-token-exactly]`, async () => {
         const token = await saveFamilyMember(makeFamilyId());
         const claims = await race(() =>
           tokenService.revoke(token.refreshToken, "refresh_token"),
@@ -529,13 +432,13 @@ export function runTokenServiceContractTests<
     });
 
     describe("revokeByUser", () => {
-      it("revokes every access and refresh token issued to the user and no one else's [contract:token-service/revokebyuser/revokes-every-access-refresh-token]", async () => {
+      it("revokes every access and refresh token issued to the user and no one else's [contract:token-store/revokebyuser/revokes-every-access-refresh-token]", async () => {
         const other = makeUser(2);
         await options.addUser(userService, other, "pw");
         const first = await saveFamilyMember(makeFamilyId());
         const second = await saveFamilyMember(makeFamilyId());
         const accessOnly: Token<C, U, S> = {
-          accessToken: await tokenService.generateAccessToken(client, user),
+          accessToken: crypto.randomUUID(),
           accessTokenExpiresAt: new Date(Date.now() + 60_000),
           client,
           user,
@@ -549,11 +452,8 @@ export function runTokenServiceContractTests<
         await tokenService.save(familyless);
         const othersToken: RefreshToken<C, U, S> = {
           ...(await familyMember(makeFamilyId())),
-          accessToken: await tokenService.generateAccessToken(client, other),
-          refreshToken: (await tokenService.generateRefreshToken(
-            client,
-            other,
-          ))!,
+          accessToken: crypto.randomUUID(),
+          refreshToken: crypto.randomUUID(),
           user: other,
         };
         await tokenService.save(othersToken);
@@ -581,7 +481,7 @@ export function runTokenServiceContractTests<
         ).toBe(false);
       });
 
-      it("keeps the user's families revoked after revokeByUser [contract:token-service/revokebyuser/keeps-users-families-revoked-after]", async () => {
+      it("keeps the user's families revoked after revokeByUser [contract:token-store/revokebyuser/keeps-users-families-revoked-after]", async () => {
         const family = makeFamilyId();
         const parent = await saveFamilyMember(family);
         const successor = await familyMember(family);
@@ -599,22 +499,16 @@ export function runTokenServiceContractTests<
         ).toBe(false);
       });
 
-      it("answers false for a user with no tokens [contract:token-service/revokebyuser/answers-false-user-no-tokens]", async () => {
+      it("answers false for a user with no tokens [contract:token-store/revokebyuser/answers-false-user-no-tokens]", async () => {
         expect(await tokenService.revokeByUser("no-such-user")).toBe(false);
       });
     });
 
     describe("revokeCode", () => {
-      it("revokes every token issued under a given authorization code [contract:token-service/revokecode/revokes-every-token-issued-under]", async () => {
+      it("revokes every token issued under a given authorization code [contract:token-store/revokecode/revokes-every-token-issued-under]", async () => {
         const code = "shared-code";
-        const accessToken1 = await tokenService.generateAccessToken(
-          client,
-          user,
-        );
-        const accessToken2 = await tokenService.generateAccessToken(
-          client,
-          user,
-        );
+        const accessToken1 = crypto.randomUUID();
+        const accessToken2 = crypto.randomUUID();
         await tokenService.save({
           accessToken: accessToken1,
           code,
@@ -633,21 +527,18 @@ export function runTokenServiceContractTests<
         expect(await tokenService.getToken(accessToken2)).toBe(undefined);
       });
 
-      it("returns false when no tokens were issued for the code [contract:token-service/revokecode/returns-false-no-tokens-were]", async () => {
+      it("returns false when no tokens were issued for the code [contract:token-store/revokecode/returns-false-no-tokens-were]", async () => {
         expect(await tokenService.revokeCode("never-used")).toBe(false);
       });
 
       if (expectCodeClientCheck) {
         async function issueFromCode(code: string): Promise<string> {
-          const accessToken = await tokenService.generateAccessToken(
-            client,
-            user,
-          );
+          const accessToken = crypto.randomUUID();
           await tokenService.save({ accessToken, code, client, user });
           return accessToken;
         }
 
-        it("revokes nothing for a client other than the one the code's tokens were issued to [contract:token-service/revokecode/revokes-nothing-client-other-than]", async () => {
+        it("revokes nothing for a client other than the one the code's tokens were issued to [contract:token-store/revokecode/revokes-nothing-client-other-than]", async () => {
           const other = makeClient(2);
           await options.addClient(clientService, other);
           const accessToken = await issueFromCode("replayed-code");
@@ -660,7 +551,7 @@ export function runTokenServiceContractTests<
           expect(await tokenService.getToken(accessToken)).not.toBe(undefined);
         });
 
-        it("revokes for the client the code's tokens were issued to, after another client was refused [contract:token-service/revokecode/revokes-client-codes-tokens-were]", async () => {
+        it("revokes for the client the code's tokens were issued to, after another client was refused [contract:token-store/revokecode/revokes-client-codes-tokens-were]", async () => {
           const other = makeClient(2);
           await options.addClient(clientService, other);
           const accessToken = await issueFromCode("replayed-code");
@@ -672,7 +563,7 @@ export function runTokenServiceContractTests<
           expect(await tokenService.getToken(accessToken)).toBe(undefined);
         });
 
-        it("revokes nothing in a rotated family for a client other than the one the code's tokens were issued to [contract:token-service/revokecode/revokes-nothing-rotated-family-client]", async () => {
+        it("revokes nothing in a rotated family for a client other than the one the code's tokens were issued to [contract:token-store/revokecode/revokes-nothing-rotated-family-client]", async () => {
           const other = makeClient(2);
           await options.addClient(clientService, other);
           const family = makeFamilyId();
@@ -695,7 +586,7 @@ export function runTokenServiceContractTests<
           ).toBe(true);
         });
       } else {
-        it.skip("revokeCode ignores the presenting client — any client that presents a spent code revokes its tokens (revokeCodeChecksClient: false) [contract:token-service/revokecode/revokecode-ignores-presenting-client-any]", () => {});
+        it.skip("revokeCode ignores the presenting client — any client that presents a spent code revokes its tokens (revokeCodeChecksClient: false) [contract:token-store/revokecode/revokecode-ignores-presenting-client-any]", () => {});
       }
 
       if (expectCodeVerifierCheck) {
@@ -703,10 +594,7 @@ export function runTokenServiceContractTests<
           code: string,
           codeVerifierHash?: string,
         ): Promise<string> {
-          const accessToken = await tokenService.generateAccessToken(
-            client,
-            user,
-          );
+          const accessToken = crypto.randomUUID();
           await tokenService.save({
             accessToken,
             code,
@@ -717,7 +605,7 @@ export function runTokenServiceContractTests<
           return accessToken;
         }
 
-        it("revokes nothing for a codeVerifierHash other than the one the code's tokens were saved with [contract:token-service/revokecode/revokes-nothing-codeverifierhash-other-than]", async () => {
+        it("revokes nothing for a codeVerifierHash other than the one the code's tokens were saved with [contract:token-store/revokecode/revokes-nothing-codeverifierhash-other-than]", async () => {
           const accessToken = await issueBoundCode(
             "bound-code",
             randomVerifierHash(),
@@ -735,7 +623,7 @@ export function runTokenServiceContractTests<
           expect(await tokenService.getToken(accessToken)).not.toBe(undefined);
         });
 
-        it("revokes for the codeVerifierHash the code's tokens were saved with, after another was refused [contract:token-service/revokecode/revokes-codeverifierhash-codes-tokens-were]", async () => {
+        it("revokes for the codeVerifierHash the code's tokens were saved with, after another was refused [contract:token-store/revokecode/revokes-codeverifierhash-codes-tokens-were]", async () => {
           const codeVerifierHash = randomVerifierHash();
           const accessToken = await issueBoundCode(
             "bound-code",
@@ -758,7 +646,7 @@ export function runTokenServiceContractTests<
         });
 
         if (expectCodeClientCheck) {
-          it("revokes nothing for another client that presents the codeVerifierHash the code's tokens were saved with [contract:token-service/revokecode/revokes-nothing-another-client-presents]", async () => {
+          it("revokes nothing for another client that presents the codeVerifierHash the code's tokens were saved with [contract:token-store/revokecode/revokes-nothing-another-client-presents]", async () => {
             const other = makeClient(2);
             await options.addClient(clientService, other);
             const codeVerifierHash = randomVerifierHash();
@@ -781,7 +669,7 @@ export function runTokenServiceContractTests<
           });
         }
 
-        it("revokes nothing for a codeVerifierHash when the code's tokens were saved without one [contract:token-service/revokecode/revokes-nothing-codeverifierhash-codes-tokens]", async () => {
+        it("revokes nothing for a codeVerifierHash when the code's tokens were saved without one [contract:token-store/revokecode/revokes-nothing-codeverifierhash-codes-tokens]", async () => {
           const accessToken = await issueBoundCode("unbound-code");
 
           expect(
@@ -796,7 +684,7 @@ export function runTokenServiceContractTests<
           expect(await tokenService.getToken(accessToken)).not.toBe(undefined);
         });
 
-        it("revokes a code saved with a codeVerifierHash when none is passed, for a client that authenticated [contract:token-service/revokecode/revokes-code-saved-codeverifierhash-none]", async () => {
+        it("revokes a code saved with a codeVerifierHash when none is passed, for a client that authenticated [contract:token-store/revokecode/revokes-code-saved-codeverifierhash-none]", async () => {
           const accessToken = await issueBoundCode(
             "bound-code",
             randomVerifierHash(),
@@ -810,7 +698,7 @@ export function runTokenServiceContractTests<
           expect(await tokenService.getToken(accessToken)).toBe(undefined);
         });
 
-        it("revokes nothing in a rotated family for a codeVerifierHash other than the one the code's tokens were saved with [contract:token-service/revokecode/revokes-nothing-rotated-family-codeverifierhash]", async () => {
+        it("revokes nothing in a rotated family for a codeVerifierHash other than the one the code's tokens were saved with [contract:token-store/revokecode/revokes-nothing-rotated-family-codeverifierhash]", async () => {
           const family = makeFamilyId();
           const issued = {
             ...(await familyMember(family)),
@@ -836,7 +724,7 @@ export function runTokenServiceContractTests<
           ).toBe(true);
         });
       } else {
-        it.skip("revokeCode ignores the presented verifier — a replay that names a public client, with any verifier, revokes its spent code's tokens (revokeCodeChecksVerifier: false) [contract:token-service/revokecode/revokecode-ignores-presented-verifier-replay]", () => {});
+        it.skip("revokeCode ignores the presented verifier — a replay that names a public client, with any verifier, revokes its spent code's tokens (revokeCodeChecksVerifier: false) [contract:token-store/revokecode/revokecode-ignores-presented-verifier-replay]", () => {});
       }
     });
 
@@ -849,7 +737,7 @@ export function runTokenServiceContractTests<
         otherFamily = makeFamilyId();
       });
 
-      it("keeps a rotated-out refresh token findable, with its family [contract:token-service/refresh-token-rotation/keeps-rotated-out-refresh-token]", async () => {
+      it("keeps a rotated-out refresh token findable, with its family [contract:token-store/refresh-token-rotation/keeps-rotated-out-refresh-token]", async () => {
         const token = await saveFamilyMember(family);
         await tokenService.revoke(token.refreshToken, "refresh_token");
         expect(
@@ -867,7 +755,7 @@ export function runTokenServiceContractTests<
         expect(revoked.familyId).toBe(family);
       });
 
-      it("does not report a live refresh token as revoked [contract:token-service/refresh-token-rotation/does-not-report-live-refresh]", async () => {
+      it("does not report a live refresh token as revoked [contract:token-store/refresh-token-rotation/does-not-report-live-refresh]", async () => {
         const token = await saveFamilyMember(family);
         expect(
           await tokenService.getRevokedRefreshToken(token.refreshToken),
@@ -876,13 +764,13 @@ export function runTokenServiceContractTests<
         ).toBe(undefined);
       });
 
-      it("returns undefined for a refresh token that was never issued [contract:token-service/refresh-token-rotation/returns-undefined-refresh-token-was]", async () => {
+      it("returns undefined for a refresh token that was never issued [contract:token-store/refresh-token-rotation/returns-undefined-refresh-token-was]", async () => {
         expect(await tokenService.getRevokedRefreshToken("never-issued")).toBe(
           undefined,
         );
       });
 
-      it("revokes every live member of a replayed token's family [contract:token-service/refresh-token-rotation/revokes-every-live-member-replayed]", async () => {
+      it("revokes every live member of a replayed token's family [contract:token-store/refresh-token-rotation/revokes-every-live-member-replayed]", async () => {
         const first = await saveFamilyMember(family);
         const second = await saveFamilyMember(family);
         expect(await tokenService.revokeFamily(family)).toBe(true);
@@ -899,7 +787,7 @@ export function runTokenServiceContractTests<
         ).toBe(undefined);
       });
 
-      it("leaves other families untouched [contract:token-service/refresh-token-rotation/leaves-other-families-untouched]", async () => {
+      it("leaves other families untouched [contract:token-store/refresh-token-rotation/leaves-other-families-untouched]", async () => {
         const mine = await saveFamilyMember(family);
         const theirs = await saveFamilyMember(otherFamily);
         await tokenService.revokeFamily(family);
@@ -913,11 +801,11 @@ export function runTokenServiceContractTests<
         );
       });
 
-      it("returns false when the family has no live tokens [contract:token-service/refresh-token-rotation/returns-false-family-has-no]", async () => {
+      it("returns false when the family has no live tokens [contract:token-store/refresh-token-rotation/returns-false-family-has-no]", async () => {
         expect(await tokenService.revokeFamily(makeFamilyId())).toBe(false);
       });
 
-      it("rotates in one call: the parent is spent and stamped, the successor live [contract:token-service/refresh-token-rotation/rotates-call-parent-spent-stamped]", async () => {
+      it("rotates in one call: the parent is spent and stamped, the successor live [contract:token-store/refresh-token-rotation/rotates-call-parent-spent-stamped]", async () => {
         const parent = await saveFamilyMember(family);
         const next = await familyMember(family);
         const before = Date.now();
@@ -952,7 +840,7 @@ export function runTokenServiceContractTests<
         );
       });
 
-      it("refuses to rotate a refresh token that is no longer live, persisting nothing [contract:token-service/refresh-token-rotation/refuses-rotate-refresh-token-no]", async () => {
+      it("refuses to rotate a refresh token that is no longer live, persisting nothing [contract:token-store/refresh-token-rotation/refuses-rotate-refresh-token-no]", async () => {
         const parent = await saveFamilyMember(family);
         const first = await familyMember(family);
         const second = await familyMember(family);
@@ -979,7 +867,7 @@ export function runTokenServiceContractTests<
         }
       });
 
-      it("finds a rotated-out token's family, so revoking it ends the live successor [contract:token-service/refresh-token-rotation/finds-rotated-out-tokens-family]", async () => {
+      it("finds a rotated-out token's family, so revoking it ends the live successor [contract:token-store/refresh-token-rotation/finds-rotated-out-tokens-family]", async () => {
         const rotatedOut = await saveFamilyMember(family);
         const successor = await familyMember(family);
         await rotateTo(rotatedOut, successor);
@@ -1012,7 +900,7 @@ export function runTokenServiceContractTests<
         );
       });
 
-      it("revokes the rotated successors of a replayed code's tokens, leaving other families live [contract:token-service/refresh-token-rotation/revokes-rotated-successors-replayed-codes]", async () => {
+      it("revokes the rotated successors of a replayed code's tokens, leaving other families live [contract:token-store/refresh-token-rotation/revokes-rotated-successors-replayed-codes]", async () => {
         const code = "rotated-code";
         const issued = { ...(await familyMember(family)), code };
         await tokenService.save(issued);
@@ -1045,7 +933,7 @@ export function runTokenServiceContractTests<
         );
       });
 
-      it("leaves rotatedAt unset on a token revoked other than by rotation [contract:token-service/refresh-token-rotation/leaves-rotatedat-unset-token-revoked]", async () => {
+      it("leaves rotatedAt unset on a token revoked other than by rotation [contract:token-store/refresh-token-rotation/leaves-rotatedat-unset-token-revoked]", async () => {
         const token = await saveFamilyMember(family);
         await tokenService.revoke(token.refreshToken, "refresh_token");
         const revoked = await tokenService.getRevokedRefreshToken(
@@ -1058,7 +946,7 @@ export function runTokenServiceContractTests<
         ).toBe(undefined);
       });
 
-      it("reports whether a family still has a live refresh token [contract:token-service/refresh-token-rotation/reports-whether-family-still-has]", async () => {
+      it("reports whether a family still has a live refresh token [contract:token-store/refresh-token-rotation/reports-whether-family-still-has]", async () => {
         const token = await saveFamilyMember(family);
         await saveFamilyMember(otherFamily);
         expect(await tokenService.hasLiveRefreshToken(family)).toBe(true);
@@ -1073,7 +961,7 @@ export function runTokenServiceContractTests<
         );
       });
 
-      it("does not count an expired refresh token as live [contract:token-service/refresh-token-rotation/does-not-count-expired-refresh]", async () => {
+      it("does not count an expired refresh token as live [contract:token-store/refresh-token-rotation/does-not-count-expired-refresh]", async () => {
         await saveFamilyMember(family, new Date(Date.now() - 1000));
         expect(
           await tokenService.hasLiveRefreshToken(family),
@@ -1102,7 +990,7 @@ export function runTokenServiceContractTests<
         return { tombstone, successor };
       }
 
-      it("returns the tombstone of a token inside its replay grace, so revoking it ends the successor [contract:token-service/refresh-token-rotation/returns-tombstone-token-inside-replay]", async () => {
+      it("returns the tombstone of a token inside its replay grace, so revoking it ends the successor [contract:token-store/refresh-token-rotation/returns-tombstone-token-inside-replay]", async () => {
         const { tombstone, successor } = await rotateOut();
 
         expect(
@@ -1115,7 +1003,7 @@ export function runTokenServiceContractTests<
         );
       });
 
-      it("judges a rotated-out token inside a one-second grace, then outside it once the second has passed [contract:token-service/refresh-token-rotation/judges-rotated-out-token-inside]", async () => {
+      it("judges a rotated-out token inside a one-second grace, then outside it once the second has passed [contract:token-store/refresh-token-rotation/judges-rotated-out-token-inside]", async () => {
         const { tombstone } = await rotateOut();
 
         expect(

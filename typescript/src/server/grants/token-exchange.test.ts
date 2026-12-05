@@ -13,7 +13,7 @@ import {
   basicAuthHeader,
   exchangeToken,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -22,12 +22,16 @@ import {
 import { AuthorizationServer } from "../authorization-server.ts";
 import { ResourceServer } from "../resource-server.ts";
 import {
-  createJwtAccessTokenGenerator,
+  jwtTokenGenerator,
   generateSigningKey,
   StaticSigningKeyProvider,
   verifyJwt,
 } from "../signing-keys.ts";
-import type { TokenServiceInterface } from "../services/token.ts";
+import type {
+  ResourcePolicy,
+  TokenGenerator,
+  TokenPolicy,
+} from "../services/token.ts";
 import { sha256Hash } from "../utils/hash.ts";
 import {
   ACCESS_TOKEN_TYPE,
@@ -36,6 +40,10 @@ import {
   TokenExchangeGrant,
   type TokenExchangeGrantOptions,
 } from "./token-exchange.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "../services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const user: TestUser = { id: "user-1", username: "ada" };
 const support: TestUser = { id: "support-1", username: "grace" };
@@ -52,21 +60,31 @@ type Options = Omit<
   "resolve"
 >;
 
-async function setup(
-  options: Options = {},
-  tokenServiceOverrides: Partial<
-    TokenServiceInterface<TestClient, TestUser, BasicScope>
-  > = {},
-) {
+type Overrides = Partial<
+  Pick<TokenPolicy<TestClient, TestUser, BasicScope>, "acceptedScope"> &
+    ResourcePolicy<TestClient, TestUser, BasicScope> &
+    Pick<
+      TokenGenerator<TestClient, TestUser, BasicScope>,
+      "generateAccessToken"
+    >
+>;
+
+async function setup(options: Options = {}, overrides: Overrides = {}) {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = Object.assign(
-    new MemoryTokenService<TestClient, TestUser, BasicScope>({
-      clientService,
-      userService,
-    }),
-    tokenServiceOverrides,
-  );
+  const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>({
+    clientService,
+    userService,
+  });
+  const { acceptedResource, acceptedScope, generateAccessToken } = overrides;
+  const services = {
+    tokenPolicy: acceptedScope
+      ? { ...tokenPolicy, acceptedScope }
+      : tokenPolicy,
+    tokenGenerator: generateAccessToken
+      ? { ...tokenGenerator, generateAccessToken }
+      : tokenGenerator,
+  };
   const claimsByToken = new Map<string, Record<string, unknown>>();
   const getToken = tokenService.getToken.bind(tokenService);
   tokenService.getToken = async (accessToken) => {
@@ -80,8 +98,8 @@ async function setup(
   await clientService.add(agent, "agent-secret");
   await clientService.add(other, "other-secret");
   const grant = new TokenExchangeGrant<TestClient, TestUser, BasicScope>({
-    resolve: () => ({ clientService, tokenService }),
-    resourceIndicators: tokenServiceOverrides.acceptedResource !== undefined,
+    resolve: () => ({ clientService, tokenService, ...services }),
+    resourceIndicators: acceptedResource ? { acceptedResource } : undefined,
     ...options,
   });
 
@@ -774,16 +792,19 @@ describe("TokenExchangeGrant", () => {
     ) {
       const key = await generateSigningKey();
       const signingKeys = new StaticSigningKeyProvider(key);
-      const generate = createJwtAccessTokenGenerator({
+      const { generateAccessToken } = jwtTokenGenerator<
+        TestClient,
+        TestUser,
+        BasicScope
+      >({
         signingKeys,
         issuer: "https://issuer.example",
         userClaims: () => ({ may_act: { sub: "someone-else" } }),
       });
       const context = await setup(options(signingKeys), {
-        generateAccessToken: (client, tokenUser, scope) =>
-          generate(client, tokenUser, scope),
+        generateAccessToken,
       });
-      const subjectToken = await generate(app, user);
+      const subjectToken = await generateAccessToken({ client: app, user });
       await context.tokenService.save({
         accessToken: subjectToken,
         accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
@@ -1221,23 +1242,23 @@ describe("TokenExchangeGrant", () => {
   describe("signed tokens", () => {
     it("emits act as a protocol claim that userClaims cannot override", async () => {
       const key = await generateSigningKey();
-      const generate = createJwtAccessTokenGenerator({
+      const { generateAccessToken } = jwtTokenGenerator<
+        TestClient,
+        TestUser,
+        BasicScope
+      >({
         signingKeys: new StaticSigningKeyProvider(key),
         issuer: "https://issuer.example",
         userClaims: () => ({ act: { sub: "forged" } }),
       });
       const actor = { sub: "agent", client_id: "agent" };
 
-      const delegated = await generate(
-        { id: "agent" },
+      const delegated = await generateAccessToken({
+        client: { id: "agent" },
         user,
-        null,
-        undefined,
-        undefined,
-        undefined,
-        { actor },
-      );
-      const plain = await generate({ id: "app" }, user);
+        extensions: { actor },
+      });
+      const plain = await generateAccessToken({ client: { id: "app" }, user });
 
       const verify = async (jwt: string) => await verifyJwt(jwt, key.publicJwk);
       expect((await verify(delegated))?.act).toEqual(actor);

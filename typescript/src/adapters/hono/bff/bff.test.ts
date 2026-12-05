@@ -26,7 +26,7 @@ import {
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -64,6 +64,13 @@ import {
   forceTokenExpiry,
   readTestSession,
 } from "./testing.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+  type TokenPolicy,
+} from "../../../server/services/token.ts";
+
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const ISSUER = "http://localhost";
 const TOKEN_URL = `${ISSUER}/token`;
@@ -184,11 +191,20 @@ async function buildFixture(
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     authorizationCodeService,
   });
+
+  const lifetimes = { accessTokenLifetime: 3600 };
+  const tokenPolicy: TokenPolicy<TestClient, TestUser> = {
+    ...defaultTokenPolicy(),
+    accessTokenExpiresAt: (...args) =>
+      defaultTokenPolicy<TestClient, TestUser>(lifetimes).accessTokenExpiresAt(
+        ...args,
+      ),
+  };
 
   await userService.add(testUser, "password");
   await clientService.add(testClient, CLIENT_SECRET, testUser.id);
@@ -207,11 +223,18 @@ async function buildFixture(
           clientService,
           tokenService,
           authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
         }),
         allowRefreshToken: true,
       }),
       refresh_token: new RefreshTokenGrant({
-        resolve: () => ({ clientService, tokenService }),
+        resolve: () => ({
+          clientService,
+          tokenService,
+          tokenPolicy,
+          tokenGenerator,
+        }),
         onTokenReuse: options.onTokenReuse,
         replayGraceSeconds: options.replayGraceSeconds,
       }),
@@ -234,6 +257,8 @@ async function buildFixture(
     authServer,
     clientService,
     tokenService,
+    tokenPolicy,
+    lifetimes,
     userService,
     authorizationCodeService,
     oauthClient,
@@ -1546,7 +1571,7 @@ describe("HonoBff", () => {
 
     it("re-stamps the Max-Age when a refresh rotates the cookie, not only at the callback", async () => {
       const { tokenService } = fixture;
-      tokenService.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetime = 1;
       const bff = makeBff({
         refreshSkewSeconds: 60,
         sessionStore: new EncryptedCookieSessionStore({
@@ -1717,7 +1742,7 @@ describe("HonoBff", () => {
 
     it("never re-stamps the app's session cookie in shared mode (#726)", async () => {
       const { tokenService } = fixture;
-      tokenService.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetime = 1;
       const sharedStore = new MemorySessionStore();
       const now = Date.now();
       const appSessionId = await sharedStore.create({
@@ -3957,6 +3982,8 @@ describe("HonoBff", () => {
               clientService: fixture.clientService,
               tokenService: fixture.tokenService,
               authorizationCodeService: fixture.authorizationCodeService,
+              tokenPolicy: fixture.tokenPolicy,
+              tokenGenerator,
             }),
           }),
         },
@@ -4248,7 +4275,7 @@ describe("HonoBff", () => {
 
       it("follows the session to the value a refresh rotates it to", async () => {
         const { tokenService } = fixture;
-        tokenService.accessTokenLifetime = 1;
+        fixture.lifetimes.accessTokenLifetime = 1;
         class RotatingStore extends LiveSessionStore {
           override async update(
             cookieValue: string,
@@ -4290,7 +4317,7 @@ describe("HonoBff", () => {
 
       it("drops the recorded session when a refresh rotates it to a value too long to record", async () => {
         const { tokenService } = fixture;
-        tokenService.accessTokenLifetime = 1;
+        fixture.lifetimes.accessTokenLifetime = 1;
         class LongRotatingStore extends LiveSessionStore {
           override async update(
             cookieValue: string,
@@ -4856,7 +4883,7 @@ describe("HonoBff", () => {
         updatedAt: now,
       });
       const { tokenService } = fixture;
-      tokenService.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetime = 1;
       const bff = makeBff({
         sessionStore: sharedStore,
         sessionMode: "shared",
@@ -5351,7 +5378,7 @@ describe("HonoBff", () => {
 
     it("refreshes the access token when it's near expiry and updates the session", async () => {
       const { tokenService } = fixture;
-      tokenService.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetime = 1;
 
       const bff = new HonoBff({
         ...memoryStores(),
@@ -5389,7 +5416,7 @@ describe("HonoBff", () => {
 
     it("re-sets the cookie when a stateless store rotates its value on refresh", async () => {
       const { tokenService } = fixture;
-      tokenService.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetime = 1;
 
       const bff = new HonoBff({
         ...memoryStores(),
@@ -5423,7 +5450,7 @@ describe("HonoBff", () => {
 
     it("keeps the session's ID token when a refresh response carries none", async () => {
       const { tokenService } = fixture;
-      tokenService.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetime = 1;
 
       const store = new MemorySessionStore();
       const bff = new HonoBff({
@@ -5466,7 +5493,7 @@ describe("HonoBff", () => {
 
     it("replaces the session's ID token with the one a refresh response carries", async () => {
       const { tokenService } = fixture;
-      tokenService.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetime = 1;
 
       const store = new MemorySessionStore();
       const bff = new HonoBff({
@@ -5520,7 +5547,7 @@ describe("HonoBff", () => {
 
     it("keeps the session's sid across a refresh so back-channel logout still matches", async () => {
       const { tokenService } = fixture;
-      tokenService.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetime = 1;
 
       const store = new MemorySessionStore();
       const bff = new HonoBff({
@@ -5621,7 +5648,7 @@ describe("HonoBff", () => {
     it("authenticates the session against a resolve-configured resource server using the real host", async () => {
       const otherUserService = new MemoryUserService();
       const otherClientService = new MemoryClientService(otherUserService);
-      const emptyTokenService = new MemoryTokenService({
+      const emptyTokenService = new MemoryTokenStore({
         clientService: otherClientService,
         userService: otherUserService,
       });
@@ -6159,7 +6186,7 @@ describe("HonoBff", () => {
     });
 
     it("keeps a refreshed cookie on a scope check's 403", async () => {
-      fixture.tokenService.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetime = 1;
       const resourceServer = new HonoResourceServer({
         resolve: () => ({ services: { tokenService: fixture.tokenService } }),
       });
@@ -6333,7 +6360,7 @@ describe("HonoBff", () => {
     beforeEach(async () => {
       reuse = vi.fn();
       fixture = await buildFixture({ onTokenReuse: reuse });
-      fixture.tokenService.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetime = 1;
       refreshExchanges = 0;
     });
 
@@ -6542,7 +6569,7 @@ describe("HonoBff", () => {
           onTokenReuse: reuse,
           replayGraceSeconds: 300,
         });
-        fixture.tokenService.accessTokenLifetime = 30;
+        fixture.lifetimes.accessTokenLifetime = 30;
       });
 
       function me(app: Hono, cookie: string): Promise<Response> {
@@ -6743,7 +6770,7 @@ describe("HonoBff", () => {
     beforeEach(async () => {
       reuse = vi.fn();
       fixture = await buildFixture({ onTokenReuse: reuse });
-      fixture.tokenService.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetime = 1;
       refreshExchanges = 0;
     });
 

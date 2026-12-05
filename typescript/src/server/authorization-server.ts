@@ -66,10 +66,7 @@ import {
   authenticateClientCredentials,
   extractClientCredentials,
 } from "./client-authentication.ts";
-import {
-  resourceIndicatorOf,
-  resourcePolicyFor,
-} from "./_resource-indicator.ts";
+import { resourceIndicatorOf } from "./_resource-indicator.ts";
 import {
   assertSupportedValues,
   authenticationShortfall,
@@ -79,7 +76,6 @@ import {
 import type { IsPublicSuffix } from "./redirect-uri.ts";
 import { isRedirectUriPattern, matchRedirectUri } from "./redirect-uri.ts";
 import {
-  acceptScope,
   type Grant,
   parseScope,
   type TokenRequestBinding,
@@ -96,7 +92,7 @@ import {
   TOKEN_EXCHANGE_PARAMETERS,
 } from "./grants/token-exchange.ts";
 import type { ClientServiceInterface } from "./services/client.ts";
-import type { TokenServiceInterface } from "./services/token.ts";
+import type { TokenStore } from "./services/token.ts";
 import {
   ResourceServer,
   type ResourceServerOptions,
@@ -228,8 +224,8 @@ export interface AuthorizationServerServices<
 > extends ResourceServerServices<Client, User, S> {
   /** Looks up and authenticates clients for the AS endpoints. */
   clientService: ClientServiceInterface<Client, User>;
-  /** The full token service (read + write) the AS endpoints need. */
-  tokenService: TokenServiceInterface<Client, User, S>;
+  /** The token store (read + write) the AS endpoints need. */
+  tokenService: TokenStore<Client, User, S>;
 }
 
 /**
@@ -562,7 +558,7 @@ export interface RotatedOutRevocationEvent<
   client: Client;
   /** The user the presented token was issued for, if any. */
   user?: User;
-  /** Whether {@linkcode TokenServiceInterface.revokeFamily} revoked anything. */
+  /** Whether {@linkcode TokenStore.revokeFamily} revoked anything. */
   familyRevoked: boolean;
 }
 
@@ -1220,24 +1216,20 @@ export class AuthorizationServer<
   }
 
   /**
-   * Converts a token to a bearer token response body.
+   * Converts a token to a bearer token response body. `expires_in` is the
+   * time left until the token's stored expiry, and is left out for a token
+   * that has none.
    */
-  bearerToken(
-    token: Token<Client, User, S>,
-    services: AuthorizationServerServices<Client, User, S>,
-  ): TokenResponse {
+  bearerToken(token: Token<Client, User, S>): TokenResponse {
     const bearerToken: TokenResponse = {
       token_type: token.confirmation ? "DPoP" : "Bearer",
       access_token: token.accessToken,
     };
 
-    const { tokenService } = services;
     if (token.accessTokenExpiresAt) {
       bearerToken.expires_in = Math.round(
         (token.accessTokenExpiresAt.getTime() - this.clock.now()) / 1000,
       );
-    } else if (tokenService) {
-      bearerToken.expires_in = tokenService.accessTokenLifetime;
     }
 
     if ("refreshToken" in token && token.refreshToken) {
@@ -1263,7 +1255,7 @@ export class AuthorizationServer<
     context: AuthorizationServerContext<Client, User, S>,
     grant?: Grant<Client, User, S>,
   ): Promise<Response> {
-    const body = this.bearerToken(token, context.services);
+    const body = this.bearerToken(token);
     if (grant?.issuedTokenType) body.issued_token_type = grant.issuedTokenType;
     if (grant?.issuesIdToken !== false) {
       const idToken =
@@ -2051,7 +2043,7 @@ export class AuthorizationServer<
    *
    * When the authorization code grant enables `resourceIndicators`, the
    * request may carry one `resource` (RFC 8707). A malformed or repeated value,
-   * or one the token service's `acceptedResource` policy does not accept for
+   * or one the code grant's `ResourcePolicy` does not accept for
    * the signed-in user and the consented scope, is `invalid_target`, reported
    * like the other failures above. The policy is consulted even when no
    * resource was named, and the accepted value is stored with the code. The
@@ -2120,7 +2112,7 @@ export class AuthorizationServer<
     this.#validateResponseType(params.responseType);
     const requestedScope = parseScope(grant.Scope, params.scope);
     this.#validateChallenge(grant, params);
-    const resourcePolicy = this.#resourcePolicy(grant, services.tokenService);
+    const resourcePolicy = grant.resourcePolicy;
     const resource = resourcePolicy
       ? resourceIndicatorOf(new URL(request.url).searchParams)
       : undefined;
@@ -2158,19 +2150,19 @@ export class AuthorizationServer<
     );
 
     const consented = await this.#resolveScopeAndConsent({
+      grant,
+      request,
       client,
       user,
       requestedScope,
       authorizedScope,
-      services,
       handleConsent,
       authentication,
     });
     if (consented instanceof Response) return consented;
     if (
       resourcePolicy &&
-      (await resourcePolicy.call(
-        services.tokenService,
+      (await resourcePolicy.acceptedResource(
         client,
         user,
         resource,
@@ -2204,13 +2196,6 @@ export class AuthorizationServer<
     }
     redirectUrl.searchParams.set("code", authorizationCode.code);
     return authorizationResponseRedirect({ url: redirectUrl, issuer });
-  }
-
-  #resourcePolicy(
-    grant: AuthorizationCodeGrant<Client, User, S>,
-    tokenService: TokenServiceInterface<Client, User, S>,
-  ): TokenServiceInterface<Client, User, S>["acceptedResource"] {
-    return resourcePolicyFor(grant.resourceIndicators, tokenService);
   }
 
   #authorizeErrorResponse(
@@ -2344,31 +2329,27 @@ export class AuthorizationServer<
   }
 
   async #resolveScopeAndConsent(options: {
+    grant: AuthorizationCodeGrant<Client, User, S>;
+    request: Request;
     client: Client;
     user: User;
     requestedScope: S | undefined;
     authorizedScope: AbstractScope | undefined;
-    services: AuthorizationServerServices<Client, User, S>;
     handleConsent?: HandleConsentFn<Client, S>;
     authentication: AuthenticationRequest;
   }): Promise<{ scope: S | undefined } | Response> {
     const {
+      grant,
+      request,
       client,
       user,
       requestedScope,
       authorizedScope,
-      services,
       handleConsent,
       authentication,
     } = options;
 
-    const acceptedScope = await acceptScope(
-      client,
-      user,
-      requestedScope,
-      services.tokenService,
-    );
-    let scope = acceptedScope ?? undefined;
+    let scope = await grant.acceptScope(client, user, requestedScope, request);
 
     const forceConsent = authentication.prompt.includes("consent");
     if (forceConsent && !handleConsent) {
@@ -2498,7 +2479,7 @@ export class AuthorizationServer<
   }
 
   async #revokeRotatedOutFamily(
-    tokenService: TokenServiceInterface<Client, User, S>,
+    tokenService: TokenStore<Client, User, S>,
     value: string,
     client: Client,
   ): Promise<void> {
@@ -2535,7 +2516,7 @@ export class AuthorizationServer<
   }
 
   async #resolveToken(
-    tokenService: TokenServiceInterface<Client, User, S>,
+    tokenService: TokenStore<Client, User, S>,
     value: string,
     hint: string | null,
   ): Promise<ResolvedToken<Client, User, S> | undefined> {
@@ -3066,6 +3047,7 @@ export {
   bindingExtensions,
   capAtFamilyExpiry,
   generateToken,
+  type GenerateTokenRequest,
   type Grant,
   type GrantOptions,
   type GrantServices,
@@ -3091,7 +3073,8 @@ export {
   checkClientTokenSizes,
   type CheckClientTokenSizesOptions,
   type ClientTokenSizes,
-  createJwtAccessTokenGenerator,
+  jwtTokenGenerator,
+  type JwtTokenGeneratorOptions,
   DEFAULT_MAX_ACCESS_TOKEN_BYTES,
   DEFAULT_MAX_ID_TOKEN_BYTES,
   exportSigningKeyJwk,
@@ -3138,15 +3121,20 @@ export type {
 
 export {
   type AccessTokenExtensions,
-  type AuthorizationCodeTokenService,
-  type DeviceCodeTokenService,
-  type RefreshTokenService,
+  type AccessTokenRequest,
+  type AuthorizationCodeTokenStore,
+  defaultTokenPolicy,
+  type DefaultTokenPolicyOptions,
+  type DeviceCodeTokenStore,
+  opaqueTokenGenerator,
+  type RefreshTokenRequest,
+  type RefreshTokenStore,
+  type ResourcePolicy,
   type ResourcePolicyContext,
   type ScopeDecision,
-  type TokenServiceDefaults,
-  tokenServiceDefaults,
-  type TokenServiceDefaultsOptions,
-  type TokenServiceInterface,
+  type TokenGenerator,
+  type TokenPolicy,
+  type TokenStore,
   type TokenTypeHint,
 } from "./services/token.ts";
 export type { ClientServiceInterface } from "./services/client.ts";

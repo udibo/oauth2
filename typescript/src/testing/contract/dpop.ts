@@ -1,7 +1,7 @@
 /**
  * Contract test suites for the storage DPoP (RFC 9449) relies on: a
  * {@link DpopReplayStore} spends each proof exactly once, even under
- * concurrent spends, and a {@link TokenServiceInterface} keeps a bound
+ * concurrent spends, and a {@link TokenStore} keeps a bound
  * token's `confirmation` through every read, since a store that drops it
  * turns a sender-constrained token into a bearer token.
  *
@@ -24,7 +24,7 @@ import type { AbstractScope, BasicScope } from "../../models/scope.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import type { DpopReplayStore } from "../../server/dpop.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
-import type { TokenServiceInterface } from "../../server/services/token.ts";
+import type { TokenStore } from "../../server/services/token.ts";
 import type { UserServiceInterface } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
 
@@ -90,12 +90,12 @@ export interface DpopTokenStorageContractOptions<
     | Promise<{
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        tokenService: TokenServiceInterface<C, U, S>;
+        tokenService: TokenStore<C, U, S>;
       }>
     | {
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        tokenService: TokenServiceInterface<C, U, S>;
+        tokenService: TokenStore<C, U, S>;
       };
   /** Persists a user with the given password into the user service under test. */
   addUser(
@@ -122,7 +122,7 @@ export interface DpopTokenStorageContractOptions<
  * ```ts
  * import {
  *   MemoryClientService,
- *   MemoryTokenService,
+ *   MemoryTokenStore,
  *   MemoryUserService,
  * } from "@udibo/oauth2/testing";
  * import { runDpopTokenStorageContractTests } from "@udibo/oauth2/testing/contract";
@@ -136,7 +136,7 @@ export interface DpopTokenStorageContractOptions<
  *     const clientService = new MemoryClientService<ClientInterface, User>(
  *       userService,
  *     );
- *     const tokenService = new MemoryTokenService<ClientInterface, User>({
+ *     const tokenService = new MemoryTokenStore<ClientInterface, User>({
  *       clientService,
  *       userService,
  *     });
@@ -160,7 +160,7 @@ export function runDpopTokenStorageContractTests<
   const makeClient = options.makeClient ?? (() => ({ id: "dpop-client" }) as C);
 
   describe(options.describeName ?? "DPoP token storage contract", () => {
-    let tokenService: TokenServiceInterface<C, U, S>;
+    let tokenService: TokenStore<C, U, S>;
     let user: U;
     let client: C;
 
@@ -175,9 +175,9 @@ export function runDpopTokenStorageContractTests<
 
     async function save(jkt?: string): Promise<RefreshToken<C, U, S>> {
       const token: RefreshToken<C, U, S> = {
-        accessToken: await tokenService.generateAccessToken(client, user),
+        accessToken: crypto.randomUUID(),
         accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
-        refreshToken: (await tokenService.generateRefreshToken(client, user))!,
+        refreshToken: crypto.randomUUID(),
         refreshTokenExpiresAt: new Date(Date.now() + 3_600_000),
         client,
         user,

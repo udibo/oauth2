@@ -73,9 +73,11 @@ async function buildBff(
 describe("createTestSession", () => {
   it("seeds a session that drives a protected route without the login flow", async () => {
     const { oauth, bff } = await buildBff();
-    const accessToken = await oauth.services.tokenService.generateAccessToken(
-      (await oauth.services.clientService.get("spa"))!,
-      (await oauth.services.userService.get("u1"))!,
+    const accessToken = await oauth.services.tokenGenerator.generateAccessToken(
+      {
+        client: (await oauth.services.clientService.get("spa"))!,
+        user: (await oauth.services.userService.get("u1"))!,
+      },
     );
     await oauth.services.tokenService.save({
       accessToken,
@@ -143,18 +145,18 @@ describe("forceTokenExpiry", () => {
     const { oauth, bff } = await buildBff();
     const client = (await oauth.services.clientService.get("spa"))!;
     const user = (await oauth.services.userService.get("u1"))!;
-    const accessToken = await oauth.services.tokenService.generateAccessToken(
-      client,
-      user,
+    const accessToken = await oauth.services.tokenGenerator.generateAccessToken(
+      { client, user },
     );
-    const refreshToken = await oauth.services.tokenService.generateRefreshToken(
-      client,
-      user,
-    );
+    const refreshToken =
+      await oauth.services.tokenGenerator.generateRefreshToken({
+        client,
+        user,
+      });
     await oauth.services.tokenService.save({
       accessToken,
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      refreshToken: refreshToken!,
+      refreshToken,
       refreshTokenExpiresAt: new Date(Date.now() + 600_000),
       client,
       user,
@@ -162,7 +164,7 @@ describe("forceTokenExpiry", () => {
 
     const cookie = await createTestSession(bff, {
       tokens: { accessToken },
-      refreshToken: refreshToken!,
+      refreshToken,
     });
 
     const aged = await forceTokenExpiry(bff, cookie);

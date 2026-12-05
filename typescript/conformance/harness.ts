@@ -30,10 +30,15 @@ import {
 } from "../src/server/grants/token-exchange.ts";
 import { type DpopOptions, MemoryDpopReplayStore } from "../src/server/dpop.ts";
 import { ManualClock } from "../src/testing/clock.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+  type ResourcePolicy,
+} from "../src/server/services/token.ts";
 import { DEFAULT_CLOCK_SECONDS, moveClock } from "./clock.ts";
 import {
-  createJwtAccessTokenGenerator,
   importSigningKeyJwk,
+  jwtTokenGenerator,
   type SigningAlgorithm,
   StaticSigningKeyProvider,
 } from "../src/server/signing-keys.ts";
@@ -41,7 +46,7 @@ import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
 } from "../src/testing/services.ts";
 
@@ -251,7 +256,7 @@ export async function buildFromSeed(
       ? { lifetime: options.device_code_lifetime }
       : {}),
   });
-  const tokenService = new MemoryTokenService<
+  const tokenService = new MemoryTokenStore<
     ClientInterface,
     HarnessUser,
     BasicScope
@@ -261,6 +266,13 @@ export async function buildFromSeed(
     authorizationCodeService,
     deviceAuthorizationService,
     clock,
+  });
+  const tokenPolicy = defaultTokenPolicy<
+    ClientInterface,
+    HarnessUser,
+    BasicScope
+  >({
+    clock,
     ...(typeof options.access_token_lifetime === "number"
       ? { accessTokenLifetime: options.access_token_lifetime }
       : {}),
@@ -268,20 +280,35 @@ export async function buildFromSeed(
       ? { refreshTokenLifetime: options.refresh_token_lifetime }
       : {}),
   });
+  const keys = await Promise.all(
+    (seed.signing_keys ?? []).map((jwk) => importSigningKeyJwk(jwk)),
+  );
+  const signingKeys =
+    keys.length > 0 ? new StaticSigningKeyProvider(keys) : undefined;
+  const tokenGenerator = signingKeys
+    ? jwtTokenGenerator<ClientInterface, HarnessUser, BasicScope>({
+        signingKeys,
+        issuer,
+        clock,
+        userClaims: (user, scope) =>
+          claimsFor(user as HarnessUser, scope as BasicScope),
+      })
+    : opaqueTokenGenerator<ClientInterface, HarnessUser, BasicScope>();
+  const issuing = { clientService, tokenService, tokenPolicy, tokenGenerator };
 
   const resources = Array.isArray(options.resource_indicators)
     ? (options.resource_indicators as string[])
     : undefined;
-  if (resources) {
-    Object.assign(tokenService, {
-      acceptedResource: (
-        _client: ClientInterface,
-        _user: HarnessUser | undefined,
-        resource: string | undefined,
-      ): Promise<boolean> =>
-        Promise.resolve(resource === undefined || resources.includes(resource)),
-    });
-  }
+  const resourcePolicy:
+    | ResourcePolicy<ClientInterface, HarnessUser, BasicScope>
+    | undefined = resources
+    ? {
+        acceptedResource: (_client, _user, resource) =>
+          Promise.resolve(
+            resource === undefined || resources.includes(resource),
+          ),
+      }
+    : undefined;
   const grantTypes = new Set(
     seed.clients.flatMap((client) => client.grant_types),
   );
@@ -292,45 +319,37 @@ export async function buildFromSeed(
   >["grants"] = {};
   if (grantTypes.has("authorization_code")) {
     grants.authorization_code = new AuthorizationCodeGrant({
-      resolve: () => ({
-        clientService,
-        tokenService,
-        authorizationCodeService,
-      }),
+      resolve: () => ({ ...issuing, authorizationCodeService }),
       allowRefreshToken: grantTypes.has("refresh_token"),
       requirePKCE: options.require_pkce !== false,
-      resourceIndicators: resources !== undefined,
+      resourceIndicators: resourcePolicy,
       clock,
     });
   }
   if (grantTypes.has("refresh_token")) {
     grants.refresh_token = new RefreshTokenGrant({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => issuing,
       resourceIndicators: resources !== undefined,
       clock,
     });
   }
   if (grantTypes.has("client_credentials")) {
     grants.client_credentials = new ClientCredentialsGrant({
-      resolve: () => ({ clientService, tokenService }),
-      resourceIndicators: resources !== undefined,
+      resolve: () => issuing,
+      resourceIndicators: resourcePolicy,
       clock,
     });
   }
   if (grantTypes.has(DEVICE_CODE_GRANT_TYPE)) {
     grants[DEVICE_CODE_GRANT_TYPE] = new DeviceAuthorizationGrant({
-      resolve: () => ({
-        clientService,
-        tokenService,
-        deviceAuthorizationService,
-      }),
+      resolve: () => ({ ...issuing, deviceAuthorizationService }),
       allowRefreshToken: grantTypes.has("refresh_token"),
       clock,
     });
   }
   if (grantTypes.has("password")) {
     grants.password = new PasswordGrant({
-      resolve: () => ({ clientService, tokenService, userService }),
+      resolve: () => ({ ...issuing, userService }),
       clock,
     });
   }
@@ -362,25 +381,11 @@ export async function buildFromSeed(
       return undefined;
     },
   };
-  const keys = await Promise.all(
-    (seed.signing_keys ?? []).map((jwk) => importSigningKeyJwk(jwk)),
-  );
-  const signingKeys =
-    keys.length > 0 ? new StaticSigningKeyProvider(keys) : undefined;
-  if (signingKeys) {
-    tokenService.generateAccessToken = createJwtAccessTokenGenerator({
-      signingKeys,
-      issuer,
-      clock,
-      userClaims: (user, scope) =>
-        claimsFor(user as HarnessUser, scope as BasicScope),
-    });
-  }
   if (grantTypes.has(TOKEN_EXCHANGE_GRANT_TYPE)) {
     grants[TOKEN_EXCHANGE_GRANT_TYPE] = new TokenExchangeGrant({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => issuing,
       issuer,
-      resourceIndicators: resources !== undefined,
+      resourceIndicators: resourcePolicy,
       ...(signingKeys ? { signingKeys } : {}),
       clock,
     });

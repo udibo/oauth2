@@ -138,7 +138,7 @@ check.
 ## Strategy 2: Local JWT validation against the JWKS endpoint
 
 When the authorization server issues **signed JWT access tokens** (RFC 9068
-`at+jwt`, enabled server-side via `createJwtAccessTokenGenerator` — see
+`at+jwt`, enabled server-side via `jwtTokenGenerator` — see
 [Become an OAuth Provider](./become-an-oauth-provider.md)), your API can
 validate tokens offline: fetch the public keys from the server's JWKS endpoint
 once, then verify signatures locally with no per-request network call.
@@ -174,7 +174,7 @@ reject tokens minted for another issuer or another audience, and with local
 validation there is no authorization server in the request path to do it for
 you. `audience` is your API's identifier — pass an array to accept several.
 Prefer an identifier that names the API (`https://api.example.com`) over a
-client id: `createJwtAccessTokenGenerator` defaults `aud` to the client id when
+client id: `jwtTokenGenerator` defaults `aud` to the client id when
 you leave its `audience` unset, and while listing client ids works, it is the
 same value an `id_token` carries in `aud` — see the `id_token` warning below
 before combining that with a relaxed `types`.

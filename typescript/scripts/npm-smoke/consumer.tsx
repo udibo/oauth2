@@ -73,7 +73,7 @@ import {
 import {
   AuthorizationServer,
   createJwtAccessTokenGenerator,
-  type TokenServiceInterface,
+  type TokenStore,
 } from "@udibo/oauth2/server/authorization";
 import { isPublicSuffix } from "@udibo/oauth2/server/public-suffix";
 import { BEARER_TOKEN, ResourceServer } from "@udibo/oauth2/server/resource";
@@ -183,7 +183,7 @@ export const invalidTargetErrorCtor: typeof InvalidTargetError =
   InvalidTargetError;
 export type StoredResource = Token<{ id: string }, unknown>["resource"];
 export type ResourcePolicy = NonNullable<
-  TokenServiceInterface<{ id: string }, unknown>["acceptedResource"]
+  TokenStore<{ id: string }, unknown>["acceptedResource"]
 >;
 export type SignedResourceArgument = Parameters<
   ReturnType<typeof createJwtAccessTokenGenerator>

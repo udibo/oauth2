@@ -31,7 +31,7 @@ cookie.
 | BFF session                  | `SessionStore`                                     | Enforce expiry and revocation; stateful `update` must never recreate a missing session                                                    |
 | Pending browser login        | `AuthRequestStorage` / `AuthRequestStorageFactory` | Preserve state and PKCE verifier across redirects; bind completion to the initiating browser; atomic single-use `take` of a shared record |
 | Authorization codes          | `AuthorizationCodeServiceInterface`                | Atomic single-use consumption, expiry, client and redirect binding                                                                        |
-| Tokens                       | `TokenServiceInterface`                            | Protect stored token material; atomic revocation/rotation claims                                                                          |
+| Tokens                       | `TokenStore`                            | Protect stored token material; atomic revocation/rotation claims                                                                          |
 | App credentials              | `IdentityUserStore`                                | Persist the complete credential, including `params`; unique identifiers                                                                   |
 | Reset and verification links | `TokenFlowStore`                                   | Expiring, single-use records; implement invalidation capabilities your app needs                                                          |
 | Email codes                  | `OtpStore`                                         | Atomic attempt increments; boolean `consume` that retires the pair's older codes; protect low-entropy code hashes                                                          |
@@ -170,7 +170,7 @@ family.
 
 Every store's `revoke`, for tokens and for authorization codes, must be an
 atomic compare-and-delete that returns `true` only to the caller that removed
-the record. `runTokenServiceContractTests` races eight callers on one
+the record. `runTokenStoreContractTests` races eight callers on one
 refresh token through `revoke`, and
 `runAuthorizationCodeServiceContractTests` races eight callers on one code.
 Those callers share the test's process, so the suites cannot catch a claim held
@@ -181,7 +181,7 @@ For authorization codes, implement `exchangeCode` so the claim of the code and
 the save of its token are one atomic step, persist `codeVerifierHash` with
 the token, and have `revokeCode` honor the client and the `codeVerifierHash` it
 is given; `runCodeExchangeContractTests` and
-`runTokenServiceContractTests` check them.
+`runTokenStoreContractTests` check them.
 
 For the device authorization grant, implement `exchangeDeviceCode` so the claim
 of an approved device code and the save of its token are one atomic step, so

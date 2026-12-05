@@ -1,7 +1,13 @@
 import { type Clock, systemClock } from "../utils/clock.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { Token } from "../models/token.ts";
-import type { ScopeDecision } from "../server/services/token.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+  type TokenGenerator,
+  type TokenPolicy,
+} from "../server/services/token.ts";
+import { generateToken } from "../server/grants/grant.ts";
 import { AuthorizationCodeGrant } from "../server/grants/authorization-code.ts";
 import {
   ClientCredentialsGrant,
@@ -10,7 +16,7 @@ import {
 import { RefreshTokenGrant } from "../server/grants/refresh-token.ts";
 import { AuthorizationServer } from "../server/authorization-server.ts";
 import {
-  createJwtAccessTokenGenerator,
+  jwtTokenGenerator,
   generateSigningKey,
   StaticSigningKeyProvider,
 } from "../server/signing-keys.ts";
@@ -25,7 +31,7 @@ import { safeReturnTo } from "../utils/url.ts";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
 } from "./services.ts";
 
@@ -573,74 +579,58 @@ function roleSlugOf(permissions: string[]): string {
 
 type Route = (request: Request, params: string[]) => Promise<Response>;
 
-class TenantTokenService extends MemoryTokenService<
-  FakeTenantClient,
-  FakeTenantUser,
-  BasicScope
-> {
-  constructor(
-    options: ConstructorParameters<
-      typeof MemoryTokenService<FakeTenantClient, FakeTenantUser, BasicScope>
-    >[0],
-    issuanceOf: (userId: string) => Issuance | undefined,
-    recordCredential: (
-      accessToken: string,
-      issuance: Issuance,
-      client: FakeTenantClient,
-    ) => void,
-    mintJwt: (
-      client: FakeTenantClient,
-      user: FakeTenantUser | undefined,
-      scope: BasicScope | null | undefined,
-      organizationId: string | undefined,
-    ) => Promise<string>,
-  ) {
-    super(options);
-    this.issuanceOf = issuanceOf;
-    this.recordCredential = recordCredential;
-    this.mintJwt = mintJwt;
-  }
+function tenantTokenPolicy(
+  clock: Clock,
+): TokenPolicy<FakeTenantClient, FakeTenantUser, BasicScope> {
+  return {
+    ...defaultTokenPolicy<FakeTenantClient, FakeTenantUser, BasicScope>({
+      clock,
+    }),
+    acceptedScope: (client, user, scope) => {
+      if (!scope || user) return Promise.resolve({ kind: "accept" });
+      const requested = [...scope];
+      const ceiling = machineScopeCeiling(client);
+      const allowed =
+        !requested.some((name) => OIDC_SCOPES.includes(name)) &&
+        requested.every((name) => ceiling.includes(name));
+      return Promise.resolve({ kind: allowed ? "accept" : "reject" });
+    },
+  };
+}
 
-  readonly issuanceOf: (userId: string) => Issuance | undefined;
-  readonly recordCredential: (
+function tenantTokenGenerator(options: {
+  issuanceOf: (userId: string) => Issuance | undefined;
+  recordCredential: (
     accessToken: string,
     issuance: Issuance,
     client: FakeTenantClient,
   ) => void;
-  readonly mintJwt: (
+  jwtGenerator: (
     client: FakeTenantClient,
     user: FakeTenantUser | undefined,
-    scope: BasicScope | null | undefined,
     organizationId: string | undefined,
-  ) => Promise<string>;
-
-  override acceptedScope(
-    client: FakeTenantClient,
-    user: FakeTenantUser | undefined,
-    scope?: BasicScope | null,
-  ): Promise<ScopeDecision<BasicScope>> {
-    if (!scope || user) return Promise.resolve({ kind: "accept" });
-    const requested = [...scope];
-    const ceiling = machineScopeCeiling(client);
-    const allowed =
-      !requested.some((name) => OIDC_SCOPES.includes(name)) &&
-      requested.every((name) => ceiling.includes(name));
-    return Promise.resolve({ kind: allowed ? "accept" : "reject" });
-  }
-
-  override async generateAccessToken(
-    client: FakeTenantClient,
-    user: FakeTenantUser,
-    scope?: BasicScope | null,
-  ): Promise<string> {
-    const issuance = (user ? this.issuanceOf(user.id) : undefined) ?? {};
-    const accessToken =
-      client.accessTokenFormat === "jwt"
-        ? await this.mintJwt(client, user, scope, issuance.organizationId)
-        : await super.generateAccessToken(client, user, scope);
-    this.recordCredential(accessToken, issuance, client);
-    return accessToken;
-  }
+  ) => TokenGenerator<FakeTenantClient, FakeTenantUser, BasicScope>;
+}): TokenGenerator<FakeTenantClient, FakeTenantUser, BasicScope> {
+  const opaque = opaqueTokenGenerator<
+    FakeTenantClient,
+    FakeTenantUser,
+    BasicScope
+  >();
+  return {
+    generateAccessToken: async (request) => {
+      const { client, user } = request;
+      const issuance = (user ? options.issuanceOf(user.id) : undefined) ?? {};
+      const accessToken =
+        client.accessTokenFormat === "jwt"
+          ? await options
+              .jwtGenerator(client, user, issuance.organizationId)
+              .generateAccessToken(request)
+          : await opaque.generateAccessToken(request);
+      options.recordCredential(accessToken, issuance, client);
+      return accessToken;
+    },
+    generateRefreshToken: (request) => opaque.generateRefreshToken(request),
+  };
 }
 
 function problem(
@@ -951,17 +941,22 @@ export async function createFakeTenant(
     FakeTenantUser,
     BasicScope
   >({ clientService, userService, clock });
-  const tokenService = new TenantTokenService(
-    { clientService, userService, clock, authorizationCodeService },
-    (userId) => pendingIssuance.get(userId),
-    (accessToken, issuance, client) =>
+  const tokenService = new MemoryTokenStore<
+    FakeTenantClient,
+    FakeTenantUser,
+    BasicScope
+  >({ clientService, userService, clock, authorizationCodeService });
+  const tokenPolicy = tenantTokenPolicy(clock);
+  const tokenGenerator = tenantTokenGenerator({
+    issuanceOf: (userId) => pendingIssuance.get(userId),
+    recordCredential: (accessToken, issuance, client) =>
       credentials.set(accessToken, {
         ...issuance,
         boundSessionId:
           client.type === "third-party" ? undefined : issuance.sessionId,
       }),
-    (client, user, scope, organizationId) =>
-      createJwtAccessTokenGenerator({
+    jwtGenerator: (client, user, organizationId) =>
+      jwtTokenGenerator<FakeTenantClient, FakeTenantUser, BasicScope>({
         signingKeys,
         issuer,
         clock,
@@ -972,8 +967,9 @@ export async function createFakeTenant(
               ...authorizationClaims(user.id, organizationId),
             })
           : undefined,
-      })(client, user, scope),
-  );
+      }),
+  });
+  const issuing = { clientService, tokenService, tokenPolicy, tokenGenerator };
 
   const server = new AuthorizationServer<
     FakeTenantClient,
@@ -992,20 +988,16 @@ export async function createFakeTenant(
     }),
     grants: {
       authorization_code: new AuthorizationCodeGrant({
-        resolve: () => ({
-          clientService,
-          tokenService,
-          authorizationCodeService,
-        }),
+        resolve: () => ({ ...issuing, authorizationCodeService }),
         allowRefreshToken: true,
         clock,
       }),
       refresh_token: new RefreshTokenGrant({
-        resolve: () => ({ clientService, tokenService }),
+        resolve: () => issuing,
         clock,
       }),
       client_credentials: new ConfidentialClientCredentialsGrant(
-        { resolve: () => ({ clientService, tokenService }), clock },
+        { resolve: () => issuing, clock },
         isConfidential,
       ),
     },
@@ -2625,23 +2617,13 @@ export async function createFakeTenant(
           organizationId: request.organizationId ?? soleOrganizationOf(user.id),
         },
         async () => {
-          const accessToken = await tokenService.generateAccessToken(
-            client,
-            user,
-            scope,
+          const token = await generateToken(
+            { allowRefreshToken: false, clock },
+            issuing,
+            { client, user, scope },
           );
-          await tokenService.save({
-            client,
-            user,
-            scope,
-            accessToken,
-            accessTokenExpiresAt: await tokenService.accessTokenExpiresAt(
-              client,
-              user,
-              scope,
-            ),
-          });
-          return accessToken;
+          await tokenService.save(token);
+          return token.accessToken;
         },
       );
     },

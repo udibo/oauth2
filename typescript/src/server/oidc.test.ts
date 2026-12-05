@@ -8,7 +8,7 @@ import {
   exchangeToken,
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -25,8 +25,8 @@ import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
 import { generateToken } from "./grants/grant.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import {
-  createJwtAccessTokenGenerator,
   generateSigningKey,
+  jwtTokenGenerator,
   RotatingSigningKeyProvider,
   type SigningKey,
   type SigningKeyProvider,
@@ -34,6 +34,10 @@ import {
   StaticSigningKeyProvider,
   verifyJwt,
 } from "./signing-keys.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const mlDsaSupported = await crypto.subtle
   .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
@@ -62,7 +66,7 @@ async function createOidcServer(
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     authorizationCodeService,
@@ -76,6 +80,8 @@ async function createOidcServer(
       clientService,
       tokenService,
       authorizationCodeService,
+      tokenPolicy,
+      tokenGenerator,
     }),
     allowRefreshToken: true,
     requirePKCE: false,
@@ -100,7 +106,7 @@ function createServer(
 ) {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
+  const tokenService = new MemoryTokenStore({ clientService, userService });
   return new AuthorizationServer<TestClient, TestUser, BasicScope>({
     resolve: () => ({
       services: { clientService, tokenService },
@@ -197,7 +203,7 @@ describe("OIDC issuance", () => {
   it("userinfo honors clockSkewSeconds on the bearer token's expiry", async () => {
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService(userService);
-    const tokenService = new MemoryTokenService({ clientService, userService });
+    const tokenService = new MemoryTokenStore({ clientService, userService });
     await userService.add(testUser, "password");
     await clientService.add(testClient, "secret", testUser.id);
     const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
@@ -277,7 +283,7 @@ describe("OIDC issuance", () => {
   it("maps a getPublicJwks outage on /jwks to a clean error response", async () => {
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService(userService);
-    const tokenService = new MemoryTokenService({ clientService, userService });
+    const tokenService = new MemoryTokenStore({ clientService, userService });
     const failingKeys: SigningKeyProvider = {
       getSigningKey: () => Promise.reject(new Error("kms unavailable")),
       getPublicJwks: () => Promise.reject(new Error("kms unavailable")),
@@ -386,7 +392,7 @@ describe("OIDC issuance", () => {
   it("does not mint an id_token for client_credentials even with openid", async () => {
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService(userService);
-    const tokenService = new MemoryTokenService({ clientService, userService });
+    const tokenService = new MemoryTokenStore({ clientService, userService });
     await userService.add(testUser, "password");
     const machineClient: TestClient = {
       id: "client-cc",
@@ -405,7 +411,14 @@ describe("OIDC issuance", () => {
           TestClient,
           TestUser,
           BasicScope
-        >({ resolve: () => ({ clientService, tokenService }) }),
+        >({
+          resolve: () => ({
+            clientService,
+            tokenService,
+            tokenPolicy,
+            tokenGenerator,
+          }),
+        }),
       },
       signingKeys: new StaticSigningKeyProvider(await generateSigningKey()),
     });
@@ -441,11 +454,15 @@ describe("OIDC issuance", () => {
 
   it("issues verifiable JWT access tokens via the generator", async () => {
     const signingKey = await generateSigningKey();
-    const generate = createJwtAccessTokenGenerator({
+    const generator = jwtTokenGenerator<TestClient, TestUser>({
       signingKeys: new StaticSigningKeyProvider(signingKey),
       issuer: "https://auth.example.com",
     });
-    const jwt = await generate(testClient, testUser, new BasicScope("read"));
+    const jwt = await generator.generateAccessToken({
+      client: testClient,
+      user: testUser,
+      scope: new BasicScope("read"),
+    });
     const claims = await verifyJwt(jwt, signingKey.publicJwk);
     assert.exists(claims);
     expect(claims!.sub).toStrictEqual("user-1");
@@ -469,7 +486,7 @@ describe("RS256 ID tokens", () => {
       clientService,
       userService,
     });
-    const tokenService = new MemoryTokenService({
+    const tokenService = new MemoryTokenStore({
       clientService,
       userService,
       authorizationCodeService,
@@ -481,6 +498,8 @@ describe("RS256 ID tokens", () => {
         clientService,
         tokenService,
         authorizationCodeService,
+        tokenPolicy,
+        tokenGenerator,
       }),
       requirePKCE: false,
     });
@@ -701,7 +720,7 @@ describe("RP-Initiated Logout", () => {
     const calls: EndSessionContext<TestClient>[] = [];
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService(userService);
-    const tokenService = new MemoryTokenService({ clientService, userService });
+    const tokenService = new MemoryTokenStore({ clientService, userService });
     await userService.add(testUser, "password");
     await clientService.add(
       {
@@ -1083,7 +1102,7 @@ describe("RP-Initiated Logout", () => {
       resolve: () => ({
         services: {
           clientService,
-          tokenService: new MemoryTokenService({ clientService, userService }),
+          tokenService: new MemoryTokenStore({ clientService, userService }),
         },
         issuer: "https://auth.example.com",
       }),
@@ -1183,7 +1202,7 @@ describe("RP-Initiated Logout", () => {
       resolve: () => ({
         services: {
           clientService: new MemoryClientService(new MemoryUserService()),
-          tokenService: new MemoryTokenService({
+          tokenService: new MemoryTokenStore({
             clientService: new MemoryClientService(new MemoryUserService()),
             userService: new MemoryUserService(),
           }),
@@ -1225,31 +1244,6 @@ describe("RP-Initiated Logout", () => {
 });
 
 describe("JWT access token expiry", () => {
-  class JwtTokenService extends MemoryTokenService<
-    TestClient,
-    TestUser,
-    BasicScope
-  > {
-    override generateAccessToken: MemoryTokenService<
-      TestClient,
-      TestUser,
-      BasicScope
-    >["generateAccessToken"];
-    constructor(
-      options: ConstructorParameters<
-        typeof MemoryTokenService<TestClient, TestUser, BasicScope>
-      >[0],
-      signingKey: SigningKey,
-    ) {
-      super(options);
-      this.generateAccessToken = createJwtAccessTokenGenerator({
-        signingKeys: new StaticSigningKeyProvider(signingKey),
-        issuer: "https://auth.example.com",
-        lifetimeSeconds: 3600,
-      });
-    }
-  }
-
   async function createJwtServices(options: {
     accessTokenLifetime?: number;
     refreshTokenLifetime?: number;
@@ -1258,13 +1252,24 @@ describe("JWT access token expiry", () => {
     const signingKey = await generateSigningKey();
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService(userService);
-    const tokenService = new JwtTokenService(
-      { clientService, userService, ...options },
-      signingKey,
+    const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>(
+      { clientService, userService },
     );
+    const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>(options);
+    const tokenGenerator = jwtTokenGenerator<TestClient, TestUser>({
+      signingKeys: new StaticSigningKeyProvider(signingKey),
+      issuer: "https://auth.example.com",
+      lifetimeSeconds: 3600,
+    });
     await userService.add(testUser, "password");
     await clientService.add(testClient, "secret", testUser.id);
-    return { signingKey, clientService, tokenService };
+    return {
+      signingKey,
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+    };
   }
 
   async function expOf(jwt: string, key: SigningKey): Promise<number> {
@@ -1280,19 +1285,26 @@ describe("JWT access token expiry", () => {
   }
 
   it("never outlives the stored access token expiry", async () => {
-    const { signingKey, clientService, tokenService } = await createJwtServices(
-      { accessTokenLifetime: 60 },
-    );
+    const {
+      signingKey,
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+    } = await createJwtServices({ accessTokenLifetime: 60 });
     const grant = new ClientCredentialsGrant<TestClient, TestUser, BasicScope>({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => ({
+        clientService,
+        tokenService,
+        tokenPolicy,
+        tokenGenerator,
+      }),
     });
 
     const token = await generateToken(
       grant,
-      testClient,
-      testUser,
-      new BasicScope("read"),
-      tokenService,
+      { tokenPolicy, tokenGenerator },
+      { client: testClient, user: testUser, scope: new BasicScope("read") },
     );
 
     const exp = await expOf(token.accessToken, signingKey);
@@ -1305,23 +1317,30 @@ describe("JWT access token expiry", () => {
   });
 
   it("never outlives a new refresh family's cap", async () => {
-    const { signingKey, clientService, tokenService } = await createJwtServices(
-      {
-        accessTokenLifetime: 600,
-        refreshTokenLifetime: 30,
-        refreshTokenMaxLifetime: 30,
-      },
-    );
+    const {
+      signingKey,
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+    } = await createJwtServices({
+      accessTokenLifetime: 600,
+      refreshTokenLifetime: 30,
+      refreshTokenMaxLifetime: 30,
+    });
     const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => ({
+        clientService,
+        tokenService,
+        tokenPolicy,
+        tokenGenerator,
+      }),
     });
 
     const token = await generateToken(
       grant,
-      testClient,
-      testUser,
-      new BasicScope("read"),
-      tokenService,
+      { tokenPolicy, tokenGenerator },
+      { client: testClient, user: testUser, scope: new BasicScope("read") },
     );
 
     const exp = await expOf(token.accessToken, signingKey);
@@ -1335,15 +1354,24 @@ describe("JWT access token expiry", () => {
   });
 
   it("never outlives the family cap on a rotation", async () => {
-    const { signingKey, clientService, tokenService } = await createJwtServices(
-      {
-        accessTokenLifetime: 600,
-        refreshTokenLifetime: 30,
-        refreshTokenMaxLifetime: 30,
-      },
-    );
+    const {
+      signingKey,
+      clientService,
+      tokenService,
+      tokenPolicy,
+      tokenGenerator,
+    } = await createJwtServices({
+      accessTokenLifetime: 600,
+      refreshTokenLifetime: 30,
+      refreshTokenMaxLifetime: 30,
+    });
     const grant = new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => ({
+        clientService,
+        tokenService,
+        tokenPolicy,
+        tokenGenerator,
+      }),
     });
     const familyCreatedAt = new Date(Date.now() - 20_000);
     const original: RefreshToken<TestClient, TestUser, BasicScope> = {

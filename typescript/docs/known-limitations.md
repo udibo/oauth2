@@ -233,11 +233,11 @@ has these limits:
 
 ## Deliberate deviations (stricter than spec)
 
-- **Resource indicators are opt-in and single-resource.** Implement
-  `TokenServiceInterface.acceptedResource` for single-resource
-  `client_credentials` issuance, and also construct the authorization code and
-  refresh grants with `resourceIndicators: true` to bind user tokens. Without
-  them, `resource` remains an ignored extension. A token carries at most one
+- **Resource indicators are opt-in and single-resource.** Pass a
+  `ResourcePolicy` as `ClientCredentialsGrant`'s `resourceIndicators` option
+  for single-resource `client_credentials` issuance, and also pass one to the
+  authorization code grant, with `resourceIndicators: true` on the refresh
+  grant, to bind user tokens. Without them, `resource` remains an ignored extension. A token carries at most one
   resource for its grant's whole life: multiple resources, and the narrowing
   or switching between originally granted resources that RFC 8707 §2.2 allows
   at the token and refresh requests, are unsupported, and so are resource
@@ -324,7 +324,7 @@ should not be enabled for new deployments.
   server never populates them itself; only an `introspectionClaims` hook you
   configure can add them. Practical consequence: without such a hook, a resource
   server cannot enforce audience restriction via introspection `aud` — issue JWT
-  access tokens (`createJwtAccessTokenGenerator`) and validate them with
+  access tokens (`jwtTokenGenerator`) and validate them with
   `JwksTokenReader`, which enforces `aud`, if you need in-token
   audience/issued-at claims.
 - **Introspection authorization is application policy.** By default,
@@ -389,19 +389,19 @@ should not be enabled for new deployments.
     `exchangeCode`, the claim and the save are one step and a replay always
     finds the token to revoke.
 
-  `MemoryTokenService` honors `client` and `codeVerifierHash`, and implements
+  `MemoryTokenStore` honors `client` and `codeVerifierHash`, and implements
   `exchangeCode` when constructed with the `authorizationCodeService` it shares
   with the grant.
 
 - **Device authorization grant.** Without
-  `TokenServiceInterface.exchangeDeviceCode`, the grant claims an approved
+  `TokenStore.exchangeDeviceCode`, the grant claims an approved
   device code with `revoke` and then saves its token, so a save that fails
   after the claim spends the approval and the user must start over. The claim
   is `DeviceAuthorizationServiceInterface.revoke`, which every device store
   must make an atomic compare-and-delete that answers `true` to one caller
   only; `runDeviceAuthorizationServiceContractTests` races eight callers on
   one authorization to check it.
-  `MemoryTokenService` implements `exchangeDeviceCode` when constructed with
+  `MemoryTokenStore` implements `exchangeDeviceCode` when constructed with
   the `deviceAuthorizationService` it shares with the grant. The package never
   calls `approve` or `deny`; whether a late or repeated decision is refused is
   up to the store, which the contract requires, including for an approval that
@@ -411,13 +411,10 @@ should not be enabled for new deployments.
 
 - Offline JWT validation does not consult token revocation state. A revoked
   token can remain valid until its signed expiry. Use an appropriate short
-  lifetime or online validation when prompt revocation is required. That signed
-  expiry is the server's own when the token service forwards the grant's
-  `expiresAt` argument to `createJwtAccessTokenGenerator`: it clamps `exp` to
-  the expiry the grant stores, refresh-family cap included, so the revocation
-  window is no longer than the stored access-token lifetime. A custom
-  `generateAccessToken` wrapper that drops that argument falls back to the
-  generator's `lifetimeSeconds` alone.
+  lifetime or online validation when prompt revocation is required.
+  `jwtTokenGenerator` clamps `exp` to the request's `expiresAt`, the expiry the
+  grant stores, refresh-family cap included, so the revocation window is no
+  longer than the stored access-token lifetime.
 
 - **Clock skew is two options, and only one of them is on by default.**
   `JwksTokenReaderOptions.clockSkewSeconds` (default 30) governs the reader's
@@ -796,7 +793,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   token's rotation family, which ends the successor too, on any session store
   and any instance. That needs a token service whose `rotate` stamps
   `rotatedAt` and whose `getRevokedRefreshToken` and `revokeFamily` find the
-  family, as `MemoryTokenService` does; see
+  family, as `MemoryTokenStore` does; see
   [revocation](guides/become-an-oauth-provider.md#revocation-and-introspection).
   Another authorization server may revoke only the token it was given, and
   then the successor stays live until it expires.

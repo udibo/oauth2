@@ -11,7 +11,7 @@ import {
   basicAuthHeader,
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -32,6 +32,13 @@ import {
   ExpressAuthorizationServer,
   type ExpressRequestLike,
 } from "./authorization-server.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+} from "../../server/services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const ISSUER = "https://auth.example.com";
 const REDIRECT_URI = "https://app.example.com/callback";
@@ -56,7 +63,7 @@ async function createServer(
     clientService,
     userService,
   });
-  const tokenService = new MemoryTokenService({
+  const tokenService = new MemoryTokenStore({
     clientService,
     userService,
     authorizationCodeService,
@@ -80,14 +87,26 @@ async function createServer(
           clientService,
           tokenService,
           authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
         }),
         allowRefreshToken: true,
       }),
       refresh_token: new RefreshTokenGrant<TestClient, TestUser>({
-        resolve: () => ({ clientService, tokenService }),
+        resolve: () => ({
+          clientService,
+          tokenService,
+          tokenPolicy,
+          tokenGenerator,
+        }),
       }),
       client_credentials: new ClientCredentialsGrant<TestClient, TestUser>({
-        resolve: () => ({ clientService, tokenService }),
+        resolve: () => ({
+          clientService,
+          tokenService,
+          tokenPolicy,
+          tokenGenerator,
+        }),
       }),
     },
     scopesSupported: ["read", "write"],

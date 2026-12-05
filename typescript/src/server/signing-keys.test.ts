@@ -3,9 +3,10 @@ import { assert, describe, expect, it } from "vitest";
 import { decodeBase64Url } from "../utils/_encoding.ts";
 import { BasicScope } from "../models/scope.ts";
 import {
-  createJwtAccessTokenGenerator,
   exportSigningKeyJwk,
   generateSigningKey,
+  jwtTokenGenerator,
+  type JwtTokenGeneratorOptions,
   importSigningKeyJwk,
   RotatingSigningKeyProvider,
   type SigningKey,
@@ -415,25 +416,22 @@ describe("RotatingSigningKeyProvider", () => {
   });
 });
 
-describe("createJwtAccessTokenGenerator userClaims", () => {
+describe("jwtTokenGenerator userClaims", () => {
   const client = { id: "client-1" };
   const user = { id: "user-1" };
 
   async function generateAndVerify(
-    options: Omit<
-      Parameters<typeof createJwtAccessTokenGenerator>[0],
-      "signingKeys" | "issuer"
-    >,
+    options: Omit<JwtTokenGeneratorOptions, "signingKeys" | "issuer">,
     subject: unknown,
-    scope?: BasicScope | null,
+    scope?: BasicScope,
   ): Promise<Record<string, unknown>> {
     const key = await generateSigningKey();
-    const generate = createJwtAccessTokenGenerator({
+    const { generateAccessToken: generate } = jwtTokenGenerator({
       signingKeys: new StaticSigningKeyProvider(key),
       issuer: "https://auth.example.com",
       ...options,
     });
-    const jwt = await generate(client, subject, scope);
+    const jwt = await generate({ client, user: subject, scope });
     const claims = await verifyJwt(jwt, key.publicJwk);
     assert.exists(claims);
     return claims!;

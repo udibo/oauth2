@@ -113,7 +113,7 @@ on a free port.
 
 ## What to change to make this production-ready
 
-- **Replace `MemoryUserService`, `MemoryClientService`, `MemoryTokenService`,
+- **Replace `MemoryUserService`, `MemoryClientService`, `MemoryTokenStore`,
   `MemoryAuthorizationCodeService`, and `MemoryDeviceAuthorizationService`**
   with DB-backed implementations of the corresponding interfaces. The contract
   test runners in `@udibo/oauth2/testing/contract` will verify your
@@ -194,7 +194,7 @@ on a free port.
   handlers and the BFF's middleware so you can correlate sign-ins to sessions to
   API calls.
 - **Rotate signing keys** if/when you swap opaque tokens for JWT access tokens.
-  The current `MemoryTokenService` issues opaque tokens validated through the
+  The current `MemoryTokenStore` issues opaque tokens validated through the
   token service — JWT support is a future addition.
 
 ## Trusted-first-party SPA shortcut

@@ -3,7 +3,7 @@
  *
  * These runners register `describe` / `it` blocks that verify a
  * consumer's implementation of `UserServiceInterface`,
- * `ClientServiceInterface`, `TokenServiceInterface`,
+ * `ClientServiceInterface`, `TokenStore`,
  * `TokenReaderInterface`, `AuthorizationCodeServiceInterface`, or
  * `DeviceAuthorizationServiceInterface` satisfies what the framework
  * expects. The same suites run against the library's `Memory*Service`
@@ -25,18 +25,18 @@
  * also have separate suites. They use app-owned fixture helpers to verify
  * conditional credential writes and immediate, user-scoped session revocation.
  *
- * `TokenServiceInterface.rotate` has a runner of its own for concurrent
+ * `TokenStore.rotate` has a runner of its own for concurrent
  * schedules: two rotations of one refresh token, a family revocation racing a
  * rotation, and a replay racing a refresh. A store that awaits between its
  * claim and its insert wires `TokenRotationBarriers` into `rotate`, so the
  * suite can hold a rotation there.
  *
- * `TokenServiceInterface.exchangeCode` has one too: two exchanges of one
+ * `TokenStore.exchangeCode` has one too: two exchanges of one
  * code, a replay racing an exchange through the authorization code grant,
  * and an exchange whose insert fails. A store that awaits between its claim
  * and its insert wires `CodeExchangeBarriers` into `exchangeCode`.
  *
- * `TokenServiceInterface.exchangeDeviceCode` has one as well: concurrent
+ * `TokenStore.exchangeDeviceCode` has one as well: concurrent
  * exchanges of one approved device code, an exchange of a claimed
  * authorization, and an exchange whose insert fails, with
  * `DeviceCodeExchangeBarriers` wired the same way.
@@ -57,10 +57,16 @@ export {
   runClientServiceContractTests,
 } from "./client.ts";
 export {
-  type ContractTokenService,
-  runTokenServiceContractTests,
-  type TokenServiceContractOptions,
+  type ContractTokenStore,
+  runTokenStoreContractTests,
+  type TokenStoreContractOptions,
 } from "./token.ts";
+export {
+  runTokenGeneratorContractTests,
+  runTokenPolicyContractTests,
+  type TokenGeneratorContractOptions,
+  type TokenPolicyContractOptions,
+} from "./token-policy.ts";
 export {
   runTokenExchangeContractTests,
   type TokenExchangeContractOptions,
@@ -72,7 +78,7 @@ export {
   runDpopTokenStorageContractTests,
 } from "./dpop.ts";
 export {
-  type RotationTokenService,
+  type RotationTokenStore,
   runTokenRotationContractTests,
   type TokenRotationBarriers,
   type TokenRotationContractOptions,

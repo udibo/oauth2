@@ -14,7 +14,7 @@ import {
 import {
   formRequest,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -29,7 +29,7 @@ const testClient: TestClient = { id: "client-1" };
 function createTestServices() {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService(userService);
-  const tokenService = new MemoryTokenService({ clientService, userService });
+  const tokenService = new MemoryTokenStore({ clientService, userService });
   return { userService, clientService, tokenService };
 }
 
@@ -731,7 +731,7 @@ describe("ResourceServer", () => {
 
   describe("getToken", () => {
     let server: ResourceServer<TestClient, TestUser>;
-    let tokenService: MemoryTokenService<TestClient, TestUser>;
+    let tokenService: MemoryTokenStore<TestClient, TestUser>;
 
     beforeEach(async () => {
       const result = createTestServer();
@@ -915,7 +915,7 @@ describe("ResourceServer", () => {
 
   describe("authenticate", () => {
     let server: ResourceServer<TestClient, TestUser>;
-    let tokenService: MemoryTokenService<TestClient, TestUser>;
+    let tokenService: MemoryTokenStore<TestClient, TestUser>;
 
     beforeEach(async () => {
       const result = createTestServer();

@@ -43,7 +43,7 @@ import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
   MemoryDeviceAuthorizationService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -55,6 +55,13 @@ import {
   DEFAULT_MAX_RESPONSE_BYTES,
   DEFAULT_MAX_TOKEN_BODY_BYTES,
 } from "./utils/_body.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+} from "./server/services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const specUrl = new URL("../../spec/", import.meta.url);
 
@@ -363,10 +370,14 @@ describe("TypeScript matches spec/endpoints.yaml", () => {
 });
 
 describe("TypeScript matches spec/defaults.yaml", () => {
-  it("uses the token and code lifetimes", () => {
+  it("uses the token and code lifetimes", async () => {
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService(userService);
-    const tokenService = new MemoryTokenService({ clientService, userService });
+    const now = Date.parse("2026-01-01T00:00:00Z");
+    const tokenPolicy = defaultTokenPolicy({ clock: { now: () => now } });
+    const client = { id: "client" };
+    const lifetimeOf = (expiresAt: Date | undefined): number | undefined =>
+      expiresAt && (expiresAt.getTime() - now) / 1000;
     const codeService = new MemoryAuthorizationCodeService({
       clientService,
       userService,
@@ -377,8 +388,12 @@ describe("TypeScript matches spec/defaults.yaml", () => {
     });
     expect({
       authorization_code_lifetime: codeService.lifetime,
-      access_token_lifetime: tokenService.accessTokenLifetime,
-      refresh_token_lifetime: tokenService.refreshTokenLifetime,
+      access_token_lifetime: lifetimeOf(
+        await tokenPolicy.accessTokenExpiresAt(client, undefined),
+      ),
+      refresh_token_lifetime: lifetimeOf(
+        await tokenPolicy.refreshTokenExpiresAt(client, {}),
+      ),
       device_code_lifetime: deviceService.lifetime,
       device_code_interval: deviceService.interval,
     }).toEqual({
@@ -584,10 +599,15 @@ async function createServer(configuration: ServerConfiguration) {
     grants: ["client_credentials", DEVICE_GRANT_TYPE],
     redirectUris: ["https://example.com/callback"],
   } as never);
-  const tokenService = new MemoryTokenService({ clientService, userService });
+  const tokenService = new MemoryTokenStore({ clientService, userService });
   const grants: Record<string, never> = {
     client_credentials: new ClientCredentialsGrant({
-      resolve: () => ({ clientService, tokenService }),
+      resolve: () => ({
+        clientService,
+        tokenService,
+        tokenPolicy,
+        tokenGenerator,
+      }),
     }) as never,
   };
   if (configuration.authorizationCodeGrant) {
@@ -599,6 +619,8 @@ async function createServer(configuration: ServerConfiguration) {
           clientService,
           userService,
         }),
+        tokenPolicy,
+        tokenGenerator,
       }),
       ...(configuration.challengeMethods === false
         ? { challengeMethods: {}, requirePKCE: false }
@@ -614,6 +636,8 @@ async function createServer(configuration: ServerConfiguration) {
           clientService,
           userService,
         }),
+        tokenPolicy,
+        tokenGenerator,
       }),
     }) as never;
   }

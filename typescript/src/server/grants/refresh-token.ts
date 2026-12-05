@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { RefreshTokenService } from "../services/token.ts";
+import type { RefreshTokenStore } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import type {
@@ -46,7 +46,7 @@ export interface RefreshTokenGrantServices<
   S extends AbstractScope,
 > extends GrantServices<Client, User, S> {
   /** Issues tokens and rotates refresh tokens in one atomic step. */
-  tokenService: RefreshTokenService<Client, User, S>;
+  tokenService: RefreshTokenStore<Client, User, S>;
 }
 
 /**
@@ -60,7 +60,7 @@ export interface TokenReuseEvent<Client extends ClientInterface, User> {
   client: Client;
   /** The user the replayed token was issued for, if any. */
   user?: User;
-  /** Whether {@linkcode TokenServiceInterface.revokeFamily} revoked anything. */
+  /** Whether {@linkcode TokenStore.revokeFamily} revoked anything. */
   familyRevoked: boolean;
 }
 
@@ -217,15 +217,14 @@ export class RefreshTokenGrant<
 
   /**
    * Handles a token request for the refresh token grant. Issues a new access
-   * token (and rotates the refresh token when the token service supports it)
-   * from a valid, unexpired refresh token.
+   * token and rotates the refresh token from a valid, unexpired refresh token.
    *
    * Rotation claims the exchanged token and saves its successor in one call
-   * to {@linkcode RefreshTokenService.rotate}.
+   * to {@linkcode RefreshTokenStore.rotate}.
    *
    * Rotation renews the refresh token's sliding lifetime, bounded by the
    * family's absolute cap from
-   * {@linkcode TokenServiceInterface.refreshTokenFamilyExpiresAt} when the
+   * `TokenPolicy.refreshTokenFamilyExpiresAt` when the
    * record carries a {@linkcode RefreshToken.familyCreatedAt} anchor: both the
    * access and refresh expiries are clamped to the family's ceiling, and once
    * the cap has passed the exchange fails, so the client must obtain a fresh
@@ -250,7 +249,8 @@ export class RefreshTokenGrant<
     body: FormData,
     binding?: TokenRequestBinding,
   ): Promise<RefreshToken<Client, User, S>> {
-    const { tokenService } = await this.resolveServices(request);
+    const services = await this.resolveServices(request);
+    const { tokenService } = services;
 
     const refreshTokenStr = body.get("refresh_token");
     if (typeof refreshTokenStr !== "string") {
@@ -288,7 +288,8 @@ export class RefreshTokenGrant<
       throw new InvalidGrantError("invalid refresh_token");
     }
 
-    const { client: tokenClient, user, scope } = currentToken;
+    const { client: tokenClient, user } = currentToken;
+    const scope = currentToken.scope ?? undefined;
     if (client.id.toString() !== tokenClient.id.toString()) {
       throw new InvalidGrantError("refresh_token was issued to another client");
     }
@@ -329,7 +330,7 @@ export class RefreshTokenGrant<
     }
 
     const familyExpiresAt = currentToken.familyCreatedAt
-      ? await tokenService.refreshTokenFamilyExpiresAt(
+      ? await services.tokenPolicy.refreshTokenFamilyExpiresAt(
           client,
           user,
           currentToken.familyCreatedAt,
@@ -340,17 +341,15 @@ export class RefreshTokenGrant<
       throw new InvalidGrantError("refresh_token family expired");
     }
 
-    const nextToken = await generateToken(
-      this,
+    const nextToken = await generateToken(this, services, {
       client,
       user,
-      nextScope,
-      tokenService,
-      currentToken.authenticationContext,
+      scope: nextScope,
+      authenticationContext: currentToken.authenticationContext,
       familyExpiresAt,
       resource,
-      bindingExtensions(binding),
-    );
+      extensions: bindingExtensions(binding),
+    });
 
     const nextRefreshToken: RefreshToken<Client, User, S> =
       "refreshToken" in nextToken

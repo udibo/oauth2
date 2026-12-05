@@ -6,7 +6,7 @@ import type { Token } from "../models/token.ts";
 import {
   basicAuthHeader,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -14,10 +14,11 @@ import {
 import { AuthorizationServer } from "./authorization-server.ts";
 import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
+import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
 import { JwksTokenReader } from "./jwks-token-reader.ts";
 import {
-  createJwtAccessTokenGenerator,
   generateSigningKey,
+  jwtTokenGenerator,
   StaticSigningKeyProvider,
   verifyJwt,
 } from "./signing-keys.ts";
@@ -36,7 +37,7 @@ type Policy = (
   client: TestClient,
   user: TestUser | undefined,
   resource: string | undefined,
-  scope?: BasicScope | null,
+  scope?: BasicScope,
 ) => Promise<boolean>;
 
 async function fixture(
@@ -56,7 +57,7 @@ async function fixture(
     "synthetic-secret",
     options.bot ? BOT.id : undefined,
   );
-  const tokenService = new MemoryTokenService({ clientService, userService });
+  const tokenService = new MemoryTokenStore({ clientService, userService });
   const policy = vi.fn<Policy>(
     options.policy ||
       (async (client, _user, resource, scope) =>
@@ -64,12 +65,13 @@ async function fixture(
         resource === RESOURCE &&
         scope?.has("read") === true),
   );
-  if (options.policy !== false)
-    Object.assign(tokenService, { acceptedResource: policy });
-  const services = { clientService, tokenService };
+  const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+  const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
+  const services = { clientService, tokenService, tokenPolicy, tokenGenerator };
   const machine = new ClientCredentialsGrant({
     resolve: () => services,
-    resourceIndicators: options.policy !== false,
+    resourceIndicators:
+      options.policy === false ? undefined : { acceptedResource: policy },
   });
   const refresh = new RefreshTokenGrant({ resolve: () => services });
   const configuration = {
@@ -84,7 +86,7 @@ async function fixture(
   const app = new Hono();
   if (server instanceof HonoAuthorizationServer)
     app.post("/token", server.tokenHandler());
-  const generated = vi.spyOn(tokenService, "generateAccessToken");
+  const generated = vi.spyOn(tokenGenerator, "generateAccessToken");
   const saved = vi.spyOn(tokenService, "save");
   async function send(
     resources: readonly (string | File)[],
@@ -113,6 +115,7 @@ async function fixture(
     machine,
     send,
     tokenService,
+    tokenPolicy,
     clientService,
     policy,
     generated,
@@ -135,7 +138,7 @@ for (const transport of ["core", "hono"] as const) {
         expect(token?.user?.id).toBe(bot ? BOT.id : undefined);
         expect(body.refresh_token).toBeUndefined();
         expect(body.id_token).toBeUndefined();
-        expect(f.generated.mock.calls[0]?.at(5)).toBe(RESOURCE);
+        expect(f.generated.mock.calls[0]?.[0].resource).toBe(RESOURCE);
         expect(f.policy).toHaveBeenCalledWith(
           CLIENT,
           bot ? BOT : undefined,
@@ -233,7 +236,7 @@ for (const transport of ["core", "hono"] as const) {
           ?.resource,
       ).toBeUndefined();
       expect(f.policy).not.toHaveBeenCalled();
-      expect(f.generated.mock.calls[0]).toHaveLength(5);
+      expect(f.generated.mock.calls[0]?.[0].resource).toBeUndefined();
     });
   });
 }
@@ -304,14 +307,14 @@ describe("resource policy and persisted authority", () => {
         expect.any(BasicScope),
         { grantType: "client_credentials" },
       );
-      expect(f.generated.mock.calls[0]?.at(5)).toBe(target);
+      expect(f.generated.mock.calls[0]?.[0].resource).toBe(target);
       expect(f.saved.mock.calls[0]?.[0].resource).toBe(target);
     });
   }
 
   it("checks the final narrowed scope rather than the requested scope", async () => {
     const f = await fixture();
-    vi.spyOn(f.tokenService, "acceptedScope").mockResolvedValue({
+    vi.spyOn(f.tokenPolicy, "acceptedScope").mockResolvedValue({
       kind: "grant",
       scope: new BasicScope("read"),
     });
@@ -338,7 +341,7 @@ describe("resource policy and persisted authority", () => {
 
   it("does not generate a token when scope acceptance fails", async () => {
     const f = await fixture();
-    vi.spyOn(f.tokenService, "acceptedScope").mockResolvedValue({
+    vi.spyOn(f.tokenPolicy, "acceptedScope").mockResolvedValue({
       kind: "reject",
     });
     const response = await f.send([RESOURCE]);
@@ -364,7 +367,7 @@ describe("resource policy and persisted authority", () => {
 
   it("refuses a store that drops the binding from its saved result", async () => {
     const f = await fixture();
-    const realSave = MemoryTokenService.prototype.save.bind(f.tokenService);
+    const realSave = MemoryTokenStore.prototype.save.bind(f.tokenService);
     f.saved.mockImplementation((async (token: BoundToken) => {
       const saved = await realSave(token);
       delete (saved as BoundToken).resource;
@@ -395,7 +398,7 @@ describe("resource policy and persisted authority", () => {
     }
     expect(
       f.generated.mock.calls
-        .map((args) => args.at(5))
+        .map(([request]) => request.resource)
         .sort((a, b) => String(a).localeCompare(String(b))),
     ).toStrictEqual([RESOURCE, OTHER].sort((a, b) => a.localeCompare(b)));
   });
@@ -454,12 +457,12 @@ describe("resource-bound JWT audience", () => {
   it("keeps signed issuance, stored metadata and introspection on the same accepted target", async () => {
     const key = await generateSigningKey();
     const f = await fixture();
-    const generate = createJwtAccessTokenGenerator({
+    const jwt = jwtTokenGenerator<TestClient, TestUser>({
       signingKeys: new StaticSigningKeyProvider(key),
       issuer: ISSUER,
       audience: OTHER,
     });
-    f.generated.mockImplementation(generate);
+    f.generated.mockImplementation(jwt.generateAccessToken);
     const issued = await (await f.send([RESOURCE])).json();
     const stored = await f.tokenService.getToken(issued.access_token);
     expect(stored?.resource).toBe(RESOURCE);
@@ -487,20 +490,21 @@ describe("resource-bound JWT audience", () => {
   it("overrides configured audience with the accepted target and verifies exact issuer/audience", async () => {
     const key = await generateSigningKey();
     const provider = new StaticSigningKeyProvider(key);
-    const generate = createJwtAccessTokenGenerator({
+    const { generateAccessToken: generate } = jwtTokenGenerator<
+      TestClient,
+      TestUser
+    >({
       signingKeys: provider,
       issuer: ISSUER,
       audience: OTHER,
       userClaims: () => ({ aud: OTHER, iss: "https://wrong.example.com" }),
     });
-    const jwt = await Reflect.apply(generate, undefined, [
-      CLIENT,
-      undefined,
-      new BasicScope("read"),
-      undefined,
-      new Date(Date.now() + 60000),
-      RESOURCE,
-    ]);
+    const jwt = await generate({
+      client: CLIENT,
+      scope: new BasicScope("read"),
+      expiresAt: new Date(Date.now() + 60000),
+      resource: RESOURCE,
+    });
     expect((await verifyJwt(jwt, key.publicJwk))?.aud).toBe(RESOURCE);
     const jwks = await provider.getPublicJwks();
     const reader = (issuer: string, audience: string) =>
@@ -518,17 +522,18 @@ describe("resource-bound JWT audience", () => {
     expect(
       await reader("https://wrong.example.com", RESOURCE).getToken(jwt),
     ).toBeUndefined();
-    const legacy = await generate(CLIENT, undefined, new BasicScope("read"));
+    const legacy = await generate({
+      client: CLIENT,
+      scope: new BasicScope("read"),
+    });
     expect((await verifyJwt(legacy, key.publicJwk))?.aud).toBe(OTHER);
     assert.exists((await verifyJwt(jwt, key.publicJwk))?.exp);
-    const userToken = await generate(
-      CLIENT,
-      BOT,
-      new BasicScope("read"),
-      undefined,
-      undefined,
-      RESOURCE,
-    );
+    const userToken = await generate({
+      client: CLIENT,
+      user: BOT,
+      scope: new BasicScope("read"),
+      resource: RESOURCE,
+    });
     expect((await verifyJwt(userToken, key.publicJwk))?.aud).toBe(RESOURCE);
   });
 });

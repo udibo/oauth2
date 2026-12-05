@@ -13,7 +13,7 @@ import {
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
-  MemoryTokenService,
+  MemoryTokenStore,
   MemoryUserService,
   type TestClient,
   type TestUser,
@@ -26,6 +26,13 @@ import type {
   ExternalProfileInput,
   ExternalProvider,
 } from "./provider.ts";
+import {
+  defaultTokenPolicy,
+  opaqueTokenGenerator,
+} from "../../server/services/token.ts";
+
+const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
+const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 
 const issuer = "https://idp.example";
 const redirectUri = "https://app.example/cb";
@@ -54,13 +61,11 @@ async function createHarness(options: { maxTransientAgeMs?: number } = {}) {
     TestUser,
     BasicScope
   >({ clientService, userService });
-  const tokenService = new MemoryTokenService<TestClient, TestUser, BasicScope>(
-    {
-      clientService,
-      userService,
-      authorizationCodeService,
-    },
-  );
+  const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>({
+    clientService,
+    userService,
+    authorizationCodeService,
+  });
   await userService.add(user, "password");
   await clientService.add(webClient, "web-secret");
   const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
@@ -75,6 +80,8 @@ async function createHarness(options: { maxTransientAgeMs?: number } = {}) {
           clientService,
           tokenService,
           authorizationCodeService,
+          tokenPolicy,
+          tokenGenerator,
         }),
       }),
     },
