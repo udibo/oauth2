@@ -12,7 +12,22 @@ categories.workspace = true
 keywords.workspace = true
 
 [dependencies]
+axum.workspace = true
+bytes.workspace = true
+http.workspace = true
+http-body-util.workspace = true
 udibo-oauth2.workspace = true
+
+[dev-dependencies]
+bytes.workspace = true
+futures-executor.workspace = true
+serde_json.workspace = true
+tower = { workspace = true, features = ["util"] }
+udibo-oauth2-testing = { path = "../udibo-oauth2-testing" }
+
+[[test]]
+name = "authorization_routes"
+required-features = ["authorization"]
 
 [features]
 default = ["aws-lc-rs"]
