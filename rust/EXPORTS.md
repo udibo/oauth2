@@ -86,13 +86,13 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
-| `EndSessionContext` | `udibo_oauth2::authorization::EndSessionContext` | authorization |  |
+| `EndSessionContext` | `udibo_oauth2::authorization::EndSessionRequest` | authorization | Renamed: it carries the logout request and what the endpoint read from it, while `Context` names the resolved per-request context in Rust. |
 | `EndSessionResult` | `udibo_oauth2::authorization::EndSessionResult` | authorization |  |
-| `EndSessionFn` | `udibo_oauth2::authorization::EndSessionFn` | authorization |  |
+| `EndSessionFn` | `udibo_oauth2::authorization::EndSession` | authorization | Trait set with the `end_session` builder method; answers `EndSessionResult`. |
 | `AuthorizationServerGrants` | `udibo_oauth2::authorization::AuthorizationServerGrants` | authorization |  |
 | `AuthorizationServerServices` | `udibo_oauth2::authorization::AuthorizationServerServices` | authorization |  |
 | `AuthorizationServerContext` | `udibo_oauth2::authorization::AuthorizationServerContext` | authorization |  |
-| `AuthorizationServerOptions` | `udibo_oauth2::authorization::AuthorizationServerBuilder` | authorization | Each option is a builder method, such as `signing_keys`, `require_oidc`, `prompt_values_supported`, `acr_values_supported`, `dpop` and `max_body_bytes`; grants register through their typed slots. |
+| `AuthorizationServerOptions` | `udibo_oauth2::authorization::AuthorizationServerBuilder` | authorization | Each option is a builder method, such as `signing_keys`, `require_oidc`, `user_claims`, `max_id_token_bytes`, `end_session`, `prompt_values_supported`, `acr_values_supported`, `dpop` and `max_body_bytes`; grants register through their typed slots. |
 | `RotatedOutRevocationEvent` | `udibo_oauth2::authorization::RotatedOutRevocationEvent` | authorization |  |
 | `AuthorizeAuthenticationRequest` | `udibo_oauth2::authorization::AuthorizeAuthentication` | authorization | Dereferences to `AuthenticationRequest`. |
 | `AuthenticateUserFn` | `udibo_oauth2::authorization::AuthenticateUser` | authorization | Trait answering `Authentication` (`Authenticated`, `Respond` or `Denied`). |
