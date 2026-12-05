@@ -1,3 +1,15 @@
+## [0.97.0](https://github.com/udibo/oauth2/compare/0.96.1...0.97.0) (2026-12-05)
+
+### ⚠ BREAKING CHANGES
+
+* **typescript:** grant constructors take no resolve; return the grants' services from the server's resolve. Register grants in the named slots (authorizationCode, deviceCode, refreshToken, clientCredentials, password, tokenExchange, extra). Grant.authenticateClient and Grant.token take the token request and services, and token takes the AuthenticatedClient. server.grants is frozen.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Code Refactoring
+
+* **typescript:** resolve grant services once, in the server ([#385](https://github.com/udibo/oauth2/issues/385)) ([4a33e36](https://github.com/udibo/oauth2/commit/4a33e36b6bbcbce171294097e22aee320909616a)), closes [#366](https://github.com/udibo/oauth2/issues/366)
+
 ## [0.96.1](https://github.com/udibo/oauth2/compare/0.96.0...0.96.1) (2026-12-05)
 
 ### Bug Fixes
