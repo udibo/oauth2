@@ -1,0 +1,23 @@
+suite: discovery-cache
+trait: DiscoveryCache
+runner: runDiscoveryCacheContractTests
+source: typescript/src/testing/contract/discovery-cache.ts
+cases:
+  - id: discovery-cache/serves-fresh-entry-without-loading
+    rule: "Serves a fresh entry without loading again"
+    kind: behavior
+  - id: discovery-cache/does-not-keep-failed-load
+    rule: "Does not keep a failed load, so the next call loads again"
+    kind: behavior
+  - id: discovery-cache/gives-overlapping-caller-loads-metadata
+    rule: "Gives a caller that overlaps a load on the same issuer that load's metadata, with one load"
+    kind: race
+    guards: "A cache that runs one load per caller, fetching a cold issuer once per request in a burst"
+  - id: discovery-cache/gives-overlapping-caller-failed-loads
+    rule: "Gives a caller that overlaps a failed load on the same issuer that load's error, with one load, and loads again for a call made after it"
+    kind: race
+    guards: "A waiter that runs its own load after the shared one fails, so overlapping callers get different results, or a cache that keeps the failure"
+  - id: discovery-cache/loads-not-coalesced-overlapping-callers
+    rule: "Loads are not coalesced — callers overlapping one cold issuer each load, and can get different results (coalescesLoads: false)"
+    kind: race
+    guards: "Documents the overlap a cache without coalesced loads leaves unchecked."

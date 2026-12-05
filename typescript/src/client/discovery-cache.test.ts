@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { runDiscoveryCacheContractTests } from "../testing/contract/discovery-cache.ts";
 import { FakeTime } from "../_test_fake-time.ts";
 import { rejection, thrown } from "../_test_assert.ts";
 import type { AuthorizationServerMetadata } from "../models/responses.ts";
@@ -88,6 +89,17 @@ function issuerClient(
   });
 }
 
+runDiscoveryCacheContractTests({
+  describeName: "MemoryDiscoveryCache satisfies DiscoveryCache contract",
+  makeCache: () => new MemoryDiscoveryCache(),
+});
+
+runDiscoveryCacheContractTests({
+  describeName: "MemoryDiscoveryCache with coalescesLoads: false",
+  makeCache: () => new MemoryDiscoveryCache(),
+  coalescesLoads: false,
+});
+
 describe("MemoryDiscoveryCache", () => {
   it("serves a cached entry without loading again", async () => {
     const cache = new MemoryDiscoveryCache();
@@ -151,55 +163,6 @@ describe("MemoryDiscoveryCache", () => {
     expect(calls).toBe(1);
     expect(results[1].metadata).toBe(results[0].metadata);
     expect(results[2].metadata).toBe(results[0].metadata);
-  });
-
-  it("does not cache a failed load, and retries on the next call", async () => {
-    const cache = new MemoryDiscoveryCache();
-    let calls = 0;
-    const load = (): Promise<AuthorizationServerMetadata> => {
-      calls++;
-      return calls === 1
-        ? Promise.reject(new Error("issuer unreachable"))
-        : Promise.resolve(metadata(ISSUER));
-    };
-
-    await rejection(
-      () => cache.resolve(ISSUER, load),
-      Error,
-      "issuer unreachable",
-    );
-
-    const recovered = await cache.resolve(ISSUER, load);
-    expect(recovered.metadata.issuer).toStrictEqual(ISSUER);
-    expect(calls).toBe(2);
-  });
-
-  it("rejects every concurrent caller of a failed load without caching it", async () => {
-    const cache = new MemoryDiscoveryCache();
-    const gate = Promise.withResolvers<void>();
-    let calls = 0;
-    const load = async (): Promise<AuthorizationServerMetadata> => {
-      calls++;
-      await gate.promise;
-      throw new Error("issuer unreachable");
-    };
-
-    const pending = Promise.allSettled([
-      cache.resolve(ISSUER, load),
-      cache.resolve(ISSUER, load),
-    ]);
-    gate.resolve();
-    const results = await pending;
-
-    expect(results.map((result) => result.status)).toStrictEqual([
-      "rejected",
-      "rejected",
-    ]);
-    expect(calls).toBe(1);
-
-    const { load: succeed, calls: successCalls } = countingLoader();
-    await cache.resolve(ISSUER, succeed);
-    expect(successCalls()).toBe(1);
   });
 
   it("drops the entry on delete and clear", async () => {
