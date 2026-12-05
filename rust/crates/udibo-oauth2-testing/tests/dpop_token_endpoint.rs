@@ -32,7 +32,6 @@ use udibo_oauth2::dpop::{DPOP_NONCE, DpopNonceOptions, DpopOptions, MemoryDpopRe
 use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, Token, User};
-use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{Resolver, StaticResolver, TokenReader, TokenStore, async_trait};
 use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_testing::MemoryContext;

@@ -31,7 +31,8 @@ Concept names are the same in both languages, cased per language.
 | --- | --- |
 | `generateCodeVerifier` | `generate_code_verifier` |
 | `CODE_VERIFIER_MIN_LENGTH` | `CODE_VERIFIER_MIN_LENGTH` |
-| `Scope`, `AuthorizationServer` | same |
+| `AuthorizationServer` | same |
+| `BasicScope` | `Scope` (the one concrete scope type; `ScopeInterface` has no counterpart) |
 | `TokenReaderInterface` | `TokenReader` (Rust traits carry no `Interface` suffix) |
 | `HonoBffCookieOptions` | `BffCookieOptions` (framework prefixes go) |
 | `models/scope.ts` | `udibo_oauth2::scope` |
@@ -47,9 +48,9 @@ export is mapped in the pull request that adds it.
 | TypeScript | Rust |
 | --- | --- |
 | Interface with methods (a service, a store) | Trait. Optional methods get a default body or move to a second trait. |
-| Interface with a default implementation (`ScopeInterface`, `Scope`) | Trait plus a struct that implements it (`Scope`, `Scope`) |
+| Interface with a default implementation that applications do not replace (`ScopeInterface`, `BasicScope`) | One concrete struct (`Scope`); root `PORTING.md` rule 10 |
 | Class with state | Struct with private fields and methods |
-| `new Scope(text)` through a constructor type | `FromStr` (`text.parse::<S>()`), required by the trait |
+| `new BasicScope(text)` through a constructor type | `FromStr` (`text.parse::<Scope>()`) |
 | `toString()` | `Display` |
 | `toJSON()` | `Serialize` |
 | `equals(other)` | `PartialEq` |
@@ -65,7 +66,7 @@ export is mapped in the pull request that adds it.
 | A thrown `OAuth2Error` subclass | `Err(OAuth2Error)` with an `ErrorCode` |
 | `tryX()` returning `undefined` on failure | `try_x()` returning `Option`, written as `x().ok()` |
 | `Date`, `Date.now()` | The injected `Clock` and `SystemTime` |
-| Generic `<Client, User, Scope>` on every class | One `OAuth2Types` trait with associated `Client`, `User` and `Scope` types |
+| Generic `<Client, User, Scope>` on every class | One `OAuth2Types` trait with associated `Client` and `User` types; scope is the concrete `Scope` |
 | A `Record<string, Fn>` registry (`ChallengeMethods`) | A struct over `HashMap<String, Arc<dyn Trait>>` with `Default` holding the built-ins |
 | A regular expression on input | Hand-written byte checks; add a regex crate only for genuinely regular languages |
 | Web Crypto (`crypto.subtle`, `getRandomValues`) | `crate::crypto`, the provider; never a backend crate directly |
@@ -185,6 +186,7 @@ Each of these has broken a port. Check every one the module can reach.
 | `OAuth2Error` is its own struct, not an `HttpError`; `to_http_error` (and `From`) converts it for problem details, with the code's title, `error` and `error_uri` as extensions, and `error_uri` as `type`. Extensions are set with `with_extension`. `ErrorFormat` picks the body for `ResourceServer::with_error_format` and the authorization server's `error_format` (UserInfo only). | TypeScript's `OAuth2Error` is an `HttpError` subclass; Rust has no inheritance, and keeping the struct keeps `ErrorCode` typed. `udibo-http-error` is a git dependency pinned to a commit with `version = "0.1.0"` until it is on crates.io, so publishing this workspace needs that crate published first. |
 | Models are structs with public fields, `#[non_exhaustive]`, and a `new` taking the required fields; `ClientInterface` is a `Client` trait whose defaults match omitted fields. | Store implementations build and read every field, and new optional fields stay non-breaking. |
 | Secrets in models are `SecretString`: redacted `Debug`, constant-time equality, zeroed on drop, serialized as the plain value. | Response bodies must carry tokens; logs must not. |
+| `Scope` is one concrete, immutable struct over an insertion-ordered set (`IndexSet<String>`), not a trait or an `OAuth2Types` associated type: `FromStr` (refusing with `invalid_scope`), `Display`, `contains`, `contains_all`, `union`, `intersection`, `difference`, `len`, `is_empty`, `tokens` and `Eq` (order-insensitive). Operations return a new `Scope`. `ResourceServer::with_scope_predicate(granted, required)` replaces containment at `assert_scope` and `assert_authorized`, so an API can honor a hierarchy without changing tokens; a token with no scope never satisfies a requirement. | Root `PORTING.md` rule 10: no application replaced the scope type, and a type parameter on every server and store cost more than it bought. A vocabulary is enforced in `TokenPolicy`; a hierarchy is expanded there at issuance, or honored at the resource server with the predicate. |
 | `Authorization::has_scope` answers `false` for a scope that does not parse. | The TypeScript throws `invalid_scope` from a predicate documented never to throw. |
 | Introspection `exp`, `iat` and `nbf` are `f64`. | A JSON NumericDate may carry a fraction and the TypeScript accepts any number. The introspection reader must answer `invalid_token`, not a server error, for a body that does not deserialize (`"active": "true"`), as the TypeScript does. |
 | `TokenType` reads case-insensitively and writes `Bearer` or `DPoP`. | RFC 6749 section 7.1 makes `token_type` case-insensitive. `expires_in` is `u64`; the client port decides how to read a fractional one, and the token endpoint writes 0 for a token issued already expired, where TypeScript writes a negative number. |

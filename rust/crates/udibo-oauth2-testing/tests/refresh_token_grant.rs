@@ -31,7 +31,6 @@ use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
     AuthenticationContext, Client, RefreshToken, Token, TokenConfirmation, User,
 };
-use udibo_oauth2::scope::Scope;
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::services::{
     AccessTokenRequest, ClientService, DefaultTokenPolicy, OpaqueTokenGenerator,

@@ -30,7 +30,6 @@ use udibo_oauth2::resource::{
     CombinedTokenReader, IntrospectionMapper, IntrospectionTokenReader, JwksTokenReader,
     JwtAccessTokenClaims, JwtAccessTokenMapper,
 };
-use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{TokenReader, async_trait};
 use udibo_oauth2::transport::{HttpClient, HttpLimits, ReqwestHttpClient};
 use url::Url;

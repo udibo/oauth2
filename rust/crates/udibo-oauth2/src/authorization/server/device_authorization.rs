@@ -14,7 +14,6 @@ use crate::authorization::{
 };
 use crate::error::{ErrorCode, OAuth2Error, error_response};
 use crate::models::{DeviceAuthorizationResponse, GrantType};
-use crate::scope::Scope;
 use crate::services::Resolver;
 use crate::{OAuth2Types, Request, Response};
 

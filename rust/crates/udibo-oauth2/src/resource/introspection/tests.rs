@@ -15,7 +15,6 @@ use serde_json::json;
 use super::*;
 use crate::error::{ErrorCode, ServiceError};
 use crate::models::{Client, TokenConfirmation};
-use crate::scope::Scope;
 use crate::transport::HttpError;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

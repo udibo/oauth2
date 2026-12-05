@@ -3,7 +3,6 @@
 use std::fmt::Debug;
 
 use crate::models::{Client, User};
-use crate::scope::Scope;
 
 /// The client, user and scope types an application uses, named once instead
 /// of as three generic parameters on every model and service.

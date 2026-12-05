@@ -41,7 +41,6 @@ use udibo_oauth2::models::{
 };
 use udibo_oauth2::resource::ResourceServer;
 use udibo_oauth2::scope::Scope;
-use udibo_oauth2::scope::Scope as _;
 use udibo_oauth2::services::{
     AccessTokenRequest, ClientService, DefaultTokenPolicy, ResourceContext, ResourcePolicy,
     ResourcePolicyContext, ScopeDecision, StaticResolver, TokenGenerator, TokenPolicy, TokenReader,

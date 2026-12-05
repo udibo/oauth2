@@ -24,7 +24,6 @@ use crate::error::{ErrorCode, OAuth2Error, error_response};
 use crate::models::{AuthorizeParameters, Client as _, GrantType};
 use crate::pkce::validate_code_challenge;
 use crate::scope::Scope;
-use crate::scope::Scope as _;
 use crate::services::{AuthorizationCodeTokenStore, Resolver, ResourcePolicyContext};
 use crate::{OAuth2Types, Request, Response};
 

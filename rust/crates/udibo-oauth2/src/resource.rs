@@ -145,8 +145,13 @@ pub struct ResourceServer<T: OAuth2Types, R> {
     dpop: Option<DpopOptions<T>>,
     dpop_url: DpopUrl,
     error_format: ErrorFormat,
+    scope_predicate: Option<ScopePredicate>,
     types: PhantomData<fn() -> T>,
 }
+
+/// Decides whether a granted scope satisfies a required one; see
+/// [`ResourceServer::with_scope_predicate`].
+pub type ScopePredicate = Arc<dyn Fn(&Scope, &Scope) -> bool + Send + Sync>;
 
 impl<T: OAuth2Types, R> fmt::Debug for ResourceServer<T, R> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -174,6 +179,7 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
             dpop: None,
             dpop_url: Arc::new(request_dpop_url),
             error_format: ErrorFormat::OAuth2,
+            scope_predicate: None,
             types: PhantomData,
         }
     }
@@ -246,6 +252,40 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
     #[must_use]
     pub fn with_error_format(mut self, error_format: ErrorFormat) -> Self {
         self.error_format = error_format;
+        self
+    }
+
+    /// Sets how [`assert_scope`](Self::assert_scope) and
+    /// [`assert_authorized`](Self::assert_authorized) decide that the
+    /// granted scope (first argument) satisfies the required one (second).
+    /// The default is set containment. Use it to honor a scope hierarchy
+    /// without changing the tokens the authorization server issues; a token
+    /// with no scope never satisfies a requirement, whatever the predicate.
+    ///
+    /// # Example
+    ///
+    /// A granted `repo` satisfies a required `repo:read`:
+    ///
+    /// ```
+    /// # use udibo_oauth2::OAuth2Types;
+    /// # use udibo_oauth2::resource::ResourceServer;
+    /// # fn build<T: OAuth2Types, R>(resolver: R) -> ResourceServer<T, R> {
+    /// ResourceServer::new(resolver).with_scope_predicate(|granted, required| {
+    ///     required.tokens().all(|token| {
+    ///         granted.contains(token)
+    ///             || token
+    ///                 .split_once(':')
+    ///                 .is_some_and(|(parent, _)| granted.contains(parent))
+    ///     })
+    /// })
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn with_scope_predicate(
+        mut self,
+        predicate: impl Fn(&Scope, &Scope) -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.scope_predicate = Some(Arc::new(predicate));
         self
     }
 
@@ -344,7 +384,8 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
         Ok(token)
     }
 
-    /// Checks that `granted` covers `required`.
+    /// Checks that `granted` covers `required`: set containment, or the
+    /// predicate set with [`with_scope_predicate`](Self::with_scope_predicate).
     ///
     /// # Errors
     ///
@@ -354,7 +395,11 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
         granted: Option<&Scope>,
         required: &Scope,
     ) -> Result<(), OAuth2Error> {
-        if granted.is_some_and(|granted| granted.contains_all(required)) {
+        let satisfied = granted.is_some_and(|granted| match &self.scope_predicate {
+            Some(predicate) => predicate(granted, required),
+            None => granted.contains_all(required),
+        });
+        if satisfied {
             return Ok(());
         }
         let error = OAuth2Error::new(ErrorCode::InsufficientScope, "insufficient scope");

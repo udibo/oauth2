@@ -34,7 +34,6 @@ use udibo_oauth2::models::{
 };
 use udibo_oauth2::resource::ResourceServer;
 use udibo_oauth2::scope::Scope;
-use udibo_oauth2::scope::Scope as _;
 use udibo_oauth2::services::{
     DefaultTokenPolicy, DeviceAuthorizationKey, DeviceAuthorizationService as _, ResourcePolicy,
     ResourcePolicyContext, StaticResolver, UserService as _,

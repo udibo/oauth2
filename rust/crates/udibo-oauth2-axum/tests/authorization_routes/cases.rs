@@ -27,7 +27,6 @@ use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, User};
-use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{StaticResolver, async_trait};
 use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_axum::authorization::AuthorizationRoutes;

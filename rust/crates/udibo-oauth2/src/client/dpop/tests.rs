@@ -97,7 +97,6 @@ fn makes_proofs_the_server_verifier_accepts() {
 
     use crate::dpop::{DpopOptions, DpopProofTarget, MemoryDpopReplayStore, verify_dpop_proof};
     use crate::models::Client;
-    use crate::scope::Scope;
 
     #[derive(Clone, Debug)]
     struct TestClient;

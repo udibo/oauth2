@@ -16,7 +16,6 @@ use crate::clock::{Clock, SystemClock, is_stored_expired};
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::GrantType;
 use crate::models::{Client, RefreshToken};
-use crate::scope::Scope;
 use crate::services::{RefreshTokenStore, TokenStore};
 
 /// How far the store's clock may disagree with the grant's when judging the

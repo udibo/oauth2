@@ -259,7 +259,6 @@ mod tests {
 
     use super::*;
     use crate::models::Client;
-    use crate::scope::Scope;
 
     #[derive(Clone, Debug)]
     struct TestClient;

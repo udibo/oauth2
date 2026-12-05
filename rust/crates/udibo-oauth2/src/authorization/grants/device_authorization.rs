@@ -16,7 +16,6 @@ use crate::error::{ErrorCode, OAuth2Error};
 use crate::models::GrantType;
 use crate::models::{Client as _, DeviceAuthorization};
 use crate::scope::Scope;
-use crate::scope::Scope as _;
 use crate::services::{
     CodeExchange, DeviceAuthorizationKey, DeviceAuthorizationService, DeviceCodeTokenStore,
 };

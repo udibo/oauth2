@@ -419,6 +419,32 @@ fn refuses_missing_scope_with_403_naming_the_required_scope() {
 }
 
 #[test]
+fn honors_a_scope_hierarchy_through_the_predicate_but_never_for_a_scopeless_token() {
+    let server = server(vec![
+        token("parent", Some("repo"), None),
+        token("none", None, None),
+    ])
+    .with_scope_predicate(|granted, required| {
+        required.tokens().all(|token| {
+            granted.contains(token)
+                || token
+                    .split_once(':')
+                    .is_some_and(|(parent, _)| granted.contains(parent))
+        })
+    });
+    let accepted =
+        block_on(server.authenticate(&get(Some("Bearer parent")), Some(&scope("repo:read"))));
+    assert!(accepted.is_ok(), "{accepted:?}");
+    let refused = block_on(server.authenticate(&get(Some("Bearer parent")), Some(&scope("admin"))))
+        .unwrap_err();
+    assert_eq!(refused.code(), ErrorCode::InsufficientScope);
+    let scopeless =
+        block_on(server.authenticate(&get(Some("Bearer none")), Some(&scope("repo:read"))))
+            .unwrap_err();
+    assert_eq!(scopeless.code(), ErrorCode::InsufficientScope);
+}
+
+#[test]
 fn checks_scope_then_the_first_unmet_condition() {
     let mut granted = token("t", Some("read"), None);
     granted.claims = json!({ "roles": ["viewer"] }).as_object().cloned();

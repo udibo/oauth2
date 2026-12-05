@@ -14,7 +14,6 @@ use crate::authorization::{AuthenticatedClient, PasswordContext};
 use crate::clock::{Clock, SystemClock};
 use crate::error::{ErrorCode, OAuth2Error};
 use crate::models::GrantType;
-use crate::scope::Scope;
 
 /// The resource owner password credentials grant (RFC 6749 section 4.3): a
 /// client exchanges the user's username and password for tokens.

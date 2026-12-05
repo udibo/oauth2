@@ -882,7 +882,7 @@ mod hook_failures {
         async fn user_claims(
             &self,
             _user: &TestUser,
-            _scope: Option<&BasicScope>,
+            _scope: Option<&udibo_oauth2::scope::Scope>,
             _client: &TestClient,
             _authentication_context: Option<&AuthenticationContext>,
         ) -> Result<Map<String, Value>, ServiceError> {

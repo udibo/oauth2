@@ -15,7 +15,6 @@ use crate::authorization::{
 };
 use crate::error::{ErrorCode, OAuth2Error};
 use crate::models::GrantType;
-use crate::scope::Scope;
 use crate::secret::SecretString;
 use crate::services::{ResourcePolicy, ResourcePolicyContext};
 

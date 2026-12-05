@@ -1395,7 +1395,7 @@ where
         else {
             return Ok(None);
         };
-        if !has_openid::<T>(token.scope.as_ref())? {
+        if !has_openid(token.scope.as_ref()) {
             return Ok(None);
         }
         let key = client_signing_key(
@@ -1770,8 +1770,8 @@ fn json_response(
         .map_err(OAuth2Error::unexpected)
 }
 
-fn has_openid<T: OAuth2Types>(scope: Option<&Scope>) -> Result<bool, OAuth2Error> {
-    Ok(scope.is_some_and(|scope| scope.contains("openid")))
+fn has_openid(scope: Option<&Scope>) -> bool {
+    scope.is_some_and(|scope| scope.contains("openid"))
 }
 
 fn no_store(mut response: Response) -> Response {

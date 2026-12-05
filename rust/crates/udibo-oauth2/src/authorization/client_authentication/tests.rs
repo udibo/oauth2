@@ -7,7 +7,6 @@ use http::HeaderValue;
 use super::*;
 use crate::basic_auth::encode_basic_auth;
 use crate::models::Client;
-use crate::scope::Scope;
 use crate::services::async_trait;
 
 #[derive(Clone, Debug)]

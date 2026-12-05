@@ -115,7 +115,6 @@ mod tests {
     use super::*;
     use crate::crypto::base64url_encode;
     use crate::models::Client;
-    use crate::scope::Scope;
 
     #[derive(Clone, Debug)]
     struct TestClient;
