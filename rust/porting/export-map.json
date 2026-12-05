@@ -1495,6 +1495,26 @@
     "adapters/hono/bff/proxy.ts#HonoBffProxyOptions": {
       "name": "ProxyOptions",
       "note": "`ProxyOptions::new()` with `strip_prefix`, `forward_headers` and `retry_on_401`. `Bff::proxy(target, options)` answers a `BffProxy` whose steps (`begin`, `answered`, `downstream_headers`, `unreachable`) an adapter drives with its own HTTP client. In axum, `BffRoutes::proxy` takes a `ProxyClient` in place of `fetch` (`ReqwestProxyClient` with the `reqwest` feature)."
+    },
+    "identity/password.ts#PasswordHasherLike": {
+      "name": "PasswordHasher",
+      "note": "Trait; the `Like` suffix is dropped (PORTING.md rule 1)."
+    },
+    "identity/lockout.ts#AccountLockoutLike": {
+      "name": "AccountLockout",
+      "note": "Trait; the `Like` suffix is dropped (PORTING.md rule 1)."
+    },
+    "identity/lockout.ts#AccountLockout": {
+      "name": "DefaultAccountLockout",
+      "note": "The store-backed implementation of the `AccountLockout` trait."
+    },
+    "identity/rate-limit.ts#RateLimiterLike": {
+      "name": "RateLimiter",
+      "note": "Trait; the `Like` suffix is dropped (PORTING.md rule 1)."
+    },
+    "identity/rate-limit.ts#RateLimiter": {
+      "name": "DefaultRateLimiter",
+      "note": "The store-backed implementation of the `RateLimiter` trait."
     }
   }
 }

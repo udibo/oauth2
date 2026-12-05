@@ -58,12 +58,12 @@ fn sign_up_creates_a_user_and_sign_in_verifies_credentials() {
 }
 
 struct CountingHasher {
-    inner: Arc<dyn PasswordHasherLike>,
+    inner: Arc<dyn PasswordHasher>,
     hashes: Mutex<u32>,
 }
 
 #[async_trait]
-impl PasswordHasherLike for CountingHasher {
+impl PasswordHasher for CountingHasher {
     async fn hash(&self, password: &str) -> PasswordCredential {
         *self.hashes.lock().unwrap() += 1;
         self.inner.hash(password).await

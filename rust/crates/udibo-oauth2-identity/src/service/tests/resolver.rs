@@ -59,7 +59,7 @@ impl UnknownIdentifierResolver<TestUser> for FnResolver {
 /// `provision`: creates the user with the submitted password.
 fn provision(
     store: &Arc<Store>,
-    hasher: Arc<dyn PasswordHasherLike>,
+    hasher: Arc<dyn PasswordHasher>,
     on_create: impl Fn(&TestUser) + Send + Sync + 'static,
 ) -> Arc<FnResolver> {
     let store = store.clone();
@@ -197,7 +197,7 @@ fn returns_the_stored_account_not_the_object_the_resolver_returned() {
 struct ResetRecordingLockout(Mutex<Vec<String>>);
 
 #[async_trait]
-impl AccountLockoutLike for ResetRecordingLockout {
+impl AccountLockout for ResetRecordingLockout {
     async fn status(&self, _user_id: &str) -> Result<LockoutStatus, IdentityError> {
         Ok(LockoutStatus::new(false, 0, None))
     }
@@ -341,7 +341,7 @@ fn refuses_an_account_with_no_stored_credential() {
 fn refuses_a_returned_account_that_is_locked_held_to_the_floor() {
     let store = Store::new();
     let time = VirtualTime::new();
-    let hasher: Arc<dyn PasswordHasherLike> = Arc::new(CostedHasher(time.clone()));
+    let hasher: Arc<dyn PasswordHasher> = Arc::new(CostedHasher(time.clone()));
     let locked = Arc::new(LockoutHolding::default());
     let marker = locked.clone();
     let resolver = provision(&store, hasher.clone(), move |user| {

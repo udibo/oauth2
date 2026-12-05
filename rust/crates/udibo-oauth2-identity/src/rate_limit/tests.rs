@@ -8,14 +8,18 @@ use crate::test_support::ManualClock;
 
 const SECOND: Duration = Duration::from_secs(1);
 
-fn limiter(limit: u64, store: Arc<dyn RateLimitStore>, clock: &Arc<ManualClock>) -> RateLimiter {
-    RateLimiter::new(store)
+fn limiter(
+    limit: u64,
+    store: Arc<dyn RateLimitStore>,
+    clock: &Arc<ManualClock>,
+) -> DefaultRateLimiter {
+    DefaultRateLimiter::new(store)
         .with_limit(limit)
         .with_window(SECOND)
         .with_clock(clock.clone())
 }
 
-fn check(limiter: &RateLimiter, key: &str) -> RateLimitResult {
+fn check(limiter: &DefaultRateLimiter, key: &str) -> RateLimitResult {
     block_on(limiter.check(key)).unwrap()
 }
 
@@ -194,7 +198,7 @@ impl Counting {
 }
 
 #[async_trait]
-impl RateLimiterLike for Counting {
+impl RateLimiter for Counting {
     async fn check(&self, key: &str) -> Result<RateLimitResult, IdentityError> {
         self.checks.lock().unwrap().push(key.to_owned());
         let mut hits = self.hits.lock().unwrap();
@@ -220,7 +224,7 @@ impl RateLimiterLike for Counting {
 struct Throwing(IdentityErrorCode);
 
 #[async_trait]
-impl RateLimiterLike for Throwing {
+impl RateLimiter for Throwing {
     async fn check(&self, _: &str) -> Result<RateLimitResult, IdentityError> {
         Err(IdentityError::new(self.0).with_message("limiter backend down"))
     }
@@ -231,7 +235,7 @@ impl RateLimiterLike for Throwing {
 }
 
 fn enforce(
-    limiter: &dyn RateLimiterLike,
+    limiter: &dyn RateLimiter,
     enforce: bool,
 ) -> (Result<(), IdentityError>, Vec<IdentityEvent>) {
     let events = StdMutex::new(Vec::new());

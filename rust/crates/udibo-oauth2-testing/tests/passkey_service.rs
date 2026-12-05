@@ -35,7 +35,7 @@ use udibo_oauth2_identity::passkeys::{
     PublicKeyCredentialParameters,
 };
 use udibo_oauth2_identity::rate_limit::{
-    MemoryRateLimitStore, ProtectionMode, RateLimitResult, RateLimiter, RateLimiterLike,
+    DefaultRateLimiter, MemoryRateLimitStore, ProtectionMode, RateLimitResult, RateLimiter,
 };
 use udibo_oauth2_testing::passkeys::{
     TestCbor, TestPasskeyAlgorithm, TestPasskeyAuthenticateOptions, TestPasskeyAuthenticator,
@@ -71,9 +71,9 @@ fn authenticator() -> TestPasskeyAuthenticator {
     TestPasskeyAuthenticator::new(ORIGIN)
 }
 
-fn limiter(limit: u64) -> Arc<RateLimiter> {
+fn limiter(limit: u64) -> Arc<DefaultRateLimiter> {
     Arc::new(
-        RateLimiter::new(Arc::new(MemoryRateLimitStore::new()))
+        DefaultRateLimiter::new(Arc::new(MemoryRateLimitStore::new()))
             .with_limit(limit)
             .with_window(Duration::from_secs(60)),
     )
@@ -1046,12 +1046,12 @@ mod authentication {
     }
 
     struct ResetFails {
-        inner: Arc<RateLimiter>,
+        inner: Arc<DefaultRateLimiter>,
         resets: AtomicUsize,
     }
 
     #[async_trait]
-    impl RateLimiterLike for ResetFails {
+    impl RateLimiter for ResetFails {
         async fn check(&self, key: &str) -> Result<RateLimitResult, IdentityError> {
             self.inner.check(key).await
         }

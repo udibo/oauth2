@@ -336,7 +336,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `hashPassword` | `udibo_oauth2_identity::password::hash_password` |  |  |
 | `LEGACY_PBKDF2_ITERATIONS` | `udibo_oauth2_identity::password::LEGACY_PBKDF2_ITERATIONS` |  |  |
 | `PasswordCredential` | `udibo_oauth2_identity::password::PasswordCredential` |  |  |
-| `PasswordHasherLike` | `udibo_oauth2_identity::password::PasswordHasherLike` |  |  |
+| `PasswordHasherLike` | `udibo_oauth2_identity::password::PasswordHasher` |  | Trait; the `Like` suffix is dropped (PORTING.md rule 1). |
 | `PasswordHashParams` | `udibo_oauth2_identity::password::PasswordHashParams` |  |  |
 | `PasswordIdentityService` | `udibo_oauth2_identity::password::PasswordIdentityService` |  |  |
 | `PasswordIdentityServiceOptions` |  |  | Not ported: `PasswordIdentityService::with_iterations` sets the work factor. |
@@ -396,8 +396,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `RequestOtpOptions` |  |  | Not ported: `EmailOtpService::request(email, purpose, &delivery)` takes the fields as arguments; `OtpDelivery` replaces `onDeliver`. |
 | `VerifyOtpOptions` |  |  | Not ported: `EmailOtpService::verify(email, purpose, code)` takes the fields as arguments. |
 | `VerifyOtpResult` | `udibo_oauth2_identity::otp::VerifyOtpResult` |  |  |
-| `AccountLockout` | `udibo_oauth2_identity::lockout::AccountLockout` |  |  |
-| `AccountLockoutLike` | `udibo_oauth2_identity::lockout::AccountLockoutLike` |  |  |
+| `AccountLockout` | `udibo_oauth2_identity::lockout::DefaultAccountLockout` |  | The store-backed implementation of the `AccountLockout` trait. |
+| `AccountLockoutLike` | `udibo_oauth2_identity::lockout::AccountLockout` |  | Trait; the `Like` suffix is dropped (PORTING.md rule 1). |
 | `AccountLockoutOptions` |  |  | Not ported: `AccountLockout::new(store)` takes the required store; `with_max_attempts`, `with_lock_duration` and `with_clock` set the rest. |
 | `LockoutFailureResult` | `udibo_oauth2_identity::lockout::LockoutFailureResult` |  |  |
 | `LockoutRecord` | `udibo_oauth2_identity::lockout::LockoutRecord` |  |  |
@@ -416,8 +416,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `identityErrorStatus` | `udibo_oauth2_identity::error::IdentityErrorCode::status` |  |  |
 | `isIdentityError` |  |  | Not ported: Rust errors are typed; match on `IdentityError`. |
 | `MemoryRateLimitStore` | `udibo_oauth2_identity::rate_limit::MemoryRateLimitStore` |  |  |
-| `RateLimiter` | `udibo_oauth2_identity::rate_limit::RateLimiter` |  |  |
-| `RateLimiterLike` | `udibo_oauth2_identity::rate_limit::RateLimiterLike` |  |  |
+| `RateLimiter` | `udibo_oauth2_identity::rate_limit::DefaultRateLimiter` |  | The store-backed implementation of the `RateLimiter` trait. |
+| `RateLimiterLike` | `udibo_oauth2_identity::rate_limit::RateLimiter` |  | Trait; the `Like` suffix is dropped (PORTING.md rule 1). |
 | `RateLimiterOptions` |  |  | Not ported: `RateLimiter::new(store)` with `with_limit`, `with_window` and `with_clock`. |
 | `RateLimitResult` | `udibo_oauth2_identity::rate_limit::RateLimitResult` |  |  |
 | `RateLimitStore` | `udibo_oauth2_identity::rate_limit::RateLimitStore` |  |  |

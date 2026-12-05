@@ -1,14 +1,14 @@
 //! Failed-attempt account lockout: the brute-force floor for sign-in.
 //!
-//! Distinct from rate limiting: a [`RateLimiter`](crate::rate_limit::RateLimiter)
-//! throttles attempts per window under any key, while [`AccountLockout`]
+//! Distinct from rate limiting: a [`DefaultRateLimiter`](crate::rate_limit::DefaultRateLimiter)
+//! throttles attempts per window under any key, while [`DefaultAccountLockout`]
 //! counts consecutive attempts per account and locks the account for a
 //! cooldown once a threshold is crossed. Storage is a [`LockoutStore`] with
 //! no default: back it with storage every instance shares, such as columns
 //! on your users table, or pass the bounded [`MemoryLockoutStore`] for one
 //! process, tests and local development.
 //!
-//! `AccountLockout` only records state; whether a locked account is refused
+//! `DefaultAccountLockout` only records state; whether a locked account is refused
 //! is the identity service's protection mode.
 
 use std::num::{NonZeroU32, NonZeroUsize};
@@ -49,7 +49,7 @@ impl LockoutRecord {
     }
 }
 
-/// Per-account storage for [`AccountLockout`]. Check an implementation with
+/// Per-account storage for [`DefaultAccountLockout`]. Check an implementation with
 /// the `lockout-store` contract suite in `udibo-oauth2-testing`.
 #[async_trait]
 pub trait LockoutStore: Send + Sync {
@@ -82,7 +82,7 @@ pub trait LockoutStore: Send + Sync {
     ) -> Result<LockoutRecord, IdentityError>;
 
     /// Replaces the account's record; a record with no `locked_until` leaves
-    /// the account unlocked. [`AccountLockout`] never calls it; admin
+    /// the account unlocked. [`DefaultAccountLockout`] never calls it; admin
     /// tooling and the contract suite use it.
     ///
     /// # Errors
@@ -138,7 +138,7 @@ pub trait LockoutStore: Send + Sync {
     async fn clear(&self, user_id: &str) -> Result<(), IdentityError>;
 }
 
-/// What [`AccountLockoutLike::reserve_attempt`] answers.
+/// What [`AccountLockout::reserve_attempt`] answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct LockoutFailureResult {
@@ -173,7 +173,7 @@ impl LockoutFailureResult {
     }
 }
 
-/// What [`AccountLockoutLike::status`] answers.
+/// What [`AccountLockout::status`] answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct LockoutStatus {
@@ -196,12 +196,12 @@ impl LockoutStatus {
     }
 }
 
-/// The lockout policy the identity service takes. [`AccountLockout`] is the
+/// The lockout policy the identity service takes. [`DefaultAccountLockout`] is the
 /// shipped consecutive-failure policy; implement this for another (backoff,
 /// per-network lockout, a lockout your admin tooling owns). To share the
 /// built-in policy across instances, implement [`LockoutStore`] instead.
 #[async_trait]
-pub trait AccountLockoutLike: Send + Sync {
+pub trait AccountLockout: Send + Sync {
     /// The account's current state. An expired lock reads as unlocked.
     ///
     /// # Errors
@@ -242,10 +242,10 @@ pub trait AccountLockoutLike: Send + Sync {
 /// ```
 /// use std::num::NonZeroU32;
 /// use std::sync::Arc;
-/// use udibo_oauth2_identity::lockout::{AccountLockout, AccountLockoutLike, MemoryLockoutStore};
+/// use udibo_oauth2_identity::lockout::{DefaultAccountLockout, AccountLockout, MemoryLockoutStore};
 ///
 /// # futures_executor::block_on(async {
-/// let lockout = AccountLockout::new(Arc::new(MemoryLockoutStore::new()))
+/// let lockout = DefaultAccountLockout::new(Arc::new(MemoryLockoutStore::new()))
 ///     .with_max_attempts(NonZeroU32::MIN.saturating_add(1));
 /// assert!(!lockout.reserve_attempt("user-1").await?.locked);
 /// assert!(lockout.reserve_attempt("user-1").await?.just_locked);
@@ -254,23 +254,23 @@ pub trait AccountLockoutLike: Send + Sync {
 /// # }).unwrap();
 /// ```
 #[derive(Clone)]
-pub struct AccountLockout {
+pub struct DefaultAccountLockout {
     max_attempts: u32,
     lock_duration: Duration,
     store: Arc<dyn LockoutStore>,
     clock: Arc<dyn Clock>,
 }
 
-impl std::fmt::Debug for AccountLockout {
+impl std::fmt::Debug for DefaultAccountLockout {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AccountLockout")
+        f.debug_struct("DefaultAccountLockout")
             .field("max_attempts", &self.max_attempts)
             .field("lock_duration", &self.lock_duration)
             .finish_non_exhaustive()
     }
 }
 
-impl AccountLockout {
+impl DefaultAccountLockout {
     /// A lockout over `store`. Every instance that serves sign-in must count
     /// in the same store: with [`MemoryLockoutStore`] behind a load
     /// balancer, an attacker gets the threshold's worth of guesses per
@@ -307,7 +307,7 @@ impl AccountLockout {
 
     /// Records one failed attempt, locking the account when it crosses the
     /// threshold. The same accounting as
-    /// [`reserve_attempt`](AccountLockoutLike::reserve_attempt).
+    /// [`reserve_attempt`](AccountLockout::reserve_attempt).
     ///
     /// # Errors
     ///
@@ -360,7 +360,7 @@ impl AccountLockout {
 }
 
 #[async_trait]
-impl AccountLockoutLike for AccountLockout {
+impl AccountLockout for DefaultAccountLockout {
     async fn status(&self, user_id: &str) -> Result<LockoutStatus, IdentityError> {
         let now = self.clock.now();
         Ok(match self.store.get(user_id, now).await? {

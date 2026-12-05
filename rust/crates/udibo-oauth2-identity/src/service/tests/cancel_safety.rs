@@ -10,10 +10,10 @@ use std::time::SystemTime;
 
 use super::*;
 use crate::lockout::{
-    AccountLockout, AccountLockoutLike, LockoutFailureResult, LockoutStatus, MemoryLockoutStore,
+    AccountLockout, DefaultAccountLockout, LockoutFailureResult, LockoutStatus, MemoryLockoutStore,
 };
 use crate::otp::{MemoryOtpStore, OtpRecord, OtpStore};
-use crate::rate_limit::{RateLimitResult, RateLimiterLike};
+use crate::rate_limit::{RateLimitResult, RateLimiter};
 use crate::token_flow::{TokenFlowRecord, TokenPurpose, TokenStatus};
 
 const EMAIL: &str = "a@b.co";
@@ -138,10 +138,10 @@ impl OtpStore for YieldingOtp {
     }
 }
 
-struct YieldingLockout(AccountLockout);
+struct YieldingLockout(DefaultAccountLockout);
 
 #[async_trait]
-impl AccountLockoutLike for YieldingLockout {
+impl AccountLockout for YieldingLockout {
     async fn status(&self, user_id: &str) -> Result<LockoutStatus, IdentityError> {
         pause(1).await;
         self.0.status(user_id).await
@@ -174,7 +174,7 @@ impl CountingLimiter {
 }
 
 #[async_trait]
-impl RateLimiterLike for CountingLimiter {
+impl RateLimiter for CountingLimiter {
     async fn check(&self, key: &str) -> Result<RateLimitResult, IdentityError> {
         pause(1).await;
         self.0.lock().unwrap().push(key.to_owned());
@@ -193,12 +193,12 @@ impl RateLimiterLike for CountingLimiter {
 }
 
 struct CountingHasher {
-    inner: Arc<dyn PasswordHasherLike>,
+    inner: Arc<dyn PasswordHasher>,
     verifies: AtomicUsize,
 }
 
 #[async_trait]
-impl PasswordHasherLike for CountingHasher {
+impl PasswordHasher for CountingHasher {
     async fn hash(&self, password: &str) -> PasswordCredential {
         pause(1).await;
         self.inner.hash(password).await
@@ -235,7 +235,7 @@ impl Yielding {
         let store = Store::new();
         let tokens = TokenFlowService::new(Arc::new(YieldingTokens(MemoryTokenFlowStore::new())));
         let lockout = Arc::new(YieldingLockout(
-            AccountLockout::new(Arc::new(MemoryLockoutStore::new()))
+            DefaultAccountLockout::new(Arc::new(MemoryLockoutStore::new()))
                 .with_max_attempts(NonZeroU32::new(100).unwrap()),
         ));
         let limiter = Arc::new(CountingLimiter::default());

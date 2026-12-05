@@ -4,7 +4,7 @@ use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::*;
-use crate::lockout::{AccountLockout, LockoutStatus, LockoutStore, MemoryLockoutStore};
+use crate::lockout::{DefaultAccountLockout, LockoutStatus, LockoutStore, MemoryLockoutStore};
 
 const MAX_ATTEMPTS: u32 = 3;
 const CONCURRENT_GUESSES: usize = 10;
@@ -28,7 +28,7 @@ impl GatedHasher {
 }
 
 #[async_trait]
-impl PasswordHasherLike for GatedHasher {
+impl PasswordHasher for GatedHasher {
     async fn hash(&self, password: &str) -> PasswordCredential {
         PasswordCredential::new(format!("gated:{password}"), "salt", None)
     }
@@ -50,7 +50,7 @@ struct Concurrent {
     service: IdentityService<Store>,
     events: Events,
     hasher: Arc<GatedHasher>,
-    lockout: Arc<AccountLockout>,
+    lockout: Arc<DefaultAccountLockout>,
     clock: Arc<ManualClock>,
 }
 
@@ -60,7 +60,7 @@ fn make_concurrent_service(mode: ProtectionMode) -> Concurrent {
     let hasher = Arc::new(GatedHasher::default());
     let clock = ManualClock::new();
     let lockout = Arc::new(
-        AccountLockout::new(Arc::new(MemoryLockoutStore::new()))
+        DefaultAccountLockout::new(Arc::new(MemoryLockoutStore::new()))
             .with_max_attempts(NonZeroU32::new(MAX_ATTEMPTS).unwrap())
             .with_lock_duration(LOCK_DURATION)
             .with_clock(clock.clone()),
@@ -217,7 +217,7 @@ fn log_only_mode_reports_an_account_the_status_read_already_found_locked_once_pe
 struct ThrowingOnThreshold(AtomicUsize);
 
 #[async_trait]
-impl PasswordHasherLike for ThrowingOnThreshold {
+impl PasswordHasher for ThrowingOnThreshold {
     async fn hash(&self, password: &str) -> PasswordCredential {
         PasswordCredential::new(format!("plain:{password}"), "salt", None)
     }
@@ -236,13 +236,13 @@ impl PasswordHasherLike for ThrowingOnThreshold {
 }
 
 /// TypeScript's verifier throws on the threshold attempt; a Rust
-/// `PasswordHasherLike::verify` cannot fail, so the attempt panics instead,
+/// `PasswordHasher::verify` cannot fail, so the attempt panics instead,
 /// and the reservation must still lock the account.
 #[test]
 fn keeps_the_lock_when_the_attempt_that_reaches_the_threshold_panics() {
     let store = Store::new();
     let lockout = Arc::new(
-        AccountLockout::new(Arc::new(MemoryLockoutStore::new()))
+        DefaultAccountLockout::new(Arc::new(MemoryLockoutStore::new()))
             .with_max_attempts(NonZeroU32::new(MAX_ATTEMPTS).unwrap())
             .with_lock_duration(LOCK_DURATION),
     );
@@ -304,7 +304,7 @@ fn reserves_no_attempt_for_an_account_with_no_password() {
     let lockout_store = Arc::new(MemoryLockoutStore::new());
     let service = builder(&store)
         .lockout(Arc::new(
-            AccountLockout::new(lockout_store.clone()).with_max_attempts(NonZeroU32::MIN),
+            DefaultAccountLockout::new(lockout_store.clone()).with_max_attempts(NonZeroU32::MIN),
         ))
         .build()
         .unwrap();
@@ -321,7 +321,7 @@ fn reserves_no_attempt_for_an_account_with_no_password() {
 struct RefusingLockout(Mutex<Vec<&'static str>>);
 
 #[async_trait]
-impl AccountLockoutLike for RefusingLockout {
+impl AccountLockout for RefusingLockout {
     async fn status(&self, _user_id: &str) -> Result<LockoutStatus, IdentityError> {
         Ok(LockoutStatus::new(false, 0, None))
     }

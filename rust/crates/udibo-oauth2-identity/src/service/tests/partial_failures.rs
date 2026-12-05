@@ -1,7 +1,7 @@
 //! Ported from `typescript/src/identity/partial-failures.test.ts`.
 //!
 //! Not ported: "reports a hash failure before the store call as
-//! credential_write_failed". [`PasswordHasherLike::hash`] cannot fail in
+//! credential_write_failed". [`PasswordHasher::hash`] cannot fail in
 //! Rust. The `console.error` counts are not checked; the service logs
 //! those lines as `tracing` events.
 
@@ -10,10 +10,10 @@ use std::time::SystemTime;
 
 use super::*;
 use crate::lockout::{
-    AccountLockout, AccountLockoutLike, LockoutFailureResult, LockoutStatus, MemoryLockoutStore,
+    AccountLockout, DefaultAccountLockout, LockoutFailureResult, LockoutStatus, MemoryLockoutStore,
 };
 use crate::otp::{MemoryOtpStore, OtpRecord, OtpStore};
-use crate::rate_limit::{RateLimitResult, RateLimiterLike};
+use crate::rate_limit::{RateLimitResult, RateLimiter};
 use crate::session::RevocableSessionService;
 use crate::token_flow::{TokenFlowRecord, TokenPurpose};
 
@@ -176,12 +176,12 @@ impl RevocableSessionService for HarnessSessions {
 }
 
 struct FaultyLockout {
-    inner: AccountLockout,
+    inner: DefaultAccountLockout,
     faults: Faults,
 }
 
 #[async_trait]
-impl AccountLockoutLike for FaultyLockout {
+impl AccountLockout for FaultyLockout {
     async fn status(&self, user_id: &str) -> Result<LockoutStatus, IdentityError> {
         self.inner.status(user_id).await
     }
@@ -201,12 +201,12 @@ impl AccountLockoutLike for FaultyLockout {
 }
 
 struct FaultyLimiter {
-    inner: Arc<dyn RateLimiterLike>,
+    inner: Arc<dyn RateLimiter>,
     faults: Faults,
 }
 
 #[async_trait]
-impl RateLimiterLike for FaultyLimiter {
+impl RateLimiter for FaultyLimiter {
     async fn check(&self, key: &str) -> Result<RateLimitResult, IdentityError> {
         self.inner.check(key).await
     }
@@ -283,7 +283,7 @@ impl Harness {
                 SignInCodes::default(),
             )
             .lockout(Arc::new(FaultyLockout {
-                inner: AccountLockout::new(Arc::new(MemoryLockoutStore::new())),
+                inner: DefaultAccountLockout::new(Arc::new(MemoryLockoutStore::new())),
                 faults: faults.clone(),
             }))
             .rate_limiters(IdentityRateLimiters {

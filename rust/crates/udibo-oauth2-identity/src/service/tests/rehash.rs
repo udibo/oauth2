@@ -69,7 +69,7 @@ impl CountingLockout {
 }
 
 #[async_trait]
-impl AccountLockoutLike for CountingLockout {
+impl AccountLockout for CountingLockout {
     async fn status(&self, _user_id: &str) -> Result<LockoutStatus, IdentityError> {
         Ok(LockoutStatus::new(false, 0, None))
     }

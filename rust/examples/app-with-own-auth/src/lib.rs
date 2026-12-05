@@ -42,7 +42,7 @@ use udibo_oauth2::services::{OpaqueTokenGenerator, StaticResolver, TokenReader a
 use udibo_oauth2_axum::bff::{BffRoutes, tokio_spawn};
 use udibo_oauth2_axum::identity::tokio_sleep;
 use udibo_oauth2_identity::delivery::DeliveryHooks;
-use udibo_oauth2_identity::password::{PasswordHasherLike as _, PasswordIdentityService};
+use udibo_oauth2_identity::password::{PasswordHasher as _, PasswordIdentityService};
 use udibo_oauth2_identity::password_policy::PasswordPolicy;
 use udibo_oauth2_identity::service::IdentityService;
 use udibo_oauth2_identity::token_flow::TokenFlowService;
