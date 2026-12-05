@@ -22,6 +22,19 @@ beforeAll(async () => {
         response.writeHead(302, { location: "https://rp.example/cb?code=c1&state=s1" }).end();
         return;
       }
+      if (request.url === "/cookies") {
+        response
+          .writeHead(200, {
+            "set-cookie": ["theme=light; Path=/", "locale=en; Expires=Wed, 09 Jun 2027 10:18:14 GMT"],
+            "cache-control": "no-store",
+          })
+          .end();
+        return;
+      }
+      if (request.url === "/cookie") {
+        response.writeHead(200, { "set-cookie": "theme=light; Path=/" }).end();
+        return;
+      }
       if (request.url === "/token") {
         response
           .writeHead(200, { "content-type": "application/json", "cache-control": "no-store" })
@@ -75,6 +88,33 @@ describe("runScenario", () => {
     expect(calls[0]!.body).toBe('{"clients":[]}');
     expect(JSON.parse(calls[3]!.body)).toEqual({ user_code: "c1", approve: "deny" });
     expect(calls[4]!.auth).toBe(`Basic ${Buffer.from("c+id:s").toString("base64")}`);
+  });
+
+  it("keeps a repeated Set-Cookie as an ordered list and a single one as a string", async () => {
+    const file = fileWith([
+      {
+        request: { path: "/cookies" },
+        expect: {
+          status: 200,
+          headers: {
+            "Set-Cookie": ["theme=light; Path=/", "locale=en; Expires=Wed, 09 Jun 2027 10:18:14 GMT"],
+            "Cache-Control": "no-store",
+          },
+        },
+      },
+      { request: { path: "/cookie" }, expect: { headers: { "Set-Cookie": "theme=light; Path=/" } } },
+    ]);
+    await runScenario(target, file, file.scenarios[0]!);
+  });
+
+  it("fails when a repeated Set-Cookie loses a field", async () => {
+    const file = fileWith([
+      {
+        request: { path: "/cookies" },
+        expect: { headers: { "Set-Cookie": ["locale=en; Expires=Wed, 09 Jun 2027 10:18:14 GMT"] } },
+      },
+    ]);
+    await expect(runScenario(target, file, file.scenarios[0]!)).rejects.toThrow("header Set-Cookie");
   });
 
   it("fails with every difference and the response", async () => {

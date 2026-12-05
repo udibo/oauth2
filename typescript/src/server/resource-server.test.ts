@@ -6,6 +6,7 @@ import {
   AccessDeniedError,
   InsufficientScopeError,
   InvalidDpopProofError,
+  InvalidRequestError,
   InvalidTokenError,
   type OAuth2Error,
   ServerError,
@@ -318,6 +319,42 @@ describe("ResourceServer", () => {
       const response = server.handleError(new AccessDeniedError("denied"));
       expect(response.status).toBe(401);
     });
+  });
+
+  describe("createErrorResponse with repeated Set-Cookie", () => {
+    const cookies = [
+      "theme=light; Path=/",
+      "locale=en; Expires=Wed, 09 Jun 2027 10:18:14 GMT",
+    ];
+
+    function cookieError(): OAuth2Error {
+      const error = new InvalidRequestError("bad request");
+      for (const cookie of cookies) error.headers.append("Set-Cookie", cookie);
+      error.headers.set("Cache-Control", "no-store");
+      return error;
+    }
+
+    it.each([
+      ["oauth2", "application/json;charset=UTF-8"],
+      ["problem-details", "application/problem+json"],
+    ] as const)(
+      "keeps every cookie in order in the %s format",
+      (errorFormat, contentType) => {
+        const services = createTestServices();
+        const server = new ResourceServer<TestClient, TestUser>({
+          resolve: () => ({
+            services: { tokenService: services.tokenService },
+          }),
+          errorFormat,
+        });
+
+        const response = server.createErrorResponse(cookieError());
+
+        expect(response.headers.getSetCookie()).toStrictEqual(cookies);
+        expect(response.headers.get("Content-Type")).toBe(contentType);
+        expect(response.headers.get("Cache-Control")).toBe("no-store");
+      },
+    );
   });
 
   describe("createErrorResponse with problem-details format", () => {

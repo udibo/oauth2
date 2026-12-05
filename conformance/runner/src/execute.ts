@@ -4,10 +4,10 @@ import type { ExpectSpec, RequestSpec, Scenario, ScenarioFile, Step } from "./sc
 import { mergeSeed } from "./scenario.ts";
 import { STEPS } from "./steps.ts";
 
-/** What the runner keeps of a response. */
+/** What the runner keeps of a response. A header sent once is a string; one sent more than once, such as `Set-Cookie`, is its values in order. */
 export interface Snapshot {
   status: number;
-  headers: Record<string, string>;
+  headers: Record<string, string | string[]>;
   text: string;
   json: unknown;
 }
@@ -64,11 +64,18 @@ async function snapshot(response: Response): Promise<Snapshot> {
   } catch {
     json = undefined;
   }
-  const headers: Record<string, string> = {};
-  response.headers.forEach((value, key) => {
-    headers[key] = value;
+  return { status: response.status, headers: headerFields(response.headers), text, json };
+}
+
+/** The response's header fields by lowercase name: a string for one occurrence, an ordered list for several. */
+export function headerFields(headers: Headers): Record<string, string | string[]> {
+  const fields: Record<string, string | string[]> = {};
+  headers.forEach((value, key) => {
+    const earlier = fields[key];
+    if (earlier === undefined) fields[key] = value;
+    else fields[key] = [...(Array.isArray(earlier) ? earlier : [earlier]), value];
   });
-  return { status: response.status, headers, text, json };
+  return fields;
 }
 
 function readPath(value: unknown, path: string[]): unknown {
@@ -80,12 +87,16 @@ function readPath(value: unknown, path: string[]): unknown {
   return current;
 }
 
+function singleField(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value.at(-1) : value;
+}
+
 function locationParts(snap: Snapshot, target: string): {
   url: string | undefined;
   query: Params;
   fragment: Params;
 } {
-  const location = snap.headers["location"];
+  const location = singleField(snap.headers["location"]);
   if (!location) return { url: undefined, query: {}, fragment: {} };
   const url = new URL(location, target);
   const query = collectParams(url.searchParams);
@@ -157,7 +168,7 @@ async function control(target: string, path: string, body: unknown): Promise<unk
 
 function describeSnapshot(snap: Snapshot): string {
   const headers = Object.entries(snap.headers)
-    .map(([key, value]) => `  ${key}: ${value}`)
+    .flatMap(([key, value]) => (Array.isArray(value) ? value : [value]).map((item) => `  ${key}: ${item}`))
     .join("\n");
   return `${snap.status}\n${headers}\n${snap.text.slice(0, 2000)}`;
 }

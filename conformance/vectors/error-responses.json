@@ -201,6 +201,36 @@
           }
         }
       }
+    },
+    {
+      "name": "extension member names stay literal and a top-level null stays",
+      "code": "invalid_request",
+      "message": "bad record",
+      "extensions": {
+        "displayName": "first",
+        "display_name": "second",
+        "optionalLabel": null
+      },
+      "status": 400,
+      "oauth2": {
+        "content_type": "application/json;charset=UTF-8",
+        "body": {
+          "error": "invalid_request",
+          "error_description": "bad record"
+        }
+      },
+      "problem_details": {
+        "content_type": "application/problem+json",
+        "body": {
+          "status": 400,
+          "title": "Invalid Request",
+          "detail": "bad record",
+          "error": "invalid_request",
+          "displayName": "first",
+          "display_name": "second",
+          "optionalLabel": null
+        }
+      }
     }
   ]
 }
