@@ -9,9 +9,18 @@
 # Rust): an OAuth2 error with a status below 500 refuses the exchange and
 # spends the code; anything else is a failure, which saves nothing, leaves
 # the code claimable for a retry and is answered with the error itself.
-# A failure leaves the code claimable: after a row that consumes nothing and
-# answers with the store's error or server_error, a retry with the same code
-# succeeds once the store recovers.
+# Where the language has a standard way to wrap errors (Go's errors.As),
+# classification looks through the wrapping: an OAuth2 error a Go adapter
+# wrapped is classified by its own status. TypeScript and Rust classify the
+# value the store failed with, without following `cause` or `source`.
+#
+# A failure leaves the code claimable when the store committed nothing: after
+# a row that consumes nothing and answers with the store's error or
+# server_error, a retry with the same code then succeeds once the store
+# recovers. A store that committed and then failed (a connection lost after
+# the commit) has claimed the code, so the retry is answered as `claimed`.
+# For the device code grant a failed exchange counts as a poll: the retry
+# must wait out the polling interval or is answered slow_down.
 #
 # consume: the grant spends the presented code in its code store.
 # replay_check: the authorization code grant checks the presentation for
@@ -81,7 +90,9 @@ outcomes:
       converts it; where it carries only OAuth2 errors (Rust), the store
       adapter converts it into a server_error OAuth2 error that keeps the
       source as its cause. Either way the answer is server_error with nothing
-      from the cause in it, nothing is saved, and the code stays claimable.
+      from the cause in it. When the failure came before the store committed,
+      nothing is saved and the code stays claimable; after a commit, a retry
+      is answered as claimed.
     grants:
       authorization_code: { consume: false, replay_check: false, error: server_error }
       device_code: { consume: false, replay_check: false, error: server_error }

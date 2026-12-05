@@ -1013,7 +1013,8 @@ describe("TypeScript matches spec/exchange.yaml", () => {
       new errors.InvalidTargetError("refused by the store"),
     failed_server_error: () =>
       new errors.TemporarilyUnavailableError("store unavailable"),
-    failed_other: () => new Error("store connection lost"),
+    failed_other: () =>
+      new Error("operational-error-sentinel: store connection lost"),
   };
 
   function stubExchange<T>(
@@ -1158,8 +1159,14 @@ describe("TypeScript matches spec/exchange.yaml", () => {
     if (errors.isOAuth2Error(storeError) || !(storeError instanceof Error)) {
       return;
     }
+    const body: Record<string, unknown> = await response.clone().json();
     expect(
-      JSON.stringify(await response.clone().json()),
+      Object.keys(body).toSorted(byText),
+      "the answer is the standard server_error shape, with no cause, stack or extension member",
+    ).toEqual(["error", "error_description"]);
+    expect(body.error).toBe("server_error");
+    expect(
+      JSON.stringify(body),
       "the answer must carry nothing from the store's operational error",
     ).not.toContain(storeError.message);
   }

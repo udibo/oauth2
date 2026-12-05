@@ -10,7 +10,11 @@
  */
 
 import { isPast } from "../../utils/_expiry.ts";
-import type { DeviceCodeTokenStore, TokenPolicy } from "../services/token.ts";
+import type {
+  CodeExchange,
+  DeviceCodeTokenStore,
+  TokenPolicy,
+} from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
 import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
@@ -221,7 +225,9 @@ export class DeviceAuthorizationGrant<
    * returned scope the user did not approve (any scope at all when the
    * approval named none) spends the approval and answers `invalid_scope`, and
    * an error the policy throws leaves the approval for the next poll, which
-   * must still wait out the polling interval.
+   * must still wait out the polling interval. A failed exchange counts as a
+   * poll the same way: the approval stays claimable and the retry waits out
+   * the interval.
    * Recording the poll time is bookkeeping for `slow_down` only: it is skipped
    * on every outcome that revokes the authorization. When the store **raises**
    * for the vanished record — as it must, if a lost race is to be
@@ -331,9 +337,19 @@ export class DeviceAuthorizationGrant<
       });
       throw error;
     }
-    const exchange = await settleCodeExchange(() =>
-      tokenService.exchangeDeviceCode(deviceCode, authorization, token),
-    );
+    let exchange: CodeExchange<Token<Client, User, S>>;
+    try {
+      exchange = await settleCodeExchange(() =>
+        tokenService.exchangeDeviceCode(deviceCode, authorization, token),
+      );
+    } catch (error) {
+      await this.#recordPoll(
+        deviceAuthorizationService,
+        authorization,
+        deviceCode,
+      ).catch(() => {});
+      throw error;
+    }
     if (exchange.kind === "claimed") {
       throw new InvalidGrantError("device_code already used");
     }
