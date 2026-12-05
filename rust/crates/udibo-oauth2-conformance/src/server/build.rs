@@ -415,7 +415,11 @@ impl AuthenticateUser<App, Context> for SignIn {
         };
         let mut authenticated = Authenticated::new(user);
         authenticated.authentication_context = Some(AuthenticationContext {
-            auth_time: Some(login.auth_time.unwrap_or_else(|| self.clock.seconds())),
+            auth_time: Some(
+                login
+                    .auth_time
+                    .unwrap_or_else(|| udibo_oauth2::clock::epoch_seconds(&self.clock)),
+            ),
             acr: login.acr,
             amr: login.amr,
         });
@@ -437,8 +441,15 @@ fn login_required(
             .find(|(name, _)| name == "state")
             .map(|(_, value)| value.into_owned())
     });
+    let kept: Vec<(String, String)> = location
+        .query_pairs()
+        .filter(|(name, _)| !matches!(name.as_ref(), "error" | "state" | "iss"))
+        .map(|(name, value)| (name.into_owned(), value.into_owned()))
+        .collect();
+    location.set_query(None);
     {
         let mut query = location.query_pairs_mut();
+        query.extend_pairs(kept);
         query.append_pair("error", "login_required");
         if let Some(state) = &state {
             query.append_pair("state", state);
@@ -531,7 +542,8 @@ async fn resource(
 pub(crate) fn build(seed: Seed, origin: &str) -> Result<Built, String> {
     check_supported(&seed)?;
     let issuer = seed.issuer.clone().unwrap_or_else(|| origin.to_owned());
-    let clock = HarnessClock::at(seed.clock.unwrap_or(DEFAULT_CLOCK_SECONDS));
+    let clock =
+        HarnessClock::at(seed.clock.unwrap_or(DEFAULT_CLOCK_SECONDS)).map_err(str::to_owned)?;
     let shared_clock: Arc<dyn Clock> = Arc::new(clock.clone());
     let fail = |error: OAuth2Error| error.to_string();
 
@@ -688,20 +700,15 @@ pub(crate) fn build(seed: Seed, origin: &str) -> Result<Built, String> {
     }
     let server = Arc::new(builder.build().map_err(fail)?);
 
-    let mut routes = AuthorizationRoutes::new(server);
-    if has("authorization_code") {
-        routes = routes.with_authorize(
-            SignIn {
-                login: login.clone(),
-                clock: clock.clone(),
-                issuer: issuer.clone(),
-            },
-            Some(Arc::new(Approval(login.clone()))),
-        );
-    }
-    if has(DEVICE_CODE_GRANT_TYPE) {
-        routes = routes.with_device_authorization();
-    }
+    let mut routes = AuthorizationRoutes::new(server).with_authorize(
+        SignIn {
+            login: login.clone(),
+            clock: clock.clone(),
+            issuer: issuer.clone(),
+        },
+        Some(Arc::new(Approval(login.clone()))),
+    );
+    routes = routes.with_device_authorization();
 
     let resource_origin = origin.to_owned();
     let mut resource_server = ResourceServer::<App, HarnessResolver>::new(resolver)

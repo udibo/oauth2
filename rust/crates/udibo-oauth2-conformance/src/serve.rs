@@ -42,8 +42,8 @@ impl Options {
 }
 
 /// Runs the harness `make` builds for its own origin until the process is
-/// stopped. `SIGTERM` and `SIGINT` keep their default action, which ends
-/// the process.
+/// stopped. `SIGINT` exits even when the shell started the harness with it
+/// ignored (a background job); `SIGTERM` keeps its default action.
 pub fn run(make: impl FnOnce(String) -> Router) -> ExitCode {
     match serve(make) {
         Ok(()) => ExitCode::SUCCESS,
@@ -73,6 +73,11 @@ fn serve(make: impl FnOnce(String) -> Router) -> Result<(), String> {
         writeln!(stdout, "Listening on {origin}")
             .and_then(|()| stdout.flush())
             .map_err(|error| format!("could not write to standard output: {error}"))?;
+        tokio::spawn(async {
+            if tokio::signal::ctrl_c().await.is_ok() {
+                std::process::exit(0);
+            }
+        });
         if options.exit_with_stdin {
             std::thread::spawn(|| {
                 let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());

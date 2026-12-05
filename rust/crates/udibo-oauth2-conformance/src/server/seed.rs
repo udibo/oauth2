@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 #[derive(Debug, Deserialize)]
 pub(crate) struct Seed {
     pub(crate) issuer: Option<String>,
-    pub(crate) clock: Option<u64>,
+    pub(crate) clock: Option<i64>,
     pub(crate) random: Option<Value>,
     #[serde(default)]
     pub(crate) signing_keys: Vec<Map<String, Value>>,

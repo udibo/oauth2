@@ -16,7 +16,7 @@ bytes.workspace = true
 http.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tokio = { workspace = true, features = ["net", "rt"] }
+tokio = { workspace = true, features = ["net", "rt", "signal"] }
 tower = { workspace = true, features = ["util"] }
 udibo-oauth2 = { workspace = true, features = ["authorization", "resource"] }
 udibo-oauth2-axum = { path = "../udibo-oauth2-axum", default-features = false, features = ["authorization"] }

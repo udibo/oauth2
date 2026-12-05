@@ -7,7 +7,9 @@ use serde_json::Value;
 use udibo_oauth2::clock::Clock;
 
 /// The seed's default `clock`, 2026-01-01T00:00:00Z.
-pub const DEFAULT_CLOCK_SECONDS: u64 = 1_767_225_600;
+pub const DEFAULT_CLOCK_SECONDS: i64 = 1_767_225_600;
+
+const OUT_OF_RANGE: &str = "the time is out of range";
 
 /// A clock that stands still until the control API moves it. Clones share
 /// the same time.
@@ -15,16 +17,23 @@ pub const DEFAULT_CLOCK_SECONDS: u64 = 1_767_225_600;
 pub struct HarnessClock(Arc<Mutex<SystemTime>>);
 
 impl HarnessClock {
-    /// A clock at `seconds` since the Unix epoch.
-    pub fn at(seconds: u64) -> Self {
-        Self(Arc::new(Mutex::new(
-            SystemTime::UNIX_EPOCH + Duration::from_secs(seconds),
-        )))
+    /// A clock at `seconds` since the Unix epoch, negative before it.
+    ///
+    /// # Errors
+    ///
+    /// When the platform cannot represent that time.
+    pub fn at(seconds: i64) -> Result<Self, &'static str> {
+        let now = epoch_plus(seconds).ok_or(OUT_OF_RANGE)?;
+        Ok(Self(Arc::new(Mutex::new(now))))
     }
 
-    /// Whole seconds since the Unix epoch.
-    pub fn seconds(&self) -> u64 {
-        udibo_oauth2::clock::epoch_seconds(self)
+    /// Whole seconds since the Unix epoch, negative before it.
+    pub fn seconds(&self) -> i64 {
+        let now = self.now();
+        match now.duration_since(SystemTime::UNIX_EPOCH) {
+            Ok(after) => i64::try_from(after.as_secs()).unwrap_or(i64::MAX),
+            Err(before) => i64::try_from(before.duration().as_secs()).map_or(i64::MIN, |s| -s),
+        }
     }
 
     /// Applies a `POST /__conformance/clock` body, `{ "set" }` or
@@ -39,17 +48,40 @@ impl HarnessClock {
         let set = body.get("set");
         let advance = body.get("advance");
         let mut now = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        match (set.and_then(Value::as_u64), advance.and_then(Value::as_u64)) {
+        match (set.and_then(integer), advance.and_then(integer)) {
             (Some(seconds), None) if advance.is_none() => {
-                *now = SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
+                *now = epoch_plus(seconds).ok_or(OUT_OF_RANGE)?;
                 Ok(())
             }
             (None, Some(seconds)) if set.is_none() && seconds > 0 => {
-                *now += Duration::from_secs(seconds);
+                *now = now
+                    .checked_add(Duration::from_secs(seconds.unsigned_abs()))
+                    .ok_or(OUT_OF_RANGE)?;
                 Ok(())
             }
             _ => Err(SHAPE),
         }
+    }
+}
+
+/// A JSON integer, as JavaScript's `Number.isInteger` reads one: `1.0`
+/// counts, `1.5` does not.
+fn integer(value: &Value) -> Option<i64> {
+    const SAFE: f64 = 9_007_199_254_740_991.0;
+    value.as_i64().or_else(|| {
+        value
+            .as_f64()
+            .filter(|float| float.fract() == 0.0 && float.abs() <= SAFE)
+            .map(|float| float as i64)
+    })
+}
+
+fn epoch_plus(seconds: i64) -> Option<SystemTime> {
+    let offset = Duration::from_secs(seconds.unsigned_abs());
+    if seconds >= 0 {
+        SystemTime::UNIX_EPOCH.checked_add(offset)
+    } else {
+        SystemTime::UNIX_EPOCH.checked_sub(offset)
     }
 }
 
@@ -69,16 +101,20 @@ mod tests {
 
     #[test]
     fn set_moves_to_an_epoch_second_and_advance_adds_seconds() {
-        let clock = HarnessClock::at(DEFAULT_CLOCK_SECONDS);
+        let clock = HarnessClock::at(DEFAULT_CLOCK_SECONDS).unwrap();
         clock.apply(&json!({ "set": 100 })).unwrap();
         assert_eq!(clock.seconds(), 100);
         clock.apply(&json!({ "advance": 20 })).unwrap();
         assert_eq!(clock.seconds(), 120);
+        clock.apply(&json!({ "set": -5 })).unwrap();
+        assert_eq!(clock.seconds(), -5);
+        clock.apply(&json!({ "advance": 1.0 })).unwrap();
+        assert_eq!(clock.seconds(), -4);
     }
 
     #[test]
     fn refuses_both_fields_a_zero_or_negative_advance_and_fractions() {
-        let clock = HarnessClock::at(DEFAULT_CLOCK_SECONDS);
+        let clock = HarnessClock::at(DEFAULT_CLOCK_SECONDS).unwrap();
         for body in [
             json!({ "set": 1, "advance": 1 }),
             json!({ "advance": 0 }),
