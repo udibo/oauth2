@@ -3105,6 +3105,76 @@ describe("HonoBff", () => {
       expect(body.error).toBe("access_denied");
     });
 
+    it("answers a callback error with a fixed description, never the authorization server's text", async () => {
+      const seen: BffCallbackError[] = [];
+      const app = makeApp(
+        makeBff({
+          onCallbackError: (c, error) => {
+            seen.push(error);
+            return c.json(
+              {
+                error: error.error,
+                error_description: error.error_description,
+              },
+              400,
+            );
+          },
+        }),
+      );
+      const plain = makeApp(makeBff());
+
+      for (const target of [app, plain]) {
+        const res = await target.request(
+          "/auth/callback?error=access_denied&error_description=%3Cb%3Ecall%20555%3C%2Fb%3E&error_uri=https%3A%2F%2Fevil.example&state=x",
+        );
+        const text = await res.text();
+        expect(res.status).toBe(400);
+        expect(JSON.parse(text)).toEqual({
+          error: "access_denied",
+          error_description: "the authorization server refused the sign-in",
+        });
+        expect(text).not.toContain("555");
+        expect(text).not.toContain("evil.example");
+      }
+      expect(seen.map(({ error }) => error)).toEqual(["access_denied"]);
+    });
+
+    it("answers an error code an authorization response cannot carry as invalid_request", async () => {
+      const res = await makeApp(makeBff()).request(
+        "/auth/callback?error=call_555_now&state=x",
+      );
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: "invalid_request",
+        error_description: "the authorization server refused the sign-in",
+      });
+    });
+
+    it.each([
+      "invalid_request",
+      "unauthorized_client",
+      "access_denied",
+      "unsupported_response_type",
+      "invalid_scope",
+      "server_error",
+      "temporarily_unavailable",
+      "invalid_target",
+      "interaction_required",
+      "login_required",
+      "account_selection_required",
+      "consent_required",
+      "invalid_request_uri",
+      "invalid_request_object",
+      "request_not_supported",
+      "request_uri_not_supported",
+      "registration_not_supported",
+    ])("passes on the authorization response error %s", async (code) => {
+      const res = await makeApp(makeBff()).request(
+        `/auth/callback?error=${code}&state=x`,
+      );
+      expect((await res.json()).error).toBe(code);
+    });
+
     it("returns a friendly 400 (not an unhandled 500) when the code exchange fails", async () => {
       const bff = makeBff();
       const app = makeApp(bff);

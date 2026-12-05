@@ -13,8 +13,7 @@ import (
 )
 
 const (
-	TokenExchangeGrantType = "urn:ietf:params:oauth:grant-type:token-exchange"
-	AccessTokenType        = "urn:ietf:params:oauth:token-type:access_token"
+	AccessTokenType = "urn:ietf:params:oauth:token-type:access_token"
 )
 
 // TokenExchangeContext describes the bounded delegation offered to the
@@ -29,7 +28,7 @@ type TokenExchangeGrant struct {
 	MayAct func(context.Context, TokenExchangeContext) (bool, error)
 }
 
-func (TokenExchangeGrant) GrantType() string { return TokenExchangeGrantType }
+func (TokenExchangeGrant) GrantType() GrantType { return TokenExchangeGrantType }
 
 func exchangeTarget(f url.Values) (string, error) {
 	res, err := ResourceIndicator(f)

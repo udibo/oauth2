@@ -43,7 +43,8 @@ func (c *DirectClient) Authorize(ctx context.Context, redirectURI, scope string)
 }
 
 // AuthorizeWithParams adds non-reserved provider parameters to the request.
-func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI, scope string, extra map[string]string) (*AuthorizationRequest, error) {
+func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI, scope string, extra map[string]string) (result *AuthorizationRequest, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	if err := safeEndpoint(redirectURI, c.options.AllowLoopbackHTTP); err != nil {
 		return nil, err
 	}
@@ -131,7 +132,8 @@ func callbackQuery(redirect, raw string) (url.Values, error) {
 
 // Callback validates the reply and consumes the pending request before the
 // network exchange. Its token result is for OAuth access, not user identity.
-func (a *AuthorizationRequest) Callback(ctx context.Context, raw string) (*ClientToken, error) {
+func (a *AuthorizationRequest) Callback(ctx context.Context, raw string) (result *ClientToken, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	if a == nil || a.pending == nil {
 		return nil, errors.New("missing pending authorization")
 	}
@@ -162,7 +164,7 @@ func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.V
 		if _, known := errorCodes[query.Get("error")]; !known {
 			return nil, errors.New("authorization endpoint refused request")
 		}
-		return nil, upstreamError(query.Get("error"), query.Get("error_description"))
+		return nil, upstreamError(query.Get("error"), query.Get("error_description"), nil)
 	}
 	code := query.Get("code")
 	if code == "" {
@@ -182,7 +184,8 @@ func (c *DirectClient) Refresh(ctx context.Context, refresh string) (*ClientToke
 }
 
 // RefreshWithScope requests narrowed access on a refresh exchange.
-func (c *DirectClient) RefreshWithScope(ctx context.Context, refresh, scope string) (*ClientToken, error) {
+func (c *DirectClient) RefreshWithScope(ctx context.Context, refresh, scope string) (result *ClientToken, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	if err := validateClientScope(scope); err != nil {
 		return nil, err
 	}
@@ -208,7 +211,8 @@ func (c *DirectClient) RefreshWithScope(ctx context.Context, refresh, scope stri
 }
 
 // Revoke sends a credential to the issuer's RFC 7009 endpoint.
-func (c *DirectClient) Revoke(ctx context.Context, token, hint string) error {
+func (c *DirectClient) Revoke(ctx context.Context, token, hint string) (failure error) {
+	defer finishClientExchange(ctx, &failure)
 	if token == "" {
 		return errors.New("missing token")
 	}
@@ -232,7 +236,8 @@ func (c *DirectClient) Revoke(ctx context.Context, token, hint string) error {
 
 // DoBearer sends req to the caller's trusted resource origin, attaches a
 // bearer access token and refuses redirects. The caller closes the response.
-func (c *DirectClient) DoBearer(ctx context.Context, req *http.Request, resourceOrigin string, token *ClientToken) (*http.Response, error) {
+func (c *DirectClient) DoBearer(ctx context.Context, req *http.Request, resourceOrigin string, token *ClientToken) (result *http.Response, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	if token == nil || !strings.EqualFold(token.TokenType, "Bearer") {
 		return nil, errors.New("bearer token required")
 	}
@@ -241,7 +246,8 @@ func (c *DirectClient) DoBearer(ctx context.Context, req *http.Request, resource
 
 // DoResource sends a bearer or DPoP credential only to the trusted resource
 // origin. Each sender-constrained request receives a fresh proof.
-func (c *DirectClient) DoResource(ctx context.Context, req *http.Request, resourceOrigin string, token *ClientToken) (*http.Response, error) {
+func (c *DirectClient) DoResource(ctx context.Context, req *http.Request, resourceOrigin string, token *ClientToken) (result *http.Response, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	if req == nil || req.URL == nil || token == nil || token.AccessToken == "" || StoredExpired(c.options.Clock(), token.ExpiresAt, 0) {
 		return nil, errors.New("missing or expired bearer credential")
 	}
@@ -278,7 +284,8 @@ func (c *DirectClient) DoResource(ctx context.Context, req *http.Request, resour
 // invalid_token challenge. A request body must be replayable for a retry.
 // Persist the returned credential even when sending the retried request fails.
 // Callers serialize refreshes for each session.
-func (c *DirectClient) DoResourceWithRefresh(ctx context.Context, req *http.Request, origin string, token *ClientToken) (*http.Response, *ClientToken, error) {
+func (c *DirectClient) DoResourceWithRefresh(ctx context.Context, req *http.Request, origin string, token *ClientToken) (response *http.Response, nextToken *ClientToken, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	res, err := c.DoResource(ctx, req, origin, token)
 	if err != nil {
 		return nil, token, err

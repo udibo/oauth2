@@ -11,10 +11,12 @@ import (
 // RegisteredClient holds the application model and its allowed grant types.
 // A public client is identified by ID and never authenticated by a secret.
 type RegisteredClient struct {
+	// Owner is the optional resource owner for the client-credentials grant.
+	Owner                                                     User
 	Client                                                    Client
 	Public                                                    bool
 	RequireDPoP                                               bool
-	GrantTypes                                                []string
+	GrantTypes                                                []GrantType
 	RedirectURIs, PostLogoutRedirectURIs                      []string
 	AccessTokenFormat, AccessTokenAlgorithm, IDTokenAlgorithm string
 }
@@ -24,6 +26,21 @@ type RegisteredClient struct {
 type ServerClients interface {
 	LookupClient(context.Context, string) (*RegisteredClient, error)
 	VerifyClientSecret(context.Context, Client, string) (bool, error)
+}
+
+// lookupRegistration also validates registrations supplied directly in Go,
+// where an adapter can construct a GrantType without calling ParseGrantType.
+func lookupRegistration(ctx context.Context, clients ServerClients, id string) (*RegisteredClient, error) {
+	reg, err := clients.LookupClient(ctx, id)
+	if err != nil || reg == nil {
+		return nil, err
+	}
+	for _, grant := range reg.GrantTypes {
+		if _, err := ParseGrantType(string(grant)); err != nil {
+			return nil, err
+		}
+	}
+	return reg, nil
 }
 
 type AuthenticatedClient struct {
@@ -78,7 +95,7 @@ func AuthenticateClient(ctx context.Context, clients ServerClients, header http.
 	if id == "" {
 		return nil, oauthFailure("invalid_client")
 	}
-	reg, err := clients.LookupClient(ctx, id)
+	reg, err := lookupRegistration(ctx, clients, id)
 	if err != nil {
 		return nil, err
 	}

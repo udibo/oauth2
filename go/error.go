@@ -2,9 +2,12 @@
 package oauth2
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"net/http"
 
 	httperror "github.com/udibo/http-error/go"
@@ -79,10 +82,37 @@ func newError(o ErrorOptions, status int) (*Error, error) {
 
 // upstreamError is the constructor for protocol errors from client exchanges.
 // Only callers that have checked the code against errorCodes use it.
-func upstreamError(code, message string) *Error {
-	e, _ := NewError(ErrorOptions{Code: code, Message: message})
+func upstreamError(code, message string, cause error) *Error {
+	e, _ := NewError(ErrorOptions{Code: code, Message: message, Cause: cause})
 	e.upstream = true
 	return e
+}
+
+// finishClientExchange classifies failures at the public client boundary.
+// A transport's own timeout is an upstream failure. Cancellation by this
+// caller is returned directly, including a deadline on its context.
+func finishClientExchange(ctx context.Context, failure *error) {
+	err := *failure
+	if err == nil {
+		return
+	}
+	if stopped := ctx.Err(); stopped != nil && errors.Is(err, stopped) {
+		*failure = stopped
+		return
+	}
+	if errors.Is(err, context.Canceled) {
+		*failure = context.Canceled
+		return
+	}
+	if e, ok := err.(*Error); ok && e != nil && e.IsUpstream() {
+		return
+	}
+	code := "server_error"
+	var timeout net.Error
+	if errors.As(err, &timeout) && timeout.Timeout() {
+		code = "temporarily_unavailable"
+	}
+	*failure = upstreamError(code, "client exchange failed", err)
 }
 
 // IsUpstream reports whether this error describes the client's own exchange.

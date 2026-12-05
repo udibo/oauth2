@@ -22,6 +22,12 @@ const implemented: Record<string, string> = {
   TokenFlowServiceOptions:"identity.TokenFlow",MemoryTokenFlowStore:"identity.MemoryTokenFlowStore",CreateTokenOptions:"identity.TokenOptions",CreatedToken:"identity.CreatedToken",TokenStatus:"identity.TokenStatus",
   OtpRecord:"identity.OTPRecord",OtpStore:"identity.OTPStore",MemoryOtpStore:"identity.MemoryOTPStore",EmailOtpService:"identity.EmailOTP",EmailOtpServiceOptions:"identity.EmailOTPOptions",RequestedOtp:"identity.IssuedOTP",VerifyOtpResult:"identity.OTPStatus",
   runTokenFlowStoreContractTests:"contracttest.TokenFlows",runOtpStoreContractTests:"contracttest.EmailCodes (multiple active records per pair)",
+  runClientServiceContractTests: "contracttest.ClientAuthentication and contracttest.ClientOwners",
+  runUserServiceContractTests: "contracttest.Users",
+  UserServiceInterface: "UserService", ClientServiceInterface: "ServerClients and RegisteredClient.Owner",
+  MemoryClientService: "oauthtest.Directory", MemoryUserService: "oauthtest.Directory",
+  MemoryClientServiceOptions: "oauthtest.ClientFixture and NewDirectory parameters",
+  MemoryUserServiceOptions: "oauthtest.UserFixture and NewDirectory parameters",
   ClientInterface: "Client", UserInterface: "User", Token: "Token",
   TokenReaderInterface: "TokenReader", TokenTypeHint: "TokenHint",
   TokenConfirmation: "Confirmation", ActorClaim: "Actor", ScopeDecision: "ScopeDecision",
@@ -71,7 +77,6 @@ const implemented: Record<string, string> = {
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
-  runClientServiceContractTests: ["contracttest.ClientAuthentication (lookup and credentials)", 423],
   HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
   MemorySessionStore:["bff.MemorySessionStore",432],EncryptedCookieSessionStore:["bff.CookieKeys.OpenSession and SealSession",432],
   EncryptedCookieAuthRequestStorage:["bff.CookieKeys.OpenPending and SealPending",432],
@@ -101,7 +106,6 @@ const partial: Record<string, [string, number]> = {
   MemoryTokenStore: ["MemoryTokenStore", 422],
   MemoryAuthorizationCodeService: ["MemoryTokenStore code operations", 422],
   MemoryDeviceAuthorizationService: ["MemoryTokenStore device operations", 422],
-  ClientServiceInterface: ["ServerClients", 422],
   signJwt: ["oauthcrypto.SignRS256", 421],
   HonoResourceServer: ["net/http resource handlers", 425], ExpressResourceServer: ["net/http resource handlers", 425],
   HonoAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427], ExpressAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427],

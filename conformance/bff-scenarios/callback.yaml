@@ -161,6 +161,34 @@ scenarios:
       - received: POST /token
         expect: { count: 0 }
 
+  - id: bff.callback.error-text-fixed
+    title: An error callback answers the error code without the authorization server's description or URI
+    steps:
+      - *login
+      - browser: GET /auth/callback?error=access_denied&error_description=%3Cb%3Ecall%20555%3C%2Fb%3E&error_uri=https%3A%2F%2Fevil.example&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect:
+          status: 400
+          json:
+            error: access_denied
+            error_uri: { $absent: true }
+          body: { $not: { $regex: "555|evil\\.example" } }
+          cookie_absent: [__Host-oauth2_session]
+
+  - id: bff.callback.error-code-unregistered
+    title: An error callback whose code no authorization response may carry answers invalid_request
+    steps:
+      - *login
+      - browser: GET /auth/callback?error=call_555_now&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect:
+          status: 400
+          json: { error: invalid_request }
+          body: { $not: { $regex: "555" } }
+          cookie_absent: [__Host-oauth2_session]
+      - received: POST /token
+        expect: { count: 0 }
+
   - id: bff.callback.token-error
     title: When the token endpoint refuses the code, the callback creates no session
     steps:

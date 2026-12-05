@@ -164,6 +164,97 @@ fn returns_a_json_error_when_the_callback_url_carries_an_error() {
     assert_eq!(json(&response)["error"], "access_denied");
 }
 
+#[derive(Default)]
+struct RecordAndAnswer(std::sync::Mutex<Vec<(String, String)>>);
+
+#[async_trait]
+impl OnCallbackError for RecordAndAnswer {
+    async fn on_callback_error(&self, _request: &Parts, error: BffCallbackError) -> Response {
+        self.0
+            .lock()
+            .unwrap()
+            .push((error.error.clone(), error.error_description.clone()));
+        let body = serde_json::json!({
+            "error": error.error,
+            "error_description": error.error_description,
+        });
+        let mut response = Response::new(Bytes::from(body.to_string()));
+        *response.status_mut() = StatusCode::BAD_REQUEST;
+        response
+    }
+}
+
+const REFUSED: &str = "the authorization server refused the sign-in";
+
+#[test]
+fn answers_a_callback_error_with_a_fixed_description_never_the_authorization_servers_text() {
+    let hook = Arc::new(RecordAndAnswer::default());
+    let hooked = App::new(
+        fixture()
+            .bff()
+            .on_callback_error(hook.clone())
+            .build()
+            .unwrap(),
+    );
+    let plain = App::new(fixture().bff().build().unwrap());
+    for app in [&hooked, &plain] {
+        let response = app.get(
+            "/auth/callback?error=access_denied&error_description=%3Cb%3Ecall%20555%3C%2Fb%3E\
+             &error_uri=https%3A%2F%2Fevil.example&state=x",
+        );
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let text = String::from_utf8_lossy(response.body()).into_owned();
+        assert_eq!(
+            json(&response),
+            serde_json::json!({"error": "access_denied", "error_description": REFUSED})
+        );
+        assert!(!text.contains("555"), "{text}");
+        assert!(!text.contains("evil.example"), "{text}");
+    }
+    assert_eq!(
+        *hook.0.lock().unwrap(),
+        [("access_denied".to_owned(), REFUSED.to_owned())]
+    );
+}
+
+#[test]
+fn answers_an_error_code_an_authorization_response_cannot_carry_as_invalid_request() {
+    let app = App::new(fixture().bff().build().unwrap());
+    let response = app.get("/auth/callback?error=call_555_now&state=x");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        json(&response),
+        serde_json::json!({"error": "invalid_request", "error_description": REFUSED})
+    );
+}
+
+#[test]
+fn passes_on_every_authorization_response_error() {
+    let app = App::new(fixture().bff().build().unwrap());
+    for code in [
+        "invalid_request",
+        "unauthorized_client",
+        "access_denied",
+        "unsupported_response_type",
+        "invalid_scope",
+        "server_error",
+        "temporarily_unavailable",
+        "invalid_target",
+        "interaction_required",
+        "login_required",
+        "account_selection_required",
+        "consent_required",
+        "invalid_request_uri",
+        "invalid_request_object",
+        "request_not_supported",
+        "request_uri_not_supported",
+        "registration_not_supported",
+    ] {
+        let response = app.get(&format!("/auth/callback?error={code}&state=x"));
+        assert_eq!(json(&response)["error"], code);
+    }
+}
+
 #[test]
 fn returns_a_400_when_the_code_exchange_fails() {
     let fixture = fixture();

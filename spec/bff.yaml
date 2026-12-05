@@ -80,6 +80,15 @@ rules:
       - bff.callback.iss-mismatch-refused
       - bff.callback.error-response
       - bff.callback.token-error
+  - id: callback-error-text
+    rule: >-
+      An error callback answers the issuer's error only when an authorization
+      response may carry it (RFC 6749 section 4.1.2.1, OpenID Connect Core
+      1.0 section 3.1.2.6, RFC 8707 section 2), and invalid_request for any
+      other code. Anyone can craft the callback URL, so the issuer's
+      error_description and error_uri are never echoed; a description, if
+      any, is the library's own (oauth2#511).
+    checked_by: [bff.callback.error-text-fixed, bff.callback.error-code-unregistered]
   - id: fresh-login
     rule: >-
       Each login starts a new authorization request with its own state and

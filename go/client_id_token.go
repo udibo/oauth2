@@ -16,7 +16,8 @@ var ErrInvalidIDToken = errors.New("invalid ID token")
 // VerifyIDToken verifies a code-flow ID token before its claims are used for
 // a session. It accepts issuer-signed ES256 and RS256 tokens addressed solely
 // to this client. Pass the nonce sent at authorization, or "" if none was sent.
-func (c *DirectClient) VerifyIDToken(ctx context.Context, token *ClientToken, nonce string) (map[string]json.RawMessage, error) {
+func (c *DirectClient) VerifyIDToken(ctx context.Context, token *ClientToken, nonce string) (result map[string]json.RawMessage, failure error) {
+	defer finishClientExchange(ctx, &failure)
 	if token == nil || token.IDToken == "" || c.options.Issuer == "" {
 		return nil, ErrInvalidIDToken
 	}

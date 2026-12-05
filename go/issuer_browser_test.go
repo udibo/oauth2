@@ -23,7 +23,7 @@ func (*browserClients) LookupClient(_ context.Context, id string) (*oauth2.Regis
 	if id != "app" {
 		return nil, nil
 	}
-	return &oauth2.RegisteredClient{Client: registeredClient(id), Public: true, GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://preview-*.example.org/cb"}, PostLogoutRedirectURIs: []string{"https://app.example/bye"}}, nil
+	return &oauth2.RegisteredClient{Client: registeredClient(id), Public: true, GrantTypes: []oauth2.GrantType{"authorization_code"}, RedirectURIs: []string{"https://preview-*.example.org/cb"}, PostLogoutRedirectURIs: []string{"https://app.example/bye"}}, nil
 }
 func TestBrowserIssuer(t *testing.T) {
 	store, sub, now := memoryFixture(t)

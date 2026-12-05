@@ -85,8 +85,11 @@ transport own its network policy. `DoResourceWithRefresh` makes one retry
 for a replayable request after a matching invalid-token challenge and returns
 the updated credential to the session owner.
 
-A Go client exposes upstream protocol errors to its caller with
-`Error.IsUpstream`. Endpoint conversion and response writing redact those
+Direct client operations return a marked `*Error` for failures reported by the
+issuer and failures detected while performing the exchange. This includes
+callback validation, transport timeouts and ID token verification. Callers
+can use `Error.IsUpstream` to inspect the mark and `errors.Is` to inspect an
+underlying diagnostic. A canceled request returns its context error. Endpoint conversion and response writing redact those
 errors to `server_error`. Wrapped service errors retain the cause privately.
 The exchange classifier inspects wrapped local OAuth errors as specified in
 `spec/exchange.yaml`; an upstream error never spends the presented code.
@@ -283,3 +286,28 @@ another send that completed in the meantime. Verification compares the
 reference code hash after atomically reserving an attempt. Consuming a code
 also retires older codes for the same email and purpose. The memory stores
 keep historical records for inspection and are intended for development.
+
+### Registered owners and password users
+
+A client registry returns the optional resource owner in `RegisteredClient.Owner`
+with the application client. The client-credentials grant passes that user to
+scope, resource and expiration policy and stores the same subject with the access
+token. For an ownerless registration, a signed access token uses the client ID
+as its subject and introspection omits the optional user subject. The grant
+rejects an empty user ID or one registered to any client before issuing a token.
+
+`UserService` supports ID lookup and password authentication. A password grant
+can use it from its client-aware `Authenticate` hook. The `oauthtest` package
+provides an immutable directory for both services. It validates their shared ID
+namespace at construction, keeps salted credential hashes and preserves the
+application models for policy hooks and stored-token lookups.
+
+### Grant names
+
+`GrantType` is a comparable Go string type with six named constants.
+`ParseGrantType` accepts a nonempty sequence of visible ASCII bytes. An
+extension retains its exact spelling and can be compared directly with a
+parsed value. Client registration, grant dispatch, metadata and resource
+policy use this type. Invalid stored names fail the registration load. A
+missing token request parameter yields `invalid_request`, while a present
+malformed or unsupported name yields `unsupported_grant_type`.

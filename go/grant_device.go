@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-const DeviceCodeGrantType = "urn:ietf:params:oauth:grant-type:device_code"
-
 // DeviceAuthorizationStore reserves a poll before any signing or token write.
 // PollDevice checks the owning client, expiry and throttling atomically and
 // records the poll even if issuance later fails. Pending, denied, expired and
@@ -29,7 +27,7 @@ type DeviceCodeGrant struct {
 	Lifetime, Interval time.Duration
 }
 
-func (DeviceCodeGrant) GrantType() string { return DeviceCodeGrantType }
+func (DeviceCodeGrant) GrantType() GrantType { return DeviceCodeGrantType }
 
 func (s *AuthorizationServer) startDevice(ctx context.Context, c *AuthenticatedClient, form url.Values) (map[string]any, error) {
 	if !slices.Contains(c.Registration.GrantTypes, DeviceCodeGrantType) {
