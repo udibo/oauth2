@@ -1190,6 +1190,22 @@
     },
     "identity/token-flow.ts#TokenPurpose": {
       "note": "A unit struct of `&str` constants (`TokenPurpose::PASSWORD_RESET`); purposes are plain strings, so applications can add their own."
+    },
+    "identity/captcha.ts#VerifyCaptchaOptions": {
+      "skip": "`verify_captcha(provider, token, &context, outage)` takes the fields as arguments; `CaptchaOutagePolicy` replaces `failOpen`."
+    },
+    "identity/captcha.ts#CaptchaOutcome": {
+      "note": "`decision` is a `CaptchaDecision` enum (`Pass`, `Fail`)."
+    },
+    "identity/captcha.ts#CaptchaProvider": {
+      "note": "`verify` answers `Err` for an outage, where TypeScript throws."
+    },
+    "identity/hibp.ts#BreachedPasswordOptions": {
+      "skip": "`BreachedPasswordValidator::new(http)` takes the `HttpClient`; `with_threshold`, `with_fail_open`, `with_timeout`, `with_max_response_bytes`, `with_base_url` and `with_event_hook` set the rest."
+    },
+    "identity/hibp.ts#breachedPasswordValidator": {
+      "name": "BreachedPasswordValidator",
+      "note": "A `PasswordValidator` struct built with `BreachedPasswordValidator::new(http)`; there is no default HTTP client."
     }
   }
 }

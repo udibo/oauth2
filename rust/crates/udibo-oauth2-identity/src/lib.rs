@@ -7,9 +7,11 @@
 
 mod encoding;
 
+pub mod captcha;
 pub mod delivery;
 pub mod error;
 pub mod events;
+pub mod hibp;
 pub mod identifier;
 pub mod lockout;
 pub mod otp;

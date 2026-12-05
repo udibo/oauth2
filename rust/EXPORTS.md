@@ -421,18 +421,18 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `RateLimiterOptions` |  |  | Not ported: `RateLimiter::new(store)` with `with_limit`, `with_window` and `with_clock`. |
 | `RateLimitResult` | `udibo_oauth2_identity::rate_limit::RateLimitResult` |  |  |
 | `RateLimitStore` | `udibo_oauth2_identity::rate_limit::RateLimitStore` |  |  |
-| `CaptchaOutcome` | `udibo_oauth2_identity::captcha::CaptchaOutcome` |  |  |
-| `CaptchaProvider` | `udibo_oauth2_identity::captcha::CaptchaProvider` |  |  |
+| `CaptchaOutcome` | `udibo_oauth2_identity::captcha::CaptchaOutcome` |  | `decision` is a `CaptchaDecision` enum (`Pass`, `Fail`). |
+| `CaptchaProvider` | `udibo_oauth2_identity::captcha::CaptchaProvider` |  | `verify` answers `Err` for an outage, where TypeScript throws. |
 | `CaptchaVerifyContext` | `udibo_oauth2_identity::captcha::CaptchaVerifyContext` |  |  |
 | `CaptchaVerifyResult` | `udibo_oauth2_identity::captcha::CaptchaVerifyResult` |  |  |
 | `verifyCaptcha` | `udibo_oauth2_identity::captcha::verify_captcha` |  |  |
-| `VerifyCaptchaOptions` | `udibo_oauth2_identity::captcha::VerifyCaptchaOptions` |  |  |
+| `VerifyCaptchaOptions` |  |  | Not ported: `verify_captcha(provider, token, &context, outage)` takes the fields as arguments; `CaptchaOutagePolicy` replaces `failOpen`. |
 | `assertPasswordPolicy` | `udibo_oauth2_identity::password_policy::assert_password_policy` |  |  |
 | `checkPasswordPolicy` | `udibo_oauth2_identity::password_policy::check_password_policy` |  |  |
 | `PasswordPolicy` | `udibo_oauth2_identity::password_policy::PasswordPolicy` |  | Validators implement `PasswordValidator`; a closure `Fn(&str) -> Option<String>` is one. |
 | `PasswordPolicyResult` | `udibo_oauth2_identity::password_policy::PasswordPolicyResult` |  |  |
-| `BreachedPasswordOptions` | `udibo_oauth2_identity::hibp::BreachedPasswordOptions` |  |  |
-| `breachedPasswordValidator` | `udibo_oauth2_identity::hibp::breached_password_validator` |  |  |
+| `BreachedPasswordOptions` |  |  | Not ported: `BreachedPasswordValidator::new(http)` takes the `HttpClient`; `with_threshold`, `with_fail_open`, `with_timeout`, `with_max_response_bytes`, `with_base_url` and `with_event_hook` set the rest. |
+| `breachedPasswordValidator` | `udibo_oauth2_identity::hibp::BreachedPasswordValidator` |  | A `PasswordValidator` struct built with `BreachedPasswordValidator::new(http)`; there is no default HTTP client. |
 
 ## `@udibo/oauth2/identity/external`
 
