@@ -14,6 +14,7 @@
     reason = "test helpers fail by panicking; each module uses part of the harness"
 )]
 
+mod attach_token;
 mod auth_time;
 mod backchannel;
 mod cookie_defaults;
@@ -23,9 +24,11 @@ mod extra_params;
 mod issuer;
 mod login_callback;
 mod login_continuation;
+mod logout_and_paths;
 mod rp_logout;
 mod session_cookie_size;
 mod session_lifetime;
+mod session_reads;
 mod store_configuration;
 
 use std::borrow::Cow;
