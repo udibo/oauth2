@@ -1,0 +1,329 @@
+//! The resource owner password credentials grant, through the authorization
+//! server's token endpoint over the in-memory stores.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "tests fail by panicking"
+)]
+
+use std::borrow::Cow;
+use std::sync::Arc;
+
+use bytes::Bytes;
+use futures_executor::block_on;
+use http::StatusCode;
+use http::header::{AUTHORIZATION, CONTENT_TYPE};
+use http::request::Parts;
+use serde_json::Value;
+use udibo_oauth2::authorization::grants::PasswordGrant;
+use udibo_oauth2::authorization::{AuthorizationServer, Endpoints, PasswordContext, ServerContext};
+use udibo_oauth2::basic_auth::encode_basic_auth;
+use udibo_oauth2::error::{ErrorCode, OAuth2Error};
+use udibo_oauth2::models::{Client, User};
+use udibo_oauth2::scope::BasicScope;
+use udibo_oauth2::services::{
+    ClientService, Resolver, ResourceContext, StaticResolver, TokenGenerator, TokenPolicy,
+    UserService, async_trait,
+};
+use udibo_oauth2::{OAuth2Types, Request, Response};
+use udibo_oauth2_testing::{MemoryContext, MemoryTokenStore};
+
+const ISSUER: &str = "https://auth.example.com";
+
+#[derive(Clone, Debug)]
+struct TestClient;
+
+impl Client for TestClient {
+    fn id(&self) -> &str {
+        "app"
+    }
+
+    fn grants(&self) -> &[String] {
+        static GRANTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+        GRANTS.get_or_init(|| vec!["password".to_owned()])
+    }
+}
+
+#[derive(Clone, Debug)]
+struct TestUser;
+
+impl User for TestUser {
+    fn id(&self) -> Cow<'_, str> {
+        Cow::Borrowed("user-1")
+    }
+
+    fn username(&self) -> Option<Cow<'_, str>> {
+        Some(Cow::Borrowed("ada"))
+    }
+}
+
+#[derive(Clone, Debug)]
+struct App;
+
+impl OAuth2Types for App {
+    type Client = TestClient;
+    type User = TestUser;
+    type Scope = BasicScope;
+}
+
+fn context() -> Arc<MemoryContext<App>> {
+    let context = MemoryContext::<App>::new(Some(ISSUER));
+    context
+        .clients
+        .add(TestClient, Some("secret"), None)
+        .unwrap();
+    context.users.add(TestUser, "correct horse").unwrap();
+    Arc::new(context)
+}
+
+fn server(
+    grant: PasswordGrant<App>,
+) -> AuthorizationServer<App, StaticResolver<Arc<MemoryContext<App>>>> {
+    AuthorizationServer::builder(StaticResolver::new(context()))
+        .password(grant)
+        .build()
+        .unwrap()
+}
+
+fn token_request(form: &str) -> Request {
+    http::Request::builder()
+        .method("POST")
+        .uri(format!("{ISSUER}/token"))
+        .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(AUTHORIZATION, encode_basic_auth("app", "secret"))
+        .body(Bytes::from(format!("grant_type=password&{form}")))
+        .unwrap()
+}
+
+fn json(response: &Response) -> Value {
+    serde_json::from_slice(response.body()).unwrap()
+}
+
+fn send<R: Resolver<App>>(server: &AuthorizationServer<App, R>, form: &str) -> Response
+where
+    R::Context: ServerContext<App>,
+{
+    block_on(server.handle_token_request(&token_request(form)))
+}
+
+fn error_of(response: &Response) -> (StatusCode, String, String) {
+    let body = json(response);
+    (
+        response.status(),
+        body["error"].as_str().unwrap().to_owned(),
+        body["error_description"].as_str().unwrap().to_owned(),
+    )
+}
+
+#[test]
+fn issues_tokens_with_a_refresh_token_for_valid_credentials() {
+    let server = server(PasswordGrant::new());
+    let response = send(&server, "username=ada&password=correct+horse");
+    assert_eq!(response.status(), StatusCode::OK, "{}", json(&response));
+    let body = json(&response);
+    assert_eq!(body["token_type"], "Bearer");
+    assert!(body["access_token"].is_string());
+    assert!(body["refresh_token"].is_string());
+    assert!(body.get("scope").is_none());
+}
+
+#[test]
+fn issues_the_requested_scope() {
+    let server = server(PasswordGrant::new());
+    let response = send(
+        &server,
+        "username=ada&password=correct+horse&scope=read+write",
+    );
+    assert_eq!(json(&response)["scope"], "read write");
+}
+
+#[test]
+fn leaves_the_refresh_token_out_when_refresh_tokens_are_off() {
+    let server = server(PasswordGrant::new().with_refresh_token(false));
+    let response = send(&server, "username=ada&password=correct+horse");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(json(&response).get("refresh_token").is_none());
+}
+
+#[test]
+fn refuses_a_missing_or_empty_username_or_password_as_invalid_request() {
+    let server = server(PasswordGrant::new());
+    for (form, missing) in [
+        ("password=correct+horse", "username"),
+        ("username=&password=correct+horse", "username"),
+        ("username=ada", "password"),
+        ("username=ada&password=", "password"),
+    ] {
+        assert_eq!(
+            error_of(&send(&server, form)),
+            (
+                StatusCode::BAD_REQUEST,
+                "invalid_request".to_owned(),
+                format!("{missing} parameter required")
+            ),
+            "{form}"
+        );
+    }
+}
+
+#[test]
+fn refuses_an_unknown_user_or_a_wrong_password_as_invalid_grant() {
+    let server = server(PasswordGrant::new());
+    for form in [
+        "username=grace&password=correct+horse",
+        "username=ada&password=battery+staple",
+    ] {
+        assert_eq!(
+            error_of(&send(&server, form)),
+            (
+                StatusCode::BAD_REQUEST,
+                "invalid_grant".to_owned(),
+                "user authentication failed".to_owned()
+            ),
+            "{form}"
+        );
+    }
+}
+
+#[test]
+fn refuses_a_repeated_username_password_or_scope() {
+    let server = server(PasswordGrant::new());
+    for form in [
+        "username=ada&username=ada&password=correct+horse",
+        "username=ada&password=correct+horse&password=correct+horse",
+        "username=ada&password=correct+horse&scope=a&scope=b",
+    ] {
+        let (status, error, _) = error_of(&send(&server, form));
+        assert_eq!(
+            (status, error.as_str()),
+            (StatusCode::BAD_REQUEST, "invalid_request"),
+            "{form}"
+        );
+    }
+}
+
+#[test]
+fn advertises_the_password_grant_type() {
+    let server = server(PasswordGrant::new());
+    let metadata = server.metadata(&Arc::new(context())).unwrap();
+    assert_eq!(
+        metadata.grant_types_supported,
+        Some(vec!["password".to_owned()])
+    );
+}
+
+struct Refusing {
+    inner: Arc<MemoryContext<App>>,
+    error: fn() -> OAuth2Error,
+}
+
+#[async_trait]
+impl UserService<App> for Refusing {
+    async fn get(&self, _id: &str) -> Result<Option<TestUser>, OAuth2Error> {
+        Ok(None)
+    }
+
+    async fn get_authenticated(
+        &self,
+        _username: &str,
+        _password: &str,
+    ) -> Result<Option<TestUser>, OAuth2Error> {
+        Err((self.error)())
+    }
+}
+
+impl ResourceContext<App> for Refusing {
+    type TokenReader = MemoryTokenStore<App>;
+
+    fn token_reader(&self) -> &Self::TokenReader {
+        self.inner.token_reader()
+    }
+}
+
+impl ServerContext<App> for Refusing {
+    type TokenStore = MemoryTokenStore<App>;
+
+    fn issuer(&self) -> Option<&str> {
+        self.inner.issuer()
+    }
+
+    fn endpoints(&self) -> &Endpoints {
+        self.inner.endpoints()
+    }
+
+    fn client_service(&self) -> &dyn ClientService<App> {
+        self.inner.client_service()
+    }
+
+    fn token_store(&self) -> &Self::TokenStore {
+        self.inner.token_store()
+    }
+
+    fn token_policy(&self) -> &dyn TokenPolicy<App> {
+        self.inner.token_policy()
+    }
+
+    fn token_generator(&self) -> &dyn TokenGenerator<App> {
+        self.inner.token_generator()
+    }
+}
+
+impl PasswordContext<App> for Refusing {
+    fn user_service(&self) -> &dyn UserService<App> {
+        self
+    }
+}
+
+struct Fixed(fn() -> OAuth2Error);
+
+#[async_trait]
+impl Resolver<App> for Fixed {
+    type Context = Refusing;
+
+    async fn resolve(&self, _request: &Parts) -> Result<Refusing, OAuth2Error> {
+        Ok(Refusing {
+            inner: context(),
+            error: self.0,
+        })
+    }
+}
+
+fn refusing(error: fn() -> OAuth2Error) -> AuthorizationServer<App, Fixed> {
+    AuthorizationServer::builder(Fixed(error))
+        .password(PasswordGrant::new())
+        .build()
+        .unwrap()
+}
+
+#[test]
+fn answers_an_oauth2_error_from_get_authenticated_as_its_own_code() {
+    let server = refusing(|| OAuth2Error::new(ErrorCode::AccessDenied, "mfa required"));
+    let response = send(&server, "username=ada&password=correct+horse");
+    let (status, error, description) = error_of(&response);
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(error, "access_denied");
+    assert_eq!(description, "mfa required");
+}
+
+#[test]
+fn answers_an_unexpected_error_from_get_authenticated_as_server_error() {
+    let server = refusing(|| OAuth2Error::unexpected(std::io::Error::other("database down")));
+    let response = send(&server, "username=ada&password=correct+horse");
+    let body = json(&response);
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(body["error"], "server_error");
+    assert!(!body.to_string().contains("database down"));
+}
+
+#[test]
+fn hands_get_authenticated_errors_back_unchanged_from_try_handle() {
+    let server = refusing(|| OAuth2Error::new(ErrorCode::InvalidGrant, "account locked"));
+    let error = block_on(
+        server.try_handle_token_request(&token_request("username=ada&password=correct+horse")),
+    )
+    .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::InvalidGrant);
+    assert_eq!(error.description(), Some("account locked"));
+}

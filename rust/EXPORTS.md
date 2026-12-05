@@ -159,8 +159,8 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `RefreshTokenGrantServices` | `udibo_oauth2::authorization::ServerContext` | authorization | The builder slot requires the context's token store to be a `RefreshTokenStore`. |
 | `TokenReuseEvent` | `udibo_oauth2::authorization::grants::TokenReuseEvent` | authorization |  |
 | `PasswordGrant` | `udibo_oauth2::authorization::grants::PasswordGrant` | authorization |  |
-| `PasswordGrantOptions` | `udibo_oauth2::authorization::grants::PasswordGrantOptions` | authorization |  |
-| `PasswordGrantServices` | `udibo_oauth2::authorization::grants::PasswordGrantServices` | authorization |  |
+| `PasswordGrantOptions` |  |  | Not ported: Replaced by builder methods on `PasswordGrant`: `with_refresh_token` and `with_clock`. |
+| `PasswordGrantServices` | `udibo_oauth2::authorization::PasswordContext` | authorization | Capability trait over `ServerContext` adding `user_service`. |
 | `DeviceAuthorizationGrant` | `udibo_oauth2::authorization::grants::DeviceAuthorizationGrant` | authorization |  |
 | `DeviceAuthorizationGrantOptions` | `udibo_oauth2::authorization::grants::DeviceAuthorizationGrantOptions` | authorization |  |
 | `DeviceAuthorizationGrantServices` | `udibo_oauth2::authorization::grants::DeviceAuthorizationGrantServices` | authorization |  |

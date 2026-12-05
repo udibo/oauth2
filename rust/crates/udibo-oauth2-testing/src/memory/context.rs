@@ -2,11 +2,13 @@ use std::fmt;
 use std::sync::Arc;
 
 use udibo_oauth2::OAuth2Types;
-use udibo_oauth2::authorization::{AuthorizationCodeContext, Endpoints, ServerContext};
+use udibo_oauth2::authorization::{
+    AuthorizationCodeContext, Endpoints, PasswordContext, ServerContext,
+};
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::services::{
     AuthorizationCodeService, ClientService, DefaultTokenPolicy, OpaqueTokenGenerator,
-    ResourceContext, TokenGenerator, TokenPolicy,
+    ResourceContext, TokenGenerator, TokenPolicy, UserService,
 };
 
 use super::{
@@ -163,5 +165,14 @@ where
 {
     fn authorization_code_service(&self) -> &dyn AuthorizationCodeService<T> {
         &*self.codes
+    }
+}
+
+impl<T: OAuth2Types> PasswordContext<T> for MemoryContext<T>
+where
+    T::User: MemoryUserShape,
+{
+    fn user_service(&self) -> &dyn UserService<T> {
+        &*self.users
     }
 }
