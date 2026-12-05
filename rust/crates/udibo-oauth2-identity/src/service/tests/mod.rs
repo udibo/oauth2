@@ -24,6 +24,7 @@ mod concurrent_lockout;
 mod events;
 mod lockout;
 mod passwordless;
+mod protections;
 mod rehash;
 mod resolver;
 mod timing;

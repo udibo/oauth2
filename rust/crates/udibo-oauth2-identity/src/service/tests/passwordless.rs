@@ -27,7 +27,7 @@ impl Passwordless {
         self.links.all()[index].clone()
     }
 
-    fn code(&self, index: usize) -> String {
+    pub(in crate::service) fn code(&self, index: usize) -> String {
         self.codes.all()[index].code.expose_secret().to_owned()
     }
 
@@ -39,7 +39,7 @@ impl Passwordless {
         run(self.service.consume_sign_in_link(token, options)).unwrap()
     }
 
-    fn verify(&self, code: &str) -> VerifySignInCodeResult {
+    pub(in crate::service) fn verify(&self, code: &str) -> VerifySignInCodeResult {
         run(self.service.verify_sign_in_code("a@b.co", code)).unwrap()
     }
 }
