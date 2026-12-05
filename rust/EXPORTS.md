@@ -171,6 +171,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `AccessTokenExtensions` | `udibo_oauth2::services::AccessTokenExtensions` | authorization |  |
 | `AccessTokenRequest` | `udibo_oauth2::services::AccessTokenRequest` | authorization |  |
 | `AuthorizationCodeTokenStore` | `udibo_oauth2::services::AuthorizationCodeTokenStore` | authorization |  |
+| `CodeExchange` | `udibo_oauth2::services::CodeExchange` | authorization |  |
 | `defaultTokenPolicy` | `udibo_oauth2::services::DefaultTokenPolicy` | authorization | A struct: `DefaultTokenPolicy::new()` with `with_access_token_lifetime`, `with_refresh_token_lifetimes` and `with_clock`. |
 | `DefaultTokenPolicyOptions` |  |  | Not ported: `DefaultTokenPolicy` takes its options through builder methods; `with_refresh_token_lifetimes` sets the lifetime and family cap together, so the check between them cannot depend on call order. |
 | `DeviceCodeTokenStore` | `udibo_oauth2::services::DeviceCodeTokenStore` | authorization |  |

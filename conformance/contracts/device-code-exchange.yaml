@@ -9,6 +9,9 @@ cases:
   - id: device-code-exchange/refuses-authorization-was-already-claimed
     rule: "Refuses an authorization that was already claimed, persisting nothing"
     kind: behavior
+  - id: device-code-exchange/keys-claim-presented-device-code
+    rule: "Keys the claim on the presented device code, not the record's"
+    kind: behavior
   - id: device-code-exchange/persists-exactly-token-n-concurrent
     rule: "Persists exactly one token for several concurrent exchanges of one device code"
     kind: race

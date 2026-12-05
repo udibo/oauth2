@@ -10,6 +10,7 @@ import type {
   TokenConfirmation,
 } from "../../models/token.ts";
 import type { AbstractScope, BasicScope } from "../../models/scope.ts";
+import type { OAuth2Error } from "../../errors.ts";
 
 /**
  * Identifies which grant is asking
@@ -409,6 +410,27 @@ export interface TokenStore<
 }
 
 /**
+ * What {@linkcode AuthorizationCodeTokenStore.exchangeCode} and
+ * {@linkcode DeviceCodeTokenStore.exchangeDeviceCode} resolve. A store
+ * failure, which must leave the code claimable, is thrown instead.
+ *
+ * - `exchanged`: the store claimed the code and saved `token`.
+ * - `claimed`: the code was already claimed, or never stored; nothing was
+ *   saved. The grant answers `invalid_grant`, and the authorization code
+ *   grant checks the presentation for replay.
+ * - `refused`: the store will not issue a token for this code, for example
+ *   because the token conflicts with what the code allows; nothing was
+ *   saved. The grant consumes the code and answers with `error`, which must
+ *   have a status below 500: one of 500 or more is read as a failure.
+ *
+ * `spec/exchange.yaml` states what the grant does for each outcome.
+ */
+export type CodeExchange<T> =
+  | { readonly kind: "exchanged"; readonly token: T }
+  | { readonly kind: "claimed" }
+  | { readonly kind: "refused"; readonly error: OAuth2Error };
+
+/**
  * The token store the authorization code grant needs: a
  * {@linkcode TokenStore} that also exchanges a code for its token
  * atomically and revokes a replayed code's tokens.
@@ -419,29 +441,40 @@ export interface AuthorizationCodeTokenStore<
   Scope extends AbstractScope = BasicScope,
 > extends TokenStore<Client, User, Scope> {
   /**
-   * Exchanges an authorization code in one atomic step: claims
-   * `authorizationCode` as `AuthorizationCodeServiceInterface.revoke`
-   * would, and persists `token`, the token issued from it, or does neither.
-   * Resolves the saved token, or `undefined` with nothing persisted when the
-   * code was already claimed or never stored. Concurrent calls for one code
-   * persist exactly one token. `token.code` is already set to the code.
+   * Exchanges the presented authorization `code` in one atomic step: claims
+   * it as `AuthorizationCodeServiceInterface.revoke` would, and persists
+   * `token`, the token issued from it, or does neither. Key the claim and the
+   * saved token on `code`, never on `authorizationCode.code`;
+   * `authorizationCode` is the record the grant read for it, passed so the
+   * store can check the token against it. Concurrent calls for one code
+   * persist exactly one token. `token.code` is already set to `code`.
+   *
+   * Resolves a {@linkcode CodeExchange}: `exchanged` with the saved token,
+   * `claimed` with nothing persisted when the code was already claimed or
+   * never stored, or `refused` with nothing persisted when the store will
+   * not issue this token. Throw only when the store fails, and leave the
+   * code claimable then. A thrown {@linkcode OAuth2Error} with a status
+   * below 500 is read as `refused`, so a store that throws one to refuse
+   * still has the code consumed; a `refused` error with a status of 500 or
+   * more is read as a failure.
    *
    * The authorization code grant calls it for every exchange, so a replay
    * never arrives between a claim and a save: it finds the token
    * {@linkcode revokeCode} can revoke.
    *
-   * After a successful call the code service's `get` must resolve `undefined`
-   * for the code, as after `revoke`. A failed insert must leave the code
-   * claimable. Store the token so `revokeCode` finds it by the code, with its
+   * After an `exchanged` result the code service's `get` must resolve
+   * `undefined` for the code, as after `revoke`. Store the token so
+   * `revokeCode` finds it by the code, with its
    * {@linkcode Token.codeVerifierHash}, and make the two linearizable, as
    * `revokeCode` requires.
    * `runCodeExchangeContractTests` checks it under concurrent callers, with
    * the store's barrier wired between its claim and its insert.
    */
   exchangeCode(
+    code: string,
     authorizationCode: AuthorizationCode<Client, User, Scope>,
     token: Token<Client, User, Scope>,
-  ): Promise<Token<Client, User, Scope> | undefined>;
+  ): Promise<CodeExchange<Token<Client, User, Scope>>>;
 
   /**
    * Revokes all tokens issued with the given authorization code, called by the
@@ -497,22 +530,29 @@ export interface DeviceCodeTokenStore<
   Scope extends AbstractScope = BasicScope,
 > extends TokenStore<Client, User, Scope> {
   /**
-   * Redeems an approved device authorization in one atomic step: claims
-   * `authorization` as `DeviceAuthorizationServiceInterface.revoke` would,
-   * removing it by both of its codes, and persists `token`, the token issued
-   * from it, or does neither. Resolves the saved token, or `undefined` with
-   * nothing persisted when the authorization was already claimed or never
-   * stored. Concurrent calls for one device code persist exactly one token.
+   * Redeems the approved device authorization for the presented
+   * `deviceCode` in one atomic step: claims it as
+   * `DeviceAuthorizationServiceInterface.revoke` would, removing it by both
+   * of its codes, and persists `token`, the token issued from it, or does
+   * neither. Key the claim on `deviceCode`, never on
+   * `authorization.deviceCode`. Concurrent calls for one device code persist
+   * exactly one token.
    *
-   * The device authorization grant calls it for every approved poll. A
-   * failed insert must leave the authorization claimable, so the device's
-   * next poll can still redeem it; committing the delete and the insert in
-   * one database transaction meets this.
+   * Resolves a {@linkcode CodeExchange}: `exchanged` with the saved token,
+   * `claimed` with nothing persisted when the authorization was already
+   * claimed or never stored, or `refused` with nothing persisted when the
+   * store will not issue this token. Throw only when the store fails, and
+   * leave the authorization claimable then, so the device's next poll can
+   * still redeem it; committing the delete and the insert in one database
+   * transaction meets this. A thrown {@linkcode OAuth2Error} with a status
+   * below 500 is read as `refused`; a `refused` error with a status of 500 or
+   * more is read as a failure.
    */
   exchangeDeviceCode(
+    deviceCode: string,
     authorization: DeviceAuthorization<Client, User, Scope>,
     token: Token<Client, User, Scope>,
-  ): Promise<Token<Client, User, Scope> | undefined>;
+  ): Promise<CodeExchange<Token<Client, User, Scope>>>;
 }
 
 /**

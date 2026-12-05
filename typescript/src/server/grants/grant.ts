@@ -25,11 +25,17 @@ import type { AuthenticationContext } from "../../models/authentication.ts";
 import { snapshotAuthenticationContext } from "../../utils/authentication-context.ts";
 import type { AbstractScope, ScopeConstructor } from "../../models/scope.ts";
 import { BasicScope } from "../../models/scope.ts";
-import { InvalidScopeError } from "../../errors.ts";
+import {
+  InvalidScopeError,
+  isOAuth2Error,
+  type OAuth2Error,
+  ServerError,
+} from "../../errors.ts";
 import type { AuthenticatedClient } from "../client-authentication.ts";
 import type { ClientServiceInterface } from "../services/client.ts";
 import type {
   AccessTokenExtensions,
+  CodeExchange,
   TokenGenerator,
   TokenPolicy,
   TokenStore,
@@ -557,4 +563,40 @@ export function bindingExtensions(
   return binding?.confirmation
     ? { confirmation: binding.confirmation }
     : undefined;
+}
+
+/**
+ * Runs a store's code or device-code exchange and settles its result by the
+ * one rule in `spec/exchange.yaml`: an OAuth2 error with a status below 500,
+ * thrown or returned as `refused`, refuses the exchange and spends the code;
+ * any other thrown value, or a `refused` error of 500 or more, is a store
+ * failure that is thrown and leaves the code claimable.
+ * @throws {ServerError} When the store resolves something other than a
+ * {@linkcode CodeExchange}.
+ */
+export async function settleCodeExchange<T>(
+  exchange: () => Promise<CodeExchange<T>>,
+): Promise<CodeExchange<T>> {
+  let result: CodeExchange<T>;
+  try {
+    result = await exchange();
+  } catch (error) {
+    if (refusesExchange(error)) return { kind: "refused", error };
+    throw error;
+  }
+  const settled: Partial<{ kind: unknown; token: unknown; error: unknown }> =
+    typeof result === "object" && result !== null ? result : {};
+  if (settled.kind === "claimed") return result;
+  if (settled.kind === "exchanged" && settled.token != null) return result;
+  if (settled.kind === "refused") {
+    if (refusesExchange(settled.error)) return result;
+    if (isOAuth2Error(settled.error)) throw settled.error;
+  }
+  throw new ServerError(
+    "the token store's code exchange did not resolve a CodeExchange",
+  );
+}
+
+function refusesExchange(error: unknown): error is OAuth2Error {
+  return isOAuth2Error(error) && error.status < 500;
 }

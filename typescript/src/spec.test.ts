@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 
 import * as errors from "./errors.ts";
@@ -59,6 +59,7 @@ import {
   DEFAULT_MAX_TOKEN_BODY_BYTES,
 } from "./utils/_body.ts";
 import {
+  type CodeExchange,
   defaultTokenPolicy,
   opaqueTokenGenerator,
 } from "./server/services/token.ts";
@@ -143,6 +144,28 @@ type ExpiryCase =
       expired: boolean;
     };
 const expirySpec = readSpec<{ cases: ExpiryCase[] }>("expiry.yaml");
+
+interface ExchangeAction {
+  consume: boolean;
+  replay_check: boolean | "lost_consume";
+  error: string | null;
+  description?: string;
+}
+type ExchangeOutcome =
+  | "exchanged"
+  | "claimed"
+  | "refused"
+  | "refused_server_error"
+  | "failed_client_error"
+  | "failed_server_error"
+  | "failed_other";
+const exchangeSpec = readSpec<{
+  outcomes: {
+    outcome: ExchangeOutcome;
+    only?: "typescript";
+    grants: { authorization_code: ExchangeAction; device_code: ExchangeAction };
+  }[];
+}>("exchange.yaml");
 const passkeyDefaults = new Map(
   passkeysSpec.defaults.map((entry) => [entry.name, entry.value]),
 );
@@ -197,6 +220,7 @@ describe("spec files", () => {
       "defaults.yaml": ["defaults"],
       "endpoints.yaml": ["endpoints"],
       "errors.yaml": ["errors", "responses"],
+      "exchange.yaml": ["outcomes"],
       "expiry.yaml": ["cases", "rules", "scope"],
       "metadata.yaml": ["conditions", "fields", "grant_type_order"],
       "passkeys.yaml": ["algorithms", "defaults", "rules"],
@@ -976,5 +1000,204 @@ describe("TypeScript matches spec/passkeys.yaml", () => {
 
   for (const [id, probe] of Object.entries(ruleProbes)) {
     it(`follows the ${id} rule`, probe);
+  }
+});
+
+describe("TypeScript matches spec/exchange.yaml", () => {
+  const STORE_ERRORS: Record<ExchangeOutcome, () => unknown> = {
+    exchanged: () => undefined,
+    claimed: () => undefined,
+    refused: () => new errors.InvalidTargetError("refused by the store"),
+    refused_server_error: () => new errors.ServerError("store failed"),
+    failed_client_error: () =>
+      new errors.InvalidTargetError("refused by the store"),
+    failed_server_error: () =>
+      new errors.TemporarilyUnavailableError("store unavailable"),
+    failed_other: () => new Error("store connection lost"),
+  };
+
+  function stubExchange<T>(
+    outcome: ExchangeOutcome,
+    real: () => Promise<CodeExchange<T>>,
+  ): Promise<CodeExchange<T>> {
+    switch (outcome) {
+      case "exchanged":
+        return real();
+      case "claimed":
+        return Promise.resolve({ kind: "claimed" });
+      case "refused":
+      case "refused_server_error":
+        return Promise.resolve({
+          kind: "refused",
+          error: STORE_ERRORS[outcome]() as errors.OAuth2Error,
+        });
+      case "failed_client_error":
+      case "failed_server_error":
+      case "failed_other":
+        return Promise.reject(STORE_ERRORS[outcome]());
+    }
+  }
+
+  async function exchangeServer() {
+    const userService = new MemoryUserService();
+    const clientService = new MemoryClientService({ userService });
+    const authorizationCodeService = new MemoryAuthorizationCodeService({
+      clientService,
+      userService,
+    });
+    const deviceAuthorizationService = new MemoryDeviceAuthorizationService({
+      clientService,
+      userService,
+    });
+    const tokenService = new MemoryTokenStore({
+      clientService,
+      userService,
+      authorizationCodeService,
+      deviceAuthorizationService,
+    });
+    const user: TestUser = { id: "user-1", username: "user" };
+    const client: TestClient = {
+      id: "client-1",
+      confidential: true,
+      grants: ["authorization_code", DEVICE_GRANT_TYPE],
+    };
+    await userService.add(user, "pw");
+    await clientService.add(client, "secret", user.id);
+    await authorizationCodeService.save({
+      code: "spec-code",
+      expiresAt: new Date(Date.now() + 60_000),
+      client,
+      user,
+    });
+    await deviceAuthorizationService.save({
+      deviceCode: "spec-device-code",
+      userCode: "SPEC-CODE",
+      expiresAt: new Date(Date.now() + 60_000),
+      interval: 0,
+      client,
+      user,
+      authorized: true,
+    });
+    const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      resolve: () => ({
+        services: {
+          clientService,
+          tokenService,
+          tokenPolicy,
+          tokenGenerator,
+          authorizationCodeService,
+          deviceAuthorizationService,
+        },
+        issuer: ISSUER,
+      }),
+      grants: {
+        authorizationCode: new AuthorizationCodeGrant({ requirePKCE: false }),
+        deviceCode: new DeviceAuthorizationGrant(),
+      },
+    });
+    return {
+      server,
+      tokenService,
+      authorizationCodeService,
+      deviceAuthorizationService,
+    };
+  }
+
+  async function expectAction(
+    response: Response,
+    outcome: ExchangeOutcome,
+    action: ExchangeAction,
+    observed: {
+      consumed: boolean;
+      replayChecked: boolean;
+      lostConsume: boolean;
+    },
+  ): Promise<void> {
+    const body = await response.json();
+    if (action.error === null) {
+      expect(response.status, JSON.stringify(body)).toBe(200);
+    } else {
+      const storeError = STORE_ERRORS[outcome]();
+      expect(body.error).toBe(
+        action.error === "store" && errors.isOAuth2Error(storeError)
+          ? storeError.extensions.error
+          : action.error,
+      );
+      if (action.description) {
+        expect(body.error_description).toBe(action.description);
+      }
+    }
+    expect(observed.consumed, "consume").toBe(action.consume);
+    expect(observed.replayChecked, "replay_check").toBe(
+      action.replay_check === "lost_consume"
+        ? observed.lostConsume
+        : action.replay_check,
+    );
+  }
+
+  it("names only TypeScript as a language a row can be limited to", () => {
+    for (const { only } of exchangeSpec.outcomes) {
+      expect([undefined, "typescript"]).toContain(only);
+    }
+  });
+
+  for (const { outcome, grants } of exchangeSpec.outcomes) {
+    it.each([false, true])(
+      `answers the authorization code grant's ${outcome} outcome as the spec says (consume finds the code gone: %s)`,
+      async (lostConsume) => {
+        const fixture = await exchangeServer();
+        const real = fixture.tokenService.exchangeCode.bind(
+          fixture.tokenService,
+        );
+        using _exchange = vi
+          .spyOn(fixture.tokenService, "exchangeCode")
+          .mockImplementation((...args) =>
+            stubExchange(outcome, () => real(...args)),
+          );
+        using consume = vi.spyOn(fixture.authorizationCodeService, "revoke");
+        if (lostConsume) consume.mockResolvedValue(false);
+        using replay = vi.spyOn(fixture.tokenService, "revokeCode");
+
+        const response = await fixture.server.handleTokenRequest(
+          tokenRequest(
+            { grant_type: "authorization_code", code: "spec-code" },
+            basicAuthHeader("client-1", "secret"),
+          ),
+        );
+
+        await expectAction(response, outcome, grants.authorization_code, {
+          consumed: consume.mock.calls.some(([code]) => code === "spec-code"),
+          replayChecked: replay.mock.calls.length > 0,
+          lostConsume,
+        });
+      },
+    );
+
+    it(`answers the device code grant's ${outcome} outcome as the spec says`, async () => {
+      const fixture = await exchangeServer();
+      const real = fixture.tokenService.exchangeDeviceCode.bind(
+        fixture.tokenService,
+      );
+      using _exchange = vi
+        .spyOn(fixture.tokenService, "exchangeDeviceCode")
+        .mockImplementation((...args) =>
+          stubExchange(outcome, () => real(...args)),
+        );
+      using consume = vi.spyOn(fixture.deviceAuthorizationService, "revoke");
+      using replay = vi.spyOn(fixture.tokenService, "revokeCode");
+
+      const response = await fixture.server.handleTokenRequest(
+        tokenRequest(
+          { grant_type: DEVICE_GRANT_TYPE, device_code: "spec-device-code" },
+          basicAuthHeader("client-1", "secret"),
+        ),
+      );
+
+      await expectAction(response, outcome, grants.device_code, {
+        consumed: consume.mock.calls.length > 0,
+        replayChecked: replay.mock.calls.length > 0,
+        lostConsume: false,
+      });
+    });
   }
 });

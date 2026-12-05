@@ -5,12 +5,16 @@ import type { RefreshToken, Token } from "../../models/token.ts";
 import { BasicScope } from "../../models/scope.ts";
 import {
   InvalidClientError,
+  InvalidGrantError,
   InvalidRequestError,
   InvalidScopeError,
+  ServerError,
+  TemporarilyUnavailableError,
 } from "../../errors.ts";
 import { basicAuthHeader, tokenRequest } from "../../testing/_test_fixtures.ts";
 import type { ClientServiceInterface } from "../services/client.ts";
 import type {
+  CodeExchange,
   ScopeDecision,
   TokenGenerator,
   TokenPolicy,
@@ -32,6 +36,7 @@ import {
   type GrantServices,
   grantSettings,
   parseScope,
+  settleCodeExchange,
   type TokenRequest,
 } from "./grant.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "../services/token.ts";
@@ -713,4 +718,59 @@ describe("a grant composed from the shared grant functions", () => {
       expect(result?.toString()).toBe("alt");
     });
   });
+});
+
+describe("settleCodeExchange", () => {
+  const legacy = (value: unknown) => () =>
+    Promise.resolve(value as CodeExchange<string>);
+
+  it("returns each outcome the store resolves", async () => {
+    const refusal = new InvalidGrantError("code conflicts");
+    for (const result of [
+      { kind: "exchanged", token: "saved" },
+      { kind: "claimed" },
+      { kind: "refused", error: refusal },
+    ] as const) {
+      expect(await settleCodeExchange(legacy(result))).toBe(result);
+    }
+  });
+
+  it("reads a thrown OAuth2 error below 500 as refused", async () => {
+    const error = new InvalidGrantError("code conflicts");
+    expect(await settleCodeExchange(() => Promise.reject(error))).toEqual({
+      kind: "refused",
+      error,
+    });
+  });
+
+  it("rethrows a thrown OAuth2 error of 500 or more as a store failure", async () => {
+    const error = new TemporarilyUnavailableError("store unavailable");
+    expect(
+      await rejection(settleCodeExchange(() => Promise.reject(error))),
+    ).toBe(error);
+  });
+
+  it("throws a refused error of 500 or more as a store failure", async () => {
+    const error = new ServerError("store failed");
+    expect(
+      await rejection(settleCodeExchange(legacy({ kind: "refused", error }))),
+    ).toBe(error);
+  });
+
+  for (const [name, value] of [
+    ["undefined, as the old already-claimed answer", undefined],
+    ["a bare token, as the old success answer", { accessToken: "a" }],
+    ["exchanged without a token", { kind: "exchanged" }],
+    ["refused without an error", { kind: "refused" }],
+    ["refused with a plain Error", { kind: "refused", error: new Error("x") }],
+    ["an unknown kind", { kind: "saved" }],
+  ] as const) {
+    it(`refuses a store that resolves ${name}`, async () => {
+      await rejection(
+        settleCodeExchange(legacy(value)),
+        ServerError,
+        "did not resolve a CodeExchange",
+      );
+    });
+  }
 });

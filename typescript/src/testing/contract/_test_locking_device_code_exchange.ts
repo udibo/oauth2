@@ -1,6 +1,6 @@
+import type { CodeExchange } from "../../server/services/token.ts";
 import { saveIssuedToken } from "../../server/grants/grant.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
-import { deviceAuthorizationKey } from "../../server/services/device-authorization.ts";
 import type { BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
@@ -68,25 +68,22 @@ class SaveThenRevokeTokenService extends MemoryTokenStore<
   }
 
   override readonly exchangeDeviceCode = (
-    authorization: TestAuthorization,
+    deviceCode: string,
+    _authorization: TestAuthorization,
     token: TestToken,
-  ): Promise<TestToken | undefined> => {
-    const critical = async (): Promise<TestToken | undefined> => {
-      if (!(await this.#devices.getByDeviceCode(authorization.deviceCode))) {
-        return undefined;
+  ): Promise<CodeExchange<TestToken>> => {
+    const critical = async (): Promise<CodeExchange<TestToken>> => {
+      if (!(await this.#devices.getByDeviceCode(deviceCode))) {
+        return { kind: "claimed" };
       }
       if (this.#awaitsBarrier) await this.#barriers.afterClaim();
       await saveIssuedToken(this, token);
-      if (
-        !(await this.#devices.revoke(deviceAuthorizationKey(authorization)))
-      ) {
-        return undefined;
+      if (!(await this.#devices.revoke({ kind: "deviceCode", deviceCode }))) {
+        return { kind: "claimed" };
       }
-      return token;
+      return { kind: "exchanged", token };
     };
-    return this.#locks
-      ? this.#locks.hold(authorization.deviceCode, critical)
-      : critical();
+    return this.#locks ? this.#locks.hold(deviceCode, critical) : critical();
   };
 }
 

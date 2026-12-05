@@ -21,6 +21,9 @@ cases:
   - id: code-exchange/refuses-code-was-already-claimed
     rule: "Refuses a code that was already claimed or never stored, persisting nothing"
     kind: behavior
+  - id: code-exchange/keys-claim-saved-token-presented
+    rule: "Keys the claim and the saved token on the presented code, not the record's"
+    kind: behavior
   - id: code-exchange/gives-concurrent-exchanges-code-exactly
     rule: "Gives concurrent exchanges of one code exactly one token"
     kind: race

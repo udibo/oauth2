@@ -167,6 +167,9 @@ for (const transport of ["core", "hono"] as const) {
       ["Unicode IRI", [`${RESOURCE}/é`]],
       ["raw brackets in path", [`${RESOURCE}/[private]`]],
       ["invalid IPv6", ["https://[invalid]/inventory"]],
+      ["tab in IPv6 literal", ["https://[::\t1]/inventory"]],
+      ["line feed in IPv6 literal", ["https://[::\n1]/inventory"]],
+      ["carriage return in IPv6 literal", ["https://[::\r1]/inventory"]],
       ["unclosed IP literal", ["https://[2001:db8::1/inventory"]],
       [
         "non-numeric IP literal port",

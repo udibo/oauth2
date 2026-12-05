@@ -109,12 +109,13 @@ async function fixture(
   );
   Object.assign(tokenService, {
     exchangeCode: async (
-      code: AuthorizationCode<TestClient, TestUser>,
+      code: string,
+      _authorizationCode: AuthorizationCode<TestClient, TestUser>,
       token: Bound,
     ) =>
-      (await authorizationCodeService.revoke(code.code))
-        ? await savedTokens(token)
-        : undefined,
+      (await authorizationCodeService.revoke(code))
+        ? { kind: "exchanged", token: await savedTokens(token) }
+        : { kind: "claimed" },
   });
   const signingKey = await generateSigningKey();
   const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();

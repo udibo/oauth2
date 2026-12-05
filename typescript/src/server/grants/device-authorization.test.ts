@@ -11,6 +11,7 @@ import {
   InvalidRequestError,
   InvalidScopeError,
   isOAuth2Error,
+  ServerError,
   SlowDownError,
 } from "../../errors.ts";
 import {
@@ -1276,6 +1277,89 @@ describe("DeviceAuthorizationGrant", () => {
       expect(
         await deviceAuthorizationService.getByDeviceCode("exchanged-code"),
       ).toBe(undefined);
+    });
+
+    it("spends the approval and answers the store's error when the exchange is refused", async () => {
+      const { tokenService, deviceAuthorizationService, poll } =
+        await createExchangingGrant();
+      using _refused = vi
+        .spyOn(tokenService, "exchangeDeviceCode")
+        .mockResolvedValueOnce({
+          kind: "refused",
+          error: new InvalidScopeError("scope no longer allowed"),
+        });
+
+      await rejection(poll(), InvalidScopeError, "scope no longer allowed");
+
+      expect(
+        await deviceAuthorizationService.getByDeviceCode("exchanged-code"),
+      ).toBe(undefined);
+    });
+
+    it("still answers the store's refusal when spending the approval fails", async () => {
+      const { tokenService, deviceAuthorizationService, poll } =
+        await createExchangingGrant();
+      using _refused = vi
+        .spyOn(tokenService, "exchangeDeviceCode")
+        .mockResolvedValueOnce({
+          kind: "refused",
+          error: new InvalidScopeError("scope no longer allowed"),
+        });
+      using _revoke = vi
+        .spyOn(deviceAuthorizationService, "revoke")
+        .mockRejectedValueOnce(new Error("store down"));
+      using logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      await rejection(poll(), InvalidScopeError, "scope no longer allowed");
+
+      expect(logged).toHaveBeenCalledWith(
+        "[@udibo/oauth2] could not consume the device code of a refused exchange:",
+        "store down",
+      );
+    });
+
+    it("spends the approval when the store throws an OAuth2 client error", async () => {
+      const { tokenService, deviceAuthorizationService, poll } =
+        await createExchangingGrant();
+      using _refused = vi
+        .spyOn(tokenService, "exchangeDeviceCode")
+        .mockRejectedValueOnce(new InvalidGrantError("refused by policy"));
+
+      await rejection(poll(), InvalidGrantError, "refused by policy");
+
+      expect(
+        await deviceAuthorizationService.getByDeviceCode("exchanged-code"),
+      ).toBe(undefined);
+    });
+
+    it("keeps the approval claimable when the store throws a ServerError", async () => {
+      const { tokenService, deviceAuthorizationService, poll } =
+        await createExchangingGrant();
+      using _storeDown = vi
+        .spyOn(tokenService, "exchangeDeviceCode")
+        .mockRejectedValueOnce(new ServerError("database unavailable"));
+
+      await rejection(poll(), ServerError, "database unavailable");
+
+      expect(
+        (await deviceAuthorizationService.getByDeviceCode("exchanged-code"))
+          ?.authorized,
+      ).toBe(true);
+    });
+
+    it("answers invalid_grant without spending anything when the store reports the code claimed", async () => {
+      const { tokenService, deviceAuthorizationService, poll } =
+        await createExchangingGrant();
+      using _claimed = vi
+        .spyOn(tokenService, "exchangeDeviceCode")
+        .mockResolvedValueOnce({ kind: "claimed" });
+
+      await rejection(poll(), InvalidGrantError, "device_code already used");
+
+      expect(
+        (await deviceAuthorizationService.getByDeviceCode("exchanged-code"))
+          ?.authorized,
+      ).toBe(true);
     });
 
     it("issues one token however many polls race an atomic exchange", async () => {

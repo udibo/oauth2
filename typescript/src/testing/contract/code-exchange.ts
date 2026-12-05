@@ -232,11 +232,22 @@ export function runCodeExchangeContractTests<
       await options.addClient(services.clientService, client);
     });
 
-    function exchangeCode(
+    async function exchangeCode(
       authorizationCode: AuthorizationCode<C, U, S>,
       token: Token<C, U, S>,
     ): Promise<Token<C, U, S> | undefined> {
-      return tokenService.exchangeCode(authorizationCode, token);
+      const exchange = await tokenService.exchangeCode(
+        authorizationCode.code,
+        authorizationCode,
+        token,
+      );
+      assert(
+        exchange.kind !== "refused",
+        `exchangeCode refused a token the suite expects it to save: ${
+          exchange.kind === "refused" ? exchange.error.message : ""
+        }`,
+      );
+      return exchange.kind === "exchanged" ? exchange.token : undefined;
     }
 
     function verifierOf(authorizationCode: AuthorizationCode<C, U, S>): string {
@@ -451,9 +462,38 @@ export function runCodeExchangeContractTests<
       };
       const forUnknown = await tokenFor(unknown);
 
-      expect(await exchangeCode(claimed, afterClaim)).toBe(undefined);
-      expect(await exchangeCode(unknown, forUnknown)).toBe(undefined);
+      expect(
+        await tokenService.exchangeCode(claimed.code, claimed, afterClaim),
+      ).toStrictEqual({ kind: "claimed" });
+      expect(
+        await tokenService.exchangeCode(unknown.code, unknown, forUnknown),
+      ).toStrictEqual({ kind: "claimed" });
       expect(await live([afterClaim, forUnknown])).toStrictEqual([]);
+    });
+
+    it("keys the claim and the saved token on the presented code, not the record's [contract:code-exchange/keys-claim-saved-token-presented]", async () => {
+      const presented = await savedCode();
+      const other = await savedCode();
+      const token = await tokenFor(presented);
+
+      const exchange = await tokenService.exchangeCode(
+        presented.code,
+        { ...presented, code: other.code },
+        token,
+      );
+
+      expect(exchange.kind).toBe("exchanged");
+      expect(await claimable(presented), "the presented code is spent").toBe(
+        false,
+      );
+      expect(
+        await claimable(other),
+        "a code the record names but nobody presented stays claimable",
+      ).toBe(true);
+      expect(
+        await tokenService.revokeCode(presented.code, client),
+        "revokeCode must find the token by the presented code",
+      ).toBe(true);
     });
 
     it("gives concurrent exchanges of one code exactly one token [contract:code-exchange/gives-concurrent-exchanges-code-exactly]", async () => {

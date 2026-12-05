@@ -1,0 +1,80 @@
+# What the authorization code and device code grants do with each outcome of
+# the token store's exchange (exchangeCode, exchangeDeviceCode). The store
+# keys the claim on the code the client presented, never on the stored
+# record's copy of it. Every implementation replays these rows through both
+# grants, except a row with `only`, which names the one language whose store
+# can produce it.
+#
+# One rule settles a store's error, whether the store returned it as
+# `refused` or failed with it (a thrown error in TypeScript, an `Err` in
+# Rust): an OAuth2 error with a status below 500 refuses the exchange and
+# spends the code; anything else is a failure, which saves nothing, leaves
+# the code claimable for a retry and is answered with the error itself.
+#
+# consume: the grant spends the presented code in its code store.
+# replay_check: the authorization code grant checks the presentation for
+#   replay and revokes the code's tokens when it qualifies (RFC 6749 4.1.2).
+#   lost_consume: only when the consume finds the code already claimed, as
+#   when a concurrent request won it; that presentation is then a replay.
+# error: the error code the token endpoint answers, or null when it issues
+#   the token. "store" means the OAuth2 error the store returned or failed
+#   with.
+outcomes:
+  - outcome: exchanged
+    description: The store claimed the code and saved the token.
+    grants:
+      authorization_code: { consume: false, replay_check: false, error: null }
+      device_code: { consume: false, replay_check: false, error: null }
+  - outcome: claimed
+    description: >-
+      The code was already claimed or never stored; the store saved nothing.
+    grants:
+      authorization_code:
+        consume: false
+        replay_check: true
+        error: invalid_grant
+        # Answered whether or not the replay check revoked tokens.
+        description: code already used
+      device_code:
+        consume: false
+        replay_check: false
+        error: invalid_grant
+        description: device_code already used
+  - outcome: refused
+    description: >-
+      The store will not issue this token and saved nothing, returning an
+      OAuth2 error with a status below 500 to answer with.
+    grants:
+      authorization_code: { consume: true, replay_check: lost_consume, error: store }
+      device_code: { consume: true, replay_check: false, error: store }
+  - outcome: refused_server_error
+    description: >-
+      The store returned refused with an OAuth2 error of status 500 or more.
+      It is read as a failure, so the code stays claimable.
+    grants:
+      authorization_code: { consume: false, replay_check: false, error: store }
+      device_code: { consume: false, replay_check: false, error: store }
+  - outcome: failed_client_error
+    description: >-
+      The store failed with an OAuth2 error with a status below 500. It is
+      read as refused, so a store that refuses that way still has the code
+      spent.
+    grants:
+      authorization_code: { consume: true, replay_check: lost_consume, error: store }
+      device_code: { consume: true, replay_check: false, error: store }
+  - outcome: failed_server_error
+    description: >-
+      The store failed with an OAuth2 error of status 500 or more, such as
+      server_error or temporarily_unavailable. It saved nothing and left the
+      code claimable for a retry.
+    grants:
+      authorization_code: { consume: false, replay_check: false, error: store }
+      device_code: { consume: false, replay_check: false, error: store }
+  - outcome: failed_other
+    only: typescript
+    description: >-
+      The store threw a value that is not an OAuth2 error. It is a failure,
+      answered as server_error. A Rust store fails only with an OAuth2Error.
+    grants:
+      authorization_code: { consume: false, replay_check: false, error: server_error }
+      device_code: { consume: false, replay_check: false, error: server_error }
