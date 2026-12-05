@@ -4,8 +4,6 @@ package serverharness
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -17,34 +15,17 @@ import (
 
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/udibo/oauth2/go"
+	"github.com/udibo/oauth2/go/identity"
+	"github.com/udibo/oauth2/go/oauthtest"
 )
 
 type clientID string
 
 func (id clientID) ClientID() string { return string(id) }
 
-type storedClient struct {
-	registration oauth2.RegisteredClient
-	hash         [32]byte
-}
-type registrations map[string]storedClient
-
-func (m registrations) LookupClient(_ context.Context, id string) (*oauth2.RegisteredClient, error) {
-	v, ok := m[id]
-	if !ok {
-		return nil, nil
-	}
-	return &v.registration, nil
-}
-func (m registrations) VerifyClientSecret(_ context.Context, c oauth2.Client, secret string) (bool, error) {
-	v, ok := m[c.ClientID()]
-	h := sha256.Sum256([]byte(secret))
-	return ok && subtle.ConstantTimeCompare(v.hash[:], h[:]) == 1, nil
-}
-
 type fixtureUser struct {
-	ID, Username, Password string
-	Claims                 map[string]any
+	ID, Username string
+	Claims       map[string]any
 }
 
 func (u fixtureUser) UserID() string { return u.ID }
@@ -80,6 +61,7 @@ type seed struct {
 	Scopes  []string
 	Clients []struct {
 		ID, Secret   string
+		OwnerID      string   `json:"owner_user_id"`
 		LogoutURIs   []string `json:"post_logout_redirect_uris"`
 		RedirectURIs []string `json:"redirect_uris"`
 		AccessFormat string   `json:"access_token_format"`
@@ -88,7 +70,10 @@ type seed struct {
 		RequireDPoP  bool     `json:"dpop_bound_access_tokens"`
 		Grants       []string `json:"grant_types"`
 	}
-	Users []fixtureUser
+	Users []struct {
+		fixtureUser
+		Password string
+	}
 }
 
 // Handler swaps the entire server on reset. An in-flight request keeps its
@@ -112,7 +97,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid seed", 400)
 			return
 		}
-		app, clock, err := h.build(seed)
+		app, clock, err := h.build(r.Context(), seed)
 		if err != nil {
 			http.Error(w, "unsupported seed", 400)
 			return
@@ -157,28 +142,33 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		app.ServeHTTP(w, r)
 	}
 }
-func (h *Handler) build(s seed) (http.Handler, *atomic.Int64, error) {
+func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int64, error) {
 	clock := new(atomic.Int64)
 	clock.Store(1767225600)
 	if s.Clock != nil {
 		clock.Store(*s.Clock)
 	}
 	now := func() time.Time { return time.Unix(clock.Load(), 0) }
-	clients := registrations{}
-	for _, c := range s.Clients {
-		if _, ok := clients[c.ID]; ok || c.ID == "" {
-			return nil, nil, errors.New("invalid client ID")
-		}
-		clients[c.ID] = storedClient{registration: oauth2.RegisteredClient{Client: clientID(c.ID), PostLogoutRedirectURIs: c.LogoutURIs, RedirectURIs: c.RedirectURIs, AccessTokenFormat: c.AccessFormat, AccessTokenAlgorithm: c.AccessAlg, IDTokenAlgorithm: c.IDAlg, Public: c.Secret == "", RequireDPoP: c.RequireDPoP, GrantTypes: slices.Clone(c.Grants)}, hash: sha256.Sum256([]byte(c.Secret))}
-	}
-	users := map[string]oauth2.User{}
+	users := make(map[string]oauth2.User, len(s.Users))
+	var userFixtures []oauthtest.UserFixture
 	for _, u := range s.Users {
-		if _, ok := clients[u.ID]; ok || u.ID == "" || users[u.ID] != nil {
-			return nil, nil, errors.New("invalid or colliding user ID")
-		}
-		users[u.ID] = u
+		users[u.ID] = u.fixtureUser
+		userFixtures = append(userFixtures, oauthtest.UserFixture{User: u.fixtureUser, Username: u.Username, Password: u.Password})
 	}
-	tokens, err := oauth2.NewMemoryTokenStore(now, oauth2.ModelLookup{Client: func(_ context.Context, id string) (oauth2.Client, error) { return clients[id].registration.Client, nil }, User: func(_ context.Context, id string) (oauth2.User, error) { return users[id], nil }})
+	var clientFixtures []oauthtest.ClientFixture
+	for _, c := range s.Clients {
+		owner := users[c.OwnerID]
+		if c.OwnerID != "" && owner == nil {
+			return nil, nil, errors.New("unknown client owner")
+		}
+		reg := oauth2.RegisteredClient{Client: clientID(c.ID), Owner: owner, PostLogoutRedirectURIs: c.LogoutURIs, RedirectURIs: c.RedirectURIs, AccessTokenFormat: c.AccessFormat, AccessTokenAlgorithm: c.AccessAlg, IDTokenAlgorithm: c.IDAlg, Public: c.Secret == "", RequireDPoP: c.RequireDPoP, GrantTypes: c.Grants}
+		clientFixtures = append(clientFixtures, oauthtest.ClientFixture{Registration: reg, Secret: c.Secret})
+	}
+	clients, err := oauthtest.NewDirectory(ctx, userFixtures, clientFixtures, identity.PasswordHasher{Iterations: 1000})
+	if err != nil {
+		return nil, nil, err
+	}
+	tokens, err := oauth2.NewMemoryTokenStore(now, clients.ModelLookup())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -244,24 +234,19 @@ func (h *Handler) build(s seed) (http.Handler, *atomic.Int64, error) {
 	var exchange *oauth2.TokenExchangeGrant
 	for _, c := range s.Clients {
 		if slices.Contains(c.Grants, "password") {
-			password = &oauth2.PasswordGrant{Authenticate: func(_ context.Context, _ oauth2.Client, name, pw string) (oauth2.User, error) {
-				presented := sha256.Sum256([]byte(pw))
-				for _, u := range s.Users {
-					stored := sha256.Sum256([]byte(u.Password))
-					if subtle.ConstantTimeCompare(stored[:], presented[:]) == 1 && u.Username == name {
-						return users[u.ID], nil
-					}
-				}
-				return nil, nil
+			password = &oauth2.PasswordGrant{Authenticate: func(ctx context.Context, _ oauth2.Client, name, pw string) (oauth2.User, error) {
+				return clients.AuthenticateUser(ctx, name, pw)
 			}}
 		}
 		if slices.Contains(c.Grants, oauth2.TokenExchangeGrantType) {
-			exchange = &oauth2.TokenExchangeGrant{MayAct: func(_ context.Context, e oauth2.TokenExchangeContext) (bool, error) {
-				return slices.Contains(clients[e.Client.ClientID()].registration.GrantTypes, oauth2.TokenExchangeGrantType), nil
+			exchange = &oauth2.TokenExchangeGrant{MayAct: func(ctx context.Context, e oauth2.TokenExchangeContext) (bool, error) {
+				reg, err := clients.LookupClient(ctx, e.Client.ClientID())
+				return reg != nil && slices.Contains(reg.GrantTypes, oauth2.TokenExchangeGrantType), err
 			}}
 		}
 	}
-	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{
+	s.Users, s.Clients = nil, nil
+	options := oauth2.AuthorizationServerOptions{
 		Password: password, TokenExchange: exchange, SigningKeys: keys,
 		EndSession: func(_ context.Context, _ *http.Request, subject string) error {
 			old := active.Load()
@@ -283,7 +268,11 @@ func (h *Handler) build(s seed) (http.Handler, *atomic.Int64, error) {
 		Services:          oauth2.ServerServices{Clock: now, ResourcePolicy: resourcePolicy, Tokens: tokens, Clients: clients, AuthorizationCodes: tokens, DeviceCodes: tokens, RefreshTokens: tokens},
 		DeviceCode:        &oauth2.DeviceCodeGrant{VerificationURI: strings.TrimRight(issuer, "/") + "/verify", Lifetime: time.Duration(s.Options.DeviceLifetime) * time.Second, Interval: time.Duration(s.Options.DeviceInterval) * time.Second},
 		AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: approve}, RefreshToken: &oauth2.RefreshTokenGrant{}, ClientCredentials: &oauth2.ClientCredentialsGrant{},
-	})
+	}
+	if keys == nil {
+		options.EndSession, options.UserInfoClaims = nil, nil
+	}
+	server, err := oauth2.NewAuthorizationServer(options)
 	if err != nil {
 		return nil, nil, err
 	}

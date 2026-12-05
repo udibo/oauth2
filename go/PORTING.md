@@ -283,3 +283,18 @@ another send that completed in the meantime. Verification compares the
 reference code hash after atomically reserving an attempt. Consuming a code
 also retires older codes for the same email and purpose. The memory stores
 keep historical records for inspection and are intended for development.
+
+### Registered owners and password users
+
+A client registry returns the optional resource owner in `RegisteredClient.Owner`
+with the application client. The client-credentials grant passes that user to
+scope, resource and expiration policy and stores the same subject with the access
+token. For an ownerless registration, a signed access token uses the client ID
+as its subject and introspection omits the optional user subject. The grant
+rejects an empty user ID or one registered to any client before issuing a token.
+
+`UserService` supports ID lookup and password authentication. A password grant
+can use it from its client-aware `Authenticate` hook. The `oauthtest` package
+provides an immutable directory for both services. It validates their shared ID
+namespace at construction, keeps salted credential hashes and preserves the
+application models for policy hooks and stored-token lookups.
