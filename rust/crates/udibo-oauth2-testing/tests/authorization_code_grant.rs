@@ -1718,6 +1718,12 @@ mod exchange_table {
                 other => panic!("{name}: unknown replay_check {other}"),
             };
             assert_eq!(checked, expected_check, "{name}: replay_check");
+            if !row.consume && matches!(row.error.as_deref(), Some("store" | "server_error")) {
+                assert!(
+                    app(&fixture, &form(&code, &pkce())).is_ok(),
+                    "{name}: a failure that leaves the code claimable lets a retry succeed"
+                );
+            }
         }
     }
 
