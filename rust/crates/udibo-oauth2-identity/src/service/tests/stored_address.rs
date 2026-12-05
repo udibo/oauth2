@@ -38,8 +38,10 @@ fn width_and_case_fold(address: &str) -> String {
         .to_lowercase()
 }
 
+type Delivered = (&'static str, String, String);
+
 #[derive(Clone, Default)]
-struct Sent(Arc<Mutex<Vec<(&'static str, String, String)>>>);
+struct Sent(Arc<Mutex<Vec<Delivered>>>);
 
 impl Sent {
     fn link_hook(&self, name: &'static str) -> Arc<dyn DeliveryHook> {
@@ -66,7 +68,7 @@ impl Sent {
         })
     }
 
-    fn all(&self) -> Vec<(&'static str, String, String)> {
+    fn all(&self) -> Vec<Delivered> {
         self.0.lock().unwrap().clone()
     }
 
