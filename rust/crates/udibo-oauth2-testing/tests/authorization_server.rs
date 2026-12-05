@@ -63,18 +63,11 @@ impl Client for TestClient {
 #[derive(Clone, Debug)]
 struct TestUser {
     id: String,
-    subject: Option<String>,
 }
 
 impl User for TestUser {
     fn id(&self) -> Cow<'_, str> {
         Cow::Borrowed(&self.id)
-    }
-
-    fn subject(&self) -> Cow<'_, str> {
-        self.subject
-            .as_deref()
-            .map_or_else(|| self.id(), Cow::Borrowed)
     }
 
     fn username(&self) -> Option<std::borrow::Cow<'_, str>> {
@@ -186,7 +179,6 @@ impl Grant<App, Context> for IssueGrant {
 fn user() -> TestUser {
     TestUser {
         id: "user-1".to_owned(),
-        subject: None,
     }
 }
 
@@ -1160,17 +1152,16 @@ mod introspection {
     }
 
     #[test]
-    fn states_the_users_subject_not_its_id() {
+    fn states_the_users_id_as_sub() {
         let (server, harness) = default_server();
-        let pairwise = TestUser {
+        let other = TestUser {
             id: "user-2".to_owned(),
-            subject: Some("pairwise-2".to_owned()),
         };
-        harness.context.users.add(pairwise.clone(), "pw").unwrap();
-        let mut active = token("pairwise-token", "app");
-        active.user = Some(pairwise);
+        harness.context.users.add(other.clone(), "pw").unwrap();
+        let mut active = token("other-token", "app");
+        active.user = Some(other);
         save(&harness, active);
-        assert_eq!(answer(&server, "token=pairwise-token")["sub"], "pairwise-2");
+        assert_eq!(answer(&server, "token=other-token")["sub"], "user-2");
     }
 
     #[test]

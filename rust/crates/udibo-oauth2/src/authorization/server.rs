@@ -699,7 +699,7 @@ where
     /// `{"active": false}`. An active access token states `token_type`
     /// (`Bearer` or `DPoP`); a refresh token states none, and its `exp` is
     /// the refresh token's own. A token with a user states its
-    /// [`subject`](User::subject) as `sub` and its username; one without
+    /// [`id`](User::id) as `sub` and its username; one without
     /// states neither, and `client_id` identifies it.
     pub async fn handle_introspection_request(&self, request: &Request) -> Response {
         self.try_handle_introspection_request(request)
@@ -805,7 +805,7 @@ where
             .filter(|issuer| !issuer.is_empty())
             .map(str::to_owned);
         if let Some(user) = &token.user {
-            response.sub = Some(user.subject().into_owned());
+            response.sub = Some(user.id().into_owned());
             response.username = user
                 .username()
                 .filter(|username| !username.is_empty())

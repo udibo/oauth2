@@ -2,10 +2,12 @@ use std::borrow::Cow;
 
 /// What the servers need from an application's user type: its id.
 ///
-/// The id keys the user's tokens ([`revoke_by_user`]) and, through
-/// [`subject`](Self::subject), is the `sub` of ID tokens, UserInfo and
-/// introspection. It returns a [`Cow`] so a user keyed by a `String` borrows
-/// it and one keyed by a number or UUID formats it.
+/// The id keys the user's tokens ([`revoke_by_user`]) and is the `sub` of ID
+/// tokens, UserInfo and introspection. It returns a [`Cow`] so a user keyed by
+/// a `String` borrows it and one keyed by a number or UUID formats it.
+///
+/// A token issued to a client alone carries the client id as its subject, so
+/// user ids must not equal a client id.
 ///
 /// [`revoke_by_user`]: crate::services::TokenStore::revoke_by_user
 ///
@@ -30,18 +32,10 @@ use std::borrow::Cow;
 ///
 /// let account = Account { id: 42, email: "a@example.com".into() };
 /// assert_eq!(account.id(), "42");
-/// assert_eq!(account.subject(), "42");
 /// ```
 pub trait User {
-    /// The user's stable, unique id.
+    /// The user's stable, unique id, stated as the `sub` claim.
     fn id(&self) -> Cow<'_, str>;
-
-    /// The `sub` claim the authorization server states for the user.
-    /// Defaults to [`id`](Self::id); override it to issue another stable
-    /// identifier, such as a pairwise subject.
-    fn subject(&self) -> Cow<'_, str> {
-        self.id()
-    }
 
     /// The user's login name, stated as `username` in introspection
     /// responses (RFC 7662 section 2.2) and looked up by the password grant's
