@@ -236,7 +236,7 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `CombinedTokenReader` | `udibo_oauth2::resource::CombinedTokenReader` | resource |  |
 | `CombinedTokenReaderOptions` | `udibo_oauth2::resource::CombinedTokenReaderOptions` | resource |  |
 | `IntrospectionTokenReader` | `udibo_oauth2::resource::IntrospectionTokenReader` | resource |  |
-| `IntrospectionTokenReaderOptions` | `udibo_oauth2::resource::IntrospectionTokenReaderOptions` | resource |  |
+| `IntrospectionTokenReaderOptions` | `udibo_oauth2::resource::IntrospectionMapper` | resource | `getClient` and `getUser` become the mapper's `client` and `user`; the endpoint and credentials go to `IntrospectionTokenReader::new` with the mapper and an `HttpClient` in place of `fetch`; `fetchTimeoutMs` and `maxResponseBytes` become `with_timeout` and `with_max_response_bytes`; `Scope` is the `OAuth2Types` scope. |
 | `JwksTokenReader` | `udibo_oauth2::resource::JwksTokenReader` | resource |  |
 | `JwksTokenReaderOptions` | `udibo_oauth2::resource::JwksTokenReaderOptions` | resource |  |
 | `JwtAccessTokenClaims` | `udibo_oauth2::resource::JwtAccessTokenClaims` | resource |  |
