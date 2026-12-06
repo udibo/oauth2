@@ -165,10 +165,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `SIGNING_ALGORITHMS` | SigningAlgorithms | Available |
 | `SigningAlgorithm` | JOSE algorithm string | Available |
 | `SigningKey` | jose.JSONWebKey | Available |
-| `SigningKeyProvider` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `SigningKeyProvider` | SigningKeyProvider and NewKeyedAuthorizationServer | Available |
 | `signJwt` | SigningKeys.SignJWT | Available |
 | `StaticSigningKeyProvider` | NewSigningKeys | Available |
-| `JwtAccessTokenClient` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `JwtAccessTokenClient` | RegisteredClient.AccessTokenFormat and AccessTokenAlgorithm | Available |
 | `TokenSize` | TokenSize | Available |
 | `verifyJwt` | VerifyJWT | Available |
 | `VerifyJwtOptions` | JWTVerificationOptions; AuthorizationServer end-session handler for expired logout hints | Available |
@@ -272,7 +272,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
 | `isPublicSuffix` | IsPublicSuffix | Available |
-| `publicSuffixListInfo` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `publicSuffixListInfo` | PublicSuffixListInfo | Available |
 
 ## `@udibo/oauth2/client`
 
