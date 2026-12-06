@@ -1,10 +1,11 @@
 //! Test helpers for applications built on [`udibo_oauth2`]: in-memory stores,
-//! fixed clocks and token builders.
+//! a manual clock, and an in-memory authorization server built in one call.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 #[cfg(feature = "bff")]
 #[cfg_attr(docsrs, doc(cfg(feature = "bff")))]
 pub mod bff;
+pub mod clock;
 pub mod contract;
 #[cfg(feature = "identity")]
 #[cfg_attr(docsrs, doc(cfg(feature = "identity")))]
@@ -13,6 +14,7 @@ mod memory;
 #[cfg(feature = "identity")]
 #[cfg_attr(docsrs, doc(cfg(feature = "identity")))]
 pub mod passkeys;
+pub mod server;
 
 pub use memory::*;
 

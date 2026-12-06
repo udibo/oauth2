@@ -95,6 +95,12 @@ impl<C> StaticResolver<C> {
             context: Arc::new(context),
         }
     }
+
+    /// The context every request is handed, to reach its stores after the
+    /// resolver is built into a server.
+    pub fn context(&self) -> &Arc<C> {
+        &self.context
+    }
 }
 
 #[async_trait]
