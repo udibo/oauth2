@@ -240,6 +240,7 @@ const implemented: Record<string, string> = {
   CombinedTokenReader: "CombinedTokenReader", CombinedTokenReaderOptions: "CombinedTokenReaderOptions",
   IntrospectionTokenReader: "IntrospectionTokenReader", JwksTokenReader: "JWKSTokenReader",
   JwksTokenReaderOptions: "JWKSOptions", MemoryDpopReplayStore: "MemoryDPoPReplayStore",
+  DpopProof: "DPoPProof", DpopOptions: "DPoPVerifier and DPoPProofPolicy", DpopProofTarget: "DPoPProofTarget", DPOP_SIGNING_ALGORITHMS: "DPoPSigningAlgorithms",
   DpopReplayStore: "DPoPReplayStore", DpopNonceOptions: "DPoPNoncePolicy",
   verifyDpopProof: "DPoPVerifier.Verify", generateDpopKey: "NewDPoPKey", DpopKey: "DPoPKey",
   createDpopProof: "DPoPKey.Proof", deriveSealKey: "oauthcrypto.DeriveSealKey",
@@ -316,12 +317,12 @@ const partial: Record<string, [string, number]> = {
 
   IntrospectionTokenReaderOptions: ["IntrospectionTokenReader fields and DirectClientOptions", 425],
   MemoryDiscoveryCacheOptions: ["NewMemoryDiscoveryCache parameters", 423],
-  DpopProof: ["DPoPVerifier.Verify returns the verified thumbprint", 425],
+
   AuthorizationServer: ["AuthorizationServer", 427], AuthorizationServerOptions: ["AuthorizationServerOptions", 427],
   DirectClient: ["DirectClient", 424], DirectClientOptions: ["DirectClientOptions", 424],
   TokenResponse: ["ClientToken", 424], AuthorizationRedirect: ["AuthorizationRequest", 424],
   ResourceServer: ["BearerHandler, DPoPHandler and RequestToken", 425],
-  ResourceServerOptions: ["ResourceServerOptions", 425], AuthenticatedContext: ["RequestToken", 425], DpopOptions: ["DPoPVerifier", 425],
+  ResourceServerOptions: ["ResourceServerOptions", 425], AuthenticatedContext: ["RequestToken", 425],
   HonoResourceServer: ["net/http resource handlers", 425], ExpressResourceServer: ["net/http resource handlers", 425],
   HonoAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427], ExpressAuthorizationServer: ["AuthorizationServer.ServeHTTP", 427],
   runCodeExchangeContractTests: ["contracttest.CodeExchange and CodeClaims", 423],

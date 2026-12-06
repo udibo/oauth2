@@ -81,13 +81,13 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AuthenticationOutcome` | AuthorizationApproval | Available |
 | `satisfiesAuthenticationRequest` | SatisfiesAuthenticationRequest | Available |
 | `TokenReader` | TokenReader | Available |
-| `DPOP_SIGNING_ALGORITHMS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `DPOP_SIGNING_ALGORITHMS` | DPoPSigningAlgorithms | Available |
 | `MemoryDpopReplayStore` | MemoryDPoPReplayStore | Available |
 | `verifyDpopProof` | DPoPVerifier.Verify | Available |
 | `DpopNonceOptions` | DPoPNoncePolicy | Available |
-| `DpopOptions` | DPoPVerifier | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
-| `DpopProof` | DPoPVerifier.Verify returns the verified thumbprint | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
-| `DpopProofTarget` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `DpopOptions` | DPoPVerifier and DPoPProofPolicy | Available |
+| `DpopProof` | DPoPProof | Available |
+| `DpopProofTarget` | DPoPProofTarget | Available |
 | `DpopReplayStore` | DPoPReplayStore | Available |
 | `checkRedirectUriPattern` | CheckRedirectURIPattern | Available |
 | `isRedirectUriPattern` | IsRedirectURIPattern | Available |
