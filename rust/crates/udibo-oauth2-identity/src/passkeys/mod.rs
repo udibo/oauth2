@@ -16,7 +16,7 @@ pub use json::{
 pub use service::{
     DEFAULT_PASSKEY_ALGORITHMS, FinishPasskeyAuthentication, PASSKEY_AMR, PasskeyAlgorithm,
     PasskeyCeremony, PasskeyConfigError, PasskeyRegistration, PasskeyRelyingParty, PasskeyService,
-    PasskeyUser, PasskeyVerification,
+    PasskeyUser, PasskeyVerification, UserVerification,
 };
 pub use store::{
     MemoryPasskeyChallengeStore, MemoryPasskeyStore, Passkey, PasskeyAddResult,

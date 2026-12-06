@@ -157,6 +157,13 @@ pub struct TestPasskeyRegisterOptions {
     /// Send this attestation format and statement instead of `none`, as an
     /// authenticator that volunteers one would.
     pub attestation: Option<(String, TestCbor)>,
+    /// Report a cross-origin ceremony (`crossOrigin` true) run in an iframe
+    /// under this top-level origin.
+    pub top_origin: Option<String>,
+    /// Report this `crossOrigin` value instead of the one `top_origin`
+    /// implies, as a browser that omits `topOrigin` or a misbehaving client
+    /// would.
+    pub cross_origin: Option<bool>,
 }
 
 /// Per-call overrides for [`TestPasskeyAuthenticator::authenticate`].
@@ -176,6 +183,13 @@ pub struct TestPasskeyAuthenticateOptions {
     /// Report only the backed-up flag (BS) this way, keeping backup
     /// eligibility, as a passkey whose backup lapsed or completed would.
     pub backed_up: Option<bool>,
+    /// Report a cross-origin ceremony (`crossOrigin` true) run in an iframe
+    /// under this top-level origin.
+    pub top_origin: Option<String>,
+    /// Report this `crossOrigin` value instead of the one `top_origin`
+    /// implies, as a browser that omits `topOrigin` or a misbehaving client
+    /// would.
+    pub cross_origin: Option<bool>,
 }
 
 /// A credential a [`TestPasskeyAuthenticator`] holds.
@@ -338,6 +352,8 @@ impl TestPasskeyAuthenticator {
             "webauthn.create",
             &options.challenge,
             overrides.origin.as_deref().unwrap_or(&self.origin),
+            overrides.top_origin.as_deref(),
+            overrides.cross_origin,
         );
         let (format, statement) = overrides
             .attestation
@@ -421,6 +437,8 @@ impl TestPasskeyAuthenticator {
             "webauthn.get",
             &options.challenge,
             overrides.origin.as_deref().unwrap_or(&self.origin),
+            overrides.top_origin.as_deref(),
+            overrides.cross_origin,
         );
         let mut signed = auth_data.clone();
         signed.extend_from_slice(&digest(HashAlgorithm::Sha256, &client_data));
@@ -534,10 +552,23 @@ fn authenticator_data(
     out
 }
 
-fn client_data(kind: &str, challenge: &str, origin: &str) -> Vec<u8> {
-    json!({ "type": kind, "challenge": challenge, "origin": origin, "crossOrigin": false })
-        .to_string()
-        .into_bytes()
+fn client_data(
+    kind: &str,
+    challenge: &str,
+    origin: &str,
+    top_origin: Option<&str>,
+    cross_origin: Option<bool>,
+) -> Vec<u8> {
+    let mut data = json!({
+        "type": kind,
+        "challenge": challenge,
+        "origin": origin,
+        "crossOrigin": cross_origin.unwrap_or(top_origin.is_some()),
+    });
+    if let (Some(top_origin), Some(fields)) = (top_origin, data.as_object_mut()) {
+        fields.insert("topOrigin".to_owned(), json!(top_origin));
+    }
+    data.to_string().into_bytes()
 }
 
 fn der_integer(bytes: &[u8]) -> Vec<u8> {

@@ -1,3 +1,19 @@
+## [0.110.0](https://github.com/udibo/oauth2/compare/0.109.0...0.110.0) (2026-12-06)
+
+### ⚠ BREAKING CHANGES
+
+* **identity:** harden passkey ceremonies in both languages (#639)
+
+### Bug Fixes
+
+* **identity:** harden passkey ceremonies in both languages ([#639](https://github.com/udibo/oauth2/issues/639)) ([fecb704](https://github.com/udibo/oauth2/commit/fecb704fdf2e88e14798d5b94ab2a3ca3ba19810)), closes [#456](https://github.com/udibo/oauth2/issues/456) [#443](https://github.com/udibo/oauth2/issues/443) [#457](https://github.com/udibo/oauth2/issues/457) [#443](https://github.com/udibo/oauth2/issues/443) [#456](https://github.com/udibo/oauth2/issues/456) [#431](https://github.com/udibo/oauth2/issues/431)
+
+## [0.109.0](https://github.com/udibo/oauth2/compare/0.108.0...0.109.0) (2026-12-06)
+
+### Features
+
+* **client:** client_secret_post, request timeouts and private-network refusal ([#637](https://github.com/udibo/oauth2/issues/637)) ([e8bc984](https://github.com/udibo/oauth2/commit/e8bc9843d8016258777b7f0218fbeebf3893cd43)), closes [#346](https://github.com/udibo/oauth2/issues/346) [#352](https://github.com/udibo/oauth2/issues/352) [#353](https://github.com/udibo/oauth2/issues/353)
+
 ## [0.108.0](https://github.com/udibo/oauth2/compare/0.107.0...0.108.0) (2026-12-06)
 
 ### ⚠ BREAKING CHANGES

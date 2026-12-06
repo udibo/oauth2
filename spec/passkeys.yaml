@@ -25,11 +25,11 @@ defaults:
   - name: registration_user_verification
     value: preferred
     unit: string
-    description: Registration asks for user verification but accepts a passkey without it, and reports whether it happened.
+    description: Registration asks for user verification but accepts a passkey without it, and reports whether it happened, unless the service is configured to require it (rule user-verification-required).
   - name: authentication_user_verification
     value: preferred
     unit: string
-    description: Sign-in asks for user verification but accepts an assertion without it, and reports whether it happened.
+    description: Sign-in asks for user verification but accepts an assertion without it, and reports whether it happened, unless the service is configured to require it (rule user-verification-required).
   - name: attestation
     value: none
     unit: string
@@ -49,3 +49,29 @@ rules:
       well-formed (a CBOR map whose fmt is a text string, attStmt a map and
       authData a byte string); one that is not is refused as "invalid".
     reference: https://www.w3.org/TR/webauthn-3/#sctn-registering-a-new-credential
+  - id: rsa-key-size
+    rule: >-
+      Refuse an RS256 credential key whose modulus is under 2048 or over
+      8192 bits, leading zero bytes not counted, at registration and at
+      sign-in (a stored key outside the bounds no longer signs in). The
+      failure reason is "invalid" in both ceremonies.
+    reference: https://www.w3.org/TR/webauthn-3/#sctn-alg-identifier
+  - id: cross-origin-refused
+    rule: >-
+      Refuse a registration or sign-in whose clientDataJSON has a truthy
+      crossOrigin or a truthy topOrigin, unless crossOrigin is truthy and
+      topOrigin is a string equal to one of the relying party's allowed top
+      origins (none by default). A cross-origin response without topOrigin
+      is refused. The failure reason is "invalid". Each allowed top origin
+      must be a serialised http or https origin (no path, no trailing slash,
+      lower-case scheme and host), checked when the relying party is
+      configured.
+    reference: https://www.w3.org/TR/webauthn-3/#dom-collectedclientdata-toporigin
+  - id: user-verification-required
+    rule: >-
+      When the service is configured to require user verification, the
+      registration and sign-in options ask for userVerification "required",
+      and a registration or assertion whose authenticator data lacks the UV
+      flag is refused with the failure reason "invalid". Turning it on
+      locks out stored passkeys whose authenticator cannot verify the user.
+    reference: https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion

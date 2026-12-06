@@ -569,6 +569,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `PasskeyStore` | identity/passkey.Store | Available |
 | `PasskeyUse` | identity/passkey.Use | Available |
 | `PasskeyUser` | passkey.User | Available |
+| `PasskeyUserVerification` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
 | `PasskeyVerification` | passkey.Verification and error | Available |
 | `PasskeyVerifyFailureReason` | passkey.ErrExpired, ErrUnknown, ErrInvalid, ErrSignCount and ErrReplay | Available |
 | `StartPasskeyAuthenticationOptions` | passkey.Service.BeginAuthentication arguments | Available |

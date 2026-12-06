@@ -74,6 +74,23 @@ authorization endpoint and the token endpoint, before `acceptedScope` runs.
 unset: the server then accepts any scope your token policy accepts, but
 metadata advertises no `scopes_supported`.
 
+## Passkey ceremonies refuse cross-origin iframes and small RSA keys
+
+`PasskeyService` now refuses a registration or sign-in whose
+`clientDataJSON` says it ran in a cross-origin iframe (`crossOrigin` true, or
+a `topOrigin`), unless the top-level origin is listed in the relying party's
+new `topOrigins`. A cross-origin response without `topOrigin`, which some
+browsers send, is refused too. It also refuses an RS256 passkey whose
+modulus is under 2048 or over 8192 bits, at registration and at sign-in, so a
+stored passkey with such a key no longer signs in. A new
+`userVerification: "required"` option makes registration and sign-in ask for
+user verification and refuse a response without it.
+
+**What to do:** nothing if your sign-in page is never embedded in another
+site's page. If you embed it in a page you own on another origin, list that
+page's origin in `topOrigins`. Ask anyone with an RS256 passkey under 2048
+bits to register a new one.
+
 ## `act` in ID tokens and UserInfo comes only from the token's actor
 
 The server now sets `act` in ID tokens and UserInfo answers itself: the
