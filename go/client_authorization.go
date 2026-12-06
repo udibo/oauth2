@@ -30,6 +30,7 @@ type AuthorizationRequest struct {
 	pending *pendingAuthorization
 }
 type pendingAuthorization struct {
+	returnTo                          string
 	client                            *DirectClient
 	state, verifier, redirect, issuer string
 	alternateIssuer                   string
@@ -108,7 +109,7 @@ func (c *DirectClient) AuthorizeWithOptions(ctx context.Context, o LoginOptions)
 	for k, v := range o.Extra {
 		query.Set(k, v)
 	}
-	p := &pendingAuthorization{client: c, state: NewVerifier(), verifier: NewVerifier(), redirect: redirectURI, issuer: c.options.Issuer, alternateIssuer: alternate, requireIssuer: required, expires: c.options.Clock().Add(authRequestLifetime)}
+	p := &pendingAuthorization{client: c, state: NewVerifier(), verifier: NewVerifier(), redirect: redirectURI, issuer: c.options.Issuer, alternateIssuer: alternate, requireIssuer: required, expires: c.options.Clock().Add(c.options.AuthRequestTTL)}
 	query.Set("response_type", "code")
 	query.Set("client_id", c.options.ClientID)
 	query.Set("redirect_uri", redirectURI)
@@ -174,6 +175,11 @@ func callbackQuery(redirect, raw string) (url.Values, error) {
 // Callback validates the reply and consumes the pending request before the
 // network exchange. Its token result is for OAuth access, not user identity.
 func (a *AuthorizationRequest) Callback(ctx context.Context, raw string) (result *ClientToken, failure error) {
+	return tokenOnly(a.CallbackResult(ctx, raw))
+}
+
+// CallbackResult also returns the wire response and recorded continuation.
+func (a *AuthorizationRequest) CallbackResult(ctx context.Context, raw string) (result *ClientExchange, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if a == nil || a.pending == nil {
 		return nil, fmt.Errorf("%w: missing pending authorization", ErrInvalidCallback)
@@ -183,7 +189,7 @@ func (a *AuthorizationRequest) Callback(ctx context.Context, raw string) (result
 	if err != nil {
 		return nil, errors.Join(ErrInvalidCallback, err)
 	}
-	return tokenOnly(p.exchangeCallback(ctx, query))
+	return p.exchangeCallback(ctx, query)
 }
 
 func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.Values) (*ClientExchange, error) {
@@ -214,6 +220,7 @@ func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.V
 		return nil, err
 	}
 	result.MaxAge = p.maxAge
+	result.ReturnTo = p.returnTo
 	if limit, ok := p.maxAge.Seconds(); ok {
 		claims, err := p.client.VerifyIDToken(ctx, result.Token, "")
 		if err != nil {

@@ -164,6 +164,17 @@ the requested permissions. A missing or non-boolean decision, a mismatched
 resource, or a malformed response fails the check before it returns any grants.
 
 
+The identity service accepts a default rate limiter and per-flow overrides.
+Its optional `LogOnly` mode reports observed limits and account locks
+through `IdentityEvent.Enforced`. Credential verification and protection
+store errors still determine whether the service can authenticate a user.
+
+The test authenticator accepts per-ceremony registration and assertion options,
+including an offered algorithm, a same-RP origin, UV and backup flags, and
+a reported counter. Its stored key always has the matching COSE algorithm.
+Verifier tests that need malformed registration data supply a
+`passkey.RegistrationResponse` directly. The fixture never uses real user keys.
+
 For a standalone signed claims object, use `SigningKeys.SignJWT` and
 `VerifyJWT` with a trusted public JWK and an injected clock. The signing key
 determines the protected algorithm and key ID. The caller can set the token
@@ -751,6 +762,8 @@ process is killed during rotation, check the key set and remove the stale
 lock before retrying. Every instance must finish switching to the new key
 before the previous key's retention countdown starts.
 
+Go requires PKCE for both public and confidential authorization-code clients. A confidential registration also authenticates at the token endpoint. The legacy TypeScript options that relax these checks are tracked in [#613](https://github.com/udibo/oauth2/issues/613).
+
 For configurable authorization-code generation, pass an
 `AuthorizationCodeIssuer` to the grant. The default generates an opaque,
 random credential using the server clock and a ten-minute lifetime. Issuing
@@ -758,6 +771,8 @@ the value and storing the approved record are separate operations. An
 expired or empty result fails before the store commits.
 
 `NewResourceHandler` accepts a fixed token reader or a per-request resolver.
+Use `ResourceServer.Authenticate` to receive the verified token or an OAuth error carrying the challenge. `Protect` runs the same check as middleware. Deployments that rewrite paths can set `ResourceServerOptions.DPoPURL` to resolve the public target per request. An empty target fails verification.
+
 Set the DPoP origin from trusted application configuration. A form-encoded
 POST may carry a bearer token within the configured byte limit. The route
 can read the original body. An explicit Authorization field must be valid.
@@ -774,6 +789,13 @@ For request-specific issuers or services, mount an `AuthorizationServerResolver`
 as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
 Resolving an unknown tenant to a nil server fails closed.
+
+Pass `ApplicationClient` to application code that can use either a direct
+session or a BFF cookie. For a direct client, bind the per-user session with
+`ClientSession.ApplicationClient` and complete the redirect with
+`CallbackResult`. The result carries the continuation saved before navigation.
+The direct adapter verifies ID-token claims before returning a user and
+sends protected requests only to its configured resource origin.
 
 Direct clients can pin each protocol endpoint separately. A fixed authorization
 endpoint requires the configured issuer in the callback by default. A host that
@@ -798,8 +820,42 @@ belongs to a login session. A third-party credential records its origin and
 survives the session ending. The account session routes list, revoke and
 protect the current session using the presented credential.
 
+The tenant's organization and account management routes use credentials from
+the same issuer as the application under test. Organization membership and
+application roles are separate. An addressed invitation requires a verified
+email match, and an outstanding offer grants no permission. The tenant
+interoperability test runs the reference application's complete tenant contract
+over HTTP, including refusal, revocation and session cases.
+
+To run the same tenant suite against a Go adapter, call
+`contracttest.Tenant(t, fixture, options)` with a registered client and the path
+to the reference implementation's `typescript/` directory. Install its locked
+Node dependencies first. The kit serves the Go handler on a test-only loopback
+listener and runs the original assertions in Vitest. It includes the adapter
+in the Go module and rejects failed or skipped cases.
+
+A `SigningKeyProvider` returns an immutable `SigningKeys` snapshot. Use
+`NewKeyedAuthorizationServer` to bind the snapshot to one complete HTTP
+request, including discovery, JWKS, token generation and grant processing.
+The builder retains the application's stores across rotations. A failed key
+lookup refuses the request. Standalone JWT generators accept the same
+provider. `PublicSuffixListInfo()` reports the exact snapshot from the
+compiled Go public suffix dependency.
+
 Introspection and JWKS readers accept a `ClaimProjection` when application
 models need verified extension fields. The reader checks each model ID against
 the original claim. Each callback gets its own copy. The introspection reader
 bounds the HTTP call to five seconds and 64 KiB by default. Configure its
 `Timeout` or `MaxResponseBytes` to use another positive bound.
+
+A direct client holds a validated discovery document until the exact expiry
+reported by an external cache. Concurrent callers share one resolution.
+Use `DiscoveryNeverExpires` for an explicitly unlimited cache lifetime.
+`MemoryDiscoveryCache.Clear` drops retained entries and leaves callers
+already waiting on a load attached to it.
+
+Identity store authors can run `contracttest.RevocableSessions` and
+`contracttest.ListableSessions` independently. A `SessionFixture` seeds
+application-owned display IDs and reports whether their credentials are still
+live, including revoked, expired and idle-timed-out states. The BFF contract
+uses the same suites with its native cookies and public session IDs.

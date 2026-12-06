@@ -38,7 +38,7 @@ func TestPasskeyAuthenticator(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			reply, err := a.Register(t.Context(), c)
+			reply, err := a.RegisterWithOptions(t.Context(), c, oauthtest.RegistrationOptions{Origin: origin, Algorithm: alg, AttestationFormat: "none"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -50,7 +50,7 @@ func TestPasskeyAuthenticator(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				raw, err := a.Authenticate(t.Context(), c, "")
+				raw, err := a.AuthenticateWithOptions(t.Context(), c, oauthtest.AssertionOptions{CredentialID: reply.ID, Origin: origin, UserVerified: new(true), Synced: new(true)})
 				if err != nil {
 					t.Fatal(err)
 				}

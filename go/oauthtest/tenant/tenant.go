@@ -56,6 +56,7 @@ type TokenRequest struct {
 }
 
 type Tenant struct {
+	organizationState
 	links          map[string]accountLink
 	linkOrder      []string
 	userMetadata   map[string]map[string]json.RawMessage
@@ -105,7 +106,7 @@ func New(ctx context.Context, o Options) (*Tenant, error) {
 			return nil, err
 		}
 	}
-	t := &Tenant{links: map[string]accountLink{}, userMetadata: map[string]map[string]json.RawMessage{}, issuer: o.Issuer, directory: d, users: map[string]User{}, clients: map[string]Client{}, orgs: map[string]Organization{}, members: map[string]map[string]Membership{}, types: map[string]bool{}, removed: map[string]bool{}, roles: map[string]OrganizationRole{}, roleIDs: map[string]string{}}
+	t := &Tenant{organizationState: newOrganizationState(), links: map[string]accountLink{}, userMetadata: map[string]map[string]json.RawMessage{}, issuer: o.Issuer, directory: d, users: map[string]User{}, clients: map[string]Client{}, orgs: map[string]Organization{}, members: map[string]map[string]Membership{}, types: map[string]bool{}, removed: map[string]bool{}, roles: map[string]OrganizationRole{}, roleIDs: map[string]string{}}
 	policy, err := oauth2.NewDefaultTokenPolicy(oauth2.TokenPolicyOptions{Clock: o.Clock})
 	if err != nil {
 		return nil, err
@@ -141,9 +142,7 @@ func (p tenantPolicy) AcceptedScope(ctx context.Context, sub oauth2.GrantSubject
 	if err != nil {
 		return oauth2.ScopeDecision{}, err
 	}
-	if !sub.Scope.Present() {
-		return oauth2.ScopeDecision{Kind: oauth2.GrantScope, Scope: allowed}, nil
-	}
+
 	if !allowed.Contains(sub.Scope) {
 		return oauth2.ScopeDecision{}, nil
 	}
@@ -228,7 +227,7 @@ func (t *Tenant) AddOrganization(o Organization) error {
 	if o.Name == "" {
 		o.Name = o.Slug
 	}
-	t.orgs[o.ID] = o
+	t.storeOrganization(o, nil)
 	t.members[o.ID] = map[string]Membership{}
 	t.orgOrder = append(t.orgOrder, o.ID)
 	return nil
@@ -242,14 +241,21 @@ func (t *Tenant) AddMember(org, user string, m Membership) error {
 	if len(m.Roles) == 0 {
 		m.Roles = []string{"member"}
 	}
-	m.Roles = slices.Clone(m.Roles)
 	m.Permissions = slices.Clone(m.Permissions)
+	t.resetSeats(org, user)
+	delete(t.members[org], user)
+	for _, role := range m.Roles {
+		t.acceptSeat(org, user, role, "")
+	}
+	m.Roles = t.members[org][user].Roles
 	t.members[org][user] = m
 	return nil
 }
 func (t *Tenant) RemoveMember(org, user string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.resetSeats(org, user)
+	t.clearAssignments(org, user)
 	delete(t.members[org], user)
 }
 func (t *Tenant) RegisterResourceType(typ string) error {
@@ -423,6 +429,11 @@ func (t *Tenant) permissions(user, org string, res *oauth2.CheckResource) map[st
 	add(t.users[user].Permissions)
 	if res == nil {
 		add(t.members[org][user].Permissions)
+		for k := range t.assignments {
+			if k.org == org && k.user == user {
+				add(t.roles[k.role].Permissions)
+			}
+		}
 		return held
 	}
 	for _, g := range t.grants {

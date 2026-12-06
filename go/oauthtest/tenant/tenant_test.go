@@ -104,7 +104,9 @@ func TestTenantResources(t *testing.T) {
 		must(f.AddClient(ctx, tenant.Client{ID: id, Secret: "secret", Grants: []oauth2.GrantType{oauth2.ClientCredentialsGrantType}, Scopes: []string{reader}, MachinePermissions: permissions}))
 		c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: issuer, ClientID: id, ClientSecret: "secret", Clock: clock, HTTPClient: native})
 		must(err)
-		token, err := c.ClientCredentialsToken(ctx, oauth2.Scope{})
+		requested, err := oauth2.NewScope(reader)
+		must(err)
+		token, err := c.ClientCredentialsToken(ctx, requested)
 		must(err)
 		if token.RefreshToken != "" {
 			t.Fatal("machine refresh credential")

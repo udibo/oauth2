@@ -96,7 +96,9 @@ describe("idp dev", () => {
     expect(idp.banner).toContain(
       "Reachable from: this machine only (loopback)",
     );
-    expect(idp.banner).toContain(`Admin token: ${ADMIN_TOKEN}`);
+    expect(idp.banner).toContain(
+      "Admin token: from --admin-token (not printed)",
+    );
     expect(idp.stderr()).not.toContain("No OIDC_SIGNING_KEY");
     expect(await idp.stop()).toBe(0);
   });
@@ -191,23 +193,34 @@ describe("idp dev", () => {
   });
 
   it("takes the admin token from IDP_ADMIN_TOKEN when no flag is given", async () => {
-    const idp = await startIdp([], { IDP_ADMIN_TOKEN: "from-environment" });
+    const idp = await startIdp([], {
+      IDP_ADMIN_TOKEN: "from-environment-token",
+    });
 
-    expect(idp.banner).toContain("Admin token: from-environment");
+    expect(idp.banner).toContain(
+      "Admin token: from IDP_ADMIN_TOKEN (not printed)",
+    );
+    expect(idp.banner).not.toContain("from-environment-token");
     const rejected = await fetch(`${idp.url}/__admin/state`);
     expect(rejected.status).toBe(401);
     const accepted = await fetch(`${idp.url}/__admin/state`, {
-      headers: { "x-admin-token": "from-environment" },
+      headers: { "x-admin-token": "from-environment-token" },
     });
     expect(accepted.status).toBe(200);
   });
 
   it("lets the --admin-token flag win over IDP_ADMIN_TOKEN", async () => {
     const idp = await startIdp(["--admin-token", ADMIN_TOKEN], {
-      IDP_ADMIN_TOKEN: "from-environment",
+      IDP_ADMIN_TOKEN: "from-environment-token",
     });
 
-    expect(idp.banner).toContain(`Admin token: ${ADMIN_TOKEN}`);
+    expect(idp.banner).toContain(
+      "Admin token: from --admin-token (not printed)",
+    );
+    const accepted = await fetch(`${idp.url}/__admin/state`, {
+      headers: { "x-admin-token": ADMIN_TOKEN },
+    });
+    expect(accepted.status).toBe(200);
   });
 
   it("seeds users and clients from the config file and lists them", async () => {
@@ -322,10 +335,14 @@ describe("idp dev", () => {
   it("accepts --flag=value as well as --flag value", async () => {
     const idp = await startIdp([
       "--hostname=127.0.0.1",
-      "--admin-token=equals-form",
+      "--admin-token=equals-form-token",
     ]);
 
-    expect(idp.banner).toContain("Admin token: equals-form");
+    expect(idp.banner).toContain("Admin token: from --admin-token");
+    const accepted = await fetch(`${idp.url}/__admin/state`, {
+      headers: { "x-admin-token": "equals-form-token" },
+    });
+    expect(accepted.status).toBe(200);
     expect(idp.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
   });
 
@@ -389,11 +406,17 @@ describe("idp dev", () => {
     [["--port"], "--port requires a value"],
     [["--port="], "--port requires a value"],
     [["--config"], "--config requires a value"],
+    [["--unsafe-remote-access=yes"], "unknown option (not shown)"],
+    [["--bogus"], "unknown option --bogus"],
+    [["--admin-tokn=SECRET"], "unknown option (not shown)"],
     [
-      ["--unsafe-remote-access=yes"],
-      'unknown option "--unsafe-remote-access=yes"',
+      ["--admin-token", "--unsafe-remote-access"],
+      "--admin-token requires a value, got the option --unsafe-remote-access",
     ],
-    [["--bogus"], 'unknown option "--bogus"'],
+    [
+      ["--admin-token", "short"],
+      "the admin token must be at least 16 characters",
+    ],
   ])("rejects %j with %s", async (args, message) => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
 

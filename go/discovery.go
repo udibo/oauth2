@@ -14,10 +14,14 @@ import (
 const DefaultDiscoveryTTL = time.Hour
 const DefaultDiscoveryCacheMaxEntries = 100
 
+// DiscoveryNeverExpires explicitly selects an unlimited discovery lifetime.
+const DiscoveryNeverExpires time.Duration = -1
+
 // DiscoveryEntry holds the issuer metadata document and its cache deadline.
 type DiscoveryEntry struct {
-	Metadata  json.RawMessage
-	ExpiresAt time.Time
+	Metadata     json.RawMessage
+	ExpiresAt    time.Time
+	NeverExpires bool
 }
 
 type DiscoveryLoader func(context.Context) (json.RawMessage, error)
@@ -53,7 +57,7 @@ type MemoryDiscoveryCache struct {
 // NewMemoryDiscoveryCache constructs a cache. The reference defaults are
 // time.Hour and 100 entries. A zero TTL or capacity disables retained results.
 func NewMemoryDiscoveryCache(now Clock, ttl time.Duration, capacity int) *MemoryDiscoveryCache {
-	if now == nil || ttl < 0 || capacity < 0 {
+	if now == nil || ttl < 0 && ttl != DiscoveryNeverExpires || capacity < 0 {
 		panic("oauth2: invalid discovery cache configuration")
 	}
 	return &MemoryDiscoveryCache{now: now, ttl: ttl, limit: capacity, cached: make(map[string]*list.Element), pending: make(map[string]*discoveryLoad)}
@@ -67,6 +71,30 @@ func copyEntry(entry DiscoveryEntry) DiscoveryEntry {
 // Resolve loads once for overlapping callers. Cancelling the last waiter
 // abandons the load. Each caller owns the bytes in its returned document.
 func (c *MemoryDiscoveryCache) Resolve(ctx context.Context, issuer string, load DiscoveryLoader) (DiscoveryEntry, error) {
+	return c.resolveEntry(ctx, issuer, func(ctx context.Context) (DiscoveryEntry, error) {
+		doc, err := load(ctx)
+		if err != nil {
+			return DiscoveryEntry{}, err
+		}
+		entry := DiscoveryEntry{Metadata: doc, NeverExpires: c.ttl == DiscoveryNeverExpires}
+		if !entry.NeverExpires {
+			entry.ExpiresAt = c.now().Add(c.ttl)
+		}
+		return entry, nil
+	})
+}
+
+// Clear drops cached documents. Existing callers still share and publish an in-flight load.
+func (c *MemoryDiscoveryCache) Clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.cached)
+	c.recent.Init()
+}
+
+func (e DiscoveryEntry) fresh(now time.Time) bool { return e.NeverExpires || now.Before(e.ExpiresAt) }
+
+func (c *MemoryDiscoveryCache) resolveEntry(ctx context.Context, issuer string, load func(context.Context) (DiscoveryEntry, error)) (DiscoveryEntry, error) {
 	if err := ctx.Err(); err != nil {
 		return DiscoveryEntry{}, err
 	}
@@ -74,7 +102,7 @@ func (c *MemoryDiscoveryCache) Resolve(ctx context.Context, issuer string, load 
 	c.mu.Lock()
 	if el := c.cached[key]; el != nil {
 		item := el.Value.(cachedIssuer)
-		if c.now().Before(item.entry.ExpiresAt) {
+		if item.entry.fresh(c.now()) {
 			c.recent.MoveToFront(el)
 			c.mu.Unlock()
 			return copyEntry(item.entry), nil
@@ -120,9 +148,9 @@ func (c *MemoryDiscoveryCache) forget(issuer string, observed DiscoveryEntry) {
 	}
 }
 
-func (c *MemoryDiscoveryCache) fetch(ctx context.Context, key string, f *discoveryLoad, load DiscoveryLoader) {
+func (c *MemoryDiscoveryCache) fetch(ctx context.Context, key string, f *discoveryLoad, load func(context.Context) (DiscoveryEntry, error)) {
 	defer f.cancel()
-	doc, err := load(ctx)
+	entry, err := load(ctx)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	defer close(f.done)
@@ -134,9 +162,18 @@ func (c *MemoryDiscoveryCache) fetch(ctx context.Context, key string, f *discove
 	if err != nil {
 		return
 	}
-	f.entry = DiscoveryEntry{bytes.Clone(doc), c.now().Add(c.ttl)}
-	if c.limit == 0 || c.ttl == 0 {
+	f.entry = copyEntry(entry)
+	now := c.now()
+	if c.limit == 0 || !f.entry.fresh(now) {
 		return
+	}
+	if c.recent.Len() >= c.limit {
+		for key, el := range c.cached {
+			if !el.Value.(cachedIssuer).entry.fresh(now) {
+				c.recent.Remove(el)
+				delete(c.cached, key)
+			}
+		}
 	}
 	c.cached[key] = c.recent.PushFront(cachedIssuer{key, f.entry})
 	if c.recent.Len() > c.limit {

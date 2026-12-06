@@ -23,6 +23,9 @@ type ResourceContext struct {
 // ResourceServerOptions configures a protected handler. Supply Services or
 // Resolve. MaxTokenBodyBytes defaults to 16 KiB for form-encoded POST bodies.
 type ResourceServerOptions struct {
+	// DPoPURL resolves the trusted public target when a proxy rewrites paths.
+	// Returning an empty target or an error refuses the request.
+	DPoPURL           func(context.Context, *http.Request, ResourceContext) (string, error)
 	ProofPolicy       DPoPProofPolicy
 	Nonce             DPoPNoncePolicy
 	Services          *ResourceContext
@@ -38,8 +41,49 @@ type ResourceServerOptions struct {
 
 // NewResourceHandler protects next with a static or request-scoped reader.
 func NewResourceHandler(o ResourceServerOptions, next http.Handler) (http.Handler, error) {
-	if (o.Services == nil) == (o.Resolve == nil) || o.Clock == nil || next == nil {
-		return nil, errors.New("one resource configuration, a clock and a handler are required")
+	if next == nil {
+		return nil, errors.New("resource handler required")
+	}
+	server, err := NewResourceServer(o)
+	if err != nil {
+		return nil, err
+	}
+	return server.Protect(next), nil
+}
+
+// ResourceServer verifies credentials for a resource and its middleware.
+type ResourceServer struct {
+	check  resourceCheck
+	format ErrorFormat
+}
+
+// Authenticate returns the verified token or the protocol error, including its
+// challenge headers. A form credential remains readable by subsequent handlers.
+func (s *ResourceServer) Authenticate(ctx context.Context, r *http.Request) (*Token, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if r == nil || r.URL == nil {
+		return nil, errors.New("resource request required")
+	}
+	t, e := s.check(ctx, r)
+	if e != nil {
+		return nil, e
+	}
+	return t, nil
+}
+
+// Protect makes the verified token available through RequestToken.
+func (s *ResourceServer) Protect(next http.Handler) http.Handler {
+	if next == nil {
+		panic("oauth2: resource handler required")
+	}
+	return resourceMiddleware(s.check, s.format, next)
+}
+
+func NewResourceServer(o ResourceServerOptions) (*ResourceServer, error) {
+	if (o.Services == nil) == (o.Resolve == nil) || o.Clock == nil {
+		return nil, errors.New("one resource configuration and a clock are required")
 	}
 	policy, err := o.ProofPolicy.snapshot(o.Replay, o.Nonce)
 	if err != nil {
@@ -61,7 +105,7 @@ func NewResourceHandler(o ResourceServerOptions, next http.Handler) (http.Handle
 		o.MaxTokenBodyBytes = 16 << 10
 	}
 	settings := resourceProtection{realm: realm, format: o.ErrorFormat, skew: o.ClockSkew, formLimit: o.MaxTokenBodyBytes}
-	build := func(s ResourceContext) (http.Handler, error) {
+	build := func(s ResourceContext) (resourceCheck, error) {
 		if s.Tokens == nil {
 			return nil, errors.New("resource token reader required")
 		}
@@ -69,38 +113,52 @@ func NewResourceHandler(o ResourceServerOptions, next http.Handler) (http.Handle
 		var origin string
 		if o.Replay != nil {
 			var err error
-			origin, err = resourceDPoPOrigin(s.Origin)
+			if o.DPoPURL == nil {
+				origin, err = resourceDPoPOrigin(s.Origin)
+			}
 			if err != nil {
 				return nil, err
 			}
 			verifier = &DPoPVerifier{Clock: o.Clock, Replay: o.Replay, Policy: policy, Nonce: o.Nonce}
 		}
-		return protectedHandler(s.Tokens, o.Clock, o.Scope.allows, next, origin, verifier, settings), nil
-	}
-	if o.Services != nil {
-		return build(*o.Services)
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s, err := o.Resolve(r.Context(), r)
-		if err == nil {
-			var h http.Handler
-			h, err = build(s)
-			if err == nil {
-				h.ServeHTTP(w, r)
-				return
-			}
+		local := settings
+		if o.DPoPURL != nil {
+			local.resolveTarget = func(ctx context.Context, r *http.Request) (string, error) { return o.DPoPURL(ctx, r, s) }
 		}
-		w.Header().Set("Cache-Control", "no-store")
-		_ = ProtocolError(err).Write(w, o.ErrorFormat)
-	}), nil
+		return func(ctx context.Context, r *http.Request) (*Token, *Error) {
+			return verifyResource(ctx, r, s.Tokens, o.Clock, o.Scope.allows, origin, verifier, local)
+		}, nil
+	}
+	server := &ResourceServer{format: o.ErrorFormat}
+	if o.Services != nil {
+		server.check, err = build(*o.Services)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		server.check = func(ctx context.Context, r *http.Request) (*Token, *Error) {
+			s, err := o.Resolve(ctx, r)
+			if err != nil {
+				return nil, ProtocolError(err)
+			}
+			check, err := build(s)
+			if err != nil {
+				return nil, ProtocolError(err)
+			}
+			return check(ctx, r)
+		}
+	}
+	return server, nil
 }
 
 type resourceProtection struct {
-	proofTarget string
-	realm       string
-	format      ErrorFormat
-	skew        time.Duration
-	formLimit   int64
+	requireUser   bool
+	resolveTarget func(context.Context, *http.Request) (string, error)
+	proofTarget   string
+	realm         string
+	format        ErrorFormat
+	skew          time.Duration
+	formLimit     int64
 }
 
 func resourceDPoPOrigin(origin string) (string, error) {

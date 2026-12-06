@@ -352,7 +352,7 @@ describe("oidc rotate", () => {
     expect(printed.previous).toStrictEqual([es256]);
   });
 
-  it("leaves no temporary key file behind when --out cannot be replaced", async () => {
+  it("refuses an --out that is not a regular file, leaving nothing behind", async () => {
     const jwk = await privateJwk();
     const keys = await writeKeys(jwk);
     const out = join(directory, "a-directory");
@@ -368,14 +368,97 @@ describe("oidc rotate", () => {
     ]);
 
     expect(result.code).toBe(1);
-    expect(result.stderr).toMatch(
-      /^error: could not write the --out file \(E[A-Z]+\)$/,
+    expect(result.stderr).toBe(
+      "error: --out must be a regular file or a new path",
     );
     expect((await readdir(directory)).sort()).toStrictEqual([
       "a-directory",
       "keys.json",
     ]);
   });
+
+  it("refuses a current key with no alg that is neither RSA nor P-256", async () => {
+    const { alg: _alg, ...p384 } = {
+      ...(await privateJwk()),
+      crv: "P-384",
+    };
+    const keys = await writeKeys({ current: [await privateJwk(), p384] });
+
+    const result = await rotate([
+      "--keys",
+      keys,
+      "--stdout",
+      "--token-lifetime",
+      "60",
+    ]);
+
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toBe(
+      `error: ${keys} current[1] has no alg; add the key's "alg"`,
+    );
+  });
+
+  it("prints the key set with --stdout and writes the same set to --out", async () => {
+    const keys = await writeKeys(await privateJwk());
+    const out = join(directory, "rotated.json");
+
+    const result = await rotate([
+      "--keys",
+      keys,
+      "--out",
+      out,
+      "--stdout",
+      "--token-lifetime",
+      "60",
+    ]);
+
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toStrictEqual(await readKeySet(out));
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "says which owner, group or mode the rewritten --out lost",
+    async () => {
+      const keys = await writeKeys(await privateJwk());
+      await chmod(keys, 0o640);
+
+      const result = await rotate([
+        "--keys",
+        keys,
+        "--out",
+        keys,
+        "--token-lifetime",
+        "60",
+      ]);
+
+      expect(result.code).toBe(0);
+      expect((await stat(keys)).mode & 0o777).toBe(0o600);
+      expect(result.stderr).toContain(
+        "\nThe rewritten key file is private to this user (mode 600); it had mode 640. Restore what the service that reads it needs.",
+      );
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "says nothing about permissions when the rewritten --out was already private",
+    async () => {
+      const keys = await writeKeys(await privateJwk());
+      await chmod(keys, 0o600);
+
+      const result = await rotate([
+        "--keys",
+        keys,
+        "--out",
+        keys,
+        "--token-lifetime",
+        "60",
+      ]);
+
+      expect(result.code).toBe(0);
+      expect(result.stderr).not.toContain("rewritten key file");
+    },
+  );
 
   it("names a key without kid by the thumbprint the provider publishes it under", async () => {
     const { kid: _kid, ...old } = await privateJwk();

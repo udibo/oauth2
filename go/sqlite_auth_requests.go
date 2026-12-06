@@ -56,7 +56,7 @@ func (s *SQLiteAuthRequestStorage) Set(ctx context.Context, key string, r AuthRe
 		return err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `DELETE FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner=? AND created<=?`, s.namespace, s.owner, now.Add(-authRequestLifetime).UnixMilli())
+	_, err = tx.ExecContext(ctx, `DELETE FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner=? AND COALESCE(json_extract(CAST(record AS TEXT),'$.expiresAt'),created+?)<=?`, s.namespace, s.owner, authRequestLifetime.Milliseconds(), now.UnixMilli())
 	if err != nil {
 		return err
 	}
@@ -116,6 +116,6 @@ func (s *SQLiteAuthRequestStorage) Clear(ctx context.Context) error {
 		_, err := s.db.ExecContext(ctx, `DELETE FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner=?`, s.namespace, s.owner)
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner='' AND created<=?`, s.namespace, s.clock().Add(-authRequestLifetime).UnixMilli())
+	_, err := s.db.ExecContext(ctx, `DELETE FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner='' AND COALESCE(json_extract(CAST(record AS TEXT),'$.expiresAt'),created+?)<=?`, s.namespace, authRequestLifetime.Milliseconds(), s.clock().UnixMilli())
 	return err
 }

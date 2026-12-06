@@ -17,9 +17,11 @@ import {
   jwtAudienceOf,
   loadDevIdpConfig,
 } from "./config.ts";
+import { shownArgument } from "../_arguments.ts";
 import {
   ADMIN_TOKEN_HEADER,
   isLoopbackHostname,
+  MIN_ADMIN_TOKEN_LENGTH,
   startDevIdentityProvider,
 } from "./server.ts";
 
@@ -44,6 +46,32 @@ const VALUE_FLAGS = [
 ];
 const BOOLEAN_FLAGS = ["--unsafe-remote-access"];
 
+/** `idp dev --help`. */
+export function idpDevHelp(): string {
+  return [
+    "Usage: udibo-oauth2 idp dev [--config <file>] [--port <number>]",
+    "                            [--hostname <host>] [--issuer <url>]",
+    "                            [--admin-token <token>] [--unsafe-remote-access]",
+    "",
+    "Runs a local OpenID provider for development and CI, with seeded users and",
+    "clients and /__admin/ endpoints that mint tokens. State is in memory.",
+    "",
+    "Options:",
+    "  --config <file>         Config file. Default: a built-in demo config.",
+    "  --port <number>         Port to listen on. 0 picks a free port.",
+    "  --hostname <host>       Address to bind. Default: loopback.",
+    "  --issuer <url>          Issuer URL. Default: derived from the bind address.",
+    `  --admin-token <token>   Token for /__admin/ requests, at least ${MIN_ADMIN_TOKEN_LENGTH}`,
+    `                          characters. Default: ${ADMIN_TOKEN_VARIABLE}, else a`,
+    "                          random one. Prefer the variable: other local users",
+    "                          can read a command line.",
+    "  --unsafe-remote-access  Allow binding an address that is not loopback.",
+    "",
+    `${SIGNING_KEY_VARIABLE} holds the signing key; without it or a "signingKey"`,
+    "in the config, a key is generated for this process.",
+  ].join("\n");
+}
+
 function parseIdpDevArgs(args: string[]): IdpDevArgs {
   const parsed: IdpDevArgs = {};
   for (let index = 0; index < args.length; index++) {
@@ -56,7 +84,7 @@ function parseIdpDevArgs(args: string[]): IdpDevArgs {
     }
     if (!VALUE_FLAGS.includes(flag)) {
       throw new Error(
-        `unknown option "${argument}" (expected one of: ${[
+        `unknown option ${shownArgument(argument)} (expected one of: ${[
           ...VALUE_FLAGS,
           ...BOOLEAN_FLAGS,
         ].join(", ")})`,
@@ -66,6 +94,11 @@ function parseIdpDevArgs(args: string[]): IdpDevArgs {
       separator === -1 ? args[++index] : argument.slice(separator + 1);
     if (value === undefined || value.length === 0) {
       throw new Error(`${flag} requires a value`);
+    }
+    if (separator === -1 && value.startsWith("--")) {
+      throw new Error(
+        `${flag} requires a value, got the option ${shownArgument(value)}`,
+      );
     }
     if (flag === "--config") parsed.configPath = value;
     if (flag === "--hostname") parsed.hostname = value;
@@ -175,10 +208,17 @@ export async function idpDev(
   if (options.issuer !== undefined) config.issuer = options.issuer;
 
   const { keys, source } = await resolveSigningKeys(config);
+  const fromVariable = readVariable(ADMIN_TOKEN_VARIABLE);
+  const adminTokenSource =
+    options.adminToken !== undefined
+      ? "--admin-token"
+      : fromVariable !== undefined
+        ? ADMIN_TOKEN_VARIABLE
+        : undefined;
   const idp = await startDevIdentityProvider({
     config,
     signingKeys: keys,
-    adminToken: options.adminToken ?? readVariable(ADMIN_TOKEN_VARIABLE),
+    adminToken: options.adminToken ?? fromVariable,
     allowRemoteAccess: options.allowRemoteAccess,
   });
   const loopback = isLoopbackHostname(idp.hostname);
@@ -223,9 +263,13 @@ export async function idpDev(
           : "optional (requirePKCE is false; a client may omit code_challenge)"
       }`,
       "",
-      `Admin token: ${idp.adminToken}`,
+      adminTokenSource
+        ? `Admin token: from ${adminTokenSource} (not printed)`
+        : `Admin token: ${idp.adminToken}`,
       `  Send it as the ${ADMIN_TOKEN_HEADER} header on every /__admin/ request.`,
-      `  Set ${ADMIN_TOKEN_VARIABLE} or --admin-token to choose it yourself.`,
+      ...(adminTokenSource
+        ? []
+        : [`  Set ${ADMIN_TOKEN_VARIABLE} to choose it yourself.`]),
       "",
       ...describeSeed(config),
     ].join("\n"),
@@ -234,8 +278,10 @@ export async function idpDev(
   if (!loopback) {
     console.error(
       `\nWARNING: bound to ${idp.hostname}, which is not loopback. Anyone who ` +
-        `can reach this port and read the admin token can mint tokens for any ` +
-        `seeded user. Only do this on a network you control, such as a CI ` +
+        `can reach this port can sign in with a seeded user's password and use ` +
+        `a client's secret (the demo config's are public), and anyone who also ` +
+        `holds the admin token can mint tokens for any seeded user. One-click ` +
+        `sign-in is off. Only do this on a network you control, such as a CI ` +
         `job's private network.`,
     );
   }

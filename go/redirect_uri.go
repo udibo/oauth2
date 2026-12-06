@@ -10,6 +10,9 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
+// PublicSuffixListInfo identifies the upstream list revision compiled into this binary.
+func PublicSuffixListInfo() string { return publicsuffix.List.String() }
+
 // IsPublicSuffix uses the Mozilla list, including its private domain section.
 func IsPublicSuffix(domain string) bool {
 	suffix, _ := publicsuffix.PublicSuffix(domain)
