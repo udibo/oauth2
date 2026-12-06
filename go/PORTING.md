@@ -654,18 +654,18 @@ malformed or unsupported name yields `unsupported_grant_type`.
 
 ### OAuth scopes
 
-`Scope` is an immutable, ordered set. Use `ParseScope` for an OAuth scope
+`Scope` is an immutable, ordered set. A syntax error from a parser or storage decoder is `ErrScopeSyntax`. Request parameters with that error receive `invalid_scope`. Storage failures receive `server_error`. Use `ParseScope` for an OAuth scope
 string or `NewScope` for individual tokens. Its zero value represents omission.
 An explicitly empty scope is present and serializes as the empty string.
 `Contains` and `Equal` compare membership, and `Tokens` returns a copy in
-first-seen order. Union and intersection preserve that order.
+first-seen order. Union, intersection and difference preserve that order.
 
 The direct client, grant subjects, policy hooks, token readers and consent
 use this value. An issuer policy can expand a machine or password grant at
 issuance. Consent, device approval, refresh and delegated exchange remain
 bounded by the permissions already approved. Resource handlers default to
 exact containment. A resource with a permission hierarchy can supply
-`ScopeRequirement.Satisfies`, which runs after credential verification.
+`ScopeRequirement.Satisfies`, which runs after credential verification. A handler can apply the same predicate to another required scope with `ResourceServer.HasScope`.
 
 
 ### Store contract fixtures

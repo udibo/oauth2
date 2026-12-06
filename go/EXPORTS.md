@@ -35,7 +35,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `User` | User | Available |
 | `OAuth2Types` | Client and User interfaces with application-defined concrete models | Available |
 | `Scope` | Scope | Available |
-| `ScopeSyntaxError` | *Error with code invalid_scope | Available |
+| `ScopeSyntaxError` | ErrScopeSyntax, checked with errors.Is | Available |
 | `Authorization` | Authorization | Available |
 | `authorizationFromClaims` | AuthorizationFromClaims | Available |
 | `AuthorizationFailure` | AuthorizationFailure | Available |
