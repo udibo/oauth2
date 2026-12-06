@@ -1,6 +1,8 @@
 package passkey
 
 import (
+	"github.com/udibo/oauth2/go/identity"
+
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -48,6 +50,10 @@ const (
 func DefaultAlgorithms() []Algorithm { return []Algorithm{EdDSA, ES256, RS256} }
 
 type Options struct {
+	// Limiter applies to bound users and to caller-selected anonymous buckets.
+	Limiter identity.AttemptLimiter
+	LogOnly bool
+	OnEvent func(context.Context, Event)
 	// Algorithms selects the allowed registration keys, in preference order.
 	// Existing credentials remain usable on toolchains able to verify them.
 	Algorithms []Algorithm
@@ -240,6 +246,12 @@ type Verification struct {
 // FinishRegistration consumes the ceremony before validating the reply. An
 // attestation statement is checked for a well-formed map and ignored.
 func (s *Service) FinishRegistration(ctx context.Context, ceremony, session, user, name string, reply RegistrationResponse) (*Verification, error) {
+	result, err := s.finishRegistration(ctx, ceremony, session, user, name, reply)
+	s.report(ctx, "registration", user, reply.ID, result, err)
+	return result, err
+}
+
+func (s *Service) finishRegistration(ctx context.Context, ceremony, session, user, name string, reply RegistrationResponse) (*Verification, error) {
 	c, err := s.take(ctx, ceremony, session, user, "registration")
 	if err != nil {
 		return nil, err
@@ -299,10 +311,53 @@ func (s *Service) FinishRegistration(ctx context.Context, ceremony, session, use
 // FinishAuthentication verifies the signed WebAuthn assertion against the
 // stored key, then conditionally commits its counter before returning a user.
 func (s *Service) FinishAuthentication(ctx context.Context, ceremony, session, user string, reply []byte) (*Verification, error) {
-	c, err := s.take(ctx, ceremony, session, user, "authentication")
-	if err != nil {
-		return nil, err
+	return s.FinishAuthenticationWithKey(ctx, ceremony, session, user, reply, "")
+}
+
+// FinishAuthenticationWithKey lets a host give discoverable sign-in attempts
+// a trusted anonymous rate-limit bucket. A bound user always takes precedence.
+func (s *Service) FinishAuthenticationWithKey(ctx context.Context, ceremony, session, user string, reply []byte, anonymousKey string) (*Verification, error) {
+	c, challengeErr := s.take(ctx, ceremony, session, user, "authentication")
+	// Take first, so a limited or malformed attempt still spends the challenge.
+	key := ""
+	if user != "" {
+		key = "passkey:verify:" + user
+	} else if anonymousKey != "" {
+		key = "passkey:verify:anonymous:" + anonymousKey
 	}
+	id := ""
+	if s.opts.OnEvent != nil && len(reply) <= 131072 {
+		var header struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(reply, &header) == nil && len(header.ID) <= 1400 {
+			id = header.ID
+		}
+	}
+	if key != "" && s.opts.Limiter != nil {
+		state, err := s.opts.Limiter.Check(ctx, key)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil || !state.Allowed {
+			s.emit(ctx, Event{Type: "passkey.verify.rate_limited", UserID: user, CredentialID: id})
+			if !s.opts.LogOnly {
+				return nil, errors.Join(&identity.AccountError{Code: "rate_limited", RetryAfter: state.RetryAfter}, err)
+			}
+		}
+	}
+	var v *Verification
+	err := challengeErr
+	if err == nil {
+		v, err = s.verifyAuthentication(ctx, c, user, reply)
+	}
+	if err == nil && key != "" && s.opts.Limiter != nil {
+		_ = s.opts.Limiter.Reset(ctx, key)
+	}
+	s.report(ctx, "verify", user, id, v, err)
+	return v, err
+}
+func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user string, reply []byte) (*Verification, error) {
 	if len(reply) > 131072 {
 		return nil, ErrInvalid
 	}
