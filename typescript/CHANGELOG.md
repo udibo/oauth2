@@ -1,3 +1,13 @@
+## [0.113.0](https://github.com/udibo/oauth2/compare/0.112.0...0.113.0) (2026-12-06)
+
+### ⚠ BREAKING CHANGES
+
+* **identity:** give the identity seams plain names, add the 1.0 codemod (#647)
+
+### Bug Fixes
+
+* **identity:** give the identity seams plain names, add the 1.0 codemod ([#647](https://github.com/udibo/oauth2/issues/647)) ([30d6ded](https://github.com/udibo/oauth2/commit/30d6ded4c5aa1792140b3738789050c2308cb50e)), closes [#490](https://github.com/udibo/oauth2/issues/490)
+
 ## [0.112.0](https://github.com/udibo/oauth2/compare/0.111.0...0.112.0) (2026-12-06)
 
 ### ⚠ BREAKING CHANGES

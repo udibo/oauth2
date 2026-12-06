@@ -222,9 +222,9 @@ fn too_large(label: &str, limits: HttpLimits) -> OAuth2Error {
 
 /// Whether `address` is publicly routable: not loopback, private (RFC 1918),
 /// shared (RFC 6598), link-local, unique-local, multicast, unspecified,
-/// documentation, benchmarking or another special-purpose range. An IPv6
-/// address that embeds an IPv4 one (mapped, NAT64 or 6to4) is judged by the
-/// IPv4 address.
+/// documentation, benchmarking, 6to4 or another special-purpose range, as
+/// `conformance/vectors/private-address.json` lists. An IPv4-mapped or NAT64
+/// (`64:ff9b::/96`) IPv6 address is judged by the IPv4 address it carries.
 ///
 /// An [`HttpClient`] that refuses private networks checks every address it
 /// would connect to, after resolving the host, so a name that resolves to a
@@ -246,6 +246,7 @@ fn is_public_v4(address: Ipv4Addr) -> bool {
         || (a == 172 && (16..32).contains(&b))
         || (a == 192 && b == 0 && c == 0)
         || (a == 192 && b == 0 && c == 2)
+        || (a == 192 && b == 88 && c == 99)
         || (a == 192 && b == 168)
         || (a == 198 && (18..20).contains(&b))
         || (a == 198 && b == 51 && c == 100)
@@ -262,11 +263,11 @@ fn is_public_v6(address: Ipv6Addr) -> bool {
     if s0 == 0x0064 && s1 == 0xff9b && segments[2..6] == [0, 0, 0, 0] {
         return is_public_v4(embedded_v4(segments[6], segments[7]));
     }
-    if s0 == 0x2002 {
-        return is_public_v4(embedded_v4(s1, segments[2]));
-    }
     let global_unicast = s0 & 0xe000 == 0x2000;
-    global_unicast && !(s0 == 0x2001 && (s1 < 0x0200 || s1 == 0x0db8))
+    global_unicast
+        && s0 != 0x2002
+        && !(s0 == 0x2001 && (s1 < 0x0200 || s1 == 0x0db8))
+        && !(s0 == 0x3fff && s1 < 0x1000)
 }
 
 fn embedded_v4(high: u16, low: u16) -> Ipv4Addr {
@@ -303,6 +304,7 @@ mod tests {
             "198.19.255.255",
             "198.51.100.7",
             "203.0.113.9",
+            "192.88.99.1",
             "224.0.0.1",
             "240.0.0.1",
             "255.255.255.255",
@@ -353,6 +355,8 @@ mod tests {
             "2001::1",
             "2001:1ff::1",
             "2001:db8::1",
+            "2002:0808:0808::1",
+            "3fff::1",
         ] {
             assert!(!public(address), "{address} should not be public");
         }
@@ -366,7 +370,6 @@ mod tests {
             "2a00:1450::1",
             "::ffff:8.8.8.8",
             "64:ff9b::808:808",
-            "2002:0808:0808::1",
         ] {
             assert!(public(address), "{address} should be public");
         }

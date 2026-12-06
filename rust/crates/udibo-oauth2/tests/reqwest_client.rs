@@ -255,6 +255,35 @@ async fn refuses_a_private_address_literal_without_connecting() {
 }
 
 #[tokio::test]
+async fn refuses_a_private_address_in_any_form_the_url_parser_normalises() {
+    let server = serve(vec![Some(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")]).await;
+    let client = ReqwestHttpClient::new().unwrap();
+
+    for host in [
+        "2130706433",
+        "0x7f000001",
+        "0x7f.0.0.1",
+        "017700000001",
+        "0177.0.0.1",
+        "127.1",
+        "127.0.1",
+        "127.0.0.1.",
+        "[0:0:0:0:0:0:0:1]",
+        "[::ffff:7f00:1]",
+        "[0::1]",
+    ] {
+        let url = format!("http://{host}:{}/", server.port);
+        let error = client.send(get(url.clone()), limits()).await.unwrap_err();
+        assert!(
+            matches!(error, HttpError::Refused { .. }),
+            "{url}: {error:?}"
+        );
+    }
+
+    assert_eq!(server.connections.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
 async fn refuses_a_name_that_resolves_only_to_private_addresses() {
     let server = serve(vec![Some(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")]).await;
 
