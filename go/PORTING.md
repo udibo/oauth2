@@ -436,6 +436,13 @@ and login cookies on a loopback HTTP origin. Browser redirect URIs may name
 localhost with the development option. Every outbound HTTP connection still
 requires a literal loopback IP.
 
+Browser cookie options include domain, path, name, and ephemeral browser
+lifetime. Both cookies stay HttpOnly. Secure prefixes are validated against
+the actual attributes. The encrypted stores check the full cookie name and
+value before committing a replacement. `OnCallbackError` supplies a fixed
+public description for a host-rendered refusal. Hosts can select the atomic
+request store and login parameters per request.
+
 The optional `/api` proxy attaches credentials only to a configured HTTPS
 upstream and strips browser cookies and caller authorization headers.
 The pinned upstream query wins over inbound values. The response preserves

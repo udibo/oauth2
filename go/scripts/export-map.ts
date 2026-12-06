@@ -114,6 +114,9 @@ const implemented: Record<string, string> = {
   LogoutOptions: "returnTo argument to bff.Client.Logout", LogoutRedirect: "URL returned by bff.Client.Logout or DirectClient.EndSessionURL",
   SessionState: "bff.SessionState", SIGNED_OUT: "zero bff.SessionState", UserInfoClaims: "map[string]json.RawMessage",
   HonoBffResourceServer: "bff.Handler.Protect with ResourceServerOptions",
+  HonoBffCookieOptions: "bff.BrowserCookieOptions and bff.Options", AuthRequestStorageFactory: "bff.Options.ResolveAuthRequests",
+  AuthRequestCookieOptions: "bff.BrowserCookieOptions and bff.Options", EncryptedCookieAuthRequestStorageOptions: "bff.EncryptedCookieOptions",
+  SessionCookieTooLargeError: "bff.SessionCookieTooLargeError", BffCallbackError: "bff.CallbackError",
   HonoBffPaths: "bff.Paths", HonoBffCsrfOptions: "bff.CSRFOptions with origin checks",
   AuthorizationCallbackResult: "ClientExchange from DirectClient.CallbackStoredResult",
   ExchangeOptions: "storage, browser binding and redirect parameters to DirectClient.CallbackStoredResult",
@@ -300,7 +303,7 @@ const implemented: Record<string, string> = {
 const partial: Record<string, [string, number]> = {
   createFakeTenant: ["tenant.New", 434], FakeTenant: ["tenant.Tenant", 434], FakeTenantOptions: ["tenant.Options",434],
   FakeTenantUser: ["tenant.User",434], FakeTenantClient: ["tenant.Client",434],
-  AuthRequestCookieOptions: ["bff.Options.InsecureLoopbackCookies", 432], EncryptedCookieAuthRequestStorageOptions: ["bff.EncryptedCookieOptions", 432],
+
   TestPasskeyAuthenticateOptions: ["credential ID passed to oauthtest.PasskeyAuthenticator.Authenticate",434],
   TestPasskeyRegisterOptions: ["new authenticator profile or a passkey.RegistrationResponse for a verifier test",434],
   IdentityService: ["identity.Service",430], IdentityServiceOptions: ["identity.ServiceOptions",430],

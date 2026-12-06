@@ -15,6 +15,10 @@ import (
 // ErrInvalidIDToken identifies a malformed or unverifiable ID token.
 var ErrInvalidIDToken = errors.New("invalid ID token")
 
+// ErrAuthenticationAge reports missing or unacceptable signed auth_time for a
+// recorded max_age request. It also matches ErrInvalidIDToken.
+var ErrAuthenticationAge = fmt.Errorf("%w: authentication age requirement failed", ErrInvalidIDToken)
+
 // ErrIDTokenNonce identifies a verified token with a missing or mismatched nonce.
 var ErrIDTokenNonce = fmt.Errorf("%w: nonce mismatch", ErrInvalidIDToken)
 

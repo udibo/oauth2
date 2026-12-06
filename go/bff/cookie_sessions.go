@@ -32,6 +32,7 @@ func sessionCookieKey(cookie string) ([32]byte, error) {
 }
 
 type cookieSessions struct {
+	name string
 	EncryptedCookieOptions
 	maxAge time.Duration
 	write  func(string)
@@ -41,7 +42,7 @@ func (s *cookieSessions) Create(ctx context.Context, v Session) (string, error) 
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	return s.Keys.SealSession(v)
+	return s.Keys.sealSession(s.name, v)
 }
 
 func (s *cookieSessions) Read(ctx context.Context, cookie string) (*Session, error) {
@@ -79,7 +80,7 @@ func (s *cookieSessions) WithRefreshLock(ctx context.Context, cookie string, fn 
 		return ErrSession
 	}
 	expires := time.UnixMilli(v.CreatedAt).Add(s.maxAge)
-	lease := cookieLease{keys: s.Keys, session: *v}
+	lease := cookieLease{name: s.name, keys: s.Keys, session: *v}
 	var operationErr error
 	err = s.Uses.Use(ctx, key, expires, func() bool {
 		lease.active = true
@@ -97,6 +98,7 @@ func (s *cookieSessions) WithRefreshLock(ctx context.Context, cookie string, fn 
 }
 
 type cookieLease struct {
+	name          string
 	keys          *CookieKeys
 	session       Session
 	active, spent bool
@@ -125,7 +127,7 @@ func (l *cookieLease) Update(ctx context.Context, v Session) error {
 	}
 	v.CreatedAt = l.session.CreatedAt
 	var err error
-	l.replacement, err = l.keys.SealSession(v)
+	l.replacement, err = l.keys.sealSession(l.name, v)
 	return err
 }
 func (l *cookieLease) Destroy(ctx context.Context) error {
