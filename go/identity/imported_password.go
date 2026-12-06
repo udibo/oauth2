@@ -14,7 +14,7 @@ import (
 // ErrPasswordFormat means the imported format has no verifier in this package.
 var ErrPasswordFormat = errors.New("unsupported imported password hash")
 
-// VerifyImportedPassword checks a bcrypt or scrypt credential during migration.
+// VerifyImportedPassword checks a PBKDF2, bcrypt or scrypt credential during migration.
 // On success, applications can replace it with a fresh PasswordHasher credential.
 // It refuses bcrypt costs above 14 and bounds scrypt to 64 MiB of ROMix memory
 // and 2^20 block operations per verification.
@@ -34,6 +34,8 @@ func VerifyImportedPassword(ctx context.Context, password, encoded string) (bool
 		}
 		// bcrypt counts UTF-8 bytes, including when the boundary splits a rune.
 		match = bcrypt.CompareHashAndPassword([]byte(encoded), []byte(password[:min(72, len(password))])) == nil
+	case strings.HasPrefix(encoded, "pbkdf2_"), strings.HasPrefix(encoded, "$pbkdf2-"):
+		return (PBKDF2Verifier{}).Verify(ctx, password, encoded)
 	case strings.HasPrefix(encoded, "$scrypt$"):
 		match = verifyScrypt(password, encoded)
 	default:
