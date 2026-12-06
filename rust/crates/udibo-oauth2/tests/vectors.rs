@@ -268,11 +268,13 @@ fn grant_type_vectors() {
     assert_eq!(known.len(), GrantType::KNOWN.len());
 }
 
+#[cfg(all(feature = "authorization", feature = "public-suffix"))]
 #[derive(Deserialize)]
 struct RedirectUriVectors {
     cases: Vec<RedirectUriCase>,
 }
 
+#[cfg(all(feature = "authorization", feature = "public-suffix"))]
 #[derive(Deserialize)]
 struct RedirectUriCase {
     name: String,
