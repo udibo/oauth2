@@ -71,6 +71,7 @@ import type {
   AuthRequestStorage,
 } from "../../client/storage.ts";
 import { CONCURRENT_CALLERS, race } from "./_race.ts";
+import { expectSecretFields, secretText } from "./_secret.ts";
 
 /** Options for {@link runAuthRequestStorageContractTests}. */
 export interface AuthRequestStorageContractOptions {
@@ -187,7 +188,13 @@ export function runAuthRequestStorageContractTests(
       it("round-trips every field of a stored record [contract:auth-request-storage/set-get-delete/round-trips-every-field-stored]", async () => {
         const stored = record(clock);
         await store.set("state-1", stored);
-        expect(await store.get("state-1")).toStrictEqual(stored);
+        const found = await store.get("state-1");
+        expectSecretFields(
+          found,
+          ["codeVerifier", "replacesSession"],
+          "AuthRequestRecord",
+        );
+        expect(found).toStrictEqual(stored);
       });
 
       it("returns a recorded maxAge of null as null, not as an absent field [contract:auth-request-storage/set-get-delete/returns-recorded-maxage-null-null]", async () => {
@@ -209,8 +216,12 @@ export function runAuthRequestStorageContractTests(
           "state-2",
           record(clock, { codeVerifier: new Secret("verifier-2") }),
         );
-        expect((await store.get("state-1"))?.codeVerifier).toBe("verifier-1");
-        expect((await store.get("state-2"))?.codeVerifier).toBe("verifier-2");
+        expect(
+          secretText((await store.get("state-1"))?.codeVerifier, "codeVerifier"),
+        ).toBe("verifier-1");
+        expect(
+          secretText((await store.get("state-2"))?.codeVerifier, "codeVerifier"),
+        ).toBe("verifier-2");
       });
 
       it("deletes one record and leaves the others [contract:auth-request-storage/set-get-delete/deletes-record-leaves-others]", async () => {
@@ -310,8 +321,10 @@ export function runAuthRequestStorageContractTests(
             store.take("state-1"),
             store.take("state-2"),
           ]);
-          expect(first?.codeVerifier).toBe("verifier-1");
-          expect(second?.codeVerifier).toBe("verifier-2");
+          expect(secretText(first?.codeVerifier, "codeVerifier")).toBe("verifier-1");
+          expect(secretText(second?.codeVerifier, "codeVerifier")).toBe(
+            "verifier-2",
+          );
         });
       } else {
         it.skip("take is not atomic — two callbacks racing on one state can both redeem it (atomicTake: false) [contract:auth-request-storage/take-not-implemented-two-callbacks]", () => {});

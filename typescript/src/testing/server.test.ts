@@ -157,7 +157,7 @@ describe("createMemoryAuthorizationServer", () => {
       fetch: oauth.fetch,
     });
     const tokens = await client.getClientCredentialsToken();
-    expect(typeof tokens.accessToken).toBe("string");
+    expect(tokens.accessToken.expose()).toBeTypeOf("string");
   });
 
   it("addUser / addClient seed mid-test", async () => {
@@ -274,7 +274,7 @@ describe("createMemoryAuthorizationServer", () => {
     const result = await client.handleAuthorizationCallback(
       new URL(callbackUrl).searchParams,
     );
-    expect(typeof result.tokens.accessToken).toBe("string");
+    expect(result.tokens.accessToken.expose()).toBeTypeOf("string");
   });
 
   it("device authorization is drivable through fetch (default verificationUri)", async () => {

@@ -1,7 +1,9 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type {
-  AuthRequestRecord,
-  AuthRequestStorage,
+import {
+  type AuthRequestRecord,
+  type AuthRequestStorage,
+  restoreAuthRequestRecord,
+  storedAuthRequestRecord,
 } from "../../client/storage.ts";
 import type { AuthRequestStorageContractOptions } from "./auth-request-storage.ts";
 
@@ -48,14 +50,14 @@ class Handle implements AuthRequestStorage {
 
   async set(state: string, record: AuthRequestRecord): Promise<void> {
     await delay(0);
-    this.#rows.set(state, JSON.stringify(record));
+    this.#rows.set(state, JSON.stringify(storedAuthRequestRecord(record)));
   }
 
   async get(state: string): Promise<AuthRequestRecord | null> {
     await delay(0);
     if (this.#takenHere.has(state)) return null;
     const row = this.#rows.get(state);
-    return row === undefined ? null : JSON.parse(row);
+    return row === undefined ? null : restoreAuthRequestRecord(JSON.parse(row));
   }
 
   async take(state: string): Promise<AuthRequestRecord | null> {
@@ -66,11 +68,11 @@ class Handle implements AuthRequestStorage {
       if (row === undefined || this.#claimed.has(state)) return null;
       this.#claimed.add(state);
       this.#takenHere.add(state);
-      return JSON.parse(row);
+      return restoreAuthRequestRecord(JSON.parse(row));
     }
     if (this.#shape.takeReadsThenDeletes) await delay(1);
     rows.delete(state);
-    return row === undefined ? null : JSON.parse(row);
+    return row === undefined ? null : restoreAuthRequestRecord(JSON.parse(row));
   }
 
   async delete(state: string): Promise<void> {

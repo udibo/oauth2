@@ -32,7 +32,11 @@ import { getCookie } from "hono/cookie";
 
 import { EncryptedCookieAuthRequestStorage } from "./adapters/hono/bff/auth-request-store.ts";
 import { resolveProxyUrl } from "./adapters/hono/bff/proxy.ts";
-import { EncryptedCookieSessionStore } from "./adapters/hono/bff/session-store.ts";
+import {
+  EncryptedCookieSessionStore,
+  storedSessionData,
+} from "./adapters/hono/bff/session-store.ts";
+import { storedAuthRequestRecord } from "./client/storage.ts";
 import { generateTotpCode, verifyTotpCode } from "./identity/mfa/totp.ts";
 import { hashPassword, verifyPassword } from "./identity/password.ts";
 import { Scope, ScopeSyntaxError } from "./models/scope.ts";
@@ -330,12 +334,14 @@ describe("bff-session-cookie.json", () => {
 
   for (const [name, sealed] of Object.entries(file.sealed)) {
     it(`opens ${name}`, async () => {
-      expect(await store.read(sealed)).toMatchObject(file.session);
+      const data = await store.read(sealed);
+      expect(data && storedSessionData(data)).toMatchObject(file.session);
     });
   }
   for (const [name, sealed] of Object.entries(file.sealed_minimal)) {
     it(`opens minimal ${name}`, async () => {
-      expect(await store.read(sealed)).toMatchObject(file.minimal);
+      const data = await store.read(sealed);
+      expect(data && storedSessionData(data)).toMatchObject(file.minimal);
     });
   }
 });
@@ -354,9 +360,10 @@ describe("bff-auth-request-cookie.json", () => {
     clock: { now: () => file.now_ms },
   });
   const app = new Hono();
-  app.get("/", async (c) =>
-    c.json(await storage.forRequest(c).get(c.req.query("state")!)),
-  );
+  app.get("/", async (c) => {
+    const found = await storage.forRequest(c).get(c.req.query("state")!);
+    return c.json(found && storedAuthRequestRecord(found));
+  });
 
   for (const [name, sealed] of Object.entries(file.sealed)) {
     for (const [state, record] of Object.entries(file.pending)) {
