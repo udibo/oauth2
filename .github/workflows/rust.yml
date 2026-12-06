@@ -166,11 +166,11 @@ jobs:
           - { os: ubuntu-24.04-arm, backend: aws-lc-rs, args: "--workspace --all-features" }
           - { os: macos-latest, backend: aws-lc-rs, args: "--workspace --features $NON_FIPS" }
           - { os: windows-latest, backend: aws-lc-rs, args: "--workspace --features $NON_FIPS" }
-          # Identity and the CLI always use aws-lc-rs.
+          # Identity, the CLI and the guides always use aws-lc-rs.
           - os: ubuntu-latest
             backend: rust-crypto
             args: >-
-              --workspace --exclude udibo-oauth2-identity --exclude udibo-oauth2-cli
+              --workspace --exclude udibo-oauth2-identity --exclude udibo-oauth2-cli --exclude udibo-oauth2-docs
               --no-default-features --features rust-crypto
     steps:
       - name: Clone repository

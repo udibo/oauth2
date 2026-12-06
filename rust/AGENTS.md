@@ -13,6 +13,7 @@ Rust API. Run every command from `rust/`.
 | `udibo-oauth2-testing` | Test helpers for applications: in-memory stores, fixed clocks, token builders |
 | `udibo-oauth2-cli` | The `udibo-oauth2` binary |
 | `udibo-oauth2-conformance` | The conformance harnesses `conformance/` drives (unpublished; bins `harness` and `client-harness`) |
+| `udibo-oauth2-docs` | Runs every Rust code block in `docs/` as a doc test (unpublished; add a guide's `include_str!` to its `lib.rs`) |
 | `examples/*` | Runnable examples, ports of `typescript/examples/` (`publish = false`) |
 
 Port a module by [`PORTING.md`](PORTING.md): its workflow, naming rule,
@@ -27,7 +28,7 @@ fails when any of them does. Run the ones your change reaches before pushing:
 - `cargo fmt --all --check`
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`
 - `cargo test --workspace --all-features` (unit, integration and doc tests)
-- `cargo test --workspace --exclude udibo-oauth2-identity --exclude udibo-oauth2-cli --no-default-features --features rust-crypto`
+- `cargo test --workspace --exclude udibo-oauth2-identity --exclude udibo-oauth2-cli --exclude udibo-oauth2-docs --no-default-features --features rust-crypto`
 - `cargo hack check --workspace --all-targets --feature-powerset --depth 2 --at-least-one-of aws-lc-rs,rust-crypto`
 - `cargo +1.88 check --workspace --all-features` (the MSRV, `rust-version` in `Cargo.toml`)
 - `cargo build -p udibo-oauth2 --target wasm32-unknown-unknown --no-default-features --features rust-crypto,resource,client`

@@ -1,0 +1,213 @@
+# Sign users in with a backend-for-frontend
+
+A backend-for-frontend (BFF) signs browser users in at an OpenID provider and
+keeps their tokens on the server. The browser holds only an HttpOnly session
+cookie; your backend turns it into the session's access token for each API
+call. This guide mounts the BFF on an axum app, protects routes with it, and
+forwards calls to a separate API.
+
+The provider can be Udibo, your own authorization server
+([Host an authorization server](host-an-authorization-server.md)), or any
+provider that speaks OAuth 2.0 and OpenID Connect.
+
+## What you need
+
+Register your backend at the provider as a confidential client:
+
+| Value                | Use                                                                                 |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| Issuer URL           | The provider's issuer; the BFF reads its endpoints from the issuer's metadata       |
+| Client ID and secret | The backend's registration; the secret never reaches the browser                    |
+| Callback URL         | An exact registered URL on your app's origin, such as `https://app.example.com/auth/callback` |
+| Scopes               | What sign-in asks for, such as `openid profile` plus your API's scopes              |
+
+```toml
+[dependencies]
+udibo-oauth2 = { version = "0.1", features = ["bff", "resource", "reqwest"] }
+udibo-oauth2-axum = { version = "0.1", features = ["bff", "resource"] }
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```
+
+## How sign-in flows
+
+1. The browser posts to `/auth/login`. The BFF stores the pending sign-in
+   (state and PKCE verifier) and redirects to the provider.
+2. The user signs in there, and the provider redirects back to
+   `/auth/callback` with a code.
+3. The BFF exchanges the code, with PKCE and its client secret, checks the ID
+   token, stores the tokens in a session, and sets the session cookie.
+4. Later requests carry the cookie. `protect` resolves it to the access
+   token, refreshing it near expiry, and checks it like any bearer token.
+
+## Mount the BFF
+
+`Bff::builder` takes the client, a session store and a store for pending
+sign-ins. `BffRoutes::mount` adds `/auth/login`, `/auth/callback`,
+`/auth/logout` and `/auth/session`.
+
+```rust,no_run
+use std::sync::Arc;
+
+use axum::Router;
+use udibo_oauth2::bff::{Bff, EncryptedCookieAuthRequestStorage, MemorySessionStore};
+use udibo_oauth2::client::{DirectClient, DirectClientOptions};
+use udibo_oauth2::transport::ReqwestHttpClient;
+use udibo_oauth2_axum::bff::{BffRoutes, tokio_spawn};
+
+fn required(name: &str) -> Result<String, String> {
+    std::env::var(name).map_err(|_| format!("missing {name}"))
+}
+
+fn bff() -> Result<BffRoutes, Box<dyn std::error::Error>> {
+    let client = DirectClient::new(
+        DirectClientOptions::new(required("AUTH_CLIENT_ID")?, Arc::new(ReqwestHttpClient::new()?))
+            .with_issuer(required("AUTH_ISSUER")?)
+            .with_client_secret(required("AUTH_CLIENT_SECRET")?)
+            .with_redirect_uri(required("AUTH_CALLBACK_URL")?),
+    )?;
+    let pending = EncryptedCookieAuthRequestStorage::builder(required("AUTH_REQUEST_SECRET")?)
+        .build()?;
+    let bff = Bff::builder(Arc::new(client), Arc::new(MemorySessionStore::new()), Arc::new(pending))
+        .spawn(tokio_spawn())
+        .scope("openid profile read")
+        .default_return_to("/")
+        .build()?;
+    Ok(BffRoutes::new(bff))
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let routes = bff()?;
+    let app = routes.mount(Router::new());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+```
+
+`AUTH_REQUEST_SECRET` is a high-entropy secret your app generates, shared by
+every instance and used by nothing else. It seals the pending sign-in into a
+cookie, so a callback served by any instance completes it.
+
+Choose the session store for your deployment:
+
+- `MemorySessionStore` keeps sessions in this process. A restart signs
+  everyone out, and other instances do not know the session. Use it for one
+  process, tests and local development.
+- `EncryptedCookieSessionStore` keeps the session sealed in the cookie, with a
+  secret every instance shares. Sign-out cannot invalidate a copied cookie
+  before it expires.
+- A `SessionStore` of your own over a database or cache every instance shares.
+  Check it with `run_session_store_contract_tests!` from
+  `udibo-oauth2-testing` (see [Test your integration](testing.md)).
+
+Session and login-state cookies are `Secure` by default. Turn that off only
+for local development over plain HTTP, with `BffCookieOptions`.
+
+The session's user comes from the ID token's claims. To add data from your own
+database, or when the provider issues no ID token, pass a `ResolveUser` to
+`resolve_user`.
+
+## Protect your routes
+
+`BffRoutes::protect` returns middleware for `axum::middleware::from_fn`. It
+reads the session cookie, refreshes the access token when it is close to
+expiry, and checks it with your resource server (see
+[Protect an API](protect-an-api.md)), with an optional scope. Handlers read the
+token with the `Protected` extractor, as in that guide.
+
+```rust
+# use std::sync::Arc;
+# use udibo_oauth2::OAuth2Types;
+# use udibo_oauth2::resource::ResourceServer;
+# use udibo_oauth2::services::{ResourceContext, Resolver};
+use axum::Router;
+use axum::middleware;
+use axum::routing::get;
+use udibo_oauth2::scope::Scope;
+use udibo_oauth2_axum::bff::BffRoutes;
+
+fn app<T, R>(
+    bff: &BffRoutes,
+    resource: Arc<ResourceServer<T, R>>,
+) -> Result<Router, Box<dyn std::error::Error>>
+where
+    T: OAuth2Types,
+    R: Resolver<T> + Send + Sync + 'static,
+    R::Context: ResourceContext<T> + Send + Sync,
+{
+    let read: Scope = "read".parse()?;
+    let api = Router::new()
+        .route("/api/messages", get(|| async { "messages" }))
+        .layer(middleware::from_fn(bff.protect(resource, Some(read))));
+    Ok(bff.mount(api))
+}
+```
+
+A scope says what the user let your app do, not which records the user owns;
+check ownership in the handler.
+
+## Call it from the browser
+
+CSRF protection is on by default: a request that carries the session cookie
+must also carry the `x-csrf` header, which a page on another site cannot send
+without a CORS preflight. Sign-in is a form post, so it needs no header.
+
+```html
+<form action="/auth/login" method="post"><button>Sign in</button></form>
+<script>
+  const csrf = { "x-csrf": "1" };
+  const session = await (await fetch("/auth/session", { headers: csrf })).json();
+  const messages = await fetch("/api/messages", { headers: csrf });
+  await fetch("/auth/logout", { method: "POST", headers: csrf });
+</script>
+```
+
+`/auth/session` answers `{ "isAuthenticated": false, "user": null }` when
+signed out, and the user's claims and session expiry when signed in.
+
+## When the API is a separate service
+
+When the API runs elsewhere, forward to it instead of checking tokens
+in-process. `BffRoutes::proxy` reads the session, attaches the access token
+server-side, and streams the answer back. When the API answers
+`401 invalid_token` to a request without a body, it refreshes and retries once.
+Mount it on a catch-all route. The target is fixed when you build the route, so the browser cannot choose where the
+token goes.
+
+```rust
+# fn app(bff: &udibo_oauth2_axum::bff::BffRoutes) -> Result<axum::Router, Box<dyn std::error::Error>> {
+use std::sync::Arc;
+
+use udibo_oauth2::bff::ProxyOptions;
+use udibo_oauth2_axum::bff::ReqwestProxyClient;
+
+let api = bff.proxy(
+    "https://api.internal.example.com/api",
+    ProxyOptions::new().strip_prefix("/remote-api"),
+    Arc::new(ReqwestProxyClient::new()?),
+)?;
+Ok(bff.mount(axum::Router::new().route("/remote-api/{*rest}", api)))
+# }
+```
+
+`ReqwestProxyClient` needs the axum crate's `reqwest` feature.
+
+## Sign out
+
+`POST /auth/logout` ends the BFF session and revokes its refresh token at the
+provider (best effort). To end the provider's session too, so the next
+sign-in shows its form, turn on `rp_initiated_logout`; the BFF then redirects
+to the provider's end-session endpoint. Providers that send back-channel
+logout tokens can reach `backchannel_logout`.
+
+## Run it locally
+
+The [`app-with-external-auth` example](../../examples/app-with-external-auth/)
+is this guide as a runnable app. It signs in at the
+[`app-with-own-auth` example](../../examples/app-with-own-auth/) on port 8001
+by default, and forwards `/remote-api/*` to the
+[`api-service` example](../../examples/api-service/). To develop against a
+provider without running an app, use
+[the local identity provider](run-a-local-identity-provider.md).
