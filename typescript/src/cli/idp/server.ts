@@ -464,24 +464,22 @@ function withSecurityHeaders(response: Response): Response {
 }
 
 function hostAuthority(hostname: string, port: number): string {
-  return `${hostname.includes(":") ? `[${hostname}]` : hostname}:${port}`;
+  const bare = hostname.replace(/^\[|\]$/g, "");
+  return `${bare.includes(":") ? `[${bare}]` : bare}:${port}`;
 }
 
 /**
- * The `Host` values a loopback-bound server answers: its issuer and the
- * loopback names for its port. Anything else is a page that resolved its own
- * name to this machine (DNS rebinding).
+ * The `Host` values the server answers: its issuer, the address it bound and
+ * the name it was asked to bind, plus the loopback names when bound to
+ * loopback. Anything else is a page that resolved its own name to this
+ * machine (DNS rebinding).
  */
 function servedHosts(
   issuer: string,
-  hostname: string,
+  names: readonly string[],
   port: number,
 ): Set<string> {
-  const hosts = new Set(
-    [hostname, "localhost", "127.0.0.1", "::1"].map((name) =>
-      hostAuthority(name, port),
-    ),
-  );
+  const hosts = new Set(names.map((name) => hostAuthority(name, port)));
   const issuerUrl = new URL(issuer);
   hosts.add(issuerUrl.host);
   if (issuerUrl.port === "") {
@@ -658,8 +656,9 @@ function handleConsentFor(
   request: Request,
 ): HandleConsentFn<Client> {
   return async (client, requestedScope) => {
+    const sessionId = readCookie(request, SESSION_COOKIE);
     const user = await currentUser(state, request);
-    if (!user) return { approved: false };
+    if (!user || !sessionId) return { approved: false };
 
     const returnTo = pathAndQuery(request);
     const decisionId = readCookie(request, CONSENT_COOKIE);
@@ -685,7 +684,7 @@ function handleConsentFor(
         formToken: issueFormToken(state, {
           purpose: "consent",
           createdAt: nowSeconds(),
-          sessionId: readCookie(request, SESSION_COOKIE) ?? "",
+          sessionId,
           returnTo,
         }),
       }),
@@ -789,9 +788,11 @@ async function handleConsentSubmission(
   }
 
   const token = takeFormToken(state, formValue(form, "form_token"));
+  const sessionId = readCookie(request, SESSION_COOKIE);
   if (
     token?.purpose !== "consent" ||
-    token.sessionId !== readCookie(request, SESSION_COOKIE) ||
+    !sessionId ||
+    token.sessionId !== sessionId ||
     !sameReturnTo(token.returnTo, returnTo)
   ) {
     return htmlResponse(
@@ -1154,7 +1155,7 @@ export async function startDevIdentityProvider(
     if (allowedHosts && (!host || !allowedHosts.has(host))) {
       return jsonError(
         421,
-        `this server does not answer for host ${JSON.stringify(host ?? "")}; use its issuer or a loopback address`,
+        `this server does not answer for host ${JSON.stringify(host ?? "")}; use its issuer or the address it is bound to`,
       );
     }
     const { pathname } = new URL(request.url);
@@ -1295,7 +1296,15 @@ export async function startDevIdentityProvider(
   issuer.value ||= `http://${
     WILDCARD_HOSTNAMES.has(hostname) ? "localhost" : host
   }:${port}`;
-  if (quickSignIn) allowedHosts = servedHosts(issuer.value, hostname, port);
+  if (quickSignIn) {
+    allowedHosts = servedHosts(
+      issuer.value,
+      [hostname, config.hostname, "localhost", "127.0.0.1", "::1"],
+      port,
+    );
+  } else if (!WILDCARD_HOSTNAMES.has(hostname)) {
+    allowedHosts = servedHosts(issuer.value, [hostname, config.hostname], port);
+  }
   const finished = new Promise<void>((resolve) => {
     server.once("close", resolve);
   });

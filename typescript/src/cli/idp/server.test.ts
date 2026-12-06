@@ -1,4 +1,5 @@
 import { connect } from "node:net";
+import { networkInterfaces } from "node:os";
 
 import { assert, describe, expect, it, vi } from "vitest";
 import { rejection } from "../../_test_assert.ts";
@@ -2935,6 +2936,59 @@ describe("dev identity provider form tokens", () => {
 
       expect(response.status).toStrictEqual(200);
       expect(await response.text()).toContain('id="sign-in-form"');
+    });
+  });
+});
+
+describe("dev identity provider Host check beyond loopback", () => {
+  const lanAddress = Object.values(networkInterfaces())
+    .flat()
+    .find((entry) => entry?.family === "IPv4" && !entry.internal)?.address;
+
+  it.skipIf(lanAddress === undefined)(
+    "answers only its bound address and issuer when bound to a specific address",
+    async () => {
+      await withIdp(
+        {
+          config: { hostname: lanAddress!, issuer: "http://idp.test:9000" },
+          allowRemoteAccess: true,
+        },
+        async (idp) => {
+          for (const [host, status] of [
+            [`${lanAddress}:${idp.port}`, "200 OK"],
+            ["idp.test:9000", "200 OK"],
+            [`evil.example:${idp.port}`, "421 Misdirected Request"],
+            [`localhost:${idp.port}`, "421 Misdirected Request"],
+          ] as const) {
+            const raw = await rawExchange(
+              idp,
+              `GET /jwks HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`,
+            );
+            expect(raw.split("\r\n")[0], host).toStrictEqual(
+              `HTTP/1.1 ${status}`,
+            );
+          }
+        },
+      );
+    },
+  );
+
+  it("refuses a consent post without a session cookie", async () => {
+    await withIdp({ config: { consent: "prompt" } }, async (idp) => {
+      const response = await fetch(`${idp.url}/consent`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        redirect: "manual",
+        body: new URLSearchParams({
+          return_to: "/authorize?client_id=dev-client",
+          decision: "approve",
+          form_token: "",
+        }),
+      });
+
+      expect(response.status).toStrictEqual(303);
+      expect(response.headers.get("location")).toStrictEqual("/login");
+      expect(response.headers.getSetCookie()).toStrictEqual([]);
     });
   });
 });
