@@ -1,3 +1,9 @@
+## [0.106.1](https://github.com/udibo/oauth2/compare/0.106.0...0.106.1) (2026-12-06)
+
+### Bug Fixes
+
+* **server:** answer POST at the authorization endpoint ([#636](https://github.com/udibo/oauth2/issues/636)) ([d8408b5](https://github.com/udibo/oauth2/commit/d8408b544315e816f01cef2d3e0f6f9e7d9aec8a)), closes [#340](https://github.com/udibo/oauth2/issues/340)
+
 ## [0.106.0](https://github.com/udibo/oauth2/compare/0.105.0...0.106.0) (2026-12-06)
 
 ### ⚠ BREAKING CHANGES
