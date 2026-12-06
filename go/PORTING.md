@@ -618,6 +618,12 @@ process is killed during rotation, check the key set and remove the stale
 lock before retrying. Every instance must finish switching to the new key
 before the previous key's retention countdown starts.
 
+`NewResourceHandler` accepts a fixed token reader or a per-request resolver.
+Set the DPoP origin from trusted application configuration. A form-encoded
+POST may carry a bearer token within the configured byte limit. The route
+can read the original body. An explicit Authorization field must be valid.
+The BearerHandler and DPoPHandler convenience functions accept headers only.
+
 For request-specific issuers or services, mount an `AuthorizationServerResolver`
 as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
