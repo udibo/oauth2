@@ -100,7 +100,7 @@ func TestEncoding(t *testing.T) {
 	}
 	fixture(t, "pkce", &pkce)
 	for _, v := range pkce.Challenges {
-		if v.Method != "S256" || oauth2.S256Challenge(v.Verifier) != v.Challenge {
+		if v.Method != "S256" || oauth2.S256Challenge(v.Verifier) != v.Challenge || !oauth2.VerifyCodeChallenge(v.Verifier, v.Challenge, v.Method) {
 			t.Error(v.Name)
 		}
 	}
