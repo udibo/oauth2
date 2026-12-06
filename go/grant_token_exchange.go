@@ -7,8 +7,6 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
-
-	jose "github.com/go-jose/go-jose/v4"
 )
 
 const (
@@ -24,8 +22,14 @@ type TokenExchangeContext struct {
 	Resource                 string
 }
 type TokenExchangeGrant struct {
-	OnExchange func(context.Context, TokenExchangeEvent)
-	MayAct     func(context.Context, TokenExchangeContext) (bool, error)
+	// MaxActorDepth accepts 1 through 8. Zero selects the default of four.
+	MaxActorDepth int
+	// AllowPublicClient and Impersonate require an explicit policy decision.
+	// Impersonation retains an existing delegation chain but adds no new actor.
+	AllowPublicClient func(context.Context, Client) (bool, error)
+	Impersonate       func(context.Context, TokenExchangeContext) (bool, error)
+	OnExchange        func(context.Context, TokenExchangeEvent)
+	MayAct            func(context.Context, TokenExchangeContext) (bool, error)
 }
 
 func (TokenExchangeGrant) GrantType() GrantType { return TokenExchangeGrantType }
@@ -90,24 +94,20 @@ func validateSubjectJWT(s ServerServices, raw string, subject *Token, actor *Act
 	if s.signingKeys == nil {
 		return oauthFailure("invalid_grant")
 	}
-	jwt, err := jose.ParseSignedCompact(raw, []jose.SignatureAlgorithm{jose.ES256, jose.RS256})
-	if err != nil || len(jwt.Signatures) != 1 {
+	header := compactHeader(raw)
+	typ, kid, alg := memberString(header, "typ"), memberString(header, "kid"), memberString(header, "alg")
+	if normalizeJWTType(typ) != "at+jwt" || kid == "" {
 		return oauthFailure("invalid_grant")
 	}
-	hdr := jwt.Signatures[0].Protected
-	if hdr.ExtraHeaders["typ"] != "at+jwt" && hdr.ExtraHeaders["typ"] != "application/at+jwt" {
-		return oauthFailure("invalid_grant")
-	}
-	for _, key := range s.signingKeys.keys {
-		if key.KeyID != hdr.KeyID || key.Algorithm != hdr.Algorithm {
+	for _, key := range s.signingKeys.verification.Keys {
+		if key.KeyID != kid || key.Algorithm != alg {
 			continue
 		}
-		data, err := jwt.Verify(key.Public().Key)
+		fields, err := VerifyJWT(raw, key, JWTVerificationOptions{Clock: s.Clock, Type: typ, RequireExpiry: true})
 		if err != nil {
-			break
+			return err
 		}
-		fields, err := readMembers(data)
-		if err != nil || memberString(fields, "iss") != s.issuer || memberString(fields, "client_id") != subject.Client.ClientID() || memberString(fields, "sub") != subject.User.UserID() || JWTExpired(s.Clock(), fields["exp"], 0, true) || !allowsActor(fields["may_act"], actor, s.issuer) {
+		if fields == nil || memberString(fields, "iss") != s.issuer || memberString(fields, "client_id") != subject.Client.ClientID() || memberString(fields, "sub") != subject.User.UserID() || !allowsActor(fields["may_act"], actor, s.issuer) {
 			break
 		}
 		return nil
@@ -128,8 +128,24 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 		}()
 	}
 	f := r.Form
+	maxDepth := g.MaxActorDepth
+	if maxDepth == 0 {
+		maxDepth = 4
+	}
+	if maxDepth < 1 || maxDepth > 8 {
+		return nil, errors.New("maximum actor depth must be between one and eight")
+	}
 	if c.Method == AuthNone {
-		return nil, oauthFailure("invalid_client")
+		if g.AllowPublicClient == nil || !c.Registration.Public {
+			return nil, oauthFailure("invalid_client")
+		}
+		ok, err := g.AllowPublicClient(ctx, c.Registration.Client)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, oauthFailure("invalid_client")
+		}
 	}
 	value := f.Get("subject_token")
 	if value == "" || f.Get("subject_token_type") != AccessTokenType || f.Has("requested_token_type") && f.Get("requested_token_type") != AccessTokenType || f.Has("actor_token") != f.Has("actor_token_type") || f.Has("actor_token") && (f.Get("actor_token") == "" || f.Get("actor_token_type") != AccessTokenType) {
@@ -152,7 +168,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 	depth := 0
 	for a := actor; a != nil; a = a.Actor {
 		depth++
-		if depth > 4 || a.Subject == "" || a.ClientID == "" {
+		if depth > maxDepth || a.Subject == "" || a.ClientID == "" {
 			return nil, oauthFailure("invalid_grant")
 		}
 	}
@@ -219,13 +235,51 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 	if g.MayAct == nil {
 		return nil, oauthFailure("invalid_grant")
 	}
-	input := TokenExchangeContext{GrantSubject: sub, SubjectToken: subject, ActorToken: actorToken, Actor: actor, Resource: resource}
+	// Callbacks can inspect a detached snapshot. Changes must never alter
+	// the stored subject, the derived actor, or either expiry ceiling.
+	snapshot := func() (TokenExchangeContext, error) {
+		st, err := cloneToken(*subject)
+		if err != nil {
+			return TokenExchangeContext{}, err
+		}
+		ac := *actor
+		ac.Actor = st.Actor
+		out := TokenExchangeContext{GrantSubject: sub, SubjectToken: &st, Actor: &ac, Resource: resource}
+		if actorToken != nil {
+			a, err := cloneToken(*actorToken)
+			if err != nil {
+				return TokenExchangeContext{}, err
+			}
+			out.ActorToken = &a
+		}
+		return out, nil
+	}
+	input, err := snapshot()
+	if err != nil {
+		return nil, err
+	}
 	allowed, err := g.MayAct(ctx, input)
 	if err != nil {
 		return nil, err
 	}
 	if !allowed {
 		return nil, oauthFailure("invalid_grant")
+	}
+	if g.Impersonate != nil {
+		input, err := snapshot()
+		if err != nil {
+			return nil, err
+		}
+		impersonate, err := g.Impersonate(ctx, input)
+		if err != nil {
+			return nil, err
+		}
+		if impersonate {
+			actor = subject.Actor
+			if event.Actor != nil {
+				event.Actor = event.Actor.Actor
+			}
+		}
 	}
 	expiry, err := s.Policy.AccessTokenExpiresAt(ctx, sub)
 	if err != nil {
@@ -235,7 +289,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 	if actorToken != nil {
 		expiry = earlier(expiry, actorToken.ExpiresAt)
 	}
-	req := AccessTokenRequest{GrantSubject: sub, Resource: resource, Confirmation: r.Confirmation, Actor: actor, ExpiresAt: expiry}
+	req := AccessTokenRequest{GrantSubject: sub, Authentication: copyAuth(subject.Authentication), Resource: resource, Confirmation: r.Confirmation, Actor: actor, ExpiresAt: expiry}
 	token, err := s.Generator.GenerateAccessToken(ctx, req)
 	if err != nil {
 		return nil, err
@@ -254,7 +308,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 	if got == nil {
 		return nil, oauthFailure("invalid_grant")
 	}
-	if got.Client == nil || got.Client.ClientID() != id || got.User == nil || got.User.UserID() != subject.User.UserID() || !got.Scope.Equal(sub.Scope) || !reflect.DeepEqual(got.Actor, t.Actor) || !reflect.DeepEqual(got.Confirmation, t.Confirmation) || got.Resource != t.Resource || got.ExchangedFrom != t.ExchangedFrom || got.Refresh != nil || expiry != nil && (got.ExpiresAt == nil || got.ExpiresAt.After(*expiry)) {
+	if got.Client == nil || got.Client.ClientID() != id || got.User == nil || got.User.UserID() != subject.User.UserID() || !got.Scope.Equal(sub.Scope) || !reflect.DeepEqual(got.Authentication, t.Authentication) || !reflect.DeepEqual(got.Actor, t.Actor) || !reflect.DeepEqual(got.Confirmation, t.Confirmation) || got.Resource != t.Resource || got.ExchangedFrom != t.ExchangedFrom || got.Refresh != nil || expiry != nil && (got.ExpiresAt == nil || got.ExpiresAt.After(*expiry)) {
 		_, err = s.Tokens.Revoke(ctx, token, AccessTokenHint)
 		return nil, errors.Join(errors.New("store changed the delegated grant"), err)
 	}

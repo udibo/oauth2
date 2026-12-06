@@ -49,16 +49,8 @@ func VerifyJWT(compact string, key jose.JSONWebKey, o JWTVerificationOptions) (m
 	if !slices.Contains(SigningAlgorithms(), alg) || !matchesJWK(&key, alg) {
 		return nil, errors.New("unsupported JWT verification key")
 	}
-	if len(compact) > 65536 || strings.ContainsAny(compact, "\r\n") || strings.Count(compact, ".") != 2 {
-		return nil, nil
-	}
-	protected, _, _ := strings.Cut(compact, ".")
-	header, err := base64.RawURLEncoding.Strict().DecodeString(protected)
-	if err != nil {
-		return nil, nil
-	}
-	fields, err := readMembers(header)
-	if err != nil || memberString(fields, "alg") != alg || fields["crit"] != nil || fields["b64"] != nil {
+	fields := compactHeader(compact)
+	if fields == nil || memberString(fields, "alg") != alg {
 		return nil, nil
 	}
 	typ := memberString(fields, "typ")
@@ -82,4 +74,22 @@ func VerifyJWT(compact string, key jose.JSONWebKey, o JWTVerificationOptions) (m
 		return nil, nil
 	}
 	return claims, nil
+}
+
+// compactHeader checks the protected envelope before selecting a trusted key.
+// Its values are unverified until the selected key checks the signature.
+func compactHeader(compact string) map[string]json.RawMessage {
+	if len(compact) > 65536 || strings.ContainsAny(compact, "\r\n") || strings.Count(compact, ".") != 2 {
+		return nil
+	}
+	part, _, _ := strings.Cut(compact, ".")
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(part)
+	if err != nil {
+		return nil
+	}
+	header, err := readMembers(raw)
+	if err != nil || header["crit"] != nil || header["b64"] != nil {
+		return nil
+	}
+	return header
 }

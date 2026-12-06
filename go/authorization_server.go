@@ -274,6 +274,9 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		server.order = append(server.order, g.GrantType())
 	}
 	if g := o.TokenExchange; g != nil {
+		if g.MaxActorDepth < 0 || g.MaxActorDepth > 8 {
+			return nil, errors.New("invalid maximum token exchange actor depth")
+		}
 		if g.MayAct == nil {
 			return nil, errors.New("token exchange requires a delegation policy")
 		}
