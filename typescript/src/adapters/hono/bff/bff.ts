@@ -635,11 +635,10 @@ export interface HonoBffOptions {
    * Note on session fixation: this is the standard "renew the session id on
    * authentication" control. In `"own"` mode the BFF performs the renewal
    * (fresh id at the callback). In `"shared"` mode that responsibility sits
-   * with your login step — use a login that mints a fresh session id on
-   * success (the typical behavior, e.g. a session service that generates a
-   * new id per login), or have `sessionStore.update` return a new cookie
-   * value (the BFF then sets it), so a pre-planted cookie can't survive
-   * authentication. The BFF keeps the inbound id because the record and every
+   * with your store and login step. A store for this mode should return a
+   * new cookie value from the `sessionStore.update` that signs a user in (the
+   * BFF then sets it), unless your login step already mints a fresh session
+   * id on success, so a pre-planted cookie can't survive authentication. The BFF keeps the inbound id because the record and every
    * other reference to it belong to the app.
    */
   sessionMode?: "own" | "shared";

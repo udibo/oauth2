@@ -67,10 +67,11 @@ pub enum SessionMode {
     ///
     /// **Session fixation is the app's to prevent in this mode.** The BFF
     /// keeps the inbound session id, because the record and every other
-    /// reference to its id belong to the app. So the app's login step must
-    /// mint a fresh session id on success, or the store's `update` must
-    /// return a new cookie value (the BFF then sets it), or a cookie an
-    /// attacker planted before sign-in will carry the signed-in session.
+    /// reference to its id belong to the app. A store for this mode should
+    /// return a new cookie value from the `update` that signs a user in (the
+    /// BFF then sets it), unless the app's login step already minted a fresh
+    /// session id on success. Otherwise a cookie an attacker planted before
+    /// sign-in will carry the signed-in session.
     Shared,
 }
 
