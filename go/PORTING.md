@@ -679,3 +679,10 @@ For request-specific issuers or services, mount an `AuthorizationServerResolver`
 as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
 Resolving an unknown tenant to a nil server fails closed.
+
+Account hosts receive server-side `identity.IdentityEvent` values through
+`ServiceOptions.OnEvent`. Sign-in refusal reasons, throttled flows, delivery
+cleanup and post-reset revocation outcomes are visible to the host. Public
+responses preserve the flow's privacy behavior. The event excludes secrets
+and raw provider error messages. Code uses distinct account, MFA and passkey
+event types. Observer panics leave committed operations intact.
