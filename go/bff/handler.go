@@ -24,6 +24,8 @@ const sessionCookie = "__Host-oauth2_session"
 const pendingCookie = "__Host-oauth2_login_state"
 
 type Options struct {
+	Paths    Paths
+	CSRF     CSRFOptions
 	Client   *oauth2.DirectClient
 	Sessions SessionStore
 	// EncryptedCookies selects encrypted session and sign-in cookies in place of
@@ -74,6 +76,12 @@ func allowedTransport(u *url.URL, loopback bool) bool {
 	return loopback && u.Scheme == "http" && err == nil && ip.IsLoopback()
 }
 func New(o Options) (*Handler, error) {
+	if err := o.Paths.resolve(); err != nil {
+		return nil, err
+	}
+	if err := o.CSRF.resolve(); err != nil {
+		return nil, err
+	}
 	if config := o.EncryptedCookies; config != nil {
 		if config.Keys == nil || config.Uses == nil || o.Sessions != nil || o.AuthRequests != nil || o.BackchannelLogout != nil {
 			return nil, errors.New("encrypted cookies require keys and a use coordinator, and own the session and request stores")
@@ -188,7 +196,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.opts.Sessions = h.sessionStore(func(value string) {
 			h.putCookie(w, sessionCookie, value, int(h.opts.SessionCookieMaxAge/time.Second))
 		})
-		if r.URL.Path == "/auth/login" || r.URL.Path == "/auth/callback" {
+		if r.URL.Path == h.opts.Paths.Login || r.URL.Path == h.opts.Paths.Callback {
 			rows, err := config.Keys.OpenPending(h.readBrowserCookie(r, pendingCookie))
 			if err != nil {
 				rows = make(map[string]Pending)
@@ -200,7 +208,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	backchannel := r.Method == http.MethodPost && r.URL.Path == "/auth/backchannel" && h.opts.BackchannelLogout != nil
+	backchannel := r.Method == http.MethodPost && r.URL.Path == h.opts.Paths.Backchannel && h.opts.BackchannelLogout != nil
 	if !backchannel && r.Method != "GET" && r.Method != "HEAD" {
 		origins := r.Header.Values("Origin")
 		if len(origins) != 1 || origins[0] != h.opts.Origin {
@@ -210,8 +218,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	unsafe := r.Method != "GET" && r.Method != "HEAD"
 	proxy := h.opts.ProxyBase != "" && (r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/"))
-	protected := r.URL.Path == "/auth/session" || unsafe && (proxy || r.URL.Path == "/auth/logout")
-	if protected && h.readBrowserCookie(r, sessionCookie) != "" && (len(r.Header.Values("x-csrf")) != 1 || strings.TrimSpace(r.Header.Get("x-csrf")) == "") {
+	protected := r.URL.Path == h.opts.Paths.Session || unsafe && (proxy || r.URL.Path == h.opts.Paths.Logout)
+	csrf := r.Header.Values(h.opts.CSRF.Header)
+	if protected && h.readBrowserCookie(r, sessionCookie) != "" && (len(csrf) != 1 || strings.TrimSpace(csrf[0]) == "" || h.opts.CSRF.Value != "" && h.opts.CSRF.Value != csrf[0]) {
 		writeJSON(w, 403, map[string]string{"error": "csrf_validation_failed"})
 		return
 	}
@@ -219,21 +228,21 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case backchannel:
 		err = h.backchannel(w, r)
-	case r.URL.Path == "/auth/login" && (r.Method == "GET" || r.Method == "POST"):
+	case r.URL.Path == h.opts.Paths.Login && (r.Method == "GET" || r.Method == "POST"):
 		err = h.login(w, r)
-	case r.URL.Path == "/auth/callback" && r.Method == "GET":
+	case r.URL.Path == h.opts.Paths.Callback && r.Method == "GET":
 		err = h.callback(w, r)
-	case r.URL.Path == "/auth/session" && r.Method == "GET":
+	case r.URL.Path == h.opts.Paths.Session && r.Method == "GET":
 		err = h.session(w, r)
-	case r.URL.Path == "/auth/logout" && r.Method == "POST":
+	case r.URL.Path == h.opts.Paths.Logout && r.Method == "POST":
 		err = h.logout(w, r)
-	case r.URL.Path == "/auth/logout" && r.Method == "GET":
+	case r.URL.Path == h.opts.Paths.Logout && r.Method == "GET":
 		if !logoutProvenance(r, h.opts.Origin) {
 			writeJSON(w, 403, map[string]string{"error": "csrf_validation_failed"})
 			return
 		}
 		err = h.logout(w, r)
-	case h.opts.ProxyBase != "" && (r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/")):
+	case proxy:
 		switch r.Method {
 		case "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE":
 			err = h.proxy(w, r)
@@ -313,7 +322,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 		old = ""
 	}
 	binding := browserBinding(pending, old)
-	target, err := h.opts.Client.AuthorizeStored(r.Context(), store, binding, h.opts.Origin+"/auth/callback", h.opts.Scope)
+	target, err := h.opts.Client.AuthorizeStored(r.Context(), store, binding, h.opts.Origin+h.opts.Paths.Callback, h.opts.Scope)
 	if err != nil {
 		if r.Context().Err() != nil {
 			return err
@@ -341,7 +350,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 		pending = sealedBrowserBinding
 	}
 	old := h.readBrowserCookie(r, sessionCookie)
-	redirect := h.opts.Origin + "/auth/callback"
+	redirect := h.opts.Origin + h.opts.Paths.Callback
 	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests, presentedSession: old}
 	boundSession := old
 	if h.opts.SessionCookieSameSite == http.SameSiteStrictMode {
@@ -451,7 +460,7 @@ func (h *Handler) session(w http.ResponseWriter, r *http.Request) error {
 	out := map[string]any{"isAuthenticated": s != nil, "user": nil, "sessionExpiresIn": nil, "logoutUrl": nil}
 	if s != nil {
 		out["user"] = s.User
-		out["logoutUrl"] = "/auth/logout"
+		out["logoutUrl"] = h.opts.Paths.Logout
 		if exp := s.Tokens.AccessTokenExpiresAt; exp != nil {
 			out["sessionExpiresIn"] = max(0, math.Round((float64(*exp)-float64(h.opts.Clock().UnixMilli()))/1000))
 		}

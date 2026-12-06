@@ -278,18 +278,18 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `BaseLoginOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `BaseOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `LoginRedirect` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `LogoutOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `LogoutRedirect` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `BaseLoginOptions` | returnTo argument to bff.Client.LoginURL | Available |
+| `BaseOptions` | HTTPClient field on DirectClientOptions and bff.ClientOptions | Available |
+| `LoginRedirect` | URL returned by bff.Client.LoginURL or ClientSession.Authorize | Available |
+| `LogoutOptions` | returnTo argument to bff.Client.Logout | Available |
+| `LogoutRedirect` | URL returned by bff.Client.Logout or DirectClient.EndSessionURL | Available |
 | `OAuth2Client` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `SessionState` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `SIGNED_OUT` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `UserInfoClaims` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `BffClient` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `BffClientOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `BffEndpoints` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `SessionState` | bff.SessionState | Available |
+| `SIGNED_OUT` | zero bff.SessionState | Available |
+| `UserInfoClaims` | map[string]json.RawMessage | Available |
+| `BffClient` | bff.Client | Available |
+| `BffClientOptions` | bff.ClientOptions | Available |
+| `BffEndpoints` | bff.Paths and ClientOptions.Origin | Available |
 | `AuthorizationCallbackResult` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `AuthorizationRedirect` | AuthorizationRequest | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
 | `AuthorizedRequest` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
@@ -615,9 +615,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `HonoBff` | bff.Handler | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffBackchannelOptions` | bff.BackchannelLogoutOptions | Available |
 | `HonoBffCookieOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `HonoBffCsrfOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `HonoBffCsrfOptions` | bff.CSRFOptions with origin checks | Available |
 | `HonoBffOptions` | bff.Options | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
-| `HonoBffPaths` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `HonoBffPaths` | bff.Paths | Available |
 | `HonoBffResourceServer` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `SessionCookieTooLargeError` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `AuthRequestCookieOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
