@@ -200,6 +200,9 @@ const implemented: Record<string, string> = {
   TokenBundle: "ClientToken and ClientEvent.Tokens",
   Client: "Client", User: "User", Token: "Token",
   TokenReader: "TokenReader", TokenTypeHint: "TokenHint",
+  FakeTenantOrganization: "tenant.Organization", FakeTenantMembership: "tenant.Membership",
+  FakeTenantGrant: "tenant.Grant", FakeTenantSubject: "tenant.Subject", FakeTenantOrganizationRole: "tenant.OrganizationRole",
+  FakeTenantTokenRequest: "tenant.TokenRequest", FakeTenantMachinePermission: "tenant.Client.MachinePermissions",
   TokenConfirmation: "Confirmation", ActorClaim: "Actor", ScopeDecision: "ScopeDecision",
   AuthenticationRequest: "AuthorizationPrompt", AuthorizeAuthenticationRequest: "AuthorizationPrompt",
   AuthenticationOutcome: "AuthorizationApproval", satisfiesAuthenticationRequest: "SatisfiesAuthenticationRequest",
@@ -279,6 +282,8 @@ const implemented: Record<string, string> = {
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
+  createFakeTenant: ["tenant.New", 434], FakeTenant: ["tenant.Tenant", 434], FakeTenantOptions: ["tenant.Options",434],
+  FakeTenantUser: ["tenant.User",434], FakeTenantClient: ["tenant.Client",434],
   TestPasskeyAuthenticateOptions: ["credential ID passed to oauthtest.PasskeyAuthenticator.Authenticate",434],
   TestPasskeyRegisterOptions: ["new authenticator profile or a passkey.RegistrationResponse for a verifier test",434],
   IdentityService: ["identity.Service",430], IdentityServiceOptions: ["identity.ServiceOptions",430],

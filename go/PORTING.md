@@ -541,6 +541,13 @@ exact containment. A resource with a permission hierarchy can supply
 
 ### Store contract fixtures
 
+The native `oauthtest/tenant` fixture serves an HTTPS-origin-bound
+`http.Handler` and an in-process HTTP client. It issues signed or opaque
+credentials, enforces registered machine scopes and checks memberships and
+resource permissions against current state. Tests can remove a membership or
+deregister a permission while a credential is live. Signed claims remain a
+snapshot of the original issuance.
+
 Application identity stores implement `identity.UserStore` with their own
 profile and user types. A password reset commits the native credential, imported
 hash removal and session revocation together. `contracttest.IdentityUsers`
