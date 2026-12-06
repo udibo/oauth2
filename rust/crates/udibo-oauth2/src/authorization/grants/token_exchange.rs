@@ -380,12 +380,13 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
     )]
     async fn exchange<C: ServerContext<T>>(
         &self,
-        form: &Form,
+        request: &TokenRequest<'_>,
         context: &C,
         client: &T::Client,
         binding: Option<&TokenBinding>,
         record: &mut Record<T>,
     ) -> Result<IssuedToken<T>, OAuth2Error> {
+        let form = request.form;
         let store = context.token_store();
         let subject_token = single_string(form, "subject_token")?;
         let subject_token_type = single_string(form, "subject_token_type")?;
@@ -538,6 +539,7 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
         .await?
         .into_token();
         token.exchanged_from = Some(exchanged_from);
+        request.prepare_response(&token).await?;
         let saved = store.save(token.clone()).await?;
         assert_stored(store, &saved, &token, resource.as_deref()).await?;
         Ok(IssuedToken::Access(saved))
@@ -665,7 +667,7 @@ impl<T: OAuth2Types, C: ServerContext<T>> Grant<T, C> for TokenExchangeGrant<T> 
         let client = &client.client;
         let mut record = Record::default();
         let outcome = self
-            .exchange(request.form, context, client, binding, &mut record)
+            .exchange(request, context, client, binding, &mut record)
             .await;
         let (kind, expires_at, error) = match &outcome {
             Ok(issued) => (

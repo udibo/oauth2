@@ -514,7 +514,7 @@ class AuthorizationCodeGrantClass<
    * @see https://datatracker.ietf.org/doc/html/rfc7636#section-4.5
    */
   async token(
-    { body }: TokenRequest,
+    { body, prepareResponse }: TokenRequest,
     services: AuthorizationCodeGrantServices<App>,
     { client, method }: AuthenticatedClient<App["client"]>,
     binding?: TokenRequestBinding,
@@ -565,6 +565,11 @@ class AuthorizationCodeGrantClass<
       token.codeVerifierHash = await sha256Hash(replay.codeVerifier);
     }
 
+    await prepareResponse?.(
+      authorizationCode.nonce
+        ? { ...token, nonce: authorizationCode.nonce }
+        : token,
+    );
     const exchange = await settleCodeExchange(() =>
       tokenService.exchangeCode(code, authorizationCode, token),
     );

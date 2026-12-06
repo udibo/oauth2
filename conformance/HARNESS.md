@@ -80,7 +80,10 @@ endpoint converts an application's error (root `PORTING.md` rule 8). Each key
 names a fault point, and its value says how the code fails:
 `{ "error": "<code>", "status": <n>, "headers": { ... } }` raises a local
 OAuth error the application built, with those headers on it, and
-`{ "plain": true }` raises an error that is not an OAuth error.
+`{ "plain": true }` raises an error that is not an OAuth error. Either may
+add `after`, the number of calls at that point that succeed first, and
+`times`, how many calls fail after them; without `times` every later call
+fails.
 
 | Fault point | Application code that fails |
 | --- | --- |
@@ -89,6 +92,7 @@ OAuth error the application built, with those headers on it, and
 | `can_introspect` | The introspection policy, which decides whether a caller may inspect a token. |
 | `introspection_claims` | The hook adding members to an active introspection response. |
 | `token_policy` | The token policy's scope decision at the token endpoint. |
+| `user_claims` | The hook returning a user's OpenID Connect claims, for ID tokens and UserInfo. |
 
 The harness's own setup (seeding clients and users) never fails.
 

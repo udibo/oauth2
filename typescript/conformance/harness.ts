@@ -122,12 +122,18 @@ const FAULT_POINTS = new Set([
   "can_introspect",
   "introspection_claims",
   "token_policy",
+  "user_claims",
 ]);
 
-/** How a fault point fails: an OAuth error the application built, or a plain error. */
-type Fault =
+/**
+ * How a fault point fails: an OAuth error the application built, or a plain
+ * error. `after` calls succeed first, then `times` calls fail (every later
+ * call when absent).
+ */
+type Fault = (
   | { error: string; status: number; headers?: Record<string, string> }
-  | { plain: true };
+  | { plain: true }
+) & { after?: number; times?: number; calls?: number };
 
 function faultsOf(options: Record<string, unknown>): Map<string, Fault> {
   const faults = new Map<string, Fault>();
@@ -135,9 +141,19 @@ function faultsOf(options: Record<string, unknown>): Map<string, Fault> {
     (options.faults ?? {}) as Record<string, Fault>,
   )) {
     if (!FAULT_POINTS.has(point)) unsupported(`fault point ${point}`);
-    faults.set(point, fault);
+    faults.set(point, { ...fault, calls: 0 });
   }
   return faults;
+}
+
+/** Counts a call at the fault point and says whether it fails. */
+function strikes(fault: Fault): boolean {
+  const call = fault.calls ?? 0;
+  fault.calls = call + 1;
+  const after = fault.after ?? 0;
+  return (
+    call >= after && (fault.times === undefined || call < after + fault.times)
+  );
 }
 
 function faultError(fault: Fault): Error {
@@ -158,11 +174,14 @@ function failing<T extends object>(
   if (!fault) return target;
   return new Proxy(target, {
     get(object, property, receiver) {
-      if (typeof property === "string" && methods.includes(property)) {
-        return () => Promise.reject(faultError(fault));
-      }
       const value: unknown = Reflect.get(object, property, receiver);
-      return typeof value === "function" ? value.bind(object) : value;
+      if (typeof value !== "function") return value;
+      const bound = (value as (...args: unknown[]) => unknown).bind(object);
+      if (typeof property === "string" && methods.includes(property)) {
+        return (...args: unknown[]) =>
+          strikes(fault) ? Promise.reject(faultError(fault)) : bound(...args);
+      }
+      return bound;
     },
   });
 }
@@ -362,7 +381,12 @@ export async function buildFromSeed(
     tokenPolicy: tokenPolicyFault
       ? {
           ...tokenPolicy,
-          acceptedScope: () => Promise.reject(faultError(tokenPolicyFault)),
+          acceptedScope: (
+            ...args: Parameters<typeof tokenPolicy.acceptedScope>
+          ) =>
+            strikes(tokenPolicyFault)
+              ? Promise.reject(faultError(tokenPolicyFault))
+              : tokenPolicy.acceptedScope(...args),
         }
       : tokenPolicy,
     tokenGenerator,
@@ -491,19 +515,29 @@ export async function buildFromSeed(
     ...(faults.has("can_introspect")
       ? {
           canIntrospectToken: () =>
-            Promise.reject(faultError(faults.get("can_introspect")!)),
+            strikes(faults.get("can_introspect")!)
+              ? Promise.reject(faultError(faults.get("can_introspect")!))
+              : Promise.resolve(true),
         }
       : {}),
     ...(faults.has("introspection_claims")
       ? {
           introspectionClaims: () =>
-            Promise.reject(faultError(faults.get("introspection_claims")!)),
+            strikes(faults.get("introspection_claims")!)
+              ? Promise.reject(faultError(faults.get("introspection_claims")!))
+              : Promise.resolve({}),
         }
       : {}),
-    userClaims: (user, scope, authenticationContext) => ({
-      ...claimsFor(user, scope),
-      ...(authenticationContext?.amr ? { amr: authenticationContext.amr } : {}),
-    }),
+    userClaims: (user, scope, authenticationContext) => {
+      const fault = faults.get("user_claims");
+      if (fault && strikes(fault)) throw faultError(fault);
+      return {
+        ...claimsFor(user, scope),
+        ...(authenticationContext?.amr
+          ? { amr: authenticationContext.amr }
+          : {}),
+      };
+    },
     endSession: () => {
       built.login = { ...built.login, user: null };
     },

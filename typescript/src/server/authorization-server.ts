@@ -564,6 +564,10 @@ export interface AuthorizationServerOptions<
    * The third argument is this credential's recorded authentication event,
    * including on refresh and UserInfo. Return its fields to emit them; never
    * substitute a user's newer session event. It is absent for legacy records.
+   * Keep it free of side effects: the token endpoint calls it before the
+   * token is saved, so it can run for a request that is then refused, such
+   * as a code another request redeemed first, and can run twice for one
+   * response.
    */
   userClaims?: (
     user: App["user"],
@@ -1106,6 +1110,18 @@ export const ENDPOINT_METHODS: Readonly<
   ENDPOINT_ENTRIES.map(([key, { methods }]) => [key, methods]),
 ) as Record<EndpointKey, string[]>;
 
+// Every token field #signIdToken reads: a prepared ID token is answered only
+// when the issued token agrees on all of them.
+function idTokenBasis(token: Token<OAuth2Types>): string {
+  return JSON.stringify([
+    token.client.id,
+    (token.user as { id?: string } | undefined)?.id ?? null,
+    token.scope ? [...token.scope].sort() : null,
+    token.nonce ?? null,
+    token.authenticationContext ?? null,
+  ]);
+}
+
 interface AuthorizeRedirectTarget {
   url: URL | null;
   issuer?: string;
@@ -1519,15 +1535,32 @@ class AuthorizationServerClass<
       "grantType" | "issuesIdToken" | "issuedTokenType"
     >,
   ): Promise<Response> {
+    return this.#tokenResponse(
+      token,
+      grant,
+      await this.#responseIdToken(token, context, grant),
+    );
+  }
+
+  async #responseIdToken(
+    token: Token<App>,
+    context: AuthorizationServerContext<App>,
+    grant?: Pick<Grant<App, Services>, "grantType" | "issuesIdToken">,
+  ): Promise<string | undefined> {
+    if (grant?.issuesIdToken === false) return undefined;
+    return grant?.grantType === "refresh_token"
+      ? await this.#refreshedIdToken(token, context)
+      : await this.mintIdToken(token, context);
+  }
+
+  #tokenResponse(
+    token: Token<App>,
+    grant: Pick<Grant<App, Services>, "issuedTokenType"> | undefined,
+    idToken: string | undefined,
+  ): Response {
     const body = this.bearerToken(token);
     if (grant?.issuedTokenType) body.issued_token_type = grant.issuedTokenType;
-    if (grant?.issuesIdToken !== false) {
-      const idToken =
-        grant?.grantType === "refresh_token"
-          ? await this.#refreshedIdToken(token, context)
-          : await this.mintIdToken(token, context);
-      if (idToken) body.id_token = idToken;
-    }
+    if (idToken) body.id_token = idToken;
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: {
@@ -1715,15 +1748,33 @@ class AuthorizationServerClass<
         client.client,
         context,
       );
+      let prepared: { basis: string; idToken: string | undefined } | undefined;
+      const prepareResponse = async (issued: Token<OAuth2Types>) => {
+        prepared = undefined;
+        prepared = {
+          basis: idTokenBasis(issued),
+          idToken: await this.#responseIdToken(
+            issued as Token<App>,
+            context,
+            grant,
+          ),
+        };
+      };
       const token = await grant.token(
-        { request, body },
+        { request, body, prepareResponse },
         context.services,
         client,
         binding,
       );
       await this.#assertBound(token, client.client, binding, context);
 
-      return await this.createTokenResponse(token, context, grant);
+      return this.#tokenResponse(
+        token,
+        grant,
+        prepared?.basis === idTokenBasis(token)
+          ? prepared.idToken
+          : await this.#responseIdToken(token, context, grant),
+      );
     } catch (error) {
       return this.#handleEndpointError(
         error,

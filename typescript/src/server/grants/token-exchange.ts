@@ -326,7 +326,7 @@ class TokenExchangeGrantClass<
    * @throws {ServerError} When storage drops the actor or exchange link.
    */
   async token(
-    { body }: TokenRequest,
+    { body, prepareResponse }: TokenRequest,
     services: TokenExchangeGrantServices<App>,
     { client }: AuthenticatedClient<App["client"]>,
     binding?: TokenRequestBinding,
@@ -339,6 +339,7 @@ class TokenExchangeGrantClass<
         body,
         record,
         binding,
+        prepareResponse,
       );
       await this.#emit({
         ...record,
@@ -373,6 +374,7 @@ class TokenExchangeGrantClass<
     body: FormData,
     record: Partial<Mutable<TokenExchangeEvent<App>>>,
     binding: TokenRequestBinding | undefined,
+    prepareResponse: TokenRequest["prepareResponse"],
   ): Promise<Token<App>> {
     const { tokenService } = services;
 
@@ -512,6 +514,7 @@ class TokenExchangeGrantClass<
           : undefined,
     });
     token.exchangedFrom = record.exchangedFrom;
+    await prepareResponse?.(token);
     const saved = await saveIssuedToken(tokenService, token);
     await this.#assertStored(tokenService, saved, token, resource);
     return saved;

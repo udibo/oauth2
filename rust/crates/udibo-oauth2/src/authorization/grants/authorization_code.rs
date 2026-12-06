@@ -614,6 +614,13 @@ where
         issued.code = Some(code.to_owned().into());
         issued.code_verifier_hash = replay.code_verifier.map(sha256_hash);
 
+        if authorization_code.nonce.is_some() {
+            let mut answered = token.token().clone();
+            answered.nonce.clone_from(&authorization_code.nonce);
+            request.prepare_response(&answered).await?;
+        } else {
+            request.prepare_response(token.token()).await?;
+        }
         let store = context.token_store();
         let exchange =
             settle_code_exchange(store.exchange_code(code, &authorization_code, token).await)?;

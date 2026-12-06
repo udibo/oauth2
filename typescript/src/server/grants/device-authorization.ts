@@ -217,7 +217,7 @@ class DeviceAuthorizationGrantClass<
    * @see https://datatracker.ietf.org/doc/html/rfc8628#section-3.5
    */
   async token(
-    { body }: TokenRequest,
+    { body, prepareResponse }: TokenRequest,
     services: DeviceAuthorizationGrantServices<App>,
     { client }: AuthenticatedClient<App["client"]>,
     binding?: TokenRequestBinding,
@@ -305,6 +305,7 @@ class DeviceAuthorizationGrantClass<
       });
       throw error;
     }
+    await prepareResponse?.(token);
     let exchange: CodeExchange<Token<App>>;
     try {
       exchange = await settleCodeExchange(() =>

@@ -22,6 +22,15 @@
 # For the device code grant a failed exchange counts as a poll: the retry
 # must wait out the polling interval or is answered slow_down.
 #
+# Everything that can fail and is not the store's commit runs before it, at
+# every grant: the ID token, the user claims it reads and its signature are
+# built before exchangeCode, exchangeDeviceCode, rotate or the save, so a
+# failure there commits nothing and the code or refresh token stays usable
+# (conformance/scenarios/id-token-failures.yaml). The token answered is the
+# one the grant returns; an ID token built before the commit is used only
+# when that token has the same client, user, scope, nonce and authentication
+# context, and is rebuilt from it otherwise.
+#
 # consume: the grant spends the presented code in its code store.
 # replay_check: the authorization code grant checks the presentation for
 #   replay and revokes the code's tokens when it qualifies (RFC 6749 4.1.2).

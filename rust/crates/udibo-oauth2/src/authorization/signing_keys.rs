@@ -643,6 +643,10 @@ pub(crate) fn subject_of<U: User + ?Sized>(user: &U) -> Result<String, OAuth2Err
 /// `Err(error.into())`, to refuse with it. Any other error, including one that
 /// wraps an `OAuth2Error`, is answered as `server_error` with nothing of it on
 /// the wire.
+///
+/// Keep it free of side effects: the token endpoint calls it before the
+/// token is saved, so it can run for a request that is then refused, such as
+/// a code another request redeemed first, and can run twice for one response.
 #[async_trait]
 pub trait UserClaims<T: OAuth2Types>: Send + Sync {
     /// The claims for `user`'s token issued to `client` with `scope`.
