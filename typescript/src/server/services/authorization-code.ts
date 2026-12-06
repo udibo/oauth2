@@ -13,21 +13,21 @@ import type { Scope } from "../../models/scope.ts";
  */
 export interface AuthorizationCodeService<App extends OAuth2Types> {
   /** Generates an authorization code string. */
-  generateCode(
+  generateCode: (
     client: App["client"],
     user: App["user"],
     scope?: Scope | null,
-  ): Promise<string>;
+  ) => Promise<string>;
 
   /** Gets the date that a new authorization code would expire at. */
-  expiresAt(
+  expiresAt: (
     client: App["client"],
     user: App["user"],
     scope?: Scope | null,
-  ): Promise<Date>;
+  ) => Promise<Date>;
 
   /** Retrieves an existing authorization code. */
-  get(code: string): Promise<AuthorizationCode<App> | undefined>;
+  get: (code: string) => Promise<AuthorizationCode<App> | undefined>;
 
   /**
    * Saves an authorization code, preserving its `authenticationContext`
@@ -36,9 +36,9 @@ export interface AuthorizationCodeService<App extends OAuth2Types> {
    * `resource` exactly and restore it from {@linkcode get}; the grant reads
    * the code back after saving it and refuses to issue one that lost it.
    */
-  save(
+  save: (
     authorizationCode: AuthorizationCode<App>,
-  ): Promise<AuthorizationCode<App>>;
+  ) => Promise<AuthorizationCode<App>>;
 
   /**
    * Revokes an authorization code, accepting the record or its raw string.
@@ -53,7 +53,7 @@ export interface AuthorizationCodeService<App extends OAuth2Types> {
    * `runAuthorizationCodeServiceContractTests` races concurrent callers on one
    * code to check it.
    */
-  revoke(code: string): Promise<boolean>;
+  revoke: (code: string) => Promise<boolean>;
 }
 
 /** Options for {@linkcode authorizationCodeServiceDefaults}. */

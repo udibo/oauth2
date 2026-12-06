@@ -878,8 +878,8 @@ interface StoredAuthorizationCode {
   resource?: string;
 }
 
-let claimStoredCode: <C extends Client, U extends MemoryUserShape>(
-  service: MemoryAuthorizationCodeService<{ client: C; user: U }>,
+let claimStoredCode: <App extends OAuth2Types<MemoryUserShape>>(
+  service: MemoryAuthorizationCodeService<App>,
   codeHash: string,
 ) => boolean;
 
@@ -1056,8 +1056,8 @@ interface StoredDeviceAuthorization {
   lastPolled?: Date;
 }
 
-let claimStoredDeviceCode: <C extends Client, U extends MemoryUserShape>(
-  service: MemoryDeviceAuthorizationService<{ client: C; user: U }>,
+let claimStoredDeviceCode: <App extends OAuth2Types<MemoryUserShape>>(
+  service: MemoryDeviceAuthorizationService<App>,
   deviceCodeHash: string,
 ) => boolean;
 
