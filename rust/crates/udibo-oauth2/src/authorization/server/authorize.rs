@@ -200,6 +200,16 @@ where
             return Err(OAuth2Error::new(ErrorCode::LoginRequired, shortfall));
         }
         let user = &authenticated.user;
+        if authenticated
+            .actor
+            .as_ref()
+            .is_some_and(|actor| !crate::authorization::grants::well_formed_actor(actor, 1))
+        {
+            return Err(OAuth2Error::new(
+                ErrorCode::Server,
+                "authorization code actor is malformed",
+            ));
+        }
         let authentication = AuthorizeAuthentication {
             actor: authenticated.actor.as_ref(),
             ..authentication

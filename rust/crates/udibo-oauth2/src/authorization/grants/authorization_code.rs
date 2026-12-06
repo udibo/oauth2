@@ -524,7 +524,7 @@ fn non_empty(value: Option<&str>) -> Option<String> {
 
 const MAX_ACTOR_DEPTH: usize = 8;
 
-fn well_formed_actor(actor: &ActorClaim, depth: usize) -> bool {
+pub(crate) fn well_formed_actor(actor: &ActorClaim, depth: usize) -> bool {
     depth <= MAX_ACTOR_DEPTH
         && !actor.sub.is_empty()
         && !actor.client_id.is_empty()

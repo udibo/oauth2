@@ -348,4 +348,18 @@ describe("an actor returned by authenticateUser", () => {
     codeOf(await authorize());
     expect(writes).toStrictEqual(["codes.save"]);
   });
+
+  it("refuses a malformed actor before the consent handler runs", async () => {
+    const seen: unknown[] = [];
+    const { authorize } = await fixture(
+      { sub: "support-7" },
+      {
+        scope: "read write",
+        consent: (authentication) => seen.push(authentication),
+      },
+    );
+    const location = new URL((await authorize()).headers.get("location")!);
+    expect(location.searchParams.get("error")).toBe("server_error");
+    expect(seen).toStrictEqual([]);
+  });
 });

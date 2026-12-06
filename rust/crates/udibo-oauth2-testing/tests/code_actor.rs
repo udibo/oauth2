@@ -389,3 +389,24 @@ fn tells_the_consent_hook_about_the_actor() {
     }
     assert_eq!(*consent.0.lock().unwrap(), vec![Some(support), None]);
 }
+
+#[test]
+fn refuses_a_malformed_actor_before_the_consent_hook_runs() {
+    let oauth = oidc_server();
+    let consent = RecordingConsent::default();
+    let pkce = pkce();
+    let redirect = block_on(oauth.authorize_with(
+        &authorize_scope_url(&pkce, "read write"),
+        &ConsentingAs {
+            actor: Some(actor("support-7", "", None)),
+            authorized: None,
+        },
+        Some(&consent),
+    ))
+    .unwrap();
+    assert_eq!(
+        location_param(&redirect, "error").as_deref(),
+        Some("server_error")
+    );
+    assert!(consent.0.lock().unwrap().is_empty());
+}

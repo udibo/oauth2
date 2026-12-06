@@ -2502,6 +2502,11 @@ class AuthorizationServerClass<
     );
     if (shortfall) throw new LoginRequiredError(shortfall);
     const { user, authorizedScope } = authResult;
+    const actor =
+      authResult.actor == null ? undefined : copyActor(authResult.actor);
+    if (actor === null) {
+      throw new ServerError("authorization code actor is malformed");
+    }
     const authenticationContext = snapshotAuthenticationContext(
       authResult.authenticationContext,
     );
@@ -2514,9 +2519,7 @@ class AuthorizationServerClass<
       requestedScope,
       authorizedScope,
       handleConsent,
-      authentication: authResult.actor
-        ? { ...authentication, actor: copyActor(authResult.actor) ?? undefined }
-        : authentication,
+      authentication: actor ? { ...authentication, actor } : authentication,
     });
     if (consented instanceof Response) return consented;
     if (
@@ -2543,7 +2546,7 @@ class AuthorizationServerClass<
         nonce: params.nonce ?? null,
         resource: resource ?? null,
         authenticationContext,
-        actor: authResult.actor ?? null,
+        actor: actor ?? null,
       },
       services as unknown as AuthorizationCodeGrantServices<App>,
     );
