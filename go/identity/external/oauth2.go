@@ -1,0 +1,184 @@
+package external
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/udibo/oauth2/go"
+	"github.com/udibo/oauth2/go/internal/jsonobject"
+)
+
+type TokenResult struct {
+	AccessToken string
+	Raw         map[string]json.RawMessage
+}
+
+type ProfileMapper func(context.Context, map[string]json.RawMessage, TokenResult) (*Profile, error)
+
+type OAuth2Options struct {
+	ID, DisplayName                                        string
+	AuthorizationEndpoint, TokenEndpoint, UserInfoEndpoint string
+	ClientID, ClientSecret                                 string
+	DefaultScopes                                          []string
+	ScopeSeparator                                         string
+	UsesPKCE                                               bool
+	AuthorizationParams                                    map[string]string
+	Issuer                                                 string
+	RequireIssuer                                          bool
+	MapProfile                                             ProfileMapper
+	Transport                                              http.RoundTripper
+}
+
+type oauthProvider struct {
+	o    OAuth2Options
+	http *http.Client
+}
+
+func NewOAuth2Provider(o OAuth2Options) (Provider, error) {
+	if o.ID == "" || o.ClientID == "" || o.ClientSecret == "" || o.MapProfile == nil || !httpsURL(o.AuthorizationEndpoint) || !httpsURL(o.TokenEndpoint) ||
+		o.UserInfoEndpoint != "" && !httpsURL(o.UserInfoEndpoint) || o.Issuer != "" && !httpsURL(o.Issuer) || o.RequireIssuer && o.Issuer == "" {
+		return nil, &Error{o.ID, Configuration, "invalid OAuth provider endpoints, credentials, issuer policy or profile mapper"}
+	}
+	u, _ := url.Parse(o.AuthorizationEndpoint)
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return nil, &Error{o.ID, Configuration, "invalid authorization endpoint query"}
+	}
+	for _, key := range []string{"client_secret", "code_verifier", "access_token", "code_challenge", "code_challenge_method", "nonce"} {
+		_, extra := o.AuthorizationParams[key]
+		if q.Has(key) || extra {
+			return nil, &Error{o.ID, Configuration, "authorization endpoint parameters contain a credential or a reserved binding"}
+		}
+	}
+	if o.ScopeSeparator == "" {
+		o.ScopeSeparator = " "
+	}
+	o.AuthorizationParams = maps.Clone(o.AuthorizationParams)
+	o.DefaultScopes = slices.Clone(o.DefaultScopes)
+	return &oauthProvider{o: o, http: &http.Client{Transport: o.Transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+}
+func (p *oauthProvider) Info() ProviderInfo {
+	return ProviderInfo{ID: p.o.ID, DisplayName: p.o.DisplayName, DefaultScopes: slices.Clone(p.o.DefaultScopes), UsesPKCE: p.o.UsesPKCE}
+}
+func (p *oauthProvider) AuthorizationURL(ctx context.Context, in AuthorizationInput) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if !httpsURL(in.RedirectURI) || in.State == "" || (p.o.UsesPKCE && in.CodeChallenge == "") {
+		return "", &Error{p.o.ID, Configuration, "missing callback URI, state or S256 binding"}
+	}
+	u, _ := url.Parse(p.o.AuthorizationEndpoint)
+	q := u.Query()
+	for k, v := range p.o.AuthorizationParams {
+		q.Set(k, v)
+	}
+	q.Set("response_type", "code")
+	q.Set("client_id", p.o.ClientID)
+	q.Set("redirect_uri", in.RedirectURI)
+	q.Set("scope", strings.Join(in.Scopes, p.o.ScopeSeparator))
+	q.Set("state", in.State)
+	if in.CodeChallenge != "" {
+		q.Set("code_challenge", in.CodeChallenge)
+		q.Set("code_challenge_method", "S256")
+	}
+	if in.Prompt != "" {
+		q.Set("prompt", in.Prompt)
+	}
+	u.RawQuery = q.Encode()
+	return u.String(), nil
+}
+
+func (p *oauthProvider) request(ctx context.Context, req *http.Request) (map[string]json.RawMessage, error) {
+	req.Header.Set("Accept", "application/json")
+	res, err := p.http.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, &Error{p.o.ID, ProviderError, "provider request failed"}
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return nil, &Error{p.o.ID, ProviderError, fmt.Sprintf("provider returned HTTP %d", res.StatusCode)}
+	}
+	const limit = 64 * 1024
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil || len(data) > limit {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, &Error{p.o.ID, ProviderError, "provider response was incomplete or exceeded 64 KiB"}
+	}
+	fields, err := jsonobject.Decode(data)
+	if err != nil || fields["error"] != nil {
+		return nil, &Error{p.o.ID, ProviderError, "provider returned an invalid or unsuccessful response"}
+	}
+	return fields, nil
+}
+
+func stringField(fields map[string]json.RawMessage, key string) string {
+	var value string
+	_ = json.Unmarshal(fields[key], &value)
+	return value
+}
+
+func (p *oauthProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Profile, error) {
+	if p.o.RequireIssuer && in.Issuer == nil || in.Issuer != nil && (p.o.Issuer == "" || *in.Issuer != p.o.Issuer) {
+		return nil, &Error{p.o.ID, InvalidCallback, "response issuer does not match the provider"}
+	}
+	if in.Code == "" || !httpsURL(in.RedirectURI) || p.o.UsesPKCE && !oauth2.ValidVerifier(in.CodeVerifier) {
+		return nil, &Error{p.o.ID, InvalidCallback, "callback lacks authorization code, redirect or required proof key"}
+	}
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {in.Code}, "redirect_uri": {in.RedirectURI}, "client_id": {p.o.ClientID}, "client_secret": {p.o.ClientSecret}}
+	if in.CodeVerifier != "" {
+		form.Set("code_verifier", in.CodeVerifier)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.o.TokenEndpoint, strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	raw, err := p.request(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	token := TokenResult{AccessToken: stringField(raw, "access_token"), Raw: raw}
+	if token.AccessToken == "" {
+		return nil, &Error{p.o.ID, ProviderError, "provider returned no access token"}
+	}
+	fields := raw
+	if p.o.UserInfoEndpoint != "" {
+		req, err = http.NewRequestWithContext(ctx, http.MethodGet, p.o.UserInfoEndpoint, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+token.AccessToken)
+		fields, err = p.request(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+	}
+	result, err := p.o.MapProfile(ctx, fields, token)
+	if err != nil {
+		return nil, err
+	}
+	if result == nil || result.Subject == "" {
+		return nil, &Error{p.o.ID, ProviderError, "provider profile has no stable subject"}
+	}
+	profile := *result
+	profile.Provider = p.o.ID
+	// Without a userinfo endpoint the input to the mapper is the token response.
+	// Only the mapper decides which of its fields are safe to retain.
+	if profile.Raw == nil && p.o.UserInfoEndpoint != "" {
+		profile.Raw = fields
+	}
+	return &profile, nil
+}

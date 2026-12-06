@@ -6,6 +6,13 @@ import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_expo
 
 const implemented: Record<string, string> = {
   RotatingSigningKeyProviderOptions: "current and previous arguments to NewRotatingSigningKeys",
+  oauth2Provider: "external.NewOAuth2Provider", OAuth2ProviderOptions: "external.OAuth2Options", OAuth2ProfileMapper: "external.ProfileMapper",
+  OAuth2ProfileMapping: "external.Profile", OAuth2TokenResult: "external.TokenResult", discordProvider: "external.NewDiscordProvider", DiscordProviderOptions: "external.DiscordOptions",
+  ExternalAuthError: "external.Error", ExternalAuthErrorCode: "external.ErrorCode", isExternalAuthError: "errors.As with *external.Error",
+  ExternalAuthorizationUrlInput: "external.AuthorizationInput", ExternalAuthTransient: "external.Transient",
+  ExternalProfile: "external.Profile", ExternalProfileInput: "external.ProfileInput", ExternalProvider: "external.Provider",
+  DEFAULT_MAX_TRANSIENT_AGE_MS: "external.DefaultMaxTransientAge", ExternalAuthFinishInput: "external.Flow.Finish arguments",
+  ExternalAuthFlow: "external.Flow", ExternalAuthFlowOptions: "external.Options", ExternalAuthStartInput: "external.StartOptions", ExternalAuthStartResult: "external.StartResult",
   Authorization: "Authorization", authorizationFromClaims: "AuthorizationFromClaims", AuthorizationInit: "Authorization fields",
   AuthorizationFailure: "AuthorizationFailure", OrganizationContext: "OrganizationContext", OrganizationMatch: "OrganizationID and OrganizationSlug",
   OrganizationRequirement: "OrganizationRequirement", RequireConditions: "RequireConditions",

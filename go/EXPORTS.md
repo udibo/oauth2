@@ -458,20 +458,20 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `ExternalAuthError` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ExternalAuthErrorCode` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `isExternalAuthError` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ExternalAuthorizationUrlInput` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ExternalAuthTransient` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ExternalProfile` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ExternalProfileInput` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ExternalProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `DEFAULT_MAX_TRANSIENT_AGE_MS` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ExternalAuthFinishInput` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ExternalAuthFlow` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ExternalAuthFlowOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ExternalAuthStartInput` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ExternalAuthStartResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `ExternalAuthError` | external.Error | Available |
+| `ExternalAuthErrorCode` | external.ErrorCode | Available |
+| `isExternalAuthError` | errors.As with *external.Error | Available |
+| `ExternalAuthorizationUrlInput` | external.AuthorizationInput | Available |
+| `ExternalAuthTransient` | external.Transient | Available |
+| `ExternalProfile` | external.Profile | Available |
+| `ExternalProfileInput` | external.ProfileInput | Available |
+| `ExternalProvider` | external.Provider | Available |
+| `DEFAULT_MAX_TRANSIENT_AGE_MS` | external.DefaultMaxTransientAge | Available |
+| `ExternalAuthFinishInput` | external.Flow.Finish arguments | Available |
+| `ExternalAuthFlow` | external.Flow | Available |
+| `ExternalAuthFlowOptions` | external.Options | Available |
+| `ExternalAuthStartInput` | external.StartOptions | Available |
+| `ExternalAuthStartResult` | external.StartResult | Available |
 | `oidcProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `OidcProviderOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `AzpPolicy` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -485,13 +485,13 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `GoogleProviderOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `githubProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `GithubProviderOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `OAuth2ProfileMapper` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `OAuth2ProfileMapping` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `oauth2Provider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `OAuth2ProviderOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `OAuth2TokenResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `discordProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `DiscordProviderOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `OAuth2ProfileMapper` | external.ProfileMapper | Available |
+| `OAuth2ProfileMapping` | external.Profile | Available |
+| `oauth2Provider` | external.NewOAuth2Provider | Available |
+| `OAuth2ProviderOptions` | external.OAuth2Options | Available |
+| `OAuth2TokenResult` | external.TokenResult | Available |
+| `discordProvider` | external.NewDiscordProvider | Available |
+| `DiscordProviderOptions` | external.DiscordOptions | Available |
 | `appleProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `AppleProviderOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `APPLE_AUDIENCE` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |

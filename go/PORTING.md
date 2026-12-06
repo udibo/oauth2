@@ -483,3 +483,21 @@ allowing degraded checks. Set `AllowOnOutage` to select that behavior in Go.
 A rejected challenge always fails. The password range lookup uses HTTPS,
 disables redirects, requests padding and sends only the five-character hash
 prefix. Its outage observer receives no password or digest.
+
+## External identity providers
+
+`identity/external.Flow` drives a provider using the injected clock. Store the
+returned transient in the browser's authenticated session or a sealed cookie.
+The transient uses the TypeScript JSON shape. The Go authorization hook receives
+only the S256 challenge. The private verifier goes to the exchange hook.
+Callback processing rejects expired and future records, ambiguous parameters
+and missing bindings before exchange. A provider must validate the response
+issuer before redeeming the code and verify the OIDC nonce when requested.
+The account key is the pair of provider ID and subject.
+
+`external.NewOAuth2Provider` exchanges the code and optionally loads a user
+profile over HTTPS. Applications can inject an HTTP transport and a profile
+mapper. Provider requests refuse redirects and bound response time and size.
+Without a userinfo endpoint the mapper receives the token response directly.
+It explicitly chooses any fields to retain in the public profile. The Discord
+preset supplies its registered endpoints, default scopes and profile mapper.
