@@ -6,12 +6,14 @@ import { describe, it } from "node:test";
 
 import {
   buildRows,
+  declaredItems,
   type ExportMap,
   fileEntry,
   main,
   render,
   rustName,
   snakeCase,
+  unresolvedRows,
   unusedKeys,
 } from "./export-map.ts";
 
@@ -125,10 +127,52 @@ describe("unusedKeys", () => {
   });
 });
 
+describe("declaredItems", () => {
+  it("reads types, functions, macros, enum variants and use aliases", () => {
+    const items = declaredItems(
+      "pub struct Scope;\npub(crate) fn parse() {}\nmacro_rules! run_suite { () => {} }\npub enum Code {\n    AccessDenied,\n    Server(u16),\n}\npub use inner::Thing as Alias;\n",
+    );
+    for (const name of ["Scope", "parse", "run_suite", "Code", "AccessDenied", "Server", "Alias"]) {
+      assert.ok(items.has(name), name);
+    }
+    assert.ok(!items.has("Thing"));
+  });
+});
+
+describe("unresolvedRows", () => {
+  const row = (rust: string, planned = false) => ({
+    specifier: "x",
+    name: "TsName",
+    rust,
+    crate: "udibo-oauth2",
+    feature: "",
+    note: "",
+    planned,
+  });
+  const items = () => new Set(["scope", "Scope", "Endpoint", "path"]);
+
+  it("accepts a path whose type and method are declared", () => {
+    assert.deepEqual(unresolvedRows([row("udibo_oauth2::scope::Scope"), row("udibo_oauth2::Endpoint::path")], items), []);
+  });
+
+  it("reports a path the crate does not declare, unless it is planned", () => {
+    assert.deepEqual(unresolvedRows([row("udibo_oauth2::scope::Missing")], items), [
+      "TsName → udibo_oauth2::scope::Missing is not declared in udibo-oauth2",
+    ]);
+    assert.deepEqual(unresolvedRows([row("udibo_oauth2::scope::Missing", true)], items), []);
+  });
+
+  it("reports a planned row whose item now exists", () => {
+    assert.deepEqual(unresolvedRows([row("udibo_oauth2::scope::Scope", true)], items), [
+      'TsName → udibo_oauth2::scope::Scope exists; drop its "planned" entry',
+    ]);
+  });
+});
+
 describe("render", () => {
   it("groups rows by entrypoint and escapes pipes", () => {
     const text = render([
-      { specifier: "@udibo/oauth2/url", name: "safeReturnTo", rust: "udibo_oauth2::url::safe_return_to", crate: "udibo-oauth2", feature: "", note: "a | b" },
+      { specifier: "@udibo/oauth2/url", name: "safeReturnTo", rust: "udibo_oauth2::url::safe_return_to", crate: "udibo-oauth2", feature: "", note: "a | b", planned: false },
     ]);
     assert.match(text, /## `@udibo\/oauth2\/url`/);
     assert.match(text, /\| `safeReturnTo` \| `udibo_oauth2::url::safe_return_to` \|  \| a \\\| b \|/);
@@ -142,6 +186,10 @@ describe("main", () => {
     cpSync(join(import.meta.dirname, "..", "..", "typescript", "src"), join(repo, "typescript", "src"), { recursive: true });
     cpSync(join(import.meta.dirname, "..", "..", "typescript", "jsr.json"), join(repo, "typescript", "jsr.json"));
     cpSync(join(import.meta.dirname, "..", "porting"), join(repo, "rust", "porting"), { recursive: true });
+    cpSync(join(import.meta.dirname, "..", "crates"), join(repo, "rust", "crates"), {
+      recursive: true,
+      filter: (source) => !source.split(/[\\/]/).includes("target"),
+    });
     const rust = join(repo, "rust");
     assert.equal(main(rust, true), 1);
     assert.equal(main(rust, false), 0);

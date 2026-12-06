@@ -101,3 +101,16 @@ fn refuses_a_token_response_with_an_error_or_no_access_token() {
     );
     assert!(assert_token_response(&body(r#"{"access_token":"a"}"#), "token endpoint").is_ok());
 }
+
+#[test]
+fn reads_at_most_the_spec_max_response_bytes() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../spec/defaults.yaml");
+    let text = std::fs::read_to_string(path).unwrap();
+    let value = text
+        .split("  - name: max_response_bytes\n")
+        .nth(1)
+        .and_then(|entry| entry.lines().next())
+        .and_then(|line| line.trim().strip_prefix("value: "))
+        .unwrap();
+    assert_eq!(MAX_RESPONSE_BYTES.to_string(), value);
+}

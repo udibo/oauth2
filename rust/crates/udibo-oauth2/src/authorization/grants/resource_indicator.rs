@@ -262,6 +262,46 @@ mod tests {
         resource_indicator_of(&Form::parse(body.as_bytes()))
     }
 
+    #[derive(serde::Deserialize)]
+    struct Vectors {
+        cases: Vec<Case>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Case {
+        name: String,
+        value: String,
+        valid: bool,
+    }
+
+    #[test]
+    fn matches_the_shared_resource_indicator_vectors() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../conformance/vectors/resource-indicator.json"
+        );
+        let vectors: Vectors =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert!(!vectors.cases.is_empty());
+        for case in vectors.cases {
+            match read(&[&case.value]) {
+                Ok(resource) => {
+                    assert!(case.valid, "{} was accepted", case.name);
+                    assert_eq!(
+                        resource.as_deref(),
+                        Some(case.value.as_str()),
+                        "{}",
+                        case.name
+                    );
+                }
+                Err(error) => {
+                    assert!(!case.valid, "{} was refused", case.name);
+                    assert_eq!(error.code(), ErrorCode::InvalidTarget, "{}", case.name);
+                }
+            }
+        }
+    }
+
     #[test]
     fn reads_no_resource_as_none() {
         assert_eq!(read(&[]).unwrap(), None);
