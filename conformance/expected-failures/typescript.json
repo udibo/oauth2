@@ -18,10 +18,5 @@
     "id": "client.safety.token-timeout",
     "reason": "DirectClient has no request timeout, so the harness refuses timeout_ms.",
     "issue": "https://github.com/udibo/oauth2/issues/352"
-  },
-  {
-    "id": "oidc.authorize.post",
-    "reason": "ENDPOINT_METHODS mounts the authorization endpoint for GET only, so a POST answers 404.",
-    "issue": "https://github.com/udibo/oauth2/issues/340"
   }
 ]

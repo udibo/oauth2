@@ -571,7 +571,7 @@ current one is answered with `use_dpop_nonce` and a `DPoP-Nonce` header.
 ## Mount the endpoints
 
 `routes()` returns a Hono app with every standard endpoint at its conventional
-path: `POST /token`, `GET /authorize`, `POST /revoke`, `POST /introspect`,
+path: `POST /token`, `/authorize` (GET and POST), `POST /revoke`, `POST /introspect`,
 `POST /device_authorization`, `GET /.well-known/oauth-authorization-server`,
 `GET /.well-known/openid-configuration`, `GET /jwks`, `/userinfo` (GET and
 POST), and `/end_session` (GET and POST). OIDC discovery, JWKS, and UserInfo go

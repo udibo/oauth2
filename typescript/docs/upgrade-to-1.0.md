@@ -50,3 +50,13 @@ not keeps the old order and gets its ID token built after the save. The
 is then refused (a code another request redeemed first): keep it free of
 side effects. An ID token over `maxIdTokenBytes` now fails the code exchange
 before the code is spent, so the client can retry once the budget is raised.
+
+## The authorization endpoint answers POST
+
+`ENDPOINT_METHODS.authorization` is now `["GET", "POST"]`, as OpenID Connect
+Core section 3.1.2.1 requires, so `routes()` in the Hono and Express adapters
+mounts `POST /authorize` too. A form-encoded POST is handled like the
+equivalent GET.
+
+**What to do:** nothing, unless you mount routes from `ENDPOINT_METHODS` and
+something else already answers `POST /authorize` in your app.

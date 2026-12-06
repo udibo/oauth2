@@ -95,8 +95,8 @@ impl Endpoint {
             Self::Token | Self::Revocation | Self::Introspection | Self::DeviceAuthorization => {
                 POST
             }
-            Self::Userinfo | Self::EndSession => GET_POST,
-            Self::Authorization | Self::Jwks | Self::Metadata | Self::OidcMetadata => GET,
+            Self::Authorization | Self::Userinfo | Self::EndSession => GET_POST,
+            Self::Jwks | Self::Metadata | Self::OidcMetadata => GET,
         }
     }
 
