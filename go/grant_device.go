@@ -96,7 +96,7 @@ func (DeviceCodeGrant) Exchange(ctx context.Context, s ServerServices, c *Authen
 		}
 		return nil, err
 	}
-	t, err := mintUserToken(ctx, s, AccessTokenRequest{GrantSubject: sub, Confirmation: r.Confirmation}, nil, s.RefreshTokens != nil && slices.Contains(c.Registration.GrantTypes, "refresh_token"))
+	t, err := s.GenerateToken(ctx, AccessTokenRequest{GrantSubject: sub, Confirmation: r.Confirmation}, TokenGenerationOptions{AllowRefresh: s.RefreshTokens != nil && slices.Contains(c.Registration.GrantTypes, "refresh_token")})
 	if err != nil {
 		return nil, err
 	}

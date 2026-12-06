@@ -68,7 +68,7 @@ func (g RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Au
 		return nil, err
 	}
 	req := AccessTokenRequest{GrantSubject: sub, Resource: old.Resource, Authentication: copyAuth(old.Authentication), Actor: old.Actor, Confirmation: r.Confirmation}
-	next, err := mintUserToken(ctx, s, req, old.Refresh, true)
+	next, err := s.GenerateToken(ctx, req, TokenGenerationOptions{PreviousRefresh: old.Refresh, AllowRefresh: true})
 	if err != nil {
 		return nil, err
 	}
