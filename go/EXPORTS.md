@@ -36,14 +36,14 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OAuth2Types` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `Scope` | Scope | Available |
 | `ScopeSyntaxError` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `Authorization` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `authorizationFromClaims` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `AuthorizationFailure` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `AuthorizationInit` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `OrganizationContext` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `OrganizationMatch` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `OrganizationRequirement` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `RequireConditions` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `Authorization` | Authorization | Available |
+| `authorizationFromClaims` | AuthorizationFromClaims | Available |
+| `AuthorizationFailure` | AuthorizationFailure | Available |
+| `AuthorizationInit` | Authorization fields | Available |
+| `OrganizationContext` | OrganizationContext | Available |
+| `OrganizationMatch` | OrganizationID and OrganizationSlug | Available |
+| `OrganizationRequirement` | OrganizationRequirement | Available |
+| `RequireConditions` | RequireConditions | Available |
 | `AccessDeniedError` | Error, constructed with the corresponding OAuth error code | Available |
 | `AccountSelectionRequiredError` | Error, constructed with the corresponding OAuth error code | Available |
 | `AuthorizationPendingError` | Error, constructed with the corresponding OAuth error code | Available |
@@ -333,11 +333,11 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `CheckPermissionsOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `CheckPermissionsResult` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `CheckResource` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `Authorization` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `authorizationFromClaims` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `OrganizationContext` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `OrganizationMatch` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `OrganizationRequirement` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `Authorization` | Authorization | Available |
+| `authorizationFromClaims` | AuthorizationFromClaims | Available |
+| `OrganizationContext` | OrganizationContext | Available |
+| `OrganizationMatch` | OrganizationID and OrganizationSlug | Available |
+| `OrganizationRequirement` | OrganizationRequirement | Available |
 | `isLocalOAuth2Error` | !Error.IsUpstream | Available |
 | `isOAuth2Error` | errors.As with *Error | Available |
 | `isUpstreamOAuth2Error` | Error.IsUpstream | Available |
