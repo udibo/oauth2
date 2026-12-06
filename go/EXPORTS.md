@@ -612,11 +612,11 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | --- | --- | --- |
 | `BackchannelLogoutSubject` | LogoutSubject | Available |
 | `BffCallbackError` | bff.CallbackError | Available |
-| `HonoBff` | bff.Handler | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
+| `HonoBff` | bff.Handler | Available |
 | `HonoBffBackchannelOptions` | bff.BackchannelLogoutOptions | Available |
 | `HonoBffCookieOptions` | bff.BrowserCookieOptions and bff.Options | Available |
 | `HonoBffCsrfOptions` | bff.CSRFOptions with origin checks | Available |
-| `HonoBffOptions` | bff.Options | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
+| `HonoBffOptions` | bff.Options and host-specific net/http routing | Available |
 | `HonoBffPaths` | bff.Paths | Available |
 | `HonoBffResourceServer` | bff.Handler.Protect with ResourceServerOptions | Available |
 | `SessionCookieTooLargeError` | bff.SessionCookieTooLargeError | Available |
@@ -633,12 +633,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DEFAULT_SESSION_MAX_AGE_MS` | bff.DefaultSessionMaxAge | Available |
 | `EncryptedCookieSessionStore` | bff.EncryptedCookieOptions and bff.CookieKeys | Available |
 | `EncryptedCookieSessionStoreOptions` | bff.EncryptedCookieOptions and Options.SessionCookieMaxAge | Available |
-| `MemorySessionStore` | bff.MemorySessionStore | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
+| `MemorySessionStore` | bff.MemorySessionStore | Available |
 | `MemorySessionStoreOptions` | clock and maximum age passed to bff.NewMemorySessionStore | Available |
 | `RefreshLease` | bff.SessionLease | Available |
 | `RefreshLockStore` | bff.SessionStore.WithRefreshLock | Available |
 | `SessionData` | bff.Session | Available |
-| `SessionStore` | bff.SessionStore | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
+| `SessionStore` | bff.SessionStore and bff.SharedSessionStore | Available |
 | `sessionStoreMaxAgeMs` | bff.SessionStoreMaxAge | Available |
 | `supportsBackchannelLogout` | bff.BackchannelLogoutOptions.Store (required interface) | Available |
 

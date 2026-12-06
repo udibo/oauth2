@@ -63,3 +63,67 @@ func TestCallbackRejectsInvalidIDTokenBeforeResolvingUser(t *testing.T) {
 		}
 	}
 }
+
+func TestSharedLoginKeepsTheApplicationsCookie(t *testing.T) {
+	const origin = "https://app.example"
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"access_token": "updated", "token_type": "Bearer"})
+	})
+	clock := func() time.Time { return time.Unix(1000, 0) }
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: srv.URL, AuthorizationEndpoint: srv.URL + "/authorize", TokenEndpoint: srv.URL + "/token", ClientID: "app", Clock: clock, AllowLoopbackHTTP: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := bff.NewMemorySessionStore(clock, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	subject := "user"
+	h, err := bff.New(bff.Options{Origin: origin, Client: c, Clock: clock, SharedSessions: store, Cookie: bff.BrowserCookieOptions{Name: "application_session"}, ResolveUser: func(context.Context, *oauth2.ClientToken) (map[string]json.RawMessage, error) {
+		raw, _ := json.Marshal(subject)
+		return map[string]json.RawMessage{"sub": raw}, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture := bff.TestSessions{Handler: h}
+	cookie, err := fixture.Create(t.Context(), bff.Session{User: map[string]json.RawMessage{"sub": json.RawMessage(`"user"`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sub := range []string{"user", "different"} {
+		subject = sub
+		r := httptest.NewRequest("GET", origin+"/auth/login", nil)
+		r.AddCookie(cookie)
+		start := httptest.NewRecorder()
+		h.ServeHTTP(start, r)
+		u, err := url.Parse(start.Header().Get("Location"))
+		if err != nil || u.Query().Get("state") == "" {
+			t.Fatal("missing login state", err, start.Code)
+		}
+		q := url.Values{"state": {u.Query().Get("state")}, "iss": {srv.URL}, "code": {"issued"}}
+		r = httptest.NewRequest("GET", origin+"/auth/callback?"+q.Encode(), nil)
+		r.AddCookie(cookie)
+		for _, v := range start.Result().Cookies() {
+			r.AddCookie(v)
+		}
+		end := httptest.NewRecorder()
+		h.ServeHTTP(end, r)
+		if (end.Code == 302) != (sub == "user") {
+			t.Fatal("incorrect callback decision", sub, end.Code)
+		}
+		for _, v := range end.Result().Cookies() {
+			if v.Name == cookie.Name {
+				t.Fatal("callback restamped host cookie")
+			}
+		}
+		after, err := store.Read(t.Context(), cookie.Value)
+		if err != nil || after == nil || after.Tokens.AccessToken != "updated" || string(after.User["sub"]) != `"user"` {
+			t.Fatal("incorrect shared session", err)
+		}
+	}
+}

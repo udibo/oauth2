@@ -37,6 +37,9 @@ type Options struct {
 	CSRF            CSRFOptions
 	Client          *oauth2.DirectClient
 	Sessions        SessionStore
+	// SharedSessions attaches OAuth credentials to a session authenticated by
+	// the application. The application rotates its session ID at sign-in.
+	SharedSessions SharedSessionStore
 	// EncryptedCookies selects encrypted session and sign-in cookies in place of
 	// Sessions and AuthRequests. Back-channel logout requires stateful sessions.
 	EncryptedCookies *EncryptedCookieOptions
@@ -49,6 +52,8 @@ type Options struct {
 	Scope             oauth2.Scope
 	// DefaultReturnTo is a path on Origin after sign-in or logout. It defaults to /.
 	DefaultReturnTo string
+	// MaxReturnToLength counts UTF-16 code units and defaults to 2048.
+	MaxReturnToLength *int
 	// RPInitiatedLogout redirects a signed-out browser to the issuer's advertised end-session endpoint.
 	RPInitiatedLogout bool
 	// BackchannelLogout mounts the OIDC issuer logout receiver when configured.
@@ -95,6 +100,12 @@ func New(o Options) (*Handler, error) {
 	if o.ResolveAuthRequests != nil && (o.AuthRequests != nil || o.EncryptedCookies != nil) {
 		return nil, errors.New("ambiguous sign-in request storage")
 	}
+	if o.SharedSessions != nil {
+		if o.Sessions != nil || o.EncryptedCookies != nil {
+			return nil, errors.New("choose one BFF session store")
+		}
+		o.Sessions = o.SharedSessions
+	}
 	if config := o.EncryptedCookies; config != nil {
 		if config.Keys == nil || config.Uses == nil || o.Sessions != nil || o.AuthRequests != nil || o.BackchannelLogout != nil {
 			return nil, errors.New("encrypted cookies require keys and a use coordinator, and own the session and request stores")
@@ -103,6 +114,9 @@ func New(o Options) (*Handler, error) {
 	}
 	if o.Client == nil || o.Sessions == nil && o.EncryptedCookies == nil || o.Clock == nil {
 		return nil, errors.New("missing BFF client, session store or clock")
+	}
+	if ttl := o.Client.AuthRequestLifetime(); ttl > time.Duration(1<<31-1)*time.Second {
+		return nil, errors.New("pending request lifetime exceeds cookie range")
 	}
 	u, err := url.Parse(o.Origin)
 	if err != nil || !(allowedTransport(u, o.AllowLoopbackHTTP) || o.AllowLoopbackHTTP && u.Scheme == "http" && strings.EqualFold(u.Hostname(), "localhost")) || u.Hostname() == "" || u.User != nil || o.Origin != u.Scheme+"://"+u.Host {
@@ -146,7 +160,13 @@ func New(o Options) (*Handler, error) {
 	if o.DefaultReturnTo == "" {
 		o.DefaultReturnTo = "/"
 	}
-	if returnPath(o.DefaultReturnTo, "") == "" {
+	if o.MaxReturnToLength != nil {
+		if *o.MaxReturnToLength < -1 {
+			return nil, errors.New("invalid continuation length")
+		}
+		o.MaxReturnToLength = new(*o.MaxReturnToLength)
+	}
+	if limitedReturnPath(o.DefaultReturnTo, "", o.MaxReturnToLength) == "" {
 		return nil, errors.New("BFF return path must stay on its origin")
 	}
 	if o.AuthRequests == nil && o.EncryptedCookies == nil && o.ResolveAuthRequests == nil {
@@ -355,6 +375,12 @@ func (h *Handler) previousCookieKey(cookie string) string {
 	return hex.EncodeToString(key[:])
 }
 
+// Browser cookies use whole seconds. The stored record enforces the exact deadline.
+func (h *Handler) pendingCookieAge() int {
+	ttl := h.opts.Client.AuthRequestLifetime()
+	return int(1 + (ttl-1)/time.Second)
+}
+
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 	pending := h.readBrowserCookie(r, pendingCookie)
 	if h.cookieRequests != nil {
@@ -363,7 +389,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 		pending = cookieID()
 	}
 	old := h.readBrowserCookie(r, sessionCookie)
-	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests, returnTo: returnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo)}
+	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests, returnTo: limitedReturnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo, h.opts.MaxReturnToLength)}
 	if h.opts.SessionCookieSameSite == http.SameSiteStrictMode {
 		store.replacesSession = old
 		if h.cookieRequests != nil {
@@ -397,7 +423,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	h.putCookie(w, pendingCookie, pending, 600)
+	h.putCookie(w, pendingCookie, pending, h.pendingCookieAge())
 	http.Redirect(w, r, target, http.StatusFound)
 	return nil
 }
@@ -467,7 +493,19 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 	}
 	now := h.opts.Clock().UnixMilli()
 	s := Session{Tokens: bundle(token), RefreshToken: token.RefreshToken, User: user, Logout: binding, CreatedAt: now, UpdatedAt: now}
-	cookie, err := h.opts.Sessions.Create(r.Context(), s)
+	attach := h.opts.SharedSessions != nil && (old != "" || store.replacesSession != "")
+	if attach && old == "" {
+		old = store.replacesSession
+	}
+	var cookie string
+	if attach {
+		if sessionSubject(s) == "" {
+			return errRequest
+		}
+		cookie, err = h.opts.SharedSessions.Attach(r.Context(), old, s)
+	} else {
+		cookie, err = h.opts.Sessions.Create(r.Context(), s)
+	}
 	if err != nil {
 		return err
 	}
@@ -489,7 +527,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 	}
-	if old != "" && old != cookie {
+	if !attach && old != "" && old != cookie {
 		if err = h.opts.Sessions.Destroy(r.Context(), old); err != nil {
 			_ = h.opts.Sessions.Destroy(context.WithoutCancel(r.Context()), cookie)
 			return err
@@ -500,12 +538,14 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		h.putCookie(w, pendingCookie, remaining, 600)
+		h.putCookie(w, pendingCookie, remaining, h.pendingCookieAge())
 	} else {
 		h.putCookie(w, pendingCookie, "", -1)
 	}
-	h.putCookie(w, sessionCookie, cookie, int(h.opts.SessionCookieMaxAge/time.Second))
-	http.Redirect(w, r, h.opts.Origin+returnPath(store.returnTo, h.opts.DefaultReturnTo), http.StatusFound)
+	if !attach || cookie != old {
+		h.putCookie(w, sessionCookie, cookie, int(h.opts.SessionCookieMaxAge/time.Second))
+	}
+	http.Redirect(w, r, h.opts.Origin+limitedReturnPath(store.returnTo, h.opts.DefaultReturnTo, h.opts.MaxReturnToLength), http.StatusFound)
 	return nil
 }
 func bundle(t *oauth2.ClientToken) TokenBundle {
@@ -571,7 +611,7 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) error {
 	if r.Method == http.MethodGet {
 		status = http.StatusFound
 	}
-	target := h.opts.Origin + returnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo)
+	target := h.opts.Origin + limitedReturnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo, h.opts.MaxReturnToLength)
 	if h.opts.RPInitiatedLogout && s != nil {
 		target, err = h.opts.Client.EndSessionURL(r.Context(), target, s.Tokens.IDToken)
 		if err != nil {

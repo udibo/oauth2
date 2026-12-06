@@ -429,6 +429,21 @@ of that owner's ID.
 
 ## Backend for frontend
 
+A first-party application can supply `Options.SharedSessions` and its existing
+cookie name. Its login handler authenticates the user and rotates the session
+ID. The BFF attaches the verified credentials atomically to that user's live
+record. An unchanged cookie keeps the application's original attributes.
+`MemorySessionStore.Attach` preserves the original deadline and serializes
+with refresh. A revoked session or mismatched subject fails the callback.
+
+Use net/http host routes with a configured BFF handler per trusted deployment
+origin. LoginOptions can select scope, extra parameters and authentication age
+from the request. The browser callback and the CSRF check use the handler's
+configured origin. The Go encrypted-cookie profile spends a rotated cookie
+once across replicas. Pending parallel requests can retry with the replacement
+cookie. The stateful store uses a nonexpiring in-process refresh lease, and
+callers can bound the wait through the request context.
+
 The BFF proxy uses `Options.ProxyBase` and `ProxyOptions` for its fixed
 upstream, mount, prefix handling, request header allowlist and retry policy.
 It drops the session cookie, proof and CSRF headers, caller authorization,
@@ -454,7 +469,10 @@ Replicas can share `bff.Options.AuthRequests` and `Sessions`. The request
 store's `Take` must claim and remove a record in one operation across workers.
 The client derives the storage key from the issuer, client ID, token endpoint,
 redirect, browser binding and state. It verifies the stored binding, the
-initiating issuer policy and the ten-minute expiry before exchange. The PKCE
+initiating issuer policy and the stored deadline before exchange. Set
+`DirectClientOptions.AuthRequestTTL` for both the record and the pending browser
+cookie. Older records retain the ten-minute deadline. `Options.MaxReturnToLength`
+limits the browser continuation and defaults to 2048 UTF-16 code units. The PKCE
 verifier is a credential: protect persisted records and keep them out of logs.
 `DirectClient.AuthorizeStored` and `CallbackStored` expose the same flow
 to applications that manage their own browser sessions. If an ID token is returned, the default handler verifies its

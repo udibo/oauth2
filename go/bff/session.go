@@ -29,6 +29,15 @@ type SessionStore interface {
 	WithRefreshLock(ctx context.Context, cookie string, fn func(SessionLease) error) error
 }
 
+// SharedSessionStore attaches a completed OAuth login to a session that the
+// application already authenticated. Attach must check the live session and
+// verified subject atomically, preserve its original deadline, and serialize
+// with refresh and revocation. Return the cookie the browser should keep.
+type SharedSessionStore interface {
+	SessionStore
+	Attach(ctx context.Context, cookie string, authorized Session) (string, error)
+}
+
 // BoundedSessionStore advertises the maximum age it enforces, including after refresh.
 type BoundedSessionStore interface {
 	SessionStore
@@ -213,6 +222,10 @@ func (l *memoryLease) Destroy(ctx context.Context) error {
 	return nil
 }
 func (s *MemorySessionStore) WithRefreshLock(ctx context.Context, cookie string, fn func(SessionLease) error) error {
+	return s.withLease(ctx, cookie, func(l *memoryLease) error { return fn(l) })
+}
+
+func (s *MemorySessionStore) withLease(ctx context.Context, cookie string, fn func(*memoryLease) error) error {
 	key := sha256.Sum256([]byte(cookie))
 	s.mu.Lock()
 	row := s.live(key)
@@ -235,6 +248,38 @@ func (s *MemorySessionStore) WithRefreshLock(ctx context.Context, cookie string,
 	}
 	return fn(lease)
 }
+
+// Attach binds new credentials to the same authenticated subject without
+// reissuing the application's session cookie or extending its lifetime.
+func (s *MemorySessionStore) Attach(ctx context.Context, cookie string, next Session) (string, error) {
+	err := s.withLease(ctx, cookie, func(l *memoryLease) error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if err := l.valid(ctx); err != nil {
+			return err
+		}
+		if l.r.user == "" || sessionSubject(next) != l.r.user || next.Tokens.AccessToken == "" {
+			return ErrSession
+		}
+		next.CreatedAt = l.r.created.UnixMilli()
+		data, err := json.Marshal(next)
+		if err != nil {
+			return err
+		}
+		binding := LogoutBinding{}
+		if next.Logout != nil {
+			binding = *next.Logout
+		}
+		l.r.logout = binding
+		l.r.data = data
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return cookie, nil
+}
+
 func (s *MemorySessionStore) RevokeAllByUser(ctx context.Context, user string) (int, error) {
 	return s.RevokeOthers(ctx, user, "")
 }

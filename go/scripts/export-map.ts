@@ -125,6 +125,8 @@ const implemented: Record<string, string> = {
   OAuth2Client: "ApplicationClient implemented by DirectApplicationClient and bff.Client",
   DirectClient: "DirectClient and its per-user ClientSession", DirectClientOptions: "DirectClientOptions and ClientSession.ApplicationClient",
   SessionState: "ClientSessionState and bff.SessionState", SIGNED_OUT: "zero bff.SessionState", UserInfoClaims: "map[string]json.RawMessage",
+  HonoBff:"bff.Handler", HonoBffOptions:"bff.Options and host-specific net/http routing",
+  SessionStore:"bff.SessionStore and bff.SharedSessionStore", MemorySessionStore:"bff.MemorySessionStore",
   HonoBffResourceServer: "bff.Handler.Protect with ResourceServerOptions",
   HonoBffCookieOptions: "bff.BrowserCookieOptions and bff.Options", AuthRequestStorageFactory: "bff.Options.ResolveAuthRequests",
   AuthRequestCookieOptions: "bff.BrowserCookieOptions and bff.Options", EncryptedCookieAuthRequestStorageOptions: "bff.EncryptedCookieOptions",
@@ -341,16 +343,8 @@ const implemented: Record<string, string> = {
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
-  HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
-  MemorySessionStore:["bff.MemorySessionStore",432],
-
   AuthorizationCodeGrant: ["AuthorizationCodeGrant (mandatory PKCE)", 613],
   AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant, including Authenticate, Consent and IssueCode (mandatory PKCE)", 613],
-
-
-
-
-
 };
 
 function issue(n: number): string {
