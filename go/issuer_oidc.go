@@ -57,7 +57,14 @@ func (s *AuthorizationServer) logout(w http.ResponseWriter, r *http.Request) err
 			return oauthFailure("invalid_request")
 		}
 	}
-	hint, err := jose.ParseSignedCompact(q.Get("id_token_hint"), []jose.SignatureAlgorithm{jose.ES256, jose.RS256})
+	var algorithms []jose.SignatureAlgorithm
+	for _, key := range s.options.SigningKeys.verification.Keys {
+		alg := jose.SignatureAlgorithm(key.Algorithm)
+		if !slices.Contains(algorithms, alg) {
+			algorithms = append(algorithms, alg)
+		}
+	}
+	hint, err := jose.ParseSignedCompact(q.Get("id_token_hint"), algorithms)
 	if err != nil || len(hint.Signatures) != 1 {
 		return oauthFailure("invalid_request")
 	}

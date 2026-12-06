@@ -194,8 +194,15 @@ interval by five seconds. A failed token write still counts as a poll.
 `contracttest.DeviceAuthorizations` exercises the adapter's two indexes,
 terminal decisions and concurrent claims.
 
-`NewSigningKeys` accepts an ordered snapshot of ES256 and RS256 private
-JWKs, with one current key per algorithm. `NewRotatingSigningKeys` also
+`GenerateSigningKey` supports ES256, RS256 and, on Go 1.27 or later,
+the RFC 9964 ML-DSA parameter sets. `SigningAlgorithms` lists the available
+algorithms. `ImportSigningKey` validates the private JWK, checks the public
+half against a signature and derives a thumbprint when a key ID is absent.
+Pin ML-DSA in `JWKSOptions.Algorithms` or `DirectClientOptions.IDTokenAlgorithms`
+to verify those tokens on a capable toolchain. ID tokens carrying `at_hash`
+require a supported OIDC hash binding.
+
+`NewSigningKeys` accepts an ordered snapshot of private JWKs, with one current key per algorithm. `NewRotatingSigningKeys` also
 accepts retired keys in public or private form. It keeps only their public
 components so outstanding tokens can be verified during rotation. The issuer
 advertises only current algorithms and publishes current keys first in JWKS. Access tokens default to opaque.

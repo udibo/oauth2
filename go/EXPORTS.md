@@ -156,18 +156,18 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `JwtTokenGeneratorOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `DEFAULT_MAX_ID_TOKEN_BYTES` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `exportSigningKeyJwk` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `GenerateSigningKeyOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `generateSigningKey` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `importSigningKeyJwk` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `RotatingSigningKeyProvider` | NewRotatingSigningKeys (ES256 and RS256) | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
+| `exportSigningKeyJwk` | json.Marshal on the private jose.JSONWebKey | Available |
+| `GenerateSigningKeyOptions` | algorithm argument to GenerateSigningKey | Available |
+| `generateSigningKey` | GenerateSigningKey | Available |
+| `importSigningKeyJwk` | ImportSigningKey | Available |
+| `RotatingSigningKeyProvider` | NewRotatingSigningKeys | Available |
 | `RotatingSigningKeyProviderOptions` | current and previous arguments to NewRotatingSigningKeys | Available |
-| `SIGNING_ALGORITHMS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `SigningAlgorithm` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `SigningKey` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `SIGNING_ALGORITHMS` | SigningAlgorithms | Available |
+| `SigningAlgorithm` | JOSE algorithm string | Available |
+| `SigningKey` | jose.JSONWebKey | Available |
 | `SigningKeyProvider` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `signJwt` | oauthcrypto.SignRS256 | Partial · [#421](https://github.com/udibo/oauth2/issues/421) |
-| `StaticSigningKeyProvider` | NewSigningKeys | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
+| `StaticSigningKeyProvider` | NewSigningKeys | Available |
 | `JwtAccessTokenClient` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `TokenSize` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `verifyJwt` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |

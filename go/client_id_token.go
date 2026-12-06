@@ -35,7 +35,7 @@ func (c *DirectClient) validateIssuedIDToken(raw string) error {
 }
 
 // VerifyIDToken verifies a code-flow ID token before its claims are used for
-// a session. It accepts issuer-signed ES256 and RS256 tokens addressed solely
+// a session. It accepts issuer-signed tokens addressed solely
 // to this client. Pass the nonce sent at authorization, or "" if none was sent.
 func (c *DirectClient) VerifyIDToken(ctx context.Context, token *ClientToken, nonce string) (result map[string]json.RawMessage, failure error) {
 	defer finishClientExchange(ctx, &failure)
@@ -74,6 +74,13 @@ func (c *DirectClient) VerifyIDToken(ctx context.Context, token *ClientToken, no
 		}
 	}
 	if claims["at_hash"] != nil {
+		header, _, _ := strings.Cut(token.IDToken, ".")
+		raw, err := base64.RawURLEncoding.Strict().DecodeString(header)
+		fields, parseErr := readMembers(raw)
+		alg := memberString(fields, "alg")
+		if err != nil || parseErr != nil || (alg != "RS256" && alg != "ES256") {
+			return nil, ErrInvalidIDToken
+		}
 		digest := sha256.Sum256([]byte(token.AccessToken))
 		expected := base64.RawURLEncoding.EncodeToString(digest[:len(digest)/2])
 		if token.AccessToken == "" || subtle.ConstantTimeCompare([]byte(expected), []byte(memberString(claims, "at_hash"))) != 1 {
@@ -101,6 +108,6 @@ func (c *DirectClient) verifyIssuerJWT(ctx context.Context, compact string, type
 	if err := safeEndpoint(keys, c.options.AllowLoopbackHTTP); err != nil {
 		return nil, err
 	}
-	reader := JWKSTokenReader{options: JWKSOptions{Issuer: issuer, JWKSURL: keys, Algorithms: []string{"ES256", "RS256"}}, http: c, keys: c.idKeys}
+	reader := JWKSTokenReader{options: JWKSOptions{Issuer: issuer, JWKSURL: keys, Algorithms: c.options.IDTokenAlgorithms}, http: c, keys: c.idKeys}
 	return reader.verifyJWT(ctx, compact, types...)
 }

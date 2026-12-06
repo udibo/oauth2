@@ -5,6 +5,10 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_exports.ts";
 
 const implemented: Record<string, string> = {
+  SIGNING_ALGORITHMS: "SigningAlgorithms", SigningAlgorithm: "JOSE algorithm string", SigningKey: "jose.JSONWebKey",
+  generateSigningKey: "GenerateSigningKey", GenerateSigningKeyOptions: "algorithm argument to GenerateSigningKey",
+  exportSigningKeyJwk: "json.Marshal on the private jose.JSONWebKey", importSigningKeyJwk: "ImportSigningKey",
+  StaticSigningKeyProvider: "NewSigningKeys", RotatingSigningKeyProvider: "NewRotatingSigningKeys",
   RotatingSigningKeyProviderOptions: "current and previous arguments to NewRotatingSigningKeys",
   githubProvider: "external.NewGitHubProvider", GithubProviderOptions: "external.GitHubOptions",
   APPLE_AUDIENCE: "external.AppleAudience", APPLE_CLIENT_SECRET_MAX_TTL_SECONDS: "external.MaxAppleClientSecretLifetime", DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS: "external.DefaultAppleClientSecretLifetime",
@@ -158,8 +162,7 @@ const partial: Record<string, [string, number]> = {
   AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant.Approve and AuthorizationServerOptions", 428],
   AuthorizationCodeGrantServices: ["ServerServices and AuthorizationCodeStore", 428],
   RefreshTokenGrant: ["RefreshTokenGrant", 428], RefreshTokenGrantServices: ["ServerServices and RefreshTokenStore", 428],
-  EndSessionFn: ["EndSession", 427], StaticSigningKeyProvider: ["NewSigningKeys", 427],
-  RotatingSigningKeyProvider: ["NewRotatingSigningKeys (ES256 and RS256)", 427],
+  EndSessionFn: ["EndSession", 427],
   RefreshToken: ["RefreshCredential", 422],
   IntrospectionTokenReaderOptions: ["IntrospectionTokenReader fields and DirectClientOptions", 425],
   MemoryDiscoveryCacheOptions: ["NewMemoryDiscoveryCache parameters", 423],
