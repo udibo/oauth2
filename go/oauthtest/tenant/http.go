@@ -41,7 +41,7 @@ func (tr tenantTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 func (t *Tenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if strings.HasPrefix(r.URL.EscapedPath(), "/api/account/sessions") {
+	if r.URL.EscapedPath() == "/api/account" || strings.HasPrefix(r.URL.EscapedPath(), "/api/account/") {
 		t.api.ServeHTTP(w, r)
 		return
 	}
@@ -81,6 +81,10 @@ func (t *Tenant) resource(w http.ResponseWriter, r *http.Request) {
 	user := tok.User.UserID()
 	if strings.HasPrefix(r.URL.EscapedPath(), "/api/account/sessions") {
 		t.sessions.handle(w, r, tok)
+		return
+	}
+	if r.URL.EscapedPath() == "/api/account" || strings.HasPrefix(r.URL.EscapedPath(), "/api/account/") {
+		t.account(w, r, user)
 		return
 	}
 	if r.URL.Path == "/api/memberships" {

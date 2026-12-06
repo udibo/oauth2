@@ -1,7 +1,9 @@
 package tenant
 
 import (
+	"bytes"
 	"cmp"
+	"github.com/udibo/oauth2/go/internal/jsonobject"
 	"io"
 	"net/http"
 	"slices"
@@ -31,8 +33,15 @@ func emptyBody(r *http.Request) bool {
 	if r.Body == nil {
 		return true
 	}
-	b, e := io.ReadAll(io.LimitReader(r.Body, 1))
-	return e == nil && len(b) == 0
+	b, e := io.ReadAll(io.LimitReader(r.Body, 65537))
+	if e != nil || len(b) > 65536 {
+		return false
+	}
+	if len(bytes.TrimSpace(b)) == 0 {
+		return true
+	}
+	object, e := jsonobject.Decode(b)
+	return e == nil && len(object) == 0
 }
 func (s *browserStore) handle(w http.ResponseWriter, r *http.Request, token *oauth2.Token) {
 	const base = "/api/account/sessions"
