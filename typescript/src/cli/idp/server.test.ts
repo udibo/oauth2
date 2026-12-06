@@ -1,4 +1,5 @@
 import { connect } from "node:net";
+import { networkInterfaces } from "node:os";
 
 import { assert, describe, expect, it, vi } from "vitest";
 import { rejection } from "../../_test_assert.ts";
@@ -45,12 +46,17 @@ function testConfig(overrides: Partial<DevIdpConfig> = {}): DevIdpConfig {
 }
 
 async function withIdp(
-  options: { config?: Partial<DevIdpConfig>; signingKey?: SigningKey },
+  options: {
+    config?: Partial<DevIdpConfig>;
+    signingKey?: SigningKey;
+    allowRemoteAccess?: boolean;
+  },
   fn: (idp: DevIdentityProvider) => Promise<void>,
 ): Promise<void> {
   const idp = await startDevIdentityProvider({
     config: testConfig(options.config),
     signingKeys: [options.signingKey ?? (await generateSigningKey())],
+    ...(options.allowRemoteAccess ? { allowRemoteAccess: true } : {}),
   });
   try {
     await fn(idp);
@@ -147,14 +153,25 @@ async function signIn(
     password: PASSWORD,
   },
 ): Promise<Response> {
+  const path = returnTo.startsWith("/") ? returnTo : pathOf(returnTo);
+  const page = await browser.fetch(
+    `${idp.url}/login?${new URLSearchParams({ return_to: path })}`,
+  );
   return await browser.fetch(`${idp.url}/login`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      return_to: returnTo.startsWith("/") ? returnTo : pathOf(returnTo),
+      return_to: path,
+      form_token: formTokenOf(await page.text()),
       ...credentials,
     }),
   });
+}
+
+function formTokenOf(html: string): string {
+  const token = html.match(/name="form_token" value="([^"]+)"/)?.[1];
+  assert.exists(token, "the page has no form_token");
+  return token;
 }
 
 async function exchangeCode(
@@ -372,15 +389,76 @@ describe("dev identity provider", () => {
   });
 
   it("ignores a forged Host header when stamping the issuer", async () => {
-    await withIdp({}, async (idp) => {
-      const raw = await rawExchange(
-        idp,
-        "GET /.well-known/openid-configuration HTTP/1.1\r\n" +
-          "Host: evil.example\r\nConnection: close\r\n\r\n",
-      );
+    await withIdp(
+      { config: { hostname: "0.0.0.0" }, allowRemoteAccess: true },
+      async (idp) => {
+        const raw = await rawExchange(
+          { ...idp, hostname: "127.0.0.1" },
+          "GET /.well-known/openid-configuration HTTP/1.1\r\n" +
+            "Host: evil.example\r\nConnection: close\r\n\r\n",
+        );
 
-      assert(raw.includes(`"issuer":"${idp.issuer}"`));
-      expect(raw.includes("evil.example")).toStrictEqual(false);
+        assert(raw.includes(`"issuer":"${idp.issuer}"`));
+        expect(raw.includes("evil.example")).toStrictEqual(false);
+      },
+    );
+  });
+
+  it("refuses a Host that is not this server while bound to loopback (DNS rebinding)", async () => {
+    await withIdp({}, async (idp) => {
+      for (const path of ["/", "/token", "/.well-known/openid-configuration"]) {
+        const raw = await rawExchange(
+          idp,
+          `GET ${path} HTTP/1.1\r\nHost: evil.example:${idp.port}\r\nConnection: close\r\n\r\n`,
+        );
+        expect(raw.split("\r\n")[0]).toStrictEqual(
+          "HTTP/1.1 421 Misdirected Request",
+        );
+      }
+    });
+  });
+
+  it("answers its loopback names and its issuer as Host", async () => {
+    await withIdp(
+      { config: { issuer: "http://idp.test:9000" } },
+      async (idp) => {
+        for (const host of [
+          `127.0.0.1:${idp.port}`,
+          `localhost:${idp.port}`,
+          `LOCALHOST:${idp.port}`,
+          `[::1]:${idp.port}`,
+          "idp.test:9000",
+        ]) {
+          const raw = await rawExchange(
+            idp,
+            `GET /jwks HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`,
+          );
+          expect(raw.split("\r\n")[0], host).toStrictEqual("HTTP/1.1 200 OK");
+        }
+      },
+    );
+  });
+
+  it("sends the page security headers on HTML and nosniff on everything", async () => {
+    await withIdp({}, async (idp) => {
+      const page = await fetch(`${idp.url}/`);
+      await page.body?.cancel();
+      expect(page.headers.get("content-security-policy")).toStrictEqual(
+        "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+      );
+      expect(page.headers.get("x-frame-options")).toStrictEqual("DENY");
+      expect(page.headers.get("referrer-policy")).toStrictEqual("no-referrer");
+      expect(page.headers.get("content-security-policy")).not.toContain(
+        "form-action",
+      );
+      for (const path of ["/jwks", "/token", "/nowhere"]) {
+        const response = await fetch(`${idp.url}${path}`);
+        await response.body?.cancel();
+        expect(
+          response.headers.get("x-content-type-options"),
+          path,
+        ).toStrictEqual("nosniff");
+      }
     });
   });
 
@@ -985,10 +1063,11 @@ describe("dev identity provider status page", () => {
         expect(response.status).toStrictEqual(200);
         expect(response.headers.get("content-type")!).toMatch(/text\/html/);
         expect(html).toContain("&lt;b&gt;dev&lt;/b&gt;");
-        expect(html).toContain("p&amp;w");
+        expect(html).not.toContain("p&amp;w");
         expect(html).not.toContain("<b>dev</b>");
         expect(html).toContain("public client");
-        expect(html).toContain("secret");
+        expect(html).toContain("confidential client");
+        expect(html).not.toContain("shh");
         expect(html).toContain("http://localhost:4000/cb");
         expect(html).toContain("(none)");
       },
@@ -1229,7 +1308,7 @@ describe("dev identity provider admin authentication", () => {
   });
 
   it("accepts a caller-supplied admin token so CI can hold it up front", async () => {
-    const adminToken = "ci-token-value";
+    const adminToken = "ci-token-value-0123";
     const idp = await startDevIdentityProvider({
       config: testConfig(),
       signingKeys: [await generateSigningKey()],
@@ -1354,6 +1433,7 @@ describe("dev identity provider consent prompt", () => {
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
           return_to: pathOf(begin),
+          form_token: formTokenOf(html),
           decision: "approve",
         }),
       });
@@ -1381,7 +1461,7 @@ describe("dev identity provider consent prompt", () => {
 
       const signedIn = await signIn(browser, idp, begin);
       await signedIn.body?.cancel();
-      await (
+      const html = await (
         await browser.fetch(new URL(signedIn.headers.get("location")!, idp.url))
       ).text();
 
@@ -1390,6 +1470,7 @@ describe("dev identity provider consent prompt", () => {
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
           return_to: pathOf(begin),
+          form_token: formTokenOf(html),
           decision: "deny",
         }),
       });
@@ -1813,12 +1894,13 @@ describe("dev identity provider request body limit", () => {
 
   it("signs in with a form of exactly 64 KiB", async () => {
     await withIdp({}, async (idp) => {
+      const token = formTokenOf(await (await fetch(`${idp.url}/login`)).text());
       const response = await fetch(`${idp.url}/login`, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
         redirect: "manual",
         body: sized(
-          `return_to=%2F&username=${encodeURIComponent(USERNAME)}&password=${PASSWORD}&pad=`,
+          `return_to=%2F&form_token=${token}&username=${encodeURIComponent(USERNAME)}&password=${PASSWORD}&pad=`,
           LIMIT,
         ),
       });
@@ -2615,6 +2697,298 @@ describe("dev identity provider CORS", () => {
         APP_ORIGIN,
       );
       await revoked.body?.cancel();
+    });
+  });
+});
+
+describe("dev identity provider form tokens", () => {
+  async function consentHtml(
+    browser: Browser,
+    idp: DevIdentityProvider,
+    begin: string,
+  ): Promise<string> {
+    const signedIn = await signIn(browser, idp, begin);
+    await signedIn.body?.cancel();
+    const consent = await browser.fetch(
+      new URL(signedIn.headers.get("location")!, idp.url),
+    );
+    return await consent.text();
+  }
+
+  async function decide(
+    browser: Browser,
+    idp: DevIdentityProvider,
+    fields: Record<string, string>,
+  ): Promise<Response> {
+    return await browser.fetch(`${idp.url}/consent`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ decision: "approve", ...fields }),
+    });
+  }
+
+  it("refuses a sign-in post without a form token the server issued (login CSRF)", async () => {
+    await withIdp({}, async (idp) => {
+      for (const token of [undefined, "forged"]) {
+        const response = await fetch(`${idp.url}/login`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          redirect: "manual",
+          body: new URLSearchParams({
+            return_to: "/",
+            as: USERNAME,
+            ...(token === undefined ? {} : { form_token: token }),
+          }),
+        });
+
+        expect(response.status).toStrictEqual(403);
+        expect(response.headers.getSetCookie()).toStrictEqual([]);
+        expect(await response.text()).toContain("This sign-in form expired");
+      }
+    });
+  });
+
+  it("accepts a sign-in form token once", async () => {
+    await withIdp({}, async (idp) => {
+      const token = formTokenOf(await (await fetch(`${idp.url}/login`)).text());
+      const post = async (): Promise<Response> =>
+        await fetch(`${idp.url}/login`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          redirect: "manual",
+          body: new URLSearchParams({
+            return_to: "/",
+            form_token: token,
+            username: USERNAME,
+            password: PASSWORD,
+          }),
+        });
+
+      expect((await post()).status).toStrictEqual(303);
+      expect((await post()).status).toStrictEqual(403);
+    });
+  });
+
+  it("expires a sign-in form token after ten minutes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await withIdp({}, async (idp) => {
+        const token = formTokenOf(
+          await (await fetch(`${idp.url}/login`)).text(),
+        );
+        vi.setSystemTime(Date.now() + 601_000);
+        const response = await fetch(`${idp.url}/login`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          redirect: "manual",
+          body: new URLSearchParams({
+            return_to: "/",
+            form_token: token,
+            username: USERNAME,
+            password: PASSWORD,
+          }),
+        });
+
+        expect(response.status).toStrictEqual(403);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("turns one-click sign-in off when bound beyond loopback", async () => {
+    await withIdp(
+      { config: { hostname: "0.0.0.0" }, allowRemoteAccess: true },
+      async (idp) => {
+        const base = `http://127.0.0.1:${idp.port}`;
+        const page = await (await fetch(`${base}/login`)).text();
+        expect(page).not.toContain('name="as"');
+
+        const response = await fetch(`${base}/login`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          redirect: "manual",
+          body: new URLSearchParams({
+            return_to: "/",
+            form_token: formTokenOf(page),
+            as: USERNAME,
+          }),
+        });
+
+        expect(response.status).toStrictEqual(401);
+        expect(response.headers.getSetCookie()).toStrictEqual([]);
+        expect(await response.text()).toContain("One-click sign-in is off");
+      },
+    );
+  });
+
+  it("refuses a consent post without the token from this user's consent page", async () => {
+    await withIdp({ config: { consent: "prompt" } }, async (idp) => {
+      const verifier = generateCodeVerifier();
+      const begin = authorizeUrl(idp, await generateCodeChallenge(verifier));
+      const browser = new Browser();
+      await consentHtml(browser, idp, begin);
+      const other = new Browser();
+      const othersToken = formTokenOf(await consentHtml(other, idp, begin));
+
+      for (const token of [undefined, "forged", othersToken]) {
+        const response = await decide(browser, idp, {
+          return_to: pathOf(begin),
+          ...(token === undefined ? {} : { form_token: token }),
+        });
+        expect(response.status, String(token)).toStrictEqual(403);
+        expect(response.headers.getSetCookie()).toStrictEqual([]);
+      }
+    });
+  });
+
+  it("refuses a consent token presented for another authorization request", async () => {
+    await withIdp({ config: { consent: "prompt" } }, async (idp) => {
+      const browser = new Browser();
+      const begin = authorizeUrl(
+        idp,
+        await generateCodeChallenge(generateCodeVerifier()),
+      );
+      const token = formTokenOf(await consentHtml(browser, idp, begin));
+      const other = authorizeUrl(
+        idp,
+        await generateCodeChallenge(generateCodeVerifier()),
+        { scope: "openid offline_access" },
+      );
+
+      const response = await decide(browser, idp, {
+        return_to: pathOf(other),
+        form_token: token,
+      });
+
+      expect(response.status).toStrictEqual(403);
+    });
+  });
+
+  it("applies a consent decision only to the request it was made for, within two minutes", async () => {
+    await withIdp({ config: { consent: "prompt" } }, async (idp) => {
+      const browser = new Browser();
+      const begin = authorizeUrl(
+        idp,
+        await generateCodeChallenge(generateCodeVerifier()),
+      );
+      const token = formTokenOf(await consentHtml(browser, idp, begin));
+      const decision = await decide(browser, idp, {
+        return_to: pathOf(begin),
+        form_token: token,
+      });
+      expect(decision.status).toStrictEqual(303);
+      await decision.body?.cancel();
+
+      const other = authorizeUrl(
+        idp,
+        await generateCodeChallenge(generateCodeVerifier()),
+        { state: "other-state" },
+      );
+      const shown = await browser.fetch(other);
+      expect(shown.status).toStrictEqual(200);
+      expect(await shown.text()).toContain('id="consent-form"');
+    });
+  });
+
+  it("expires a consent decision after two minutes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await withIdp({ config: { consent: "prompt" } }, async (idp) => {
+        const browser = new Browser();
+        const begin = authorizeUrl(
+          idp,
+          await generateCodeChallenge(generateCodeVerifier()),
+        );
+        const token = formTokenOf(await consentHtml(browser, idp, begin));
+        const decision = await decide(browser, idp, {
+          return_to: pathOf(begin),
+          form_token: token,
+        });
+        await decision.body?.cancel();
+        vi.setSystemTime(Date.now() + 121_000);
+
+        const shown = await browser.fetch(begin);
+        expect(shown.status).toStrictEqual(200);
+        expect(await shown.text()).toContain('id="consent-form"');
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses a caller-chosen admin token shorter than 16 characters", async () => {
+    await expect(
+      startDevIdentityProvider({
+        config: testConfig(),
+        signingKeys: [await generateSigningKey()],
+        adminToken: "short-token",
+      }),
+    ).rejects.toThrow("the admin token must be at least 16 characters");
+  });
+
+  it("treats a malformed session cookie as no session", async () => {
+    await withIdp({}, async (idp) => {
+      const response = await fetch(
+        authorizeUrl(idp, await generateCodeChallenge(generateCodeVerifier())),
+        { headers: { cookie: "dev_idp_session=%" }, redirect: "manual" },
+      );
+
+      expect(response.status).toStrictEqual(200);
+      expect(await response.text()).toContain('id="sign-in-form"');
+    });
+  });
+});
+
+describe("dev identity provider Host check beyond loopback", () => {
+  const lanAddress = Object.values(networkInterfaces())
+    .flat()
+    .find((entry) => entry?.family === "IPv4" && !entry.internal)?.address;
+
+  it.skipIf(lanAddress === undefined)(
+    "answers only its bound address and issuer when bound to a specific address",
+    async () => {
+      await withIdp(
+        {
+          config: { hostname: lanAddress!, issuer: "http://idp.test:9000" },
+          allowRemoteAccess: true,
+        },
+        async (idp) => {
+          for (const [host, status] of [
+            [`${lanAddress}:${idp.port}`, "200 OK"],
+            ["idp.test:9000", "200 OK"],
+            [`evil.example:${idp.port}`, "421 Misdirected Request"],
+            [`localhost:${idp.port}`, "421 Misdirected Request"],
+          ] as const) {
+            const raw = await rawExchange(
+              idp,
+              `GET /jwks HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`,
+            );
+            expect(raw.split("\r\n")[0], host).toStrictEqual(
+              `HTTP/1.1 ${status}`,
+            );
+          }
+        },
+      );
+    },
+  );
+
+  it("refuses a consent post without a session cookie", async () => {
+    await withIdp({ config: { consent: "prompt" } }, async (idp) => {
+      const response = await fetch(`${idp.url}/consent`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        redirect: "manual",
+        body: new URLSearchParams({
+          return_to: "/authorize?client_id=dev-client",
+          decision: "approve",
+          form_token: "",
+        }),
+      });
+
+      expect(response.status).toStrictEqual(303);
+      expect(response.headers.get("location")).toStrictEqual("/login");
+      expect(response.headers.getSetCookie()).toStrictEqual([]);
     });
   });
 });

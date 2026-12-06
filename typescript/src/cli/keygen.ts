@@ -23,6 +23,19 @@ const GUIDANCE = [
   "ephemeral per-process key there.",
 ].join("\n");
 
+/** `oidc keygen --help`. */
+export function keygenHelp(): string {
+  return [
+    `Usage: udibo-oauth2 oidc keygen [--alg <${SIGNING_ALGORITHMS.join("|")}>]`,
+    "",
+    "Prints a new private signing JWK as one line on stdout, for the",
+    "OIDC_SIGNING_KEY secret, and guidance on stderr. Writes nothing to disk.",
+    "",
+    "Options:",
+    "  --alg <alg>  The key's algorithm. Default: ES256.",
+  ].join("\n");
+}
+
 function parseKeygenArgs(args: string[]): SigningAlgorithm {
   if (args.length === 0) return "ES256";
   const [flag, value, ...rest] =
