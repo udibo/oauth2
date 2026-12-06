@@ -152,7 +152,7 @@ func (p *provider) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.startSession(w, r, p.users[u.UserID()], target)
-	http.Redirect(w, r, target, 303)
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 func (p *provider) submitConsent(w http.ResponseWriter, r *http.Request) {
 	if !readForm(w, r) {
@@ -168,7 +168,7 @@ func (p *provider) submitConsent(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.sessions[sid]; !ok {
-		http.Redirect(w, r, "/login", 303)
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
 	id := oauth2.NewVerifier()
@@ -180,7 +180,7 @@ func (p *provider) submitConsent(w http.ResponseWriter, r *http.Request) {
 	}
 	s.decisions[id] = decision{sid, target, r.PostForm.Get("decision") == "approve", now.Add(time.Minute)}
 	http.SetCookie(w, p.cookie("dev_idp_consent", id, 60))
-	http.Redirect(w, r, target, 303)
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 func (p *provider) adminRoute(w http.ResponseWriter, r *http.Request) {
 	if len(r.Header.Values("Origin")) != 0 {
