@@ -31,6 +31,7 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.113.4 | [The BFF login hides the provider's error](#the-bff-login-hides-the-providers-error) |
 | 0.113.4 | [Client checks that tighten what a session accepts](#client-checks-that-tighten-what-a-session-accepts) |
 | 0.113.4 | [The development identity provider reads `IDP_SIGNING_KEY`](#the-development-identity-provider-reads-idp_signing_key) |
+| the next release | [Endpoints answer 405 for a method they do not serve](#endpoints-answer-405-for-a-method-they-do-not-serve) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -278,3 +279,17 @@ loopback needs `--unsafe-remote-access` too.
 
 **What to do:** rename `OIDC_SIGNING_KEY` to `IDP_SIGNING_KEY` where you start
 the development provider, for example in CI.
+
+## Endpoints answer 405 for a method they do not serve
+
+Released in the next release.
+
+`HonoAuthorizationServer.routes()` used to register each endpoint only for its
+methods, so another method fell through to the rest of your Hono app, usually
+a 404. Each endpoint path now answers `405 Method Not Allowed` with an `Allow`
+header that lists its methods (and `HEAD` beside `GET`), as RFC 9110 §15.5.6
+asks and as the Rust crate already did.
+
+**What to do:** nothing, unless your app serves another method on one of the
+endpoint paths after mounting `routes()`. Register that route before the
+authorization server's routes, or on a different path.
