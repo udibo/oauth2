@@ -58,4 +58,60 @@ describe("migrate-to-1.0", () => {
       "new RateLimiter();\n";
     expect(run(src)).toBe(src);
   });
+
+  it("keeps an interface that extends the Like interface on the 1.0 interface", () => {
+    expect(
+      run(
+        'import { RateLimiter, type RateLimiterLike } from "@udibo/oauth2/identity";\n' +
+          "interface Mine extends RateLimiterLike {}\n" +
+          "const limiter = new RateLimiter({ store });\n",
+      ),
+    ).toBe(
+      'import { DefaultRateLimiter, type RateLimiter } from "@udibo/oauth2/identity";\n' +
+        "interface Mine extends RateLimiter {}\n" +
+        "const limiter = new DefaultRateLimiter({ store });\n",
+    );
+  });
+
+  it("keeps a generic bound on the 1.0 interface", () => {
+    expect(
+      run(
+        'import type { RateLimiterLike } from "@udibo/oauth2/identity";\n' +
+          "function wrap<T extends RateLimiterLike>(limiter: T): T { return limiter; }\n",
+      ),
+    ).toBe(
+      'import type { RateLimiter } from "@udibo/oauth2/identity";\n' +
+        "function wrap<T extends RateLimiter>(limiter: T): T { return limiter; }\n",
+    );
+  });
+
+  it("leaves a generic bound on an already 1.0 RateLimiter alone", () => {
+    const src =
+      'import type { RateLimiter } from "@udibo/oauth2/identity";\n' +
+      "function wrap<T extends RateLimiter>(limiter: T): T { return limiter; }\n";
+    expect(run(src)).toBe(src);
+  });
+
+  it("renames a class that extends the shipped class", () => {
+    expect(
+      run(
+        'import { AccountLockout } from "@udibo/oauth2/identity";\n' +
+          "class Mine<T> extends AccountLockout {}\n",
+      ),
+    ).toBe(
+      'import { DefaultAccountLockout } from "@udibo/oauth2/identity";\n' +
+        "class Mine<T> extends DefaultAccountLockout {}\n",
+    );
+  });
+
+  it("notes a value import of RateLimiter it leaves alone", () => {
+    const src =
+      'import { RateLimiter } from "@udibo/oauth2/identity";\n' +
+      "export let limiter: RateLimiter | undefined;\n";
+    const { text, notes } = migrateTo1(src);
+    expect(text).toBe(src);
+    expect(notes).toEqual([
+      "RateLimiter left as is: on 1.0 it names the interface; if this file uses the class, rename it to DefaultRateLimiter",
+    ]);
+  });
 });

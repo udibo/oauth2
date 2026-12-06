@@ -28,29 +28,50 @@ export const RENAMES_1_0 = {
   PasswordHasherLike: "PasswordHasher",
 };
 
+const SWAPPED = ["RateLimiter", "AccountLockout"];
+
 /** Rewrites one file's source for 1.0; returns { text, notes }. */
 export function migrateTo1(src) {
-  return migrate(src, {
-    renames: renamesFor(src),
+  const renames = renamesFor(src);
+  const result = migrate(src, {
+    renames,
     removed: {},
     renameUnimported: false,
   });
+  for (const name of SWAPPED) {
+    if (!renames[name] && valueImport(name).test(src)) {
+      result.notes.push(
+        `${name} left as is: on 1.0 it names the interface; if this file uses the class, rename it to Default${name}`,
+      );
+    }
+  }
+  return result;
 }
 
 // `RateLimiter` and `AccountLockout` name the class before 1.0 and the
 // interface after it. Rename the class only where the file shows the old
-// meaning: the `...Like` interface beside it, or the name used as a value.
-// A type-only use reads the same either way, because the class implements
-// the interface.
+// meaning: the `...Like` interface beside it, or a value import used as a
+// class (`new`, `instanceof`, a class heritage clause). A type-only use reads
+// the same either way, because the class implements the interface.
 function renamesFor(src) {
   const renames = { ...RENAMES_1_0 };
-  for (const name of ["RateLimiter", "AccountLockout"]) {
+  for (const name of SWAPPED) {
     const old =
       new RegExp(`\\b${name}Like\\b`).test(src) ||
-      new RegExp(`\\b(new|extends|instanceof)\\s+${name}\\b`).test(src);
+      (valueImport(name).test(src) &&
+        (new RegExp(`\\b(new|instanceof)\\s+${name}\\b`).test(src) ||
+          new RegExp(
+            `\\bclass(\\s+[\\w$]+)?(\\s*<[^{]*?>)?\\s+extends\\s+${name}\\b`,
+          ).test(src)));
     if (!old) delete renames[name];
   }
   return renames;
+}
+
+function valueImport(name) {
+  return new RegExp(
+    `import\\s+(?!type\\b)[^;]*?\\{[^}]*(?<!\\btype\\s+)\\b${name}\\b[^}]*\\}\\s*from\\s*["']@udibo/oauth2`,
+  );
 }
 
 const SOURCE = new Set([
