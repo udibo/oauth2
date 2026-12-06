@@ -30,6 +30,8 @@ type Run = fn(&[String], &mut Output<'_>) -> Result<(), CommandError>;
 struct Command {
     name: &'static str,
     summary: &'static str,
+    /// The command's own help: its arguments and options.
+    help: fn() -> String,
     run: Run,
 }
 
@@ -37,11 +39,13 @@ const COMMANDS: &[Command] = &[
     Command {
         name: "oidc keygen",
         summary: "Generate an OIDC signing key for OIDC_SIGNING_KEY (--alg, ES256 by default).",
+        help: keygen::help,
         run: keygen::run,
     },
     Command {
         name: "oidc rotate",
         summary: "Replace one algorithm's signing key in a key set file, keeping the old one as previous.",
+        help: rotate::help,
         run: rotate::run,
     },
 ];
@@ -52,7 +56,7 @@ fn usage() -> String {
         .map(|command| command.name.len())
         .max()
         .unwrap_or(0)
-        .max("-h, --help".len());
+        .max("-V, --version".len());
     let mut lines = vec![
         "udibo-oauth2: operator commands for OAuth2/OIDC deployments.".to_owned(),
         String::new(),
@@ -66,7 +70,11 @@ fn usage() -> String {
     }
     lines.push(String::new());
     lines.push("Options:".to_owned());
-    lines.push(format!("  {:width$}  Show this help.", "-h, --help"));
+    lines.push(format!(
+        "  {:width$}  Show this help, or a command's options after its name.",
+        "-h, --help"
+    ));
+    lines.push(format!("  {:width$}  Show the version.", "-V, --version"));
     lines.join("\n")
 }
 
@@ -88,10 +96,14 @@ pub(crate) fn run(args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Writ
         return 1;
     }
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
-        return match writeln!(stdout, "{}", usage()) {
-            Ok(()) => 0,
-            Err(_) => 1,
-        };
+        let help = find(args).map_or_else(usage, |(command, _)| (command.help)());
+        return u8::from(writeln!(stdout, "{help}").is_err());
+    }
+    if let [only] = args
+        && (only == "--version" || only == "-V")
+    {
+        let version = writeln!(stdout, "udibo-oauth2 {}", env!("CARGO_PKG_VERSION"));
+        return u8::from(version.is_err());
     }
     let Some((command, rest)) = find(args) else {
         let _ = writeln!(
@@ -159,10 +171,55 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn treats_help_after_a_command_as_a_help_request() {
+    fn prints_a_commands_options_after_its_name() {
         let ran = run_with(&["oidc", "rotate", "--help"]);
         assert_eq!(ran.code, 0);
-        assert!(ran.stdout.contains("Usage:"));
+        for flag in ["--keys", "--out", "--stdout", "--token-lifetime", "--alg"] {
+            assert!(ran.stdout.contains(flag), "{flag}");
+        }
+        let ran = run_with(&["oidc", "keygen", "-h"]);
+        assert!(
+            ran.stdout
+                .contains("--alg <ES256|RS256|ML-DSA-44|ML-DSA-65|ML-DSA-87>")
+        );
+    }
+
+    #[test]
+    fn prints_the_version() {
+        for flag in ["--version", "-V"] {
+            let ran = run_with(&[flag]);
+            assert_eq!(ran.code, 0);
+            assert_eq!(
+                ran.stdout,
+                format!("udibo-oauth2 {}\n", env!("CARGO_PKG_VERSION"))
+            );
+        }
+    }
+
+    struct Broken;
+
+    impl Write for Broken {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    pub(crate) fn run_with_broken_stderr(args: &[&str]) -> (u8, String) {
+        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        let mut stdout = Vec::new();
+        let code = run(&args, &mut stdout, &mut Broken);
+        (code, String::from_utf8(stdout).unwrap())
+    }
+
+    pub(crate) fn run_with_broken_stdout(args: &[&str]) -> (u8, String) {
+        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        let mut stderr = Vec::new();
+        let code = run(&args, &mut Broken, &mut stderr);
+        (code, String::from_utf8(stderr).unwrap())
     }
 
     #[test]

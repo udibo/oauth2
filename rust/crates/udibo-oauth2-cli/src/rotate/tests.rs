@@ -336,7 +336,7 @@ fn refuses_malformed_input_and_arguments_without_writing_anything() {
         ),
         (
             with(&["--keys", &missing], &[]),
-            "could not read the --keys file (entity not found)".into(),
+            "could not read the --keys file (No such file or directory (os error 2))".into(),
         ),
         (
             vec![
@@ -347,7 +347,7 @@ fn refuses_malformed_input_and_arguments_without_writing_anything() {
                 "--token-lifetime".into(),
                 "60".into(),
             ],
-            "could not write the --out file (entity not found)".into(),
+            "could not write the --out file (No such file or directory (os error 2))".into(),
         ),
         (
             with(&["--keys", &good], &["--alg"]),
@@ -412,6 +412,8 @@ fn refuses_malformed_input_and_arguments_without_writing_anything() {
 #[cfg(unix)]
 #[test]
 fn refuses_a_symlinked_out_and_leaves_no_temporary_file_behind() {
+    use std::os::unix::fs::FileTypeExt;
+
     let dir = Dir::new();
     let keys = dir.write("keys.json", &json(&private_jwk(SigningAlgorithm::Es256)));
     let target = dir.write("target.json", "{}");
@@ -434,28 +436,341 @@ fn refuses_a_symlinked_out_and_leaves_no_temporary_file_behind() {
         "--token-lifetime",
         "60",
     ]);
-    assert_eq!(ran.code, 1);
+    assert_eq!(
+        ran.stderr,
+        "error: --out must be a regular file or a new path\n"
+    );
+
+    let fifo = dir.path("fifo");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let ran = rotate(&["--keys", &keys, "--out", &fifo, "--token-lifetime", "60"]);
+    assert_eq!(
+        ran.stderr,
+        "error: --out must be a regular file or a new path\n"
+    );
+    assert!(fs::symlink_metadata(&fifo).unwrap().file_type().is_fifo());
+
+    let dangling = dir.path("dangling.json");
+    std::os::unix::fs::symlink(dir.path("nowhere.json"), &dangling).unwrap();
+    let ran = rotate(&[
+        "--keys",
+        &keys,
+        "--out",
+        &dangling,
+        "--token-lifetime",
+        "60",
+    ]);
+    assert_eq!(
+        ran.stderr,
+        "error: --out is a symlink; pass the path of the file itself\n"
+    );
+    assert_eq!(
+        dir.files(),
+        vec![
+            "a-directory",
+            "dangling.json",
+            "fifo",
+            "keys.json",
+            "link.json",
+            "target.json"
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn warns_when_the_rewritten_file_loses_its_mode() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = Dir::new();
+    let keys = dir.write("keys.json", &json(&private_jwk(SigningAlgorithm::Es256)));
+    fs::set_permissions(&keys, fs::Permissions::from_mode(0o640)).unwrap();
+    let ran = rotate(&["--keys", &keys, "--out", &keys, "--token-lifetime", "60"]);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert!(
-        ran.stderr
-            .starts_with("error: could not write the --out file ("),
+        ran.stderr.ends_with(
+            "\nThe rewritten key file is private to this user (mode 600); it had mode 640. Restore what the service that reads it needs.\n"
+        ),
         "{}",
         ran.stderr
     );
     assert_eq!(
-        dir.files(),
-        vec!["a-directory", "keys.json", "link.json", "target.json"]
+        fs::metadata(&keys).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+
+    let ran = rotate(&["--keys", &keys, "--out", &keys, "--token-lifetime", "60"]);
+    assert!(!ran.stderr.contains("Restore"), "{}", ran.stderr);
+}
+
+#[test]
+fn formats_times_as_javascript_iso_strings() {
+    let at = |seconds: u64| iso_timestamp(UNIX_EPOCH + Duration::from_secs(seconds));
+    assert_eq!(at(0), "1970-01-01T00:00:00.000Z");
+    assert_eq!(at(951_782_400 + 3_661), "2000-02-29T01:01:01.000Z");
+    assert_eq!(at(1_893_455_999), "2029-12-31T23:59:59.000Z");
+    assert_eq!(at(1_709_164_800), "2024-02-29T00:00:00.000Z");
+    assert_eq!(at(4_107_456_000), "2100-02-28T00:00:00.000Z");
+    assert_eq!(at(4_107_542_400), "2100-03-01T00:00:00.000Z");
+    assert_eq!(at(1_735_689_600), "2025-01-01T00:00:00.000Z");
+    assert_eq!(
+        iso_timestamp(UNIX_EPOCH + Duration::from_millis(1_735_689_600_123)),
+        "2025-01-01T00:00:00.123Z"
+    );
+}
+
+fn rotate_at(args: &[&str], now: SystemTime) -> (Result<(), CommandError>, String, String) {
+    let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let result = run_at(
+        &args,
+        &mut Output {
+            stdout: &mut stdout,
+            stderr: &mut stderr,
+        },
+        now,
+    );
+    (
+        result,
+        String::from_utf8(stdout).unwrap(),
+        String::from_utf8(stderr).unwrap(),
+    )
+}
+
+#[test]
+fn prints_the_whole_success_message_with_the_removal_time() {
+    let dir = Dir::new();
+    let old = private_jwk(SigningAlgorithm::Es256);
+    let keys = dir.write("keys.json", &json(&old));
+    let now = UNIX_EPOCH + Duration::from_secs(1_893_456_000);
+    let (result, stdout, stderr) = rotate_at(
+        &["--keys", &keys, "--stdout", "--token-lifetime", "3600"],
+        now,
+    );
+    result.unwrap();
+    let rotated: Value = serde_json::from_str(&stdout).unwrap();
+    let new_kid = rotated["current"][0]["kid"].as_str().unwrap();
+    let old_kid = old["kid"].as_str().unwrap();
+    assert_eq!(
+        stderr,
+        format!(
+            "Rotated the ES256 signing key: kid {new_kid} now signs, kid {old_kid} is previous.
+
+Deploy the new key set to every instance. Keep the previous key published
+until every token it signed has expired: the token lifetime (3600 s)
+plus 5 minutes for clock skew, counted from when the last instance
+stops signing with it.
+Remove kid {old_kid} from previous no earlier than 2030-01-01T01:05:00.000Z
+if you deploy now.
+"
+        )
     );
 }
 
 #[test]
-fn formats_times_as_rfc_3339() {
-    assert_eq!(rfc3339(UNIX_EPOCH), "1970-01-01T00:00:00Z");
+fn writes_out_and_prints_the_same_set_when_given_both() {
+    let dir = Dir::new();
+    let keys = dir.write("keys.json", &json(&private_jwk(SigningAlgorithm::Es256)));
+    let out = dir.path("out.json");
+    let ran = rotate(&[
+        "--keys",
+        &keys,
+        "--out",
+        &out,
+        "--stdout",
+        "--token-lifetime",
+        "60",
+    ]);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    let printed: Value = serde_json::from_str(&ran.stdout).unwrap();
+    assert_eq!(printed, read(&out));
+    assert!(fs::read_to_string(&out).unwrap().ends_with("}\n"));
+}
+
+#[test]
+fn takes_the_last_of_a_repeated_flag() {
+    let dir = Dir::new();
+    let keys = dir.write("keys.json", &json(&private_jwk(SigningAlgorithm::Es256)));
+    let ran = rotate(&[
+        "--keys",
+        "missing.json",
+        "--keys",
+        &keys,
+        "--stdout",
+        "--token-lifetime",
+        "1",
+        "--token-lifetime",
+        "60",
+    ]);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    assert!(ran.stderr.contains("(60 s)"));
+}
+
+#[test]
+fn refuses_flags_and_values_it_cannot_read_as_given() {
+    let lifetime = "--token-lifetime must be a positive whole number of seconds up to 315360000 (10 years), got:";
+    for (args, message) in [
+        (
+            vec!["--keys", "k.json", "--stdout=x", "--token-lifetime", "60"],
+            "oidc rotate does not take (not shown)".to_owned(),
+        ),
+        (
+            vec![
+                "--keys",
+                "k.json",
+                "--stdout",
+                "--",
+                "--token-lifetime",
+                "60",
+            ],
+            "oidc rotate does not take --".to_owned(),
+        ),
+        (
+            vec!["--keys", "--stdout", "--token-lifetime", "60"],
+            "--keys needs a value".to_owned(),
+        ),
+        (
+            vec!["--keys", "k.json", "--stdout", "--token-lifetime", "+60"],
+            format!("{lifetime} +60"),
+        ),
+        (
+            vec!["--keys", "k.json", "--stdout", "--token-lifetime", "060"],
+            format!("{lifetime} 060"),
+        ),
+        (
+            vec!["--keys", "k.json", "--stdout", "--token-lifetime", "60s"],
+            format!("{lifetime} 60s"),
+        ),
+        (
+            vec!["--keys", "k.json", "--stdout", "--token-lifetime="],
+            format!("{lifetime} (not shown)"),
+        ),
+    ] {
+        let ran = rotate(&args);
+        assert_eq!(ran.stderr, format!("error: {message}\n"), "{args:?}");
+    }
+}
+
+#[test]
+fn rotates_an_ml_dsa_key() {
+    let dir = Dir::new();
+    let es = private_jwk(SigningAlgorithm::Es256);
+    let ml = private_jwk(SigningAlgorithm::MlDsa65);
+    let keys = dir.write("keys.json", &json(&vec![es, ml.clone()]));
+    let ran = rotate(&[
+        "--keys",
+        &keys,
+        "--stdout",
+        "--alg",
+        "ML-DSA-65",
+        "--token-lifetime",
+        "60",
+    ]);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    let rotated: Value = serde_json::from_str(&ran.stdout).unwrap();
+    assert_eq!(rotated["current"][1]["alg"], "ML-DSA-65");
+    assert!(rotated["current"][1]["priv"].is_string());
     assert_eq!(
-        rfc3339(UNIX_EPOCH + Duration::from_secs(951_782_400 + 3_661)),
-        "2000-02-29T01:01:01Z"
+        kids(&rotated["previous"]),
+        vec![ml["kid"].as_str().unwrap()]
     );
+}
+
+#[test]
+fn refuses_a_key_without_alg_that_is_neither_rsa_nor_p256() {
+    let dir = Dir::new();
+    let mut ml = private_jwk(SigningAlgorithm::MlDsa44);
+    ml.remove("alg");
+    let keys = dir.write("keys.json", &json(&ml));
+    let ran = rotate(&["--keys", &keys, "--stdout", "--token-lifetime", "60"]);
     assert_eq!(
-        rfc3339(UNIX_EPOCH + Duration::from_secs(1_893_455_999)),
-        "2029-12-31T23:59:59Z"
+        ran.stderr,
+        format!("error: {keys} current[0] has no alg; add the key's \"alg\"\n")
     );
+    let p384 = serde_json::json!({ "kty": "EC", "crv": "P-384", "kid": "a", "d": "x", "x": "x", "y": "y" });
+    let keys = dir.write("p384.json", &json(&p384));
+    let ran = rotate(&["--keys", &keys, "--stdout", "--token-lifetime", "60"]);
+    assert_eq!(
+        ran.stderr,
+        format!("error: {keys} current[0] has no alg; add the key's \"alg\"\n")
+    );
+    assert!(ran.stdout.is_empty());
+}
+
+#[test]
+fn never_echoes_a_malformed_private_key_member() {
+    let dir = Dir::new();
+    let marker = "SECRETMARKER";
+    let good = private_jwk(SigningAlgorithm::Es256);
+    let ml = private_jwk(SigningAlgorithm::MlDsa44);
+    let cases = [
+        (&good, "d", marker.to_owned()),
+        (&good, "d", format!("{marker}!!not-base64")),
+        (
+            &good,
+            "d",
+            format!("{}{marker}", good["d"].as_str().unwrap()),
+        ),
+        (&ml, "priv", format!("{marker}AAAA")),
+    ];
+    for (index, (base, member, value)) in cases.into_iter().enumerate() {
+        let mut jwk = base.clone();
+        jwk.insert(member.to_owned(), Value::from(value));
+        let keys = dir.write(&format!("bad-{index}.json"), &json(&jwk));
+        let ran = rotate(&["--keys", &keys, "--stdout", "--token-lifetime", "60"]);
+        assert_eq!(ran.code, 1, "{index}");
+        assert!(
+            ran.stderr
+                .starts_with("error: the key to rotate is not a valid "),
+            "{}",
+            ran.stderr
+        );
+        assert!(!ran.stderr.contains(marker), "{}", ran.stderr);
+        assert!(ran.stdout.is_empty());
+    }
+}
+
+#[test]
+fn reports_success_even_when_the_summary_cannot_be_written() {
+    use crate::cli::tests::{run_with_broken_stderr, run_with_broken_stdout};
+
+    let dir = Dir::new();
+    let keys = dir.write("keys.json", &json(&private_jwk(SigningAlgorithm::Es256)));
+    let before = fs::read_to_string(&keys).unwrap();
+    let (code, _) = run_with_broken_stderr(&[
+        "oidc",
+        "rotate",
+        "--keys",
+        &keys,
+        "--out",
+        &keys,
+        "--token-lifetime",
+        "60",
+    ]);
+    assert_eq!(code, 0);
+    assert_ne!(fs::read_to_string(&keys).unwrap(), before);
+
+    let rotated = fs::read_to_string(&keys).unwrap();
+    let (code, stderr) = run_with_broken_stdout(&[
+        "oidc",
+        "rotate",
+        "--keys",
+        &keys,
+        "--out",
+        &keys,
+        "--stdout",
+        "--token-lifetime",
+        "60",
+    ]);
+    assert_eq!(code, 1);
+    assert!(
+        stderr.starts_with("error: could not write the output"),
+        "{stderr}"
+    );
+    assert_eq!(fs::read_to_string(&keys).unwrap(), rotated);
 }

@@ -2,7 +2,9 @@
 //! one and moves the old key to `previous`, so it stays published while the
 //! tokens it signed expire.
 
+use std::collections::hash_map::RandomState;
 use std::fs::{self, OpenOptions};
+use std::hash::{BuildHasher, Hasher};
 use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -122,7 +124,7 @@ fn parse_args(args: &[String]) -> Result<Args, CommandError> {
 
 fn read_key_set(path: &str) -> Result<KeySet, CommandError> {
     let text = fs::read_to_string(path)
-        .map_err(|cause| error(format!("could not read the --keys file ({})", cause.kind())))?;
+        .map_err(|cause| error(format!("could not read the --keys file ({cause})")))?;
     let value: Value =
         serde_json::from_str(&text).map_err(|_| error(format!("{path} is not JSON")))?;
     let set = to_key_set(value, path)?;
@@ -184,36 +186,91 @@ fn to_key_set(value: Value, path: &str) -> Result<KeySet, CommandError> {
     }
 }
 
-fn algorithm_of(jwk: &Jwk) -> String {
-    match jwk.get("alg").and_then(Value::as_str) {
-        Some(alg) => alg.to_owned(),
-        None if jwk.get("kty").and_then(Value::as_str) == Some("RSA") => "RS256".to_owned(),
-        None => "ES256".to_owned(),
+/// The key's algorithm: its `alg`, else RS256 for an RSA key and ES256 for
+/// a P-256 key. Any other key without `alg` is `None`, so it is never taken
+/// for the default ES256 key and replaced by one.
+fn algorithm_of(jwk: &Jwk) -> Option<String> {
+    let member = |name| jwk.get(name).and_then(Value::as_str);
+    match (member("alg"), member("kty"), member("crv")) {
+        (Some(alg), _, _) => Some(alg.to_owned()),
+        (None, Some("RSA"), _) => Some("RS256".to_owned()),
+        (None, Some("EC"), Some("P-256")) => Some("ES256".to_owned()),
+        _ => None,
     }
 }
 
-fn kid_of(jwk: &Jwk) -> Result<String, CommandError> {
-    if let Some(kid) = jwk.get("kid").and_then(Value::as_str) {
-        return Ok(kid.to_owned());
-    }
+fn algorithms_of(path: &str, current: &[Jwk]) -> Result<Vec<String>, CommandError> {
+    current
+        .iter()
+        .enumerate()
+        .map(|(index, jwk)| {
+            algorithm_of(jwk).ok_or_else(|| {
+                error(format!(
+                    "{path} current[{index}] has no alg; add the key's \"alg\""
+                ))
+            })
+        })
+        .collect()
+}
+
+/// The kid the provider publishes the key under, from importing it. The
+/// message never includes the import error, which could quote key members.
+fn imported_kid(jwk: &Jwk, alg: SigningAlgorithm) -> Result<String, CommandError> {
     SigningKey::from_jwk(jwk)
         .map(|key| key.kid().to_owned())
-        .map_err(|cause| error(format!("the key to rotate does not import: {cause}")))
+        .map_err(|_| {
+            error(format!(
+                "the key to rotate is not a valid {alg} private JWK"
+            ))
+        })
 }
 
-fn write_privately(path: &str, contents: &str) -> Result<(), CommandError> {
-    let target = Path::new(path);
-    if fs::symlink_metadata(target).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
-        return Err(error(
-            "--out is a symlink; pass the path of the file itself",
-        ));
+/// What the replacement reset on an existing `--out` file that the service
+/// reading it may need: its owner, group or mode.
+#[cfg(unix)]
+fn reset_permissions(before: &fs::Metadata, after: &fs::Metadata) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let mut changed = Vec::new();
+    if before.uid() != after.uid() {
+        changed.push(format!("owner {}", before.uid()));
     }
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos());
-    let temporary = format!("{path}.{}.{nonce}.tmp", std::process::id());
-    let failed =
-        |cause: io::Error| error(format!("could not write the --out file ({})", cause.kind()));
+    if before.gid() != after.gid() {
+        changed.push(format!("group {}", before.gid()));
+    }
+    if before.mode() & 0o7777 != after.mode() & 0o7777 {
+        changed.push(format!("mode {:o}", before.mode() & 0o7777));
+    }
+    (!changed.is_empty()).then(|| changed.join(", "))
+}
+
+#[cfg(not(unix))]
+fn reset_permissions(_before: &fs::Metadata, _after: &fs::Metadata) -> Option<String> {
+    None
+}
+
+fn random_suffix() -> u64 {
+    RandomState::new().build_hasher().finish()
+}
+
+/// Replaces `path` with `contents` atomically: a new file next to it (mode
+/// 0600 on Unix, the folder's access list on Windows) renamed over it. A
+/// symlink or another non-regular file at `path` is refused. Returns what
+/// the replaced file had that the new one does not: owner, group or mode.
+fn write_privately(path: &str, contents: &str) -> Result<Option<String>, CommandError> {
+    let target = Path::new(path);
+    let existing = fs::symlink_metadata(target).ok();
+    if let Some(metadata) = &existing {
+        if metadata.file_type().is_symlink() {
+            return Err(error(
+                "--out is a symlink; pass the path of the file itself",
+            ));
+        }
+        if !metadata.file_type().is_file() {
+            return Err(error("--out must be a regular file or a new path"));
+        }
+    }
+    let temporary = format!("{path}.{:016x}.tmp", random_suffix());
+    let failed = |cause: io::Error| error(format!("could not write the --out file ({cause})"));
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -221,66 +278,95 @@ fn write_privately(path: &str, contents: &str) -> Result<(), CommandError> {
     let mut file = options.open(&temporary).map_err(failed)?;
     let written = file
         .write_all(contents.as_bytes())
-        .and_then(|()| file.sync_all())
-        .and_then(|()| {
-            drop(file);
-            fs::rename(&temporary, target)
-        });
-    if let Err(cause) = written {
+        .and_then(|()| file.write_all(b"\n"))
+        .and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(cause) = written.and_then(|()| fs::rename(&temporary, target)) {
         let _ = fs::remove_file(&temporary);
         return Err(failed(cause));
     }
-    Ok(())
+    let after = fs::metadata(target).ok();
+    Ok(existing
+        .zip(after)
+        .and_then(|(before, after)| reset_permissions(&before, &after)))
+}
+
+/// `oidc rotate --help`.
+pub(crate) fn help() -> String {
+    format!(
+        "Usage: udibo-oauth2 oidc rotate --keys <file> (--out <file> | --stdout)
+                           --token-lifetime <seconds> [--alg <alg>]
+
+Replaces one algorithm's current signing key with a new one and moves the
+old key to previous, so it stays published while the tokens it signed
+expire. Prints when the old key can be removed.
+
+Options:
+  --keys <file>               Key set file: one private JWK, a list of current
+                              keys (default first), or {{ current, previous }}.
+  --out <file>                Write the new set here, atomically, private to
+                              this user (mode 600 on Unix). May be --keys.
+  --stdout                    Print the new set, private keys included.
+  --token-lifetime <seconds>  Longest lifetime of a token the old key signed.
+  --alg <{}>
+                              The key to rotate. Default: the default key's.",
+        algorithm_names("|")
+    )
 }
 
 /// Rotates one algorithm's signing key in a key set file and prints the
-/// earliest time the old key can be removed. Writes the new set to `--out`
-/// (mode 0600 on Unix), or prints it with `--stdout`; private keys are never
-/// printed otherwise. A symlinked `--out` is refused.
+/// earliest time the old key can be removed. Writes the new set to `--out`,
+/// or prints it with `--stdout`; private keys are never printed otherwise.
 pub(crate) fn run(args: &[String], output: &mut Output<'_>) -> Result<(), CommandError> {
+    run_at(args, output, SystemTime::now())
+}
+
+fn run_at(args: &[String], output: &mut Output<'_>, now: SystemTime) -> Result<(), CommandError> {
     let args = parse_args(args)?;
     let set = read_key_set(&args.keys)?;
-    let default = set.current.first().map(algorithm_of).unwrap_or_default();
+    let algorithms = algorithms_of(&args.keys, &set.current)?;
     let alg = match args.alg {
         Some(alg) => alg,
-        None => parse_algorithm(&default).ok_or_else(|| {
-            error(format!(
-                "the default key's alg is not one oidc rotate can generate: {}",
-                shown_argument(&default)
-            ))
-        })?,
+        None => {
+            let default = algorithms.first().map(String::as_str).unwrap_or_default();
+            parse_algorithm(default).ok_or_else(|| {
+                error(format!(
+                    "the default key's alg is not one oidc rotate can generate: {}",
+                    shown_argument(default)
+                ))
+            })?
+        }
     };
-    let index = set
-        .current
+    let missing = || error(format!("the key set has no current {alg} key to rotate"));
+    let index = algorithms
         .iter()
-        .position(|jwk| algorithm_of(jwk) == alg.as_str())
-        .ok_or_else(|| error(format!("the key set has no current {alg} key to rotate")))?;
+        .position(|found| found == alg.as_str())
+        .ok_or_else(missing)?;
     let mut current = set.current;
+    let old_kid = imported_kid(current.get(index).ok_or_else(missing)?, alg)?;
     let replacement = SigningKey::generate(alg).map_err(|cause| error(cause.to_string()))?;
     let replacement_jwk = replacement
         .to_jwk()
         .map_err(|cause| error(cause.to_string()))?;
-    let old = std::mem::replace(
-        current
-            .get_mut(index)
-            .ok_or_else(|| error("the key to rotate disappeared"))?,
-        replacement_jwk,
-    );
-    let old_kid = kid_of(&old)?;
+    let old = std::mem::replace(current.get_mut(index).ok_or_else(missing)?, replacement_jwk);
     let mut previous = vec![old];
     previous.extend(set.previous);
     let rotated = serde_json::json!({ "current": current, "previous": previous });
     let contents =
         serde_json::to_string_pretty(&rotated).map_err(|cause| error(cause.to_string()))?;
-    if let Some(out) = &args.out {
-        write_privately(out, &format!("{contents}\n"))?;
-    }
     if args.stdout {
         writeln!(output.stdout, "{contents}")?;
     }
-    let remove_after =
-        SystemTime::now() + Duration::from_secs(args.token_lifetime + REMOVAL_MARGIN_SECONDS);
-    writeln!(
+    let reset = match &args.out {
+        Some(out) => write_privately(out, &contents)?,
+        None => None,
+    };
+    let remove_after = now
+        .checked_add(Duration::from_secs(
+            args.token_lifetime + REMOVAL_MARGIN_SECONDS,
+        ))
+        .unwrap_or(now);
+    let _ = writeln!(
         output.stderr,
         "Rotated the {alg} signing key: kid {} now signs, kid {old_kid} is previous.
 
@@ -293,25 +379,32 @@ if you deploy now.",
         replacement.kid(),
         args.token_lifetime,
         REMOVAL_MARGIN_SECONDS / 60,
-        rfc3339(remove_after),
-    )?;
+        iso_timestamp(remove_after),
+    );
+    if let Some(reset) = reset {
+        let _ = writeln!(
+            output.stderr,
+            "\nThe rewritten key file is private to this user (mode 600); it had {reset}. \
+Restore what the service that reads it needs."
+        );
+    }
     Ok(())
 }
 
-/// `time` as an RFC 3339 UTC timestamp with seconds, such as
-/// `2030-01-01T00:00:00Z`.
-fn rfc3339(time: SystemTime) -> String {
-    let seconds = time
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
+/// `time` as an ISO 8601 UTC timestamp with milliseconds, as JavaScript's
+/// `toISOString` writes it, such as `2030-01-01T00:00:00.000Z`.
+fn iso_timestamp(time: SystemTime) -> String {
+    let since = time.duration_since(UNIX_EPOCH).unwrap_or_default();
+    let seconds = since.as_secs();
     let days = seconds / 86_400;
     let of_day = seconds % 86_400;
     let (year, month, day) = civil_from_days(days);
     format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
         of_day / 3_600,
         of_day % 3_600 / 60,
-        of_day % 60
+        of_day % 60,
+        since.subsec_millis()
     )
 }
 

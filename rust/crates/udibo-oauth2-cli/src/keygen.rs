@@ -12,8 +12,22 @@ production secret store. It contains private key material: never commit it,
 never paste it into a log, and give every instance the same value so they
 all sign consistently.
 
-Leave OIDC_SIGNING_KEY unset in dev and test: the server falls back to an
+Leave OIDC_SIGNING_KEY unset in dev and test — the server falls back to an
 ephemeral per-process key there.";
+
+/// `oidc keygen --help`.
+pub(crate) fn help() -> String {
+    format!(
+        "Usage: udibo-oauth2 oidc keygen [--alg <{}>]
+
+Prints a new private signing JWK as one line on stdout, for the
+OIDC_SIGNING_KEY secret, and guidance on stderr. Writes nothing to disk.
+
+Options:
+  --alg <alg>  The key's algorithm. Default: ES256.",
+        algorithm_names("|")
+    )
+}
 
 pub(crate) fn algorithm_names(separator: &str) -> String {
     SigningAlgorithm::ALL
@@ -63,11 +77,11 @@ pub(crate) fn run(args: &[String], output: &mut Output<'_>) -> Result<(), Comman
         .map_err(|error| CommandError::new(error.to_string()))?;
     let line = serde_json::to_string(&jwk).map_err(|error| CommandError::new(error.to_string()))?;
     writeln!(output.stdout, "{line}")?;
-    writeln!(
+    let _ = writeln!(
         output.stderr,
         "Generated an {alg} OIDC signing key (kid {}).\n\n{GUIDANCE}",
         key.kid()
-    )?;
+    );
     Ok(())
 }
 

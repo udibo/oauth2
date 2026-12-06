@@ -11,7 +11,9 @@ udibo-oauth2 oidc keygen
 udibo-oauth2 oidc rotate --keys keys.json --out keys.json --token-lifetime 3600
 ```
 
-`oidc rotate --keys` reads one private JWK (as `oidc keygen` prints it), a list of current keys with the default first, or `{ "current": [...], "previous": [...] }`. `--alg` picks the key to rotate (the default key otherwise) and `--token-lifetime` is the longest lifetime, in seconds, of a token the old key signed. The new set goes to `--out` (mode 0600 on Unix; a symlink is refused) or, with `--stdout`, to stdout. Error messages never repeat an argument that could be a pasted key.
+`oidc rotate --keys` reads one private JWK (as `oidc keygen` prints it), a list of current keys with the default first, or `{ "current": [...], "previous": [...] }`. `--alg` picks the key to rotate (the default key otherwise) and `--token-lifetime` is the longest lifetime, in seconds, of a token the old key signed. The new set goes to `--out` or, with `--stdout`, to stdout (stdout first when both are given). `--out` must be a regular file or a new path; a symlink, directory or device is refused. The file is written to a temporary `<out>.<random>.tmp` beside it and renamed over the target, so a crash never leaves half a key set. On Unix the new file is mode 0600, owned by the user running the command; if the old file had another owner, group or mode, the command says so, and you restore what the service that reads the keys needs. On Windows the file takes the folder's access list. Error messages never repeat an argument that could be a pasted key.
+
+`udibo-oauth2 <command> --help` prints that command's options and `udibo-oauth2 --version` prints the version.
 
 Only `oidc rotate --out` writes to disk. The commands match the TypeScript package's `udibo-oauth2` executable.
 
