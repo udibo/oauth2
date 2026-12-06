@@ -729,13 +729,12 @@ async fn code_saved_through_closed_handle<F: ClaimFixture + AuthorizationCodeFix
 ) -> Option<Saved<F>> {
     let writer = fixture.open_handle().await?;
     let saved = new_code(fixture, setup).await;
-    writer
-        .authorization_code_service()
-        .expect(NO_CODE_STORE)
-        .save(saved.code.clone())
-        .await
-        .unwrap();
-    drop(writer);
+    let stored = match writer.authorization_code_service() {
+        Some(codes) => Some(codes.save(saved.code.clone()).await),
+        None => None,
+    };
+    writer.close().await;
+    stored.expect(NO_CODE_STORE).unwrap();
     Some(saved)
 }
 
@@ -752,10 +751,9 @@ pub async fn exchanges_code_after_writer_closes<F: ClaimFixture + AuthorizationC
     };
     let token = token_for(&setup, &saved);
     let reader = fixture.open_handle().await.unwrap();
-    let exchanged = exchanged_code(reader.token_store(), &saved.code, token.clone())
-        .await
-        .unwrap();
-    drop(reader);
+    let exchanged = exchanged_code(reader.token_store(), &saved.code, token.clone()).await;
+    reader.close().await;
+    let exchanged = exchanged.unwrap();
     assert!(
         exchanged.is_some(),
         "a code must outlive the worker connection that saved it"
@@ -792,7 +790,7 @@ pub async fn hands_code_to_exactly_one_of_n_independent_handles<
         )
     })
     .await;
-    drop(handles);
+    super::close_handles(handles).await;
     assert!(
         results.iter().all(Result::is_ok),
         "a losing exchange_code must answer Claimed, not refuse or fail: {results:?}"

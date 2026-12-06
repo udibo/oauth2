@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Poll, Waker};
 use std::time::Duration;
 
-use common::{App, Forgetful, Memory, TokenShape};
+use common::{App, Forgetful, Memory, Racy, TokenShape};
 use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::authorization::grants::save_issued_token;
 use udibo_oauth2::error::{OAuth2Error, ServiceError};
@@ -470,6 +470,33 @@ fn independent_handle_cases_fail_a_store_that_keeps_writes_in_each_handle() {
         assert!(
             failure.is_some(),
             "a case passed a store that forgets across handles"
+        );
+    }
+}
+
+#[test]
+fn independent_handle_race_cases_fail_a_store_that_reads_yields_then_writes() {
+    type Races = Memory<Racy>;
+    let failures = [
+        fails!(
+            Races,
+            code_exchange::hands_code_to_exactly_one_of_n_independent_handles
+        ),
+        fails!(
+            Races,
+            device_code_exchange::hands_authorization_to_exactly_one_of_n_independent_handles
+        ),
+        fails!(
+            Races,
+            token_rotation::one_successor_across_n_independent_handles
+        ),
+    ];
+    for failure in failures {
+        assert!(
+            failure
+                .as_deref()
+                .is_some_and(|message| message.contains("workers with their own connections")),
+            "{failure:?}"
         );
     }
 }

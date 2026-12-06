@@ -451,14 +451,12 @@ async fn approved_through_closed_handle<F: ClaimFixture + DeviceAuthorizationFix
     setup: &Setup<F>,
 ) -> Option<Authorization<F>> {
     let writer = fixture.open_handle().await?;
-    let authorization = approved_in::<F>(
-        writer
-            .device_authorization_service()
-            .expect(NO_DEVICE_STORE),
-        setup,
-    )
-    .await;
-    drop(writer);
+    let Some(devices) = writer.device_authorization_service() else {
+        writer.close().await;
+        panic!("{NO_DEVICE_STORE}");
+    };
+    let authorization = approved_in::<F>(devices, setup).await;
+    writer.close().await;
     Some(authorization)
 }
 
@@ -477,10 +475,10 @@ pub async fn exchanges_authorization_after_writer_closes<
     };
     let token = token_for(&setup);
     let reader = fixture.open_handle().await.unwrap();
-    let exchanged = exchanged_device_code(reader.token_store(), &authorization, token.clone())
-        .await
-        .unwrap();
-    drop(reader);
+    let exchanged =
+        exchanged_device_code(reader.token_store(), &authorization, token.clone()).await;
+    reader.close().await;
+    let exchanged = exchanged.unwrap();
     assert!(
         exchanged.is_some(),
         "an approval must outlive the worker connection that saved it"
@@ -516,7 +514,7 @@ pub async fn hands_authorization_to_exactly_one_of_n_independent_handles<
         )
     })
     .await;
-    drop(handles);
+    super::close_handles(handles).await;
     assert!(
         results.iter().all(Result::is_ok),
         "a losing exchange_device_code must answer Claimed, not refuse or fail: {results:?}"

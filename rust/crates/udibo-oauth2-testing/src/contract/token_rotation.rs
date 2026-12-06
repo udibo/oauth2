@@ -577,12 +577,12 @@ async fn saved_through_closed_handle<F: ClaimFixture>(
 ) -> Option<Member<F>> {
     let writer = fixture.open_handle().await?;
     let member = member(setup, family_id);
-    writer
+    let saved = writer
         .token_store()
         .save_refresh_token(member.clone())
-        .await
-        .unwrap();
-    drop(writer);
+        .await;
+    writer.close().await;
+    saved.unwrap();
     Some(member)
 }
 
@@ -601,9 +601,9 @@ pub async fn rotates_token_after_writer_closes<F: ClaimFixture>(fixture: &F) {
     let rotated = reader
         .token_store()
         .rotate(&parent, successor.clone())
-        .await
-        .unwrap();
-    drop(reader);
+        .await;
+    reader.close().await;
+    let rotated = rotated.unwrap();
     assert_eq!(
         refresh_of(rotated.as_ref()),
         Some(successor.refresh_token.expose_secret()),
@@ -635,7 +635,7 @@ pub async fn one_successor_across_n_independent_handles<F: ClaimFixture>(fixture
             .rotate(&parent, successors[caller].clone())
     })
     .await;
-    drop(handles);
+    super::close_handles(handles).await;
     assert_eq!(
         results
             .into_iter()

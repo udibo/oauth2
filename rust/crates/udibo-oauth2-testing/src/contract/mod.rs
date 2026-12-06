@@ -466,20 +466,34 @@ pub trait ClaimFixture: TokenStoreFixture {
 
     /// Opens a new, independent handle onto the backing store the fixture's
     /// stores use: the stores again, each with its own connection, as a
-    /// separate worker or process would build them; dropping it closes it.
+    /// separate worker or process would build them; the suites close it
+    /// with [`StoreHandle::close`].
     /// The suites then check that what one handle saved survives it closing
     /// and that several handles claiming one code or refresh token at once
     /// hand it to exactly one. Defaults to `None`, for stores with no
     /// handles of their own such as in-memory ones, and the suites name the
-    /// cases they leave unchecked.
+    /// cases they leave unchecked: a passing run without handles has not
+    /// checked cross-connection behaviour. The race cases start their calls
+    /// as concurrent futures on one executor, so they overlap only when the
+    /// store's calls yield; a blocking driver needs its own multi-process
+    /// test.
     fn open_handle(&self) -> OpenStoreHandle<'_, Self::Types> {
         Box::pin(async { None })
     }
 }
 
 /// One independent handle onto a fixture's backing store, from
-/// [`ClaimFixture::open_handle`].
+/// [`ClaimFixture::open_handle`]. The suites open up to
+/// [`CONCURRENT_CALLERS`] (8) at once, so size a test pool for that many
+/// connections beside the fixture's own.
+#[async_trait]
 pub trait StoreHandle<T: OAuth2Types>: Send + Sync {
+    /// Closes the handle's connections, flushing anything it buffered. The
+    /// suites await it before checking what another handle sees, and on
+    /// every path once they are done with the handle. Defaults to doing
+    /// nothing, for a handle whose drop releases everything.
+    async fn close(self: Box<Self>) {}
+
     /// The token store, through this handle's connection.
     fn token_store(&self) -> &dyn ContractTokenStore<T>;
 
@@ -837,3 +851,10 @@ pub use tenant::{
 };
 #[cfg(feature = "identity")]
 pub use token_flow_store::TokenFlowStoreFixture;
+
+/// Closes every handle in `handles`, one after another.
+pub(crate) async fn close_handles<T: OAuth2Types>(handles: Vec<Box<dyn StoreHandle<T>>>) {
+    for handle in handles {
+        handle.close().await;
+    }
+}

@@ -151,6 +151,12 @@ export interface CodeExchangeContractOptions<
    * exchanging it at once hand it to exactly one of them. Leave it out for
    * an in-memory store; the suite registers an ignored case naming what is
    * not covered.
+   *
+   * The suite opens up to 8 handles at once, so size a test pool for
+   * that many connections. The race case starts its calls on one event
+   * loop, so it only tests a driver that yields during the call; a
+   * synchronous driver needs its own multi-process test. A passing run
+   * without `openHandle` has not checked cross-connection behaviour.
    */
   openHandle?(
     services: CodeExchangeContractServices<App>,
