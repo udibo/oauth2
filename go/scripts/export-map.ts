@@ -47,6 +47,12 @@ const contractInputs: Record<string, string> = {
 };
 
 const implemented: Record<string, string> = {
+  DEFAULT_PROXY_FORWARD_HEADERS: "bff.DefaultProxyForwardHeaders", HonoBffProxyOptions: "bff.ProxyOptions and Options.ProxyBase",
+  BoundedSessionStore: "bff.BoundedSessionStore", DEFAULT_SESSION_MAX_AGE_MS: "bff.DefaultSessionMaxAge",
+  sessionStoreMaxAgeMs: "bff.SessionStoreMaxAge", MemorySessionStoreOptions: "clock and maximum age passed to bff.NewMemorySessionStore",
+  RefreshLease: "bff.SessionLease", RefreshLockStore: "bff.SessionStore.WithRefreshLock", EncryptedCookieSessionStoreOptions: "bff.EncryptedCookieOptions and Options.SessionCookieMaxAge",
+
+  encryptedCookieAuthRequestStorage: "bff.Options.EncryptedCookies", MemoryAuthRequestStorageFactory: "bff.Options.AuthRequests with oauth2.NewMemoryAuthRequestStorage",
   DEFAULT_MAX_RETURN_TO_LENGTH: "bff.DefaultMaxReturnToLength", SafeReturnToOptions: "bff.ReturnToOptions",
   safeReturnTo: "bff.SafeReturnTo", LoginContinuationOptions: "bff.LoginContinuationOptions", loginContinuation: "bff.LoginContinuation",
   AuthorizationServerEndpoints: "endpoint fields of DirectClientOptions",
@@ -284,6 +290,7 @@ const implemented: Record<string, string> = {
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
 const partial: Record<string, [string, number]> = {
+  AuthRequestCookieOptions: ["bff.Options.InsecureLoopbackCookies", 432], EncryptedCookieAuthRequestStorageOptions: ["bff.EncryptedCookieOptions", 432],
   TestPasskeyAuthenticateOptions: ["credential ID passed to oauthtest.PasskeyAuthenticator.Authenticate",434],
   TestPasskeyRegisterOptions: ["new authenticator profile or a passkey.RegistrationResponse for a verifier test",434],
   IdentityService: ["identity.Service",430], IdentityServiceOptions: ["identity.ServiceOptions",430],
