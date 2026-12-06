@@ -668,6 +668,13 @@ POST may carry a bearer token within the configured byte limit. The route
 can read the original body. An explicit Authorization field must be valid.
 The BearerHandler and DPoPHandler convenience functions accept headers only.
 
+Set `AuthorizationServerOptions.Endpoints` to mount issuer routes at custom
+paths or publish a trusted absolute endpoint URL. The same resolved URL
+drives discovery, DPoP verification and the UserInfo audience. The server
+copies the configuration at construction. Relative paths are served
+relative to the handler mount; a host with an issuer path prefix can mount
+it with `http.StripPrefix`.
+
 For request-specific issuers or services, mount an `AuthorizationServerResolver`
 as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.

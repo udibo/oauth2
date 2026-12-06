@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strings"
 
 	jose "github.com/go-jose/go-jose/v4"
 )
@@ -21,7 +20,7 @@ type EndSession func(context.Context, *http.Request, string) error
 
 func (s *AuthorizationServer) userInfo(w http.ResponseWriter, r *http.Request) {
 	t, _ := RequestToken(r.Context())
-	if t.User == nil || (t.Resource != "" && t.Resource != strings.TrimRight(s.options.Issuer, "/")+"/userinfo") {
+	if t.User == nil || (t.Resource != "" && t.Resource != s.EndpointURL(EndpointUserInfo)) {
 		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
 		_ = oauthFailure("invalid_token").Write(w, s.options.ErrorFormat)
 		return
