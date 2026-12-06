@@ -14,6 +14,7 @@
  * @module
  */
 
+import { isSecretPlaceholder, Secret } from "../models/secret.ts";
 import { isJwtExpired } from "../utils/_expiry.ts";
 import type { OAuth2Types } from "../models/types.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
@@ -574,6 +575,7 @@ export class JwksTokenReader<
    *   — a misconfiguration, not a verdict on the caller's token.
    */
   async getToken(accessToken: string): Promise<Token<App> | undefined> {
+    if (isSecretPlaceholder(accessToken)) return undefined;
     const parsed = parseJws(accessToken);
     if (!parsed) return undefined;
 
@@ -608,7 +610,7 @@ export class JwksTokenReader<
     const scopeText = scopeTextOf(claims);
 
     return {
-      accessToken,
+      accessToken: new Secret(accessToken),
       accessTokenExpiresAt: new Date(claims.exp * 1000),
       client,
       user,

@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 
@@ -243,7 +244,7 @@ describe("HonoResourceServer protect() form-body token read limit", () => {
     await services.userService.add(testUser, "password");
     await services.clientService.add(testClient);
     await services.tokenService.save({
-      accessToken: "body-token",
+      accessToken: new Secret("body-token"),
       accessTokenExpiresAt: new Date(Date.now() + 3600_000),
       client: testClient,
       user: testUser,

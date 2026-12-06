@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { assert, describe, expect, it } from "vitest";
 import { thrown } from "../_test_assert.ts";
 import { decodeBase64Url } from "../utils/_encoding.ts";
@@ -157,7 +158,7 @@ async function exchangeCodeWithNonce(
     tokenRequest(
       {
         grant_type: "authorization_code",
-        code: code.code,
+        code: code.code.expose(),
         redirect_uri: "https://example.com/callback",
       },
       basicAuthHeader("client-1", "secret"),
@@ -238,7 +239,7 @@ describe("OIDC issuance", () => {
       clockSkewSeconds: 30,
     });
     await tokenService.save({
-      accessToken: "drifted-token",
+      accessToken: new Secret("drifted-token"),
       accessTokenExpiresAt: new Date(Date.now() - 10_000),
       client: testClient,
       user: testUser,
@@ -488,13 +489,18 @@ describe("OIDC issuance", () => {
       user: testUser,
       scope: new Scope("read"),
     });
-    const claims = await verifyJwt(jwt, signingKey.publicJwk);
+    const claims = await verifyJwt(
+      Secret.from(jwt).expose(),
+      signingKey.publicJwk,
+    );
     assert.exists(claims);
     expect(claims!.sub).toStrictEqual("user-1");
     expect(claims!.client_id).toStrictEqual("client-1");
     expect(claims!.scope).toStrictEqual("read");
     const header = JSON.parse(
-      new TextDecoder().decode(decodeBase64Url(jwt.split(".")[0])),
+      new TextDecoder().decode(
+        decodeBase64Url(Secret.from(jwt).expose().split(".")[0]),
+      ),
     );
     expect(header.typ).toStrictEqual("at+jwt");
   });
@@ -561,7 +567,7 @@ describe("RS256 ID tokens", () => {
         tokenRequest(
           {
             grant_type: "authorization_code",
-            code: code.code,
+            code: code.code.expose(),
             redirect_uri: "https://example.com/callback",
           },
           basicAuthHeader(client.id, "secret"),
@@ -573,7 +579,9 @@ describe("RS256 ID tokens", () => {
 
   function algorithmOf(jwt: string): unknown {
     return JSON.parse(
-      new TextDecoder().decode(decodeBase64Url(jwt.split(".")[0])),
+      new TextDecoder().decode(
+        decodeBase64Url(Secret.from(jwt).expose().split(".")[0]),
+      ),
     ).alg;
   }
 
@@ -1363,7 +1371,7 @@ describe("JWT access token expiry", () => {
       { client: testClient, user: testUser, scope: new Scope("read") },
     );
 
-    const exp = await expOf(token.accessToken, signingKey);
+    const exp = await expOf(token.accessToken.expose(), signingKey);
     assert(
       exp <= seconds(token.accessTokenExpiresAt),
       `JWT exp ${exp} must not exceed the stored expiry ${seconds(
@@ -1400,7 +1408,7 @@ describe("JWT access token expiry", () => {
       { client: testClient, user: testUser, scope: new Scope("read") },
     );
 
-    const exp = await expOf(token.accessToken, signingKey);
+    const exp = await expOf(token.accessToken.expose(), signingKey);
     assert(
       exp <= seconds(token.accessTokenExpiresAt),
       `JWT exp ${exp} must not exceed the family-capped expiry ${seconds(
@@ -1433,9 +1441,9 @@ describe("JWT access token expiry", () => {
     );
     const familyCreatedAt = new Date(Date.now() - 20_000);
     const original: RefreshToken<{ client: TestClient; user: TestUser }> = {
-      accessToken: crypto.randomUUID(),
+      accessToken: new Secret(crypto.randomUUID()),
       accessTokenExpiresAt: new Date(Date.now() + 600_000),
-      refreshToken: crypto.randomUUID(),
+      refreshToken: new Secret(crypto.randomUUID()),
       refreshTokenExpiresAt: new Date(Date.now() + 30_000),
       client: testClient,
       user: testUser,
@@ -1448,13 +1456,16 @@ describe("JWT access token expiry", () => {
     const rotated = await exchangeToken(
       grant,
       tokenRequest(
-        { grant_type: "refresh_token", refresh_token: original.refreshToken },
+        {
+          grant_type: "refresh_token",
+          refresh_token: original.refreshToken.expose(),
+        },
         basicAuthHeader("client-1", "secret"),
       ),
       testClient,
     );
 
-    const exp = await expOf(rotated.accessToken, signingKey);
+    const exp = await expOf(rotated.accessToken.expose(), signingKey);
     assert(
       exp <= seconds(rotated.accessTokenExpiresAt),
       `JWT exp ${exp} must not exceed the rotation's capped expiry ${seconds(

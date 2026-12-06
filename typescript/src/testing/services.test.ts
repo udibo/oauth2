@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { assert, describe, expect, it } from "vitest";
 import { rejection } from "../_test_assert.ts";
 import { PasswordIdentityService } from "../identity/password.ts";
@@ -80,9 +81,9 @@ describe("MemoryTokenStore.isWithinReplayGrace", () => {
     await userService.add(user, "hunter2hunter2");
     await clientService.add(client);
     const token: RefreshToken<{ client: TestClient; user: TestUser }> = {
-      accessToken: crypto.randomUUID(),
+      accessToken: new Secret(crypto.randomUUID()),
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      refreshToken: crypto.randomUUID(),
+      refreshToken: new Secret(crypto.randomUUID()),
       refreshTokenExpiresAt: new Date(Date.now() + 600_000),
       familyId: crypto.randomUUID(),
       client,
@@ -94,7 +95,7 @@ describe("MemoryTokenStore.isWithinReplayGrace", () => {
 
   it("answers from the rotation time it recorded, not the one on the record passed in", async () => {
     const { tokenService, token } = await tokenStore();
-    await tokenService.revoke(token.refreshToken, "refresh_token");
+    await tokenService.revoke(token.refreshToken.expose(), "refresh_token");
 
     expect(
       await tokenService.isWithinReplayGrace(

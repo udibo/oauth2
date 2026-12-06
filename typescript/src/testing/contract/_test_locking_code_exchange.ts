@@ -1,3 +1,4 @@
+import { Secret } from "../../models/secret.ts";
 import type { CodeExchange } from "../../server/services/token.ts";
 import { saveIssuedToken } from "../../server/grants/grant.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
@@ -107,7 +108,7 @@ class LockingCodeExchangeTokenService extends MemoryTokenStore<{
     token: TestToken,
   ): Promise<CodeExchange<TestToken>> =>
     this.#locked(code, async () => {
-      const pending = { ...token, code };
+      const pending = { ...token, code: new Secret(code) };
       if (this.#claimsAtCommit) {
         if (!(await this.#codes.get(code))) return { kind: "claimed" };
       } else if (!(await this.#codes.revokeHeld(code))) {
@@ -118,7 +119,7 @@ class LockingCodeExchangeTokenService extends MemoryTokenStore<{
       } else {
         await crypto.subtle.digest(
           "SHA-256",
-          new TextEncoder().encode(pending.accessToken),
+          new TextEncoder().encode(pending.accessToken.expose()),
         );
       }
       await saveIssuedToken(this, pending);

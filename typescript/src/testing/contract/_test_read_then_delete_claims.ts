@@ -213,8 +213,11 @@ function deviceServicesWithFaulty(
         }
       : {
           save: (authorization) => {
-            saved.set(`device:${authorization.deviceCode}`, authorization);
-            saved.set(`user:${authorization.userCode}`, authorization);
+            saved.set(
+              `device:${authorization.deviceCode.expose()}`,
+              authorization,
+            );
+            saved.set(`user:${authorization.userCode.expose()}`, authorization);
             return devices.save(authorization);
           },
           approve: async (key, user, scope) => {
@@ -271,8 +274,8 @@ function deviceServicesWhoseApproveUpserts() {
   const saved = new Map<string, TestDeviceAuthorization>();
   const deviceAuthorizationService = overridden(devices, {
     save: (authorization) => {
-      saved.set(`device:${authorization.deviceCode}`, authorization);
-      saved.set(`user:${authorization.userCode}`, authorization);
+      saved.set(`device:${authorization.deviceCode.expose()}`, authorization);
+      saved.set(`user:${authorization.userCode.expose()}`, authorization);
       return devices.save(authorization);
     },
     approve: async (key, user, scope) => {
@@ -340,7 +343,7 @@ if (fault === "code-revoke") {
       const saved = new Set<string>();
       const authorizationCodeService = overridden(codes, {
         save: (authorizationCode) => {
-          saved.add(authorizationCode.code);
+          saved.add(authorizationCode.code.expose());
           return codes.save(authorizationCode);
         },
         revoke: async (code) => {

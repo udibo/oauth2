@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { Hono } from "hono";
 import { assert, describe, expect, it, vi } from "vitest";
 import { HonoAuthorizationServer } from "../adapters/hono/authorization-server.ts";
@@ -442,8 +443,8 @@ describe("resource policy and persisted authority", () => {
   it("refuses resource-bound refresh before generating, rotating or spending the parent", async () => {
     const f = await fixture({ bot: true });
     const parent = {
-      accessToken: "parent-access",
-      refreshToken: "parent-refresh",
+      accessToken: new Secret("parent-access"),
+      refreshToken: new Secret("parent-refresh"),
       client: CLIENT,
       user: BOT,
       scope: new Scope("read"),
@@ -451,7 +452,9 @@ describe("resource policy and persisted authority", () => {
     };
     await f.tokenService.saveRefreshToken(parent);
     const realGet = f.tokenService.getRefreshToken.bind(f.tokenService);
-    expect((await realGet(parent.refreshToken))?.resource).toBe(RESOURCE);
+    expect((await realGet(parent.refreshToken.expose()))?.resource).toBe(
+      RESOURCE,
+    );
     f.saved.mockClear();
     const rotate = vi.spyOn(f.tokenService, "rotate");
     const response = await f.server.handleTokenRequest(
@@ -460,7 +463,7 @@ describe("resource policy and persisted authority", () => {
         headers: basicAuthHeader(CLIENT.id, "synthetic-secret"),
         body: new URLSearchParams({
           grant_type: "refresh_token",
-          refresh_token: parent.refreshToken,
+          refresh_token: parent.refreshToken.expose(),
         }),
       }),
     );
@@ -469,7 +472,7 @@ describe("resource policy and persisted authority", () => {
     expect(f.generated).not.toHaveBeenCalled();
     expect(rotate).not.toHaveBeenCalled();
     expect(f.saved).not.toHaveBeenCalled();
-    expect(await realGet(parent.refreshToken)).toBeDefined();
+    expect(await realGet(parent.refreshToken.expose())).toBeDefined();
   });
 });
 
@@ -525,7 +528,9 @@ describe("resource-bound JWT audience", () => {
       expiresAt: new Date(Date.now() + 60000),
       resource: RESOURCE,
     });
-    expect((await verifyJwt(jwt, key.publicJwk))?.aud).toBe(RESOURCE);
+    expect(
+      (await verifyJwt(Secret.from(jwt).expose(), key.publicJwk))?.aud,
+    ).toBe(RESOURCE);
     const jwks = await provider.getPublicJwks();
     const reader = (issuer: string, audience: string) =>
       new JwksTokenReader<{ client: TestClient; user: TestUser }>({
@@ -535,25 +540,36 @@ describe("resource-bound JWT audience", () => {
         getClient: (claims) => ({ id: String(claims.client_id) }),
         fetch: async () => Response.json(jwks),
       });
-    expect((await reader(ISSUER, RESOURCE).getToken(jwt))?.claims?.aud).toBe(
-      RESOURCE,
-    );
-    expect(await reader(ISSUER, OTHER).getToken(jwt)).toBeUndefined();
     expect(
-      await reader("https://wrong.example.com", RESOURCE).getToken(jwt),
+      (await reader(ISSUER, RESOURCE).getToken(Secret.from(jwt).expose()))
+        ?.claims?.aud,
+    ).toBe(RESOURCE);
+    expect(
+      await reader(ISSUER, OTHER).getToken(Secret.from(jwt).expose()),
+    ).toBeUndefined();
+    expect(
+      await reader("https://wrong.example.com", RESOURCE).getToken(
+        Secret.from(jwt).expose(),
+      ),
     ).toBeUndefined();
     const legacy = await generate({
       client: CLIENT,
       scope: new Scope("read"),
     });
-    expect((await verifyJwt(legacy, key.publicJwk))?.aud).toBe(OTHER);
-    assert.exists((await verifyJwt(jwt, key.publicJwk))?.exp);
+    expect(
+      (await verifyJwt(Secret.from(legacy).expose(), key.publicJwk))?.aud,
+    ).toBe(OTHER);
+    assert.exists(
+      (await verifyJwt(Secret.from(jwt).expose(), key.publicJwk))?.exp,
+    );
     const userToken = await generate({
       client: CLIENT,
       user: BOT,
       scope: new Scope("read"),
       resource: RESOURCE,
     });
-    expect((await verifyJwt(userToken, key.publicJwk))?.aud).toBe(RESOURCE);
+    expect(
+      (await verifyJwt(Secret.from(userToken).expose(), key.publicJwk))?.aud,
+    ).toBe(RESOURCE);
   });
 });

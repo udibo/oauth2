@@ -1,3 +1,4 @@
+import { Secret } from "../../models/secret.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 
@@ -459,9 +460,9 @@ describe("HonoAuthorizationServer", () => {
       prefix: string,
     ) {
       await tokenService.saveRefreshToken({
-        accessToken: `${prefix}-access`,
+        accessToken: new Secret(`${prefix}-access`),
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
-        refreshToken: `${prefix}-refresh`,
+        refreshToken: new Secret(`${prefix}-refresh`),
         refreshTokenExpiresAt: new Date(Date.now() + 86_400_000),
         client,
         user: testUser,
@@ -548,9 +549,9 @@ describe("HonoAuthorizationServer", () => {
 
       const refreshTokenExpiresAt = new Date(Date.now() + 86_400_000);
       await result.tokenService.saveRefreshToken({
-        accessToken: "expired-access",
+        accessToken: new Secret("expired-access"),
         accessTokenExpiresAt: new Date(Date.now() - 1000),
-        refreshToken: "live-refresh",
+        refreshToken: new Secret("live-refresh"),
         refreshTokenExpiresAt,
         client: testClient,
         user: testUser,
@@ -597,7 +598,7 @@ describe("HonoAuthorizationServer", () => {
     it("omits token_type for a refresh token and names Bearer for an access token", async () => {
       const { app, tokenService } = await createIntrospectionApp();
       await tokenService.save({
-        accessToken: "live-access",
+        accessToken: new Secret("live-access"),
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
         client: testClient,
         user: testUser,

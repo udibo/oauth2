@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { describe, expect, it } from "vitest";
 import { decodeBase64Url } from "../utils/_encoding.ts";
 import { Scope } from "../models/scope.ts";
@@ -57,7 +58,7 @@ class SignIn implements Grant<App, object> {
 
   async token({ body, prepareResponse }: TokenRequest): Promise<Token<App>> {
     const token: Token<App> = {
-      accessToken: "access-1",
+      accessToken: new Secret("access-1"),
       accessTokenExpiresAt: new Date(Date.now() + 600_000),
       client: testClient,
       user: testUser,

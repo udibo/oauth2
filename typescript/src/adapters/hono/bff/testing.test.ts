@@ -1,3 +1,4 @@
+import { Secret } from "../../../models/secret.ts";
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 
@@ -86,13 +87,13 @@ describe("createTestSession", () => {
       },
     );
     await oauth.services.tokenService.save({
-      accessToken,
+      accessToken: Secret.from(accessToken),
       client: (await oauth.services.clientService.get("spa"))!,
       user: (await oauth.services.userService.get("u1"))!,
     });
 
     const cookie = await createTestSession(bff, {
-      tokens: { accessToken },
+      tokens: { accessToken: Secret.from(accessToken).expose() },
       user: { sub: "u1", name: "Alice" },
     });
 
@@ -160,17 +161,17 @@ describe("forceTokenExpiry", () => {
         user,
       });
     await oauth.services.tokenService.saveRefreshToken({
-      accessToken,
+      accessToken: Secret.from(accessToken),
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      refreshToken,
+      refreshToken: Secret.from(refreshToken),
       refreshTokenExpiresAt: new Date(Date.now() + 600_000),
       client,
       user,
     });
 
     const cookie = await createTestSession(bff, {
-      tokens: { accessToken },
-      refreshToken,
+      tokens: { accessToken: Secret.from(accessToken).expose() },
+      refreshToken: Secret.from(refreshToken).expose(),
     });
 
     const aged = await forceTokenExpiry(bff, cookie);

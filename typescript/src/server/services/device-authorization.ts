@@ -5,6 +5,7 @@
  * @module
  */
 
+import { Secret, type SecretInput } from "../../models/secret.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import type { Scope } from "../../models/scope.ts";
@@ -47,12 +48,16 @@ export type DeviceAuthorizationKey =
  * ```
  */
 export function deviceAuthorizationKey(authorization: {
-  deviceCode: string;
-  userCode: string;
+  deviceCode: SecretInput;
+  userCode: SecretInput;
 }): DeviceAuthorizationKey {
-  return authorization.deviceCode
-    ? { kind: "deviceCode", deviceCode: authorization.deviceCode }
-    : { kind: "userCode", userCode: authorization.userCode };
+  const deviceCode = Secret.from(authorization.deviceCode);
+  return deviceCode.isEmpty
+    ? {
+        kind: "userCode",
+        userCode: Secret.from(authorization.userCode).expose(),
+      }
+    : { kind: "deviceCode", deviceCode: deviceCode.expose() };
 }
 
 /**
@@ -100,7 +105,7 @@ export interface DeviceAuthorizationService<App extends OAuth2Types> {
   generateDeviceCode: (
     client: App["client"],
     scope?: Scope | null,
-  ) => Promise<string>;
+  ) => Promise<SecretInput>;
 
   /**
    * Generates a user code.
@@ -111,7 +116,7 @@ export interface DeviceAuthorizationService<App extends OAuth2Types> {
   generateUserCode: (
     client: App["client"],
     scope?: Scope | null,
-  ) => Promise<string>;
+  ) => Promise<SecretInput>;
 
   /**
    * Returns when the codes should expire.

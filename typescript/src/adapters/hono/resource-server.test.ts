@@ -1,3 +1,4 @@
+import { Secret } from "../../models/secret.ts";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RequireConditions } from "../../models/authorization.ts";
 import { Hono } from "hono";
@@ -60,7 +61,7 @@ describe("HonoResourceServer", () => {
   describe("protect middleware", () => {
     it("should pass through when token is valid and set context", async () => {
       await tokenService.save({
-        accessToken: "valid",
+        accessToken: new Secret("valid"),
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
         client: testClient,
         user: testUser,
@@ -117,7 +118,7 @@ describe("HonoResourceServer", () => {
 
     it("should return 403 with insufficient_scope including required scope", async () => {
       await tokenService.save({
-        accessToken: "limited",
+        accessToken: new Secret("limited"),
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
         client: testClient,
         user: testUser,
@@ -233,7 +234,7 @@ describe("HonoResourceServer", () => {
   describe("authenticate (manual)", () => {
     it("should authenticate a Hono context inline", async () => {
       await tokenService.save({
-        accessToken: "manual",
+        accessToken: new Secret("manual"),
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
         client: testClient,
         user: testUser,
@@ -277,7 +278,7 @@ describe("HonoResourceServer", () => {
 
     async function withToken(scope: string) {
       await tokenService.save({
-        accessToken: "tok",
+        accessToken: new Secret("tok"),
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
         client: testClient,
         user: testUser,
@@ -372,7 +373,7 @@ describe("HonoResourceServer", () => {
 describe("HonoResourceServer require middleware", () => {
   const tokens = {
     claimed: {
-      accessToken: "claimed",
+      accessToken: new Secret("claimed"),
       accessTokenExpiresAt: new Date(Date.now() + 3600_000),
       client: testClient,
       user: testUser,
@@ -386,7 +387,7 @@ describe("HonoResourceServer require middleware", () => {
       },
     },
     machine: {
-      accessToken: "machine",
+      accessToken: new Secret("machine"),
       accessTokenExpiresAt: new Date(Date.now() + 3600_000),
       client: testClient,
       scope: new Scope("identity:users:read"),
@@ -601,7 +602,7 @@ describe("HonoResourceServer request target authority", () => {
     await services.userService.add(testUser, "password");
     await services.clientService.add(testClient);
     await services.tokenService.save({
-      accessToken: "valid",
+      accessToken: new Secret("valid"),
       accessTokenExpiresAt: new Date(Date.now() + 3600_000),
       client: testClient,
       user: testUser,

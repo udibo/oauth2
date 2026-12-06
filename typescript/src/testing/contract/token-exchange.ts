@@ -8,6 +8,8 @@
  * @module
  */
 
+import "../_secret-equality.ts";
+import { Secret } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -135,7 +137,7 @@ export function runTokenExchangeContractTests<
     ): Promise<string> {
       const accessToken = crypto.randomUUID();
       const token: Token<App> = {
-        accessToken,
+        accessToken: new Secret(accessToken),
         accessTokenExpiresAt: new Date(clock.now() + 3_600_000),
         client,
         user,
@@ -202,7 +204,9 @@ export function runTokenExchangeContractTests<
       await tokenService.revoke(child, "access_token");
 
       expect(await tokenService.getToken(child)).toBeUndefined();
-      expect((await tokenService.getToken(subject))?.accessToken).toBe(subject);
+      expect(
+        (await tokenService.getToken(subject))?.accessToken?.expose(),
+      ).toBe(subject);
     });
   });
 }

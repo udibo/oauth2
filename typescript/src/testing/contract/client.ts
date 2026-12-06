@@ -49,6 +49,7 @@
  * @module
  */
 
+import "../_secret-equality.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { OAuth2Types } from "../../models/types.ts";
 import type { Client } from "../../models/client.ts";

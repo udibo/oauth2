@@ -623,7 +623,7 @@ class TokenExchangeGrantClass<
       await this.#revokeRefused(tokenService, saved);
       throw new ServerError("token storage did not preserve the exchange");
     }
-    const readBack = await tokenService.getToken(saved.accessToken);
+    const readBack = await tokenService.getToken(saved.accessToken.expose());
     if (!readBack) throw new InvalidGrantError("grant was revoked");
     if (!kept(readBack)) {
       await this.#revokeRefused(tokenService, saved);
@@ -636,7 +636,7 @@ class TokenExchangeGrantClass<
     token: Token<App>,
   ): Promise<void> {
     try {
-      await tokenService.revoke(token.accessToken, "access_token");
+      await tokenService.revoke(token.accessToken.expose(), "access_token");
     } catch (error) {
       console.error(
         "[@udibo/oauth2] could not revoke a token refused at its exchange read-back:",

@@ -16,6 +16,7 @@
  * @module
  */
 
+import { Secret } from "../../../models/secret.ts";
 import { systemClock } from "../../../utils/clock.ts";
 import type { OAuth2Types } from "../../../models/types.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
@@ -161,7 +162,7 @@ export async function createAuthenticatedTestSession<App extends OAuth2Types>(
     bff.clock.now() + (options.accessTokenLifetime ?? 60 * 60) * 1000,
   );
   await options.tokenService.save({
-    accessToken,
+    accessToken: new Secret(accessToken),
     accessTokenExpiresAt,
     client: options.client,
     user: options.user,

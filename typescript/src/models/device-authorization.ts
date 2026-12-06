@@ -1,3 +1,4 @@
+import type { Secret } from "./secret.ts";
 import type { OAuth2Types } from "./types.ts";
 import type { Scope } from "./scope.ts";
 
@@ -9,9 +10,9 @@ import type { Scope } from "./scope.ts";
  */
 export interface DeviceAuthorization<App extends OAuth2Types> {
   /** The device verification code. */
-  deviceCode: string;
+  deviceCode: Secret;
   /** The user verification code (displayed to the user). */
-  userCode: string;
+  userCode: Secret;
   /** When the codes expire. */
   expiresAt: Date;
   /** The client that initiated the request. */

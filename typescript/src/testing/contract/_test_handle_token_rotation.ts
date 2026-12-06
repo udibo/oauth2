@@ -63,13 +63,15 @@ runTokenRotationContractTests<App>({
         next: RefreshToken<App>,
       ): Promise<RefreshToken<App> | undefined> => {
         if (
-          !(await services.tokenService.getRefreshToken(current.refreshToken))
+          !(await services.tokenService.getRefreshToken(
+            current.refreshToken.expose(),
+          ))
         ) {
           return undefined;
         }
         await delay(1);
         await services.tokenService.revoke(
-          current.refreshToken,
+          current.refreshToken.expose(),
           "refresh_token",
         );
         return await services.tokenService.saveRefreshToken(next);

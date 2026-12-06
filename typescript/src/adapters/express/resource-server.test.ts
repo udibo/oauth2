@@ -1,3 +1,4 @@
+import { Secret } from "../../models/secret.ts";
 import { request as httpRequest } from "node:http";
 import { connect } from "node:net";
 
@@ -64,7 +65,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
     await userService.add(testUser, "password");
     await clientService.add(testClient);
     await tokenService.save({
-      accessToken: "read-token",
+      accessToken: new Secret("read-token"),
       accessTokenExpiresAt: new Date(Date.now() + 3600_000),
       client: testClient,
       user: testUser,

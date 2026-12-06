@@ -1,3 +1,4 @@
+import { Secret } from "../../../models/secret.ts";
 import {
   assert,
   beforeEach,
@@ -1202,7 +1203,7 @@ describe("HonoBff", () => {
       const bearerUser: TestUser = { id: "user-2", username: "machine" };
       await fixture.userService.add(bearerUser, "password");
       await fixture.tokenService.save({
-        accessToken: "inbound-token",
+        accessToken: new Secret("inbound-token"),
         accessTokenExpiresAt: new Date(Date.now() + 60_000),
         client: testClient,
         user: bearerUser,

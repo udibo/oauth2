@@ -21,6 +21,7 @@
  * @module
  */
 
+import { isSecretPlaceholder, Secret } from "../models/secret.ts";
 import { rethrowCancellation } from "./_cancellation.ts";
 import { isPast } from "../utils/_expiry.ts";
 import type { OAuth2Types } from "../models/types.ts";
@@ -1528,7 +1529,7 @@ class AuthorizationServerClass<
   bearerToken(token: Token<App>): TokenResponse {
     const bearerToken: TokenResponse = {
       token_type: token.confirmation ? "DPoP" : "Bearer",
-      access_token: token.accessToken,
+      access_token: token.accessToken.expose(),
     };
 
     if (token.accessTokenExpiresAt) {
@@ -1537,8 +1538,12 @@ class AuthorizationServerClass<
       );
     }
 
-    if ("refreshToken" in token && token.refreshToken) {
-      bearerToken.refresh_token = token.refreshToken as string;
+    const refreshToken =
+      "refreshToken" in token
+        ? (token as RefreshToken<App>).refreshToken
+        : undefined;
+    if (refreshToken !== undefined && !Secret.from(refreshToken).isEmpty) {
+      bearerToken.refresh_token = Secret.from(refreshToken).expose();
     }
 
     if (token.scope) {
@@ -1876,10 +1881,10 @@ class AuthorizationServerClass<
       throw new ServerError("grant did not bind the token to the DPoP key");
     }
     const { tokenService } = context.services;
-    const stored = await tokenService.getToken(token.accessToken);
+    const stored = await tokenService.getToken(token.accessToken.expose());
     const refreshToken = (token as Partial<RefreshToken<App>>).refreshToken;
     const storedRefresh = refreshToken
-      ? await tokenService.getRefreshToken(refreshToken)
+      ? await tokenService.getRefreshToken(refreshToken.expose())
       : undefined;
     if (
       token.confirmation.jkt !== jkt ||
@@ -1897,7 +1902,7 @@ class AuthorizationServerClass<
   ): Promise<void> {
     try {
       await context.services.tokenService.revoke(
-        token.accessToken,
+        token.accessToken.expose(),
         "access_token",
       );
     } catch (error) {
@@ -2562,7 +2567,7 @@ class AuthorizationServerClass<
     ) {
       throw new ServerError("authorization code did not keep its resource");
     }
-    redirectUrl.searchParams.set("code", authorizationCode.code);
+    redirectUrl.searchParams.set("code", authorizationCode.code.expose());
     return authorizationResponseRedirect({ url: redirectUrl, issuer });
   }
 
@@ -2891,6 +2896,7 @@ class AuthorizationServerClass<
     value: string,
     hint: string | null,
   ): Promise<ResolvedToken<App> | undefined> {
+    if (isSecretPlaceholder(value)) return undefined;
     const refreshFirst = hint === "refresh_token";
 
     if (refreshFirst) {
@@ -3295,8 +3301,8 @@ class AuthorizationServerClass<
       );
 
       const response: DeviceAuthorizationResponse = {
-        device_code: authorization.deviceCode,
-        user_code: authorization.userCode,
+        device_code: authorization.deviceCode.expose(),
+        user_code: authorization.userCode.expose(),
         verification_uri: context.verificationUri,
         expires_in: Math.floor(
           (authorization.expiresAt.getTime() - this.#clock.now()) / 1000,

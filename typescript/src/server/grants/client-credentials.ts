@@ -106,7 +106,7 @@ class ClientCredentialsGrantClass<
     services: ClientCredentialsGrantServices<App>,
   ): Promise<AuthenticatedClient<App["client"]>> {
     const credentials = extractClientCredentials(request, body);
-    if (!credentials.clientSecret) {
+    if (!credentials.clientSecret || credentials.clientSecret.isEmpty) {
       throw new InvalidClientError("client authentication failed");
     }
     return await authenticateClientCredentials(

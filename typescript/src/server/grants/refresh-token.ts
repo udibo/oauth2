@@ -4,6 +4,7 @@
  * @module
  */
 
+import { isSecretPlaceholder } from "../../models/secret.ts";
 import { isPast } from "../../utils/_expiry.ts";
 import type { AnyOAuth2Types, OAuth2Types } from "../../models/types.ts";
 import type { RefreshTokenStore } from "../services/token.ts";
@@ -246,6 +247,9 @@ class RefreshTokenGrantClass<
     const refreshTokenStr = body.get("refresh_token");
     if (typeof refreshTokenStr !== "string") {
       throw new InvalidRequestError("refresh_token parameter required");
+    }
+    if (isSecretPlaceholder(refreshTokenStr)) {
+      throw new InvalidGrantError("invalid refresh_token");
     }
 
     const currentToken = await tokenService.getRefreshToken(refreshTokenStr);

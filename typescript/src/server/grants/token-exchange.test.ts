@@ -1,3 +1,4 @@
+import { Secret } from "../../models/secret.ts";
 import { describe, expect, it, vi } from "vitest";
 import {
   InvalidClientError,
@@ -126,9 +127,9 @@ async function setup(options: Options = {}, overrides: Overrides = {}) {
     const { claims, ...stored } = fields;
     if (claims) claimsByToken.set(accessToken, claims);
     await tokenService.save({
-      accessToken,
       accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
       ...stored,
+      accessToken: new Secret(accessToken),
     });
     return accessToken;
   }
@@ -191,7 +192,7 @@ describe("TokenExchangeGrant", () => {
       expect(token.scope?.toString()).toBe("read write");
       expect(token.exchangedFrom).toBe(await sha256Hash(subjectToken));
       expect("refreshToken" in token).toBe(false);
-      const stored = await tokenService.getToken(token.accessToken);
+      const stored = await tokenService.getToken(token.accessToken.expose());
       expect(stored?.actor).toEqual({ sub: "agent", client_id: "agent" });
     });
 
@@ -222,7 +223,7 @@ describe("TokenExchangeGrant", () => {
       await expect(
         exchange({
           subject_token: victim,
-          actor_token: laundered.accessToken,
+          actor_token: laundered.accessToken.expose(),
           actor_token_type: ACCESS_TOKEN_TYPE,
         }),
       ).rejects.toThrow("actor_token was issued by token exchange");
@@ -256,7 +257,7 @@ describe("TokenExchangeGrant", () => {
       await expect(
         exchange({
           subject_token: subjectToken,
-          actor_token: impersonated.accessToken,
+          actor_token: impersonated.accessToken.expose(),
           actor_token_type: ACCESS_TOKEN_TYPE,
         }),
       ).rejects.toThrow(InvalidGrantError);
@@ -312,10 +313,13 @@ describe("TokenExchangeGrant", () => {
 
       const first = await exchange({ subject_token: subjectToken });
       const middle = await exchange(
-        { subject_token: first.accessToken },
+        { subject_token: first.accessToken.expose() },
         second,
       );
-      const last = await exchange({ subject_token: middle.accessToken }, third);
+      const last = await exchange(
+        { subject_token: middle.accessToken.expose() },
+        third,
+      );
 
       expect(last.user?.id).toBe("user-1");
       expect(last.actor).toEqual({
@@ -690,13 +694,17 @@ describe("TokenExchangeGrant", () => {
       const { issue, exchange, tokenService } = await setup();
       const subjectToken = await issue({ client: app, user });
       const child = await exchange({ subject_token: subjectToken });
-      const grandchild = await exchange({ subject_token: child.accessToken });
+      const grandchild = await exchange({
+        subject_token: child.accessToken.expose(),
+      });
 
       await tokenService.revoke(subjectToken, "access_token");
 
-      expect(await tokenService.getToken(child.accessToken)).toBeUndefined();
       expect(
-        await tokenService.getToken(grandchild.accessToken),
+        await tokenService.getToken(child.accessToken.expose()),
+      ).toBeUndefined();
+      expect(
+        await tokenService.getToken(grandchild.accessToken.expose()),
       ).toBeUndefined();
     });
   });
@@ -849,7 +857,7 @@ describe("TokenExchangeGrant", () => {
       });
       const subjectToken = await generateAccessToken({ client: app, user });
       await context.tokenService.save({
-        accessToken: subjectToken,
+        accessToken: Secret.from(subjectToken),
         accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
         client: app,
         user,
@@ -862,17 +870,17 @@ describe("TokenExchangeGrant", () => {
         signingKeys,
       }));
 
-      await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
-        "actor may not act for the subject",
-      );
+      await expect(
+        exchange({ subject_token: Secret.from(subjectToken).expose() }),
+      ).rejects.toThrow("actor may not act for the subject");
     });
 
     it("refuses a signed subject token when signingKeys is not configured", async () => {
       const { exchange, subjectToken } = await signedSetup(() => ({}));
 
-      await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
-        ServerError,
-      );
+      await expect(
+        exchange({ subject_token: Secret.from(subjectToken).expose() }),
+      ).rejects.toThrow(ServerError);
     });
 
     it("refuses a signed subject token no configured key verifies", async () => {
@@ -883,9 +891,9 @@ describe("TokenExchangeGrant", () => {
         signingKeys: otherKeys,
       }));
 
-      await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
-        "subject_token is not active",
-      );
+      await expect(
+        exchange({ subject_token: Secret.from(subjectToken).expose() }),
+      ).rejects.toThrow("subject_token is not active");
     });
   });
 
@@ -1261,7 +1269,7 @@ describe("TokenExchangeGrant", () => {
           )
         ).json();
 
-      expect((await introspect(exchanged.accessToken)).act).toEqual({
+      expect((await introspect(exchanged.accessToken.expose())).act).toEqual({
         sub: "agent",
         client_id: "agent",
       });
@@ -1285,7 +1293,9 @@ describe("TokenExchangeGrant", () => {
           }),
         );
 
-      expect((await authenticate(exchanged.accessToken)).actor).toEqual({
+      expect(
+        (await authenticate(exchanged.accessToken.expose())).actor,
+      ).toEqual({
         sub: "agent",
         client_id: "agent",
       });
@@ -1314,8 +1324,10 @@ describe("TokenExchangeGrant", () => {
       const plain = await generateAccessToken({ client: { id: "app" }, user });
 
       const verify = async (jwt: string) => await verifyJwt(jwt, key.publicJwk);
-      expect((await verify(delegated))?.act).toEqual(actor);
-      expect((await verify(plain))?.act).toBeUndefined();
+      expect((await verify(Secret.from(delegated).expose()))?.act).toEqual(
+        actor,
+      );
+      expect((await verify(Secret.from(plain).expose()))?.act).toBeUndefined();
     });
   });
 });

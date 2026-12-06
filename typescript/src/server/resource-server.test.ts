@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { AuthorizationServer } from "./authorization-server.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
@@ -857,7 +858,7 @@ describe("ResourceServer", () => {
 
     it("should return valid token", async () => {
       const savedToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "valid-token",
+        accessToken: new Secret("valid-token"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -865,7 +866,7 @@ describe("ResourceServer", () => {
       await tokenService.save(savedToken);
 
       const token = await server.getToken("valid-token", { tokenService });
-      expect(token.accessToken).toBe("valid-token");
+      expect(token.accessToken.expose()).toBe("valid-token");
     });
 
     it("should throw InvalidTokenError for non-existent token", async () => {
@@ -878,7 +879,7 @@ describe("ResourceServer", () => {
 
     it("should throw InvalidTokenError for expired token", async () => {
       const expiredToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "expired-token",
+        accessToken: new Secret("expired-token"),
         accessTokenExpiresAt: new Date(Date.now() - 1000),
         client: testClient,
         user: testUser,
@@ -894,7 +895,7 @@ describe("ResourceServer", () => {
 
     it("refuses a token whose expiry is an invalid date", async () => {
       const unreadable: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "unreadable-expiry",
+        accessToken: new Secret("unreadable-expiry"),
         accessTokenExpiresAt: new Date(Number.NaN),
         client: testClient,
         user: testUser,
@@ -924,7 +925,7 @@ describe("ResourceServer", () => {
         clockSkewSeconds: 30,
       });
       await services.tokenService.save({
-        accessToken: "drifted-token",
+        accessToken: new Secret("drifted-token"),
         accessTokenExpiresAt: new Date(Date.now() - 10_000),
         client: testClient,
         user: testUser,
@@ -934,7 +935,7 @@ describe("ResourceServer", () => {
         tokenService: services.tokenService,
       });
 
-      expect(token.accessToken).toBe("drifted-token");
+      expect(token.accessToken.expose()).toBe("drifted-token");
     });
 
     it("refuses a token that expired beyond the configured clock skew", async () => {
@@ -948,7 +949,7 @@ describe("ResourceServer", () => {
         clockSkewSeconds: 30,
       });
       await services.tokenService.save({
-        accessToken: "long-expired-token",
+        accessToken: new Secret("long-expired-token"),
         accessTokenExpiresAt: new Date(Date.now() - 31_000),
         client: testClient,
         user: testUser,
@@ -966,7 +967,7 @@ describe("ResourceServer", () => {
 
     it("refuses a token the moment it expires when no clock skew is configured", async () => {
       const expiredToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "just-expired-token",
+        accessToken: new Secret("just-expired-token"),
         accessTokenExpiresAt: new Date(Date.now() - 1),
         client: testClient,
         user: testUser,
@@ -983,7 +984,7 @@ describe("ResourceServer", () => {
     it("refuses a token at the instant it expires (spec/expiry.yaml)", async () => {
       using time = new FakeTime(Date.UTC(2030, 0, 1));
       await tokenService.save({
-        accessToken: "boundary-token",
+        accessToken: new Secret("boundary-token"),
         accessTokenExpiresAt: new Date(time.now),
         client: testClient,
         user: testUser,
@@ -998,33 +999,34 @@ describe("ResourceServer", () => {
 
     it("should accept token without expiration", async () => {
       const noExpiryToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "no-expiry-token",
+        accessToken: new Secret("no-expiry-token"),
         client: testClient,
         user: testUser,
       };
       await tokenService.save(noExpiryToken);
 
       const token = await server.getToken("no-expiry-token", { tokenService });
-      expect(token.accessToken).toBe("no-expiry-token");
+      expect(token.accessToken.expose()).toBe("no-expiry-token");
     });
 
     it("applies fractional mutable skew to expiry while preserving no-expiry tokens", async () => {
       using time = new FakeTime("2026-10-02T12:00:00.000Z");
       server.clockSkewSeconds = 0.5;
       await tokenService.save({
-        accessToken: "fractional-expiry-token",
+        accessToken: new Secret("fractional-expiry-token"),
         accessTokenExpiresAt: new Date(Date.now() - 499),
         client: testClient,
         user: testUser,
       });
       await tokenService.save({
-        accessToken: "no-expiry-token",
+        accessToken: new Secret("no-expiry-token"),
         client: testClient,
         user: testUser,
       });
       expect(
-        (await server.getToken("fractional-expiry-token", { tokenService }))
-          .accessToken,
+        (
+          await server.getToken("fractional-expiry-token", { tokenService })
+        ).accessToken.expose(),
       ).toBe("fractional-expiry-token");
       time.tick(1);
       await rejection(
@@ -1034,8 +1036,9 @@ describe("ResourceServer", () => {
       );
       server.clockSkewSeconds = 0.75;
       expect(
-        (await server.getToken("fractional-expiry-token", { tokenService }))
-          .accessToken,
+        (
+          await server.getToken("fractional-expiry-token", { tokenService })
+        ).accessToken.expose(),
       ).toBe("fractional-expiry-token");
       server.clockSkewSeconds = 0;
       await rejection(
@@ -1044,8 +1047,9 @@ describe("ResourceServer", () => {
         "access token has expired",
       );
       expect(
-        (await server.getToken("no-expiry-token", { tokenService }))
-          .accessToken,
+        (
+          await server.getToken("no-expiry-token", { tokenService })
+        ).accessToken.expose(),
       ).toBe("no-expiry-token");
     });
   });
@@ -1063,7 +1067,7 @@ describe("ResourceServer", () => {
 
     it("should return authenticated context", async () => {
       const savedToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "auth-token",
+        accessToken: new Secret("auth-token"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -1077,7 +1081,7 @@ describe("ResourceServer", () => {
 
       const context = await server.authenticate(request);
 
-      expect(context.token.accessToken).toBe("auth-token");
+      expect(context.token.accessToken.expose()).toBe("auth-token");
       expect(context.client.id).toBe(testClient.id);
       expect(context.user?.id).toBe(testUser.id);
       expect(context.scope?.toString()).toBe("read write");
@@ -1095,7 +1099,7 @@ describe("ResourceServer", () => {
 
     it("should verify required scope as string", async () => {
       const savedToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "scoped-token",
+        accessToken: new Secret("scoped-token"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -1109,12 +1113,12 @@ describe("ResourceServer", () => {
 
       const context = await server.authenticate(request, new Scope("read"));
 
-      expect(context.token.accessToken).toBe("scoped-token");
+      expect(context.token.accessToken.expose()).toBe("scoped-token");
     });
 
     it("should verify required scope as Scope object", async () => {
       const savedToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "scoped-token",
+        accessToken: new Secret("scoped-token"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -1131,12 +1135,12 @@ describe("ResourceServer", () => {
         new Scope("read write"),
       );
 
-      expect(context.token.accessToken).toBe("scoped-token");
+      expect(context.token.accessToken.expose()).toBe("scoped-token");
     });
 
     it("should throw InsufficientScopeError for insufficient scope (HTTP 403)", async () => {
       const savedToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "limited-token",
+        accessToken: new Secret("limited-token"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -1157,7 +1161,7 @@ describe("ResourceServer", () => {
 
     it("should throw InsufficientScopeError when token has no scope but scope required", async () => {
       const savedToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "no-scope-token",
+        accessToken: new Secret("no-scope-token"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -1177,7 +1181,7 @@ describe("ResourceServer", () => {
 
     it("should include required scope in InsufficientScopeError", async () => {
       const savedToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "limited-token-2",
+        accessToken: new Secret("limited-token-2"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -1205,7 +1209,7 @@ describe("ResourceServer", () => {
 
     it("should not require scope when not specified", async () => {
       const savedToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "any-token",
+        accessToken: new Secret("any-token"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -1218,7 +1222,7 @@ describe("ResourceServer", () => {
 
       const context = await server.authenticate(request);
 
-      expect(context.token.accessToken).toBe("any-token");
+      expect(context.token.accessToken.expose()).toBe("any-token");
     });
   });
 
@@ -1239,7 +1243,7 @@ describe("ResourceServer", () => {
         ["empty", new Scope()],
       ] as const) {
         await services.tokenService.save({
-          accessToken,
+          accessToken: new Secret(accessToken),
           accessTokenExpiresAt: new Date(Date.now() + 3600000),
           client: testClient,
           user: testUser,
@@ -1372,13 +1376,13 @@ describe("ResourceServer", () => {
       await setupTestData(tenantA);
       await setupTestData(tenantB);
       await tenantA.tokenService.save({
-        accessToken: "token-a",
+        accessToken: new Secret("token-a"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
       });
       await tenantB.tokenService.save({
-        accessToken: "token-b",
+        accessToken: new Secret("token-b"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -1402,7 +1406,7 @@ describe("ResourceServer", () => {
           headers: { Authorization: "Bearer token-b", "x-tenant": "b" },
         }),
       );
-      expect(context.token.accessToken).toBe("token-b");
+      expect(context.token.accessToken.expose()).toBe("token-b");
 
       await rejection(
         () =>
@@ -1419,7 +1423,7 @@ describe("ResourceServer", () => {
       const { server, tokenService, ...services } = createTestServer();
       await setupTestData({ tokenService, ...services });
       await tokenService.save({
-        accessToken: "default-token",
+        accessToken: new Secret("default-token"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -1430,7 +1434,7 @@ describe("ResourceServer", () => {
           headers: { Authorization: "Bearer default-token" },
         }),
       );
-      expect(context.token.accessToken).toBe("default-token");
+      expect(context.token.accessToken.expose()).toBe("default-token");
     });
   });
 });

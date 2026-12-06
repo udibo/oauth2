@@ -29,6 +29,7 @@
  * @module
  */
 
+import "../_secret-equality.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type {

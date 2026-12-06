@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { Scope } from "../models/scope.ts";
 import { assert, describe, expect, it } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
@@ -190,7 +191,7 @@ describe("JwksTokenReader", () => {
 
       const token = await reader.getToken(accessToken);
 
-      expect(token?.accessToken).toBe(accessToken);
+      expect(token?.accessToken?.expose()).toBe(accessToken);
       expect(token?.client.id).toBe("my-client");
       expect(token?.user?.id).toBe("user-1");
       expect(token?.scope?.toString()).toBe("read write");
@@ -1036,8 +1037,9 @@ describe("JwksTokenReader", () => {
       );
       server.clockSkewSeconds = 0.5;
       expect(
-        (await server.getToken(accessToken, { tokenService: reader }))
-          .accessToken,
+        (
+          await server.getToken(accessToken, { tokenService: reader })
+        ).accessToken.expose(),
       ).toBe(accessToken);
     });
 
@@ -1669,11 +1671,13 @@ async function issueAccessToken(key: SigningKey): Promise<string> {
     issuer: ISSUER,
     audience: AUDIENCE,
   });
-  return await generate({
-    client: { id: "my-client" },
-    user: { id: "user-1" },
-    scope: new Scope("read"),
-  });
+  return Secret.from(
+    await generate({
+      client: { id: "my-client" },
+      user: { id: "user-1" },
+      scope: new Scope("read"),
+    }),
+  ).expose();
 }
 
 async function resign(
@@ -1706,7 +1710,7 @@ describe.runIf(mlDsaSupported)("JwksTokenReader with ML-DSA (RFC 9964)", () => {
 
       const token = await reader.getToken(accessToken);
 
-      expect(token?.accessToken).toBe(accessToken);
+      expect(token?.accessToken?.expose()).toBe(accessToken);
       expect(token?.user?.id).toBe("user-1");
       expect(token?.scope?.toString()).toBe("read");
     });

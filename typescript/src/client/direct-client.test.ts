@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
 import { rejection, thrown } from "../_test_assert.ts";
@@ -892,9 +893,9 @@ describe("DirectClient", () => {
 
     it("authenticates a confidential client via Basic only, never duplicating client_id (RFC 6749 §2.3.1)", async () => {
       await fixture.tokenService.saveRefreshToken({
-        accessToken: "at-conf",
+        accessToken: new Secret("at-conf"),
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
-        refreshToken: "rt-conf",
+        refreshToken: new Secret("rt-conf"),
         refreshTokenExpiresAt: new Date(Date.now() + 86_400_000),
         client: testClient,
         user: testUser,

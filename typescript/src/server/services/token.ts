@@ -1,3 +1,4 @@
+import type { SecretInput } from "../../models/secret.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { AuthenticationContext } from "../../models/authentication.ts";
@@ -160,9 +161,13 @@ export interface RefreshTokenRequest<App extends OAuth2Types> {
  */
 export interface TokenGenerator<App extends OAuth2Types> {
   /** Mints an access token string for `request`. */
-  generateAccessToken: (request: AccessTokenRequest<App>) => Promise<string>;
+  generateAccessToken: (
+    request: AccessTokenRequest<App>,
+  ) => Promise<SecretInput>;
   /** Mints a refresh token string for `request`. */
-  generateRefreshToken: (request: RefreshTokenRequest<App>) => Promise<string>;
+  generateRefreshToken: (
+    request: RefreshTokenRequest<App>,
+  ) => Promise<SecretInput>;
 }
 
 /**

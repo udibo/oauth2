@@ -10,6 +10,11 @@
  * @module
  */
 
+import {
+  isSecretPlaceholder,
+  Secret,
+  type SecretInput,
+} from "../models/secret.ts";
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
 import type { OAuth2Types } from "../models/types.ts";
 import { Scope } from "../models/scope.ts";
@@ -42,7 +47,7 @@ export interface IntrospectionTokenReaderOptions<App extends OAuth2Types> {
   /** Client ID used to authenticate introspection requests. */
   clientId: string;
   /** Client secret used to authenticate introspection requests. */
-  clientSecret: string;
+  clientSecret: SecretInput;
   /**
    * Projects an active introspection response into a typed `Client`.
    * Required because the client shape is app-specific: RFC 7662 only
@@ -148,7 +153,7 @@ export class IntrospectionTokenReader<
 > implements TokenReader<App> {
   private introspectionEndpoint: string;
   private clientId: string;
-  private clientSecret: string;
+  private clientSecret: Secret;
   private getClient: (
     data: IntrospectionResponse,
   ) => App["client"] | Promise<App["client"]>;
@@ -169,7 +174,7 @@ export class IntrospectionTokenReader<
   constructor(options: IntrospectionTokenReaderOptions<App>) {
     this.introspectionEndpoint = options.introspectionEndpoint;
     this.clientId = options.clientId;
-    this.clientSecret = options.clientSecret;
+    this.clientSecret = Secret.from(options.clientSecret);
     this.getClient = options.getClient;
     this.getUser = options.getUser;
     this.fetchTimeoutMs = options.fetchTimeoutMs ?? 5_000;
@@ -213,6 +218,7 @@ export class IntrospectionTokenReader<
    * response cannot be read by this reader.
    */
   async getToken(accessToken: string): Promise<Token<App> | undefined> {
+    if (isSecretPlaceholder(accessToken)) return undefined;
     const data = await this.#introspect(accessToken);
     if (data.active !== true) return undefined;
     const tokenType = data.token_type?.toLowerCase();
@@ -240,7 +246,7 @@ export class IntrospectionTokenReader<
     return {
       ...(actor ? { actor } : {}),
       ...(confirmation ? { confirmation } : {}),
-      accessToken,
+      accessToken: new Secret(accessToken),
       accessTokenExpiresAt:
         data.exp !== undefined ? new Date(data.exp * 1000) : undefined,
       client,
@@ -269,7 +275,10 @@ export class IntrospectionTokenReader<
           method: "POST",
           headers: {
             "Content-Type": "application/x-www-form-urlencoded",
-            Authorization: encodeBasicAuth(this.clientId, this.clientSecret),
+            Authorization: encodeBasicAuth(
+              this.clientId,
+              this.clientSecret.expose(),
+            ),
           },
           body: new URLSearchParams({ token: accessToken }),
           redirect: "manual",

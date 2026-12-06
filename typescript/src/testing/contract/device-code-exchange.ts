@@ -42,6 +42,8 @@
  * @module
  */
 
+import "../_secret-equality.ts";
+import { Secret } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
@@ -255,7 +257,7 @@ export function runDeviceCodeExchangeContractTests<
         token: Token<App>,
       ): Promise<Token<App> | undefined> {
         const result = await tokenService.exchangeDeviceCode(
-          authorization.deviceCode,
+          authorization.deviceCode.expose(),
           authorization,
           token,
         );
@@ -272,18 +274,20 @@ export function runDeviceCodeExchangeContractTests<
         store: DeviceAuthorizationService<App> = deviceService,
       ): Promise<DeviceAuthorization<App>> {
         const authorization: DeviceAuthorization<App> = {
-          deviceCode: await store.generateDeviceCode(client),
-          userCode: await store.generateUserCode(client),
+          deviceCode: Secret.from(await store.generateDeviceCode(client)),
+          userCode: Secret.from(await store.generateUserCode(client)),
           expiresAt: await store.expiresAt(client),
           client,
           interval: store.interval,
         };
         await store.save(authorization);
-        const byUserCode = await store.getByUserCode(authorization.userCode);
+        const byUserCode = await store.getByUserCode(
+          authorization.userCode.expose(),
+        );
         assert(byUserCode, "getByUserCode should resolve what was saved");
         await store.approve(deviceAuthorizationKey(byUserCode), user);
         const byDeviceCode = await store.getByDeviceCode(
-          authorization.deviceCode,
+          authorization.deviceCode.expose(),
         );
         assert(byDeviceCode, "getByDeviceCode should resolve what was saved");
         return { ...byDeviceCode, userCode: authorization.userCode };
@@ -291,17 +295,17 @@ export function runDeviceCodeExchangeContractTests<
 
       async function tokenFor(): Promise<Token<App>> {
         return {
-          accessToken: crypto.randomUUID(),
+          accessToken: new Secret(crypto.randomUUID()),
           accessTokenExpiresAt: new Date(clock.now() + 60_000),
           client,
           user,
         };
       }
 
-      async function live(tokens: Token<App>[]): Promise<string[]> {
-        const found: string[] = [];
+      async function live(tokens: Token<App>[]): Promise<Secret[]> {
+        const found: Secret[] = [];
         for (const token of tokens) {
-          if (await tokenService.getToken(token.accessToken)) {
+          if (await tokenService.getToken(token.accessToken.expose())) {
             found.push(token.accessToken);
           }
         }
@@ -312,8 +316,9 @@ export function runDeviceCodeExchangeContractTests<
         authorization: DeviceAuthorization<App>,
       ): Promise<boolean> {
         return (
-          (await deviceService.getByDeviceCode(authorization.deviceCode)) !==
-          undefined
+          (await deviceService.getByDeviceCode(
+            authorization.deviceCode.expose(),
+          )) !== undefined
         );
       }
 
@@ -351,11 +356,13 @@ export function runDeviceCodeExchangeContractTests<
         expect(saved?.accessToken).toBe(token.accessToken);
         expect(await live([token])).toStrictEqual([token.accessToken]);
         expect(
-          await deviceService.getByDeviceCode(authorization.deviceCode),
+          await deviceService.getByDeviceCode(
+            authorization.deviceCode.expose(),
+          ),
           "an exchanged device code must be spent",
         ).toBe(undefined);
         expect(
-          await deviceService.getByUserCode(authorization.userCode),
+          await deviceService.getByUserCode(authorization.userCode.expose()),
           "an exchanged authorization must not resolve by its user code",
         ).toBe(undefined);
         expect(
@@ -372,7 +379,7 @@ export function runDeviceCodeExchangeContractTests<
 
         expect(
           await tokenService.exchangeDeviceCode(
-            authorization.deviceCode,
+            authorization.deviceCode.expose(),
             authorization,
             token,
           ),
@@ -386,18 +393,18 @@ export function runDeviceCodeExchangeContractTests<
         const token = await tokenFor();
 
         const result = await tokenService.exchangeDeviceCode(
-          presented.deviceCode,
+          presented.deviceCode.expose(),
           { ...presented, deviceCode: other.deviceCode },
           token,
         );
 
         expect(result.kind).toBe("exchanged");
         expect(
-          await deviceService.getByDeviceCode(presented.deviceCode),
+          await deviceService.getByDeviceCode(presented.deviceCode.expose()),
           "the presented device code is spent",
         ).toBe(undefined);
         expect(
-          await deviceService.getByDeviceCode(other.deviceCode),
+          await deviceService.getByDeviceCode(other.deviceCode.expose()),
           "a device code the record names but nobody presented stays claimable",
         ).not.toBe(undefined);
       });
@@ -466,7 +473,9 @@ export function runDeviceCodeExchangeContractTests<
           await claimable(authorization),
           "a failed exchange must not spend the user's approval",
         ).toBe(true);
-        expect(await tokenService.getToken(accessToken)).toBe(undefined);
+        expect(await tokenService.getToken(accessToken.expose())).toBe(
+          undefined,
+        );
         const retry = await tokenFor();
         expect((await exchange(authorization, retry))?.accessToken).toBe(
           retry.accessToken,
@@ -542,7 +551,7 @@ export function runDeviceCodeExchangeContractTests<
           const token = await tokenFor();
           const result = await withHandles(1, ([reader]) =>
             reader!.tokenService.exchangeDeviceCode(
-              authorization.deviceCode,
+              authorization.deviceCode.expose(),
               authorization,
               token,
             ),
@@ -563,7 +572,7 @@ export function runDeviceCodeExchangeContractTests<
             Promise.all(
               handles.map((handle, index) =>
                 handle.tokenService.exchangeDeviceCode(
-                  authorization.deviceCode,
+                  authorization.deviceCode.expose(),
                   authorization,
                   tokens[index]!,
                 ),

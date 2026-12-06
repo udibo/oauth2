@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { createHash } from "node:crypto";
 import { assert, describe, expect, it } from "vitest";
 import { decodeBase64Url } from "../utils/_encoding.ts";
@@ -443,7 +444,7 @@ describe("jwtTokenGenerator userClaims", () => {
       ...options,
     });
     const jwt = await generate({ client, user: subject, scope });
-    const claims = await verifyJwt(jwt, key.publicJwk);
+    const claims = await verifyJwt(Secret.from(jwt).expose(), key.publicJwk);
     assert.exists(claims);
     return claims!;
   }

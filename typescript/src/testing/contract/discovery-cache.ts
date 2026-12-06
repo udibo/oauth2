@@ -25,6 +25,7 @@
  * @module
  */
 
+import "../_secret-equality.ts";
 import { setImmediate } from "node:timers/promises";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DiscoveryCache } from "../../client/discovery-cache.ts";

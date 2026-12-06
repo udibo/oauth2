@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rejection, thrown } from "../_test_assert.ts";
 import { FakeTime } from "../_test_fake-time.ts";
@@ -575,7 +576,7 @@ describe("AuthorizationServer", () => {
     it("should create bearer token response body", () => {
       const { server } = createTestServer();
       const token: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "access-123",
+        accessToken: new Secret("access-123"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -591,7 +592,7 @@ describe("AuthorizationServer", () => {
     it("derives expires_in from the token's own expiry, not the service default", () => {
       const { server } = createTestServer();
       const token: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "access-123",
+        accessToken: new Secret("access-123"),
         accessTokenExpiresAt: new Date(Date.now() + 120000),
         client: testClient,
         user: testUser,
@@ -605,7 +606,7 @@ describe("AuthorizationServer", () => {
     it("omits expires_in when the token has no expiry", () => {
       const { server } = createTestServer();
       const token: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "access-123",
+        accessToken: new Secret("access-123"),
         client: testClient,
         user: testUser,
       };
@@ -618,9 +619,9 @@ describe("AuthorizationServer", () => {
     it("should include refresh-token when present", () => {
       const { server } = createTestServer();
       const token = {
-        accessToken: "access-123",
+        accessToken: new Secret("access-123"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "refresh-123",
+        refreshToken: new Secret("refresh-123"),
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: testClient,
         user: testUser,
@@ -634,7 +635,7 @@ describe("AuthorizationServer", () => {
     it("should include scope when present", () => {
       const { server } = createTestServer();
       const token: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "access-123",
+        accessToken: new Secret("access-123"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -651,7 +652,7 @@ describe("AuthorizationServer", () => {
     it("should create JSON response with correct headers", async () => {
       const { server, clientService, tokenService } = createTestServer();
       const token: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "access-123",
+        accessToken: new Secret("access-123"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -791,8 +792,8 @@ describe("AuthorizationServer", () => {
       await setupTestData(result);
       await result.clientService.add({ id: "public-client", grants: [] });
       const token = await result.tokenService.saveRefreshToken({
-        accessToken: "owned-access",
-        refreshToken: "owned-refresh",
+        accessToken: new Secret("owned-access"),
+        refreshToken: new Secret("owned-refresh"),
         accessTokenExpiresAt: new Date(Date.now() + 300_000),
         refreshTokenExpiresAt: new Date(Date.now() + 600_000),
         client: testClient,
@@ -801,7 +802,7 @@ describe("AuthorizationServer", () => {
       });
       const response = await result.server.handleIntrospectionRequest(
         formRequest("http://localhost/introspect", {
-          token: token.accessToken,
+          token: token.accessToken.expose(),
           client_id: "public-client",
         }),
       );
@@ -886,7 +887,7 @@ describe("AuthorizationServer", () => {
 
       it("answers invalid_grant, not a client authentication failure, for another client's code", async () => {
         await authorizationCodeService.save({
-          code: "their-code",
+          code: new Secret("their-code"),
           expiresAt: new Date(Date.now() + 300000),
           client: otherClient,
           user: testUser,
@@ -909,8 +910,8 @@ describe("AuthorizationServer", () => {
 
       it("answers invalid_grant for another client's refresh token and leaves it live", async () => {
         await tokenService.saveRefreshToken({
-          accessToken: "their-access",
-          refreshToken: "their-refresh",
+          accessToken: new Secret("their-access"),
+          refreshToken: new Secret("their-refresh"),
           client: otherClient,
           user: testUser,
         });
@@ -964,9 +965,9 @@ describe("AuthorizationServer", () => {
 
     it("should handle refresh-token grant", async () => {
       const existingToken = {
-        accessToken: "old-access",
+        accessToken: new Secret("old-access"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "refresh-123",
+        refreshToken: new Secret("refresh-123"),
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: testClient,
         user: testUser,
@@ -990,7 +991,7 @@ describe("AuthorizationServer", () => {
 
     it("should handle authorization-code grant", async () => {
       const authCode = {
-        code: "auth-code-123",
+        code: new Secret("auth-code-123"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -2230,7 +2231,7 @@ describe("AuthorizationServer", () => {
 
     it("should revoke token and return 200", async () => {
       const token: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "revoke-me",
+        accessToken: new Secret("revoke-me"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -2269,9 +2270,9 @@ describe("AuthorizationServer", () => {
 
     it("should pass token_type_hint to service", async () => {
       const token = {
-        accessToken: "access-123",
+        accessToken: new Secret("access-123"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        refreshToken: "refresh-revoke",
+        refreshToken: new Secret("refresh-revoke"),
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: testClient,
         user: testUser,
@@ -2362,9 +2363,9 @@ describe("AuthorizationServer", () => {
         familyId: string = crypto.randomUUID(),
       ) {
         const original = {
-          accessToken: crypto.randomUUID(),
+          accessToken: new Secret(crypto.randomUUID()),
           accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
-          refreshToken: crypto.randomUUID(),
+          refreshToken: new Secret(crypto.randomUUID()),
           refreshTokenExpiresAt: new Date(Date.now() + 86_400_000),
           familyId,
           client,
@@ -2415,10 +2416,13 @@ describe("AuthorizationServer", () => {
         it(`revokes the live successor when given hint ${hint ?? "(none)"}`, async () => {
           const { server: rotating, tokenService } = await rotatingServer();
           const original = await issueFamily(tokenService);
-          const successor = await rotate(rotating, original.refreshToken);
+          const successor = await rotate(
+            rotating,
+            original.refreshToken.expose(),
+          );
 
           const response = await revoke(rotating, {
-            token: original.refreshToken,
+            token: original.refreshToken.expose(),
             ...(hint ? { token_type_hint: hint } : {}),
           });
 
@@ -2447,14 +2451,20 @@ describe("AuthorizationServer", () => {
         using _ = vi
           .spyOn(tokenService, "revoke")
           .mockImplementation(async (token, hint) => {
-            if (token === original.refreshToken && successor === null) {
-              successor = await rotate(rotating, original.refreshToken);
+            if (
+              token === original.refreshToken.expose() &&
+              successor === null
+            ) {
+              successor = await rotate(
+                rotating,
+                original.refreshToken.expose(),
+              );
             }
             return await revokeToken(token, hint);
           });
 
         const response = await revoke(rotating, {
-          token: original.refreshToken,
+          token: original.refreshToken.expose(),
           token_type_hint: "refresh_token",
         });
 
@@ -2479,9 +2489,9 @@ describe("AuthorizationServer", () => {
           revocationEvents,
         } = await rotatingServer();
         const original = await issueFamily(tokenService);
-        await rotate(rotating, original.refreshToken);
+        await rotate(rotating, original.refreshToken.expose());
 
-        await revoke(rotating, { token: original.refreshToken });
+        await revoke(rotating, { token: original.refreshToken.expose() });
 
         expect(
           revocationEvents.map((event) => ({
@@ -2511,10 +2521,10 @@ describe("AuthorizationServer", () => {
           revocationEvents,
         } = await rotatingServer();
         const original = await issueFamily(tokenService);
-        await rotate(rotating, original.refreshToken);
+        await rotate(rotating, original.refreshToken.expose());
         await tokenService.revokeFamily(original.familyId);
 
-        await revoke(rotating, { token: original.refreshToken });
+        await revoke(rotating, { token: original.refreshToken.expose() });
 
         expect(
           revocationEvents.map((event) => event.familyRevoked),
@@ -2529,16 +2539,19 @@ describe("AuthorizationServer", () => {
         } = await rotatingServer();
         const live = await issueFamily(tokenService);
         const foreign = await issueFamily(tokenService, otherClient);
-        await rotate(rotating, foreign.refreshToken, [
+        await rotate(rotating, foreign.refreshToken.expose(), [
           "client-2",
           "other-secret",
         ]);
         const revoked = await issueFamily(tokenService);
-        await tokenService.revoke(revoked.refreshToken, "refresh_token");
+        await tokenService.revoke(
+          revoked.refreshToken.expose(),
+          "refresh_token",
+        );
 
-        await revoke(rotating, { token: live.refreshToken });
-        await revoke(rotating, { token: foreign.refreshToken });
-        await revoke(rotating, { token: revoked.refreshToken });
+        await revoke(rotating, { token: live.refreshToken.expose() });
+        await revoke(rotating, { token: foreign.refreshToken.expose() });
+        await revoke(rotating, { token: revoked.refreshToken.expose() });
 
         expect(revocationEvents).toStrictEqual([]);
       });
@@ -2551,10 +2564,13 @@ describe("AuthorizationServer", () => {
           },
         });
         const original = await issueFamily(tokenService);
-        const successor = await rotate(rotating, original.refreshToken);
+        const successor = await rotate(
+          rotating,
+          original.refreshToken.expose(),
+        );
 
         const response = await revoke(rotating, {
-          token: original.refreshToken,
+          token: original.refreshToken.expose(),
         });
 
         expect(response.status).toBe(200);
@@ -2567,10 +2583,10 @@ describe("AuthorizationServer", () => {
       it("revokes every generation after the presented one", async () => {
         const { server: rotating, tokenService } = await rotatingServer();
         const original = await issueFamily(tokenService);
-        const second = await rotate(rotating, original.refreshToken);
+        const second = await rotate(rotating, original.refreshToken.expose());
         const third = await rotate(rotating, second.refresh_token);
 
-        await revoke(rotating, { token: original.refreshToken });
+        await revoke(rotating, { token: original.refreshToken.expose() });
 
         expect(await tokenService.getRefreshToken(third.refresh_token)).toBe(
           undefined,
@@ -2584,9 +2600,12 @@ describe("AuthorizationServer", () => {
           reuseEvents,
         } = await rotatingServer({ replayGraceSeconds: 30 });
         const original = await issueFamily(tokenService);
-        const successor = await rotate(rotating, original.refreshToken);
+        const successor = await rotate(
+          rotating,
+          original.refreshToken.expose(),
+        );
 
-        await revoke(rotating, { token: original.refreshToken });
+        await revoke(rotating, { token: original.refreshToken.expose() });
 
         expect(
           await tokenService.getRefreshToken(successor.refresh_token),
@@ -2605,22 +2624,28 @@ describe("AuthorizationServer", () => {
           reuseEvents,
         } = await rotatingServer({ replayGraceSeconds: 30 });
         const original = await issueFamily(tokenService);
-        const successor = await rotate(rotating, original.refreshToken);
+        const successor = await rotate(
+          rotating,
+          original.refreshToken.expose(),
+        );
         const tombstone = await tokenService.getRevokedRefreshToken(
-          original.refreshToken,
+          original.refreshToken.expose(),
         );
         expect(
           tombstone && (await tokenService.isWithinReplayGrace(tombstone, 30)),
         ).toBe(true);
 
-        const straggler = await refresh(rotating, original.refreshToken);
+        const straggler = await refresh(
+          rotating,
+          original.refreshToken.expose(),
+        );
         expect(straggler.status).toBe(400);
         expect(
           await tokenService.getRefreshToken(successor.refresh_token),
           "the store judged the straggler inside its grace",
         ).not.toBe(undefined);
 
-        await revoke(rotating, { token: original.refreshToken });
+        await revoke(rotating, { token: original.refreshToken.expose() });
 
         expect(
           await tokenService.getRefreshToken(successor.refresh_token),
@@ -2633,13 +2658,14 @@ describe("AuthorizationServer", () => {
       it("leaves the family of a token rotated for another client alone", async () => {
         const { server: rotating, tokenService } = await rotatingServer();
         const original = await issueFamily(tokenService, otherClient);
-        const successor = await rotate(rotating, original.refreshToken, [
-          "client-2",
-          "other-secret",
-        ]);
+        const successor = await rotate(
+          rotating,
+          original.refreshToken.expose(),
+          ["client-2", "other-secret"],
+        );
 
         const response = await revoke(rotating, {
-          token: original.refreshToken,
+          token: original.refreshToken.expose(),
           token_type_hint: "refresh_token",
         });
 
@@ -2665,16 +2691,19 @@ describe("AuthorizationServer", () => {
           testClient,
           revoked.familyId,
         );
-        await tokenService.revoke(revoked.refreshToken, "refresh_token");
+        await tokenService.revoke(
+          revoked.refreshToken.expose(),
+          "refresh_token",
+        );
 
         const response = await revoke(rotating, {
-          token: revoked.refreshToken,
+          token: revoked.refreshToken.expose(),
           token_type_hint: "refresh_token",
         });
 
         expect(response.status).toBe(200);
         expect(
-          await tokenService.getRefreshToken(sibling.refreshToken),
+          await tokenService.getRefreshToken(sibling.refreshToken.expose()),
           "only a token rotation replaced has a successor to end",
         ).not.toBe(undefined);
       });
@@ -2685,7 +2714,7 @@ describe("AuthorizationServer", () => {
         const rotated = await rotating.handleTokenRequest(
           tokenRequest({
             grant_type: "refresh_token",
-            refresh_token: original.refreshToken,
+            refresh_token: original.refreshToken.expose(),
             client_id: publicClient.id,
           }),
         );
@@ -2694,7 +2723,7 @@ describe("AuthorizationServer", () => {
 
         const response = await rotating.handleRevocationRequest(
           formRequest("http://localhost/revoke", {
-            token: original.refreshToken,
+            token: original.refreshToken.expose(),
             client_id: otherPublicClient.id,
           }),
         );
@@ -2711,32 +2740,35 @@ describe("AuthorizationServer", () => {
       it("does not cascade from a rotated-out token that has no family", async () => {
         const { server: rotating, tokenService } = await rotatingServer();
         const familyless = {
-          accessToken: crypto.randomUUID(),
+          accessToken: new Secret(crypto.randomUUID()),
           accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
-          refreshToken: crypto.randomUUID(),
+          refreshToken: new Secret(crypto.randomUUID()),
           refreshTokenExpiresAt: new Date(Date.now() + 86_400_000),
           client: testClient,
           user: testUser,
         };
         const bystander = {
           ...familyless,
-          accessToken: crypto.randomUUID(),
-          refreshToken: crypto.randomUUID(),
+          accessToken: new Secret(crypto.randomUUID()),
+          refreshToken: new Secret(crypto.randomUUID()),
           client: otherClient,
         };
         await tokenService.saveRefreshToken(familyless);
         await tokenService.saveRefreshToken(bystander);
-        const successor = await rotate(rotating, familyless.refreshToken);
+        const successor = await rotate(
+          rotating,
+          familyless.refreshToken.expose(),
+        );
         const tombstone = await tokenService.getRevokedRefreshToken(
-          familyless.refreshToken,
+          familyless.refreshToken.expose(),
         );
         expect(tombstone?.rotatedAt).toBeInstanceOf(Date);
         expect(tombstone?.familyId).toBe(undefined);
 
-        await revoke(rotating, { token: familyless.refreshToken });
+        await revoke(rotating, { token: familyless.refreshToken.expose() });
 
         expect(
-          await tokenService.getRefreshToken(bystander.refreshToken),
+          await tokenService.getRefreshToken(bystander.refreshToken.expose()),
           "a tombstone without a family names no family to end; treating " +
             "the missing id as one ends every family-less token",
         ).not.toBe(undefined);
@@ -2783,7 +2815,7 @@ describe("AuthorizationServer", () => {
       };
       await result.clientService.add(publicClient);
       await result.authorizationCodeService.save({
-        code: "public-code",
+        code: new Secret("public-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: publicClient,
         user: testUser,
@@ -3083,8 +3115,8 @@ describe("AuthorizationServer", () => {
       };
       await clientService.add(deviceClient, "device-secret");
       await deviceAuthorizationService.save({
-        deviceCode: "denied-at-endpoint",
-        userCode: "DENY-0001",
+        deviceCode: new Secret("denied-at-endpoint"),
+        userCode: new Secret("DENY-0001"),
         expiresAt: new Date(Date.now() + 300000),
         client: deviceClient,
         interval: 5,
@@ -3711,8 +3743,8 @@ describe("AuthorizationServer", () => {
             "other-secret",
           );
           const token = await result.tokenService.saveRefreshToken({
-            accessToken: "owned-access",
-            refreshToken: "owned-refresh",
+            accessToken: new Secret("owned-access"),
+            refreshToken: new Secret("owned-refresh"),
             accessTokenExpiresAt: new Date(Date.now() + 300_000),
             refreshTokenExpiresAt: new Date(Date.now() + 600_000),
             client: testClient,
@@ -3720,7 +3752,7 @@ describe("AuthorizationServer", () => {
             scope: new Scope("read"),
           });
           const fields = {
-            token: token[kind],
+            token: token[kind].expose(),
             ...(hint ? { token_type_hint: hint } : {}),
           };
           const denied = await result.server.handleIntrospectionRequest(
@@ -3761,13 +3793,16 @@ describe("AuthorizationServer", () => {
           expect(revoked.status).toBe(200);
           expect(await revoked.text()).toBe("");
           expect(
-            (await result.tokenService.getToken(token.accessToken))
+            (await result.tokenService.getToken(token.accessToken.expose()))
               ?.accessToken,
-          ).toBe(token.accessToken);
+          ).toStrictEqual(token.accessToken);
           expect(
-            (await result.tokenService.getRefreshToken(token.refreshToken))
-              ?.refreshToken,
-          ).toBe(token.refreshToken);
+            (
+              await result.tokenService.getRefreshToken(
+                token.refreshToken.expose(),
+              )
+            )?.refreshToken,
+          ).toStrictEqual(token.refreshToken);
         });
       }
     }
@@ -3786,7 +3821,7 @@ describe("AuthorizationServer", () => {
           "resource-secret",
         );
         await result.tokenService.save({
-          accessToken: "api-token",
+          accessToken: new Secret("api-token"),
           client: testClient,
           user: testUser,
         });
@@ -3809,7 +3844,7 @@ describe("AuthorizationServer", () => {
       });
       await setupTestData(result);
       await result.tokenService.save({
-        accessToken: "policy-token",
+        accessToken: new Secret("policy-token"),
         client: testClient,
         user: testUser,
       });
@@ -3907,7 +3942,7 @@ describe("AuthorizationServer", () => {
 
     it("should return inactive for expired token", async () => {
       const expiredToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "expired-token",
+        accessToken: new Secret("expired-token"),
         accessTokenExpiresAt: new Date(Date.now() - 1000),
         client: testClient,
         user: testUser,
@@ -3932,7 +3967,7 @@ describe("AuthorizationServer", () => {
     it("answers inactive for a token at the instant it expires (spec/expiry.yaml)", async () => {
       using time = new FakeTime(Date.UTC(2030, 0, 1));
       await tokenService.save({
-        accessToken: "boundary-token",
+        accessToken: new Secret("boundary-token"),
         accessTokenExpiresAt: new Date(time.now),
         client: testClient,
         user: testUser,
@@ -3952,7 +3987,7 @@ describe("AuthorizationServer", () => {
 
     it("should return active with token info for valid token", async () => {
       const validToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "valid-token",
+        accessToken: new Secret("valid-token"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -3998,7 +4033,7 @@ describe("AuthorizationServer", () => {
       });
       await setupTestData(result);
       const validToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "claimed-token",
+        accessToken: new Secret("claimed-token"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
@@ -4038,7 +4073,7 @@ describe("AuthorizationServer", () => {
       });
       await setupTestData(result);
       await result.tokenService.save({
-        accessToken: "machine-token-with-hook",
+        accessToken: new Secret("machine-token-with-hook"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         scope: new Scope("read"),
@@ -4067,7 +4102,7 @@ describe("AuthorizationServer", () => {
 
     it("should omit sub and username for a token with no user, identifying it by client_id alone", async () => {
       const machineToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: "machine-token",
+        accessToken: new Secret("machine-token"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         scope: new Scope("read"),

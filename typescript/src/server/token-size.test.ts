@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { describe, expect, it, vi } from "vitest";
 import { Scope } from "../models/scope.ts";
 import {
@@ -126,7 +127,7 @@ async function createServer(options: {
       tokenRequest(
         {
           grant_type: "authorization_code",
-          code: code.code,
+          code: code.code.expose(),
           redirect_uri: "https://example.com/callback",
         },
         basicAuthHeader(testClient.id, "secret"),
@@ -299,11 +300,13 @@ describe("JWT access token size budget", () => {
         ? {}
         : { maxTokenBytes: options.maxTokenBytes }),
     });
-    return await generate({
-      client: { id: "client-1" },
-      user: { id: "user-1" },
-      scope: new Scope("read"),
-    });
+    return Secret.from(
+      await generate({
+        client: { id: "client-1" },
+        user: { id: "user-1" },
+        scope: new Scope("read"),
+      }),
+    ).expose();
   }
 
   it("refuses an access token over its budget and issues one at it", async () => {

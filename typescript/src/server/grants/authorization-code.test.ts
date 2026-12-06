@@ -1,3 +1,4 @@
+import { Secret } from "../../models/secret.ts";
 import { assert, describe, expect, it, vi } from "vitest";
 import { rejection } from "../../_test_assert.ts";
 import { FakeTime } from "../../_test_fake-time.ts";
@@ -292,7 +293,7 @@ describe("AuthorizationCodeGrant", () => {
       const challenge = await generateCodeChallenge(verifier);
 
       const code = {
-        code: "test-code",
+        code: new Secret("test-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -310,7 +311,7 @@ describe("AuthorizationCodeGrant", () => {
       const challenge = await generateCodeChallenge(verifier);
 
       const code = {
-        code: "test-code",
+        code: new Secret("test-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -325,7 +326,7 @@ describe("AuthorizationCodeGrant", () => {
     it("should return false when no challenge in code", async () => {
       const { grant } = await createTestGrant();
       const code = {
-        code: "test-code",
+        code: new Secret("test-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -362,7 +363,7 @@ describe("AuthorizationCodeGrant", () => {
       );
 
       const code = {
-        code: "test-code",
+        code: new Secret("test-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -382,7 +383,7 @@ describe("AuthorizationCodeGrant", () => {
 
       for (const name of INHERITED_MEMBER_NAMES) {
         const code = {
-          code: "prototype-code",
+          code: new Secret("prototype-code"),
           expiresAt: new Date(Date.now() + 300000),
           client: testClient,
           user: testUser,
@@ -412,7 +413,7 @@ describe("AuthorizationCodeGrant", () => {
         servicesOf(grant),
       );
 
-      expect(typeof code.code).toBe("string");
+      expect(typeof code.code.expose()).toBe("string");
       expect(code.client.id).toBe(testClient.id);
       expect(code.user.id).toBe(testUser.id);
     });
@@ -483,7 +484,7 @@ describe("AuthorizationCodeGrant", () => {
         servicesOf(grant),
       );
 
-      const saved = await authorizationCodeService.get(code.code);
+      const saved = await authorizationCodeService.get(code.code.expose());
       expect(saved?.client.id).toBe(code.client.id);
     });
   });
@@ -713,7 +714,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret");
 
       const expiredCode = {
-        code: "expired-code",
+        code: new Secret("expired-code"),
         expiresAt: new Date(Date.now() - 1000),
         client: testClient,
         user: testUser,
@@ -738,7 +739,7 @@ describe("AuthorizationCodeGrant", () => {
         await createTestGrant();
       await clientService.add(testClient, "secret");
       await authorizationCodeService.save({
-        code: "boundary-code",
+        code: new Secret("boundary-code"),
         expiresAt: new Date(time.now),
         client: testClient,
         user: testUser,
@@ -767,7 +768,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(otherClient);
 
       const code = {
-        code: "test-code",
+        code: new Secret("test-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: otherClient,
         user: testUser,
@@ -792,7 +793,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
 
       const code = {
-        code: "valid-code",
+        code: new Secret("valid-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -806,7 +807,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const token = await exchangeToken(grant, request, testClient);
 
-      expect(typeof token.accessToken).toBe("string");
+      expect(typeof token.accessToken.expose()).toBe("string");
       expect(token.client.id).toBe(testClient.id);
       expect(token.user?.id).toBe(testUser.id);
     });
@@ -816,7 +817,7 @@ describe("AuthorizationCodeGrant", () => {
         await createTestGrant();
       await clientService.add(testClient, "secret", testUser.id);
       await authorizationCodeService.save({
-        code: "bound-code",
+        code: new Secret("bound-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -835,7 +836,7 @@ describe("AuthorizationCodeGrant", () => {
 
       expect(token.confirmation).toEqual({ jkt: "proof-key" });
       expect(
-        (await tokenService.getToken(token.accessToken))?.confirmation,
+        (await tokenService.getToken(token.accessToken.expose()))?.confirmation,
       ).toEqual({ jkt: "proof-key" });
     });
 
@@ -846,7 +847,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const scope = new Scope("read write");
       const code = {
-        code: "scoped-code",
+        code: new Secret("scoped-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -873,7 +874,7 @@ describe("AuthorizationCodeGrant", () => {
       const challenge = await generateCodeChallenge(verifier);
 
       const code = {
-        code: "pkce-code",
+        code: new Secret("pkce-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: publicClient,
         user: testUser,
@@ -890,7 +891,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const token = await exchangeToken(grant, request, publicClient);
 
-      expect(typeof token.accessToken).toBe("string");
+      expect(typeof token.accessToken.expose()).toBe("string");
     });
 
     it("should reject code_verifier with invalid format per RFC 7636", async () => {
@@ -902,7 +903,7 @@ describe("AuthorizationCodeGrant", () => {
       const challenge = await generateCodeChallenge(verifier);
 
       const code = {
-        code: "pkce-format-code",
+        code: new Secret("pkce-format-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: publicClient,
         user: testUser,
@@ -933,7 +934,7 @@ describe("AuthorizationCodeGrant", () => {
       const challenge = await generateCodeChallenge(verifier);
 
       const code = {
-        code: "pkce-mismatch-code",
+        code: new Secret("pkce-mismatch-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: publicClient,
         user: testUser,
@@ -965,7 +966,7 @@ describe("AuthorizationCodeGrant", () => {
       const challenge = await generateCodeChallenge(verifier);
 
       const code = {
-        code: "pkce-missing-verifier-code",
+        code: new Secret("pkce-missing-verifier-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1011,7 +1012,7 @@ describe("AuthorizationCodeGrant", () => {
         },
       );
       await authorizationCodeService.save({
-        code: "no-pkce-code",
+        code: new Secret("no-pkce-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1037,7 +1038,7 @@ describe("AuthorizationCodeGrant", () => {
         await createTestGrant({ requirePKCE: true });
       await clientService.add(testClient, "secret", testUser.id);
       await authorizationCodeService.save({
-        code: "challenge-less-code",
+        code: new Secret("challenge-less-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1064,7 +1065,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
       const challenge = await generateCodeChallenge(generateCodeVerifier());
       await authorizationCodeService.save({
-        code: "required-pkce-code",
+        code: new Secret("required-pkce-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1094,7 +1095,7 @@ describe("AuthorizationCodeGrant", () => {
       const verifier = generateCodeVerifier();
       const challenge = await generateCodeChallenge(verifier);
       await authorizationCodeService.save({
-        code: "required-pkce-ok-code",
+        code: new Secret("required-pkce-ok-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1121,7 +1122,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
 
       const code = {
-        code: "redirect-code",
+        code: new Secret("redirect-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1147,7 +1148,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
 
       const code = {
-        code: "redirect-code",
+        code: new Secret("redirect-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1174,7 +1175,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
 
       const code = {
-        code: "no-redirect-code",
+        code: new Secret("no-redirect-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1200,7 +1201,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
 
       const code = {
-        code: "redirect-code",
+        code: new Secret("redirect-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1216,7 +1217,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const token = await exchangeToken(grant, request, testClient);
 
-      expect(typeof token.accessToken).toBe("string");
+      expect(typeof token.accessToken.expose()).toBe("string");
     });
 
     it("should revoke authorization code after use", async () => {
@@ -1225,7 +1226,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
 
       const code = {
-        code: "single-use-code",
+        code: new Secret("single-use-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1249,7 +1250,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
 
       const code = {
-        code: "save-code",
+        code: new Secret("save-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1263,8 +1264,10 @@ describe("AuthorizationCodeGrant", () => {
 
       const token = await exchangeToken(grant, request, testClient);
 
-      const savedToken = await tokenService.getToken(token.accessToken);
-      expect(savedToken?.accessToken).toBe(token.accessToken);
+      const savedToken = await tokenService.getToken(
+        token.accessToken.expose(),
+      );
+      expect(savedToken?.accessToken).toStrictEqual(token.accessToken);
     });
 
     it("should include refresh token by default", async () => {
@@ -1273,7 +1276,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
 
       const code = {
-        code: "refresh-code",
+        code: new Secret("refresh-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1292,7 +1295,7 @@ describe("AuthorizationCodeGrant", () => {
       )) as RefreshToken<{ client: TestClient; user: TestUser }>;
 
       expect("refreshToken" in token).toBe(true);
-      expect(typeof token.refreshToken).toBe("string");
+      expect(typeof token.refreshToken.expose()).toBe("string");
     });
 
     it("should not include refresh token when allowRefreshToken is false", async () => {
@@ -1301,7 +1304,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
 
       const code = {
-        code: "no-refresh-code",
+        code: new Secret("no-refresh-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1324,7 +1327,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
 
       const code = {
-        code: "reused-code",
+        code: new Secret("reused-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1338,8 +1341,10 @@ describe("AuthorizationCodeGrant", () => {
       const request1 = tokenRequest(body1);
       const token = await exchangeToken(grant, request1, testClient);
 
-      expect(token.code).toBe("reused-code");
-      const savedToken = await tokenService.getToken(token.accessToken);
+      expect(token.code?.expose()).toBe("reused-code");
+      const savedToken = await tokenService.getToken(
+        token.accessToken.expose(),
+      );
       expect(savedToken !== undefined).toBe(true);
 
       const body2 = new URLSearchParams({
@@ -1357,7 +1362,9 @@ describe("AuthorizationCodeGrant", () => {
         "code already used",
       );
 
-      const revokedToken = await tokenService.getToken(token.accessToken);
+      const revokedToken = await tokenService.getToken(
+        token.accessToken.expose(),
+      );
       expect(revokedToken).toBe(undefined);
     });
 
@@ -1367,7 +1374,7 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(publicClient, undefined, testUser.id);
 
       await authorizationCodeService.save({
-        code: "prototype-method-code",
+        code: new Secret("prototype-method-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: publicClient,
         user: testUser,
@@ -1399,7 +1406,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const verifier = generateCodeVerifier();
       await authorizationCodeService.save({
-        code: "custom-method-code",
+        code: new Secret("custom-method-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: publicClient,
         user: testUser,
@@ -1415,7 +1422,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const token = await exchangeToken(grant, request, publicClient);
 
-      expect(typeof token.accessToken).toBe("string");
+      expect(typeof token.accessToken.expose()).toBe("string");
     });
 
     it("issues a token to only one of two concurrent exchanges of the same code", async () => {
@@ -1447,7 +1454,7 @@ describe("AuthorizationCodeGrant", () => {
       );
 
       await authorizationCodeService.save({
-        code: "raced-code",
+        code: new Secret("raced-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1526,7 +1533,7 @@ describe("AuthorizationCodeGrant", () => {
         services,
       );
       await authorizationCodeService.save({
-        code: "replayed-code",
+        code: new Secret("replayed-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1582,8 +1589,10 @@ describe("AuthorizationCodeGrant", () => {
       token: RefreshToken<{ client: TestClient; user: TestUser }>,
     ): Promise<boolean> {
       return (
-        (await tokenService.getToken(token.accessToken)) !== undefined ||
-        (await tokenService.getRefreshToken(token.refreshToken)) !== undefined
+        (await tokenService.getToken(token.accessToken.expose())) !==
+          undefined ||
+        (await tokenService.getRefreshToken(token.refreshToken.expose())) !==
+          undefined
       );
     }
 
@@ -1628,7 +1637,7 @@ describe("AuthorizationCodeGrant", () => {
         refreshGrant,
         tokenRequest({
           grant_type: "refresh_token",
-          refresh_token: issued.refreshToken,
+          refresh_token: issued.refreshToken.expose(),
         }),
         testClient,
       )) as RefreshToken<{ client: TestClient; user: TestUser }>;
@@ -1938,7 +1947,7 @@ describe("AuthorizationCodeGrant", () => {
       verifier?: string,
     ): Promise<RefreshToken<{ client: TestClient; user: TestUser }>> {
       await authorizationCodeService.save({
-        code: "public-code",
+        code: new Secret("public-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: publicApp,
         user: testUser,
@@ -2164,7 +2173,7 @@ describe("AuthorizationCodeGrant", () => {
       );
       const verifier = generateCodeVerifier();
       await authorizationCodeService.save({
-        code: "lookup-code",
+        code: new Secret("lookup-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -2211,7 +2220,7 @@ describe("AuthorizationCodeGrant", () => {
         await createReplayGrant();
       const verifier = generateCodeVerifier();
       await authorizationCodeService.save({
-        code: "confidential-pkce-code",
+        code: new Secret("confidential-pkce-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,

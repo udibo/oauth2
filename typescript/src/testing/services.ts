@@ -25,6 +25,7 @@
  * @module
  */
 
+import { Secret } from "../models/secret.ts";
 import { isPast } from "../utils/_expiry.ts";
 import type { OAuth2Types } from "../models/types.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
@@ -437,7 +438,7 @@ class MemoryTokenStoreClass<App extends OAuth2Types<MemoryUserShape>>
       );
     }
     const codeHash = await sha256Hash(code);
-    const stored = await this.#prepare({ ...token, code });
+    const stored = await this.#prepare({ ...token, code: new Secret(code) });
     if (!claimStoredCode(codes, codeHash)) return { kind: "claimed" };
     this.#store(stored);
     return { kind: "exchanged", token };
@@ -455,7 +456,7 @@ class MemoryTokenStoreClass<App extends OAuth2Types<MemoryUserShape>>
       : undefined;
     if (stored.userId && !user) return undefined;
     const token: Token<App> = {
-      accessToken,
+      accessToken: new Secret(accessToken),
       accessTokenExpiresAt: stored.accessTokenExpiresAt,
       client,
       user,
@@ -473,7 +474,7 @@ class MemoryTokenStoreClass<App extends OAuth2Types<MemoryUserShape>>
     if (stored.refreshTokenHash) {
       return {
         ...token,
-        refreshToken: refreshToken ?? "",
+        refreshToken: new Secret(refreshToken ?? ""),
         refreshTokenExpiresAt: stored.refreshTokenExpiresAt,
         familyId: stored.familyId,
         familyCreatedAt: stored.familyCreatedAt,
@@ -532,7 +533,7 @@ class MemoryTokenStoreClass<App extends OAuth2Types<MemoryUserShape>>
   async save(
     token: Token<App> & { refreshToken?: undefined },
   ): Promise<Token<App>> {
-    if (typeof token.refreshToken === "string") {
+    if (token.refreshToken !== undefined) {
       throw new TypeError("save takes no refresh token; use saveRefreshToken");
     }
     this.#store(await this.#prepare(token));
@@ -550,7 +551,7 @@ class MemoryTokenStoreClass<App extends OAuth2Types<MemoryUserShape>>
 
   async #prepare(token: Token<App> | RefreshToken<App>): Promise<StoredToken> {
     const stored: StoredToken = {
-      accessTokenHash: await sha256Hash(token.accessToken),
+      accessTokenHash: await sha256Hash(token.accessToken.expose()),
       accessTokenExpiresAt: token.accessTokenExpiresAt,
       clientId: token.client.id,
       userId: token.user?.id,
@@ -565,13 +566,13 @@ class MemoryTokenStoreClass<App extends OAuth2Types<MemoryUserShape>>
     if (token.confirmation) {
       stored.confirmation = { jkt: token.confirmation.jkt };
     }
-    if (token.code) stored.codeHash = await sha256Hash(token.code);
+    if (token.code) stored.codeHash = await sha256Hash(token.code.expose());
     if (token.codeVerifierHash) {
       stored.codeVerifierHash = token.codeVerifierHash;
     }
     if ("refreshToken" in token) {
       const rt = token as RefreshToken<App>;
-      stored.refreshTokenHash = await sha256Hash(rt.refreshToken);
+      stored.refreshTokenHash = await sha256Hash(rt.refreshToken.expose());
       stored.refreshTokenExpiresAt = rt.refreshTokenExpiresAt;
       stored.familyId = rt.familyId;
       stored.familyCreatedAt = rt.familyCreatedAt;
@@ -633,7 +634,7 @@ class MemoryTokenStoreClass<App extends OAuth2Types<MemoryUserShape>>
     current: RefreshToken<App>,
     next: RefreshToken<App>,
   ): Promise<RefreshToken<App> | undefined> {
-    const currentHash = await sha256Hash(current.refreshToken);
+    const currentHash = await sha256Hash(current.refreshToken.expose());
     const successor = await this.#prepare(next);
     const stored = this.#tokensByRefreshHash.get(currentHash);
     if (
@@ -678,7 +679,7 @@ class MemoryTokenStoreClass<App extends OAuth2Types<MemoryUserShape>>
     graceSeconds: number,
   ): Promise<boolean> {
     const rotatedAt = this.#revokedByRefreshHash.get(
-      await sha256Hash(tombstone.refreshToken),
+      await sha256Hash(tombstone.refreshToken.expose()),
     )?.rotatedAt;
     if (!rotatedAt) return false;
     return this.#clock.now() - rotatedAt.getTime() <= graceSeconds * 1000;
@@ -940,7 +941,7 @@ class MemoryAuthorizationCodeServiceClass<
     const user = await this.#userService.get(stored.userId);
     if (!client || !user) return undefined;
     const authorizationCode: AuthorizationCode<App> = {
-      code,
+      code: new Secret(code),
       expiresAt: stored.expiresAt,
       client,
       user,
@@ -967,7 +968,7 @@ class MemoryAuthorizationCodeServiceClass<
   async save(
     authorizationCode: AuthorizationCode<App>,
   ): Promise<AuthorizationCode<App>> {
-    const hashed = await sha256Hash(authorizationCode.code);
+    const hashed = await sha256Hash(authorizationCode.code.expose());
     this.#codes.set(hashed, {
       codeHash: hashed,
       expiresAt: authorizationCode.expiresAt,
@@ -1148,8 +1149,8 @@ class MemoryDeviceAuthorizationServiceClass<
       : undefined;
     if (stored.userId && !user) return undefined;
     return {
-      deviceCode,
-      userCode,
+      deviceCode: new Secret(deviceCode),
+      userCode: new Secret(userCode),
       expiresAt: stored.expiresAt,
       client,
       scope: stored.scope,
@@ -1168,8 +1169,8 @@ class MemoryDeviceAuthorizationServiceClass<
   async save(
     authorization: DeviceAuthorization<App>,
   ): Promise<DeviceAuthorization<App>> {
-    const deviceCodeHash = await sha256Hash(authorization.deviceCode);
-    const userCodeHash = await sha256Hash(authorization.userCode);
+    const deviceCodeHash = await sha256Hash(authorization.deviceCode.expose());
+    const userCodeHash = await sha256Hash(authorization.userCode.expose());
     const stored: StoredDeviceAuthorization = {
       deviceCodeHash,
       userCodeHash,

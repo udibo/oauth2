@@ -1,3 +1,4 @@
+import { Secret } from "./models/secret.ts";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { isoBase64URL, isoCBOR } from "@simplewebauthn/server/helpers";
 
@@ -1459,14 +1460,14 @@ describe("TypeScript matches spec/exchange.yaml", () => {
     await userService.add(user, "pw");
     await clientService.add(client, "secret", user.id);
     await authorizationCodeService.save({
-      code: "spec-code",
+      code: new Secret("spec-code"),
       expiresAt: new Date(Date.now() + 60_000),
       client,
       user,
     });
     await deviceAuthorizationService.save({
-      deviceCode: "spec-device-code",
-      userCode: "SPEC-CODE",
+      deviceCode: new Secret("spec-device-code"),
+      userCode: new Secret("SPEC-CODE"),
       expiresAt: new Date(Date.now() + 60_000),
       interval: 0,
       client,

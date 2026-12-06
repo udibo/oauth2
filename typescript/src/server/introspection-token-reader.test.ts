@@ -79,7 +79,7 @@ describe("IntrospectionTokenReader", () => {
       });
       const token = await reader.getToken("valid-token");
 
-      expect(token?.accessToken).toBe("valid-token");
+      expect(token?.accessToken?.expose()).toBe("valid-token");
       expect(token?.client.id).toBe("my-client");
       expect(token?.user?.id).toBe("user-1");
       expect(token?.user?.username).toBe("testuser");
@@ -285,7 +285,7 @@ describe("IntrospectionTokenReader", () => {
       });
       const token = await reader.getToken("minimal-token");
 
-      expect(token?.accessToken).toBe("minimal-token");
+      expect(token?.accessToken?.expose()).toBe("minimal-token");
       expect(token?.client.id).toBe("my-client");
       expect(token?.user).toBe(undefined);
       expect(token?.scope).toBe(undefined);

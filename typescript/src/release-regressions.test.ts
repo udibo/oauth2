@@ -126,7 +126,7 @@ it("release: another client cannot revoke a replayed token's family", async () =
     }),
   );
   expect(
-    Boolean(await tokenService.getToken(successor.accessToken)),
+    Boolean(await tokenService.getToken(successor.accessToken.expose())),
   ).toStrictEqual(true);
 });
 
@@ -225,8 +225,8 @@ it("release: revoking a hydrated refresh record removes its paired access token"
   const { tokenService, token } = await refreshFixture();
   const hydrated = await tokenService.getRefreshToken(token.refreshToken);
   if (!hydrated) throw new Error("missing fixture token");
-  await tokenService.revoke(hydrated.refreshToken, "refresh_token");
-  expect(await tokenService.getToken(token.accessToken)).toStrictEqual(
+  await tokenService.revoke(hydrated.refreshToken.expose(), "refresh_token");
+  expect(await tokenService.getToken(token.accessToken.expose())).toStrictEqual(
     undefined,
   );
 });

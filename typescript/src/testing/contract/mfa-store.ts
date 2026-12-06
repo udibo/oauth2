@@ -24,6 +24,7 @@
  * @module
  */
 
+import "../_secret-equality.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { MfaStore } from "../../identity/mfa/service.ts";
 import { CONCURRENT_CALLERS, race } from "./_race.ts";

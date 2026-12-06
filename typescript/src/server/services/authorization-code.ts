@@ -3,6 +3,7 @@
  * @module
  */
 
+import type { SecretInput } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
@@ -17,7 +18,7 @@ export interface AuthorizationCodeService<App extends OAuth2Types> {
     client: App["client"],
     user: App["user"],
     scope?: Scope | null,
-  ) => Promise<string>;
+  ) => Promise<SecretInput>;
 
   /** Gets the date that a new authorization code would expire at. */
   expiresAt: (

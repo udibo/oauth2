@@ -27,6 +27,7 @@
  * @module
  */
 
+import "../_secret-equality.ts";
 import { afterAll, assert, beforeAll, describe, expect, it } from "vitest";
 import { encodeBasicAuth } from "../../utils/basic-auth.ts";
 

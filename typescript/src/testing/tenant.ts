@@ -1,3 +1,4 @@
+import { Secret } from "../models/secret.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import type { Client } from "../models/client.ts";
 import type { Token } from "../models/token.ts";
@@ -632,7 +633,11 @@ function tenantTokenGenerator(options: {
               .jwtGenerator(client, user, issuance.organizationId)
               .generateAccessToken(request)
           : await opaque.generateAccessToken(request);
-      options.recordCredential(accessToken, issuance, client);
+      options.recordCredential(
+        Secret.from(accessToken).expose(),
+        issuance,
+        client,
+      );
       return accessToken;
     },
     generateRefreshToken: (request) => opaque.generateRefreshToken(request),
@@ -1038,7 +1043,7 @@ export async function createFakeTenant(
       token.user
         ? authorizationClaims(
             token.user.id,
-            credentials.get(token.accessToken)?.organizationId,
+            credentials.get(token.accessToken.expose())?.organizationId,
           )
         : {},
   });
@@ -1081,13 +1086,15 @@ export async function createFakeTenant(
       return problem(403, MACHINE_TOKEN_REFUSAL, machineRefusal);
     }
     const user = users.get(token.user.id) ?? token.user;
-    const organizationId = credentials.get(token.accessToken)?.organizationId;
+    const organizationId = credentials.get(
+      token.accessToken.expose(),
+    )?.organizationId;
     return {
       user,
       organizationId: isMember(organizationId, user.id)
         ? organizationId
         : undefined,
-      accessToken: token.accessToken,
+      accessToken: token.accessToken.expose(),
     };
   };
 
@@ -2635,7 +2642,7 @@ export async function createFakeTenant(
             { client, user, scope },
           );
           await tokenService.save(token);
-          return token.accessToken;
+          return token.accessToken.expose();
         },
       );
     },

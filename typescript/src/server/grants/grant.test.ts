@@ -1,3 +1,4 @@
+import { Secret } from "../../models/secret.ts";
 import { describe, expect, it } from "vitest";
 import { rejection, thrown } from "../../_test_assert.ts";
 import type { Client as ClientInterface } from "../../models/client.ts";
@@ -363,7 +364,7 @@ describe("a grant composed from the shared grant functions", () => {
       const credentials = grant.getClientCredentials(request, new FormData());
       expect(credentials).toStrictEqual({
         clientId: "client-1",
-        clientSecret: "secret",
+        clientSecret: new Secret("secret"),
         method: "client_secret_basic",
       });
     });
@@ -381,7 +382,7 @@ describe("a grant composed from the shared grant functions", () => {
       );
       expect(credentials).toStrictEqual({
         clientId: "client-1",
-        clientSecret: "secret",
+        clientSecret: new Secret("secret"),
         method: "client_secret_post",
       });
     });
@@ -529,7 +530,7 @@ describe("a grant composed from the shared grant functions", () => {
         scope: undefined,
       });
 
-      expect(typeof token.accessToken).toBe("string");
+      expect(typeof token.accessToken.expose()).toBe("string");
       expect(token.client.id).toBe(testClient.id);
       expect(token.user?.id).toBe(testUser.id);
     });
@@ -600,9 +601,9 @@ describe("a grant composed from the shared grant functions", () => {
       expect(
         typeof (
           token as Token<{ client: Client; user: User }> & {
-            refreshToken: string;
+            refreshToken: Secret;
           }
-        ).refreshToken,
+        ).refreshToken.expose(),
       ).toBe("string");
     });
 
@@ -631,7 +632,7 @@ describe("a grant composed from the shared grant functions", () => {
         scope: undefined,
       });
 
-      expect(typeof token.accessToken).toBe("string");
+      expect(typeof token.accessToken.expose()).toBe("string");
       expect(token.client.id).toBe(testClient.id);
       expect("user" in token).toBe(false);
     });
@@ -717,7 +718,7 @@ describe("a grant composed from the shared grant functions", () => {
         { client: testClient, user: testUser },
       );
 
-      expect(token.accessToken).toBe("sentinel-access-token");
+      expect(token.accessToken.expose()).toBe("sentinel-access-token");
     });
 
     it("acceptedScope uses the policy passed per call", async () => {
