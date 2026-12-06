@@ -23,6 +23,9 @@ type AuthorizationCodeStore interface {
 
 // AuthorizationPrompt contains the request after client, redirect and protocol validation.
 type AuthorizationPrompt struct {
+	// Parameters contains a copy of the validated query and POST form for
+	// application parameters, such as an organization selected at sign-in.
+	Parameters        url.Values
 	RedirectURI       string
 	Resource          string
 	Client            Client
@@ -267,6 +270,11 @@ func interactionResult(prompt AuthorizationPrompt, handler http.Handler, silentE
 }
 
 func (p AuthorizationPrompt) clone() AuthorizationPrompt {
+	params := make(url.Values, len(p.Parameters))
+	for name, values := range p.Parameters {
+		params[name] = slices.Clone(values)
+	}
+	p.Parameters = params
 	p.Prompt = slices.Clone(p.Prompt)
 	p.ACRValues = slices.Clone(p.ACRValues)
 	p.MaxAgeSeconds = copyPtr(p.MaxAgeSeconds)
@@ -317,7 +325,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if err != nil {
 		return authorizationResult{}, err
 	}
-	authPrompt := AuthorizationPrompt{RedirectURI: q.Get("redirect_uri"), Resource: requestedResource, Client: reg.Client, Scope: scope, Prompt: prompt, ACRValues: authenticationValues(q.Get("acr_values"))}
+	authPrompt := AuthorizationPrompt{Parameters: q, RedirectURI: q.Get("redirect_uri"), Resource: requestedResource, Client: reg.Client, Scope: scope, Prompt: prompt, ACRValues: authenticationValues(q.Get("acr_values"))}
 	if raw := q.Get("max_age"); raw != "" {
 		age, err := strconv.ParseUint(raw, 10, 53)
 		if err != nil {

@@ -784,3 +784,10 @@ Use `GrantRequest.PrepareResponse` before committing the complete token in
 the appropriate atomic store operation. `NewJWTTokenGenerator` supports
 resource-specific audiences, per-client signing algorithms, recorded
 authentication evidence, application claims, lifetime and size limits.
+
+The tenant fixture runs authorization code and refresh on its in-process HTTP
+transport. `Tenant.SignInAs` selects a test user. The authorization request
+can select a member organization by ID or slug. A first-party credential
+belongs to a login session. A third-party credential records its origin and
+survives the session ending. The account session routes list, revoke and
+protect the current session using the presented credential.

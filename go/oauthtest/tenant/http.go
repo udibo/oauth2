@@ -1,12 +1,14 @@
 package tenant
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 
 	"github.com/udibo/oauth2/go"
 	"github.com/udibo/oauth2/go/internal/jsonobject"
@@ -39,11 +41,16 @@ func (tr tenantTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 func (t *Tenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if strings.HasPrefix(r.URL.EscapedPath(), "/api/account/sessions") {
+		t.api.ServeHTTP(w, r)
+		return
+	}
 	switch r.URL.EscapedPath() {
 	case "/api/check", "/api/check/batch", "/api/memberships", "/api/resource-grants":
 		t.api.ServeHTTP(w, r)
 	default:
-		t.server.ServeHTTP(w, r)
+		state := &loginRequest{response: w.Header()}
+		t.server.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), loginContextKey{}, state)))
 	}
 }
 func jsonReply(w http.ResponseWriter, status int, body any) {
@@ -72,6 +79,10 @@ func (t *Tenant) resource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := tok.User.UserID()
+	if strings.HasPrefix(r.URL.EscapedPath(), "/api/account/sessions") {
+		t.sessions.handle(w, r, tok)
+		return
+	}
 	if r.URL.Path == "/api/memberships" {
 		if r.Method != http.MethodGet {
 			w.WriteHeader(http.StatusMethodNotAllowed)
