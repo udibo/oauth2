@@ -1198,3 +1198,17 @@ mod memory_mfa_store {
         });
     }
 }
+
+#[test]
+fn rate_limits_verify_per_user_by_default() {
+    run(async {
+        let Setup { mfa, clock, .. } = setup();
+        enroll(&mfa, &clock, "u1").await;
+
+        for _ in 0..10 {
+            assert_eq!(mfa.verify("u1", "000000", None).await.unwrap(), INVALID);
+        }
+        let error = mfa.verify("u1", "000000", None).await.unwrap_err();
+        assert_eq!(error.code(), IdentityErrorCode::RateLimited);
+    });
+}

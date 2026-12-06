@@ -153,3 +153,18 @@ Nothing changes at runtime.
 use it as a value (`new RateLimiter(...)`) or import the `Like` interface
 beside it; a type-only `RateLimiter` reads the same on 1.0, because the class
 implements the interface.
+
+## Code guessing is throttled by default, and request flows are held to the floor
+
+`MfaService` without a `rateLimiter`, and `IdentityService` with `otp` but no
+`rateLimiters.signInCode` or `rateLimiter`, now count attempts in a
+`DefaultRateLimiter` over a `MemoryRateLimitStore` (10 per user or email per
+15 minutes) instead of not counting at all. A new sign-in code resets that
+code's guess cap, so without this nothing bounded guessing.
+`requestPasswordReset`, `requestSignInLink` and `requestSignInCode` now take at
+least `failedSignInFloorMs` (250 ms by default) whether or not the email has an
+account.
+
+**What to do:** behind a load balancer, pass a limiter over a shared store, as
+before. Keep delivery hooks quick (enqueue and return), since time above the
+floor still shows.
