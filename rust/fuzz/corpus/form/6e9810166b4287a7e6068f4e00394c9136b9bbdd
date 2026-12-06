@@ -1,0 +1,1 @@
+PKCE S256 code challenges (RFC 7636 section 4.2) and code verifier validation (section 4.1). The first challenge case is RFC 7636 appendix B.

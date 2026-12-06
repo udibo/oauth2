@@ -1,0 +1,1 @@
+PHC string format parsing. Salt and hash segments are unpadded standard base64 and appear here decoded as lowercase hex. A `null` result means the string is refused.

@@ -677,7 +677,7 @@ To build the real thing, see
 [Become an OAuth provider](become-an-oauth-provider.md). To wire an application
 to any provider — this one included — see the BFF wiring in
 [Use Udibo's identity service](use-udibo.md#put-the-bff-on-your-apps-origin) and
-[Configure local, preview, and production environments](deploy-across-environments.md).
+[Configure local, preview, and production environments](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md).
 
 ## Checklist
 

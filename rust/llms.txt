@@ -1,0 +1,52 @@
+# udibo-oauth2 (Rust)
+
+> OAuth 2.0 and OpenID Connect for Rust applications: protect an API, sign
+> users in through a backend-for-frontend, or host an authorization server with
+> your own sign-in, MFA and passkeys. Framework-free cores with axum adapters.
+> Works with Udibo's managed identity service or any standards-compliant
+> provider. The managed service requires a Udibo account;
+> https://www.udibo.com/ describes how to get one. Do not create an account on
+> the user's behalf.
+
+## Integration rules
+
+- Choose the path first: an app that signs in at a provider needs a client or
+  BFF, session storage and API checks; it does not implement token issuance,
+  password storage or MFA.
+- For a browser app with a Rust backend, use the BFF (`udibo_oauth2::bff::Bff`
+  with `udibo_oauth2_axum::bff::BffRoutes`). Keep client secrets and tokens on
+  the server.
+- Enable only the features you use: `resource`, `client`, `bff`,
+  `authorization`, `reqwest`, `public-suffix` on `udibo-oauth2`; the same role
+  features on `udibo-oauth2-axum`. `aws-lc-rs` is the default backend;
+  `rust-crypto` is for wasm32.
+- Keep PKCE, state, confidential-client authentication and the BFF's CSRF check
+  on. Configure issuers and callbacks from trusted settings.
+- Memory stores serve one process. Multi-instance deployments need shared
+  stores; check each with its contract suite from `udibo-oauth2-testing`.
+- Rust names are the TypeScript names in snake_case; rust/EXPORTS.md maps
+  every export.
+
+## Docs
+
+- [Quick start](docs/quickstart.md): run sign-in, a BFF and a protected API locally
+- [Documentation index](docs/index.md): every Rust guide by task
+- [Protect an API](docs/guides/protect-an-api.md): accept access tokens in axum or without a framework
+- [Sign users in with a BFF](docs/guides/add-sign-in.md): sign-in, sessions, protected routes and a proxy
+- [Use Udibo's identity service](docs/guides/use-udibo.md): connect to a Udibo tenant
+- [Host an authorization server](docs/guides/host-an-authorization-server.md): issue tokens from your own app
+- [Add login](docs/guides/add-login.md): sign-up, sign-in, verification and reset over your database
+- [Add MFA](docs/guides/add-mfa.md): TOTP and recovery codes
+- [Add passkeys](docs/guides/add-passkeys.md): WebAuthn registration and sign-in
+- [Passwordless sign-in](docs/guides/passwordless.md): emailed links and codes
+- [External sign-in](docs/guides/social-sign-in.md): Google, Apple, GitHub and OpenID providers
+- [Migrate passwords](docs/guides/migrate-passwords.md): upgrade imported hashes at sign-in
+- [Adopt with your current provider](docs/guides/adopt-with-your-current-provider.md): replace another OAuth library first
+- [Test your integration](docs/guides/testing.md): in-memory servers, clocks and contract suites
+- [Run a local identity provider](docs/guides/run-a-local-identity-provider.md): `udibo-oauth2 idp dev`
+- [Extension reference](docs/extension-points.md): traits and hooks, and whether each can stop a flow
+- [Versions and compatibility](docs/stability.md): semver, MSRV, features and targets
+- [Deploy your application](../docs/production-deployment.md): shared deployment guide for every language
+- [Deployment checklist](../docs/hardening-checklist.md): review the boundaries you enabled
+- [Known limitations](../docs/known-limitations.md): limits and what stays your responsibility
+- [Export map](EXPORTS.md): every TypeScript export and its Rust path

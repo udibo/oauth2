@@ -124,7 +124,7 @@ development. That in-memory store is capped at 1000 pending sign-ins and evicts 
 so anonymous starts cannot exhaust memory, but a burst of them can push out
 real users' sign-ins. The cookie store keeps each browser's pending sign-ins in
 that browser, so one client cannot evict another's. See
-[pending sign-in limits](../known-limitations.md#pending-sign-in-limits).
+[pending sign-in limits](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#pending-sign-in-limits).
 
 Behind a TLS-terminating proxy, the BFF sees `http:` request URLs. It builds
 the SSO-logout `post_logout_redirect_uri` from `AUTH_CALLBACK_URL`'s origin, so
@@ -198,8 +198,8 @@ Before pointing it at production:
 | Refresh gives `invalid_grant`         | Expiry or revocation; start a new login instead of retrying the credential indefinitely     |
 | API rejects a token                   | Issuer, intended audience, token format, and required scopes                                |
 
-See [environment configuration](deploy-across-environments.md) and
-[application deployment](production-deployment.md) for the remaining app-side
+See [environment configuration](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md) and
+[application deployment](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) for the remaining app-side
 setup. Tenant configuration — sign-in methods, organizations, permissions, and
 webhooks — is covered in the
 [Udibo Identity guides](https://www.udibo.com/docs/identity).

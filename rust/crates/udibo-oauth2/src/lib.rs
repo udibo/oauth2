@@ -137,8 +137,8 @@
 //! [contract suites](https://docs.rs/udibo-oauth2-testing) against them, and
 //! keep PKCE, `state` and the BFF's CSRF check on.
 //!
-//! [deployment guide]: https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md
-//! [known limitations]: https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md
+//! [deployment guide]: https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md
+//! [known limitations]: https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 #[cfg(not(any(feature = "aws-lc-rs", feature = "rust-crypto")))]

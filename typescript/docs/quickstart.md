@@ -220,7 +220,7 @@ disabled:
   a `secret` (a list, to rotate it). Give each store a secret of its own, kept
   in your secret store and never shared with another app or deployment, and
   set `keyContext` on both to the app's client id or origin
-  ([choosing the BFF's stores](guides/production-deployment.md#choosing-the-bffs-stores)).
+  ([choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#choosing-the-bffs-stores)).
 - Remove `cookie: { secure: false }` from the BFF options so the HTTPS defaults
   apply.
 
@@ -228,10 +228,10 @@ Sign-out against a hosted issuer can also end the issuer's session. Set
 `rpInitiatedLogout: true` on the BFF; it works when the issuer's discovery
 document advertises an `end_session_endpoint`, and the post-logout redirect URI
 (your app's return URL) must be registered with the issuer. The
-[environments guide](guides/deploy-across-environments.md) keeps these values
+[environments guide](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md) keeps these values
 together per environment, and the
-[deployment guide](guides/production-deployment.md) and
-[checklist](guides/hardening-checklist.md) cover the rest.
+[deployment guide](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) and
+[checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md) cover the rest.
 
 ## Run the full example from a clone
 
@@ -301,6 +301,6 @@ a browser frontend, use [protect an API](guides/protect-an-api.md).
 
 Before deployment, replace the demo stores, credentials, console delivery, and
 local HTTP settings. Follow the
-[deployment guide](guides/production-deployment.md) and
-[checklist](guides/hardening-checklist.md); the demo is not a production
+[deployment guide](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) and
+[checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md); the demo is not a production
 configuration.

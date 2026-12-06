@@ -26,8 +26,8 @@ repository (`git = "https://github.com/udibo/oauth2"`).
 | MFA, passkeys, passwordless or external sign-in for that server | [MFA](docs/guides/add-mfa.md), [passkeys](docs/guides/add-passkeys.md), [passwordless](docs/guides/passwordless.md), [external sign-in](docs/guides/social-sign-in.md), [password migration](docs/guides/migrate-passwords.md) |
 | Tests for any of the above                  | [Test your integration](docs/guides/testing.md)                                       |
 
-[Documentation index](docs/index.md) · [Examples](#examples) ·
-[TypeScript to Rust map](EXPORTS.md)
+[Quick start](docs/quickstart.md) · [Documentation index](docs/index.md) ·
+[Examples](#examples) · [TypeScript to Rust map](EXPORTS.md)
 
 ## Protect an API
 
@@ -121,15 +121,15 @@ and forwards calls to the API service.
 
 ## Before deploying
 
-Read the TypeScript package's
-[deployment guide](../typescript/docs/guides/production-deployment.md),
-[deployment checklist](../typescript/docs/guides/hardening-checklist.md) and
-[known limitations](../typescript/docs/known-limitations.md); the behavior they
-describe is shared. Keep PKCE, state, confidential-client authentication and
+Read the [deployment guide](../docs/production-deployment.md),
+[deployment checklist](../docs/hardening-checklist.md) and
+[known limitations](../docs/known-limitations.md), which every language
+shares; [all shared guides](../docs/README.md) also cover key rotation and
+recovering from failed writes. Keep PKCE, state, confidential-client authentication and
 the BFF's CSRF check on, replace in-memory stores with shared ones, and run the
 contract suites against your stores.
 
 ## Support
 
-The minimum supported Rust version is 1.88. Every public type and function is
+The minimum supported Rust version is 1.88; [versions and compatibility](docs/stability.md) says how it and the API change. Every public type and function is
 documented in rustdoc. Licensed under the [MIT license](../LICENSE).

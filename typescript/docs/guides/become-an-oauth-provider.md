@@ -970,7 +970,7 @@ code's claim is visible; committing both together does that.
 implements it when you pass it the `authorizationCodeService` the grant uses,
 and throws `ServerError` from `exchangeCode` without one.
 
-See [Known Limitations](../known-limitations.md) for the full list of deliberate
+See [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) for the full list of deliberate
 deviations.
 
 ## Consent: optional by design
@@ -1435,7 +1435,7 @@ authorization. An error fails the request closed. Without this policy, the
 endpoint preserves its separate resource-server behavior: every admitted client
 can inspect any live token. Choose the policy when mounting the endpoint, and
 remember that a public client ID does not authenticate its holder. See
-[Known Limitations](../known-limitations.md#spec-level-gaps).
+[Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#spec-level-gaps).
 
 Introspection answers for **refresh** tokens too: a live one reports
 `active: true` with `exp` from its own expiry and carries **no** `token_type`,
@@ -1517,7 +1517,7 @@ available too (see [ML-DSA ID tokens](#ml-dsa-id-tokens)). Generate a key
 **once**, export the private JWK, and store it as a secret; every instance of a
 multi-instance deploy must load the same key, because an ephemeral per-instance
 key would fail verification across instances — see
-[the multi-instance rule](production-deployment.md#the-multi-instance-rule) for
+[the multi-instance rule](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#the-multi-instance-rule) for
 the other state this applies to.
 
 The package's CLI generates one. Run it once and put the printed JWK in your
@@ -1554,7 +1554,7 @@ previous public keys, or implement the `SigningKeyProvider` interface yourself:
 `getSigningKey()` returns the key new tokens sign with, and `getPublicJwks()`
 returns every public key a verifier may still need (current plus
 not-yet-expired old keys). See
-[Signing keys and rotation](production-deployment.md#signing-keys-and-rotation).
+[Signing keys and rotation](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#signing-keys-and-rotation).
 
 ### RS256 ID tokens
 
@@ -1630,7 +1630,7 @@ falls back to the UserInfo endpoint when one is configured. To sign with
 ML-DSA-65 or ML-DSA-87, raise `maxIdTokenBytes` on the `AuthorizationServer`,
 and only for deployments whose clients keep ID tokens server-side.
 
-[Change signing algorithms and token formats](change-signing-algorithms.md)
+[Change signing algorithms and token formats](https://github.com/udibo/oauth2/blob/main/docs/change-signing-algorithms.md)
 walks through moving a running deployment to ML-DSA one client at a time.
 
 ### Configure claims
@@ -2034,10 +2034,10 @@ but cannot check that you honored it. Any value not listed is refused with
   now issue. The same `HonoAuthorizationServer` instance also exposes
   `protect()` / `requireScope()`, so one process can issue tokens and guard its
   own API routes.
-- [Deploy your application](production-deployment.md) — configuration inventory,
+- [Deploy your application](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) — configuration inventory,
   the stores you provision and their retention, TLS and proxy assumptions,
-  security headers, and the [hardening checklist](hardening-checklist.md).
-- [Known Limitations](../known-limitations.md) — the signing algorithms, the
+  security headers, and the [hardening checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md).
+- [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — the signing algorithms, the
   introspection field subset, no dynamic client registration, no provider-side
   logout-token emission, and the other honest walls.
 - [Protect an API](./protect-an-api.md#what-failures-look-like-on-the-wire)

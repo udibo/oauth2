@@ -439,7 +439,7 @@ that event: call `revokeAllByUser(userId)` again once the session store is back.
 sessions your database holds in one transaction, so a database failure cannot
 split them. A configured `sessions` service still runs after the commit, for
 session state outside the database.
-[Recover from partial failures](recover-from-partial-failures.md) lists every
+[Recover from partial failures](https://github.com/udibo/oauth2/blob/main/docs/recover-from-partial-failures.md) lists every
 state a failing store can leave behind and how to finish each one.
 
 `resetPassword` also voids the subject's outstanding **passwordless**
@@ -447,7 +447,7 @@ credentials — a pending sign-in link and a pending sign-in code — so a magic
 link an attacker triggered before the reset stops working. Both calls are
 best-effort: a failing `TokenFlowStore.deleteBySubject` leaves outstanding
 links redeemable until they expire. See
-[known limitations](../known-limitations.md).
+[known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md).
 
 ### Listing sessions
 
@@ -646,7 +646,7 @@ your sign-up flow); pass `failOpen: false` to invert that, and pass the
 `onEvent` hook you gave `IdentityService` so each fail-open reaches your audit
 store as a `password_policy.check_unavailable` event instead of a `console.warn`
 —
-[production deployment](production-deployment.md#rate-limiting-lockout-and-password-policy).
+[production deployment](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#rate-limiting-lockout-and-password-policy).
 
 ## Rate limiting and lockout
 
@@ -671,7 +671,7 @@ Two distinct protections, both consulted by `signIn`:
 
 Both require a `store`; neither has a default, because a limit or a lock only
 holds if every instance that serves sign-in reads the same counters
-([the multi-instance rule](production-deployment.md#the-multi-instance-rule)).
+([the multi-instance rule](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#the-multi-instance-rule)).
 Implement the small `RateLimitStore` / `LockoutStore` interfaces over Redis or
 your database (lockout columns on the users table also give admins
 visibility). Both `increment` contracts require atomicity — a read-modify-write
@@ -735,7 +735,7 @@ token bucket, or a limiter you already operate.
 any of them (`signIn`, `passwordReset`, `emailVerification`, `accountUnlock`,
 `signInLink`, `signInCode`) its own limiter instead, which is how you throttle
 "make my server send an email" harder than sign-in — see
-[protections](production-deployment.md#rate-limiting-lockout-and-password-policy).
+[protections](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#rate-limiting-lockout-and-password-policy).
 
 Set `normalizeIdentifier` to the form your `findByIdentifier` resolves accounts
 by. `signIn` and `resetSignInThrottle` apply it before the lookup and key the
@@ -957,7 +957,7 @@ endpoints — `/signup`, `/signin`, `/password/reset-request`, `/password/reset`
 tells `/email/verify` who is signed in (the route is mounted only with it; see
 [Verify an email address](#verify-an-email-address)). Those routes carry a same-origin
 guard on unsafe methods by default — see
-[known limitations](../known-limitations.md) for the `csrf` option. In any other
+[known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) for the `csrf` option. In any other
 framework — or when you want your own request shapes — call the service methods
 directly from your handlers, as the flows are plain async methods. The
 [React Router template](../../templates/react-router/README.md) mounts the
@@ -975,9 +975,9 @@ enumeration-safe response shape, transient `state`/PKCE custody, account linking
 ## Before going live
 
 The security checklist for this guide is the "if your app hosts login" section
-of the [hardening checklist](hardening-checklist.md#if-your-app-hosts-login),
+of the [hardening checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md#if-your-app-hosts-login),
 alongside the rest of the deployment checklist. The
-[application deployment guide](production-deployment.md) explains each item.
+[application deployment guide](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) explains each item.
 
 One thing that page makes explicit and this guide's snippets can obscure:
 `rateLimiter` and `lockout` are **opt-in**. Construct both, or the flows run
