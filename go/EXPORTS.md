@@ -652,7 +652,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `createAuthenticatedTestSession` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `forceTokenExpiry` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `readTestSession` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `SessionStoreContractOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `SessionStoreContractOptions` | fixture factory passed to contracttest.BFFSessions | Available |
 | `runSessionStoreContractTests` | contracttest.BFFSessions | Available |
 
 ## `@udibo/oauth2/hono/identity`
@@ -816,7 +816,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `ManualClock` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `ManualClock` | oauthtest.ManualClock | Available |
 | `MemoryAuthorizationCodeService` | MemoryTokenStore code operations | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
 | `MemoryAuthorizationCodeServiceOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `MemoryClientService` | oauthtest.Directory | Available |
@@ -860,59 +860,59 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
 | `runUserServiceContractTests` | contracttest.Users | Available |
-| `UserServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `ClientServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `UserServiceContractOptions` | arguments to contracttest.Users | Available |
+| `ClientServiceContractOptions` | arguments to contracttest.ClientAuthentication and ClientOwners | Available |
 | `runClientServiceContractTests` | contracttest.ClientAuthentication and contracttest.ClientOwners | Available |
-| `ContractTokenStore` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `ContractTokenStore` | contracttest.FamilyStore | Available |
 | `runTokenStoreContractTests` | contracttest.TokenPersistence (bound client and verifier) | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
-| `TokenStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `TokenStoreContractOptions` | fixture factory passed to contracttest.TokenPersistence | Available |
 | `runTokenGeneratorContractTests` | contracttest.TokenGenerator | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runTokenPolicyContractTests` | contracttest.TokenPolicy | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
-| `TokenGeneratorContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `TokenPolicyContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `TokenGeneratorContractOptions` | arguments to contracttest.TokenGenerator | Available |
+| `TokenPolicyContractOptions` | arguments to contracttest.TokenPolicy | Available |
 | `runTokenExchangeContractTests` | contracttest.Delegation | Available |
-| `TokenExchangeContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `DpopReplayStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `DpopTokenStorageContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `TokenExchangeContractOptions` | fixture factory passed to contracttest.Delegation | Available |
+| `DpopReplayStoreContractOptions` | fixture factory passed to contracttest.DPoPReplayStore | Available |
+| `DpopTokenStorageContractOptions` | fixture factory passed to contracttest.DPoPTokenStorage | Available |
 | `runDpopReplayStoreContractTests` | contracttest.DPoPReplayStore | Available |
 | `runDpopTokenStorageContractTests` | contracttest.DPoPTokenStorage | Available |
-| `RotationTokenStore` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `RotationTokenStore` | RefreshTokenStore | Available |
 | `runTokenRotationContractTests` | contracttest.TokenPersistence and RefreshRotation | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
-| `TokenRotationBarriers` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `TokenRotationContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `TokenRotationContractServices` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `CodeExchangeBarriers` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `CodeExchangeContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `CodeExchangeContractServices` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `TokenRotationBarriers` | contracttest.HeldClaimFixture.HoldNextInsert | Available |
+| `TokenRotationContractOptions` | fixture factories passed to contracttest.RefreshRotation, TokenPersistence and HeldClaims | Available |
+| `TokenRotationContractServices` | contracttest.HeldClaimFixture and RefreshTokenStore | Available |
+| `CodeExchangeBarriers` | contracttest.HeldClaimFixture.HoldNextInsert | Available |
+| `CodeExchangeContractOptions` | fixture factories passed to contracttest.CodeExchange, CodeClaims and HeldClaims | Available |
+| `CodeExchangeContractServices` | contracttest.ExchangeStore and GrantSubject | Available |
 | `runCodeExchangeContractTests` | contracttest.CodeExchange and CodeClaims | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
-| `DeviceCodeExchangeBarriers` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `DeviceCodeExchangeContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `DeviceCodeExchangeContractServices` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `DeviceCodeExchangeBarriers` | contracttest.HeldClaimFixture.HoldNextInsert | Available |
+| `DeviceCodeExchangeContractOptions` | fixture factories passed to contracttest.CodeExchange, CodeClaims and HeldClaims | Available |
+| `DeviceCodeExchangeContractServices` | contracttest.ExchangeStore and GrantSubject | Available |
 | `runDeviceCodeExchangeContractTests` | contracttest.CodeExchange and CodeClaims | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runTokenReaderContractTests` | contracttest.TokenReader | Available |
-| `TokenReaderContractFixture` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `TokenReaderContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `AuthorizationCodeServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `TokenReaderContractFixture` | reader, expected token and rejected token passed to contracttest.TokenReader | Available |
+| `TokenReaderContractOptions` | arguments to contracttest.TokenReader | Available |
+| `AuthorizationCodeServiceContractOptions` | fixture factory passed to contracttest.AuthorizationCodes | Available |
 | `runAuthorizationCodeServiceContractTests` | contracttest.AuthorizationCodes and issuer code generation tests | Available |
-| `DeviceAuthorizationServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `DeviceAuthorizationServiceContractOptions` | fixture factory passed to contracttest.DeviceAuthorizations | Available |
 | `runDeviceAuthorizationServiceContractTests` | contracttest.DeviceAuthorizations and issuer code generation test | Available |
-| `MfaStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `MfaStoreContractOptions` | fixture factory passed to contracttest.MFA | Available |
 | `runMfaStoreContractTests` | contracttest.MFA | Available |
-| `PasskeyChallengeStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `PasskeyStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `PasskeyChallengeStoreContractOptions` | fixture factory passed to contracttest.Passkeys | Available |
+| `PasskeyStoreContractOptions` | fixture factory passed to contracttest.Passkeys | Available |
 | `runPasskeyChallengeStoreContractTests` | contracttest.Passkeys | Available |
 | `runPasskeyStoreContractTests` | contracttest.Passkeys | Available |
 | `runTokenFlowStoreContractTests` | contracttest.TokenFlows | Available |
-| `TokenFlowStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `OtpStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `TokenFlowStoreContractOptions` | fixture factory passed to contracttest.TokenFlows | Available |
+| `OtpStoreContractOptions` | fixture factories passed to contracttest.EmailCodes and SingleActiveEmailCodes | Available |
 | `runOtpStoreContractTests` | contracttest.EmailCodes (multiple active records per pair) | Available |
-| `RateLimitStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `RateLimitStoreContractOptions` | fixture factory passed to contracttest.RateLimits | Available |
 | `runRateLimitStoreContractTests` | contracttest.RateLimits | Available |
-| `LockoutStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `LockoutStoreContractOptions` | fixture factory passed to contracttest.Lockouts | Available |
 | `runLockoutStoreContractTests` | contracttest.Lockouts | Available |
-| `AuthRequestStorageContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `AuthRequestStorageContractOptions` | fixture factories passed to contracttest.AuthRequests, PrivateAuthRequests and IndependentAuthRequests | Available |
 | `runAuthRequestStorageContractTests` | contracttest.AuthRequests, PrivateAuthRequests and IndependentAuthRequests | Available |
-| `DiscoveryCacheContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `DiscoveryCacheContractOptions` | fixture factory passed to contracttest.DiscoveryCache | Available |
 | `runDiscoveryCacheContractTests` | contracttest.DiscoveryCache | Available |
 | `runTenantContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `TenantContractClient` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
@@ -928,10 +928,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `IdentityUserStoreContractOptions` | contracttest.IdentityUsers parameters | Available |
 | `runIdentityUserStoreContractTests` | contracttest.IdentityUsers | Available |
 | `IdentitySessionContractState` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `ListableSessionServiceContractFixture` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `ListableSessionServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `RevocableSessionServiceContractFixture` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `RevocableSessionServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `ListableSessionServiceContractFixture` | contracttest.BFFSessionStore and an injected clock | Available |
+| `ListableSessionServiceContractOptions` | fixture factory passed to contracttest.BFFSessions | Available |
+| `RevocableSessionServiceContractFixture` | contracttest.BFFSessionStore and an injected clock | Available |
+| `RevocableSessionServiceContractOptions` | fixture factory passed to contracttest.BFFSessions | Available |
 | `runListableSessionServiceContractTests` | contracttest.BFFSessions | Available |
 | `runRevocableSessionServiceContractTests` | contracttest.BFFSessions | Available |
 

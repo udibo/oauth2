@@ -4,9 +4,53 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_exports.ts";
 
+// Go contract runners take fixture factories and explicit services directly.
+// The TypeScript options records group those same inputs in object properties.
+const contractInputs: Record<string, string> = {
+  UserServiceContractOptions: "arguments to contracttest.Users",
+  ClientServiceContractOptions: "arguments to contracttest.ClientAuthentication and ClientOwners",
+  ContractTokenStore: "contracttest.FamilyStore",
+  TokenStoreContractOptions: "fixture factory passed to contracttest.TokenPersistence",
+  TokenGeneratorContractOptions: "arguments to contracttest.TokenGenerator",
+  TokenPolicyContractOptions: "arguments to contracttest.TokenPolicy",
+  TokenExchangeContractOptions: "fixture factory passed to contracttest.Delegation",
+  DpopReplayStoreContractOptions: "fixture factory passed to contracttest.DPoPReplayStore",
+  DpopTokenStorageContractOptions: "fixture factory passed to contracttest.DPoPTokenStorage",
+  RotationTokenStore: "RefreshTokenStore",
+  TokenRotationBarriers: "contracttest.HeldClaimFixture.HoldNextInsert",
+  TokenRotationContractOptions: "fixture factories passed to contracttest.RefreshRotation, TokenPersistence and HeldClaims",
+  TokenRotationContractServices: "contracttest.HeldClaimFixture and RefreshTokenStore",
+  CodeExchangeBarriers: "contracttest.HeldClaimFixture.HoldNextInsert",
+  CodeExchangeContractOptions: "fixture factories passed to contracttest.CodeExchange, CodeClaims and HeldClaims",
+  CodeExchangeContractServices: "contracttest.ExchangeStore and GrantSubject",
+  DeviceCodeExchangeBarriers: "contracttest.HeldClaimFixture.HoldNextInsert",
+  DeviceCodeExchangeContractOptions: "fixture factories passed to contracttest.CodeExchange, CodeClaims and HeldClaims",
+  DeviceCodeExchangeContractServices: "contracttest.ExchangeStore and GrantSubject",
+  TokenReaderContractFixture: "reader, expected token and rejected token passed to contracttest.TokenReader",
+  TokenReaderContractOptions: "arguments to contracttest.TokenReader",
+  AuthorizationCodeServiceContractOptions: "fixture factory passed to contracttest.AuthorizationCodes",
+  DeviceAuthorizationServiceContractOptions: "fixture factory passed to contracttest.DeviceAuthorizations",
+  MfaStoreContractOptions: "fixture factory passed to contracttest.MFA",
+  PasskeyChallengeStoreContractOptions: "fixture factory passed to contracttest.Passkeys",
+  PasskeyStoreContractOptions: "fixture factory passed to contracttest.Passkeys",
+  TokenFlowStoreContractOptions: "fixture factory passed to contracttest.TokenFlows",
+  OtpStoreContractOptions: "fixture factories passed to contracttest.EmailCodes and SingleActiveEmailCodes",
+  RateLimitStoreContractOptions: "fixture factory passed to contracttest.RateLimits",
+  LockoutStoreContractOptions: "fixture factory passed to contracttest.Lockouts",
+  AuthRequestStorageContractOptions: "fixture factories passed to contracttest.AuthRequests, PrivateAuthRequests and IndependentAuthRequests",
+  DiscoveryCacheContractOptions: "fixture factory passed to contracttest.DiscoveryCache",
+  SessionStoreContractOptions: "fixture factory passed to contracttest.BFFSessions",
+  ListableSessionServiceContractFixture: "contracttest.BFFSessionStore and an injected clock",
+  ListableSessionServiceContractOptions: "fixture factory passed to contracttest.BFFSessions",
+  RevocableSessionServiceContractFixture: "contracttest.BFFSessionStore and an injected clock",
+  RevocableSessionServiceContractOptions: "fixture factory passed to contracttest.BFFSessions",
+};
+
 const implemented: Record<string, string> = {
   DEFAULT_MAX_RETURN_TO_LENGTH: "bff.DefaultMaxReturnToLength", SafeReturnToOptions: "bff.ReturnToOptions",
   safeReturnTo: "bff.SafeReturnTo", LoginContinuationOptions: "bff.LoginContinuationOptions", loginContinuation: "bff.LoginContinuation",
+  ...contractInputs,
+  ManualClock: "oauthtest.ManualClock",
   SIGNING_ALGORITHMS: "SigningAlgorithms", SigningAlgorithm: "JOSE algorithm string", SigningKey: "jose.JSONWebKey",
   generateSigningKey: "GenerateSigningKey", GenerateSigningKeyOptions: "algorithm argument to GenerateSigningKey",
   exportSigningKeyJwk: "json.Marshal on the private jose.JSONWebKey", importSigningKeyJwk: "ImportSigningKey",
@@ -220,7 +264,6 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (/^(IndexedDB|SessionStorage|LocalStorage|Browser)/.test(name) && file.startsWith("client/")) {
     return ["Browser API", "TypeScript"];
   }
-  if (Object.hasOwn(implemented, name)) return [implemented[name], "Available"];
   if (Object.hasOwn(partial, name)) return [partial[name][0], `Partial · ${issue(partial[name][1])}`];
   if (specifier.includes("/hono/bff")) return ["Pending", issue(432)];
   if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Framework-specific adapter", issue(434)];
