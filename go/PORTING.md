@@ -13,7 +13,7 @@ The module contains the direct client, resource verification and authorization s
 | The memory replay store requires an injected clock and uses one mutex for checking and recording a spend. | Two simultaneous checks for the same proof yield one winner. |
 | PKCE uses `crypto/rand`, `crypto/sha256` and raw URL-safe base64. | These implement S256 directly. The Basic credential encoder applies OAuth form escaping separately to each part before Base64. |
 | Reusable contract suites accept a fresh-store factory and a test clock. | Adapter authors can run the same named subtests. CI checks executed, passing contract IDs from `go test -json` against the shared catalog and `conformance/untested/go.yaml`. |
-| The HTTP error dependency uses an untagged Go pseudo-version. | A clean consumer can resolve the exact implementation via Go modules. A local workspace override is optional. |
+| The module depends on the published `github.com/udibo/http-error/go` v0.1.0. | A clean consumer can resolve the exact implementation via Go modules. A local workspace override is optional. |
 
 The `oauthcrypto` package uses Go’s standard library for HKDF, AES-GCM, PBKDF2 and SHA-256. `cipher.NewGCMWithRandomNonce` generates the 12-byte nonce and places it at the start of each sealed value, matching the shared wire format. JWK thumbprints use only the public members required for the key type.
 
