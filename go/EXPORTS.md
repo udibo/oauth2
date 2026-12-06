@@ -223,19 +223,19 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DeviceAuthorizationResponse` | DeviceAuthorizationResponse | Available |
 | `ErrorResponse` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
 | `OAuth2ErrorCode` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `challengeMethods` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `CODE_VERIFIER_MAX_LENGTH` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `CODE_VERIFIER_MIN_LENGTH` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `CODE_VERIFIER_PATTERN` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `challengeMethods` | ChallengeMethods (S256 built in) | Available |
+| `CODE_VERIFIER_MAX_LENGTH` | MaxVerifierLength | Available |
+| `CODE_VERIFIER_MIN_LENGTH` | MinVerifierLength | Available |
+| `CODE_VERIFIER_PATTERN` | ValidVerifier (includes length validation) | Available |
 | `generateCodeChallenge` | S256Challenge (S256) | Available |
 | `generateCodeVerifier` | NewVerifier | Available |
 | `generateState` | NewVerifier | Available |
-| `getChallengeMethod` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `validateCodeChallenge` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `getChallengeMethod` | ChallengeMethods.Lookup | Available |
+| `validateCodeChallenge` | ValidCodeChallenge | Available |
 | `validateCodeVerifier` | ValidVerifier | Available |
-| `verifyCodeChallenge` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `ChallengeMethod` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `ChallengeMethods` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `verifyCodeChallenge` | VerifyCodeChallenge | Available |
+| `ChallengeMethod` | ChallengeMethod | Available |
+| `ChallengeMethods` | ChallengeMethods | Available |
 | `encodeBasicAuth` | BasicAuth | Available |
 | `parseBasicAuth` | ParseBasicAuth | Available |
 | `tryParseBasicAuth` | ParseBasicAuth | Available |

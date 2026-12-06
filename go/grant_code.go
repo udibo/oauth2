@@ -2,7 +2,7 @@ package oauth2
 
 import (
 	"context"
-	"crypto/subtle"
+
 	"errors"
 	"io"
 	"mime"
@@ -42,6 +42,8 @@ type AuthorizationApproval struct {
 }
 
 type AuthorizationCodeGrant struct {
+	// ExtraChallengeMethods extends the default S256-only PKCE configuration.
+	ExtraChallengeMethods ChallengeMethods
 	// Approve authenticates the resource owner and obtains their consent using
 	// the application's session. It must respect the requested prompt modes.
 	Approve func(context.Context, *http.Request, AuthorizationPrompt) (AuthorizationApproval, error)
@@ -213,9 +215,11 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 		return "", oauthFailure("invalid_request")
 	}
 	challenge := q.Get("code_challenge")
-	if q.Get("code_challenge_method") != "S256" || len(challenge) < 43 || len(challenge) > 128 || strings.IndexFunc(challenge, func(c rune) bool {
-		return !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '-')
-	}) >= 0 {
+	method := q.Get("code_challenge_method")
+	if !q.Has("code_challenge_method") {
+		method = "S256"
+	}
+	if method == "" || s.options.AuthorizationCode.ExtraChallengeMethods.Lookup(method) == nil || !ValidCodeChallenge(challenge, method) {
 		return "", oauthFailure("invalid_request")
 	}
 	scope, err := scopeParameter(q)
@@ -280,10 +284,10 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if err != nil {
 		return "", err
 	}
-	if len(challenge) != 43 {
+	if method == "S256" && len(challenge) != 43 {
 		return "", oauthFailure("invalid_request")
 	}
-	code := AuthorizationCode{Resource: resource, GrantSubject: sub, Code: randomCredential(), RedirectURI: q.Get("redirect_uri"), Challenge: challenge, ChallengeMethod: "S256", Nonce: q.Get("nonce"), Authentication: copyAuth(approval.Authentication), ExpiresAt: s.options.Services.Clock().Add(10 * time.Minute)}
+	code := AuthorizationCode{Resource: resource, GrantSubject: sub, Code: randomCredential(), RedirectURI: q.Get("redirect_uri"), Challenge: challenge, ChallengeMethod: method, Nonce: q.Get("nonce"), Authentication: copyAuth(approval.Authentication), ExpiresAt: s.options.Services.Clock().Add(10 * time.Minute)}
 	if err = s.options.Services.AuthorizationCodes.SaveAuthorizationCode(r.Context(), code); err != nil {
 		return "", err
 	}
@@ -300,7 +304,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	return code.Code, nil
 }
 
-func (AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
+func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
 	store := s.AuthorizationCodes
 	value := r.Form.Get("code")
 	if value == "" {
@@ -347,7 +351,7 @@ func (AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, c 
 	if !ValidVerifier(verifier) {
 		return refused(oauthFailure("invalid_request"))
 	}
-	if code.User == nil || code.Client == nil || code.Client.ClientID() != c.Registration.Client.ClientID() || code.ChallengeMethod != "S256" || subtle.ConstantTimeCompare([]byte(code.Challenge), []byte(S256Challenge(verifier))) != 1 || code.RedirectURI == "" || code.RedirectURI != r.Form.Get("redirect_uri") {
+	if code.User == nil || code.Client == nil || code.Client.ClientID() != c.Registration.Client.ClientID() || !g.ExtraChallengeMethods.verify(verifier, code.Challenge, code.ChallengeMethod) || code.RedirectURI == "" || code.RedirectURI != r.Form.Get("redirect_uri") {
 		return refused(oauthFailure("invalid_grant"))
 	}
 	if err := checkBoundResource(s.ResourcePolicy, r.Form, code.Resource); err != nil {

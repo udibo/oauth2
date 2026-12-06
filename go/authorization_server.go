@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -208,6 +209,12 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 			return nil, errors.New("authorization code grant requires an atomic code store and approval handler")
 		}
 		copied := *g
+		copied.ExtraChallengeMethods = maps.Clone(g.ExtraChallengeMethods)
+		for name, transform := range copied.ExtraChallengeMethods {
+			if name == "S256" || name == "" || transform == nil || strings.IndexFunc(name, func(r rune) bool { return r <= 0x20 || r >= 0x7f }) >= 0 {
+				return nil, errors.New("invalid extra PKCE challenge method")
+			}
+		}
 		server.options.AuthorizationCode = &copied
 		server.grants[g.GrantType()] = copied
 		server.order = append(server.order, g.GrantType())
@@ -349,7 +356,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 			doc["request_uri_parameter_supported"] = false
 			doc["response_types_supported"] = []string{"code"}
 			doc["authorization_response_iss_parameter_supported"] = true
-			doc["code_challenge_methods_supported"] = []string{"S256"}
+			doc["code_challenge_methods_supported"] = append([]string{"S256"}, slices.Sorted(maps.Keys(s.options.AuthorizationCode.ExtraChallengeMethods))...)
 			doc["prompt_values_supported"] = []string{"none", "login", "consent"}
 		}
 		if s.options.Replay != nil {

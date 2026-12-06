@@ -2,6 +2,7 @@ package oauth2
 
 import (
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"net/url"
 	"strings"
@@ -57,9 +58,50 @@ func NewVerifier() string {
 	return randomCredential()
 }
 
+const (
+	MinVerifierLength = 43
+	MaxVerifierLength = 128
+)
+
+// ChallengeMethod transforms a verifier for storage and comparison.
+type ChallengeMethod func(string) string
+
+// ChallengeMethods contains application-defined transforms. S256 is built in.
+type ChallengeMethods map[string]ChallengeMethod
+
+func (m ChallengeMethods) Lookup(name string) ChallengeMethod {
+	if name == "" || name == "S256" {
+		return S256Challenge
+	}
+	return m[name]
+}
+
+// ValidCodeChallenge checks the wire grammar for standard challenge methods.
+// Custom formats belong to their registered transform.
+func ValidCodeChallenge(challenge, method string) bool {
+	if method == "" || method == "S256" || method == "plain" {
+		return ValidVerifier(challenge)
+	}
+	return challenge != ""
+}
+
+// VerifyCodeChallenge compares a verifier with a stored challenge using the
+// built-in S256 transform. Unknown methods are refused.
+func VerifyCodeChallenge(verifier, challenge, method string) bool {
+	return ChallengeMethods(nil).verify(verifier, challenge, method)
+}
+
+func (m ChallengeMethods) verify(verifier, challenge, method string) bool {
+	transform := m.Lookup(method)
+	if transform == nil || challenge == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(transform(verifier)), []byte(challenge)) == 1
+}
+
 // ValidVerifier checks the RFC 7636 verifier grammar.
 func ValidVerifier(s string) bool {
-	if len(s) < 43 || len(s) > 128 {
+	if len(s) < MinVerifierLength || len(s) > MaxVerifierLength {
 		return false
 	}
 	for _, c := range s {
