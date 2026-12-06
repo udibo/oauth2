@@ -55,6 +55,7 @@ const implemented: Record<string, string> = {
   encryptedCookieAuthRequestStorage: "bff.Options.EncryptedCookies", MemoryAuthRequestStorageFactory: "bff.Options.AuthRequests with oauth2.NewMemoryAuthRequestStorage",
   DEFAULT_MAX_RETURN_TO_LENGTH: "bff.DefaultMaxReturnToLength", SafeReturnToOptions: "bff.ReturnToOptions",
   safeReturnTo: "bff.SafeReturnTo", LoginContinuationOptions: "bff.LoginContinuationOptions", loginContinuation: "bff.LoginContinuation",
+  AuthorizationServerEndpoints: "endpoint fields of DirectClientOptions",
   jwtTokenGenerator: "NewJWTTokenGenerator", JwtTokenGeneratorOptions: "JWTTokenGeneratorOptions",
   acceptScope: "ResolveGrantScope", bindingExtensions: "GrantRequest.Confirmation", TokenRequestBinding: "GrantRequest.Confirmation",
   capAtFamilyExpiry: "TokenGenerationOptions.FamilyExpiresAt (before signing)", generateToken: "ServerServices.GenerateToken",

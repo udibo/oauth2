@@ -1,0 +1,58 @@
+package oauth2
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+)
+
+// UserInfo fetches the configured or discovered OIDC UserInfo endpoint. When
+// an ID token is present, its verified subject must match the UserInfo subject.
+// Supply the original authorization nonce when one was requested.
+func (c *DirectClient) UserInfo(ctx context.Context, token *ClientToken, nonce string) (result map[string]json.RawMessage, failure error) {
+	defer finishClientExchange(ctx, &failure)
+	if token == nil || token.AccessToken == "" {
+		return nil, errors.New("UserInfo requires an access token")
+	}
+	subject := ""
+	if token.IDToken != "" || nonce != "" {
+		claims, err := c.VerifyIDToken(ctx, token, nonce)
+		if err != nil {
+			return nil, err
+		}
+		subject = memberString(claims, "sub")
+	}
+	endpoint, err := c.endpoint(ctx, "userinfo_endpoint", c.options.UserInfoEndpoint)
+	if err != nil {
+		return nil, err
+	}
+	u, _ := url.Parse(endpoint)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := c.DoResource(ctx, req, u.Scheme+"://"+u.Host, token)
+	if err != nil {
+		return nil, err
+	}
+	body, err := readLimitedResponse(resp, 262144)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("UserInfo returned HTTP %d", resp.StatusCode)
+	}
+	claims, err := readMembers(body)
+	if err != nil {
+		return nil, err
+	}
+	got := memberString(claims, "sub")
+	if got == "" || subject != "" && got != subject {
+		return nil, errors.New("invalid UserInfo subject")
+	}
+	return claims, nil
+}

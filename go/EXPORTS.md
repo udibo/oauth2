@@ -293,7 +293,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AuthorizationCallbackResult` | ClientExchange from DirectClient.CallbackStoredResult | Available |
 | `AuthorizationRedirect` | AuthorizationRequest | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
 | `AuthorizedRequest` | *http.Request | Available |
-| `AuthorizationServerEndpoints` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `AuthorizationServerEndpoints` | endpoint fields of DirectClientOptions | Available |
 | `DeviceAuthorizationOptions` | Scope argument to DirectClient.StartDeviceAuthorization | Available |
 | `DirectClient` | DirectClient | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
 | `DirectClientOptions` | DirectClientOptions | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |

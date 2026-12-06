@@ -351,6 +351,13 @@ of that owner's ID.
 
 ## Backend for frontend
 
+The BFF proxy uses `Options.ProxyBase` and `ProxyOptions` for its fixed
+upstream, mount, prefix handling, request header allowlist and retry policy.
+It drops the session cookie, proof and CSRF headers, caller authorization,
+and connection-specific fields on every request. Repeated allowed fields
+keep their order. `BoundedSessionStore.MaxAge` lets the handler reject a
+browser cookie lifetime shorter than the store's advertised lifetime.
+
 `bff.Handler` serves login, callback, session and logout under `/auth`.
 The browser receives an opaque Secure, HttpOnly cookie with SameSite=Lax by
 default. Applications may set `SessionCookieSameSite`. The pending cookie
@@ -680,12 +687,13 @@ as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
 Resolving an unknown tenant to a nil server fails closed.
 
-The BFF proxy uses `Options.ProxyBase` and `ProxyOptions` for its fixed
-upstream, mount, prefix handling, request header allowlist and retry policy.
-It drops the session cookie, proof and CSRF headers, caller authorization,
-and connection-specific fields on every request. Repeated allowed fields
-keep their order. `BoundedSessionStore.MaxAge` lets the handler reject a
-browser cookie lifetime shorter than the store's advertised lifetime.
+Direct clients can pin each protocol endpoint separately. A fixed authorization
+endpoint requires the configured issuer in the callback by default. A host that
+knows the provider omits the RFC 9207 parameter may explicitly configure that
+policy. A supplied issuer must always match the saved request. `UserInfo`
+requires a subject and compares it with the verified ID token when present.
+Protected requests can answer one DPoP nonce challenge with a fresh proof when
+their body is replayable.
 
 Custom grants receive `ServerServices`. `ResolveGrantScope` applies the
 application's scope policy. `GenerateToken` uses the configured policy and
