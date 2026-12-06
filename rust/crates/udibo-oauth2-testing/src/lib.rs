@@ -15,6 +15,9 @@ mod memory;
 #[cfg_attr(docsrs, doc(cfg(feature = "identity")))]
 pub mod passkeys;
 pub mod server;
+#[cfg(feature = "tenant")]
+#[cfg_attr(docsrs, doc(cfg(feature = "tenant")))]
+pub mod tenant;
 
 pub use memory::*;
 

@@ -61,6 +61,8 @@ pub mod passkey_store;
 pub mod rate_limit_store;
 #[cfg(feature = "bff")]
 pub mod session_store;
+#[cfg(feature = "tenant")]
+pub mod tenant;
 pub mod token_exchange;
 #[cfg(feature = "identity")]
 pub mod token_flow_store;
@@ -770,6 +772,8 @@ pub use crate::{
     run_rate_limit_store_contract_tests, run_revocable_session_service_contract_tests,
     run_token_flow_store_contract_tests,
 };
+#[cfg(feature = "tenant")]
+pub use crate::{run_tenant_contract_tests, run_tenant_deregister_contract_tests};
 #[cfg(feature = "identity")]
 pub use identity_session::{
     ListableSessionServiceFixture, RevocableSessionServiceFixture, SessionState,
@@ -788,5 +792,12 @@ pub use passkey_store::{PasskeyChallengeStoreFixture, PasskeyStoreFixture};
 pub use rate_limit_store::RateLimitStoreFixture;
 #[cfg(feature = "bff")]
 pub use session_store::SessionStoreFixture;
+#[cfg(feature = "tenant")]
+pub use tenant::{
+    TenantContractClient, TenantContractFixture, TenantContractGrant,
+    TenantContractMachineClientOptions, TenantContractMachinePermission, TenantContractProfile,
+    TenantContractSignInOptions, TenantContractSubject, TenantContractTokens,
+    TenantDeregisterFixture,
+};
 #[cfg(feature = "identity")]
 pub use token_flow_store::TokenFlowStoreFixture;

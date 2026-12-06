@@ -265,8 +265,8 @@
     },
     "testing/tenant.ts": {
       "crate": "udibo-oauth2-testing",
-      "module": "",
-      "planned": "Not ported yet: tracked by the parity audit."
+      "module": "tenant",
+      "feature": "tenant"
     },
     "testing/passkey-authenticator.ts": {
       "crate": "udibo-oauth2-testing",
@@ -455,7 +455,7 @@
     "testing/contract/tenant.ts": {
       "crate": "udibo-oauth2-testing",
       "module": "contract",
-      "planned": "Not ported yet: tracked by the parity audit."
+      "feature": "tenant"
     },
     "testing/contract/token-exchange.ts": {
       "crate": "udibo-oauth2-testing",
@@ -1684,6 +1684,14 @@
     },
     "testing/server.ts#MemoryAuthorizationServerClientSeed": {
       "name": "MemoryAuthorizationServerBuilder::client"
+    },
+    "testing/tenant.ts#createFakeTenant": {
+      "name": "FakeTenant::new",
+      "note": "It is synchronous; the tenant implements transport::HttpClient in place of a fetch, and handle() serves it on a router."
+    },
+    "testing/contract/tenant.ts#TenantContractOptions": {
+      "name": "TenantContractFixture",
+      "note": "A trait the fixture type implements; `new` builds one per case and may hand out a handle to one shared tenant. Deregistration cases need TenantDeregisterFixture and run_tenant_deregister_contract_tests!."
     }
   }
 }
