@@ -123,8 +123,8 @@ func (l AccountLockout) Reset(ctx context.Context, user string) error {
 }
 
 // CheckPassword applies the reservation to a stable, server-resolved user ID.
-// Successful authentication clears the account. An error from the verifier
-// leaves the attempt counted because the password may have been checked.
+// Successful authentication clears the account. ErrPasswordNotChecked releases the reservation. Other verifier errors
+// leave the attempt counted because the password may have been checked.
 func (l AccountLockout) CheckPassword(ctx context.Context, user string, verify func(context.Context) (bool, error)) (bool, error) {
 	if user == "" || verify == nil {
 		return false, errors.New("missing account or credential verifier")
@@ -140,6 +140,9 @@ func (l AccountLockout) CheckPassword(ctx context.Context, user string, verify f
 		return false, nil
 	}
 	ok, err := verify(ctx)
+	if errors.Is(err, ErrPasswordNotChecked) {
+		return false, l.ReleaseAttempt(ctx, user)
+	}
 	if err != nil || !ok {
 		return false, err
 	}

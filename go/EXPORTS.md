@@ -351,7 +351,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `DEFAULT_PBKDF2_ITERATIONS` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `DEFAULT_PBKDF2_ITERATIONS` | identity.DefaultPasswordIterations | Available |
 | `generateSalt` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `hashPassword` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `LEGACY_PBKDF2_ITERATIONS` | identity.LegacyPasswordIterations | Available |
@@ -360,7 +360,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `PasswordHashParams` | identity.PasswordParams | Available |
 | `PasswordIdentityService` | identity.PasswordHasher | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
 | `PasswordIdentityServiceOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `PBKDF2_SHA256` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `PBKDF2_SHA256` | identity.PBKDF2SHA256 | Available |
 | `verifyPassword` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `classifyIdentifier` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `createIdentifierResolver` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -577,14 +577,14 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `LegacyPasswordVerifier` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `PasswordNotCheckedError` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `findLegacyVerifier` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `verifyLegacyPassword` | identity.VerifyImportedPassword (bcrypt and scrypt) | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
+| `LegacyPasswordVerifier` | identity.LegacyPasswordVerifier | Available |
+| `PasswordNotCheckedError` | identity.ErrPasswordNotChecked | Available |
+| `findLegacyVerifier` | identity.FindLegacyVerifier | Available |
+| `verifyLegacyPassword` | identity.VerifyLegacyPassword | Available |
 | `PhcHash` | identity.PHCHash | Available |
 | `parsePhc` | identity.ParsePHC | Available |
-| `Pbkdf2VerifierOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `pbkdf2Verifier` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `Pbkdf2VerifierOptions` | identity.PBKDF2Verifier.Name | Available |
+| `pbkdf2Verifier` | identity.PBKDF2Verifier | Available |
 
 ## `@udibo/oauth2/hono/resource-server`
 

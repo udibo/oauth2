@@ -9,6 +9,10 @@ const implemented: Record<string, string> = {
   MemoryAuthRequestStorage: "MemoryAuthRequestStorage", MemoryAuthRequestStorageOptions: "NewMemoryAuthRequestStorage parameters",
   runAuthRequestStorageContractTests: "contracttest.AuthRequests, PrivateAuthRequests and IndependentAuthRequests",
   matchRedirectUri:"MatchRedirectURI", isPublicSuffix:"IsPublicSuffix",
+  DEFAULT_PBKDF2_ITERATIONS: "identity.DefaultPasswordIterations", PBKDF2_SHA256: "identity.PBKDF2SHA256",
+  LegacyPasswordVerifier: "identity.LegacyPasswordVerifier", findLegacyVerifier: "identity.FindLegacyVerifier",
+  verifyLegacyPassword: "identity.VerifyLegacyPassword", PasswordNotCheckedError: "identity.ErrPasswordNotChecked",
+  pbkdf2Verifier: "identity.PBKDF2Verifier", Pbkdf2VerifierOptions: "identity.PBKDF2Verifier.Name",
   LEGACY_PBKDF2_ITERATIONS:"identity.LegacyPasswordIterations",
   honoIdentityRoutes:"identity.NewHandler", HonoIdentityOptions:"identity.HandlerOptions",
   runAuthorizationCodeServiceContractTests:"contracttest.AuthorizationCodes and issuer code generation tests",
@@ -94,7 +98,6 @@ const implemented: Record<string, string> = {
 const partial: Record<string, [string, number]> = {
   HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
   MemorySessionStore:["bff.MemorySessionStore",432],
-  verifyLegacyPassword:["identity.VerifyImportedPassword (bcrypt and scrypt)",430],
   PasskeyService:["identity/passkey.Service",431],PasskeyServiceOptions:["identity/passkey.Options",431],
   MfaService:["identity.MFA",430], PasswordIdentityService:["identity.PasswordHasher",430],
   PasswordGrant: ["PasswordGrant",428], PasswordGrantOptions:["PasswordGrant.Authenticate",428], PasswordGrantServices:["ServerServices and PasswordGrant.Authenticate",428],

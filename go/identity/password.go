@@ -118,6 +118,10 @@ type PHCHash struct {
 
 // ParsePHC decodes an imported password hash without running its algorithm.
 func ParsePHC(value string) (*PHCHash, error) {
+	return parsePHC(value, false)
+}
+
+func parsePHC(value string, allowPadding bool) (*PHCHash, error) {
 	invalid := errors.New("invalid PHC password hash")
 	if !strings.HasPrefix(value, "$") {
 		return nil, invalid
@@ -153,10 +157,10 @@ func ParsePHC(value string) (*PHCHash, error) {
 		return nil, invalid
 	}
 	for i, f := range fields {
-		if f == "" || strings.ContainsAny(f, "\r\n") {
+		if f == "" {
 			return nil, invalid
 		}
-		data, err := base64.RawStdEncoding.Strict().DecodeString(f)
+		data, err := decodePasswordBase64(f, allowPadding)
 		if err != nil {
 			return nil, invalid
 		}
@@ -167,4 +171,15 @@ func ParsePHC(value string) (*PHCHash, error) {
 		}
 	}
 	return p, nil
+}
+
+func decodePasswordBase64(value string, allowPadding bool) ([]byte, error) {
+	if strings.ContainsAny(value, "\r\n") {
+		return nil, errors.New("invalid password base64")
+	}
+	encoding := base64.RawStdEncoding
+	if allowPadding && strings.HasSuffix(value, "=") {
+		encoding = base64.StdEncoding
+	}
+	return encoding.Strict().DecodeString(value)
 }

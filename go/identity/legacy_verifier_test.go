@@ -1,0 +1,143 @@
+package identity_test
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/udibo/oauth2/go/identity"
+)
+
+func TestImportedPBKDF2(t *testing.T) {
+	v := identity.PBKDF2Verifier{}
+	if v.ID() != "pbkdf2" || (identity.PBKDF2Verifier{Name: "django"}).ID() != "django" {
+		t.Fatal("wrong verifier ID")
+	}
+	for _, tc := range []struct{ password, encoded string }{
+		{"correct horse battery staple", "pbkdf2_sha256$100000$saltysaltZ12$EQSwFOiYCoPexswCmQxKexbKLdLHxTCke89Wx+gNvTs="},
+		{"correct horse battery staple", "$pbkdf2-sha256$i=100000$AQIDBAUGBwgJCgsMDQ4PEA$ftOFRW9rEf44G4LTTpOER237yEdk9NMG/2LcdIRmFaQ"},
+		{"päss", "$pbkdf2-sha1$rounds=1$c2FsdA==$8zA11a8XrCanW1PF6SXY9A=="},
+		{"päss", "pbkdf2_sha512$2$salt$k8Jcr5ecoTSUhMopzxkGny+niQ5GI+p/E5eVT5/tBj5L/0kSEuhYIS+hmeOhlNotwAkkGLhHqLFkCUe6PwEujQ=="},
+		{"päss", "pbkdf2_sha256$2$salt$Ec51fziCXiee3LOoTXtGqrB9UPAwkeKdvK4QgwRkAJ63mLRE1W6cTuzeX89EsmHMURm5ay60R6hQYYXcOZtQSA=="},
+	} {
+		if !v.CanVerify(tc.encoded) {
+			t.Fatal("unrecognized credential")
+		}
+		ok, err := identity.VerifyImportedPassword(t.Context(), tc.password, tc.encoded)
+		if !ok || err != nil {
+			t.Fatal("valid import refused", err)
+		}
+		ok, err = identity.VerifyLegacyPassword(t.Context(), []identity.LegacyPasswordVerifier{v}, "wrong", tc.encoded)
+		if ok || err != nil {
+			t.Fatal("wrong password accepted", err)
+		}
+	}
+}
+
+func TestImportedPBKDF2Bounds(t *testing.T) {
+	b64 := func(n int) string { return base64.StdEncoding.EncodeToString(make([]byte, n)) }
+	v := identity.PBKDF2Verifier{}
+	for _, s := range []string{
+		"pbkdf2_sha256$500000$salt$" + b64(64),
+		"$pbkdf2-sha256$i=1$" + b64(1024) + "$" + b64(16),
+	} {
+		if !v.CanVerify(s) {
+			t.Fatal("refused supported boundary")
+		}
+	}
+	for _, s := range []string{
+		"pbkdf2_sha256$500001$salt$" + b64(64), "pbkdf2_sha1$1000000$salt$" + b64(64),
+		"pbkdf2_sha256$1$salt$", "pbkdf2_sha256$1$salt$" + b64(15), "pbkdf2_sha256$1$salt$" + b64(65),
+		"pbkdf2_sha256$1$" + strings.Repeat("x", 1025) + "$" + b64(32),
+		"$pbkdf2-sha256$i=1$" + b64(1025) + "$" + b64(32),
+		"pbkdf2_sha256$1$salt$" + strings.Repeat("A", 2048),
+		"pbkdf2_sha256$0$salt$" + b64(32), "pbkdf2_md5$1$salt$" + b64(32),
+		"pbkdf2_sha256$4294967297$salt$" + b64(32), "pbkdf2_sha256$1$salt$%%%%",
+		"$pbkdf2-sha256$i=1,rounds=2$c2FsdA$" + b64(32), "$pbkdf2-sha256$i=1$$" + b64(32),
+	} {
+		if v.CanVerify(s) {
+			t.Fatal("accepted malformed or excessive work factor")
+		}
+		if ok, err := v.Verify(t.Context(), "password", s); ok || err != nil {
+			t.Fatal("invalid import", err)
+		}
+	}
+}
+
+type legacyVerifier struct {
+	recognize func(string) bool
+	check     func(context.Context, string, string) (bool, error)
+}
+
+func (legacyVerifier) ID() string                                            { return "application" }
+func (v legacyVerifier) CanVerify(s string) bool                             { return v.recognize(s) }
+func (v legacyVerifier) Verify(c context.Context, p, s string) (bool, error) { return v.check(c, p, s) }
+
+func TestLegacyVerifierSelection(t *testing.T) {
+	match := func(string) bool { return true }
+	broken := legacyVerifier{recognize: func(string) bool { panic("bad recognizer") }}
+	never := legacyVerifier{recognize: func(string) bool { t.Fatal("tried another verifier after a match"); return false }}
+	for _, tc := range []struct {
+		name  string
+		check func(context.Context, string, string) (bool, error)
+		want  bool
+		err   error
+	}{
+		{"verified", func(context.Context, string, string) (bool, error) { return true, nil }, true, nil},
+		{"mismatch", func(context.Context, string, string) (bool, error) { return false, nil }, false, nil},
+		{"error", func(context.Context, string, string) (bool, error) { return true, errors.New("remote error") }, false, nil},
+		{"panic", func(context.Context, string, string) (bool, error) { panic("verifier failed") }, false, nil},
+		{"unchecked", func(context.Context, string, string) (bool, error) {
+			return false, fmt.Errorf("budget: %w", identity.ErrPasswordNotChecked)
+		}, false, identity.ErrPasswordNotChecked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selected := &legacyVerifier{recognize: match, check: tc.check}
+			list := []identity.LegacyPasswordVerifier{nil, broken, selected, never}
+			if identity.FindLegacyVerifier(list, "hash") != selected {
+				t.Fatal("unexpected verifier")
+			}
+			got, err := identity.VerifyLegacyPassword(t.Context(), list, "pw", "hash")
+			if got != tc.want || !errors.Is(err, tc.err) {
+				t.Fatal(got, err)
+			}
+		})
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if ok, err := identity.VerifyLegacyPassword(ctx, []identity.LegacyPasswordVerifier{never}, "pw", "hash"); ok || !errors.Is(err, context.Canceled) {
+		t.Fatal(ok, err)
+	}
+	if ok, err := identity.VerifyLegacyPassword(t.Context(), nil, "pw", "hash"); ok || err != nil {
+		t.Fatal(ok, err)
+	}
+}
+
+func TestLockoutUncheckedImport(t *testing.T) {
+	clock := func() time.Time { return time.Unix(10, 0) }
+	store, err := identity.NewMemoryLockoutStore(identity.MemoryLockoutOptions{Clock: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := identity.AccountLockout{Store: store, Clock: clock, MaxAttempts: 1}
+	ctx := t.Context()
+	if ok, err := l.CheckPassword(ctx, "user", func(context.Context) (bool, error) {
+		return false, fmt.Errorf("budget: %w", identity.ErrPasswordNotChecked)
+	}); ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if st, err := l.Status(ctx, "user"); err != nil || st.Locked || st.Failures != 0 {
+		t.Fatal("unchecked attempt counted", st, err)
+	}
+	remoteErr := errors.New("remote timeout")
+	if ok, err := l.CheckPassword(ctx, "user", func(context.Context) (bool, error) { return false, remoteErr }); ok || !errors.Is(err, remoteErr) {
+		t.Fatal(ok, err)
+	}
+	if st, err := l.Status(ctx, "user"); err != nil || !st.Locked || st.Failures != 1 {
+		t.Fatal("remote attempt uncounted", st, err)
+	}
+}
