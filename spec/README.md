@@ -15,6 +15,7 @@ or behavior differ.
 | [`exchange.yaml`](exchange.yaml) | What the authorization code and device code grants do with each outcome of the token store's exchange (`exchanged`, `claimed`, `refused`, and a store that fails): the one rule that settles a store's error, whether the presented code is spent, whether a replay is checked, and the error answered. |
 | [`bff.yaml`](bff.yaml) | What a backend-for-frontend answers on the wire: default routes and cookie names, the CSRF default and header, the session JSON a browser client reads, redirect statuses, refusals, proxying and refresh. Each entry names the BFF conformance scenarios that check it in every language. |
 | [`metadata.yaml`](metadata.yaml) | The discovery fields the authorization server advertises, the conditions under which each appears, and the order of the built-in grant types in `grant_types_supported`. |
+| [`check.yaml`](check.yaml) | What a permission-check client accepts from a check endpoint's answer: a JSON object naming its subject, echoing the resource asked about, and holding `true` or `false` for every asked permission. `conformance/vectors/check-answer.json` replays each rule. |
 
 Each file has a JSON Schema (draft 2020-12) in [`schema/`](schema/) with the
 same base name. The TypeScript check is `typescript/src/spec.test.ts`: it

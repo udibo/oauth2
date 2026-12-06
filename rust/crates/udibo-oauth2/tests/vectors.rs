@@ -305,3 +305,91 @@ fn redirect_uri_vectors() {
         );
     }
 }
+
+#[cfg(feature = "client")]
+mod check_answer {
+    use std::collections::BTreeMap;
+
+    use bytes::Bytes;
+    use serde::Deserialize;
+    use serde_json::Value;
+    use udibo_oauth2::client::{CheckPermissionsOptions, CheckResource, check_permissions};
+    use udibo_oauth2::error::ErrorCode;
+    use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
+
+    use super::load;
+
+    #[derive(Deserialize)]
+    struct Vectors {
+        cases: Vec<Case>,
+    }
+
+    #[derive(Deserialize)]
+    struct Case {
+        name: String,
+        permissions: Vec<String>,
+        resource: Option<CheckResource>,
+        answer: Value,
+        accepted: bool,
+        result: Option<Answer>,
+    }
+
+    #[derive(Deserialize)]
+    struct Answer {
+        subject: String,
+        resource: Option<CheckResource>,
+        results: BTreeMap<String, bool>,
+    }
+
+    struct Answering(Value);
+
+    #[async_trait::async_trait]
+    impl HttpClient for Answering {
+        async fn send(
+            &self,
+            _request: http::Request<Bytes>,
+            _limits: HttpLimits,
+        ) -> Result<http::Response<Bytes>, HttpError> {
+            Ok(http::Response::builder()
+                .header(http::header::CONTENT_TYPE, "application/json")
+                .body(Bytes::from(self.0.to_string()))
+                .unwrap_or_default())
+        }
+    }
+
+    #[test]
+    fn check_answer_vectors() {
+        let vectors: Vectors = load("check-answer.json");
+        for case in vectors.cases {
+            let mut options = CheckPermissionsOptions::new(
+                "https://tenant.example.com/api/check",
+                "token-1",
+                case.permissions.clone(),
+            );
+            if let Some(resource) = case.resource.clone() {
+                options = options.with_resource(resource);
+            }
+            let answered = futures_executor::block_on(check_permissions(
+                &Answering(case.answer.clone()),
+                &options,
+            ));
+            match (case.accepted, answered, case.result) {
+                (true, Ok(result), Some(expected)) => {
+                    assert_eq!(result.subject, expected.subject, "{}", case.name);
+                    assert_eq!(result.resource, expected.resource, "{}", case.name);
+                    assert_eq!(result.results, expected.results, "{}", case.name);
+                }
+                (false, Err(error), None) => {
+                    assert_eq!(error.code(), ErrorCode::Server, "{}", case.name);
+                    assert!(error.is_upstream(), "{} is not marked upstream", case.name);
+                }
+                (accepted, answered, _) => {
+                    panic!(
+                        "{}: expected accepted={accepted}, got {answered:?}",
+                        case.name
+                    )
+                }
+            }
+        }
+    }
+}

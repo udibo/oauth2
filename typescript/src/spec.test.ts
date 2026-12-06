@@ -232,6 +232,7 @@ describe("spec files", () => {
   it("has only the files and sections these tests check", () => {
     const checked: Record<string, string[]> = {
       "bff.yaml": ["defaults", "rules"],
+      "check.yaml": ["rules"],
       "defaults.yaml": ["defaults"],
       "endpoints.yaml": ["endpoints"],
       "errors.yaml": ["errors", "responses"],
@@ -823,6 +824,27 @@ describe("TypeScript matches spec/scope.yaml", () => {
       );
     });
   }
+});
+
+describe("spec/check.yaml is replayed by conformance/vectors/check-answer.json", () => {
+  const rules = readSpec<{ rules: { id: string }[] }>("check.yaml").rules.map(
+    (rule) => rule.id,
+  );
+  const { cases } = JSON.parse(
+    readFileSync(
+      new URL("../../conformance/vectors/check-answer.json", import.meta.url),
+      "utf8",
+    ),
+  ) as { cases: { name: string; rule: string }[] };
+
+  it("names a rule in every case and exercises every rule", () => {
+    expect(
+      cases
+        .filter((entry) => !rules.includes(entry.rule))
+        .map((entry) => entry.name),
+    ).toEqual([]);
+    expect(new Set(cases.map((entry) => entry.rule))).toEqual(new Set(rules));
+  });
 });
 
 describe("TypeScript matches spec/expiry.yaml", () => {
