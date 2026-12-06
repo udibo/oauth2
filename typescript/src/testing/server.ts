@@ -329,6 +329,7 @@ export async function createMemoryAuthorizationServer<
   if (enabledGrants.password) {
     grants.password = new PasswordGrant<App>({
       clock,
+      allowRefreshToken: enabledGrants.refreshToken,
     });
   }
   if (enabledGrants.deviceCode) {
