@@ -1,0 +1,8 @@
+import type { AuthenticateUserFn } from "@udibo/oauth2/server/authorization";
+import { BasicScope } from "@udibo/oauth2/server";
+import type {
+  ScopeInterface,
+} from "@udibo/oauth2/server";
+import type { Other } from "./other.ts";
+let f: AuthenticateUserFn<AppUser>;
+let s: ScopeInterface = new BasicScope("a");

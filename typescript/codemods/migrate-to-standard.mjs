@@ -187,10 +187,10 @@ export function mapArguments(
         out.push(undefined);
         continue;
       }
-      const local = (text) =>
+      const filled = (text) =>
         text.replace(/\b\w+\b/g, (word) => need(word) ?? word);
-      const client = local(given.client ?? fallback.client ?? "Client");
-      const user = local(given.user ?? fallback.user ?? "unknown");
+      const client = given.client ?? filled(fallback.client ?? "Client");
+      const user = given.user ?? filled(fallback.user ?? "unknown");
       out.push(
         client === "any" && user === "any"
           ? "any"
@@ -459,6 +459,8 @@ export function migrate(src) {
   }
 
   let text = "";
+  let afterLastImport = 0;
+  let importLineStart;
   const ordered = [...named].sort((a, b) => a.start - b.start);
   let tokenIndex = 0;
   for (const declaration of ordered) {
@@ -480,6 +482,7 @@ export function migrate(src) {
         tokens[tokenIndex].text.startsWith("\n")
       ) {
         text = text.replace(/[ \t]*$/, "");
+        importLineStart = text.length;
         const rest = tokens[tokenIndex].text.slice(1);
         text += rest;
         tokenIndex++;
@@ -497,6 +500,8 @@ export function migrate(src) {
       list +
       src.slice(tokens[declaration.close].end, declaration.end);
     tokenIndex = declaration.tokenEnd + 1;
+    afterLastImport = text.length;
+    importLineStart = undefined;
   }
   text += emit(tokenIndex, tokens.length);
 
@@ -507,21 +512,17 @@ export function migrate(src) {
       const specifier = local === word ? word : `${word} as ${local}`;
       byModule.set(module, [...(byModule.get(module) ?? []), specifier]);
     }
-    const lastImport = ordered.at(-1);
-    const insertAt = text.indexOf(
-      "\n",
-      text.indexOf(src.slice(lastImport.start, lastImport.end)),
-    );
+    const newline = text.indexOf("\n", afterLastImport);
+    const insertAt =
+      importLineStart ?? (newline === -1 ? text.length : newline + 1);
     const lines = [...byModule]
       .map(
         ([module, words]) =>
           `import type { ${words.sort().join(", ")} } from "${module}";`,
       )
       .join("\n");
-    text =
-      insertAt === -1
-        ? `${text}\n${lines}\n`
-        : `${text.slice(0, insertAt + 1)}${lines}\n${text.slice(insertAt + 1)}`;
+    const before = text.slice(0, insertAt);
+    text = `${before}${before === "" || before.endsWith("\n") ? "" : "\n"}${lines}\n${text.slice(insertAt)}`;
   }
 
   for (const [local, imported] of exportOf) {
