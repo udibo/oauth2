@@ -655,6 +655,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-app-with-external-auth"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "http",
+ "http-body-util",
+ "serde_json",
+ "tokio",
+ "tower",
+ "udibo-oauth2",
+ "udibo-oauth2-axum",
+ "udibo-oauth2-testing",
+ "url",
+]
+
+[[package]]
 name = "example-app-with-own-auth"
 version = "0.0.0"
 dependencies = [

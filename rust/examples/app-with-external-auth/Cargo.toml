@@ -1,0 +1,25 @@
+[package]
+name = "example-app-with-external-auth"
+description = "A backend-for-frontend and resource server that sign users in with an external OpenID provider and check its tokens by introspection."
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+axum = { workspace = true, features = ["http1", "json", "tokio"] }
+http.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal"] }
+udibo-oauth2 = { workspace = true, features = ["aws-lc-rs", "bff", "client", "resource", "reqwest"] }
+udibo-oauth2-axum = { path = "../../crates/udibo-oauth2-axum", features = ["bff", "resource", "reqwest"] }
+url.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+tower = { workspace = true, features = ["util"] }
+udibo-oauth2-testing = { path = "../../crates/udibo-oauth2-testing", features = ["bff"] }
+
+[lints]
+workspace = true
