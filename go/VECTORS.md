@@ -9,7 +9,6 @@ The Go tests execute every row of `basic-auth.json`, `error-responses.json`,
 `grant-type.json` and all
 four `bff-*.json` files.
 
-In `legacy-password-hashes.json` every bcrypt and scrypt row is verified.
-The six Argon2 rows assert an unsupported format. Go's crypto package lacks
-Argon2d and version 16 support. The fixture permits a language to omit a
-format verifier. Imported Argon2 credentials remain tracked in #430.
+Go verifies every bcrypt, scrypt and Argon2 row in
+`legacy-password-hashes.json`, including Argon2d, Argon2i and Argon2id,
+versions 16 and 19, and wrong-password cases.

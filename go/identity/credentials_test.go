@@ -189,12 +189,6 @@ func TestImportedPasswordVectors(t *testing.T) {
 		for _, row := range rows {
 			t.Run(format+"/"+row.Name, func(t *testing.T) {
 				got, err := identity.VerifyImportedPassword(t.Context(), row.Password, row.Hash)
-				if format == "argon2" {
-					if got || err != identity.ErrPasswordFormat {
-						t.Fatal("unsupported Argon2 import accepted", err)
-					}
-					return
-				}
 				if err != nil || got != row.Matches {
 					t.Fatal("match", got, err)
 				}

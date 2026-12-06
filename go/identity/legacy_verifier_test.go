@@ -141,3 +141,17 @@ func TestLockoutUncheckedImport(t *testing.T) {
 		t.Fatal("remote attempt uncounted", st, err)
 	}
 }
+
+func TestArgon2MigrationLimits(t *testing.T) {
+	const suffix = "$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc"
+	for _, prefix := range []string{"$argon2id$v=20$m=65536,t=2,p=1", "$argon2id$v=19$m=0,t=2,p=1", "$argon2id$v=19$m=65537,t=1,p=1", "$argon2id$v=19$m=65536,t=5,p=1", "$argon2id$v=19$m=32,t=2,p=17", "$argon2id$v=19$m=32,t=0,p=0", "$argon2id$v=19$m=32,t=1,m=32"} {
+		if ok, err := identity.Argon2Verifier.Verify(t.Context(), "password", prefix+suffix); err != nil || ok {
+			t.Fatal("invalid import accepted", err)
+		}
+	}
+	verifiers := []identity.LegacyPasswordVerifier{identity.Argon2Verifier, identity.BcryptVerifier, identity.ScryptVerifier}
+	ok, err := identity.VerifyLegacyPassword(t.Context(), verifiers, "password", "$argon2id$v=19$m=65536,t=2,p=1"+suffix)
+	if err != nil || !ok {
+		t.Fatal("service migration verifier", err)
+	}
+}
