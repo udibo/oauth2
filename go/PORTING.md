@@ -164,6 +164,11 @@ the requested permissions. A missing or non-boolean decision, a mismatched
 resource, or a malformed response fails the check before it returns any grants.
 
 
+The identity service accepts a default rate limiter and per-flow overrides.
+Its optional `LogOnly` mode reports observed limits and account locks
+through `IdentityEvent.Enforced`. Credential verification and protection
+store errors still determine whether the service can authenticate a user.
+
 The test authenticator accepts per-ceremony registration and assertion options,
 including an offered algorithm, a same-RP origin, UV and backup flags, and
 a reported counter. Its stored key always has the matching COSE algorithm.

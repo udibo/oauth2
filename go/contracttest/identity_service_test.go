@@ -469,3 +469,49 @@ func TestAccountLifecycleObserver(t *testing.T) {
 		t.Fatal(err, events)
 	}
 }
+
+func TestIdentityObservedLimits(t *testing.T) {
+	f := identityUserFixture(t)
+	clock := func() time.Time { return time.Unix(100, 0) }
+	limiter := &identity.RateLimiter{Store: identity.NewMemoryRateLimitStore(), Clock: clock, Limit: 1}
+	locks, err := identity.NewMemoryLockoutStore(identity.MemoryLockoutOptions{Clock: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []identity.IdentityEvent
+	cfg := identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10}, FailedSignInFloor: new(time.Duration(0)), RateLimiter: limiter, LogOnly: true, Lockout: identity.AccountLockout{Store: locks, Clock: clock, MaxAttempts: 1}, OnEvent: func(_ context.Context, e identity.IdentityEvent) { events = append(events, e) }}
+	service, err := identity.NewService(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := f.Profile(1)
+	id, err := service.SignUp(t.Context(), "valid password", p.Profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if got, err := service.SignIn(t.Context(), p.Identifier, "wrong"); err != nil || got != "" {
+			t.Fatal("bad password authenticated", got, err)
+		}
+	}
+	got, err := service.SignIn(t.Context(), p.Identifier, "valid password")
+	if err != nil || got != id {
+		t.Fatal("observation blocked valid credential", err)
+	}
+	seen := map[string]bool{}
+	for _, e := range events {
+		if e.Enforced {
+			t.Fatal("marked observed protection as enforced", e.Kind)
+		}
+		seen[e.Kind] = true
+	}
+	for _, kind := range []string{"lockout", "sign_in.locked", "sign_in.rate_limited", "sign_in.succeeded"} {
+		if !seen[kind] {
+			t.Fatal("missing audit event", kind)
+		}
+	}
+	limiter.Store = nil
+	if got, err = service.SignIn(t.Context(), p.Identifier, "valid password"); err == nil || got != "" {
+		t.Fatal("rate store failure admitted")
+	}
+}

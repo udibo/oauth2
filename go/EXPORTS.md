@@ -358,7 +358,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `PasswordCredential` | identity.PasswordCredential | Available |
 | `PasswordHasherLike` | identity.CredentialHasher | Available |
 | `PasswordHashParams` | identity.PasswordParams | Available |
-| `PasswordIdentityService` | identity.PasswordHasher | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
+| `PasswordIdentityService` | identity.PasswordHasher | Available |
 | `PasswordIdentityServiceOptions` | identity.PasswordHasher fields | Available |
 | `PBKDF2_SHA256` | identity.PBKDF2SHA256 | Available |
 | `verifyPassword` | identity.PasswordHasher.Verify with credential parameters | Available |
@@ -398,8 +398,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ConsumeSignInLinkOptions` | identity.ConsumeSignInLinkOptions | Available |
 | `ConsumeSignInLinkResult` | identity.LinkResult | Available |
 | `IdentityRateLimiters` | identity.ServiceOptions.SignInLimiter and the five identity.MailOptions limiters | Available |
-| `IdentityService` | identity.Service | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityServiceOptions` | identity.ServiceOptions | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
+| `IdentityService` | identity.Service | Available |
+| `IdentityServiceOptions` | identity.ServiceOptions and identity.MailOptions | Available |
 | `IdentityUser` | User | Available |
 | `IdentityUserStore` | identity.UserStore and identity.ImportedCredentials | Available |
 | `ReplaceCredentialBinding` | imported argument of identity.UserStore.ReplaceCredential | Available |
