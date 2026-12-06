@@ -25,6 +25,8 @@ type JWKSOptions struct {
 	AllowLoopbackHTTP         bool
 	// Algorithms defaults to ES256 and RS256. Only asymmetric algorithms are supported.
 	Algorithms []string
+	// Types lists accepted access-token media types. A nil list selects at+jwt.
+	Types []string
 }
 
 type JWKSTokenReader struct {
@@ -62,6 +64,18 @@ func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
 		default:
 			return nil, errors.New("unsupported JWKS signing algorithm")
 		}
+	}
+	accepted := o.Types
+	if accepted == nil {
+		accepted = []string{"at+jwt"}
+	}
+	o.Types = nil
+	for _, typ := range accepted {
+		name := normalizeJWTType(typ)
+		if name == "" {
+			return nil, errors.New("empty access token type")
+		}
+		o.Types = append(o.Types, name, "application/"+name)
 	}
 	return &JWKSTokenReader{options: o, http: &DirectClient{http: protocolHTTPClient(o.HTTPClient)}, keys: NewMemoryDiscoveryCache(o.Clock, 30*time.Second, 1)}, nil
 }
@@ -116,7 +130,7 @@ func matchesJWK(key *jose.JSONWebKey, alg string) bool {
 
 // GetToken verifies an RFC 9068 access token before resolving its application models.
 func (r *JWKSTokenReader) GetToken(ctx context.Context, compact string) (*Token, error) {
-	payload, err := r.verifyJWT(ctx, compact, "at+jwt", "application/at+jwt")
+	payload, err := r.verifyJWT(ctx, compact, r.options.Types...)
 	if err != nil || payload == nil {
 		return nil, err
 	}

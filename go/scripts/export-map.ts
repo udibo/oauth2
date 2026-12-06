@@ -82,6 +82,7 @@ const implemented: Record<string, string> = {
   opaqueTokenGenerator: "OpaqueTokenGenerator", defaultTokenPolicy: "NewDefaultTokenPolicy",
   DefaultTokenPolicyOptions: "TokenPolicyOptions", DiscoveryCache: "DiscoveryCache",
   DiscoveryCacheEntry: "DiscoveryEntry", MemoryDiscoveryCache: "MemoryDiscoveryCache",
+  CombinedTokenReader: "CombinedTokenReader", CombinedTokenReaderOptions: "CombinedTokenReaderOptions",
   IntrospectionTokenReader: "IntrospectionTokenReader", JwksTokenReader: "JWKSTokenReader",
   JwksTokenReaderOptions: "JWKSOptions", MemoryDpopReplayStore: "MemoryDPoPReplayStore",
   DpopReplayStore: "DPoPReplayStore", DpopNonceOptions: "DPoPNoncePolicy",
