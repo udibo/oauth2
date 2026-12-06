@@ -220,6 +220,8 @@ const implemented: Record<string, string> = {
   FakeTenantLinkedAccount: "tenant.LinkedAccount and Tenant.LinkAccount",
   FakeTenantGrant: "tenant.Grant", FakeTenantSubject: "tenant.Subject", FakeTenantOrganizationRole: "tenant.OrganizationRole",
   FakeTenantTokenRequest: "tenant.TokenRequest", FakeTenantMachinePermission: "tenant.Client.MachinePermissions",
+  IdentityService: "identity.Service", IdentityServiceOptions: "identity.ServiceOptions and identity.MailOptions",
+  PasswordIdentityService: "identity.PasswordHasher",
   IdentityEvent: "identity.IdentityEvent, identity.MFAEvent and passkey.Event", IdentityEventHook: "identity.IdentityEventHook and the service-specific OnEvent hooks",
   SignInFailureReason: "identity.FailureReason", SignInCodeFailureReason: "identity.FailureReason",
   IdentityRateLimiters: "identity.ServiceOptions.SignInLimiter and the five identity.MailOptions limiters",
@@ -320,10 +322,8 @@ const partial: Record<string, [string, number]> = {
 
   TestPasskeyAuthenticateOptions: ["credential ID passed to oauthtest.PasskeyAuthenticator.Authenticate",434],
   TestPasskeyRegisterOptions: ["new authenticator profile or a passkey.RegistrationResponse for a verifier test",434],
-  IdentityService: ["identity.Service",430], IdentityServiceOptions: ["identity.ServiceOptions",430],
   HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
   MemorySessionStore:["bff.MemorySessionStore",432],
-  PasswordIdentityService:["identity.PasswordHasher",430],
 
   AuthorizationCodeGrant: ["AuthorizationCodeGrant", 428],
   AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant.Approve and AuthorizationServerOptions", 428],

@@ -164,6 +164,11 @@ the requested permissions. A missing or non-boolean decision, a mismatched
 resource, or a malformed response fails the check before it returns any grants.
 
 
+The identity service accepts a default rate limiter and per-flow overrides.
+Its optional `LogOnly` mode reports observed limits and account locks
+through `IdentityEvent.Enforced`. Credential verification and protection
+store errors still determine whether the service can authenticate a user.
+
 For a standalone signed claims object, use `SigningKeys.SignJWT` and
 `VerifyJWT` with a trusted public JWK and an injected clock. The signing key
 determines the protected algorithm and key ID. The caller can set the token
