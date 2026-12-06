@@ -94,3 +94,50 @@ func TestResourceFormAndRequestOptions(t *testing.T) {
 		t.Fatal("unsafe challenge accepted")
 	}
 }
+
+func TestResourceAuthenticateWithPublicTarget(t *testing.T) {
+	clock := func() time.Time { return time.Unix(1000, 0) }
+	key, err := oauth2.NewDPoPKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := &oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: oauth2.GrantSubject{Client: registeredClient("client")}, Confirmation: &oauth2.Confirmation{Thumbprint: key.Thumbprint()}}, AccessToken: "abc"}
+	reader := routeReader(func(context.Context, string) (*oauth2.Token, error) { return token, nil })
+	const public = "https://resource.example/public"
+	target := public
+	server, err := oauth2.NewResourceServer(oauth2.ResourceServerOptions{Clock: clock, Services: &oauth2.ResourceContext{Tokens: reader}, Replay: oauth2.NewMemoryDPoPReplayStore(clock), DPoPURL: func(context.Context, *http.Request, oauth2.ResourceContext) (string, error) { return target, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "http://internal/private", nil)
+	r.Header.Set("Authorization", "DPoP abc")
+	for _, tc := range []struct {
+		target string
+		status int
+	}{{public, 200}, {public + "/other", 401}, {"", 500}} {
+		target = tc.target
+		proof, err := key.Proof(clock, r.Method, public, "abc", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("DPoP", proof)
+		got, err := server.Authenticate(t.Context(), r)
+		if tc.status == 200 {
+			if err != nil || got != token {
+				t.Fatal("trusted public target refused", err)
+			}
+			continue
+		}
+		var refusal *oauth2.Error
+		if got != nil || !errors.As(err, &refusal) || refusal.StatusCode() != tc.status {
+			t.Fatal("unexpected target decision", tc, err)
+		}
+		w := httptest.NewRecorder()
+		if err := refusal.Write(w, oauth2.ProblemDetailsFormat); err != nil {
+			t.Fatal(err)
+		}
+		if tc.status == 401 && !strings.Contains(w.Header().Get("WWW-Authenticate"), "DPoP") {
+			t.Fatal("missing DPoP challenge")
+		}
+	}
+}
