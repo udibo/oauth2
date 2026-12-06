@@ -15,6 +15,9 @@ cases:
   - id: authorization-code-service/preserves-exact-resource-through-save
     rule: "Preserves the exact resource through save and get"
     kind: behavior
+  - id: authorization-code-service/preserves-actor-through-save
+    rule: "Preserves the RFC 8693 actor through save and get"
+    kind: behavior
   - id: authorization-code-service/get-returns-undefined-unknown-code
     rule: "Get returns undefined for an unknown code"
     kind: behavior

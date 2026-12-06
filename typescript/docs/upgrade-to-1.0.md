@@ -90,3 +90,13 @@ user verification and refuse a response without it.
 site's page. If you embed it in a page you own on another origin, list that
 page's origin in `topOrigins`. Ask anyone with an RS256 passkey under 2048
 bits to register a new one.
+
+## `act` in ID tokens and UserInfo comes only from the token's actor
+
+The server now sets `act` in ID tokens and UserInfo answers itself: the
+token's actor when it has one (an actor `authenticateUser` returned, or one
+token exchange recorded), and no `act` otherwise. An `act` member returned by
+`userClaims` is dropped.
+
+**What to do:** nothing, unless your `userClaims` returned `act`. Return
+`actor` from `authenticateUser` instead.

@@ -140,7 +140,7 @@ impl<'a, T: OAuth2Types> GenerateTokenRequest<'a, T> {
 /// values from `generator`.
 ///
 /// Pass `refresh_clock` when the grant issues refresh tokens: a token with a
-/// user then also gets a refresh token that starts a new rotation family,
+/// user and no actor then also gets a refresh token that starts a new rotation family,
 /// dated from that clock, and when the policy caps families both expiries are
 /// clamped to the new family's end.
 ///
@@ -174,6 +174,7 @@ pub async fn generate_token<T: OAuth2Types>(
         .await?;
 
     let mut ceiling = family_expires_at;
+    let refresh_clock = refresh_clock.filter(|_| extensions.actor.is_none());
     let mut issued = match (refresh_clock, user) {
         (Some(clock), Some(user)) => {
             let family_created_at = clock.now();

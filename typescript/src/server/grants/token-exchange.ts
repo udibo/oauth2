@@ -17,6 +17,7 @@ import type { Client } from "../../models/client.ts";
 import type { User } from "../../models/user.ts";
 import { type Scope } from "../../models/scope.ts";
 import type { ActorClaim, Token } from "../../models/token.ts";
+import { sameActor } from "../_actor.ts";
 import { resourceIndicatorOf } from "../_resource-indicator.ts";
 import {
   type AuthenticatedClient,
@@ -189,18 +190,6 @@ function actorDepth(actor: ActorClaim | undefined): number {
   let depth = 0;
   for (let level = actor; level; level = level.act) depth++;
   return depth;
-}
-
-function sameActor(
-  left: ActorClaim | undefined,
-  right: ActorClaim | undefined,
-): boolean {
-  if (left == null || right == null) return left == null && right == null;
-  return (
-    left.sub === right.sub &&
-    left.client_id === right.client_id &&
-    sameActor(left.act, right.act)
-  );
 }
 
 function singleString(body: FormData, name: string): string | undefined {

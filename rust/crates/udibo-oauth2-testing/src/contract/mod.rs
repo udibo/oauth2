@@ -159,6 +159,13 @@ pub trait AuthorizationCodeFixture: ServicesFixture {
     fn supported_resource(&self) -> Option<String> {
         None
     }
+
+    /// Whether the store keeps an RFC 8693 actor, as one behind an
+    /// authorization server whose `AuthenticateUser` hook reports actors
+    /// must; `false` skips that case.
+    fn supports_actor(&self) -> bool {
+        false
+    }
 }
 
 /// A [`ServicesFixture`] that also has the device authorization store under
