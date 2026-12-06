@@ -127,6 +127,13 @@ one or more permission names in a slice. The Go result contains booleans for
 the requested permissions. A missing or non-boolean decision, a mismatched
 resource, or a malformed response fails the check before it returns any grants.
 
+For an in-process issuer, use `oauthtest.NewServer`. Seed users and client
+registrations at construction or through its concurrency-safe directory.
+Pass the fixture's HTTP client to a real `DirectClient` and hand browser
+authorization URLs to `Server.Authorize`. The default approved user is the
+first seed. The fixture uses the Go server's endpoint paths and an explicit
+clock. Its transport delivers requests only to the fixture origin.
+
 A `DirectClient` can serve many users. Call `NewSession` for one user's
 in-memory credentials, pending login and subscriptions. `Subscribe` returns
 an idempotent stop function. Events follow commit order. Listeners may read
@@ -576,6 +583,12 @@ does not grant access to the email endpoint.
 construction and shares one signed assertion across concurrent exchanges.
 Lifetimes and renewal windows use whole-second Go durations. An injected
 clock governs renewal and prevents reuse of a future-dated cached assertion.
+
+Use `bff.SafeReturnTo` for an application-controlled fallback and
+`bff.LoginContinuation` to resume an in-flight authorization request with
+its original state. The default limit is 2048 UTF-16 code units. The BFF
+also rejects fragments, encoded path separators that could produce a leading
+double slash, and decoded controls in the return path it persists.
 
 Build the Go operator CLI with `go build ./cmd/udibo-oauth2` from the module.
 `oidc keygen` emits one private JWK on standard output. `oidc rotate`

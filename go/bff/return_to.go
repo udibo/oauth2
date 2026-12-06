@@ -2,15 +2,19 @@ package bff
 
 import (
 	"context"
-	"github.com/udibo/oauth2/go"
 	"net/url"
 	"strings"
 	"unicode"
+
+	"github.com/udibo/oauth2/go"
 )
 
 // returnPath only accepts paths on the configured origin, including when
 // percent escapes or browser backslash handling would turn one into a host.
 func returnPath(raw, fallback string) string {
+	if _, ok := resolvedReturnPath(raw, nil); !ok {
+		return fallback
+	}
 	u, err := url.ParseRequestURI(raw)
 	if err != nil || !strings.HasPrefix(raw, "/") || strings.HasPrefix(u.Path, "//") || strings.Contains(u.Path, "\\") || strings.Contains(raw, "#") || strings.IndexFunc(u.Path, unicode.IsControl) >= 0 {
 		return fallback

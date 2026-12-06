@@ -28,12 +28,30 @@ type PasswordAccounts interface {
 	VerifyEmail(ctx context.Context, token, sessionUserID string) (string, error)
 }
 
+// AccountError carries a public identity code and an optional diagnostic cause.
+// HTTP responses expose only recognized codes and the retry interval.
 type AccountError struct {
 	Code       string
 	RetryAfter time.Duration
+	Message    string
+	Cause      error
 }
 
-func (e *AccountError) Error() string { return e.Code }
+func (e *AccountError) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
+	return e.Code
+}
+func (e *AccountError) Unwrap() error { return e.Cause }
+
+// HTTPStatus returns the protocol status, or 500 for an unknown code.
+func (e *AccountError) HTTPStatus() int {
+	if status, ok := accountStatus[e.Code]; ok {
+		return status
+	}
+	return http.StatusInternalServerError
+}
 
 type HandlerOptions struct {
 	// RateLimit can enforce a per-route or network-key limit before the
@@ -51,7 +69,7 @@ type HandlerOptions struct {
 
 var accountStatus = map[string]int{
 	"invalid_credentials": 401, "invalid_token": 400, "rate_limited": 429, "weak_password": 422,
-	"mfa_already_enrolled": 409, "mfa_not_enrolled": 409, "identifier_taken": 409, "email_not_verified": 403, "captcha_failed": 403,
+	"mfa_already_enrolled": 409, "mfa_not_enrolled": 409, "passkey_limit_reached": 409, "passkey_not_registered": 409, "forbidden_origin": 403, "identifier_taken": 409, "email_not_verified": 403, "captcha_failed": 403,
 	"sign_in_required": 401, "wrong_account": 403, "token_invalid": 400, "token_consumed": 400, "token_expired": 400,
 }
 
@@ -66,7 +84,7 @@ func accountFailure(w http.ResponseWriter, status int, code string) {
 func publicAccountError(w http.ResponseWriter, err error) {
 	var e *AccountError
 	if errors.As(err, &e) {
-		if status, ok := accountStatus[e.Code]; ok {
+		if status := e.HTTPStatus(); status != http.StatusInternalServerError {
 			if e.Code == "rate_limited" && e.RetryAfter > 0 {
 				seconds := 1 + (e.RetryAfter-1)/time.Second
 				w.Header().Set("Retry-After", strconv.FormatInt(int64(seconds), 10))

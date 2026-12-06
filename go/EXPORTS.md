@@ -121,7 +121,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ENDPOINT_METHODS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `AuthorizationServerConstructor` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `AuthorizationServer` | AuthorizationServer | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
-| `localAuthServerFetch` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `localAuthServerFetch` | oauthtest.Server.HTTPClient or net/http/httptest with AuthorizationServer | Available |
 | `AuthenticatedClient` | AuthenticatedClient | Available |
 | `authenticateRequestClient` | AuthenticateClient | Available |
 | `ClientAuthenticationMethod` | ClientAuthMethod | Available |
@@ -352,7 +352,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
 | `DEFAULT_PBKDF2_ITERATIONS` | identity.DefaultPasswordIterations | Available |
-| `generateSalt` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `generateSalt` | identity.NewPasswordSalt | Available |
 | `hashPassword` | oauthcrypto.PasswordHash (raw digest) | Available |
 | `LEGACY_PBKDF2_ITERATIONS` | identity.LegacyPasswordIterations | Available |
 | `PasswordCredential` | identity.PasswordCredential | Available |
@@ -413,8 +413,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OtpRecord` | identity.OTPRecord | Available |
 | `OtpStore` | identity.OTPStore | Available |
 | `RequestedOtp` | identity.IssuedOTP | Available |
-| `RequestOtpOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `VerifyOtpOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `RequestOtpOptions` | arguments to identity.EmailOTP.Request | Available |
+| `VerifyOtpOptions` | arguments to identity.EmailOTP.Verify | Available |
 | `VerifyOtpResult` | identity.OTPStatus | Available |
 | `AccountLockout` | identity.AccountLockout | Available |
 | `AccountLockoutLike` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -429,12 +429,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `IdentityEventHook` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `SignInCodeFailureReason` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `SignInFailureReason` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityError` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityErrorCode` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityErrorOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityErrorStatus` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `identityErrorStatus` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `isIdentityError` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `IdentityError` | identity.AccountError | Available |
+| `IdentityErrorCode` | identity.AccountError.Code | Available |
+| `IdentityErrorOptions` | identity.AccountError fields and Unwrap | Available |
+| `IdentityErrorStatus` | HTTP status returned by identity.AccountError.HTTPStatus | Available |
+| `identityErrorStatus` | identity.AccountError.HTTPStatus | Available |
+| `isIdentityError` | errors.As with *identity.AccountError | Available |
 | `MemoryRateLimitStore` | identity.MemoryRateLimitStore | Available |
 | `RateLimiter` | identity.RateLimiter | Available |
 | `RateLimiterLike` | identity.AttemptLimiter | Available |
@@ -818,22 +818,22 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | --- | --- | --- |
 | `ManualClock` | oauthtest.ManualClock | Available |
 | `MemoryAuthorizationCodeService` | MemoryTokenStore code operations | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
-| `MemoryAuthorizationCodeServiceOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `MemoryAuthorizationCodeServiceOptions` | clock and ModelLookup passed to NewMemoryTokenStore | Available |
 | `MemoryClientService` | oauthtest.Directory | Available |
 | `MemoryClientServiceOptions` | oauthtest.ClientFixture and NewDirectory parameters | Available |
 | `MemoryDeviceAuthorizationService` | MemoryTokenStore device operations | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
-| `MemoryDeviceAuthorizationServiceOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `MemoryDeviceAuthorizationServiceOptions` | clock and ModelLookup passed to NewMemoryTokenStore | Available |
 | `MemoryTokenStore` | MemoryTokenStore | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
-| `MemoryTokenStoreOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `MemoryTokenStoreOptions` | clock and ModelLookup passed to NewMemoryTokenStore | Available |
 | `MemoryUserService` | oauthtest.Directory | Available |
 | `MemoryUserServiceOptions` | oauthtest.UserFixture and NewDirectory parameters | Available |
-| `MemoryUserShape` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `createMemoryAuthorizationServer` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `CreateMemoryAuthorizationServerOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `MemoryAuthorizationServerClientSeed` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `MemoryAuthorizationServerGrants` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `MemoryAuthorizationServerHarness` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `MemoryAuthorizationServerUserSeed` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `MemoryUserShape` | User and oauthtest.UserFixture.Username | Available |
+| `createMemoryAuthorizationServer` | oauthtest.NewServer | Available |
+| `CreateMemoryAuthorizationServerOptions` | oauthtest.ServerOptions | Available |
+| `MemoryAuthorizationServerClientSeed` | oauthtest.ClientFixture | Available |
+| `MemoryAuthorizationServerGrants` | oauthtest.ServerOptions.Grants | Available |
+| `MemoryAuthorizationServerHarness` | oauthtest.Server | Available |
+| `MemoryAuthorizationServerUserSeed` | oauthtest.UserFixture | Available |
 | `createFakeTenant` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `FakeTenant` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `FakeTenantClient` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
@@ -963,8 +963,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `DEFAULT_MAX_RETURN_TO_LENGTH` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `SafeReturnToOptions` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `safeReturnTo` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `LoginContinuationOptions` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
-| `loginContinuation` | Pending | [#421](https://github.com/udibo/oauth2/issues/421) |
+| `DEFAULT_MAX_RETURN_TO_LENGTH` | bff.DefaultMaxReturnToLength | Available |
+| `SafeReturnToOptions` | bff.ReturnToOptions | Available |
+| `safeReturnTo` | bff.SafeReturnTo | Available |
+| `LoginContinuationOptions` | bff.LoginContinuationOptions | Available |
+| `loginContinuation` | bff.LoginContinuation | Available |
