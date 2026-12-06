@@ -403,3 +403,69 @@ func TestIdentityMailedSignIn(t *testing.T) {
 		t.Fatal("code replay", err)
 	}
 }
+
+func TestAccountLifecycleObserver(t *testing.T) {
+	f := identityUserFixture(t)
+	ctx := t.Context()
+	clock := func() time.Time { return time.Unix(31, 0) }
+	var events []identity.IdentityEvent
+	var delivered identity.DeliveryMessage
+	sendFails := true
+	mail := &identity.MailOptions{Tokens: identity.TokenFlow{Clock: clock, Store: identity.NewMemoryTokenFlowStore()}, Deliver: func(_ context.Context, m identity.DeliveryMessage) error {
+		delivered = m
+		if sendFails {
+			return errors.New("mail failed")
+		}
+		return nil
+	}}
+	cfg := identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Mail: mail, Passwords: identity.PasswordHasher{Iterations: 10}, FailedSignInFloor: new(time.Duration(0)),
+		OnEvent: func(_ context.Context, e identity.IdentityEvent) {
+			events = append(events, e)
+			panic("observer offline")
+		}}
+	s, err := identity.NewService(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := f.Profile(1)
+	id, err := s.SignUp(ctx, "valid password", p.Profile)
+	if err != nil || id == "" {
+		t.Fatal(id, err)
+	}
+	last := func(kind string) identity.IdentityEvent {
+		t.Helper()
+		if len(events) == 0 || events[len(events)-1].Kind != kind {
+			t.Fatalf("wanted %s got %+v", kind, events)
+		}
+		return events[len(events)-1]
+	}
+	if last("sign_up").UserID != id {
+		t.Fatal(events)
+	}
+	if got, err := s.SignIn(ctx, p.Identifier, "incorrect"); got != "" || err != nil || last("sign_in.failed").Reason != identity.WrongPassword {
+		t.Fatal(got, err)
+	}
+	if got, err := s.SignIn(ctx, "other@example.org", "incorrect"); got != "" || err != nil || last("sign_in.failed").Reason != identity.UnknownIdentifier {
+		t.Fatal(got, err)
+	}
+	if got, err := s.SignIn(ctx, p.Identifier, "valid password"); got != id || err != nil || last("sign_in.succeeded").UserID != id {
+		t.Fatal(got, err)
+	}
+	if err := s.RequestPasswordReset(ctx, p.Email); err != nil || !last("delivery.failed").Invalidated {
+		t.Fatal(err, events)
+	}
+	if ok, err := s.ResetPassword(ctx, delivered.Token, "valid password"); err != nil || ok || last("password_reset.failed").Reason != "invalid_token" {
+		t.Fatal(err, events)
+	}
+	sendFails = false
+	if err := s.RequestEmailVerification(ctx, id, p.Email); err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.VerifyEmailAddress(ctx, delivered.Token, id)
+	if err != nil || v.UserID != id || v.Email != p.Email || last("email_verification.completed").Email != p.Email {
+		t.Fatal(v, err)
+	}
+	if _, err := s.VerifyEmailAddress(ctx, delivered.Token, id); err == nil || last("email_verification.failed").Reason != "invalid" {
+		t.Fatal(err, events)
+	}
+}

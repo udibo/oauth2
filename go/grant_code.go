@@ -24,6 +24,7 @@ type AuthorizationCodeStore interface {
 
 // AuthorizationPrompt contains the request after client, redirect and protocol validation.
 type AuthorizationPrompt struct {
+	RedirectURI       string
 	Resource          string
 	Client            Client
 	Scope             Scope
@@ -269,7 +270,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if err != nil {
 		return "", err
 	}
-	authPrompt := AuthorizationPrompt{Resource: requestedResource, Client: reg.Client, Scope: scope, Prompt: prompt, ACRValues: authenticationValues(q.Get("acr_values"))}
+	authPrompt := AuthorizationPrompt{RedirectURI: q.Get("redirect_uri"), Resource: requestedResource, Client: reg.Client, Scope: scope, Prompt: prompt, ACRValues: authenticationValues(q.Get("acr_values"))}
 	if raw := q.Get("max_age"); raw != "" {
 		age, err := strconv.ParseUint(raw, 10, 53)
 		if err != nil {

@@ -116,7 +116,8 @@ func (s *EmailOTP) request(ctx context.Context, email, purpose, subject string, 
 		return IssuedOTP{}, err
 	}
 	if err := deliver(ctx, code, issued); err != nil {
-		return IssuedOTP{}, errors.Join(err, s.o.Store.InvalidateByID(context.WithoutCancel(ctx), issued.ID))
+		cleanup := s.o.Store.InvalidateByID(context.WithoutCancel(ctx), issued.ID)
+		return IssuedOTP{}, &codeDeliveryError{error: errors.Join(err, cleanup), invalidated: cleanup == nil}
 	}
 	return issued, nil
 }
@@ -286,3 +287,11 @@ func (s *MemoryOTPStore) Invalidate(ctx context.Context, email, purpose string) 
 	delete(s.active, otpPair{email, purpose})
 	return nil
 }
+
+// Keep the delivery and cleanup outcome distinct from store mint failures.
+type codeDeliveryError struct {
+	error
+	invalidated bool
+}
+
+func (e *codeDeliveryError) Unwrap() error { return e.error }

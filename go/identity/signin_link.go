@@ -99,7 +99,11 @@ func (s *Service[P, U]) RequestSignInLink(ctx context.Context, email string, o S
 }
 
 func (s *Service[P, U]) ConsumeSignInLink(ctx context.Context, token string, o ConsumeSignInLinkOptions) (LinkResult, error) {
-	return s.consumeAddressed(ctx, PurposeSignIn, token, o)
+	v, err := s.consumeAddressed(ctx, PurposeSignIn, token, o)
+	if err == nil {
+		s.emitLink(ctx, "signin_link", "consumed", v)
+	}
+	return v, err
 }
 
 func (s *Service[P, U]) RequestAccountUnlock(ctx context.Context, id, email string) error {
@@ -108,7 +112,7 @@ func (s *Service[P, U]) RequestAccountUnlock(ctx context.Context, id, email stri
 		return err
 	}
 	if l := m.AccountUnlockLimiter; l != nil {
-		if err := l.Require(ctx, "unlock:"+id); err != nil {
+		if err := s.requireLimit(ctx, l, "unlock:"+id, IdentityEvent{Kind: "account_unlock.rate_limited", UserID: id, Email: email}); err != nil {
 			return err
 		}
 	}
@@ -116,7 +120,8 @@ func (s *Service[P, U]) RequestAccountUnlock(ctx context.Context, id, email stri
 	if ttl == 0 {
 		ttl = time.Hour
 	}
-	return m.issue(ctx, PurposeAccountUnlock, email, id, "", ttl)
+	s.emit(ctx, IdentityEvent{Kind: "account_unlock.requested", UserID: id, Email: email})
+	return s.issueMail(ctx, PurposeAccountUnlock, email, id, "", ttl)
 }
 
 func (s *Service[P, U]) UnlockAccount(ctx context.Context, token string) (LinkResult, error) {
@@ -125,6 +130,9 @@ func (s *Service[P, U]) UnlockAccount(ctx context.Context, token string) (LinkRe
 		if err := s.o.Lockout.Reset(ctx, result.UserID); err != nil {
 			return LinkResult{}, err
 		}
+	}
+	if err == nil {
+		s.emitLink(ctx, "account_unlock", "completed", result)
 	}
 	return result, err
 }
@@ -169,4 +177,12 @@ func (s *Service[P, U]) consumeAddressed(ctx context.Context, purpose, token str
 		return invalid, err
 	}
 	return LinkResult{Status: LinkSuccess, UserID: r.Subject, Email: email}, nil
+}
+
+func (s *Service[P, U]) emitLink(ctx context.Context, flow, success string, v LinkResult) {
+	if v.Status == LinkSuccess {
+		s.emit(ctx, IdentityEvent{Kind: flow + "." + success, UserID: v.UserID})
+		return
+	}
+	s.emit(ctx, IdentityEvent{Kind: flow + ".failed", Reason: FailureReason(strings.ReplaceAll(string(v.Status), "-", "_"))})
 }

@@ -28,21 +28,37 @@ func (s *Service[P, U]) RequestSignInCode(ctx context.Context, email string) err
 	}
 	email = strings.TrimSpace(email)
 	if l := m.SignInCodeLimiter; l != nil {
-		if err := l.Require(ctx, OTPRateKey(PurposeSignIn, email)); err != nil {
+		if err := s.requireLimit(ctx, l, OTPRateKey(PurposeSignIn, email), IdentityEvent{Kind: "signin_code.rate_limited", Email: email}); err != nil {
 			return err
 		}
 	}
 	u, found, err := s.o.Users.FindByEmail(ctx, email)
-	if err != nil || !found {
+	if err != nil {
 		return err
+	}
+	event := IdentityEvent{Kind: "signin_code.requested", Email: email}
+	if found {
+		event.UserID = u.UserID()
+	}
+	s.emit(ctx, event)
+	if !found {
+		return nil
 	}
 	address, err := s.o.Users.EmailOf(ctx, u)
 	if err != nil || strings.TrimSpace(address) == "" || u.UserID() == "" {
 		return ctx.Err()
 	}
-	_, _ = m.OTP.request(ctx, address, PurposeSignIn, u.UserID(), func(ctx context.Context, code string, issued IssuedOTP) error {
+	_, err = m.OTP.request(ctx, address, PurposeSignIn, u.UserID(), func(ctx context.Context, code string, issued IssuedOTP) error {
 		return m.DeliverCode(ctx, CodeDeliveryMessage{To: address, Subject: u.UserID(), Code: code, ExpiresAt: issued.ExpiresAt})
 	})
+	if err != nil {
+		var delivery *codeDeliveryError
+		if errors.As(err, &delivery) {
+			s.emit(ctx, IdentityEvent{Kind: "delivery.failed", Flow: "signin_code", Invalidated: delivery.invalidated})
+		} else {
+			s.emit(ctx, IdentityEvent{Kind: "credential_mint.failed", Flow: "signin_code"})
+		}
+	}
 	return ctx.Err()
 }
 
@@ -56,7 +72,7 @@ func (s *Service[P, U]) VerifySignInCode(ctx context.Context, email, code string
 	email = strings.TrimSpace(email)
 	key := OTPRateKey(PurposeSignIn, email)
 	if l := m.SignInCodeLimiter; l != nil {
-		if err := l.Require(ctx, key); err != nil {
+		if err := s.requireLimit(ctx, l, key, IdentityEvent{Kind: "signin_code.rate_limited", Email: email}); err != nil {
 			return "", err
 		}
 	}
@@ -77,11 +93,20 @@ func (s *Service[P, U]) VerifySignInCode(ctx context.Context, email, code string
 		subject = u.UserID()
 	}
 	status, err := m.OTP.verify(ctx, lookup, PurposeSignIn, subject, code)
-	if err != nil || !found || status != OTPSuccess {
+	if err != nil {
 		return "", err
+	}
+	if !found || status != OTPSuccess {
+		reason := FailureReason(status)
+		if !found {
+			reason = UnknownEmail
+		}
+		s.emit(ctx, IdentityEvent{Kind: "signin_code.failed", Email: email, Reason: reason})
+		return "", nil
 	}
 	if l := m.SignInCodeLimiter; l != nil {
 		_ = l.Store.Reset(ctx, key)
 	}
+	s.emit(ctx, IdentityEvent{Kind: "signin_code.verified", UserID: u.UserID()})
 	return u.UserID(), ctx.Err()
 }

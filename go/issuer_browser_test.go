@@ -43,7 +43,10 @@ func TestBrowserIssuer(t *testing.T) {
 		t.Fatal(err)
 	}
 	logouts := 0
-	grant := &oauth2.AuthorizationCodeGrant{Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
+	grant := &oauth2.AuthorizationCodeGrant{Approve: func(_ context.Context, _ *http.Request, prompt oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
+		if prompt.RedirectURI != "https://preview-one.example.org/cb" {
+			t.Fatalf("validated redirect URI %q", prompt.RedirectURI)
+		}
 		return oauth2.AuthorizationApproval{User: sub.User}, nil
 	}}
 	s, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: issuer, SigningKeys: keys,

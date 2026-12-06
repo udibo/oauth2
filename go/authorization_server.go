@@ -114,11 +114,12 @@ type AuthorizationServerOptions struct {
 	Endpoints              map[ServerEndpoint]string
 	OnRotatedOutRevocation func(context.Context, RefreshFamilyEvent)
 	// IsPublicSuffix enables wildcard redirect registrations when configured.
-	IsPublicSuffix func(string) bool
-	SigningKeys    *SigningKeys
-	TokenBudgets   TokenBudgets
-	UserInfoClaims UserInfoClaims
-	EndSession     EndSession
+	IsPublicSuffix   func(string) bool
+	SigningKeys      *SigningKeys
+	TokenBudgets     TokenBudgets
+	UserInfoClaims   UserInfoClaims
+	EndSession       EndSession
+	HandleEndSession EndSessionHandler
 	// CanIntrospect authorizes a client to inspect a live token. By default a
 	// client may inspect only its own tokens.
 	CanIntrospect func(context.Context, *AuthenticatedClient, *Token, TokenHint) (bool, error)
@@ -157,6 +158,9 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	issuer, _ := url.Parse(o.Issuer)
 	if issuer.RawQuery != "" || issuer.ForceQuery {
 		return nil, errors.New("issuer must not contain a query")
+	}
+	if o.EndSession != nil && o.HandleEndSession != nil {
+		return nil, errors.New("configure only one end-session callback")
 	}
 	if o.Nonce != nil && o.Replay == nil {
 		return nil, errors.New("nonce policy requires a replay store")
@@ -289,7 +293,7 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		} else {
 			server.userInfoHandler = protectedHandler(s.Tokens, s.Clock, func(scope Scope) bool { return scope.Has("openid") }, next, "", &DPoPVerifier{Clock: s.Clock, Replay: o.Replay}, resourceProtection{realm: "resource", proofTarget: server.EndpointURL(EndpointUserInfo)})
 		}
-	} else if o.EndSession != nil || o.UserInfoClaims != nil {
+	} else if o.endSessionEnabled() || o.UserInfoClaims != nil {
 		return nil, errors.New("OpenID endpoints require signing keys")
 	}
 	return server, nil
@@ -310,7 +314,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		s.userInfoHandler.ServeHTTP(w, r)
 		return
 	}
-	if endpoint == EndpointEndSession && s.options.EndSession != nil {
+	if endpoint == EndpointEndSession && s.options.endSessionEnabled() {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		if r.Method != "GET" && r.Method != "POST" {
@@ -345,7 +349,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		}
 		if keys := s.options.SigningKeys; keys != nil {
 			doc["userinfo_endpoint"] = s.EndpointURL(EndpointUserInfo)
-			if s.options.EndSession != nil {
+			if s.options.endSessionEnabled() {
 				doc["end_session_endpoint"] = s.EndpointURL(EndpointEndSession)
 			}
 			doc["jwks_uri"] = s.EndpointURL(EndpointJWKS)

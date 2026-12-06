@@ -195,6 +195,14 @@ The BFF callback maps access denial and token refusal to fixed public codes.
 
 ## Authorization server
 
+Go issuers can use `HandleEndSession` to end the browser session or return a
+refusal. The callback receives the registered client when known, the subject
+of a verified ID token, and the raw logout hint for chooser UIs. An expired
+ID token may identify a previous session. Hosts compare that subject with
+their current session. The server owns redirect selection and suppresses
+session-clearing headers on refusal. The narrower `EndSession` hook still
+requires a current ID token and a registered relying party.
+
 `AuthorizationServer` implements `http.Handler`. Its built-in slots accept
 authorization code, device code, refresh token, client credentials, password and token exchange. The constructor
 resolves each grant's dependencies once and requires its atomic store slice.
@@ -286,6 +294,13 @@ issuer and in both directions with TypeScript. The BFF runner exercises real bro
 JSON reports for each supported toolchain. The scenario check reconciles the passing IDs with the Go ledger.
 
 ## Identity credentials
+
+Account hosts receive server-side `identity.IdentityEvent` values through
+`ServiceOptions.OnEvent`. Sign-in refusal reasons, throttled flows, delivery
+cleanup and post-reset revocation outcomes are visible to the host. Public
+responses preserve the flow's privacy behavior. The event excludes secrets
+and raw provider error messages. Code uses distinct account, MFA and passkey
+event types. Observer panics leave committed operations intact.
 
 The `identity` package reads the TypeScript password credential shape,
 including the legacy PBKDF2 iteration count. The hasher accepts a configurable
