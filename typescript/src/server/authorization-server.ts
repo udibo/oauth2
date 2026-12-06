@@ -888,7 +888,7 @@ const ENDPOINTS = {
     option: "authorizationEndpoint",
     path: "/authorize",
     metadata: "authorization_endpoint",
-    methods: ["GET"],
+    methods: ["GET", "POST"],
     oidc: false,
   },
   token: {
