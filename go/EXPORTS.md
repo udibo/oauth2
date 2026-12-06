@@ -255,10 +255,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DPOP_TOKEN` | ParseDPoPHeader | Available |
 | `ResourceServerServices` | ResourceContext.Tokens | Available |
 | `ResourceServerContext` | ResourceContext | Available |
-| `ResourceServerOptions` | ResourceServerOptions | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
-| `AuthenticatedContext` | RequestToken | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
-| `ResourceServerConstructor` | NewResourceHandler | Available |
-| `ResourceServer` | BearerHandler, DPoPHandler and RequestToken | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
+| `ResourceServerOptions` | ResourceServerOptions | Available |
+| `AuthenticatedContext` | Token and RequestToken | Available |
+| `ResourceServerConstructor` | NewResourceServer | Available |
+| `ResourceServer` | ResourceServer.Authenticate and ResourceServer.Protect | Available |
 | `CombinedTokenReader` | CombinedTokenReader | Available |
 | `CombinedTokenReaderOptions` | CombinedTokenReaderOptions | Available |
 | `IntrospectionTokenReader` | IntrospectionTokenReader | Available |
@@ -591,7 +591,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
 | `HonoResourceServerConstructor` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `HonoResourceServer` | net/http resource handlers | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
+| `HonoResourceServer` | ResourceServer.Protect (net/http) | Available |
 | `HonoResourceServerVariables` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `OAUTH2_CONTEXT_KEY` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 
@@ -676,7 +676,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
 | `ExpressResourceServerConstructor` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `ExpressResourceServer` | net/http resource handlers | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
+| `ExpressResourceServer` | ResourceServer.Protect (net/http) | Available |
 | `ExpressMiddleware` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `ExpressNextFunction` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `ExpressRequestLike` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
