@@ -151,6 +151,19 @@ that, and a change that erodes one is a change to the positioning.
   own tests already cover the wire format — an example test only proves the
   wiring.
 
+### Type conventions
+
+Interfaces an application implements that are generic over its client or
+user type (the server services in `src/server/services/`, `Grant` and
+`IdentityUserStore`) declare their members as function properties
+(`get: (id: string) => Promise<…>`), not methods. TypeScript compares method
+parameters bivariantly, which let a service typed for another client or user
+compile beside the others; function properties are compared strictly, and
+classes with ordinary methods still implement them. The
+`typescript/method-signature-style` override in `.oxlintrc.json` enforces it
+on those files, and `src/server/authorization-server-types.test.ts` pins the
+mismatches it catches. Add a new interface of that kind to the override.
+
 ### Divergences from PORTING.md
 
 Where TypeScript differs from the repository's root `PORTING.md`, the

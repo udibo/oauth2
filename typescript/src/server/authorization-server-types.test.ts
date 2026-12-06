@@ -2,13 +2,11 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { ExpressAuthorizationServer } from "../adapters/express/authorization-server.ts";
 import { HonoAuthorizationServer } from "../adapters/hono/authorization-server.ts";
 import type { Client } from "../models/client.ts";
-import type { User } from "../models/user.ts";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
   MemoryTokenStore,
   MemoryUserService,
-  type MemoryUserShape,
 } from "../testing/services.ts";
 import {
   AuthorizationServer,
@@ -17,6 +15,7 @@ import {
   type AuthorizationServerOptions,
 } from "./authorization-server.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
+import type { Grant } from "./grants/grant.ts";
 import { ResourceServer } from "./resource-server.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
@@ -381,16 +380,16 @@ describe("AuthorizationServer type inference", () => {
     expect(server.grants.extra).toHaveLength(1);
   });
 
-  describe("known limits the compiler does not catch", () => {
+  describe("services typed for other clients or users", () => {
     interface OtherUser {
       id: string;
       username: string;
       email: string;
     }
 
-    it("known limit: compiles a token policy or generator typed for another user", () => {
+    it("fails to compile a token policy typed for another user beside a grant that uses it", () => {
       const services = appServices();
-      const server = new AuthorizationServer({
+      new AuthorizationServer({
         resolve: () => ({
           services: {
             ...services,
@@ -398,7 +397,43 @@ describe("AuthorizationServer type inference", () => {
               client: AppClient;
               user: OtherUser;
             }>(),
+          },
+          issuer,
+        }),
+        grants: {
+          // @ts-expect-error the token policy is typed for another user
+          authorizationCode: new AuthorizationCodeGrant(),
+        },
+      });
+    });
+
+    it("fails to compile a token generator typed for another user beside a grant that uses it", () => {
+      const services = appServices();
+      new AuthorizationServer({
+        resolve: () => ({
+          services: {
+            ...services,
             tokenGenerator: opaqueTokenGenerator<{
+              client: AppClient;
+              user: OtherUser;
+            }>(),
+          },
+          issuer,
+        }),
+        grants: {
+          // @ts-expect-error the token generator is typed for another user
+          authorizationCode: new AuthorizationCodeGrant(),
+        },
+      });
+    });
+
+    it("known limit: compiles a token policy typed for another user when no grant uses it", () => {
+      const services = appServices();
+      const server = new AuthorizationServer({
+        resolve: () => ({
+          services: {
+            ...services,
+            tokenPolicy: defaultTokenPolicy<{
               client: AppClient;
               user: OtherUser;
             }>(),
@@ -415,9 +450,57 @@ describe("AuthorizationServer type inference", () => {
       >();
     });
 
-    it("known limit: a client service typed wider than the others widens the whole server", () => {
+    it("fails to compile an extra grant whose services are typed for another user", () => {
+      const services = appServices();
+      const otherPolicy = defaultTokenPolicy<{
+        client: AppClient;
+        user: OtherUser;
+      }>();
+      const extra: Grant<
+        { client: AppClient; user: AppUser },
+        {
+          clientService: typeof services.clientService;
+          tokenPolicy: typeof otherPolicy;
+        }
+      > = {
+        grantType: "urn:example:grant-type:custom",
+        issuesIdToken: false,
+        authenticateClient: () => Promise.reject<never>(new Error("unused")),
+        token: () => Promise.reject<never>(new Error("unused")),
+      };
+      new AuthorizationServer({
+        resolve: () => ({ services, issuer }),
+        grants: {
+          // @ts-expect-error the extra grant's token policy is typed for another user
+          extra: [extra],
+        },
+      });
+    });
+
+    it("fails to compile an extra grant needing a service resolve does not return", () => {
+      const services = withoutCodeService();
+      const extra: Grant<
+        { client: AppClient; user: AppUser },
+        ReturnType<typeof appServices>
+      > = {
+        grantType: "urn:example:grant-type:custom",
+        issuesIdToken: false,
+        authenticateClient: () => Promise.reject<never>(new Error("unused")),
+        token: () => Promise.reject<never>(new Error("unused")),
+      };
+      new AuthorizationServer({
+        resolve: () => ({ services, issuer }),
+        grants: {
+          // @ts-expect-error resolve returns no authorizationCodeService
+          extra: [extra],
+        },
+      });
+    });
+
+    it("fails to compile a client service typed wider than the token store", () => {
       const { clientService: _, ...services } = appServices();
-      const server = new AuthorizationServer({
+      new AuthorizationServer({
+        // @ts-expect-error the token store is typed for AppClient and AppUser
         resolve: () => ({
           services: {
             ...services,
@@ -429,15 +512,9 @@ describe("AuthorizationServer type inference", () => {
         }),
         grants: {},
       });
-      expectTypeOf(server).toEqualTypeOf<
-        AuthorizationServer<
-          { client: Client; user: MemoryUserShape },
-          ServicesOf<typeof server>
-        >
-      >();
     });
 
-    it("known limit: a client service that does not carry the user type leaves User at User", () => {
+    it("fails to compile a client service that does not carry the token store's user type", () => {
       const services = appServices();
       const clientService = {
         get: (_id: string): Promise<AppClient | undefined> =>
@@ -448,13 +525,39 @@ describe("AuthorizationServer type inference", () => {
         ): Promise<AppClient | undefined> => Promise.resolve(undefined),
         getUser: (_client: AppClient) => Promise.resolve(undefined),
       };
-      const server = new AuthorizationServer({
+      new AuthorizationServer({
+        // @ts-expect-error the token store is typed for AppUser
         resolve: () => ({ services: { ...services, clientService }, issuer }),
         grants: {},
       });
+    });
+
+    it("compiles a client service class whose methods take the server's types", () => {
+      const services = appServices();
+      class AppClientService {
+        get(_id: string): Promise<AppClient | undefined> {
+          return Promise.resolve(undefined);
+        }
+        getAuthenticated(
+          _id: string,
+          _secret?: string,
+        ): Promise<AppClient | undefined> {
+          return Promise.resolve(undefined);
+        }
+        getUser(_client: AppClient): Promise<AppUser | undefined> {
+          return Promise.resolve(undefined);
+        }
+      }
+      const server = new AuthorizationServer({
+        resolve: () => ({
+          services: { ...services, clientService: new AppClientService() },
+          issuer,
+        }),
+        grants: { authorizationCode: new AuthorizationCodeGrant() },
+      });
       expectTypeOf(server).toEqualTypeOf<
         AuthorizationServer<
-          { client: AppClient; user: User },
+          { client: AppClient; user: AppUser },
           ServicesOf<typeof server>
         >
       >();

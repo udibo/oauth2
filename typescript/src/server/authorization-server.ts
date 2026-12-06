@@ -311,9 +311,14 @@ export interface AuthorizationServerGrants<
   tokenExchange?: ServedBy<TokenExchangeGrant<App>, Services>;
   /**
    * Any other grants. Each must use a grant type no slot names, built-in or
-   * not, and no other grant registered.
+   * not, and no other grant registered. Each is checked against the services
+   * `resolve` returns, like a slot; with {@linkcode UncheckedServices} it is
+   * unchecked.
    */
-  extra?: readonly Grant<App, Services>[];
+  extra?: typeof servicesUnchecked extends keyof Services
+    ? // oxlint-disable-next-line typescript/no-explicit-any
+      readonly Grant<App, any>[]
+    : readonly Grant<App, Services>[];
 }
 
 /**
@@ -400,10 +405,6 @@ type ResolvedContext<
 > = AuthorizationServerContext<App, Services> & {
   services: {
     clientService: ClientService<App>;
-    tokenService: TokenStore<{
-      client: NoInfer<App["client"]>;
-      user: NoInfer<App["user"]>;
-    }>;
   };
 };
 
@@ -426,7 +427,7 @@ export interface AuthorizationServerOptions<
    * it, or `resolve`, never both.
    *
    * Without type arguments, the server takes its client and user types from
-   * `clientService` and `tokenService`; see `resolve`.
+   * `clientService`; see `resolve`.
    *
    * @example
    * ```ts
@@ -478,10 +479,12 @@ export interface AuthorizationServerOptions<
    *
    * Without type arguments, the server takes its client and user types from
    * the returned `clientService`, so type every service for the same client
-   * and user. A `tokenService`
-   * or grant service typed looser than `clientService` fails to compile; a
-   * `clientService` typed wider than the rest widens the whole server, and a
-   * `tokenPolicy` or `tokenGenerator` typed for another user is not caught.
+   * and user. A `tokenService` typed for another client or user fails to
+   * compile, and so does any service a slotted grant uses, such as
+   * `tokenPolicy` or `tokenGenerator`. The service interfaces declare their
+   * members as function properties for this: TypeScript checks their
+   * parameters strictly, so a store written for `AppUser` cannot stand in for
+   * one taking any `User`. Classes with ordinary methods still implement them.
    */
   resolve?: (
     request: Request,
