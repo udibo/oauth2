@@ -494,13 +494,13 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DiscordProviderOptions` | external.DiscordOptions | Available |
 | `appleProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `AppleProviderOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `APPLE_AUDIENCE` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `AppleClientSecretFactory` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `AppleClientSecretOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `createAppleClientSecretFactory` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `generateAppleClientSecret` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `APPLE_AUDIENCE` | external.AppleAudience | Available |
+| `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | external.MaxAppleClientSecretLifetime | Available |
+| `AppleClientSecretFactory` | external.AppleClientSecretFactory | Available |
+| `AppleClientSecretOptions` | external.AppleClientSecretOptions | Available |
+| `createAppleClientSecretFactory` | external.NewAppleClientSecretFactory | Available |
+| `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | external.DefaultAppleClientSecretLifetime | Available |
+| `generateAppleClientSecret` | external.GenerateAppleClientSecret | Available |
 
 ## `@udibo/oauth2/identity/mfa`
 
