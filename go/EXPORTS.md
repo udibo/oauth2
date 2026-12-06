@@ -31,7 +31,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `RefreshToken` | Token with RefreshCredential | Available |
 | `Token` | Token | Available |
 | `TokenConfirmation` | Confirmation | Available |
-| `TokenResponse` | ClientToken | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
+| `TokenResponse` | ClientToken and ClientExchange.Raw | Available |
 | `User` | User | Available |
 | `OAuth2Types` | Client and User interfaces with application-defined concrete models | Available |
 | `Scope` | Scope | Available |
@@ -291,7 +291,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `BffClientOptions` | bff.ClientOptions | Available |
 | `BffEndpoints` | bff.Paths and ClientOptions.Origin | Available |
 | `AuthorizationCallbackResult` | ClientExchange from DirectClient.CallbackStoredResult | Available |
-| `AuthorizationRedirect` | AuthorizationRequest | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
+| `AuthorizationRedirect` | AuthorizationRequest.URL and State | Available |
 | `AuthorizedRequest` | *http.Request | Available |
 | `AuthorizationServerEndpoints` | endpoint fields of DirectClientOptions | Available |
 | `DeviceAuthorizationOptions` | Scope argument to DirectClient.StartDeviceAuthorization | Available |
@@ -301,9 +301,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `RefreshExchangeOptions` | scope and refresh credential passed to DirectClient.RefreshResult | Available |
 | `ExchangeResult` | ClientExchange | Available |
 | `IntrospectionResult` | map[string]json.RawMessage from DirectClient.Introspect | Available |
-| `LoginOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `LoginOptions` | LoginOptions and StoredAuthorizationOptions | Available |
 | `PollDeviceTokenOptions` | PollDeviceTokenOptions | Available |
-| `VerifyIssuerOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `VerifyIssuerOptions` | trusted origin argument to DirectClient.VerifyAuthorizationResponseIssuer | Available |
 | `createDpopProof` | DPoPKey.Proof | Available |
 | `DpopKey` | DPoPKey | Available |
 | `DpopProofClaims` | method, target, access and nonce passed to DPoPKey.Proof | Available |
