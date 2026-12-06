@@ -88,6 +88,8 @@ pub mod token_flow;
 
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+mod text_vectors;
 
 /// Entry points for the fuzz targets in `rust/fuzz`, built only under
 /// cargo-fuzz's `--cfg fuzzing`. Not part of the public API.

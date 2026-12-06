@@ -430,3 +430,67 @@ fn private_address_vectors() {
         );
     }
 }
+
+#[cfg(feature = "authorization")]
+#[derive(Deserialize)]
+struct TextVectors {
+    #[serde(rename = "formDecode")]
+    form_decode: Vec<FormDecodeCase>,
+    #[serde(rename = "nonNegativeInteger")]
+    non_negative_integer: Vec<NonNegativeIntegerCase>,
+}
+
+#[cfg(feature = "authorization")]
+#[derive(Deserialize)]
+struct FormDecodeCase {
+    name: String,
+    body: String,
+    pairs: Vec<(String, String)>,
+}
+
+#[cfg(feature = "authorization")]
+#[derive(Deserialize)]
+struct NonNegativeIntegerCase {
+    name: String,
+    input: String,
+    value: Option<u64>,
+}
+
+#[cfg(feature = "authorization")]
+#[test]
+fn text_vectors() {
+    use udibo_oauth2::authorization::{Form, parse_authentication_request};
+
+    let vectors: TextVectors = load("text.json");
+    assert!(!vectors.form_decode.is_empty());
+    for case in vectors.form_decode {
+        let form = Form::parse(case.body.as_bytes());
+        let pairs: Vec<(String, String)> = form
+            .iter()
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .collect();
+        assert_eq!(pairs, case.pairs, "{}", case.name);
+    }
+    assert!(!vectors.non_negative_integer.is_empty());
+    for case in vectors.non_negative_integer {
+        let mut body = b"max_age=".to_vec();
+        body.extend(
+            url::form_urlencoded::byte_serialize(case.input.as_bytes()).flat_map(str::bytes),
+        );
+        let parsed = parse_authentication_request(&Form::parse(&body), &[] as &[&str]);
+        match case.value {
+            Some(value) => assert_eq!(
+                parsed.map(|request| request.max_age),
+                Ok(Some(value)),
+                "{}",
+                case.name
+            ),
+            None => assert_eq!(
+                parsed.map_err(|error| error.code()),
+                Err(ErrorCode::InvalidRequest),
+                "{}",
+                case.name
+            ),
+        }
+    }
+}

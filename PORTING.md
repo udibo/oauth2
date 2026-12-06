@@ -216,8 +216,9 @@ withdrawn rule keeps its number and says so.
     named three-state form**, never a nested optional: an enum in Rust, a
     small struct or sentinel in Go and Python, a wrapper in C# and Java.
     TypeScript's `undefined` versus `null` is native and stays. A JSON member
-    present with `null` is preserved on the wire. The list of such fields
-    belongs in `spec/` (#490).
+    present with `null` is preserved on the wire. The fields are listed in
+    [`spec/presence.yaml`](spec/presence.yaml); every other optional field
+    treats `null` as absent.
 13. **Durations and instants use the language's time types, and every
     component that reads the time takes an injected clock.** Field names say
     the unit where the type does not. Expiry follows
@@ -240,9 +241,12 @@ withdrawn rule keeps its number and says so.
     whitespace set a trim removes; integer ranges; base64 and
     percent-decoding leniency; case folding. Every implementation, TypeScript
     included, implements the named rule rather than emulating another
-    language's standard library. Until a rule is written in `spec/` (#490),
-    the TypeScript behavior pinned by the shared vectors is the rule, and no
-    port changes it on its own. Rules already decided:
+    language's standard library. The text rules are in
+    [`spec/text.yaml`](spec/text.yaml) and replayed by
+    [`conformance/vectors/text.json`](conformance/vectors/text.json); where
+    no rule is written yet, the TypeScript behavior pinned by the shared
+    vectors is the rule, and no port changes it on its own. Rules already
+    decided:
     - JSON numbers are exact I-JSON integers; larger values travel as
       decimal strings, never rounded (`@udibo/http-error`).
     - Response bodies are strict UTF-8 with one optional leading BOM; a body
