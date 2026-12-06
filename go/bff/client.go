@@ -29,17 +29,13 @@ type ClientOptions struct {
 }
 
 type Client struct {
-	o    ClientOptions
-	http *http.Client
+	events oauth2.ClientEvents
+	o      ClientOptions
+	http   *http.Client
 }
 
 // SessionState is the browser-visible BFF session. The zero value is signed out.
-type SessionState struct {
-	IsAuthenticated  bool
-	User             map[string]json.RawMessage
-	SessionExpiresIn *float64
-	LogoutURL        string
-}
+type SessionState = oauth2.ClientSessionState
 
 func NewClient(o ClientOptions) (*Client, error) {
 	u, err := url.Parse(o.Origin)
@@ -86,6 +82,7 @@ func (c *Client) LoginContinuation(returnTo string) string {
 }
 
 func (c *Client) emit(ctx context.Context, e oauth2.ClientEvent) {
+	c.events.Publish(e)
 	if c.o.OnEvent != nil {
 		defer func() { recover() }()
 		c.o.OnEvent(ctx, e)
@@ -178,3 +175,25 @@ func (c *Client) Logout(ctx context.Context, returnTo string) string {
 	c.emit(ctx, oauth2.ClientEvent{Kind: oauth2.ClientLoggedOut, Reason: "user"})
 	return c.LogoutURL(returnTo)
 }
+
+// Subscribe registers a listener for this user's client events.
+func (c *Client) Subscribe(fn func(oauth2.ClientEvent)) func() { return c.events.Subscribe(fn) }
+func (c *Client) BeginLogin(ctx context.Context, returnTo string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return c.LoginURL(returnTo), nil
+}
+func (c *Client) BeginLogout(ctx context.Context, returnTo string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return c.Logout(ctx, returnTo), nil
+}
+func (c *Client) GetSession(ctx context.Context) (SessionState, error) { return c.Session(ctx) }
+func (c *Client) GetUser(ctx context.Context) (map[string]json.RawMessage, error) {
+	s, err := c.Session(ctx)
+	return s.User, err
+}
+
+var _ oauth2.ApplicationClient = (*Client)(nil)

@@ -283,8 +283,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `LoginRedirect` | URL returned by bff.Client.LoginURL or ClientSession.Authorize | Available |
 | `LogoutOptions` | returnTo argument to bff.Client.Logout | Available |
 | `LogoutRedirect` | URL returned by bff.Client.Logout or DirectClient.EndSessionURL | Available |
-| `OAuth2Client` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `SessionState` | bff.SessionState | Available |
+| `OAuth2Client` | ApplicationClient implemented by DirectApplicationClient and bff.Client | Available |
+| `SessionState` | ClientSessionState and bff.SessionState | Available |
 | `SIGNED_OUT` | zero bff.SessionState | Available |
 | `UserInfoClaims` | map[string]json.RawMessage | Available |
 | `BffClient` | bff.Client | Available |
@@ -295,8 +295,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AuthorizedRequest` | *http.Request | Available |
 | `AuthorizationServerEndpoints` | endpoint fields of DirectClientOptions | Available |
 | `DeviceAuthorizationOptions` | Scope argument to DirectClient.StartDeviceAuthorization | Available |
-| `DirectClient` | DirectClient | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
-| `DirectClientOptions` | DirectClientOptions | Partial · [#424](https://github.com/udibo/oauth2/issues/424) |
+| `DirectClient` | DirectClient and its per-user ClientSession | Available |
+| `DirectClientOptions` | DirectClientOptions and ClientSession.ApplicationClient | Available |
 | `ExchangeOptions` | storage, browser binding and redirect parameters to DirectClient.CallbackStoredResult | Available |
 | `RefreshExchangeOptions` | scope and refresh credential passed to DirectClient.RefreshResult | Available |
 | `ExchangeResult` | ClientExchange | Available |

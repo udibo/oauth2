@@ -85,3 +85,29 @@ func TestSQLiteClearIsolatesOwners(t *testing.T) {
 		}
 	}
 }
+
+func TestSQLitePendingLifetimeAcrossReopen(t *testing.T) {
+	now := time.Unix(1500, 0)
+	clock := func() time.Time { return now }
+	path := filepath.Join(t.TempDir(), "pending.db")
+	s, closeDB := openRequestDB(t, path, clock)
+	expiry := now.Add(20 * time.Minute).UnixMilli()
+	record := oauth2.AuthRequestRecord{CreatedAt: now.UnixMilli(), ExpiresAt: &expiry, CodeVerifier: "pkce"}
+	if err := s.Set(t.Context(), "pending", record); err != nil {
+		t.Fatal(err)
+	}
+	closeDB()
+	s, closeDB = openRequestDB(t, path, clock)
+	defer closeDB()
+	now = now.Add(15 * time.Minute)
+	if err := s.Clear(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := s.Get(t.Context(), "pending"); err != nil || r == nil {
+		t.Fatal("cleared live pending request", err)
+	}
+	now = time.UnixMilli(expiry)
+	if r, err := s.Take(t.Context(), "pending"); err != nil || r != nil {
+		t.Fatal("accepted expired request", err)
+	}
+}

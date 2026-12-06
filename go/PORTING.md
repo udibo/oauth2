@@ -786,6 +786,13 @@ as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
 Resolving an unknown tenant to a nil server fails closed.
 
+Pass `ApplicationClient` to application code that can use either a direct
+session or a BFF cookie. For a direct client, bind the per-user session with
+`ClientSession.ApplicationClient` and complete the redirect with
+`CallbackResult`. The result carries the continuation saved before navigation.
+The direct adapter verifies ID-token claims before returning a user and
+sends protected requests only to its configured resource origin.
+
 Direct clients can pin each protocol endpoint separately. A fixed authorization
 endpoint requires the configured issuer in the callback by default. A host that
 knows the provider omits the RFC 9207 parameter may explicitly configure that
