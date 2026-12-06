@@ -822,20 +822,20 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `MemoryAuthorizationServerGrants` | `udibo_oauth2_testing::server::MemoryAuthorizationServerBuilder::grants` |  | Takes the GrantType values to enable; DEFAULT_GRANTS lists the default set. |
 | `MemoryAuthorizationServerHarness` | `udibo_oauth2_testing::server::MemoryAuthorizationServer` |  | It implements transport::HttpClient in place of the harness fetch, and context() in place of services. |
 | `MemoryAuthorizationServerUserSeed` | `udibo_oauth2_testing::server::MemoryAuthorizationServerBuilder::user` |  |  |
-| `createFakeTenant` | `udibo_oauth2_testing::create_fake_tenant` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `FakeTenant` | `udibo_oauth2_testing::FakeTenant` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `FakeTenantClient` | `udibo_oauth2_testing::FakeTenantClient` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `FakeTenantGrant` | `udibo_oauth2_testing::FakeTenantGrant` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `FakeTenantLinkedAccount` | `udibo_oauth2_testing::FakeTenantLinkedAccount` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `FakeTenantMachinePermission` | `udibo_oauth2_testing::FakeTenantMachinePermission` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `FakeTenantMembership` | `udibo_oauth2_testing::FakeTenantMembership` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `FakeTenantOptions` | `udibo_oauth2_testing::FakeTenantOptions` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `FakeTenantOrganization` | `udibo_oauth2_testing::FakeTenantOrganization` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `FakeTenantOrganizationRole` | `udibo_oauth2_testing::FakeTenantOrganizationRole` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `FakeTenantSignIn` | `udibo_oauth2_testing::FakeTenantSignIn` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `FakeTenantSubject` | `udibo_oauth2_testing::FakeTenantSubject` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `FakeTenantTokenRequest` | `udibo_oauth2_testing::FakeTenantTokenRequest` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `FakeTenantUser` | `udibo_oauth2_testing::FakeTenantUser` |  | Planned: Not ported yet: tracked by the parity audit. |
+| `createFakeTenant` | `udibo_oauth2_testing::tenant::FakeTenant::new` | tenant | It is synchronous; the tenant implements transport::HttpClient in place of a fetch, and handle() serves it on a router. |
+| `FakeTenant` | `udibo_oauth2_testing::tenant::FakeTenant` | tenant |  |
+| `FakeTenantClient` | `udibo_oauth2_testing::tenant::FakeTenantClient` | tenant |  |
+| `FakeTenantGrant` | `udibo_oauth2_testing::tenant::FakeTenantGrant` | tenant |  |
+| `FakeTenantLinkedAccount` | `udibo_oauth2_testing::tenant::FakeTenantLinkedAccount` | tenant |  |
+| `FakeTenantMachinePermission` | `udibo_oauth2_testing::tenant::FakeTenantMachinePermission` | tenant |  |
+| `FakeTenantMembership` | `udibo_oauth2_testing::tenant::FakeTenantMembership` | tenant |  |
+| `FakeTenantOptions` | `udibo_oauth2_testing::tenant::FakeTenantOptions` | tenant |  |
+| `FakeTenantOrganization` | `udibo_oauth2_testing::tenant::FakeTenantOrganization` | tenant |  |
+| `FakeTenantOrganizationRole` | `udibo_oauth2_testing::tenant::FakeTenantOrganizationRole` | tenant |  |
+| `FakeTenantSignIn` | `udibo_oauth2_testing::tenant::FakeTenantSignIn` | tenant |  |
+| `FakeTenantSubject` | `udibo_oauth2_testing::tenant::FakeTenantSubject` | tenant |  |
+| `FakeTenantTokenRequest` | `udibo_oauth2_testing::tenant::FakeTenantTokenRequest` | tenant |  |
+| `FakeTenantUser` | `udibo_oauth2_testing::tenant::FakeTenantUser` | tenant |  |
 | `TestPasskeyAlgorithm` | `udibo_oauth2_testing::passkeys::TestPasskeyAlgorithm` |  |  |
 | `TestPasskeyAuthenticateOptions` | `udibo_oauth2_testing::passkeys::TestPasskeyAuthenticateOptions` |  |  |
 | `TestPasskeyAuthenticator` | `udibo_oauth2_testing::passkeys::TestPasskeyAuthenticator` |  |  |
@@ -902,15 +902,15 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `runAuthRequestStorageContractTests` | `udibo_oauth2_testing::contract::run_auth_request_storage_contract_tests` |  |  |
 | `DiscoveryCacheContractOptions` | `udibo_oauth2_testing::contract::DiscoveryCacheFixture` |  | A trait the fixture type implements; `new` builds a fresh cache per case. |
 | `runDiscoveryCacheContractTests` | `udibo_oauth2_testing::contract::run_discovery_cache_contract_tests` |  | A macro: `run_..._contract_tests!(Fixture)` expands to one `#[test]` per case. |
-| `runTenantContractTests` | `udibo_oauth2_testing::contract::run_tenant_contract_tests` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `TenantContractClient` | `udibo_oauth2_testing::contract::TenantContractClient` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `TenantContractFixture` | `udibo_oauth2_testing::contract::TenantContractFixture` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `TenantContractMachineClientOptions` | `udibo_oauth2_testing::contract::TenantContractMachineClientOptions` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `TenantContractMachinePermission` | `udibo_oauth2_testing::contract::TenantContractMachinePermission` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `TenantContractOptions` | `udibo_oauth2_testing::contract::TenantContractOptions` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `TenantContractProfile` | `udibo_oauth2_testing::contract::TenantContractProfile` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `TenantContractSignInOptions` | `udibo_oauth2_testing::contract::TenantContractSignInOptions` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `TenantContractTokens` | `udibo_oauth2_testing::contract::TenantContractTokens` |  | Planned: Not ported yet: tracked by the parity audit. |
+| `runTenantContractTests` | `udibo_oauth2_testing::contract::run_tenant_contract_tests` | tenant |  |
+| `TenantContractClient` | `udibo_oauth2_testing::contract::TenantContractClient` | tenant |  |
+| `TenantContractFixture` | `udibo_oauth2_testing::contract::TenantContractFixture` | tenant |  |
+| `TenantContractMachineClientOptions` | `udibo_oauth2_testing::contract::TenantContractMachineClientOptions` | tenant |  |
+| `TenantContractMachinePermission` | `udibo_oauth2_testing::contract::TenantContractMachinePermission` | tenant |  |
+| `TenantContractOptions` | `udibo_oauth2_testing::contract::TenantContractFixture` | tenant | A trait the fixture type implements; `new` builds one per case and may hand out a handle to one shared tenant. Deregistration cases need TenantDeregisterFixture and run_tenant_deregister_contract_tests!. |
+| `TenantContractProfile` | `udibo_oauth2_testing::contract::TenantContractProfile` | tenant |  |
+| `TenantContractSignInOptions` | `udibo_oauth2_testing::contract::TenantContractSignInOptions` | tenant |  |
+| `TenantContractTokens` | `udibo_oauth2_testing::contract::TenantContractTokens` | tenant |  |
 | `IdentityUserContractProfile` | `udibo_oauth2_testing::contract::IdentityUserContractProfile` |  |  |
 | `IdentityUserStoreContractFixture` | `udibo_oauth2_testing::contract::IdentityUserStoreFixture` |  | The same fixture trait; `IdentityUserContractProfile` holds the profiles. |
 | `IdentityUserStoreContractOptions` | `udibo_oauth2_testing::contract::IdentityUserStoreFixture` |  | A trait the fixture type implements; `new` builds fresh stores per case. |

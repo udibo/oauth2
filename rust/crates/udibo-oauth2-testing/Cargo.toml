@@ -15,9 +15,11 @@ keywords.workspace = true
 bytes.workspace = true
 futures-channel = { workspace = true, optional = true }
 futures-executor.workspace = true
-futures-util.workspace = true
+futures-util = { workspace = true, features = ["std"] }
 http.workspace = true
+indexmap = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
+url = { workspace = true, optional = true }
 udibo-oauth2 = { workspace = true, features = ["authorization"] }
 udibo-oauth2-identity = { workspace = true, optional = true }
 
@@ -42,6 +44,8 @@ rust-crypto = ["udibo-oauth2/rust-crypto"]
 client = ["udibo-oauth2/client"]
 # The contract suite for BFF session stores.
 bff = ["client", "udibo-oauth2/bff", "dep:serde_json", "dep:futures-channel"]
+# FakeTenant, a stand-in for a Udibo Identity tenant.
+tenant = ["dep:serde_json", "dep:url", "dep:indexmap"]
 # The contract suites for the identity stores in udibo-oauth2-identity.
 identity = ["dep:udibo-oauth2-identity", "dep:serde_json", "aws-lc-rs", "udibo-oauth2/test-keys"]
 
