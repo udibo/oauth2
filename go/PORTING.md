@@ -672,3 +672,10 @@ For request-specific issuers or services, mount an `AuthorizationServerResolver`
 as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
 Resolving an unknown tenant to a nil server fails closed.
+
+The BFF proxy uses `Options.ProxyBase` and `ProxyOptions` for its fixed
+upstream, mount, prefix handling, request header allowlist and retry policy.
+It drops the session cookie, proof and CSRF headers, caller authorization,
+and connection-specific fields on every request. Repeated allowed fields
+keep their order. `BoundedSessionStore.MaxAge` lets the handler reject a
+browser cookie lifetime shorter than the store's advertised lifetime.

@@ -24,6 +24,7 @@ const sessionCookie = "__Host-oauth2_session"
 const pendingCookie = "__Host-oauth2_login_state"
 
 type Options struct {
+	Proxy    ProxyOptions
 	Paths    Paths
 	CSRF     CSRFOptions
 	Client   *oauth2.DirectClient
@@ -64,6 +65,7 @@ type Handler struct {
 	opts           Options
 	upstreamOrigin string
 	proxyBase      *url.URL
+	proxyHeaders   map[string]bool
 	refreshSkew    time.Duration
 	cookieRequests *cookieRequests
 }
@@ -124,6 +126,9 @@ func New(o Options) (*Handler, error) {
 	if o.SessionCookieMaxAge < time.Second || o.SessionCookieMaxAge/time.Second > 1<<31-1 {
 		return nil, errors.New("invalid session cookie lifetime")
 	}
+	if age, ok := SessionStoreMaxAge(o.Sessions); ok && (age <= 0 || age > o.SessionCookieMaxAge.Truncate(time.Second)) {
+		return nil, errors.New("session cookie lifetime must cover the store lifetime")
+	}
 	if o.DefaultReturnTo == "" {
 		o.DefaultReturnTo = "/"
 	}
@@ -144,6 +149,10 @@ func New(o Options) (*Handler, error) {
 		h.refreshSkew = *o.RefreshSkew
 	}
 	if o.ProxyBase != "" {
+		h.proxyHeaders, err = h.opts.Proxy.resolve(o.CSRF.Header, o.Paths)
+		if err != nil {
+			return nil, err
+		}
 		up, err := url.Parse(o.ProxyBase)
 		if err != nil || !allowedTransport(up, o.AllowLoopbackHTTP) || up.Hostname() == "" || up.User != nil || up.Fragment != "" {
 			return nil, errors.New("BFF proxy requires a fixed HTTPS base")
@@ -217,7 +226,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	unsafe := r.Method != "GET" && r.Method != "HEAD"
-	proxy := h.opts.ProxyBase != "" && (r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/"))
+	proxy := h.opts.ProxyBase != "" && h.opts.Proxy.matches(r.URL.EscapedPath())
 	protected := r.URL.Path == h.opts.Paths.Session || unsafe && (proxy || r.URL.Path == h.opts.Paths.Logout)
 	csrf := r.Header.Values(h.opts.CSRF.Header)
 	if protected && h.readBrowserCookie(r, sessionCookie) != "" && (len(csrf) != 1 || strings.TrimSpace(csrf[0]) == "" || h.opts.CSRF.Value != "" && h.opts.CSRF.Value != csrf[0]) {
@@ -522,7 +531,11 @@ func refreshFailure(ctx context.Context, lease SessionLease, err error) error {
 }
 
 func (h *Handler) proxy(w http.ResponseWriter, r *http.Request) error {
-	url, err := ResolveProxyURL(h.opts.ProxyBase, h.opts.Origin+r.URL.RequestURI(), "/api")
+	prefix := h.opts.Proxy.MountPath
+	if h.opts.Proxy.KeepPrefix {
+		prefix = ""
+	}
+	url, err := ResolveProxyURL(h.opts.ProxyBase, h.opts.Origin+r.URL.RequestURI(), prefix)
 	if err != nil {
 		return errRequest
 	}
@@ -530,11 +543,7 @@ func (h *Handler) proxy(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return errRequest
 	}
-	for _, key := range []string{"Accept", "Content-Type", "If-None-Match", "If-Modified-Since"} {
-		for _, v := range r.Header.Values(key) {
-			out.Header.Add(key, v)
-		}
-	}
+	copyProxyRequestHeaders(out.Header, r.Header, h.proxyHeaders)
 	var res *http.Response
 	err = h.opts.Sessions.WithRefreshLock(r.Context(), h.readBrowserCookie(r, sessionCookie), func(lease SessionLease) error {
 		s, err := lease.Read(r.Context())
@@ -569,6 +578,10 @@ func (h *Handler) proxy(w http.ResponseWriter, r *http.Request) error {
 			res, err = h.opts.Client.DoResource(r.Context(), out, h.upstreamOrigin, token)
 			return err
 		}
+		if h.opts.Proxy.DisableRetryOn401 {
+			res, err = h.opts.Client.DoResource(r.Context(), out, h.upstreamOrigin, token)
+			return err
+		}
 		var next *oauth2.ClientToken
 		res, next, err = h.opts.Client.DoResourceWithRefresh(r.Context(), out, h.upstreamOrigin, token)
 		if next != nil && next != token {
@@ -587,7 +600,7 @@ func (h *Handler) proxy(w http.ResponseWriter, r *http.Request) error {
 	if res == nil || res.StatusCode >= 300 && res.StatusCode < 400 && res.StatusCode != 304 {
 		return errors.New("upstream redirect")
 	}
-	copyProxyHeaders(w.Header(), res.Header, url, h.proxyBase, "/api")
+	copyProxyHeaders(w.Header(), res.Header, url, h.proxyBase, prefix)
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	w.WriteHeader(res.StatusCode)
 	_, _ = io.Copy(w, res.Body)

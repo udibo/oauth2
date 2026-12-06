@@ -9,12 +9,7 @@ import (
 // Copy resource metadata without letting an upstream set browser credentials,
 // change this origin's security policy, or control the downstream transport.
 func copyProxyHeaders(dst, src http.Header, request, base *url.URL, prefix string) {
-	connection := make(map[string]bool)
-	for _, line := range src.Values("Connection") {
-		for name := range strings.SplitSeq(line, ",") {
-			connection[strings.ToLower(strings.TrimSpace(name))] = true
-		}
-	}
+	connection := connectionHeaders(src)
 	for key, values := range src {
 		name := strings.ToLower(key)
 		if connection[name] || strings.HasPrefix(name, "access-control-") ||
@@ -73,4 +68,14 @@ func proxyLocation(request, base *url.URL, prefix, value string) string {
 		local += "#" + resolved.EscapedFragment()
 	}
 	return local
+}
+
+func connectionHeaders(src http.Header) map[string]bool {
+	connection := make(map[string]bool)
+	for _, line := range src.Values("Connection") {
+		for name := range strings.SplitSeq(line, ",") {
+			connection[strings.ToLower(strings.TrimSpace(name))] = true
+		}
+	}
+	return connection
 }
