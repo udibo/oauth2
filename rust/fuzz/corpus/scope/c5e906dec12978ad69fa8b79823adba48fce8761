@@ -1,0 +1,1 @@
+Parsing an OAuth2 scope string (RFC 6749 section 3.3): space-delimited tokens of NQCHAR (%x21 / %x23-5B / %x5D-7E) with single spaces between them. `tokens` is the parsed set in first-seen order; null means the string is refused with invalid_scope. The string form joins the tokens with one space.

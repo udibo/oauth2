@@ -7,6 +7,13 @@ Read it when you upgrade from 0.104 or later; the
 [cross-language standard upgrade](upgrade-to-the-standard.md) covers 0.103
 and earlier.
 
+After upgrading, run the codemod on your source. It applies the renames below
+and leaves everything else to the type checker:
+
+```sh
+node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
+```
+
 ## Error responses carry only the headers the spec allows
 
 An OAuth error response now carries only `Cache-Control`, `Pragma` and
@@ -125,3 +132,24 @@ ordinary methods keep compiling.
 the same `{ client; user }` as the others. An object literal or class whose
 parameters take a narrower client or user than the server's no longer stands
 in for these interfaces.
+
+## Identity seams take plain names
+
+The interfaces an application implements to replace a built-in identity
+protection drop their `Like` suffix, and the shipped classes that implement
+them take a `Default` prefix, as in the Rust crate:
+
+| Before | 1.0 |
+| --- | --- |
+| `RateLimiterLike` | `RateLimiter` |
+| `RateLimiter` (class) | `DefaultRateLimiter` |
+| `AccountLockoutLike` | `AccountLockout` |
+| `AccountLockout` (class) | `DefaultAccountLockout` |
+| `PasswordHasherLike` | `PasswordHasher` |
+
+Nothing changes at runtime.
+
+**What to do:** run the codemod. It renames the class only in files that
+use it as a value (`new RateLimiter(...)`) or import the `Like` interface
+beside it; a type-only `RateLimiter` reads the same on 1.0, because the class
+implements the interface.

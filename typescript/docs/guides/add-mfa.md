@@ -23,7 +23,7 @@ helper (`@udibo/oauth2/identity`) and the forms
 | Seam          | You implement                  | Backs                     |
 | ------------- | ------------------------------ | ------------------------- |
 | `MfaStore`    | one table keyed by user id     | secrets + recovery hashes |
-| `RateLimiter` | a `RateLimitStore`: Redis or DB | throttling `verify`      |
+| `DefaultRateLimiter` | a `RateLimitStore`: Redis or DB | throttling `verify`      |
 | `onEvent`     | your audit log                 | `mfa.*` outcomes          |
 | your routes   | enrollment, challenge, step-up | when a code is demanded   |
 
@@ -83,12 +83,12 @@ read-then-write defeats each of them:
 ## Construct the service
 
 ```ts
-import { MemoryRateLimitStore, RateLimiter } from "@udibo/oauth2/identity";
+import { MemoryRateLimitStore, DefaultRateLimiter } from "@udibo/oauth2/identity";
 import { MemoryMfaStore, MfaService } from "@udibo/oauth2/identity/mfa";
 
 export const mfa = new MfaService({
   store: new MemoryMfaStore(),
-  rateLimiter: new RateLimiter({
+  rateLimiter: new DefaultRateLimiter({
     limit: 5,
     windowMs: 5 * 60_000,
     store: new MemoryRateLimitStore(),
@@ -99,10 +99,10 @@ export const mfa = new MfaService({
 
 Both memory stores keep their state in one process, which suits a single
 process, tests and local development only. With more than one instance, back
-`MfaStore` with your database and give the `RateLimiter` a `RateLimitStore`
+`MfaStore` with your database and give the `DefaultRateLimiter` a `RateLimitStore`
 over Redis or a database every instance shares: with per-process counters each
 instance grants its own guesses, multiplying the attacker's budget by the
-instance count. `RateLimiter` requires its `store` and has no default.
+instance count. `DefaultRateLimiter` requires its `store` and has no default.
 
 The `rateLimiter` is not optional in spirit: a six-digit code is one in a
 million, and an unthrottled `verify` endpoint is a brute-force target — and so
@@ -329,7 +329,7 @@ guessed.
   revokes sessions, and clears the failed-attempt lockout; the second factor
   still applies on the next sign-in. That is the point — an attacker with
   mailbox access must not be able to reset their way past the factor.
-- **A wrong code never locks the account.** `AccountLockout` counts wrong
+- **A wrong code never locks the account.** `DefaultAccountLockout` counts wrong
   _passwords_. MFA failures are throttled per user instead, so a challenge form
   can't be used to lock a victim out of their own account.
 - **Losing both factors needs an operator path.** The library's only reset is

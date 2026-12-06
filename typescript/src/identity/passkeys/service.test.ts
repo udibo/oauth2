@@ -6,7 +6,7 @@ import { TestPasskeyAuthenticator } from "../../testing/passkey-authenticator.ts
 import { base64urlDecode, base64urlEncode } from "../../utils/crypto.ts";
 import { IdentityError } from "../errors.ts";
 import type { IdentityEvent } from "../events.ts";
-import { MemoryRateLimitStore, RateLimiter } from "../rate-limit.ts";
+import { MemoryRateLimitStore, DefaultRateLimiter } from "../rate-limit.ts";
 import {
   DEFAULT_PASSKEY_ALGORITHMS,
   MemoryPasskeyChallengeStore,
@@ -535,7 +535,7 @@ describe("PasskeyService authentication", () => {
   });
 
   it("still signs in when resetting the rate-limit window fails", async () => {
-    const limiter = new RateLimiter({
+    const limiter = new DefaultRateLimiter({
       limit: 5,
       windowMs: 60_000,
       store: new MemoryRateLimitStore(),
@@ -687,7 +687,7 @@ describe("PasskeyService authentication", () => {
 
   it("throttles finishes without a live ceremony by the caller's key, not the passkey's", async () => {
     const { passkeys, events } = setup({
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 1,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -736,7 +736,7 @@ describe("PasskeyService authentication", () => {
 
   it("throttles passkey sign-in by the caller's key", async () => {
     const { passkeys } = setup({
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 1,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -887,7 +887,7 @@ describe("PasskeyService authentication", () => {
 
   it("throws rate_limited per user when enforcing", async () => {
     const { passkeys } = setup({
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 1,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -915,7 +915,7 @@ describe("PasskeyService authentication", () => {
   it("lets attempts through in log-only protection mode", async () => {
     const { passkeys, events } = setup({
       protectionMode: "log-only",
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 1,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),

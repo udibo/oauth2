@@ -21,7 +21,7 @@
 import { type Clock, systemClock } from "../utils/clock.ts";
 import { sha256Hash } from "../server/utils/hash.ts";
 import { timingSafeEqualString } from "../utils/crypto.ts";
-import { enforceRateLimit, type RateLimiterLike } from "./rate-limit.ts";
+import { enforceRateLimit, type RateLimiter } from "./rate-limit.ts";
 
 function foldEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -144,7 +144,7 @@ export interface EmailOtpServiceOptions {
    * itself and a second limiter reachable only on the known-email path would be
    * an enumeration oracle.
    */
-  rateLimiter?: RateLimiterLike;
+  rateLimiter?: RateLimiter;
   /**
    * `"enforce"` (default) blocks a rate-limited request; `"log-only"` lets it
    * proceed so adopters can observe thresholds before turning enforcement on.
@@ -255,7 +255,7 @@ export class EmailOtpService {
   readonly #digits: number;
   readonly #ttlMs: number;
   readonly #maxAttempts: number;
-  readonly #rateLimiter?: RateLimiterLike;
+  readonly #rateLimiter?: RateLimiter;
   readonly #enforce: boolean;
   readonly #clock: Clock;
 

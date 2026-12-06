@@ -1,8 +1,8 @@
 /**
  * Contract test suite for {@link LockoutStore} implementations — the
- * per-account failure counter behind `AccountLockout`.
+ * per-account failure counter behind `DefaultAccountLockout`.
  *
- * `AccountLockout` counts each sign-in attempt with `increment` before its
+ * `DefaultAccountLockout` counts each sign-in attempt with `increment` before its
  * password is checked, and admits the attempt only on the count `increment`
  * returns. A store that lets concurrent attempts share a count admits one extra
  * guess for every attempt sharing it: the brute-force floor the lockout is

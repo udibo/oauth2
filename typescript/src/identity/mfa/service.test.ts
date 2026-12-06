@@ -3,7 +3,7 @@ import { FakeTime } from "../../_test_fake-time.ts";
 import { rejection, thrown } from "../../_test_assert.ts";
 import { IdentityError } from "../errors.ts";
 import type { IdentityEvent } from "../events.ts";
-import { MemoryRateLimitStore, RateLimiter } from "../rate-limit.ts";
+import { MemoryRateLimitStore, DefaultRateLimiter } from "../rate-limit.ts";
 import { MemoryMfaStore, MfaService } from "./service.ts";
 import { generateTotpCode } from "./totp.ts";
 
@@ -351,7 +351,7 @@ describe("MfaService", () => {
     const store = new MemoryMfaStore();
     const mfa = new MfaService({
       store,
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 1,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -378,7 +378,7 @@ describe("MfaService", () => {
     const store = new MemoryMfaStore();
     const mfa = new MfaService({
       store,
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 1,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -530,7 +530,7 @@ describe("MfaService", () => {
     const store = new MemoryMfaStore();
     const mfa = new MfaService({
       store,
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 2,
         windowMs: 60 * 60_000,
         store: new MemoryRateLimitStore(),
@@ -557,7 +557,7 @@ describe("MfaService", () => {
     const store = new MemoryMfaStore();
     const mfa = new MfaService({
       store,
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 2,
         windowMs: 60 * 60_000,
         store: new MemoryRateLimitStore(),
@@ -616,7 +616,7 @@ describe("MfaService", () => {
     const events: IdentityEvent[] = [];
     const mfa = new MfaService({
       store: new MemoryMfaStore(),
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 1,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -650,7 +650,7 @@ describe("MfaService", () => {
     using _time = new FakeTime(START);
     const mfa = new MfaService({
       store: new MemoryMfaStore(),
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 2,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -684,7 +684,7 @@ describe("MfaService", () => {
         .spyOn(console, "error")
         .mockImplementation(() => {});
       using time = new FakeTime(START);
-      const limiter = new RateLimiter({
+      const limiter = new DefaultRateLimiter({
         limit: 5,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),

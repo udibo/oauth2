@@ -313,7 +313,7 @@ wrong password, and so does a `PasswordNotCheckedError` from a different copy
 of the package than the one `IdentityService` runs from, because the service
 recognizes it with `instanceof`.
 
-With `AccountLockout`, the attempt is counted before the password is checked
+With `DefaultAccountLockout`, the attempt is counted before the password is checked
 and taken back afterwards through `LockoutStore.release`. An attempt refused
 because the account is locked is taken back the same way. `MemoryLockoutStore`
 implements it; for your own store, implement it as one atomic write, and run

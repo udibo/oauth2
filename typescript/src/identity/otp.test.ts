@@ -3,8 +3,8 @@ import { FakeTime } from "../_test_fake-time.ts";
 import { rejection } from "../_test_assert.ts";
 import {
   MemoryRateLimitStore,
-  RateLimiter,
-  type RateLimiterLike,
+  DefaultRateLimiter,
+  type RateLimiter,
 } from "./rate-limit.ts";
 import { IdentityError } from "./errors.ts";
 import {
@@ -19,7 +19,7 @@ function makeService(options?: {
   digits?: number;
   ttlMs?: number;
   maxAttempts?: number;
-  rateLimiter?: RateLimiterLike;
+  rateLimiter?: RateLimiter;
   protectionMode?: "enforce" | "log-only";
 }) {
   const store = new MemoryOtpStore();
@@ -360,7 +360,7 @@ describe("EmailOtpService", () => {
 
   it("throttles requests per (purpose, email) and throws rate_limited", async () => {
     const { delivered, request } = makeService({
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 2,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -380,7 +380,7 @@ describe("EmailOtpService", () => {
 
   it("log-only mode never blocks a throttled request", async () => {
     const { delivered, request } = makeService({
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 1,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -394,7 +394,7 @@ describe("EmailOtpService", () => {
 
   it("checks the limiter under the shared otp rate key", async () => {
     const keys: string[] = [];
-    const rateLimiter: RateLimiterLike = {
+    const rateLimiter: RateLimiter = {
       check: (key) => {
         keys.push(key);
         return Promise.resolve({
@@ -449,7 +449,7 @@ describe("EmailOtpService", () => {
 
   it("shares one throttle window across casing variants of an email", async () => {
     const { delivered, request } = makeService({
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 2,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -463,7 +463,7 @@ describe("EmailOtpService", () => {
   });
 
   it("fails closed when the limiter itself throws under enforcement", async () => {
-    const rateLimiter: RateLimiterLike = {
+    const rateLimiter: RateLimiter = {
       check: () => Promise.reject(new Error("limiter down")),
       reset: () => Promise.resolve(),
     };
@@ -479,7 +479,7 @@ describe("EmailOtpService", () => {
   });
 
   it("lets a throwing limiter through in log-only mode", async () => {
-    const rateLimiter: RateLimiterLike = {
+    const rateLimiter: RateLimiter = {
       check: () => Promise.reject(new Error("limiter down")),
       reset: () => Promise.resolve(),
     };

@@ -45,7 +45,7 @@ import {
   MemoryOtpStore,
   MemoryRateLimitStore,
   MemoryTokenFlowStore,
-  RateLimiter,
+  DefaultRateLimiter,
   TokenFlowService,
 } from "@udibo/oauth2/identity";
 
@@ -60,7 +60,7 @@ export function createIdentityService(
     tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
     otp: { store: new MemoryOtpStore() },
     baseUrl: "https://app.example.com",
-    rateLimiter: new RateLimiter({ store: new MemoryRateLimitStore() }),
+    rateLimiter: new DefaultRateLimiter({ store: new MemoryRateLimitStore() }),
     delivery: {
       sendSignInLink: (message) =>
         mail.enqueue({
@@ -89,7 +89,7 @@ them: a link or code issued by one instance is unknown to another, and each
 instance counts its own rate-limit hits, so behind a load balancer a client
 gets the limit once per instance. Before you run more than one instance,
 replace them with a `TokenFlowStore`, an `OtpStore` and a `RateLimitStore` over
-storage every instance shares. `RateLimiter` requires its `store` and has no
+storage every instance shares. `DefaultRateLimiter` requires its `store` and has no
 default.
 
 `sendSignInCode` receives a `CodeDeliveryMessage`, not a `DeliveryMessage`:

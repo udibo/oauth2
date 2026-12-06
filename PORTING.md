@@ -31,7 +31,10 @@ withdrawn rule keeps its number and says so.
 1. **An interface takes the plain concept name.** `Client`, `User`,
    `TokenStore`, `PasswordHasher`. No `Interface`, `Like`, `Impl` or `Base`
    suffix, because the name says what the thing is for, not how the type
-   system models it.
+   system models it. A shipped implementation that would take the
+   same name gets a `Default` prefix (`DefaultRateLimiter` implements
+   `RateLimiter`); one with a more specific concept keeps that name
+   (`MemoryTokenStore`, `PasswordIdentityService`).
 2. **Each language marks interfaces by its own convention, and only by its
    own:**
 

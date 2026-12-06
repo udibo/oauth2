@@ -11,7 +11,7 @@ import {
   hashPassword,
   LEGACY_PBKDF2_ITERATIONS,
   type PasswordCredential,
-  type PasswordHasherLike,
+  type PasswordHasher,
   PasswordIdentityService,
   PBKDF2_SHA256,
 } from "./password.ts";
@@ -22,14 +22,14 @@ import {
   TokenPurpose,
 } from "./token-flow.ts";
 import {
-  AccountLockout,
-  type AccountLockoutLike,
+  DefaultAccountLockout,
+  type AccountLockout,
   MemoryLockoutStore,
 } from "./lockout.ts";
 import {
   MemoryRateLimitStore,
-  RateLimiter,
-  type RateLimiterLike,
+  DefaultRateLimiter,
+  type RateLimiter,
 } from "./rate-limit.ts";
 import { IdentityError } from "./errors.ts";
 import {
@@ -193,7 +193,7 @@ function makeEventService(options?: {
     },
     rateLimiter:
       options?.limit !== undefined
-        ? new RateLimiter({
+        ? new DefaultRateLimiter({
             limit: options.limit,
             windowMs: 60_000,
             store: new MemoryRateLimitStore(),
@@ -877,7 +877,7 @@ describe("IdentityService", () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({
       users: store,
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 3,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -909,7 +909,7 @@ describe("IdentityService", () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({
       users: store,
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 3,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -942,7 +942,7 @@ describe("IdentityService", () => {
     const service = serviceWithoutSignInFloor({
       users: store,
       normalizeIdentifier: (identifier) => identifier.replace(/[^\d+]/g, ""),
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 3,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -975,7 +975,7 @@ describe("IdentityService", () => {
     const service = serviceWithoutSignInFloor({
       users: store,
       normalizeIdentifier: (identifier) => identifier,
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 3,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -1023,7 +1023,7 @@ describe("IdentityService", () => {
       },
       normalizeIdentifier: (identifier) =>
         identifier.includes("@") ? identifier.toLowerCase() : identifier,
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 2,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -1059,7 +1059,7 @@ describe("IdentityService", () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({
       users: store,
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 2,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -1082,7 +1082,7 @@ describe("IdentityService", () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({
       users: store,
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 2,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -1121,7 +1121,7 @@ describe("IdentityService", () => {
           sent.push(msg);
         },
       },
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 2,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -1165,7 +1165,7 @@ describe("IdentityService", () => {
           sent.push(msg);
         },
       },
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 1,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -1207,7 +1207,7 @@ describe("IdentityService", () => {
           sent.push(msg);
         },
       },
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 2,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -1235,7 +1235,7 @@ describe("IdentityService", () => {
           sent.push(msg);
         },
       },
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 1,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -1267,7 +1267,7 @@ describe("IdentityService", () => {
           sent.push(msg);
         },
       },
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 1,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -1580,7 +1580,7 @@ describe("IdentityService lockout", () => {
     const service = serviceWithoutSignInFloor({
       users: store,
       tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
-      lockout: new AccountLockout({
+      lockout: new DefaultAccountLockout({
         maxAttempts: 3,
         lockDurationMs: 60_000,
         store: new MemoryLockoutStore(),
@@ -1677,7 +1677,7 @@ describe("IdentityService lockout", () => {
     const events: IdentityEvent[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 1,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -1748,7 +1748,7 @@ describe("IdentityService lockout", () => {
     const service = serviceWithoutSignInFloor({
       users: store,
       tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
-      lockout: new AccountLockout({
+      lockout: new DefaultAccountLockout({
         maxAttempts: 3,
         lockDurationMs: 60_000,
         store: new MemoryLockoutStore(),
@@ -1794,7 +1794,7 @@ describe("IdentityService lockout", () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({
       users: store,
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 2,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -1825,7 +1825,7 @@ describe("IdentityService lockout", () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({
       users: store,
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 2,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -1885,7 +1885,7 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
     const { store } = makeStore();
     const events: IdentityEvent[] = [];
     const hasher = gatedHasher();
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       maxAttempts: MAX_ATTEMPTS,
       lockDurationMs: LOCK_DURATION_MS,
       store: new MemoryLockoutStore(),
@@ -2036,7 +2036,7 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
     const { store } = makeStore();
     const events: IdentityEvent[] = [];
     let verifyCalls = 0;
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       maxAttempts: MAX_ATTEMPTS,
       lockDurationMs: 60_000,
       store: new MemoryLockoutStore(),
@@ -2133,7 +2133,10 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
     const lockoutStore = new MemoryLockoutStore();
     const service = serviceWithoutSignInFloor({
       users: store,
-      lockout: new AccountLockout({ maxAttempts: 1, store: lockoutStore }),
+      lockout: new DefaultAccountLockout({
+        maxAttempts: 1,
+        store: lockoutStore,
+      }),
     });
     const user = await signUpAlice(service);
 
@@ -2149,7 +2152,7 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
     const hasher = gatedHasher();
     hasher.release();
     const calls: string[] = [];
-    const lockout: AccountLockoutLike = {
+    const lockout: AccountLockout = {
       status: () => Promise.resolve({ locked: false, failures: 0 }),
       reserveAttempt: () => {
         calls.push("reserveAttempt");
@@ -2281,7 +2284,7 @@ function trackReplaceCredential(store: IdentityUserStore<TestUser>) {
   return tracked;
 }
 
-function countingLockout(failures: string[]): AccountLockoutLike {
+function countingLockout(failures: string[]): AccountLockout {
   const uncount = (userId: string): boolean => {
     const index = failures.lastIndexOf(userId);
     if (index === -1) return false;
@@ -2992,7 +2995,7 @@ const RATIO_BRANCHES = [
   "wrong imported password",
 ];
 
-function costedHasher(costMs: number): PasswordHasherLike {
+function costedHasher(costMs: number): PasswordHasher {
   return {
     async hash(password) {
       await delay(costMs);
@@ -3009,7 +3012,7 @@ function costedHasher(costMs: number): PasswordHasherLike {
 function lockoutHolding(locked: {
   userId: string;
   overBudgetUserId: string;
-}): AccountLockoutLike {
+}): AccountLockout {
   return {
     status: (userId) =>
       Promise.resolve(
@@ -3339,7 +3342,7 @@ describe("IdentityService resolveUnknownIdentifier", () => {
   it("is consulted after the throttle, so a rate-limited identifier never reaches it", async () => {
     const resolve = vi.fn(() => Promise.resolve(null));
     const { service } = makeResolverService(resolve, {
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 1,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
@@ -3414,7 +3417,7 @@ describe("IdentityService resolveUnknownIdentifier", () => {
 
   function provision(
     store: IdentityUserStore<TestUser>,
-    hasher: PasswordHasherLike = new PasswordIdentityService(),
+    hasher: PasswordHasher = new PasswordIdentityService(),
     onCreate?: (user: TestUser) => void,
   ): NonNullable<IdentityServiceOptions<TestUser>["resolveUnknownIdentifier"]> {
     return async ({ identifier, password }) => {
@@ -3436,7 +3439,7 @@ describe("IdentityService resolveUnknownIdentifier", () => {
     const { store, service } = makeResolverService(
       (input) => (accept ? provisioner!(input) : Promise.resolve(null)),
       {
-        rateLimiter: new RateLimiter({
+        rateLimiter: new DefaultRateLimiter({
           limit: 2,
           windowMs: 60_000,
           store: new MemoryRateLimitStore(),
@@ -3758,7 +3761,7 @@ describe("IdentityService passwordless", () => {
       baseUrl: "https://app.example",
       rateLimiter:
         options?.limit !== undefined
-          ? new RateLimiter({
+          ? new DefaultRateLimiter({
               limit: options.limit,
               windowMs: 60_000,
               store: new MemoryRateLimitStore(),
@@ -4566,7 +4569,7 @@ describe("IdentityService bring-your-own protections", () => {
     const { store } = makeStore();
     const checked: string[] = [];
     const cleared: string[] = [];
-    const rateLimiter: RateLimiterLike = {
+    const rateLimiter: RateLimiter = {
       check(key) {
         checked.push(key);
         const allowed = checked.length < 2;
@@ -4611,7 +4614,7 @@ describe("IdentityService bring-your-own protections", () => {
     const events: IdentityEvent[] = [];
     let failures = 0;
     let lockedUntil: number | undefined;
-    const lockout: AccountLockoutLike = {
+    const lockout: AccountLockout = {
       status(_userId, now = Date.now()) {
         const locked = lockedUntil !== undefined && lockedUntil > now;
         return Promise.resolve({
@@ -4673,7 +4676,7 @@ describe("IdentityService per-flow rate limiters", () => {
     const allowed = options.allowed ?? true;
     const checked: string[] = [];
     const cleared: string[] = [];
-    const limiter: RateLimiterLike = {
+    const limiter: RateLimiter = {
       check(key) {
         checked.push(key);
         return Promise.resolve({
@@ -4692,7 +4695,7 @@ describe("IdentityService per-flow rate limiters", () => {
   }
 
   function makeLimitedService(options: {
-    rateLimiter?: RateLimiterLike;
+    rateLimiter?: RateLimiter;
     rateLimiters?: IdentityRateLimiters;
   }) {
     const { store } = makeStore();
@@ -4839,13 +4842,13 @@ describe("IdentityService per-flow rate limiters", () => {
 
   it("throttles an email-sending flow while sign-in stays allowed", async () => {
     const { service, signUp } = makeLimitedService({
-      rateLimiter: new RateLimiter({
+      rateLimiter: new DefaultRateLimiter({
         limit: 10,
         windowMs: 60_000,
         store: new MemoryRateLimitStore(),
       }),
       rateLimiters: {
-        passwordReset: new RateLimiter({
+        passwordReset: new DefaultRateLimiter({
           limit: 1,
           windowMs: 60_000,
           store: new MemoryRateLimitStore(),
@@ -5112,7 +5115,7 @@ describe("IdentityService mailed links bind to the address they were sent to", (
       signIn: [] as DeliveryMessage[],
       unlock: [] as DeliveryMessage[],
     };
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       maxAttempts: 3,
       lockDurationMs: 60_000,
       store: new MemoryLockoutStore(),
@@ -5377,7 +5380,7 @@ describe("IdentityService legacy verifier that did not check the password", () =
     const legacyStore = makeLegacyStore();
     const userId = legacyStore.importUser(IMPORTED, `remote$${PASSWORD}`);
     const remote = switchableVerifier();
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       maxAttempts: MAX_ATTEMPTS,
       lockDurationMs: 60_000,
       store: new MemoryLockoutStore(),
@@ -5624,12 +5627,12 @@ describe("IdentityService legacy verifier that did not check the password", () =
   });
 
   it("announces the lock before rethrowing when the release itself fails", async () => {
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       maxAttempts: MAX_ATTEMPTS,
       lockDurationMs: 60_000,
       store: new MemoryLockoutStore(),
     });
-    const failingRelease: AccountLockoutLike = {
+    const failingRelease: AccountLockout = {
       status: (userId) => lockout.status(userId),
       reserveAttempt: (userId) => lockout.reserveAttempt(userId),
       releaseAttempt: () => Promise.reject(new Error("store down")),
@@ -5705,12 +5708,12 @@ describe("IdentityService legacy verifier that did not check the password", () =
   });
 
   it("keeps the attempt counted and reports the lock when the lockout cannot release it", async () => {
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       maxAttempts: MAX_ATTEMPTS,
       lockDurationMs: 60_000,
       store: new MemoryLockoutStore(),
     });
-    const withoutRelease: AccountLockoutLike = {
+    const withoutRelease: AccountLockout = {
       status: (userId) => lockout.status(userId),
       reserveAttempt: (userId) => lockout.reserveAttempt(userId),
       releaseAttempt: () => Promise.resolve(false),

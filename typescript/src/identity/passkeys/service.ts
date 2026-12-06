@@ -35,7 +35,7 @@ import {
   type IdentityEvent,
   type IdentityEventHook,
 } from "../events.ts";
-import { enforceRateLimit, type RateLimiterLike } from "../rate-limit.ts";
+import { enforceRateLimit, type RateLimiter } from "../rate-limit.ts";
 
 /**
  * The options a browser passes to `navigator.credentials.create()`, in the
@@ -291,7 +291,7 @@ export interface PasskeyServiceOptions {
    * `passkey.verify.rate_limited` and, under `protectionMode: "enforce"`,
    * throw `IdentityError` `rate_limited`.
    */
-  rateLimiter?: RateLimiterLike;
+  rateLimiter?: RateLimiter;
   /** `"enforce"` (default) applies the rate limit; `"log-only"` only reports it. */
   protectionMode?: "enforce" | "log-only";
   /** Receives `passkey.*` {@link IdentityEvent}s for audit capture. */
@@ -527,7 +527,7 @@ export class PasskeyService {
   readonly #algorithms: readonly PasskeyAlgorithm[];
   readonly #algorithmIds: number[];
   #runtimeSupport?: Promise<PasskeyAlgorithm | undefined>;
-  readonly #rateLimiter?: RateLimiterLike;
+  readonly #rateLimiter?: RateLimiter;
   readonly #enforce: boolean;
   readonly #onEvent?: IdentityEventHook;
 

@@ -1,10 +1,10 @@
 /**
  * Fixed-window rate limiting for auth endpoints — throttle sign-in attempts,
  * forgot-password requests, etc. Two seams sit here: {@link RateLimitStore}
- * is the counter storage {@link RateLimiter} requires (back it with Redis or a
+ * is the counter storage {@link DefaultRateLimiter} requires (back it with Redis or a
  * database to share limits across instances, or pass the bounded
  * {@link MemoryRateLimitStore} for a single process, tests and local
- * development), and {@link RateLimiterLike} swaps the limiter itself when a fixed window is
+ * development), and {@link RateLimiter} swaps the limiter itself when a fixed window is
  * not the algorithm you want. Tenant-agnostic: scope by keying on whatever you
  * like (IP, identifier, `tenant:ip`).
  *
@@ -15,7 +15,7 @@ import { type Clock, systemClock } from "../utils/clock.ts";
 import { IdentityError } from "./errors.ts";
 import type { IdentityEvent, RateLimitedEventInit } from "./events.ts";
 
-/** Pluggable counter store for {@link RateLimiter}. */
+/** Pluggable counter store for {@link DefaultRateLimiter}. */
 export interface RateLimitStore {
   /**
    * Increment `key`'s counter within its current window, returning the new
@@ -40,7 +40,7 @@ export interface RateLimitStore {
   reset(key: string): Promise<void>;
 }
 
-/** The outcome of a {@link RateLimiter.check}. */
+/** The outcome of a {@link DefaultRateLimiter.check}. */
 export interface RateLimitResult {
   /** Whether this hit is within the limit. */
   allowed: boolean;
@@ -54,7 +54,7 @@ export interface RateLimitResult {
 
 /**
  * The limiter contract every identity flow accepts — the bring-your-own-limiter
- * seam. {@link RateLimiter} is the shipped fixed-window implementation and
+ * seam. {@link DefaultRateLimiter} is the shipped fixed-window implementation and
  * satisfies it; implement this directly to run a sliding window, a token
  * bucket, IP reputation, or a limiter you already operate. Everything but the
  * {@link RateLimitResult} is yours: the window arithmetic and the allow/deny
@@ -65,14 +65,14 @@ export interface RateLimitResult {
  *
  * @example
  * ```ts
- * import type { RateLimiterLike } from "@udibo/oauth2/identity";
+ * import type { RateLimiter } from "@udibo/oauth2/identity";
  *
  * declare const myLimiter: {
  *   consume(key: string): Promise<{ ok: boolean; msBeforeNext: number }>;
  *   delete(key: string): Promise<void>;
  * };
  *
- * const rateLimiter: RateLimiterLike = {
+ * const rateLimiter: RateLimiter = {
  *   async check(key) {
  *     const { ok, msBeforeNext } = await myLimiter.consume(key);
  *     return {
@@ -86,14 +86,14 @@ export interface RateLimitResult {
  * };
  * ```
  */
-export interface RateLimiterLike {
+export interface RateLimiter {
   /** Record a hit for `key` and report whether it is within the limit. */
   check(key: string): Promise<RateLimitResult>;
   /** Clear `key`'s counter (e.g. on a successful sign-in). */
   reset(key: string): Promise<void>;
 }
 
-/** Options for {@link RateLimiter}. */
+/** Options for {@link DefaultRateLimiter}. */
 export interface RateLimiterOptions {
   /** Max hits per window. Defaults to 10 — a sane sign-in floor. */
   limit?: number;
@@ -118,24 +118,24 @@ const DEFAULT_LIMIT = 10;
 const DEFAULT_WINDOW_MS = 15 * 60 * 1000;
 
 const MISSING_RATE_LIMIT_STORE =
-  "RateLimiter requires options.store. Pass a RateLimitStore over Redis or " +
+  "DefaultRateLimiter requires options.store. Pass a RateLimitStore over Redis or " +
   "a database every instance shares, or MemoryRateLimitStore for a single " +
   "process, tests and local development.";
 
 /**
- * Fixed-window limiter — the shipped {@link RateLimiterLike}. Swap in your own
- * `RateLimiterLike` for anything the fixed window cannot express.
+ * Fixed-window limiter — the shipped {@link RateLimiter}. Swap in your own
+ * `RateLimiter` for anything the fixed window cannot express.
  *
  * @example
  * ```ts
  * declare const store: RateLimitStore;
- * const limiter = new RateLimiter({ limit: 5, windowMs: 15 * 60_000, store });
+ * const limiter = new DefaultRateLimiter({ limit: 5, windowMs: 15 * 60_000, store });
  * const r = await limiter.check(`signin:${ip}`);
  * if (!r.allowed) throw new IdentityError("rate_limited", undefined, { retryAfterMs: r.retryAfterMs });
  * // …on success: await limiter.reset(`signin:${ip}`);
  * ```
  */
-export class RateLimiter implements RateLimiterLike {
+export class DefaultRateLimiter implements RateLimiter {
   readonly #limit: number;
   readonly #windowMs: number;
   readonly #store: RateLimitStore;
@@ -193,7 +193,7 @@ type RateLimitReport =
 /** Options for {@link enforceRateLimit}. */
 export type EnforceRateLimitOptions = {
   /** The limiter to check; `undefined` disables throttling entirely. */
-  rateLimiter: RateLimiterLike | undefined;
+  rateLimiter: RateLimiter | undefined;
   /** The limiter key (e.g. `signin:${identifier}`, `mfa:verify:${userId}`). */
   key: string;
   /** The `IdentityError` message when the limit is hit under enforcement. */
@@ -208,7 +208,7 @@ export type EnforceRateLimitOptions = {
  * (when the caller supplies `event` + `emit`) and — under enforcement — throw.
  * No-op without a limiter.
  *
- * A BYO {@link RateLimiterLike.check} that **throws** is trapped: under
+ * A BYO {@link RateLimiter.check} that **throws** is trapped: under
  * enforcement it surfaces as the same `rate_limited` error (fail closed, so a
  * broken limiter denies rather than leaking a raw error), and in log-only mode
  * it is logged and lets the attempt through (the mode's promise never to
@@ -257,7 +257,7 @@ const EVICTION_TARGET = 9_000;
 /**
  * In-memory {@link RateLimitStore} for a single process, tests and local
  * development. Counters are per-process, so replicas do not share limits —
- * back {@link RateLimiter} with Redis or a database when more than one
+ * back {@link DefaultRateLimiter} with Redis or a database when more than one
  * instance serves the flow.
  *
  * Bounded on purpose: limiter keys are built from unauthenticated request

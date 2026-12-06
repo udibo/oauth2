@@ -3,7 +3,7 @@
  *
  * The built-in algorithm is PBKDF2-SHA-256 at {@link DEFAULT_PBKDF2_ITERATIONS}
  * iterations, with a constant-time comparison of the derived digest. Want
- * argon2 or scrypt instead? Implement {@link PasswordHasherLike} with your own
+ * argon2 or scrypt instead? Implement {@link PasswordHasher} with your own
  * dependency and pass it wherever a hasher is accepted — nothing in the package
  * requires the concrete class.
  *
@@ -89,7 +89,7 @@ export interface PasswordCredential {
  * returns `true`, re-hash the just-verified password and persist it through
  * the user store's `replaceCredential`.
  */
-export interface PasswordHasherLike {
+export interface PasswordHasher {
   /** Hashes a new password into a credential to store. */
   hash(password: string): Promise<PasswordCredential>;
   /**
@@ -206,7 +206,7 @@ export interface PasswordIdentityServiceOptions {
  * }
  * ```
  */
-export class PasswordIdentityService implements PasswordHasherLike {
+export class PasswordIdentityService implements PasswordHasher {
   readonly #iterations: number;
 
   /** Applies the iteration default; construct with no arguments for it. */

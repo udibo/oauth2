@@ -1,0 +1,1 @@
+Authenticator data with attested credential data, and what each language's parser reads froma40101032720062158201111111111111111111111111111111111111111111111111111111111111111x0f bytes. Each case lists an expectation per language: cre item in authenticator data to be minimally and correctly encoded, so it refuses the key.

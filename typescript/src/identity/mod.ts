@@ -10,7 +10,7 @@
  *   sign-in, password-reset, and email-verification flows you call from your
  *   own routes (storage stays an app-owned {@link IdentityUserStore}).
  * - {@link PasswordIdentityService} — PBKDF2 password hashing with a
- *   constant-time digest comparison; implement {@link PasswordHasherLike}
+ *   constant-time digest comparison; implement {@link PasswordHasher}
  *   instead to plug in argon2 or scrypt.
  * - {@link TokenFlowService} — single-use, hashed-at-rest verify/reset/sign-in
  *   tokens over an app-owned {@link TokenFlowStore} (magic links reuse it via
@@ -29,14 +29,14 @@
  *   {@link isRecentlyAuthenticated} — session revocation on credential change,
  *   the optional listing half ({@link SessionSummary} rows for a "where you're
  *   signed in" screen), and step-up checks.
- * - {@link RateLimiter} — opt-in throttling (wire it into
+ * - {@link DefaultRateLimiter} — opt-in throttling (wire it into
  *   {@link IdentityService}); {@link checkPasswordPolicy} — the password rules
  *   {@link IdentityService} already applies to `signUp`/`resetPassword`, at
  *   their 8–256 character defaults unless you pass a tighter `passwordPolicy`.
  * - {@link CaptchaProvider} + {@link verifyCaptcha} — the bring-your-own
  *   bot-challenge seam (Turnstile/hCaptcha/reCAPTCHA), with fail-open/closed
  *   handling; no provider means no challenge.
- * - {@link AccountLockout} — failed-attempt lockout with a self-service unlock
+ * - {@link DefaultAccountLockout} — failed-attempt lockout with a self-service unlock
  *   flow ({@link IdentityService.unlockAccount}) and a log-only rollout mode
  *   via `protectionMode`.
  * - {@link IdentityEvent} + {@link IdentityEventHook} — auth-outcome events for
@@ -57,7 +57,7 @@ export {
   hashPassword,
   LEGACY_PBKDF2_ITERATIONS,
   type PasswordCredential,
-  type PasswordHasherLike,
+  type PasswordHasher,
   type PasswordHashParams,
   PasswordIdentityService,
   type PasswordIdentityServiceOptions,
@@ -133,8 +133,8 @@ export {
   type VerifyOtpResult,
 } from "./otp.ts";
 export {
-  AccountLockout,
-  type AccountLockoutLike,
+  DefaultAccountLockout,
+  type AccountLockout,
   type AccountLockoutOptions,
   type LockoutFailureResult,
   type LockoutRecord,
@@ -159,8 +159,8 @@ export {
 } from "./errors.ts";
 export {
   MemoryRateLimitStore,
-  RateLimiter,
-  type RateLimiterLike,
+  DefaultRateLimiter,
+  type RateLimiter,
   type RateLimiterOptions,
   type RateLimitResult,
   type RateLimitStore,

@@ -28,7 +28,7 @@
  */
 
 import {
-  AccountLockout,
+  DefaultAccountLockout,
   type DeliveryHooks,
   IdentityError,
   IdentityService,
@@ -36,7 +36,7 @@ import {
   MemoryLockoutStore,
   MemoryRateLimitStore,
   MemoryTokenFlowStore,
-  RateLimiter,
+  DefaultRateLimiter,
   type RevocableSessionService,
   TokenFlowService,
 } from "@udibo/oauth2/identity";
@@ -145,7 +145,9 @@ export const appSessions: RevocableSessionService = {
  * Consecutive-failure lockout for sign-in. The memory store counts for this
  * process only: give every instance one shared `LockoutStore` in production.
  */
-export const lockout = new AccountLockout({ store: new MemoryLockoutStore() });
+export const lockout = new DefaultAccountLockout({
+  store: new MemoryLockoutStore(),
+});
 
 /** The own-auth orchestrator behind the `/identity/*` routes. */
 export const identity = new IdentityService<AppUser>({
@@ -156,6 +158,6 @@ export const identity = new IdentityService<AppUser>({
   baseUrl: config.origin,
   passwordPolicy: { minLength: 8 },
   normalizeIdentifier: emailKey,
-  rateLimiter: new RateLimiter({ store: new MemoryRateLimitStore() }),
+  rateLimiter: new DefaultRateLimiter({ store: new MemoryRateLimitStore() }),
   lockout,
 });

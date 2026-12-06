@@ -1,7 +1,7 @@
 /**
  * Failed-attempt account lockout — the brute-force floor for sign-in.
  *
- * Distinct from rate limiting: the {@link RateLimiter} throttles *attempts per
+ * Distinct from rate limiting: the {@link DefaultRateLimiter} throttles *attempts per
  * window* keyed however you like (identifier, IP), while lockout tracks
  * *consecutive failures per account* and locks the account for a cooldown once
  * a threshold is crossed. Storage is a pluggable {@link LockoutStore} with no
@@ -10,7 +10,7 @@
  * {@link MemoryLockoutStore} for a single process, tests and local
  * development.
  *
- * `AccountLockout` only records state: it never decides whether to block.
+ * `DefaultAccountLockout` only records state: it never decides whether to block.
  * `IdentityService` consults it and applies its `protectionMode`
  * (enforce vs log-only), so adopters can observe lockout behavior before
  * turning it on.
@@ -34,18 +34,18 @@ export interface LockoutRecord {
   lockedUntil?: number;
 }
 
-/** Pluggable per-account state store for {@link AccountLockout}. */
+/** Pluggable per-account state store for {@link DefaultAccountLockout}. */
 export interface LockoutStore {
   /**
    * The account's current record, or `undefined` when it has none.
-   * `AccountLockout` passes the clock it was given as `now`, for a store that
+   * `DefaultAccountLockout` passes the clock it was given as `now`, for a store that
    * expires records; a store that keeps them until cleared can ignore it.
    */
   get(userId: string, now: number): Promise<LockoutRecord | undefined>;
   /**
    * Add one attempt and return the new record: an expired lock resets the
    * count to 1 and drops the lock; otherwise `failures + 1` with any active
-   * lock kept. `AccountLockout` calls it before the password is checked and
+   * lock kept. `DefaultAccountLockout` calls it before the password is checked and
    * admits the attempt only on the count it returns, so it must be atomic (a
    * single statement / compare-and-set in shared stores) and return the
    * post-increment count: a read-modify-write lets concurrent attempts share a
@@ -55,7 +55,7 @@ export interface LockoutStore {
   /**
    * Persist the account's record, replacing any existing one rather than
    * merging: a record with no `lockedUntil` leaves the account unlocked.
-   * `AccountLockout` never calls it; admin tooling and
+   * `DefaultAccountLockout` never calls it; admin tooling and
    * `runLockoutStoreContractTests` use it to put an account in a known state.
    */
   set(userId: string, record: LockoutRecord): Promise<void>;
@@ -71,7 +71,7 @@ export interface LockoutStore {
    * locked_until`, resolving `undefined` when no row matched), never a read
    * then a write. `now` is the clock `increment` was given.
    *
-   * `AccountLockout` calls it when an attempt's count reaches `maxAttempts`,
+   * `DefaultAccountLockout` calls it when an attempt's count reaches `maxAttempts`,
    * and reports the end it resolves. Concurrent attempts past the threshold
    * each call it, so a store that overwrites an active lock moves the end
    * past the one the lockout event reported, and one that writes without the
@@ -95,7 +95,7 @@ export interface LockoutStore {
    * dropped. `now` is the clock `increment` was given, for a
    * store that expires records.
    *
-   * `AccountLockout.releaseAttempt` calls it for an attempt whose password was
+   * `DefaultAccountLockout.releaseAttempt` calls it for an attempt whose password was
    * never checked, including an attempt refused because the account was
    * locked.
    */
@@ -104,7 +104,7 @@ export interface LockoutStore {
   clear(userId: string): Promise<void>;
 }
 
-/** Options for {@link AccountLockout}. */
+/** Options for {@link DefaultAccountLockout}. */
 export interface AccountLockoutOptions {
   /** Consecutive failures that trigger a lock. Defaults to 10. */
   maxAttempts?: number;
@@ -126,7 +126,7 @@ export interface AccountLockoutOptions {
   clock?: Clock;
 }
 
-/** The outcome of {@link AccountLockoutLike.reserveAttempt}. */
+/** The outcome of {@link AccountLockout.reserveAttempt}. */
 export interface LockoutFailureResult {
   /** Consecutive failures after this one. */
   failures: number;
@@ -138,7 +138,7 @@ export interface LockoutFailureResult {
   lockedUntil?: number;
 }
 
-/** The outcome of {@link AccountLockout.status}. */
+/** The outcome of {@link DefaultAccountLockout.status}. */
 export interface LockoutStatus {
   /** Whether an unexpired lock is active. */
   locked: boolean;
@@ -150,8 +150,8 @@ export interface LockoutStatus {
 
 /**
  * The lockout contract {@link IdentityService} accepts — the
- * bring-your-own-policy seam, symmetric with `RateLimiterLike`.
- * {@link AccountLockout} is the shipped consecutive-failure implementation and
+ * bring-your-own-policy seam, symmetric with `RateLimiter`.
+ * {@link DefaultAccountLockout} is the shipped consecutive-failure implementation and
  * satisfies it; implement this directly for a different policy (exponential
  * backoff, per-IP lockout, a lockout your admin tooling already owns).
  *
@@ -162,7 +162,7 @@ export interface LockoutStatus {
  *
  * @example
  * ```ts
- * import type { AccountLockoutLike } from "@udibo/oauth2/identity";
+ * import type { AccountLockout } from "@udibo/oauth2/identity";
  *
  * declare const backoff: {
  *   read(userId: string): Promise<{ failures: number; until?: number }>;
@@ -171,7 +171,7 @@ export interface LockoutStatus {
  *   clear(userId: string): Promise<void>;
  * };
  *
- * const lockout: AccountLockoutLike = {
+ * const lockout: AccountLockout = {
  *   async status(userId) {
  *     const { failures, until } = await backoff.read(userId);
  *     const locked = until !== undefined && until > Date.now();
@@ -190,7 +190,7 @@ export interface LockoutStatus {
  * };
  * ```
  */
-export interface AccountLockoutLike {
+export interface AccountLockout {
   /** The account's current lock state. An expired lock must read as unlocked. */
   status(userId: string): Promise<LockoutStatus>;
   /**
@@ -200,16 +200,16 @@ export interface AccountLockoutLike {
    * unlock email off it. `IdentityService` checks the password only when the result is
    * unlocked or `justLocked` — the attempt that reaches the threshold is still
    * checked — and refuses the rest under `"enforce"`, taking a refused
-   * attempt back through {@link AccountLockoutLike.releaseAttempt}. A wrong
+   * attempt back through {@link AccountLockout.releaseAttempt}. A wrong
    * password then
    * fires the lockout event off the reservation's `justLocked`; a success
-   * calls {@link AccountLockoutLike.reset}; an attempt that throws stays
+   * calls {@link AccountLockout.reset}; an attempt that throws stays
    * counted and, when its reservation was `justLocked`, still fires the
    * lockout event.
    */
   reserveAttempt(userId: string): Promise<LockoutFailureResult>;
   /**
-   * Take back one attempt {@link AccountLockoutLike.reserveAttempt} counted,
+   * Take back one attempt {@link AccountLockout.reserveAttempt} counted,
    * because its password was never checked, and resolve whether it is no
    * longer counted. Undo any lock that attempt's count created, unless the
    * attempts still counted reach the threshold on their own.
@@ -230,18 +230,18 @@ const DEFAULT_MAX_ATTEMPTS = 10;
 const DEFAULT_LOCK_DURATION_MS = 15 * 60 * 1000;
 
 const MISSING_LOCKOUT_STORE =
-  "AccountLockout requires options.store. Pass a LockoutStore over storage " +
+  "DefaultAccountLockout requires options.store. Pass a LockoutStore over storage " +
   "every instance shares, such as columns on your users table, or " +
   "MemoryLockoutStore for a single process, tests and local development.";
 
 /**
  * Consecutive-failure lockout with safe defaults (10 failures → 15-minute
- * lock) — the shipped {@link AccountLockoutLike}. Wire into
+ * lock) — the shipped {@link AccountLockout}. Wire into
  * {@link IdentityService} via its `lockout` option, which resets it on a
  * successful sign-in, password reset, or {@link IdentityService.unlockAccount};
  * call {@link reset} yourself only from an unlock flow of your own.
  */
-export class AccountLockout implements AccountLockoutLike {
+export class DefaultAccountLockout implements AccountLockout {
   readonly #maxAttempts: number;
   readonly #lockDurationMs: number;
   readonly #store: LockoutStore;

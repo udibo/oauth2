@@ -135,7 +135,7 @@ that, and a change that erodes one is a change to the positioning.
   Let them flow through.
 - **Rate limiting is a bring-your-own seam.** `IdentityService` keeps the small
   `RateLimiter` contract (`check` / `reset`) and the package takes no dependency
-  on any limiter library. The built-in fixed-window `RateLimiter` /
+  on any limiter library. The built-in fixed-window `DefaultRateLimiter` /
   `MemoryRateLimitStore` is the zero-dependency implementation and is **feature
   frozen** — no bursts, penalties, or distributed stores. Its `store` is
   required, so the caller chooses where counters live. Anything beyond

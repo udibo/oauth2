@@ -7,7 +7,7 @@ import { HonoBff } from "./adapters/hono/bff/bff.ts";
 import { IdentityService } from "./identity/service.ts";
 import type {
   PasswordCredential,
-  PasswordHasherLike,
+  PasswordHasher,
 } from "./identity/password.ts";
 import {
   MemoryTokenFlowStore,
@@ -302,7 +302,7 @@ for (const legacy of [false, true]) {
         return Promise.resolve(true);
       },
     };
-    const passwords: PasswordHasherLike = {
+    const passwords: PasswordHasher = {
       verify: (password, stored) => Promise.resolve(password === stored.hash),
       needsRehash: () => true,
       async hash(password) {

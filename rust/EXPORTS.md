@@ -345,7 +345,7 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `hashPassword` | `udibo_oauth2_identity::password::hash_password` |  |  |
 | `LEGACY_PBKDF2_ITERATIONS` | `udibo_oauth2_identity::password::LEGACY_PBKDF2_ITERATIONS` |  |  |
 | `PasswordCredential` | `udibo_oauth2_identity::password::PasswordCredential` |  |  |
-| `PasswordHasherLike` | `udibo_oauth2_identity::password::PasswordHasher` |  | Trait; the `Like` suffix is dropped (PORTING.md rule 1). |
+| `PasswordHasher` | `udibo_oauth2_identity::password::PasswordHasher` |  | Trait. |
 | `PasswordHashParams` | `udibo_oauth2_identity::password::PasswordHashParams` |  |  |
 | `PasswordIdentityService` | `udibo_oauth2_identity::password::PasswordIdentityService` |  |  |
 | `PasswordIdentityServiceOptions` |  |  | Not ported: `PasswordIdentityService::with_iterations` sets the work factor. |
@@ -405,8 +405,8 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `RequestOtpOptions` |  |  | Not ported: `EmailOtpService::request(email, purpose, &delivery)` takes the fields as arguments; `OtpDelivery` replaces `onDeliver`. |
 | `VerifyOtpOptions` |  |  | Not ported: `EmailOtpService::verify(email, purpose, code)` takes the fields as arguments. |
 | `VerifyOtpResult` | `udibo_oauth2_identity::otp::VerifyOtpResult` |  |  |
-| `AccountLockout` | `udibo_oauth2_identity::lockout::DefaultAccountLockout` |  | The store-backed implementation of the `AccountLockout` trait. |
-| `AccountLockoutLike` | `udibo_oauth2_identity::lockout::AccountLockout` |  | Trait; the `Like` suffix is dropped (PORTING.md rule 1). |
+| `DefaultAccountLockout` | `udibo_oauth2_identity::lockout::DefaultAccountLockout` |  | The store-backed implementation of the `AccountLockout` trait. |
+| `AccountLockout` | `udibo_oauth2_identity::lockout::AccountLockout` |  | Trait. |
 | `AccountLockoutOptions` |  |  | Not ported: `DefaultAccountLockout::new(store)` takes the required store; `with_max_attempts`, `with_lock_duration` and `with_clock` set the rest. |
 | `LockoutFailureResult` | `udibo_oauth2_identity::lockout::LockoutFailureResult` |  |  |
 | `LockoutRecord` | `udibo_oauth2_identity::lockout::LockoutRecord` |  |  |
@@ -425,8 +425,8 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `identityErrorStatus` | `udibo_oauth2_identity::error::IdentityErrorCode::status` |  |  |
 | `isIdentityError` |  |  | Not ported: Rust errors are typed; match on `IdentityError`. |
 | `MemoryRateLimitStore` | `udibo_oauth2_identity::rate_limit::MemoryRateLimitStore` |  |  |
-| `RateLimiter` | `udibo_oauth2_identity::rate_limit::DefaultRateLimiter` |  | The store-backed implementation of the `RateLimiter` trait. |
-| `RateLimiterLike` | `udibo_oauth2_identity::rate_limit::RateLimiter` |  | Trait; the `Like` suffix is dropped (PORTING.md rule 1). |
+| `DefaultRateLimiter` | `udibo_oauth2_identity::rate_limit::DefaultRateLimiter` |  | The store-backed implementation of the `RateLimiter` trait. |
+| `RateLimiter` | `udibo_oauth2_identity::rate_limit::RateLimiter` |  | Trait. |
 | `RateLimiterOptions` |  |  | Not ported: `DefaultRateLimiter::new(store)` with `with_limit`, `with_window` and `with_clock`. |
 | `RateLimitResult` | `udibo_oauth2_identity::rate_limit::RateLimitResult` |  |  |
 | `RateLimitStore` | `udibo_oauth2_identity::rate_limit::RateLimitStore` |  |  |

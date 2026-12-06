@@ -59,7 +59,7 @@ import { ServerError } from "../errors.ts";
 import type { UserService } from "../server/services/user.ts";
 import {
   type PasswordCredential,
-  type PasswordHasherLike,
+  type PasswordHasher,
   PasswordIdentityService,
 } from "../identity/password.ts";
 
@@ -79,7 +79,7 @@ export interface MemoryUserServiceOptions {
    * MemoryUserService.setCredential} verifies unchanged. Pass your own hasher
    * to exercise the real cost.
    */
-  passwords?: PasswordHasherLike;
+  passwords?: PasswordHasher;
 }
 
 /** Minimal user shape the default `MemoryUserService` knows how to index. */
@@ -100,7 +100,7 @@ export class MemoryUserService<
   #usersById = new Map<string, U>();
   #usersByUsername = new Map<string, U>();
   #credentialsByUserId = new Map<string, PasswordCredential>();
-  readonly #passwords: PasswordHasherLike;
+  readonly #passwords: PasswordHasher;
 
   /** Applies the password-hasher default; construct with no arguments for it. */
   constructor(options: MemoryUserServiceOptions = {}) {

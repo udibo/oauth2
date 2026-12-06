@@ -137,7 +137,7 @@ for which store fits which deployment.
 
 ## Rate limit and lockout storage across instances
 
-`RateLimiter` and `AccountLockout` require a `store` and have no default. In
+`DefaultRateLimiter` and `DefaultAccountLockout` require a `store` and have no default. In
 TypeScript, constructing either without one throws a `TypeError` naming the
 option; in Rust the store is the argument of `new`.
 `MemoryRateLimitStore` and `MemoryLockoutStore` must be chosen explicitly and
@@ -157,7 +157,7 @@ reports the end the store holds; a lock after a reset is refused and the attempt
 again against the fresh record, once. If that second lock is refused as well,
 because another reset landed in between or the store's `lock` never writes,
 the attempt reports the account unlocked and reaches the password check: no
-lock exists to enforce, and `AccountLockout` does not retry further.
+lock exists to enforce, and `DefaultAccountLockout` does not retry further.
 
 ## DirectClient storage outside a browser
 
@@ -587,12 +587,12 @@ fetch redirects. A trusted provider configuration is part of that boundary.
 
 - The built-in fixed-window rate limiter is deliberately feature-frozen; it is a
   floor, not a product. Two seams sit under it and they do different jobs:
-  **`RateLimiterLike` replaces the limiter** — implement `check` / `reset` for a
+  **`RateLimiter` replaces the limiter** — implement `check` / `reset` for a
   sliding window, a token bucket, IP reputation, or a limiter you already run —
   while **`RateLimitStore` only relocates the counters** the built-in fixed
   window keeps. A store cannot deliver a sliding window: the window arithmetic
-  lives in `RateLimiter.check` and the store is told nothing but `windowMs`.
-  `AccountLockoutLike` is the matching seam for lockout policy. Both are
+  lives in `DefaultRateLimiter.check` and the store is told nothing but `windowMs`.
+  `AccountLockout` is the matching seam for lockout policy. Both are
   structural, so a plain object with the right methods is assignable.
 - `MemoryRateLimitStore` sweeps lapsed buckets and is hard-capped at 10,000, so
   attacker-chosen keys cannot grow it without bound — but a bounded store must
@@ -629,7 +629,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   are left and they are below the threshold; the next wrong password locks
   and announces again. When a release lands between an attempt's count
   reaching `maxAttempts` and its conditional `lock` write, the write is
-  refused and `AccountLockout` counts that attempt a second time, leaving one
+  refused and `DefaultAccountLockout` counts that attempt a second time, leaving one
   extra count until a successful sign-in clears the record. And when a
   released unchecked attempt that reached the threshold drops its lock, a wrong
   password that locks the account again before the service re-reads the lock

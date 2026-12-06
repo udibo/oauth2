@@ -1,0 +1,1 @@
+Matching a requested redirect_uri against a client's registered redirect URIs. `match` is the registered entry that authorizes the request, or null. Exact string matches win, then loopback IP literals with any port (RFC 8252 section 7.3), then single-wildcard host patterns. `public_suffix_list: true` means the matcher has the Public Suffix List; without it no pattern matches.

@@ -1,6 +1,6 @@
 /**
  * Bring-your-own bot-challenge verification for auth endpoints — the CAPTCHA
- * analogue of the {@link RateLimiterLike} seam. {@link CaptchaProvider} is the
+ * analogue of the {@link RateLimiter} seam. {@link CaptchaProvider} is the
  * contract a client-issued challenge token is verified against server-side;
  * Cloudflare Turnstile, hCaptcha, and reCAPTCHA all satisfy it, so nothing here
  * depends on a vendor SDK. {@link verifyCaptcha} composes a provider with the

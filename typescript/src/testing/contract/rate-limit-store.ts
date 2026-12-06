@@ -1,6 +1,6 @@
 /**
  * Contract test suite for {@link RateLimitStore} implementations — the shared
- * counter behind `RateLimiter`.
+ * counter behind `DefaultRateLimiter`.
  *
  * The limiter allows or denies on the count `increment` returns, so a store
  * that lets two concurrent attempts read the same count raises the effective

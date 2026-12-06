@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ManualClock } from "../testing/clock.ts";
 import {
-  AccountLockout,
+  DefaultAccountLockout,
   type AccountLockoutOptions,
   type LockoutStore,
   MemoryLockoutStore,
@@ -44,9 +44,9 @@ function holdLockWrites(inner: MemoryLockoutStore): HeldLockWrite {
   };
 }
 
-describe("AccountLockout", () => {
+describe("DefaultAccountLockout", () => {
   it("locks after the consecutive-failure threshold", async () => {
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 3,
       lockDurationMs: 60_000,
@@ -72,7 +72,7 @@ describe("AccountLockout", () => {
   });
 
   it("an expired lock reads unlocked and a new failure starts fresh", async () => {
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 2,
       lockDurationMs: 1_000,
@@ -94,7 +94,7 @@ describe("AccountLockout", () => {
   });
 
   it("failures during an active lock keep it locked without re-triggering", async () => {
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 2,
       lockDurationMs: 60_000,
@@ -111,7 +111,7 @@ describe("AccountLockout", () => {
   });
 
   it("reset clears failures and any lock", async () => {
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 2,
       lockDurationMs: 60_000,
@@ -128,7 +128,7 @@ describe("AccountLockout", () => {
   });
 
   it("tracks accounts independently", async () => {
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 2,
       lockDurationMs: 60_000,
@@ -141,7 +141,7 @@ describe("AccountLockout", () => {
   });
 
   it("concurrent failures neither lose counts nor double-report justLocked", async () => {
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 5,
       lockDurationMs: 60_000,
@@ -164,7 +164,7 @@ describe("AccountLockout", () => {
   });
 
   it("admits exactly maxAttempts of any number of concurrent reservations", async () => {
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 3,
       lockDurationMs: 60_000,
@@ -191,7 +191,7 @@ describe("AccountLockout", () => {
 
   it("refuses a reservation against an active lock without moving it", async () => {
     const store = new MemoryLockoutStore();
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 2,
       lockDurationMs: 60_000,
@@ -212,7 +212,7 @@ describe("AccountLockout", () => {
   });
 
   it("keeps the lock end the lockout event reported when a later over-budget attempt locks too", async () => {
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 3,
       lockDurationMs: 60_000,
@@ -264,7 +264,7 @@ describe("AccountLockout", () => {
         return inner.lock(userId, record, now);
       },
     };
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 3,
       lockDurationMs: 60_000,
@@ -296,7 +296,7 @@ describe("AccountLockout", () => {
   });
 
   it("starts a new lock, reported once, after a released attempt undid the last one", async () => {
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 2,
       lockDurationMs: 60_000,
@@ -328,7 +328,7 @@ describe("AccountLockout", () => {
   it("does not re-lock an account reset while an over-budget attempt was locking it", async () => {
     const inner = new MemoryLockoutStore();
     const { store, reached, release } = holdLockWrites(inner);
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 3,
       lockDurationMs: 60_000,
@@ -355,7 +355,7 @@ describe("AccountLockout", () => {
   it("reports no new lock when a reset lands before the threshold attempt's lock", async () => {
     const inner = new MemoryLockoutStore();
     const { store, reached, release } = holdLockWrites(inner);
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 3,
       lockDurationMs: 60_000,
@@ -393,7 +393,7 @@ describe("AccountLockout", () => {
         inner.release(userId, maxAttempts, now),
       lock: () => Promise.resolve(undefined),
     };
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 2,
       lockDurationMs: 60_000,
@@ -417,13 +417,13 @@ describe("AccountLockout", () => {
 
   it("two instances sharing a store agree on failures and the lock", async () => {
     const store = new MemoryLockoutStore();
-    const first = new AccountLockout({
+    const first = new DefaultAccountLockout({
       clock,
       maxAttempts: 3,
       lockDurationMs: 60_000,
       store,
     });
-    const second = new AccountLockout({
+    const second = new DefaultAccountLockout({
       clock,
       maxAttempts: 3,
       lockDurationMs: 60_000,
@@ -453,13 +453,13 @@ describe("AccountLockout", () => {
     expect(
       () =>
         // @ts-expect-error store is required
-        new AccountLockout({
+        new DefaultAccountLockout({
           clock,
           maxAttempts: 3,
         }),
     ).toThrow(
       new TypeError(
-        "AccountLockout requires options.store. Pass a LockoutStore over " +
+        "DefaultAccountLockout requires options.store. Pass a LockoutStore over " +
           "storage every instance shares, such as columns on your users " +
           "table, or MemoryLockoutStore for a single process, tests and " +
           "local development.",
@@ -471,19 +471,22 @@ describe("AccountLockout", () => {
     expect(
       () =>
         // @ts-expect-error options are required
-        new AccountLockout(),
-    ).toThrow(/AccountLockout requires options\.store/);
+        new DefaultAccountLockout(),
+    ).toThrow(/DefaultAccountLockout requires options\.store/);
     expect(
-      () => new AccountLockout(undefined as unknown as AccountLockoutOptions),
+      () =>
+        new DefaultAccountLockout(
+          undefined as unknown as AccountLockoutOptions,
+        ),
     ).toThrow(TypeError);
   });
 });
 
-describe("AccountLockout.releaseAttempt", () => {
+describe("DefaultAccountLockout.releaseAttempt", () => {
   const now = 1_000_000;
 
-  function lockoutOver(store: LockoutStore): AccountLockout {
-    return new AccountLockout({
+  function lockoutOver(store: LockoutStore): DefaultAccountLockout {
+    return new DefaultAccountLockout({
       clock,
       maxAttempts: 3,
       lockDurationMs: 60_000,
@@ -582,7 +585,7 @@ describe("MemoryLockoutStore", () => {
 
   it("keeps a record past its TTL while its lock is active", async () => {
     const store = new MemoryLockoutStore({ ttlMs: hour });
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 2,
       lockDurationMs: 3 * hour,
@@ -669,7 +672,7 @@ describe("MemoryLockoutStore", () => {
 
   it("evicts an unlocked record before a locked one", async () => {
     const store = new MemoryLockoutStore({ maxEntries: 2 });
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 2,
       lockDurationMs: hour,
@@ -700,7 +703,7 @@ describe("MemoryLockoutStore", () => {
 
   it("evicts the lock that ends soonest once only locked records remain", async () => {
     const store = new MemoryLockoutStore({ maxEntries: 2 });
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 1,
       lockDurationMs: hour,
@@ -725,7 +728,7 @@ describe("MemoryLockoutStore", () => {
 
   it("keeps a lock through a flood of failures against other accounts", async () => {
     const store = new MemoryLockoutStore({ maxEntries: 100 });
-    const lockout = new AccountLockout({
+    const lockout = new DefaultAccountLockout({
       clock,
       maxAttempts: 3,
       lockDurationMs: hour,

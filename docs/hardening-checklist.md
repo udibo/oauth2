@@ -118,7 +118,7 @@ sections apply only when you host those flows.
       comparison writes nothing, and the sign-in proceeds only if the password
       re-verifies against the credential now stored.
 - [ ] Rate limiting and lockout are explicitly configured and enforced.
-- [ ] `RateLimiter` and `AccountLockout` use a `RateLimitStore` and a
+- [ ] `DefaultRateLimiter` and `DefaultAccountLockout` use a `RateLimitStore` and a
       `LockoutStore` that every instance shares, with an atomic `increment`
       and a conditional `lock`.
       `MemoryRateLimitStore` and `MemoryLockoutStore` appear only in
