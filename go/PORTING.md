@@ -602,6 +602,13 @@ construction and shares one signed assertion across concurrent exchanges.
 Lifetimes and renewal windows use whole-second Go durations. An injected
 clock governs renewal and prevents reuse of a future-dated cached assertion.
 
+A native application can use `bff.NewClient` with its own cookie jar.
+`Session` returns a signed-out value and an error on transport failure,
+and `RenewSession` probes quietly. `Do` sends the custom CSRF header only
+to the configured origin. Login and logout return navigation URLs. Keep a
+separate client and jar for each user. Both the handler and client accept
+`bff.Paths` and `bff.CSRFOptions` for matching endpoints and header policy.
+
 Use `bff.TestSessions{Handler: h}` to seed browser tests with the same
 session store and clock as the live handler. Its methods take and return
 `*http.Cookie` for use with `Request.AddCookie`. After forcing expiry,
