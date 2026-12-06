@@ -484,6 +484,15 @@ A rejected challenge always fails. The password range lookup uses HTTPS,
 disables redirects, requests padding and sends only the five-character hash
 prefix. Its outage observer receives no password or digest.
 
+## Direct device authorization
+
+`DirectClient.StartDeviceAuthorization` returns the user instructions, the
+minimum poll interval and expiry derived from the injected clock.
+`PollDeviceToken` returns credentials to the caller. It handles RFC 8628
+pending and slow-down responses, retains the increased interval for later
+polls, and stops at expiry or cancellation. Tests can supply a wait function
+that advances their clock.
+
 ## External identity providers
 
 `identity/external.Flow` drives a provider using the injected clock. Store the
@@ -502,11 +511,7 @@ Without a userinfo endpoint the mapper receives the token response directly.
 It explicitly chooses any fields to retain in the public profile. The Discord
 preset supplies its registered endpoints, default scopes and profile mapper.
 
-## Direct device authorization
-
-`DirectClient.StartDeviceAuthorization` returns the user instructions, the
-minimum poll interval and expiry derived from the injected clock.
-`PollDeviceToken` returns credentials to the caller. It handles RFC 8628
-pending and slow-down responses, retains the increased interval for later
-polls, and stops at expiry or cancellation. Tests can supply a wait function
-that advances their clock.
+`external.NewAppleClientSecretFactory` validates the PKCS#8 developer key at
+construction and shares one signed assertion across concurrent exchanges.
+Lifetimes and renewal windows use whole-second Go durations. An injected
+clock governs renewal and prevents reuse of a future-dated cached assertion.
