@@ -6,6 +6,7 @@ import {
 } from "./client/storage.ts";
 import {
   InvalidGrantError,
+  InvalidScopeError,
   isLocalOAuth2Error,
   isOAuth2Error,
   isUpstreamOAuth2Error,
@@ -14,7 +15,7 @@ import {
 } from "./errors.ts";
 import { AuthorizationServer } from "./server/authorization-server.ts";
 import { ClientCredentialsGrant } from "./server/grants/client-credentials.ts";
-import { settleCodeExchange } from "./server/grants/grant.ts";
+import { parseScope, settleCodeExchange } from "./server/grants/grant.ts";
 import {
   defaultTokenPolicy,
   opaqueTokenGenerator,
@@ -340,5 +341,39 @@ describe("a cancelled request propagates as cancellation", () => {
       clientCredentialsRequest(),
     );
     expect(response.status).toBe(500);
+  });
+});
+
+describe("device polling stops before asking the upstream", () => {
+  function deviceClient(): DirectClient {
+    return new DirectClient({
+      clientId: "upstream-client",
+      endpoints: { token: UPSTREAM_TOKEN_URL },
+      refreshTokenStorage: new MemoryRefreshTokenStorage(),
+      fetch: () => Promise.reject(new Error("must not fetch")),
+    });
+  }
+
+  it("rejects with the reason of an already aborted signal", async () => {
+    const reason = new DOMException("stop", "AbortError");
+    await expect(
+      deviceClient().pollDeviceToken("device-code", {
+        signal: AbortSignal.abort(reason),
+      }),
+    ).rejects.toBe(reason);
+  });
+
+  it("marks the expiry error it raises as upstream", async () => {
+    const error = await deviceClient()
+      .pollDeviceToken("device-code", { expiresAt: 0 })
+      .catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(InvalidGrantError);
+    expect(isUpstreamOAuth2Error(error)).toBe(true);
+  });
+});
+
+describe("parseScope", () => {
+  it("answers malformed request scope text with invalid_scope", () => {
+    expect(() => parseScope('read "write"')).toThrow(InvalidScopeError);
   });
 });
