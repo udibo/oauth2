@@ -100,9 +100,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `EndSessionContext` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `EndSessionResult` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `EndSessionFn` | EndSession | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
+| `EndSessionContext` | LogoutRequest and *http.Request | Available |
+| `EndSessionResult` | LogoutResult | Available |
+| `EndSessionFn` | EndSessionHandler | Available |
 | `UncheckedServices` | ServerServices with construction-time validation | Available |
 | `ServedBy` | typed grant service fields validated by NewAuthorizationServer | Available |
 | `AuthorizationServerGrants` | typed grant fields and Extras on AuthorizationServerOptions | Available |

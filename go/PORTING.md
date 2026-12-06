@@ -195,6 +195,14 @@ The BFF callback maps access denial and token refusal to fixed public codes.
 
 ## Authorization server
 
+Go issuers can use `HandleEndSession` to end the browser session or return a
+refusal. The callback receives the registered client when known, the subject
+of a verified ID token, and the raw logout hint for chooser UIs. An expired
+ID token may identify a previous session. Hosts compare that subject with
+their current session. The server owns redirect selection and suppresses
+session-clearing headers on refusal. The narrower `EndSession` hook still
+requires a current ID token and a registered relying party.
+
 `AuthorizationServer` implements `http.Handler`. Its built-in slots accept
 authorization code, device code, refresh token, client credentials, password and token exchange. The constructor
 resolves each grant's dependencies once and requires its atomic store slice.

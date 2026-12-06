@@ -201,6 +201,7 @@ const implemented: Record<string, string> = {
   Client: "Client", User: "User", Token: "Token",
   TokenReader: "TokenReader", TokenTypeHint: "TokenHint",
   TokenConfirmation: "Confirmation", ActorClaim: "Actor", ScopeDecision: "ScopeDecision",
+  EndSessionContext: "LogoutRequest and *http.Request", EndSessionResult: "LogoutResult", EndSessionFn: "EndSessionHandler",
   AuthenticationRequest: "AuthorizationPrompt", AuthorizeAuthenticationRequest: "AuthorizationPrompt",
   AuthenticationOutcome: "AuthorizationApproval", satisfiesAuthenticationRequest: "SatisfiesAuthenticationRequest",
   AccessTokenRequest: "AccessTokenRequest", AuthenticationContext: "AuthenticationContext",
@@ -294,7 +295,7 @@ const partial: Record<string, [string, number]> = {
   AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant.Approve and AuthorizationServerOptions", 428],
   AuthorizationCodeGrantServices: ["ServerServices and AuthorizationCodeStore", 428],
   RefreshTokenGrant: ["RefreshTokenGrant", 428], RefreshTokenGrantServices: ["ServerServices and RefreshTokenStore", 428],
-  EndSessionFn: ["EndSession", 427],
+
   IntrospectionTokenReaderOptions: ["IntrospectionTokenReader fields and DirectClientOptions", 425],
   MemoryDiscoveryCacheOptions: ["NewMemoryDiscoveryCache parameters", 423],
   DpopProof: ["DPoPVerifier.Verify returns the verified thumbprint", 425],
