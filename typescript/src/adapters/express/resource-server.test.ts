@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { rejection } from "../../_test_assert.ts";
 import { InvalidRequestError } from "../../errors.ts";
-import { BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   MemoryClientService,
   MemoryTokenStore,
@@ -68,7 +68,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
       accessTokenExpiresAt: new Date(Date.now() + 3600_000),
       client: testClient,
       user: testUser,
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
     });
     resolvedUrls = [];
     server = new ExpressResourceServer<TestClient, TestUser>({
@@ -297,7 +297,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
   it("authenticates an Express request inline", async () => {
     const app = express();
     app.get("/inline", async (req, res) => {
-      const context = await server.authenticate(req, new BasicScope("read"));
+      const context = await server.authenticate(req, new Scope("read"));
       res.json({ user: context.user?.id });
     });
     const origin = await serve(app);

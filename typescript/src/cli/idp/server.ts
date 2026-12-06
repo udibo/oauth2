@@ -24,7 +24,6 @@ import { isIPv4 } from "node:net";
 import { serve as serveNode } from "@hono/node-server";
 
 import type { ClientInterface } from "../../models/client.ts";
-import type { BasicScope } from "../../models/scope.ts";
 import {
   type AuthenticateUserFn,
   AuthorizationServer,
@@ -131,7 +130,7 @@ function newSession(userId: string, signedInFor?: string): DevIdpSession {
 }
 
 interface DevIdpState {
-  server: AuthorizationServer<ClientInterface, DevIdpUser, BasicScope>;
+  server: AuthorizationServer<ClientInterface, DevIdpUser>;
   userService: MemoryUserService<DevIdpUser>;
   clientService: MemoryClientService<ClientInterface, DevIdpUser>;
   sessions: Map<string, DevIdpSession>;
@@ -144,17 +143,13 @@ function devIdpTokenGenerator(jwt: {
   signingKeys: SigningKeyProvider;
   issuer: { value: string };
   lifetimeSeconds: number;
-}): TokenGenerator<ClientInterface, DevIdpUser, BasicScope> {
-  const opaque = opaqueTokenGenerator<
-    ClientInterface,
-    DevIdpUser,
-    BasicScope
-  >();
+}): TokenGenerator<ClientInterface, DevIdpUser> {
+  const opaque = opaqueTokenGenerator<ClientInterface, DevIdpUser>();
   return {
     generateAccessToken: (request) => {
       const audience = jwt.audiences.get(request.client.id);
       if (audience === undefined) return opaque.generateAccessToken(request);
-      return jwtTokenGenerator<ClientInterface, DevIdpUser, BasicScope>({
+      return jwtTokenGenerator<ClientInterface, DevIdpUser>({
         signingKeys: jwt.signingKeys,
         issuer: jwt.issuer.value,
         audience,
@@ -230,20 +225,17 @@ async function createState(
   });
   const authorizationCodeService = new MemoryAuthorizationCodeService<
     ClientInterface,
-    DevIdpUser,
-    BasicScope
+    DevIdpUser
   >({ clientService, userService });
   const sessions = new Map<string, DevIdpSession>();
-  const tokenService = new MemoryTokenStore<
-    ClientInterface,
-    DevIdpUser,
-    BasicScope
-  >({ clientService, userService, authorizationCodeService });
-  const tokenPolicy = defaultTokenPolicy<
-    ClientInterface,
-    DevIdpUser,
-    BasicScope
-  >({ accessTokenLifetime: config.accessTokenLifetime });
+  const tokenService = new MemoryTokenStore<ClientInterface, DevIdpUser>({
+    clientService,
+    userService,
+    authorizationCodeService,
+  });
+  const tokenPolicy = defaultTokenPolicy<ClientInterface, DevIdpUser>({
+    accessTokenLifetime: config.accessTokenLifetime,
+  });
   const issuing = {
     clientService,
     tokenService,
@@ -260,7 +252,6 @@ async function createState(
   const grants: AuthorizationServerOptions<
     ClientInterface,
     DevIdpUser,
-    BasicScope,
     typeof services
   >["grants"] = {};
   if (config.grants.authorization_code) {
@@ -282,7 +273,6 @@ async function createState(
   const server = new AuthorizationServer<
     ClientInterface,
     DevIdpUser,
-    BasicScope,
     typeof services
   >({
     resolve: () => ({
@@ -519,7 +509,7 @@ function authenticateUserFor(
 function handleConsentFor(
   state: DevIdpState,
   request: Request,
-): HandleConsentFn<ClientInterface, BasicScope> {
+): HandleConsentFn<ClientInterface> {
   return async (client, requestedScope) => {
     const user = await currentUser(state, request);
     if (!user) return { approved: false };

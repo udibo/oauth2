@@ -33,7 +33,7 @@ import {
 } from "@udibo/oauth2/hono/bff";
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { DirectClient } from "@udibo/oauth2/client";
-import { BasicScope } from "@udibo/oauth2/server";
+import { Scope } from "@udibo/oauth2/server";
 import {
   type AuthorizationCode,
   AuthorizationCodeGrant,
@@ -162,7 +162,7 @@ class SessionBoundCodeService implements AuthorizationCodeServiceInterface<
   generateCode(
     client: DemoClient,
     user: DemoUser,
-    scope?: BasicScope | null,
+    scope?: Scope | null,
   ): Promise<string> {
     return this.#codes.generateCode(client, user, scope);
   }
@@ -170,7 +170,7 @@ class SessionBoundCodeService implements AuthorizationCodeServiceInterface<
   expiresAt(
     client: DemoClient,
     user: DemoUser,
-    scope?: BasicScope | null,
+    scope?: Scope | null,
   ): Promise<Date> {
     return this.#codes.expiresAt(client, user, scope);
   }
@@ -238,14 +238,9 @@ interface IssuedDeviceCode {
  */
 class SessionBoundDeviceService implements DeviceAuthorizationServiceInterface<
   DemoClient,
-  DemoUser,
-  BasicScope
+  DemoUser
 > {
-  readonly #devices: DeviceAuthorizationServiceInterface<
-    DemoClient,
-    DemoUser,
-    BasicScope
-  >;
+  readonly #devices: DeviceAuthorizationServiceInterface<DemoClient, DemoUser>;
   readonly #approvedByUser = new Map<
     string,
     Map<string, DemoDeviceAuthorization>
@@ -254,11 +249,7 @@ class SessionBoundDeviceService implements DeviceAuthorizationServiceInterface<
   readonly #issuedByUserCode = new Map<string, IssuedDeviceCode>();
 
   constructor(
-    devices: DeviceAuthorizationServiceInterface<
-      DemoClient,
-      DemoUser,
-      BasicScope
-    >,
+    devices: DeviceAuthorizationServiceInterface<DemoClient, DemoUser>,
   ) {
     this.#devices = devices;
   }
@@ -273,19 +264,16 @@ class SessionBoundDeviceService implements DeviceAuthorizationServiceInterface<
 
   generateDeviceCode(
     client: DemoClient,
-    scope?: BasicScope | null,
+    scope?: Scope | null,
   ): Promise<string> {
     return this.#devices.generateDeviceCode(client, scope);
   }
 
-  generateUserCode(
-    client: DemoClient,
-    scope?: BasicScope | null,
-  ): Promise<string> {
+  generateUserCode(client: DemoClient, scope?: Scope | null): Promise<string> {
     return this.#devices.generateUserCode(client, scope);
   }
 
-  expiresAt(client: DemoClient, scope?: BasicScope | null): Promise<Date> {
+  expiresAt(client: DemoClient, scope?: Scope | null): Promise<Date> {
     return this.#devices.expiresAt(client, scope);
   }
 
@@ -333,7 +321,7 @@ class SessionBoundDeviceService implements DeviceAuthorizationServiceInterface<
   async approve(
     key: DeviceAuthorizationKey,
     user: DemoUser,
-    scope?: BasicScope | null,
+    scope?: Scope | null,
   ): Promise<DemoDeviceAuthorization> {
     const issued =
       key.kind === "userCode"
@@ -409,10 +397,7 @@ const tokenPolicy: TokenPolicy<DemoClient, DemoUser> = {
   acceptedScope(client, user, scope) {
     if (!user || !scope)
       return defaultPolicy.acceptedScope(client, user, scope);
-    const granted = BasicScope.intersection(
-      scope,
-      new BasicScope(user.maxScope),
-    );
+    const granted = scope.intersection(new Scope(user.maxScope));
     if (granted.toString() === "") return Promise.resolve({ kind: "reject" });
     return Promise.resolve(
       granted.toString() === scope.toString()

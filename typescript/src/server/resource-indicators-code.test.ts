@@ -1,6 +1,6 @@
 import { assert, describe, expect, it, vi } from "vitest";
 import type { AuthorizationCode } from "../models/authorization-code.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import type { RefreshToken, Token } from "../models/token.ts";
 import {
   basicAuthHeader,
@@ -48,7 +48,7 @@ type Policy = (
   client: TestClient,
   user: TestUser | undefined,
   resource: string | undefined,
-  scope?: BasicScope,
+  scope?: Scope,
   context?: ResourcePolicyContext,
 ) => Promise<boolean>;
 type Bound = Token<TestClient, TestUser>;
@@ -159,7 +159,7 @@ async function fixture(
   const revokeFamily = vi.spyOn(tokenService, "revokeFamily");
   const authenticateUser = vi.fn(async () => ({
     user: ALICE,
-    authorizedScope: new BasicScope("openid read write"),
+    authorizedScope: new Scope("openid read write"),
   }));
   const verifier = generateCodeVerifier();
   const challenge = await generateCodeChallenge(verifier);
@@ -167,7 +167,7 @@ async function fixture(
   async function authorize(
     resources: readonly string[],
     extra: Record<string, string> = {},
-    handleConsent?: HandleConsentFn<TestClient, BasicScope>,
+    handleConsent?: HandleConsentFn<TestClient>,
   ): Promise<Response> {
     const url = new URL(`${ISSUER}/authorize`);
     for (const [name, value] of Object.entries({
@@ -385,7 +385,7 @@ describe("authorization request with resourceIndicators", () => {
       CLIENT,
       ALICE,
       RESOURCE,
-      expect.any(BasicScope),
+      expect.any(Scope),
       { grantType: "authorization_code" },
     );
     expect(f.policy.mock.calls[0]?.[3]?.toString()).toBe("read");
@@ -398,7 +398,7 @@ describe("authorization request with resourceIndicators", () => {
       CLIENT,
       ALICE,
       undefined,
-      expect.any(BasicScope),
+      expect.any(Scope),
       { grantType: "authorization_code" },
     );
     const stored = await f.authorizationCodeService.get(code);
@@ -418,7 +418,7 @@ describe("authorization request with resourceIndicators", () => {
     const f = await fixture();
     vi.spyOn(f.tokenPolicy, "acceptedScope").mockResolvedValue({
       kind: "grant",
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
     });
     await f.issueCode([RESOURCE], { scope: "read write" });
     expect(f.policy.mock.calls[0]?.[3]?.toString()).toBe("read");
@@ -875,11 +875,11 @@ describe("acceptedResource context and consent", () => {
     const f = await fixture({ policy: async () => true });
     f.authenticateUser.mockResolvedValue({
       user: ALICE,
-      authorizedScope: undefined as unknown as BasicScope,
+      authorizedScope: undefined as unknown as Scope,
     });
-    const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>(
-      async () => ({ approved: true }),
-    );
+    const handleConsent = vi.fn<HandleConsentFn<TestClient>>(async () => ({
+      approved: true,
+    }));
     const code = await (async () => {
       const response = await f.authorize([spelled], {}, handleConsent);
       const location = new URL(response.headers.get("location")!);
@@ -902,11 +902,11 @@ describe("acceptedResource context and consent", () => {
       const f = await fixture({ code });
       f.authenticateUser.mockResolvedValue({
         user: ALICE,
-        authorizedScope: undefined as unknown as BasicScope,
+        authorizedScope: undefined as unknown as Scope,
       });
-      const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>(
-        async () => ({ approved: true }),
-      );
+      const handleConsent = vi.fn<HandleConsentFn<TestClient>>(async () => ({
+        approved: true,
+      }));
       await f.authorize(code ? [] : [RESOURCE], {}, handleConsent);
       expect(handleConsent).toHaveBeenCalledOnce();
       const authentication = handleConsent.mock.calls[0]?.[3];
@@ -919,11 +919,11 @@ describe("acceptedResource context and consent", () => {
     const f = await fixture({ policy: async () => false });
     f.authenticateUser.mockResolvedValue({
       user: ALICE,
-      authorizedScope: undefined as unknown as BasicScope,
+      authorizedScope: undefined as unknown as Scope,
     });
-    const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>(
-      async () => ({ approved: true }),
-    );
+    const handleConsent = vi.fn<HandleConsentFn<TestClient>>(async () => ({
+      approved: true,
+    }));
     expectRedirectError(
       await f.authorize([RESOURCE], {}, handleConsent),
       "invalid_target",
@@ -938,9 +938,9 @@ describe("acceptedResource context and consent", () => {
     const f = await fixture({
       policy: async (_client, _user, resource) => resource === RESOURCE,
     });
-    const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>(
-      async () => ({ approved: true }),
-    );
+    const handleConsent = vi.fn<HandleConsentFn<TestClient>>(async () => ({
+      approved: true,
+    }));
     expectRedirectError(
       await f.authorize([OTHER], { prompt: "none" }, handleConsent),
       "invalid_target",

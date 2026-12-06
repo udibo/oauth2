@@ -3,7 +3,7 @@ import { Hono } from "hono";
 
 import { thrown } from "../_test_assert.ts";
 import { HonoResourceServer } from "../adapters/hono/resource-server.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import {
   MemoryClientService,
   MemoryTokenStore,
@@ -207,11 +207,7 @@ describe("ResourceServer form-body token read limit", () => {
 
   it("applies an AuthorizationServer's maxTokenBodyBytes to its userinfo token read", async () => {
     const { tokenService, clientService } = createServices();
-    const authorizationServer = new AuthorizationServer<
-      TestClient,
-      TestUser,
-      BasicScope
-    >({
+    const authorizationServer = new AuthorizationServer<TestClient, TestUser>({
       resolve: () => ({
         services: { tokenService, clientService },
         issuer: "https://auth.example.com",
@@ -248,7 +244,7 @@ describe("HonoResourceServer protect() form-body token read limit", () => {
       accessTokenExpiresAt: new Date(Date.now() + 3600_000),
       client: testClient,
       user: testUser,
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
     });
   });
 

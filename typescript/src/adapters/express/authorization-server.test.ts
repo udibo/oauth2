@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 
 import { AuthorizationCodeGrant } from "../../server/grants/authorization-code.ts";
 import { ClientCredentialsGrant } from "../../server/grants/client-credentials.ts";
@@ -625,7 +625,7 @@ describe.each(EXPRESS_VERSIONS)(
         },
       );
       app.get("/inline", (req, res) => {
-        server.authenticate(req, new BasicScope("read")).then(
+        server.authenticate(req, new Scope("read")).then(
           (context) => {
             res.json({ client: context.client.id });
           },

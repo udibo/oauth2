@@ -17,7 +17,7 @@ import type {
 } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
+import { type Scope } from "../../models/scope.ts";
 import {
   AccessDeniedError,
   AuthorizationPendingError,
@@ -55,16 +55,11 @@ import {
 export interface DeviceAuthorizationGrantServices<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface,
-> extends GrantServices<Client, User, S> {
+> extends GrantServices<Client, User> {
   /** Issues tokens and redeems an approved device code in one atomic step. */
-  tokenService: DeviceCodeTokenStore<Client, User, S>;
+  tokenService: DeviceCodeTokenStore<Client, User>;
   /** Generates, stores, and polls device/user codes for the device flow. */
-  deviceAuthorizationService: DeviceAuthorizationServiceInterface<
-    Client,
-    User,
-    S
-  >;
+  deviceAuthorizationService: DeviceAuthorizationServiceInterface<Client, User>;
 }
 
 /**
@@ -72,9 +67,7 @@ export interface DeviceAuthorizationGrantServices<
  *
  * @see https://datatracker.ietf.org/doc/html/rfc8628
  */
-export interface DeviceAuthorizationGrantOptions<
-  S extends ScopeInterface,
-> extends GrantOptions<S> {
+export interface DeviceAuthorizationGrantOptions extends GrantOptions {
   /** Whether to issue a refresh token with the access token. Defaults to `true`. */
   allowRefreshToken?: boolean;
 }
@@ -99,15 +92,11 @@ export class DeviceAuthorizationGrant<
   // oxlint-disable-next-line typescript/no-explicit-any
   User = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  S extends ScopeInterface = any,
 > implements Grant<
   Client,
   User,
-  S,
-  DeviceAuthorizationGrantServices<Client, User, S>
+  DeviceAuthorizationGrantServices<Client, User>
 > {
-  /** Constructor used to parse scope strings into scope objects. */
-  readonly Scope: ScopeConstructor<S>;
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
@@ -125,9 +114,8 @@ export class DeviceAuthorizationGrant<
   readonly singletonParameters: readonly string[] = ["device_code"];
 
   /** Creates the grant from its {@linkcode DeviceAuthorizationGrantOptions}. */
-  constructor(options: DeviceAuthorizationGrantOptions<S> = {}) {
+  constructor(options: DeviceAuthorizationGrantOptions = {}) {
     const settings = grantSettings(options, true);
-    this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
     this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
       deviceAuthorizationService: [
@@ -155,14 +143,14 @@ export class DeviceAuthorizationGrant<
   async initiateDeviceAuthorization(
     client: Client,
     services: Pick<
-      DeviceAuthorizationGrantServices<Client, User, S>,
+      DeviceAuthorizationGrantServices<Client, User>,
       "deviceAuthorizationService"
     >,
-    scope?: S | null,
-  ): Promise<DeviceAuthorization<Client, User, S>> {
+    scope?: Scope | null,
+  ): Promise<DeviceAuthorization<Client, User>> {
     const { deviceAuthorizationService } = services;
 
-    const deviceAuthorization: DeviceAuthorization<Client, User, S> = {
+    const deviceAuthorization: DeviceAuthorization<Client, User> = {
       deviceCode: await deviceAuthorizationService.generateDeviceCode(
         client,
         scope,
@@ -188,7 +176,7 @@ export class DeviceAuthorizationGrant<
    */
   async authenticateClient(
     { request, body }: TokenRequest,
-    services: DeviceAuthorizationGrantServices<Client, User, S>,
+    services: DeviceAuthorizationGrantServices<Client, User>,
   ): Promise<AuthenticatedClient<Client>> {
     return await authenticateRequestClient(
       request,
@@ -250,10 +238,10 @@ export class DeviceAuthorizationGrant<
    */
   async token(
     { body }: TokenRequest,
-    services: DeviceAuthorizationGrantServices<Client, User, S>,
+    services: DeviceAuthorizationGrantServices<Client, User>,
     { client }: AuthenticatedClient<Client>,
     binding?: TokenRequestBinding,
-  ): Promise<Token<Client, User, S>> {
+  ): Promise<Token<Client, User>> {
     const { deviceAuthorizationService, tokenService } = services;
 
     const deviceCode = body.get("device_code");
@@ -322,7 +310,7 @@ export class DeviceAuthorizationGrant<
       services.tokenPolicy,
       deviceCode,
     );
-    let token: Token<Client, User, S>;
+    let token: Token<Client, User>;
     try {
       token = await generateToken(this, services, {
         client,
@@ -337,7 +325,7 @@ export class DeviceAuthorizationGrant<
       });
       throw error;
     }
-    let exchange: CodeExchange<Token<Client, User, S>>;
+    let exchange: CodeExchange<Token<Client, User>>;
     try {
       exchange = await settleCodeExchange(() =>
         tokenService.exchangeDeviceCode(deviceCode, authorization, token),
@@ -370,15 +358,14 @@ export class DeviceAuthorizationGrant<
   async #acceptedScopeOrSpend(
     deviceAuthorizationService: DeviceAuthorizationServiceInterface<
       Client,
-      User,
-      S
+      User
     >,
-    authorization: DeviceAuthorization<Client, User, S>,
+    authorization: DeviceAuthorization<Client, User>,
     client: Client,
-    tokenPolicy: TokenPolicy<Client, User, S>,
+    tokenPolicy: TokenPolicy<Client, User>,
     deviceCode: string,
-  ): Promise<S | undefined> {
-    let accepted: S | undefined;
+  ): Promise<Scope | undefined> {
+    let accepted: Scope | undefined;
     try {
       accepted = await acceptScope(
         client,
@@ -414,10 +401,9 @@ export class DeviceAuthorizationGrant<
   async #recordPoll(
     deviceAuthorizationService: DeviceAuthorizationServiceInterface<
       Client,
-      User,
-      S
+      User
     >,
-    authorization: DeviceAuthorization<Client, User, S>,
+    authorization: DeviceAuthorization<Client, User>,
     deviceCode: string,
   ): Promise<void> {
     try {
@@ -440,9 +426,9 @@ export class DeviceAuthorizationGrant<
 }
 
 function isWithinApprovedScope(
-  accepted: ScopeInterface | undefined,
-  approved: ScopeInterface | null | undefined,
+  accepted: Scope | undefined,
+  approved: Scope | null | undefined,
 ): boolean {
   if (!accepted || accepted.size === 0) return true;
-  return approved ? approved.has(accepted) : false;
+  return approved ? approved.isSupersetOf(accepted) : false;
 }

@@ -1,4 +1,4 @@
-import type { ScopeInterface, BasicScope } from "./scope.ts";
+import type { Scope } from "./scope.ts";
 import type { ClientInterface } from "./client.ts";
 import type { AuthenticationContext } from "./authentication.ts";
 
@@ -9,11 +9,7 @@ import type { AuthenticationContext } from "./authentication.ts";
  * after the resource owner grants authorization. The code is exchanged
  * for tokens at the token endpoint.
  */
-export interface AuthorizationCode<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
+export interface AuthorizationCode<Client extends ClientInterface, User> {
   /** The authorization code string. */
   code: string;
   /** When the code expires. */

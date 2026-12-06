@@ -27,7 +27,6 @@ import { assert, beforeEach, describe, expect, it } from "vitest";
 import { InvalidGrantError } from "../../errors.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { ClientInterface } from "../../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import {
   AuthorizationCodeGrant,
@@ -69,23 +68,21 @@ export interface CodeExchangeBarriers {
 export interface CodeExchangeContractServices<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
 > {
   /** The user service both stores hydrate users from. */
   userService: UserServiceInterface<U>;
   /** The client service both stores hydrate clients from. */
   clientService: ClientServiceInterface<C, U>;
   /** The code store `exchangeCode` claims codes from. */
-  authorizationCodeService: AuthorizationCodeServiceInterface<C, U, S>;
+  authorizationCodeService: AuthorizationCodeServiceInterface<C, U>;
   /** The token service under test. It must implement `exchangeCode`. */
-  tokenService: AuthorizationCodeTokenStore<C, U, S>;
+  tokenService: AuthorizationCodeTokenStore<C, U>;
 }
 
 /** Options for {@link runCodeExchangeContractTests}. */
 export interface CodeExchangeContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
 > {
   /**
    * Returns fresh services for each case, with `exchangeCode` awaiting
@@ -95,8 +92,8 @@ export interface CodeExchangeContractOptions<
   makeServices(
     barriers: CodeExchangeBarriers,
   ):
-    | Promise<CodeExchangeContractServices<C, U, S>>
-    | CodeExchangeContractServices<C, U, S>;
+    | Promise<CodeExchangeContractServices<C, U>>
+    | CodeExchangeContractServices<C, U>;
   /** Persists a user with the given password into the user service under test. */
   addUser(
     service: UserServiceInterface<U>,
@@ -200,8 +197,7 @@ async function settledWithin<T>(
 export function runCodeExchangeContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
->(options: CodeExchangeContractOptions<C, U, S>): void {
+>(options: CodeExchangeContractOptions<C, U>): void {
   const clock = options.clock ?? systemClock;
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;
@@ -210,9 +206,9 @@ export function runCodeExchangeContractTests<
   const expectCodeVerifierCheck = options.revokeCodeChecksVerifier ?? true;
 
   describe(options.describeName ?? "TokenStore.exchangeCode contract", () => {
-    let services: CodeExchangeContractServices<C, U, S>;
-    let codeService: AuthorizationCodeServiceInterface<C, U, S>;
-    let tokenService: AuthorizationCodeTokenStore<C, U, S>;
+    let services: CodeExchangeContractServices<C, U>;
+    let codeService: AuthorizationCodeServiceInterface<C, U>;
+    let tokenService: AuthorizationCodeTokenStore<C, U>;
     let user: U;
     let client: C;
     let armed: Hold | undefined;
@@ -241,9 +237,9 @@ export function runCodeExchangeContractTests<
     });
 
     async function exchangeCode(
-      authorizationCode: AuthorizationCode<C, U, S>,
-      token: Token<C, U, S>,
-    ): Promise<Token<C, U, S> | undefined> {
+      authorizationCode: AuthorizationCode<C, U>,
+      token: Token<C, U>,
+    ): Promise<Token<C, U> | undefined> {
       const exchange = await tokenService.exchangeCode(
         authorizationCode.code,
         authorizationCode,
@@ -258,15 +254,15 @@ export function runCodeExchangeContractTests<
       return exchange.kind === "exchanged" ? exchange.token : undefined;
     }
 
-    function verifierOf(authorizationCode: AuthorizationCode<C, U, S>): string {
+    function verifierOf(authorizationCode: AuthorizationCode<C, U>): string {
       const verifier = verifiers.get(authorizationCode.code);
       assert(verifier, "the suite saved no verifier for this code");
       return verifier;
     }
 
-    async function savedCode(): Promise<AuthorizationCode<C, U, S>> {
+    async function savedCode(): Promise<AuthorizationCode<C, U>> {
       const verifier = generateCodeVerifier();
-      const authorizationCode: AuthorizationCode<C, U, S> = {
+      const authorizationCode: AuthorizationCode<C, U> = {
         code: await codeService.generateCode(client, user),
         expiresAt: await codeService.expiresAt(client, user),
         client,
@@ -280,9 +276,9 @@ export function runCodeExchangeContractTests<
     }
 
     async function tokenFor(
-      authorizationCode: AuthorizationCode<C, U, S>,
-    ): Promise<Token<C, U, S>> {
-      const token: Token<C, U, S> = {
+      authorizationCode: AuthorizationCode<C, U>,
+    ): Promise<Token<C, U>> {
+      const token: Token<C, U> = {
         accessToken: crypto.randomUUID(),
         accessTokenExpiresAt: new Date(clock.now() + 60_000),
         client,
@@ -294,7 +290,7 @@ export function runCodeExchangeContractTests<
       return token;
     }
 
-    async function live(tokens: Token<C, U, S>[]): Promise<string[]> {
+    async function live(tokens: Token<C, U>[]): Promise<string[]> {
       const found: string[] = [];
       for (const token of tokens) {
         if (await tokenService.getToken(token.accessToken)) {
@@ -305,7 +301,7 @@ export function runCodeExchangeContractTests<
     }
 
     async function claimable(
-      authorizationCode: AuthorizationCode<C, U, S>,
+      authorizationCode: AuthorizationCode<C, U>,
     ): Promise<boolean> {
       return (await codeService.get(authorizationCode.code)) !== undefined;
     }
@@ -341,8 +337,8 @@ export function runCodeExchangeContractTests<
 
     function codeGrant(
       reuseEvents: CodeReuseEvent<C>[],
-    ): AuthorizationCodeGrant<C, U, S> {
-      return new AuthorizationCodeGrant<C, U, S>({
+    ): AuthorizationCodeGrant<C, U> {
+      return new AuthorizationCodeGrant<C, U>({
         requirePKCE: false,
         onCodeReuse: (event) => {
           reuseEvents.push(event);
@@ -351,9 +347,9 @@ export function runCodeExchangeContractTests<
     }
 
     function redeem(
-      grant: AuthorizationCodeGrant<C, U, S>,
-      authorizationCode: AuthorizationCode<C, U, S>,
-    ): Promise<Token<C, U, S>> {
+      grant: AuthorizationCodeGrant<C, U>,
+      authorizationCode: AuthorizationCode<C, U>,
+    ): Promise<Token<C, U>> {
       const body = new FormData();
       body.set("grant_type", "authorization_code");
       body.set("code", authorizationCode.code);
@@ -464,7 +460,7 @@ export function runCodeExchangeContractTests<
       const claimed = await savedCode();
       await codeService.revoke(claimed.code);
       const afterClaim = await tokenFor(claimed);
-      const unknown: AuthorizationCode<C, U, S> = {
+      const unknown: AuthorizationCode<C, U> = {
         ...claimed,
         code: await codeService.generateCode(client, user),
       };
@@ -544,7 +540,7 @@ export function runCodeExchangeContractTests<
       const reuseEvents: CodeReuseEvent<C>[] = [];
       const grant = codeGrant(reuseEvents);
 
-      let outcomes: PromiseSettledResult<Token<C, U, S>>[];
+      let outcomes: PromiseSettledResult<Token<C, U>>[];
       if (pausable) {
         const hold = arm();
         const first = redeem(grant, authorizationCode);

@@ -31,7 +31,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 
 import type { ClientInterface } from "../../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   type AuthenticatedContext,
   ResourceServer,
@@ -68,8 +68,7 @@ export {
 export class HonoResourceServer<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface = BasicScope,
-> extends ResourceServer<Client, User, S> {
+> extends ResourceServer<Client, User> {
   /**
    * Returns a Hono middleware that validates the bearer token.
    *
@@ -82,7 +81,7 @@ export class HonoResourceServer<
   protect(requiredScope?: string): MiddlewareHandler {
     return createProtectMiddleware(
       this,
-      requiredScope === undefined ? undefined : new this.Scope(requiredScope),
+      requiredScope === undefined ? undefined : new Scope(requiredScope),
     );
   }
 
@@ -110,7 +109,7 @@ export class HonoResourceServer<
     return createRequireScopeMiddleware(
       this,
       "HonoResourceServer",
-      new this.Scope(requiredScope),
+      new Scope(requiredScope),
     );
   }
 
@@ -153,13 +152,13 @@ export class HonoResourceServer<
    */
   override authenticate(
     c: Context | Request,
-    requiredScope?: S,
-  ): Promise<AuthenticatedContext<Client, User, S>> {
+    requiredScope?: Scope,
+  ): Promise<AuthenticatedContext<Client, User>> {
     return authenticateHonoRequest(this, c, requiredScope);
   }
 
   /** Typed accessor for the authenticated OAuth2 context. */
-  getContext(c: Context): AuthenticatedContext<Client, User, S> {
-    return readContext<Client, User, S>(c, "HonoResourceServer");
+  getContext(c: Context): AuthenticatedContext<Client, User> {
+    return readContext<Client, User>(c, "HonoResourceServer");
   }
 }

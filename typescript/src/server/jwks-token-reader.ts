@@ -18,8 +18,7 @@ import { isJwtExpired } from "../utils/_expiry.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
 import type { ClientInterface } from "../models/client.ts";
-import type { ScopeInterface, ScopeConstructor } from "../models/scope.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import type { Token } from "../models/token.ts";
 import {
   assertMaxBodyBytes,
@@ -83,11 +82,7 @@ export interface JwtAccessTokenClaims {
  * issuer or a different audience — with local validation there is no
  * authorization server in the request path to do it for you.
  */
-export interface JwksTokenReaderOptions<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface = BasicScope,
-> {
+export interface JwksTokenReaderOptions<Client extends ClientInterface, User> {
   /**
    * Expected `iss` claim. Also the discovery base when
    * {@linkcode jwksUri} is omitted.
@@ -205,8 +200,6 @@ export interface JwksTokenReaderOptions<
    * {@linkcode ServerError}, as a malformed one does.
    */
   maxResponseBytes?: number;
-  /** Optional scope constructor for parsing scope strings. Defaults to BasicScope. */
-  Scope?: ScopeConstructor<S>;
   /**
    * Projects a validated token's claims into a typed `Client`. Required
    * because the client shape is app-specific; `client_id` (RFC 9068) is the
@@ -478,8 +471,7 @@ function scopeTextOf(claims: JwtAccessTokenClaims): string | undefined {
 export class JwksTokenReader<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface = BasicScope,
-> implements TokenReaderInterface<Client, User, S> {
+> implements TokenReaderInterface<Client, User> {
   readonly #issuer: string;
   readonly #audience: string[];
   readonly #algorithms: string[];
@@ -493,7 +485,6 @@ export class JwksTokenReader<
   readonly #fetchTimeoutMs: number;
   readonly #maxResponseBytes: number;
   readonly #metadataUrls: string[];
-  readonly #Scope: ScopeConstructor<S>;
   readonly #getClient: (
     claims: JwtAccessTokenClaims,
   ) => Client | Promise<Client>;
@@ -514,7 +505,7 @@ export class JwksTokenReader<
    * the required token-identifier claim, 30
    * seconds of clock skew, a 10-minute cache with a 30-second minimum
    * between fetches, a 5-second request deadline, a 256 KiB response cap,
-   * {@linkcode BasicScope}, and the global `fetch`.
+   * {@linkcode Scope}, and the global `fetch`.
    *
    * @throws {TypeError} If `issuer` is not an absolute URL, `audience` is
    *   empty, or `algorithms` names an algorithm this package cannot verify
@@ -523,7 +514,7 @@ export class JwksTokenReader<
    *   overflows when converted to milliseconds, or `maxResponseBytes` is not
    *   a positive integer.
    */
-  constructor(options: JwksTokenReaderOptions<Client, User, S>) {
+  constructor(options: JwksTokenReaderOptions<Client, User>) {
     this.#issuer = options.issuer;
     this.#metadataUrls = metadataUrlsFor(options.issuer);
     this.#audience = Array.isArray(options.audience)
@@ -550,8 +541,6 @@ export class JwksTokenReader<
     this.#maxResponseBytes =
       options.maxResponseBytes ?? DEFAULT_MAX_KEY_SET_BYTES;
     assertMaxBodyBytes(this.#maxResponseBytes, "maxResponseBytes");
-    this.#Scope =
-      options.Scope ?? (BasicScope as unknown as ScopeConstructor<S>);
     this.#getClient = options.getClient;
     this.#getUser = options.getUser;
     this.#customFetch = options.fetch;
@@ -585,7 +574,7 @@ export class JwksTokenReader<
    */
   async getToken(
     accessToken: string,
-  ): Promise<Token<Client, User, S> | undefined> {
+  ): Promise<Token<Client, User> | undefined> {
     const parsed = parseJws(accessToken);
     if (!parsed) return undefined;
 
@@ -624,7 +613,7 @@ export class JwksTokenReader<
       accessTokenExpiresAt: new Date(claims.exp * 1000),
       client,
       user,
-      scope: scopeText ? (new this.#Scope(scopeText) as S) : undefined,
+      scope: scopeText ? (new Scope(scopeText) as Scope) : undefined,
       claims: claims as Record<string, unknown>,
       ...(actor ? { actor } : {}),
       ...(confirmation ? { confirmation } : {}),

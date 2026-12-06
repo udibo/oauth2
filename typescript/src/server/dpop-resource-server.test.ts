@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { BasicScope } from "../models/scope.ts";
 import type { Token } from "../models/token.ts";
 import {
   basicAuthHeader,
@@ -40,7 +39,7 @@ async function setup(
   const clientService = new MemoryClientService<TestClient, TestUser>({
     userService,
   });
-  const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>({
+  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
     clientService,
     userService,
   });
@@ -60,7 +59,7 @@ async function setup(
 
   async function issue(key?: ProofKey): Promise<string> {
     const accessToken = crypto.randomUUID();
-    const token: Token<TestClient, TestUser, BasicScope> = {
+    const token: Token<TestClient, TestUser> = {
       accessToken,
       accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
       client,
@@ -285,9 +284,10 @@ describe("DPoP at the authorization server", () => {
     const clientService = new MemoryClientService<TestClient, TestUser>({
       userService,
     });
-    const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>(
-      { clientService, userService },
-    );
+    const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+      clientService,
+      userService,
+    });
     await userService.add(user, "password");
     await clientService.add({ ...client, grants: ["password"] }, "secret");
     const server = new AuthorizationServer({

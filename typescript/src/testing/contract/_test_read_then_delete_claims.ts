@@ -5,7 +5,6 @@ import {
   type DeviceAuthorizationKey,
   deviceAuthorizationKey,
 } from "../../server/services/device-authorization.ts";
-import type { BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import type { TokenTypeHint } from "../../server/services/token.ts";
 import {
@@ -68,7 +67,7 @@ function overridden<T extends object>(target: T, overrides: Overrides<T>): T {
   });
 }
 
-type TestToken = Token<TestClient, TestUser, BasicScope>;
+type TestToken = Token<TestClient, TestUser>;
 
 function stored(
   tokens: MemoryTokenStore<TestClient, TestUser>,
@@ -117,11 +116,7 @@ class MarksHandedRecord {
   }
 }
 
-type TestDeviceAuthorization = DeviceAuthorization<
-  TestClient,
-  TestUser,
-  BasicScope
->;
+type TestDeviceAuthorization = DeviceAuthorization<TestClient, TestUser>;
 
 function lookUpDevice(
   devices: MemoryDeviceAuthorizationService<TestClient, TestUser>,

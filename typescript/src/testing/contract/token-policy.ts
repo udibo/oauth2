@@ -13,8 +13,7 @@
 
 import { assert, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
-import { BasicScope } from "../../models/scope.ts";
-import type { ScopeInterface } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import type {
   TokenGenerator,
   TokenPolicy,
@@ -26,16 +25,13 @@ import type { MemoryUserShape } from "../services.ts";
 export interface TokenPolicyContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
 > {
   /** Returns the policy under test, fresh for each test. */
-  makePolicy(): TokenPolicy<C, U, S> | Promise<TokenPolicy<C, U, S>>;
+  makePolicy(): TokenPolicy<C, U> | Promise<TokenPolicy<C, U>>;
   /** Builds the fixture user. Defaults to `{ id: "u1", username: "user1" }`. */
   makeUser?(): U;
   /** Builds the fixture client. Defaults to `{ id: "client-1" }`. */
   makeClient?(): C;
-  /** Builds a scope from its string value. Defaults to a {@linkcode BasicScope}. */
-  makeScope?(value: string): S;
   /**
    * A scope value the policy grants the fixture client. Set it when
    * `acceptedScope` refuses scopes outside a fixed vocabulary, for example
@@ -52,10 +48,9 @@ export interface TokenPolicyContractOptions<
 export interface TokenGeneratorContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
 > {
   /** Returns the generator under test, fresh for each test. */
-  makeGenerator(): TokenGenerator<C, U, S> | Promise<TokenGenerator<C, U, S>>;
+  makeGenerator(): TokenGenerator<C, U> | Promise<TokenGenerator<C, U>>;
   /** Builds the fixture user. Defaults to `{ id: "u1", username: "user1" }`. */
   makeUser?(): U;
   /** Builds the fixture client. Defaults to `{ id: "client-1" }`. */
@@ -68,18 +63,14 @@ const defaultMakeUser = <U extends MemoryUserShape>(): U =>
   ({ id: "u1", username: "user1" }) as U;
 const defaultMakeClient = <C extends ClientInterface>(): C =>
   ({ id: "client-1" }) as C;
-const defaultMakeScope = <S extends ScopeInterface>(value: string): S =>
-  new BasicScope(value) as unknown as S;
 
 /** Runs the {@link TokenPolicy} contract suite. */
 export function runTokenPolicyContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
->(options: TokenPolicyContractOptions<C, U, S>): void {
+>(options: TokenPolicyContractOptions<C, U>): void {
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;
-  const makeScope = options.makeScope ?? defaultMakeScope<S>;
   const supportedScope = options.supportedScope ?? "read";
   const clock = options.clock ?? systemClock;
 
@@ -89,7 +80,7 @@ export function runTokenPolicyContractTests<
       const decision = await policy.acceptedScope(
         makeClient(),
         makeUser(),
-        makeScope(supportedScope),
+        new Scope(supportedScope),
       );
       expect(
         decision.kind === "grant" ? decision.scope.toString() : decision.kind,
@@ -101,7 +92,7 @@ export function runTokenPolicyContractTests<
       const decision = await policy.acceptedScope(
         makeClient(),
         undefined,
-        makeScope(supportedScope),
+        new Scope(supportedScope),
       );
       assert(
         decision.kind !== "reject",
@@ -116,7 +107,7 @@ export function runTokenPolicyContractTests<
         const expiresAt = await policy.accessTokenExpiresAt(
           makeClient(),
           withUser ? makeUser() : undefined,
-          makeScope(supportedScope),
+          new Scope(supportedScope),
         );
         if (expiresAt) expect(expiresAt.getTime()).toBeGreaterThan(before);
       });
@@ -128,7 +119,7 @@ export function runTokenPolicyContractTests<
       const expiresAt = await policy.refreshTokenExpiresAt(
         makeClient(),
         makeUser(),
-        makeScope(supportedScope),
+        new Scope(supportedScope),
       );
       if (expiresAt) expect(expiresAt.getTime()).toBeGreaterThan(before);
     });
@@ -140,7 +131,7 @@ export function runTokenPolicyContractTests<
         makeClient(),
         makeUser(),
         anchor,
-        makeScope(supportedScope),
+        new Scope(supportedScope),
       );
       if (expiresAt) {
         expect(expiresAt.getTime()).toBeGreaterThan(anchor.getTime());
@@ -153,8 +144,7 @@ export function runTokenPolicyContractTests<
 export function runTokenGeneratorContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
->(options: TokenGeneratorContractOptions<C, U, S>): void {
+>(options: TokenGeneratorContractOptions<C, U>): void {
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;
 

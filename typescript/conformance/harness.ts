@@ -16,7 +16,7 @@ import { HonoAuthorizationServer } from "../src/adapters/hono/authorization-serv
 import { HonoResourceServer } from "../src/adapters/hono/resource-server.ts";
 import type { AuthenticationContext } from "../src/models/authentication.ts";
 import type { ClientInterface } from "../src/models/client.ts";
-import { BasicScope } from "../src/models/scope.ts";
+import { Scope } from "../src/models/scope.ts";
 import type { AuthorizationServerOptions } from "../src/server/authorization-server.ts";
 import { AuthorizationCodeGrant } from "../src/server/grants/authorization-code.ts";
 import { ClientCredentialsGrant } from "../src/server/grants/client-credentials.ts";
@@ -153,7 +153,7 @@ function checkSupported(seed: Seed): void {
 
 function claimsFor(
   user: HarnessUser,
-  scope: BasicScope | null | undefined,
+  scope: Scope | null | undefined,
 ): Record<string, unknown> {
   const granted = new Set(scope?.toString().split(" ") ?? []);
   const claims: Record<string, unknown> = {};
@@ -241,13 +241,11 @@ export async function buildFromSeed(
   });
   const authorizationCodeService = new MemoryAuthorizationCodeService<
     ClientInterface,
-    HarnessUser,
-    BasicScope
+    HarnessUser
   >({ clientService, userService, clock });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
     ClientInterface,
-    HarnessUser,
-    BasicScope
+    HarnessUser
   >({
     clientService,
     userService,
@@ -256,22 +254,14 @@ export async function buildFromSeed(
       ? { lifetime: options.device_code_lifetime }
       : {}),
   });
-  const tokenService = new MemoryTokenStore<
-    ClientInterface,
-    HarnessUser,
-    BasicScope
-  >({
+  const tokenService = new MemoryTokenStore<ClientInterface, HarnessUser>({
     clientService,
     userService,
     authorizationCodeService,
     deviceAuthorizationService,
     clock,
   });
-  const tokenPolicy = defaultTokenPolicy<
-    ClientInterface,
-    HarnessUser,
-    BasicScope
-  >({
+  const tokenPolicy = defaultTokenPolicy<ClientInterface, HarnessUser>({
     clock,
     ...(typeof options.access_token_lifetime === "number"
       ? { accessTokenLifetime: options.access_token_lifetime }
@@ -286,21 +276,21 @@ export async function buildFromSeed(
   const signingKeys =
     keys.length > 0 ? new StaticSigningKeyProvider(keys) : undefined;
   const tokenGenerator = signingKeys
-    ? jwtTokenGenerator<ClientInterface, HarnessUser, BasicScope>({
+    ? jwtTokenGenerator<ClientInterface, HarnessUser>({
         signingKeys,
         issuer,
         clock,
         userClaims: (user, scope) =>
-          claimsFor(user as HarnessUser, scope as BasicScope),
+          claimsFor(user as HarnessUser, scope as Scope),
       })
-    : opaqueTokenGenerator<ClientInterface, HarnessUser, BasicScope>();
+    : opaqueTokenGenerator<ClientInterface, HarnessUser>();
   const issuing = { clientService, tokenService, tokenPolicy, tokenGenerator };
 
   const resources = Array.isArray(options.resource_indicators)
     ? (options.resource_indicators as string[])
     : undefined;
   const resourcePolicy:
-    | ResourcePolicy<ClientInterface, HarnessUser, BasicScope>
+    | ResourcePolicy<ClientInterface, HarnessUser>
     | undefined = resources
     ? {
         acceptedResource: (_client, _user, resource) =>
@@ -321,7 +311,6 @@ export async function buildFromSeed(
   const grants: AuthorizationServerOptions<
     ClientInterface,
     HarnessUser,
-    BasicScope,
     typeof services
   >["grants"] = {};
   if (grantTypes.has("authorization_code")) {
@@ -378,7 +367,7 @@ export async function buildFromSeed(
       await deviceAuthorizationService.approve(
         deviceAuthorizationKey(authorization),
         user,
-        approve === "requested" ? undefined : new BasicScope(approve.join(" ")),
+        approve === "requested" ? undefined : new Scope(approve.join(" ")),
       );
       return undefined;
     },
@@ -395,11 +384,7 @@ export async function buildFromSeed(
     options.dpop === true
       ? dpopOptions(options.dpop_nonce === true, clock)
       : undefined;
-  const resourceServer = new HonoResourceServer<
-    ClientInterface,
-    HarnessUser,
-    BasicScope
-  >({
+  const resourceServer = new HonoResourceServer<ClientInterface, HarnessUser>({
     resolve: () => ({ services: { tokenService }, origin }),
     clock,
     ...(dpop ? { dpop } : {}),
@@ -407,7 +392,6 @@ export async function buildFromSeed(
   const server = new HonoAuthorizationServer<
     ClientInterface,
     HarnessUser,
-    BasicScope,
     typeof services
   >({
     resolve: () => ({
@@ -487,7 +471,7 @@ export async function buildFromSeed(
         const approve = built.login.approve ?? "requested";
         if (approve === "deny") return { approved: false };
         if (approve === "requested") return { approved: true };
-        return { approved: true, scope: new BasicScope(approve.join(" ")) };
+        return { approved: true, scope: new Scope(approve.join(" ")) };
       },
     }),
   );

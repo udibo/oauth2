@@ -17,7 +17,6 @@ import {
   type PasskeyRelyingParty,
   PasskeyService,
 } from "./identity/passkeys/service.ts";
-import type { BasicScope } from "./models/scope.ts";
 import { isJwtExpired, isPast } from "./utils/_expiry.ts";
 import {
   AuthorizationServer,
@@ -728,7 +727,6 @@ async function createServer(configuration: ServerConfiguration) {
   const grants: AuthorizationServerGrants<
     TestClient,
     TestUser,
-    BasicScope,
     typeof services
   > = {
     clientCredentials: new ClientCredentialsGrant(),
@@ -770,7 +768,7 @@ async function createServer(configuration: ServerConfiguration) {
 }
 
 function handle(
-  server: AuthorizationServer<TestClient, TestUser, BasicScope>,
+  server: AuthorizationServer<TestClient, TestUser>,
   endpoint: string,
   request: Request,
 ): Promise<Response> {
@@ -1089,7 +1087,7 @@ describe("TypeScript matches spec/exchange.yaml", () => {
       user,
       authorized: true,
     });
-    const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+    const server = new AuthorizationServer<TestClient, TestUser>({
       resolve: () => ({
         services: {
           clientService,

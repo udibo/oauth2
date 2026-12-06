@@ -6,7 +6,6 @@
  */
 
 import type { ClientInterface } from "../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../models/scope.ts";
 import type { Token } from "../models/token.ts";
 import { base64urlDecode } from "../utils/crypto.ts";
 import { normalizeType } from "./jwks-token-reader.ts";
@@ -16,17 +15,16 @@ import type { TokenReaderInterface } from "./services/token.ts";
 export interface CombinedTokenReaderOptions<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface = BasicScope,
 > {
   /**
    * Validates JWT access tokens locally, normally a `JwksTokenReader`. Its
    * answer is final: a JWT it refuses is never sent to introspection.
    */
-  jwt: TokenReaderInterface<Client, User, S>;
+  jwt: TokenReaderInterface<Client, User>;
   /**
    * Resolves every other token, normally an `IntrospectionTokenReader`.
    */
-  introspection: TokenReaderInterface<Client, User, S>;
+  introspection: TokenReaderInterface<Client, User>;
   /**
    * JOSE `typ` header values that route a token to {@link jwt}, compared
    * case-insensitively with an optional `application/` prefix. Defaults to
@@ -90,10 +88,9 @@ export interface CombinedTokenReaderOptions<
 export class CombinedTokenReader<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface = BasicScope,
-> implements TokenReaderInterface<Client, User, S> {
-  readonly #jwt: TokenReaderInterface<Client, User, S>;
-  readonly #introspection: TokenReaderInterface<Client, User, S>;
+> implements TokenReaderInterface<Client, User> {
+  readonly #jwt: TokenReaderInterface<Client, User>;
+  readonly #introspection: TokenReaderInterface<Client, User>;
   readonly #jwtTypes: ReadonlySet<string>;
 
   /**
@@ -101,7 +98,7 @@ export class CombinedTokenReader<
    *
    * @throws {TypeError} When `jwtTypes` is empty.
    */
-  constructor(options: CombinedTokenReaderOptions<Client, User, S>) {
+  constructor(options: CombinedTokenReaderOptions<Client, User>) {
     const jwtTypes = options.jwtTypes ?? ["at+jwt"];
     if (jwtTypes.length === 0) {
       throw new TypeError(
@@ -123,7 +120,7 @@ export class CombinedTokenReader<
    */
   async getToken(
     accessToken: string,
-  ): Promise<Token<Client, User, S> | undefined> {
+  ): Promise<Token<Client, User> | undefined> {
     const reader = this.#isJwtAccessToken(accessToken)
       ? this.#jwt
       : this.#introspection;

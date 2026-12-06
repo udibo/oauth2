@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { assert, describe, expect, it, vi } from "vitest";
 import { HonoAuthorizationServer } from "../adapters/hono/authorization-server.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import type { Token } from "../models/token.ts";
 import {
   basicAuthHeader,
@@ -39,7 +39,7 @@ type Policy = (
   client: TestClient,
   user: TestUser | undefined,
   resource: string | undefined,
-  scope?: BasicScope,
+  scope?: Scope,
 ) => Promise<boolean>;
 
 async function fixture(
@@ -65,7 +65,7 @@ async function fixture(
       (async (client, _user, resource, scope) =>
         client.id === CLIENT.id &&
         resource === RESOURCE &&
-        scope?.has(new BasicScope("read")) === true),
+        scope?.isSupersetOf(new Scope("read")) === true),
   );
   const tokenPolicy = defaultTokenPolicy<TestClient, TestUser>();
   const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
@@ -147,7 +147,7 @@ for (const transport of ["core", "hono"] as const) {
           CLIENT,
           bot ? BOT : undefined,
           RESOURCE,
-          expect.any(BasicScope),
+          expect.any(Scope),
           { grantType: "client_credentials" },
         );
       });
@@ -268,7 +268,7 @@ describe("resource policy and persisted authority", () => {
       CLIENT,
       undefined,
       undefined,
-      expect.any(BasicScope),
+      expect.any(Scope),
       { grantType: "client_credentials" },
     );
   });
@@ -315,7 +315,7 @@ describe("resource policy and persisted authority", () => {
         CLIENT,
         undefined,
         target,
-        expect.any(BasicScope),
+        expect.any(Scope),
         { grantType: "client_credentials" },
       );
       expect(f.generated.mock.calls[0]?.[0].resource).toBe(target);
@@ -327,7 +327,7 @@ describe("resource policy and persisted authority", () => {
     const f = await fixture();
     vi.spyOn(f.tokenPolicy, "acceptedScope").mockResolvedValue({
       kind: "grant",
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
     });
     const response = await f.send([RESOURCE]);
     expect(response.status).toBe(200);
@@ -437,7 +437,7 @@ describe("resource policy and persisted authority", () => {
       refreshToken: "parent-refresh",
       client: CLIENT,
       user: BOT,
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
       resource: RESOURCE,
     };
     await f.tokenService.saveRefreshToken(parent);
@@ -512,7 +512,7 @@ describe("resource-bound JWT audience", () => {
     });
     const jwt = await generate({
       client: CLIENT,
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
       expiresAt: new Date(Date.now() + 60000),
       resource: RESOURCE,
     });
@@ -535,14 +535,14 @@ describe("resource-bound JWT audience", () => {
     ).toBeUndefined();
     const legacy = await generate({
       client: CLIENT,
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
     });
     expect((await verifyJwt(legacy, key.publicJwk))?.aud).toBe(OTHER);
     assert.exists((await verifyJwt(jwt, key.publicJwk))?.exp);
     const userToken = await generate({
       client: CLIENT,
       user: BOT,
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
       resource: RESOURCE,
     });
     expect((await verifyJwt(userToken, key.publicJwk))?.aud).toBe(RESOURCE);

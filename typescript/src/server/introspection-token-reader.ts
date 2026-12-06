@@ -12,8 +12,7 @@
 
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
 import type { ClientInterface } from "../models/client.ts";
-import type { ScopeInterface, ScopeConstructor } from "../models/scope.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import type { IntrospectionResponse, Token } from "../models/token.ts";
 import type { TokenReaderInterface } from "./services/token.ts";
 import { encodeBasicAuth } from "../utils/basic-auth.ts";
@@ -40,7 +39,6 @@ import {
 export interface IntrospectionTokenReaderOptions<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface = BasicScope,
 > {
   /** URL of the authorization server's introspection endpoint. */
   introspectionEndpoint: string;
@@ -48,8 +46,6 @@ export interface IntrospectionTokenReaderOptions<
   clientId: string;
   /** Client secret used to authenticate introspection requests. */
   clientSecret: string;
-  /** Optional scope constructor for parsing scope strings. Defaults to BasicScope. */
-  Scope?: ScopeConstructor<S>;
   /**
    * Projects an active introspection response into a typed `Client`.
    * Required because the client shape is app-specific: RFC 7662 only
@@ -151,12 +147,10 @@ export interface IntrospectionTokenReaderOptions<
 export class IntrospectionTokenReader<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface = BasicScope,
-> implements TokenReaderInterface<Client, User, S> {
+> implements TokenReaderInterface<Client, User> {
   private introspectionEndpoint: string;
   private clientId: string;
   private clientSecret: string;
-  private Scope: ScopeConstructor<S>;
   private getClient: (data: IntrospectionResponse) => Client | Promise<Client>;
   private getUser?: (
     data: IntrospectionResponse,
@@ -166,18 +160,16 @@ export class IntrospectionTokenReader<
   private customFetch?: typeof fetch;
 
   /**
-   * `Scope` defaults to {@linkcode BasicScope}, `fetchTimeoutMs` to 5000,
+   * `Scope` defaults to {@linkcode Scope}, `fetchTimeoutMs` to 5000,
    * `maxResponseBytes` to 65536, and `fetch` to the global `fetch` when
    * omitted from `options`.
    *
    * @throws {RangeError} If `maxResponseBytes` is not a positive integer.
    */
-  constructor(options: IntrospectionTokenReaderOptions<Client, User, S>) {
+  constructor(options: IntrospectionTokenReaderOptions<Client, User>) {
     this.introspectionEndpoint = options.introspectionEndpoint;
     this.clientId = options.clientId;
     this.clientSecret = options.clientSecret;
-    this.Scope =
-      options.Scope ?? (BasicScope as unknown as ScopeConstructor<S>);
     this.getClient = options.getClient;
     this.getUser = options.getUser;
     this.fetchTimeoutMs = options.fetchTimeoutMs ?? 5_000;
@@ -222,7 +214,7 @@ export class IntrospectionTokenReader<
    */
   async getToken(
     accessToken: string,
-  ): Promise<Token<Client, User, S> | undefined> {
+  ): Promise<Token<Client, User> | undefined> {
     const data = await this.#introspect(accessToken);
     if (data.active !== true) return undefined;
     const tokenType = data.token_type?.toLowerCase();
@@ -256,7 +248,7 @@ export class IntrospectionTokenReader<
       client,
       user,
       scope: data.scope
-        ? (new this.Scope(data.scope) as S | undefined)
+        ? (new Scope(data.scope) as Scope | undefined)
         : undefined,
       claims: data as Record<string, unknown>,
     };

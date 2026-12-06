@@ -1,5 +1,4 @@
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
-import type { BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
@@ -10,7 +9,7 @@ import {
 } from "../services.ts";
 import { runCodeExchangeContractTests } from "./code-exchange.ts";
 
-type TestToken = Token<TestClient, TestUser, BasicScope>;
+type TestToken = Token<TestClient, TestUser>;
 
 class UnboundTokenService extends MemoryTokenStore<TestClient, TestUser> {
   override revokeCode(code: string, client?: TestClient): Promise<boolean> {

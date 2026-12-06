@@ -59,7 +59,7 @@ Three services back the server:
   never issued resolves `undefined`, which the server answers with
   `invalid_client`. `runClientServiceContractTests` from
   `@udibo/oauth2/testing/contract` pins all three rules.
-- **`TokenStore<Client, User, Scope>`** — token storage and revocation:
+- **`TokenStore<Client, User>`** — token storage and revocation:
   `getToken`, `getRefreshToken`, `save`, `saveRefreshToken`, `revoke`, `getRevokedRefreshToken`,
   `revokeFamily` and `revokeByUser`. `getRevokedRefreshToken` and
   `revokeFamily` drive refresh-token reuse detection (covered below), and
@@ -69,17 +69,17 @@ Three services back the server:
   `revokeCode`) for the authorization code grant, `DeviceCodeTokenStore`
   (`exchangeDeviceCode`) for the device grant, and `RefreshTokenStore`
   (`rotate`, `hasLiveRefreshToken`, `isWithinReplayGrace`) for refresh tokens.
-- **`TokenPolicy<Client, User, Scope>`** — which scope a token gets
+- **`TokenPolicy<Client, User>`** — which scope a token gets
   (`acceptedScope`) and when it expires (`accessTokenExpiresAt`,
   `refreshTokenExpiresAt`, `refreshTokenFamilyExpiresAt`).
   `defaultTokenPolicy({ accessTokenLifetime, refreshTokenLifetime,
   refreshTokenMaxLifetime })` accepts the requested scope and applies fixed
   lifetimes; spread it and replace a method to change one decision.
-- **`TokenGenerator<Client, User, Scope>`** — the token strings
+- **`TokenGenerator<Client, User>`** — the token strings
   (`generateAccessToken`, `generateRefreshToken`), each given the whole token
   being minted. `opaqueTokenGenerator()` mints random strings, and
   `jwtTokenGenerator({ signingKeys, issuer })` signs JWT access tokens.
-- **`AuthorizationCodeServiceInterface<Client, User, Scope>`** — single-use code
+- **`AuthorizationCodeServiceInterface<Client, User>`** — single-use code
   storage for the authorization-code grant; spread
   `authorizationCodeServiceDefaults()` into it for code generation and expiry.
 
@@ -182,9 +182,8 @@ service a grant needs fails with `server_error` naming it.
 
 The compile-time check is off entirely when the type arguments are written
 out (`new HonoAuthorizationServer<AppClient, AppUser>(…)`), when `resolve` is
-annotated to return `AuthorizationServerContext<AppClient, AppUser,
-BasicScope>`, and when the options are built as
-`AuthorizationServerOptions<AppClient, AppUser, BasicScope>` and passed in.
+annotated to return `AuthorizationServerContext<AppClient, AppUser>`, and when the options are built as
+`AuthorizationServerOptions<AppClient, AppUser>` and passed in.
 Pass `typeof services` as the fourth type argument to keep it with written-out
 type arguments.
 
@@ -205,14 +204,13 @@ import {
   type ClientCredentialsGrantServices,
   type ResourcePolicy,
 } from "@udibo/oauth2/server/authorization";
-import type { BasicScope } from "@udibo/oauth2/server";
+import type { Scope } from "@udibo/oauth2/server";
 
 interface InventoryClient { id: string }
 interface ServiceAccount { id: string }
 declare const services: ClientCredentialsGrantServices<
   InventoryClient,
-  ServiceAccount,
-  BasicScope
+  ServiceAccount
 >;
 declare function currentResourceAccess(
   clientId: string,
@@ -732,7 +730,7 @@ already keeps:
 import express from "express";
 import { ExpressAuthorizationServer } from "@udibo/oauth2/express/authorization-server";
 import type { AuthorizationServerOptions } from "@udibo/oauth2/server/authorization";
-import type { BasicScope, ClientInterface } from "@udibo/oauth2/server";
+import type { Scope, ClientInterface } from "@udibo/oauth2/server";
 
 interface AppClient extends ClientInterface {
   id: string;
@@ -742,7 +740,7 @@ interface AppUser {
   id: string;
 }
 
-declare const options: AuthorizationServerOptions<AppClient, AppUser, BasicScope>;
+declare const options: AuthorizationServerOptions<AppClient, AppUser>;
 declare function readSessionUser(req: express.Request): AppUser | undefined;
 
 const authServer = new ExpressAuthorizationServer<AppClient, AppUser>(options);
@@ -990,7 +988,7 @@ import type {
   HonoAuthenticateUserFn,
   HonoAuthorizationServer,
 } from "@udibo/oauth2/hono/authorization-server";
-import type { ScopeInterface, ClientInterface } from "@udibo/oauth2/server";
+import type { Scope, ClientInterface } from "@udibo/oauth2/server";
 
 interface AppClient extends ClientInterface {
   id: string;
@@ -1007,12 +1005,12 @@ declare function takePendingConsent(
   c: Context,
   user: unknown,
   client: AppClient,
-  requestedScope: ScopeInterface | undefined,
+  requestedScope: Scope | undefined,
 ): Promise<"deny" | "approve" | undefined>;
 declare function renderConsentPage(
   c: Context,
   client: AppClient,
-  requestedScope: ScopeInterface | undefined,
+  requestedScope: Scope | undefined,
 ): Response;
 
 app.route(
@@ -1648,7 +1646,7 @@ import type {
   AuthorizationServerServices,
   SigningKeyProvider,
 } from "@udibo/oauth2/server/authorization";
-import { BasicScope, type ClientInterface } from "@udibo/oauth2/server";
+import { Scope, type ClientInterface } from "@udibo/oauth2/server";
 
 interface AppClient extends ClientInterface {
   id: string;
@@ -1663,10 +1661,10 @@ interface AppUser {
 }
 
 declare const resolve: () => {
-  services: AuthorizationServerServices<AppClient, AppUser, BasicScope>;
+  services: AuthorizationServerServices<AppClient, AppUser>;
   issuer: string;
 };
-declare const grants: AuthorizationServerGrants<AppClient, AppUser, BasicScope>;
+declare const grants: AuthorizationServerGrants<AppClient, AppUser>;
 declare const signingKeys: SigningKeyProvider;
 
 const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
@@ -1676,11 +1674,11 @@ const authServer = new HonoAuthorizationServer<AppClient, AppUser>({
   signingKeys,
   userClaims: (user, scope) => {
     const claims: Record<string, unknown> = {};
-    if (scope?.has(new BasicScope("profile"))) {
+    if (scope?.has("profile")) {
       claims.preferred_username = user.username;
       claims.name = user.name;
     }
-    if (scope?.has(new BasicScope("email")) && user.email) {
+    if (scope?.has("email") && user.email) {
       claims.email = user.email;
       claims.email_verified = user.emailVerified ?? false;
     }

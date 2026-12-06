@@ -1,6 +1,5 @@
 import { assert, describe, expect, it } from "vitest";
 import { rejection } from "../../_test_assert.ts";
-import type { BasicScope } from "../../models/scope.ts";
 import {
   AuthorizationServer,
   localAuthServerFetch,
@@ -58,17 +57,16 @@ async function createHarness(options: { maxTransientAgeMs?: number } = {}) {
   });
   const authorizationCodeService = new MemoryAuthorizationCodeService<
     TestClient,
-    TestUser,
-    BasicScope
+    TestUser
   >({ clientService, userService });
-  const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>({
+  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
     clientService,
     userService,
     authorizationCodeService,
   });
   await userService.add(user, "password");
   await clientService.add(webClient, "web-secret");
-  const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+  const server = new AuthorizationServer<TestClient, TestUser>({
     resolve: () => ({
       services: {
         clientService,
@@ -80,11 +78,7 @@ async function createHarness(options: { maxTransientAgeMs?: number } = {}) {
       issuer,
     }),
     grants: {
-      authorizationCode: new AuthorizationCodeGrant<
-        TestClient,
-        TestUser,
-        BasicScope
-      >(),
+      authorizationCode: new AuthorizationCodeGrant<TestClient, TestUser>(),
     },
     scopesSupported: ["openid", "email", "profile"],
     signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),

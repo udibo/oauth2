@@ -1,7 +1,7 @@
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 
-import { BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   requestTarget,
   requestTargetHttp10,
@@ -163,7 +163,7 @@ describe("HonoAuthorizationServer", () => {
           authenticateUser: () =>
             Promise.resolve({
               user: testUser,
-              authorizedScope: new BasicScope("read"),
+              authorizedScope: new Scope("read"),
             }),
         }),
       );
@@ -215,7 +215,7 @@ describe("HonoAuthorizationServer", () => {
               c.req.url.includes("/oauth2/authorize");
             return Promise.resolve({
               user: testUser,
-              authorizedScope: new BasicScope("read"),
+              authorizedScope: new Scope("read"),
             });
           },
         }),
@@ -280,7 +280,7 @@ describe("HonoAuthorizationServer", () => {
           authenticateUser: () =>
             Promise.resolve({
               user: testUser,
-              authorizedScope: new BasicScope("read"),
+              authorizedScope: new Scope("read"),
             }),
           handleConsent: (c, _client, _scope, _user) => {
             consentContextSeen = typeof c.req.url === "string";
@@ -335,7 +335,7 @@ describe("HonoAuthorizationServer", () => {
           authenticateUser: () =>
             Promise.resolve({
               user: testUser,
-              authorizedScope: new BasicScope(""),
+              authorizedScope: new Scope(""),
             }),
           handleConsent: (c) => Promise.resolve(c.html("<h1>Consent</h1>")),
         }),
@@ -429,7 +429,7 @@ describe("HonoAuthorizationServer", () => {
     }
 
     async function saveTokens(
-      tokenService: MemoryTokenStore<TestClient, TestUser, BasicScope>,
+      tokenService: MemoryTokenStore<TestClient, TestUser>,
       client: TestClient,
       prefix: string,
     ) {
@@ -440,7 +440,7 @@ describe("HonoAuthorizationServer", () => {
         refreshTokenExpiresAt: new Date(Date.now() + 86_400_000),
         client,
         user: testUser,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       });
     }
 
@@ -529,7 +529,7 @@ describe("HonoAuthorizationServer", () => {
         refreshTokenExpiresAt,
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       });
 
       return { app, refreshTokenExpiresAt, ...result };
@@ -576,7 +576,7 @@ describe("HonoAuthorizationServer", () => {
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       });
 
       const refresh = await introspect(app, { token: "live-refresh" });
@@ -633,7 +633,7 @@ describe("HonoAuthorizationServer", () => {
           authenticateUser: () =>
             Promise.resolve({
               user: testUser,
-              authorizedScope: new BasicScope("read"),
+              authorizedScope: new Scope("read"),
             }),
         }),
       );
@@ -715,7 +715,7 @@ describe("HonoAuthorizationServer", () => {
           authenticateUser: () =>
             Promise.resolve({
               user: testUser,
-              authorizedScope: new BasicScope("read"),
+              authorizedScope: new Scope("read"),
             }),
         }),
       );
@@ -814,7 +814,7 @@ describe("HonoAuthorizationServer", () => {
         plain: (verifier: string) => Promise.resolve(verifier),
       };
       const grant = withServices(
-        new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+        new AuthorizationCodeGrant<TestClient, TestUser>({
           challengeMethods: Object.assign(Object.create(plainOnPrototype), {
             S256: challengeMethods.S256,
             "S256-alt": challengeMethods.S256,

@@ -1,4 +1,4 @@
-import type { ScopeInterface, BasicScope } from "./scope.ts";
+import type { Scope } from "./scope.ts";
 import type { ClientInterface } from "./client.ts";
 import type { AuthenticationContext } from "./authentication.ts";
 
@@ -10,11 +10,7 @@ import type { AuthenticationContext } from "./authentication.ts";
  * consumers implement. The generic parameters allow customizing the client,
  * user, and scope types.
  */
-export interface Token<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
+export interface Token<Client extends ClientInterface, User> {
   /** The access token string. */
   accessToken: string;
   /** When the access token expires. */
@@ -146,8 +142,7 @@ export interface ActorClaim {
 export interface RefreshToken<
   Client extends ClientInterface,
   User,
-  Scope extends ScopeInterface = BasicScope,
-> extends Token<Client, User, Scope> {
+> extends Token<Client, User> {
   /** The refresh token string. */
   refreshToken: string;
   /** When the refresh token expires. */

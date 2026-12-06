@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rejection, thrown } from "../_test_assert.ts";
 import { FakeTime } from "../_test_fake-time.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import { OAuth2Error, ServerError } from "../errors.ts";
 import { ResourceServer } from "./resource-server.ts";
 import type { Token } from "../models/token.ts";
@@ -47,7 +47,7 @@ const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
 const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 
 /** A grant that dispatches token requests but serves no endpoint of its own. */
-class TokenOnlyGrant implements Grant<TestClient, TestUser, BasicScope> {
+class TokenOnlyGrant implements Grant<TestClient, TestUser> {
   readonly grantType: string;
 
   constructor(grantType: string) {
@@ -60,7 +60,7 @@ class TokenOnlyGrant implements Grant<TestClient, TestUser, BasicScope> {
     return Promise.resolve({ client: testClient, method: "none" });
   }
 
-  token(): Promise<Token<TestClient, TestUser, BasicScope>> {
+  token(): Promise<Token<TestClient, TestUser>> {
     return Promise.reject(new Error("not implemented"));
   }
 }
@@ -139,11 +139,10 @@ function createTestServer(
     isPublicSuffix?: IsPublicSuffix;
     canIntrospectToken?: AuthorizationServerOptions<
       TestClient,
-      TestUser,
-      BasicScope
+      TestUser
     >["canIntrospectToken"];
     introspectionClaims?: (
-      token: Token<TestClient, TestUser, BasicScope>,
+      token: Token<TestClient, TestUser>,
     ) => Record<string, unknown>;
     claimsSupported?: string[];
     maxBodyBytes?: number;
@@ -225,7 +224,6 @@ describe("AuthorizationServer", () => {
     it("holds a resource server built from its own options", () => {
       const { server } = createTestServer();
       expect(server.resourceServer).toBeInstanceOf(ResourceServer);
-      expect(server.resourceServer.Scope).toBe(server.Scope);
       server.throwOnError = true;
       expect(server.resourceServer.throwOnError).toBe(true);
     });
@@ -312,7 +310,7 @@ describe("AuthorizationServer", () => {
 
     it("refuses a request whose services lack one a slotted grant needs", async () => {
       const services = createTestServices();
-      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      const server = new AuthorizationServer<TestClient, TestUser>({
         resolve: () => ({
           services: {
             clientService: services.clientService,
@@ -347,7 +345,7 @@ describe("AuthorizationServer", () => {
             (services.tokenService as unknown as Record<string, unknown>)[name],
           ]),
         );
-      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      const server = new AuthorizationServer<TestClient, TestUser>({
         resolve: () => ({
           services: {
             clientService: services.clientService,
@@ -376,7 +374,7 @@ describe("AuthorizationServer", () => {
         new TokenOnlyGrant("urn:example:grant-type:custom"),
         { requiredServices: { auditLog: ["record"] } },
       );
-      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      const server = new AuthorizationServer<TestClient, TestUser>({
         resolve: () => ({
           services: { ...services, auditLog: null } as never,
           issuer: "https://auth.example.com",
@@ -401,7 +399,7 @@ describe("AuthorizationServer", () => {
         Promise.resolve({
           client: testClient,
         } as AuthenticatedClient<TestClient>);
-      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      const server = new AuthorizationServer<TestClient, TestUser>({
         resolve: () => ({
           services: {
             clientService: services.clientService,
@@ -534,7 +532,7 @@ describe("AuthorizationServer", () => {
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read write"),
+        scope: new Scope("read write"),
       };
 
       const body = server.bearerToken(token);
@@ -924,7 +922,7 @@ describe("AuthorizationServer", () => {
     const authenticateUser = () =>
       Promise.resolve({
         user: testUser,
-        authorizedScope: new BasicScope("read write"),
+        authorizedScope: new Scope("read write"),
       });
 
     beforeEach(async () => {
@@ -980,7 +978,7 @@ describe("AuthorizationServer", () => {
         ],
       };
 
-      type SignIn = AuthenticateUserFn<TestUser, TestClient, BasicScope>;
+      type SignIn = AuthenticateUserFn<TestUser, TestClient>;
 
       beforeEach(async () => {
         await clientService.add(trusted);
@@ -1097,7 +1095,7 @@ describe("AuthorizationServer", () => {
     });
 
     describe("an authorization request sent as a form POST (OpenID Connect Core §3.1.2.1)", () => {
-      type SignIn = AuthenticateUserFn<TestUser, TestClient, BasicScope>;
+      type SignIn = AuthenticateUserFn<TestUser, TestClient>;
 
       function formPost(
         body: string,
@@ -1334,7 +1332,7 @@ describe("AuthorizationServer", () => {
     });
 
     describe("an authorization request carrying a request object (OpenID Connect Core §6)", () => {
-      type SignIn = AuthenticateUserFn<TestUser, TestClient, BasicScope>;
+      type SignIn = AuthenticateUserFn<TestUser, TestClient>;
       const unsignedObject =
         "eyJhbGciOiJub25lIn0.eyJzdGF0ZSI6Inh5eiIsIm5vbmNlIjoibiJ9.";
 
@@ -1788,13 +1786,13 @@ describe("AuthorizationServer", () => {
       const limitedAuth = () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope("read"),
+          authorizedScope: new Scope("read"),
         });
 
       const handleConsent = () =>
         Promise.resolve({
           approved: true,
-          scope: new BasicScope("read write"),
+          scope: new Scope("read write"),
         });
 
       const request = new Request(
@@ -1817,7 +1815,7 @@ describe("AuthorizationServer", () => {
       const limitedAuth = () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope("read"),
+          authorizedScope: new Scope("read"),
         });
 
       const handleConsent = () =>
@@ -1869,7 +1867,7 @@ describe("AuthorizationServer", () => {
       const limitedAuth = () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope(""),
+          authorizedScope: new Scope(""),
         });
       const renderConsent = () =>
         Promise.resolve(
@@ -1895,7 +1893,7 @@ describe("AuthorizationServer", () => {
     });
 
     it("asks for consent on a request without scope when the user has authorized nothing", async () => {
-      const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>(() =>
+      const handleConsent = vi.fn<HandleConsentFn<TestClient>>(() =>
         Promise.resolve(new Response("<html>consent</html>")),
       );
       const request = new Request(
@@ -1914,7 +1912,7 @@ describe("AuthorizationServer", () => {
     });
 
     it("issues a code once the user approves a request without scope", async () => {
-      const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>(() =>
+      const handleConsent = vi.fn<HandleConsentFn<TestClient>>(() =>
         Promise.resolve({ approved: true }),
       );
       const request = new Request(
@@ -1935,7 +1933,7 @@ describe("AuthorizationServer", () => {
     });
 
     it("answers consent_required for a request without scope under prompt=none", async () => {
-      const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>(() =>
+      const handleConsent = vi.fn<HandleConsentFn<TestClient>>(() =>
         Promise.resolve(new Response("<html>consent</html>")),
       );
       const request = new Request(
@@ -1954,11 +1952,11 @@ describe("AuthorizationServer", () => {
     });
 
     it("skips consent on a request without scope when the user already authorized the client", async () => {
-      const handleConsent = vi.fn<HandleConsentFn<TestClient, BasicScope>>();
+      const handleConsent = vi.fn<HandleConsentFn<TestClient>>();
       const priorAuth = () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope("read"),
+          authorizedScope: new Scope("read"),
         });
       const request = new Request(
         "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
@@ -1982,7 +1980,7 @@ describe("AuthorizationServer", () => {
       const limitedAuth = () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope("read"),
+          authorizedScope: new Scope("read"),
         });
 
       const request = new Request(
@@ -2242,7 +2240,7 @@ describe("AuthorizationServer", () => {
       }
 
       async function refresh(
-        rotating: AuthorizationServer<TestClient, TestUser, BasicScope>,
+        rotating: AuthorizationServer<TestClient, TestUser>,
         refreshToken: string,
         credentials: [string, string] = ["client-1", "secret"],
       ): Promise<Response> {
@@ -2255,7 +2253,7 @@ describe("AuthorizationServer", () => {
       }
 
       async function rotate(
-        rotating: AuthorizationServer<TestClient, TestUser, BasicScope>,
+        rotating: AuthorizationServer<TestClient, TestUser>,
         refreshToken: string,
         credentials?: [string, string],
       ): Promise<{ access_token: string; refresh_token: string }> {
@@ -2265,7 +2263,7 @@ describe("AuthorizationServer", () => {
       }
 
       async function revoke(
-        rotating: AuthorizationServer<TestClient, TestUser, BasicScope>,
+        rotating: AuthorizationServer<TestClient, TestUser>,
         fields: Record<string, string>,
         credentials: [string, string] = ["client-1", "secret"],
       ): Promise<Response> {
@@ -3496,7 +3494,7 @@ describe("AuthorizationServer", () => {
       const response = await server.handleAuthorizeRequest(request, () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope("read"),
+          authorizedScope: new Scope("read"),
         }),
       );
 
@@ -3539,7 +3537,7 @@ describe("AuthorizationServer", () => {
       const response = await result.server.handleAuthorizeRequest(request, () =>
         Promise.resolve({
           user: testUser,
-          authorizedScope: new BasicScope("read"),
+          authorizedScope: new Scope("read"),
         }),
       );
 
@@ -3580,7 +3578,7 @@ describe("AuthorizationServer", () => {
             refreshTokenExpiresAt: new Date(Date.now() + 600_000),
             client: testClient,
             user: testUser,
-            scope: new BasicScope("read"),
+            scope: new Scope("read"),
           });
           const fields = {
             token: token[kind],
@@ -3818,7 +3816,7 @@ describe("AuthorizationServer", () => {
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read write"),
+        scope: new Scope("read write"),
       };
       await tokenService.save(validToken);
 
@@ -3864,7 +3862,7 @@ describe("AuthorizationServer", () => {
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       };
       await result.tokenService.save(validToken);
 
@@ -3903,7 +3901,7 @@ describe("AuthorizationServer", () => {
         accessToken: "machine-token-with-hook",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       });
 
       const response = await result.server.handleIntrospectionRequest(
@@ -3932,7 +3930,7 @@ describe("AuthorizationServer", () => {
         accessToken: "machine-token",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       };
       await tokenService.save(machineToken);
 
@@ -4277,7 +4275,7 @@ describe("authorization response issuer (RFC 9207)", () => {
   const authenticated = () =>
     Promise.resolve({
       user: testUser,
-      authorizedScope: new BasicScope("read write"),
+      authorizedScope: new Scope("read write"),
     });
 
   async function issuerServer(

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { BasicScope } from "../../models/scope.ts";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
   MemoryClientService,
@@ -30,8 +29,7 @@ runDeviceCodeExchangeContractTests<TestClient, TestUser>({
     });
     const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
       TestClient,
-      TestUser,
-      BasicScope
+      TestUser
     >({ clientService, userService });
     const tokenService = new MemoryTokenStore<TestClient, TestUser>({
       clientService,

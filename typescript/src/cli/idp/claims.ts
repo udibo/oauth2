@@ -1,4 +1,4 @@
-import { BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 
 const SCOPE_CLAIMS: Readonly<Record<string, readonly string[]>> = {
   profile: [
@@ -35,13 +35,14 @@ const CLAIM_SCOPE = new Map<string, string>(
  */
 export function claimsForScope(
   claims: Record<string, unknown>,
-  scope: BasicScope | null | undefined,
+  scope: Scope | null | undefined,
 ): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(claims).filter(([name]) => {
       const required = CLAIM_SCOPE.get(name);
       return (
-        required === undefined || scope?.has(new BasicScope(required)) === true
+        required === undefined ||
+        scope?.isSupersetOf(new Scope(required)) === true
       );
     }),
   );

@@ -26,7 +26,6 @@ import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
 import { ServerError } from "../errors.ts";
 import type { AccessTokenFormat } from "../models/client.ts";
 import type { UserInterface } from "../models/user.ts";
-import type { ScopeInterface, BasicScope } from "../models/scope.ts";
 import { assertTokenBudget, assertTokenWithinBudget } from "./_token-budget.ts";
 import type { AccessTokenRequest, TokenGenerator } from "./services/token.ts";
 
@@ -661,8 +660,7 @@ export interface JwtTokenGeneratorOptions {
 export function jwtTokenGenerator<
   Client extends JwtAccessTokenClient,
   User extends UserInterface,
-  Scope extends ScopeInterface = BasicScope,
->(options: JwtTokenGeneratorOptions): TokenGenerator<Client, User, Scope> {
+>(options: JwtTokenGeneratorOptions): TokenGenerator<Client, User> {
   assertNoSubjectOf(options, "jwtTokenGenerator");
   const lifetime = options.lifetimeSeconds ?? 3600;
   const maxTokenBytes = options.maxTokenBytes ?? DEFAULT_MAX_ACCESS_TOKEN_BYTES;
@@ -676,7 +674,7 @@ export function jwtTokenGenerator<
     expiresAt,
     resource,
     extensions,
-  }: AccessTokenRequest<Client, User, Scope>): Promise<string> => {
+  }: AccessTokenRequest<Client, User>): Promise<string> => {
     if (client.accessTokenFormat === "opaque") return opaqueAccessToken();
     const event = user
       ? snapshotAuthenticationContext(authenticationContext)

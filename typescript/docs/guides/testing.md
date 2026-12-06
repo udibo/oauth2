@@ -28,7 +28,7 @@ and its token service:
 
 ```ts
 import { expect, test } from "vitest";
-import { BasicScope } from "@udibo/oauth2/server";
+import { Scope } from "@udibo/oauth2/server";
 import { createAuthenticatedTestSession } from "@udibo/oauth2/hono/bff/testing";
 import type { HonoBff } from "@udibo/oauth2/hono/bff";
 import type { TokenStore } from "@udibo/oauth2/server/authorization";
@@ -46,7 +46,7 @@ test("an authenticated user can read the protected route", async () => {
     tokenService,
     client: { id: "app" },
     user: { id: "user-1" },
-    scope: new BasicScope("read"),
+    scope: new Scope("read"),
     claims: { sub: "user-1" },
   });
   const response = await app.request("/api/me", {

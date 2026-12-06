@@ -6,7 +6,6 @@ import {
   InvalidRequestError,
   InvalidTokenError,
 } from "../errors.ts";
-import type { BasicScope } from "../models/scope.ts";
 import {
   basicAuthHeader,
   formRequest,
@@ -34,15 +33,13 @@ const CLIENT_ID = "fixture-client";
 const ERROR_FORMATS = ["oauth2", "problem-details"] as const;
 const RFC_MEMBERS = new Set(["error", "error_description", "error_uri"]);
 type Transport = "core" | "hono";
-type Options = Partial<
-  AuthorizationServerOptions<TestClient, TestUser, BasicScope>
->;
+type Options = Partial<AuthorizationServerOptions<TestClient, TestUser>>;
 
 async function createServer(
   transport: Transport,
   options: Options,
 ): Promise<{
-  server: AuthorizationServer<TestClient, TestUser, BasicScope>;
+  server: AuthorizationServer<TestClient, TestUser>;
   fetch: (request: Request) => Promise<Response>;
 }> {
   const userService = new MemoryUserService<TestUser>();
@@ -71,11 +68,7 @@ async function createServer(
     tokenPolicy: defaultTokenPolicy<TestClient, TestUser>(),
     tokenGenerator: opaqueTokenGenerator<TestClient, TestUser>(),
   };
-  const serverOptions: AuthorizationServerOptions<
-    TestClient,
-    TestUser,
-    BasicScope
-  > = {
+  const serverOptions: AuthorizationServerOptions<TestClient, TestUser> = {
     resolve: () => ({
       services,
       issuer: ORIGIN,

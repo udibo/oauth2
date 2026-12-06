@@ -14,7 +14,7 @@ import {
 } from "../../errors.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { UserInterface } from "../../models/user.ts";
-import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
+import { type Scope } from "../../models/scope.ts";
 import type { ActorClaim, Token } from "../../models/token.ts";
 import { resourceIndicatorOf } from "../_resource-indicator.ts";
 import {
@@ -75,28 +75,23 @@ const MAX_ACTOR_DEPTH_LIMIT = 8;
 export type TokenExchangeGrantServices<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface,
-> = GrantServices<Client, User, S>;
+> = GrantServices<Client, User>;
 
 /**
  * What a token exchange policy hook decides on. `actor` is the `act` claim
  * the issued token will carry when the exchange is a delegation.
  */
-export interface TokenExchangeContext<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> {
+export interface TokenExchangeContext<Client extends ClientInterface, User> {
   /** The authenticated client asking for the exchange. */
   readonly client: Client;
   /** The subject token, as the token service resolved it. */
-  readonly subject: Token<Client, User, S>;
+  readonly subject: Token<Client, User>;
   /** The actor token, when the request presented one. */
-  readonly actorToken?: Token<Client, User, S>;
+  readonly actorToken?: Token<Client, User>;
   /** The `act` claim a delegated token would carry. */
   readonly actor: ActorClaim;
   /** The scope the issued token would carry. */
-  readonly scope?: S | null;
+  readonly scope?: Scope | null;
   /** The resource the issued token would be bound to. */
   readonly resource?: string;
 }
@@ -107,11 +102,7 @@ export interface TokenExchangeContext<
  * `resource` are present once the grant has resolved them; a refusal early
  * in the request carries only what was known by then.
  */
-export interface TokenExchangeEvent<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> {
+export interface TokenExchangeEvent<Client extends ClientInterface, User> {
   /** Whether a token was issued. */
   readonly outcome: "issued" | "refused";
   /** The authenticated client that asked. */
@@ -123,7 +114,7 @@ export interface TokenExchangeEvent<
   /** The `act` claim of the issued token, or the one that was refused. */
   readonly actor?: ActorClaim;
   /** The scope issued or being checked. */
-  readonly scope?: S | null;
+  readonly scope?: Scope | null;
   /** The resource issued or being checked. */
   readonly resource?: string;
   /**
@@ -145,14 +136,13 @@ export interface TokenExchangeEvent<
 export interface TokenExchangeGrantOptions<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface,
-> extends Omit<GrantOptions<S>, "allowRefreshToken"> {
+> extends Omit<GrantOptions, "allowRefreshToken"> {
   /**
    * Opts issuance into single-resource indicators (RFC 8707), each decided by
    * this policy. Omit it to refuse `resource` and `audience` on the request
    * and inherit the subject token's binding.
    */
-  resourceIndicators?: ResourcePolicy<Client, User, S>;
+  resourceIndicators?: ResourcePolicy<Client, User>;
   /**
    * The most `act` levels an issued token may carry, from 1 to 8. Defaults
    * to 4. An exchange that would exceed it is refused with `invalid_grant`.
@@ -169,7 +159,7 @@ export interface TokenExchangeGrantOptions<
    * first and cannot be overridden here.
    */
   mayAct?: (
-    context: TokenExchangeContext<Client, User, S>,
+    context: TokenExchangeContext<Client, User>,
   ) => boolean | Promise<boolean>;
   /**
    * Allows impersonation: when it resolves `true`, the issued token carries
@@ -177,7 +167,7 @@ export interface TokenExchangeGrantOptions<
    * delegated tokens, which name their actor.
    */
   impersonation?: (
-    context: TokenExchangeContext<Client, User, S>,
+    context: TokenExchangeContext<Client, User>,
   ) => boolean | Promise<boolean>;
   /**
    * Admits a client that presents no client secret. Without it, only
@@ -195,7 +185,7 @@ export interface TokenExchangeGrantOptions<
    * known. A rejection is logged and never changes the outcome.
    */
   onExchange?: (
-    event: TokenExchangeEvent<Client, User, S>,
+    event: TokenExchangeEvent<Client, User>,
   ) => void | Promise<void>;
 }
 
@@ -223,14 +213,10 @@ function singleString(body: FormData, name: string): string | undefined {
   return value;
 }
 
-function isActive<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
->(
-  token: Token<Client, User, S> | undefined,
+function isActive<Client extends ClientInterface, User>(
+  token: Token<Client, User> | undefined,
   now: number,
-): token is Token<Client, User, S> {
+): token is Token<Client, User> {
   return (
     token !== undefined &&
     (!token.accessTokenExpiresAt || token.accessTokenExpiresAt.getTime() > now)
@@ -296,15 +282,7 @@ export class TokenExchangeGrant<
   // oxlint-disable-next-line typescript/no-explicit-any
   User extends UserInterface = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  S extends ScopeInterface = any,
-> implements Grant<
-  Client,
-  User,
-  S,
-  TokenExchangeGrantServices<Client, User, S>
-> {
-  /** Constructor used to parse scope strings into scope objects. */
-  readonly Scope: ScopeConstructor<S>;
+> implements Grant<Client, User, TokenExchangeGrantServices<Client, User>> {
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
@@ -326,17 +304,16 @@ export class TokenExchangeGrant<
    * The policy deciding the RFC 8707 resource bound to each token, or
    * `undefined` when resource indicators are off.
    */
-  readonly resourcePolicy: ResourcePolicy<Client, User, S> | undefined;
-  readonly #options: TokenExchangeGrantOptions<Client, User, S>;
+  readonly resourcePolicy: ResourcePolicy<Client, User> | undefined;
+  readonly #options: TokenExchangeGrantOptions<Client, User>;
 
   /**
    * Creates the grant from its {@linkcode TokenExchangeGrantOptions}.
    * @throws {RangeError} If `maxActorDepth` is not an integer from 1 to 8.
    */
-  constructor(options: TokenExchangeGrantOptions<Client, User, S> = {}) {
+  constructor(options: TokenExchangeGrantOptions<Client, User> = {}) {
     assertNoSubjectOf(options, "TokenExchangeGrant");
     const settings = grantSettings({ ...options, allowRefreshToken: false });
-    this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
     this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
       tokenService: ["getToken", "revoke"],
@@ -365,7 +342,7 @@ export class TokenExchangeGrant<
    */
   async authenticateClient(
     { request, body }: TokenRequest,
-    services: TokenExchangeGrantServices<Client, User, S>,
+    services: TokenExchangeGrantServices<Client, User>,
   ): Promise<AuthenticatedClient<Client>> {
     const authenticated = await authenticateRequestClient(
       request,
@@ -397,11 +374,11 @@ export class TokenExchangeGrant<
    */
   async token(
     { body }: TokenRequest,
-    services: TokenExchangeGrantServices<Client, User, S>,
+    services: TokenExchangeGrantServices<Client, User>,
     { client }: AuthenticatedClient<Client>,
     binding?: TokenRequestBinding,
-  ): Promise<Token<Client, User, S>> {
-    const record: Partial<Mutable<TokenExchangeEvent<Client, User, S>>> = {};
+  ): Promise<Token<Client, User>> {
+    const record: Partial<Mutable<TokenExchangeEvent<Client, User>>> = {};
     try {
       const token = await this.#exchange(
         services,
@@ -425,7 +402,7 @@ export class TokenExchangeGrant<
     }
   }
 
-  async #emit(event: TokenExchangeEvent<Client, User, S>): Promise<void> {
+  async #emit(event: TokenExchangeEvent<Client, User>): Promise<void> {
     if (!this.#options.onExchange) return;
     try {
       await this.#options.onExchange(event);
@@ -438,12 +415,12 @@ export class TokenExchangeGrant<
   }
 
   async #exchange(
-    services: TokenExchangeGrantServices<Client, User, S>,
+    services: TokenExchangeGrantServices<Client, User>,
     client: Client,
     body: FormData,
-    record: Partial<Mutable<TokenExchangeEvent<Client, User, S>>>,
+    record: Partial<Mutable<TokenExchangeEvent<Client, User>>>,
     binding: TokenRequestBinding | undefined,
-  ): Promise<Token<Client, User, S>> {
+  ): Promise<Token<Client, User>> {
     const { tokenService } = services;
 
     const subjectToken = singleString(body, "subject_token");
@@ -484,7 +461,7 @@ export class TokenExchangeGrant<
     }
     assertProofHolder(subject, binding, "subject_token");
 
-    let actorToken: Token<Client, User, S> | undefined;
+    let actorToken: Token<Client, User> | undefined;
     let actor: ActorClaim;
     if (actorTokenValue !== undefined) {
       const resolved = await tokenService.getToken(actorTokenValue);
@@ -544,7 +521,7 @@ export class TokenExchangeGrant<
     }
 
     if (resource !== undefined) record.resource = resource;
-    const context: TokenExchangeContext<Client, User, S> = {
+    const context: TokenExchangeContext<Client, User> = {
       client,
       subject,
       actor,
@@ -587,7 +564,7 @@ export class TokenExchangeGrant<
     return saved;
   }
 
-  #subjectOf(token: Token<Client, User, S>): string {
+  #subjectOf(token: Token<Client, User>): string {
     if (token.user === undefined) return token.client.id;
     return subjectOf(token.user);
   }
@@ -613,25 +590,21 @@ export class TokenExchangeGrant<
   async #attenuatedScope(
     body: FormData,
     client: Client,
-    subject: Token<Client, User, S>,
-    actorToken: Token<Client, User, S> | undefined,
-    tokenPolicy: TokenExchangeGrantServices<Client, User, S>["tokenPolicy"],
-  ): Promise<S | undefined> {
+    subject: Token<Client, User>,
+    actorToken: Token<Client, User> | undefined,
+    tokenPolicy: TokenExchangeGrantServices<Client, User>["tokenPolicy"],
+  ): Promise<Scope | undefined> {
     const scopeText = body.get("scope");
     const requested =
-      parseScope(
-        this.Scope,
-        typeof scopeText === "string" ? scopeText : undefined,
-      ) ??
-      (subject.scope
-        ? parseScope(this.Scope, subject.scope.toString())
-        : undefined);
-    const within = (scope: S | undefined): boolean =>
+      parseScope(typeof scopeText === "string" ? scopeText : undefined) ??
+      (subject.scope ? parseScope(subject.scope.toString()) : undefined);
+    const within = (scope: Scope | undefined): boolean =>
       !scope ||
       scope.size === 0 ||
       (!!subject.scope &&
-        subject.scope.has(scope) &&
-        (!actorToken || (!!actorToken.scope && actorToken.scope.has(scope))));
+        subject.scope.isSupersetOf(scope) &&
+        (!actorToken ||
+          (!!actorToken.scope && actorToken.scope.isSupersetOf(scope))));
     if (!within(requested)) throw new InvalidScopeError("invalid scope");
     const accepted = await acceptScope(
       client,
@@ -645,7 +618,7 @@ export class TokenExchangeGrant<
 
   async #subjectClaims(
     subjectToken: string,
-    subject: Token<Client, User, S>,
+    subject: Token<Client, User>,
   ): Promise<Record<string, unknown> | undefined> {
     if (subject.claims) return subject.claims;
     if (subjectToken.split(".").length !== 3) return undefined;
@@ -665,7 +638,7 @@ export class TokenExchangeGrant<
 
   async #assertMayAct(
     subjectToken: string,
-    subject: Token<Client, User, S>,
+    subject: Token<Client, User>,
     actor: ActorClaim,
   ): Promise<void> {
     const claims = await this.#subjectClaims(subjectToken, subject);
@@ -691,12 +664,12 @@ export class TokenExchangeGrant<
   }
 
   async #assertStored(
-    tokenService: TokenExchangeGrantServices<Client, User, S>["tokenService"],
-    saved: Token<Client, User, S>,
-    issued: Token<Client, User, S>,
+    tokenService: TokenExchangeGrantServices<Client, User>["tokenService"],
+    saved: Token<Client, User>,
+    issued: Token<Client, User>,
     resource: string | undefined,
   ): Promise<void> {
-    const kept = (token: Token<Client, User, S>): boolean =>
+    const kept = (token: Token<Client, User>): boolean =>
       sameActor(token.actor, issued.actor) &&
       token.exchangedFrom === issued.exchangedFrom &&
       token.confirmation?.jkt === issued.confirmation?.jkt &&
@@ -714,8 +687,8 @@ export class TokenExchangeGrant<
   }
 
   async #revokeRefused(
-    tokenService: TokenExchangeGrantServices<Client, User, S>["tokenService"],
-    token: Token<Client, User, S>,
+    tokenService: TokenExchangeGrantServices<Client, User>["tokenService"],
+    token: Token<Client, User>,
   ): Promise<void> {
     try {
       await tokenService.revoke(token.accessToken, "access_token");
@@ -729,7 +702,7 @@ export class TokenExchangeGrant<
 }
 
 function assertProofHolder(
-  token: Token<ClientInterface, unknown, ScopeInterface>,
+  token: Token<ClientInterface, unknown>,
   binding: TokenRequestBinding | undefined,
   parameter: string,
 ): void {

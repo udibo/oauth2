@@ -18,7 +18,7 @@ import { resolveProxyUrl } from "./adapters/hono/bff/proxy.ts";
 import { EncryptedCookieSessionStore } from "./adapters/hono/bff/session-store.ts";
 import { generateTotpCode, verifyTotpCode } from "./identity/mfa/totp.ts";
 import { hashPassword, verifyPassword } from "./identity/password.ts";
-import { BasicScope } from "./models/scope.ts";
+import { Scope, ScopeSyntaxError } from "./models/scope.ts";
 import { JwksTokenReader } from "./server/jwks-token-reader.ts";
 import { isPublicSuffix } from "./server/public-suffix/mod.ts";
 import { matchRedirectUri } from "./server/redirect-uri.ts";
@@ -509,10 +509,10 @@ describe("scope.json", () => {
   for (const c of file.cases) {
     it(c.name, () => {
       if (c.tokens === null) {
-        expect(() => new BasicScope(c.input)).toThrow(errors.InvalidScopeError);
+        expect(() => new Scope(c.input)).toThrow(ScopeSyntaxError);
         return;
       }
-      const scope = new BasicScope(c.input);
+      const scope = new Scope(c.input);
       expect([...scope]).toEqual(c.tokens);
       expect(scope.toString()).toBe(c.tokens.join(" "));
     });

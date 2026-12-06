@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
 import { rejection, thrown } from "../_test_assert.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import {
   AccessDeniedError,
   InsufficientScopeError,
@@ -142,12 +142,6 @@ describe("ResourceServer", () => {
         });
         expect(configured.clockSkewSeconds).toBe(clockSkewSeconds);
       }
-    });
-
-    it("should use default Scope class", () => {
-      const { server } = createTestServer();
-      const scope = new server.Scope("read write");
-      expect(scope.toString()).toBe("read write");
     });
 
     it("should use default realm", () => {
@@ -983,7 +977,7 @@ describe("ResourceServer", () => {
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read write"),
+        scope: new Scope("read write"),
       };
       await tokenService.save(savedToken);
 
@@ -1015,7 +1009,7 @@ describe("ResourceServer", () => {
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read write delete"),
+        scope: new Scope("read write delete"),
       };
       await tokenService.save(savedToken);
 
@@ -1023,10 +1017,7 @@ describe("ResourceServer", () => {
         headers: { Authorization: "Bearer scoped-token" },
       });
 
-      const context = await server.authenticate(
-        request,
-        new BasicScope("read"),
-      );
+      const context = await server.authenticate(request, new Scope("read"));
 
       expect(context.token.accessToken).toBe("scoped-token");
     });
@@ -1037,7 +1028,7 @@ describe("ResourceServer", () => {
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read write delete"),
+        scope: new Scope("read write delete"),
       };
       await tokenService.save(savedToken);
 
@@ -1047,7 +1038,7 @@ describe("ResourceServer", () => {
 
       const context = await server.authenticate(
         request,
-        new BasicScope("read write"),
+        new Scope("read write"),
       );
 
       expect(context.token.accessToken).toBe("scoped-token");
@@ -1059,7 +1050,7 @@ describe("ResourceServer", () => {
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       };
       await tokenService.save(savedToken);
 
@@ -1068,7 +1059,7 @@ describe("ResourceServer", () => {
       });
 
       await rejection(
-        () => server.authenticate(request, new BasicScope("write")),
+        () => server.authenticate(request, new Scope("write")),
         InsufficientScopeError,
         "insufficient scope",
       );
@@ -1088,7 +1079,7 @@ describe("ResourceServer", () => {
       });
 
       await rejection(
-        () => server.authenticate(request, new BasicScope("read")),
+        () => server.authenticate(request, new Scope("read")),
         InsufficientScopeError,
         "insufficient scope",
       );
@@ -1100,7 +1091,7 @@ describe("ResourceServer", () => {
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       };
       await tokenService.save(savedToken);
 
@@ -1109,7 +1100,7 @@ describe("ResourceServer", () => {
       });
 
       try {
-        await server.authenticate(request, new BasicScope("admin"));
+        await server.authenticate(request, new Scope("admin"));
         throw new Error("Should have thrown");
       } catch (error) {
         if (error instanceof InsufficientScopeError) {

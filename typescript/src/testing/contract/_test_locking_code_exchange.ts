@@ -1,7 +1,6 @@
 import type { CodeExchange } from "../../server/services/token.ts";
 import { saveIssuedToken } from "../../server/grants/grant.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
-import type { BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
@@ -15,8 +14,8 @@ import type {
   CodeExchangeContractServices,
 } from "./code-exchange.ts";
 
-type TestCode = AuthorizationCode<TestClient, TestUser, BasicScope>;
-type TestToken = Token<TestClient, TestUser, BasicScope>;
+type TestCode = AuthorizationCode<TestClient, TestUser>;
+type TestToken = Token<TestClient, TestUser>;
 
 class CodeLocks {
   readonly #tails = new Map<string, Promise<void>>();
@@ -38,8 +37,7 @@ class CodeLocks {
 
 class LockingAuthorizationCodeService extends MemoryAuthorizationCodeService<
   TestClient,
-  TestUser,
-  BasicScope
+  TestUser
 > {
   readonly #locks: CodeLocks;
 
@@ -65,8 +63,7 @@ class LockingAuthorizationCodeService extends MemoryAuthorizationCodeService<
 
 class LockingCodeExchangeTokenService extends MemoryTokenStore<
   TestClient,
-  TestUser,
-  BasicScope
+  TestUser
 > {
   readonly #locks: CodeLocks;
   readonly #codes: LockingAuthorizationCodeService;

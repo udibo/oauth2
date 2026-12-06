@@ -18,7 +18,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { BasicScope } from "@udibo/oauth2/server";
+import { Scope } from "@udibo/oauth2/server";
 import { createTestSession } from "@udibo/oauth2/hono/bff/testing";
 
 import app from "./main.ts";
@@ -66,7 +66,7 @@ function stubTokenReader() {
         accessToken: token,
         client: { id: claims.client },
         user: { id: claims.user, username: claims.user },
-        scope: claims.scope ? new BasicScope(claims.scope) : undefined,
+        scope: claims.scope ? new Scope(claims.scope) : undefined,
       });
     });
 }

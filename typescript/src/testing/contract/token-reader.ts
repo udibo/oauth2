@@ -39,17 +39,12 @@
 
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { TokenReaderInterface } from "../../server/services/token.ts";
 
 /** The reader under test plus the tokens the suite exercises it with. */
-export interface TokenReaderContractFixture<
-  C extends ClientInterface,
-  U,
-  S extends ScopeInterface = BasicScope,
-> {
+export interface TokenReaderContractFixture<C extends ClientInterface, U> {
   /** The reader under test. */
-  reader: TokenReaderInterface<C, U, S>;
+  reader: TokenReaderInterface<C, U>;
   /** An access token the reader must accept. */
   validAccessToken: string;
   /** What the accepted token must project. */
@@ -72,30 +67,24 @@ export interface TokenReaderContractFixture<
 }
 
 /** Options for {@link runTokenReaderContractTests}. */
-export interface TokenReaderContractOptions<
-  C extends ClientInterface,
-  U,
-  S extends ScopeInterface = BasicScope,
-> {
+export interface TokenReaderContractOptions<C extends ClientInterface, U> {
   /**
    * Builds a fresh fixture for each test. Must be isolated — one test
    * leaking state into another defeats the contract guarantees.
    */
   setup():
-    | Promise<TokenReaderContractFixture<C, U, S>>
-    | TokenReaderContractFixture<C, U, S>;
+    | Promise<TokenReaderContractFixture<C, U>>
+    | TokenReaderContractFixture<C, U>;
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
 }
 
 /** Runs the {@link TokenReaderInterface} contract suite. */
-export function runTokenReaderContractTests<
-  C extends ClientInterface,
-  U,
-  S extends ScopeInterface = BasicScope,
->(options: TokenReaderContractOptions<C, U, S>): void {
+export function runTokenReaderContractTests<C extends ClientInterface, U>(
+  options: TokenReaderContractOptions<C, U>,
+): void {
   describe(options.describeName ?? "TokenReaderInterface contract", () => {
-    let fixture: TokenReaderContractFixture<C, U, S>;
+    let fixture: TokenReaderContractFixture<C, U>;
 
     beforeEach(async () => {
       fixture = await options.setup();

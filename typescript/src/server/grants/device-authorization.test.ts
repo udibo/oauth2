@@ -2,7 +2,7 @@ import { assert, describe, expect, it, vi } from "vitest";
 import { rejection } from "../../_test_assert.ts";
 import { FakeTime } from "../../_test_fake-time.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
-import { BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   AccessDeniedError,
   AuthorizationPendingError,
@@ -44,8 +44,7 @@ const tokenGenerator = opaqueTokenGenerator<TestClient, TestUser>();
  */
 class RacingDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
   TestClient,
-  TestUser,
-  BasicScope
+  TestUser
 > {
   #bothRead = Promise.withResolvers<void>();
   #reads = 0;
@@ -53,9 +52,7 @@ class RacingDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
 
   override async getByDeviceCode(
     deviceCode: string,
-  ): Promise<
-    DeviceAuthorization<TestClient, TestUser, BasicScope> | undefined
-  > {
+  ): Promise<DeviceAuthorization<TestClient, TestUser> | undefined> {
     const authorization = await super.getByDeviceCode(deviceCode);
     if (++this.#reads >= 2) this.#bothRead.resolve();
     return authorization;
@@ -64,7 +61,7 @@ class RacingDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
   override async updateLastPolled(
     key: DeviceAuthorizationKey,
     interval: number,
-  ): Promise<DeviceAuthorization<TestClient, TestUser, BasicScope>> {
+  ): Promise<DeviceAuthorization<TestClient, TestUser>> {
     await this.#bothRead.promise;
     return await super.updateLastPolled(key, interval);
   }
@@ -88,15 +85,14 @@ class RacingDeviceAuthorizationService extends MemoryDeviceAuthorizationService<
  */
 class FailingPollWriteService extends MemoryDeviceAuthorizationService<
   TestClient,
-  TestUser,
-  BasicScope
+  TestUser
 > {
   consumedByConcurrentPoll = false;
   readonly failure = new Error("poll-time write failed");
 
   override async updateLastPolled(
     key: DeviceAuthorizationKey,
-  ): Promise<DeviceAuthorization<TestClient, TestUser, BasicScope>> {
+  ): Promise<DeviceAuthorization<TestClient, TestUser>> {
     if (this.consumedByConcurrentPoll) await super.revoke(key);
     throw this.failure;
   }
@@ -110,24 +106,21 @@ class FailingPollWriteService extends MemoryDeviceAuthorizationService<
  */
 class UnreachableStoreService extends MemoryDeviceAuthorizationService<
   TestClient,
-  TestUser,
-  BasicScope
+  TestUser
 > {
   readonly writeFailure = new Error("poll-time write failed");
   readonly readFailure = new Error("recheck read failed");
   #reads = 0;
 
   override updateLastPolled(): Promise<
-    DeviceAuthorization<TestClient, TestUser, BasicScope>
+    DeviceAuthorization<TestClient, TestUser>
   > {
     return Promise.reject(this.writeFailure);
   }
 
   override getByDeviceCode(
     deviceCode: string,
-  ): Promise<
-    DeviceAuthorization<TestClient, TestUser, BasicScope> | undefined
-  > {
+  ): Promise<DeviceAuthorization<TestClient, TestUser> | undefined> {
     this.#reads++;
     return this.#reads === 1
       ? super.getByDeviceCode(deviceCode)
@@ -138,15 +131,14 @@ class UnreachableStoreService extends MemoryDeviceAuthorizationService<
 /** A store that counts the poll-time writes the grant performs. */
 class PollWriteCountingService extends MemoryDeviceAuthorizationService<
   TestClient,
-  TestUser,
-  BasicScope
+  TestUser
 > {
   pollWrites = 0;
 
   override updateLastPolled(
     key: DeviceAuthorizationKey,
     interval: number,
-  ): Promise<DeviceAuthorization<TestClient, TestUser, BasicScope>> {
+  ): Promise<DeviceAuthorization<TestClient, TestUser>> {
     this.pollWrites++;
     return super.updateLastPolled(key, interval);
   }
@@ -171,7 +163,7 @@ async function createTestGrant() {
   await userService.add(testUser, "password");
 
   const grant = withServices(
-    new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>(),
+    new DeviceAuthorizationGrant<TestClient, TestUser>(),
     {
       clientService,
       tokenService,
@@ -185,18 +177,14 @@ async function createTestGrant() {
 }
 
 async function createGrantWithStore<
-  Store extends MemoryDeviceAuthorizationService<
-    TestClient,
-    TestUser,
-    BasicScope
-  >,
+  Store extends MemoryDeviceAuthorizationService<TestClient, TestUser>,
 >(
   createStore: (options: {
     clientService: MemoryClientService<TestClient, TestUser>;
     userService: MemoryUserService<TestUser>;
   }) => Store,
 ): Promise<{
-  grant: DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>;
+  grant: DeviceAuthorizationGrant<TestClient, TestUser>;
   deviceAuthorizationService: Store;
 }> {
   const userService = new MemoryUserService<TestUser>();
@@ -217,7 +205,7 @@ async function createGrantWithStore<
   await clientService.add(testClient, "secret", testUser.id);
 
   const grant = withServices(
-    new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>(),
+    new DeviceAuthorizationGrant<TestClient, TestUser>(),
     {
       clientService,
       tokenService,
@@ -237,10 +225,9 @@ async function createExchangingGrant() {
   });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
     TestClient,
-    TestUser,
-    BasicScope
+    TestUser
   >({ clientService, userService });
-  const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>({
+  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
     clientService,
     userService,
     deviceAuthorizationService,
@@ -248,7 +235,7 @@ async function createExchangingGrant() {
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
   const grant = withServices(
-    new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>(),
+    new DeviceAuthorizationGrant<TestClient, TestUser>(),
     {
       clientService,
       tokenService,
@@ -288,10 +275,9 @@ async function createApprovedGrant(options: {
   });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
     TestClient,
-    TestUser,
-    BasicScope
+    TestUser
   >({ clientService, userService });
-  const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>({
+  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
     clientService,
     userService,
     deviceAuthorizationService,
@@ -299,7 +285,7 @@ async function createApprovedGrant(options: {
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
   const grant = withServices(
-    new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>(),
+    new DeviceAuthorizationGrant<TestClient, TestUser>(),
     {
       clientService,
       tokenService,
@@ -319,7 +305,7 @@ async function createApprovedGrant(options: {
     ...(options.scope === ""
       ? {}
       : {
-          scope: new BasicScope(options.scope ?? "read admin"),
+          scope: new Scope(options.scope ?? "read admin"),
         }),
   });
   const poll = () =>
@@ -390,7 +376,7 @@ describe("DeviceAuthorizationGrant", () => {
       using accepted = vi.spyOn(tokenPolicy, "acceptedScope");
       accepted.mockResolvedValue({
         kind: "grant",
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       });
 
       const token = await poll();
@@ -407,7 +393,7 @@ describe("DeviceAuthorizationGrant", () => {
       using accepted = vi.spyOn(tokenPolicy, "acceptedScope");
       accepted.mockResolvedValue({
         kind: "grant",
-        scope: new BasicScope("read admin delete"),
+        scope: new Scope("read admin delete"),
       });
       using save = vi.spyOn(tokenService, "save");
       using generate = vi.spyOn(tokenGenerator, "generateAccessToken");
@@ -431,7 +417,7 @@ describe("DeviceAuthorizationGrant", () => {
       using accepted = vi.spyOn(tokenPolicy, "acceptedScope");
       accepted.mockResolvedValue({
         kind: "grant",
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       });
       using save = vi.spyOn(tokenService, "save");
 
@@ -452,7 +438,7 @@ describe("DeviceAuthorizationGrant", () => {
       using accepted = vi.spyOn(tokenPolicy, "acceptedScope");
       accepted.mockResolvedValue({
         kind: "grant",
-        scope: new BasicScope("admin read"),
+        scope: new Scope("admin read"),
       });
 
       expect((await poll()).scope?.toString()).toBe("admin read");
@@ -527,7 +513,7 @@ describe("DeviceAuthorizationGrant", () => {
     it("should include scope when provided", async () => {
       const { grant, clientService } = await createTestGrant();
       await clientService.add(testClient, "secret");
-      const scope = new BasicScope("read write");
+      const scope = new Scope("read write");
 
       const authorization = await grant.initiateDeviceAuthorization(
         testClient,
@@ -731,7 +717,7 @@ describe("DeviceAuthorizationGrant", () => {
       }
 
       async function refusalFor(
-        grant: DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>,
+        grant: DeviceAuthorizationGrant<TestClient, TestUser>,
         deviceCode: string,
       ): Promise<{ code: string | undefined; message: string }> {
         const request = tokenRequest({
@@ -1116,11 +1102,7 @@ describe("DeviceAuthorizationGrant", () => {
     it("issues one token however many polls race for the same code", async () => {
       const { grant, deviceAuthorizationService } = await createGrantWithStore(
         (options) =>
-          new MemoryDeviceAuthorizationService<
-            TestClient,
-            TestUser,
-            BasicScope
-          >(options),
+          new MemoryDeviceAuthorizationService<TestClient, TestUser>(options),
       );
       await deviceAuthorizationService.save({
         deviceCode: "five-way-race",
@@ -1408,7 +1390,7 @@ describe("DeviceAuthorizationGrant", () => {
         interval: 5,
         authorized: true,
         user: testUser,
-        scope: new BasicScope("read write"),
+        scope: new Scope("read write"),
       };
       await deviceAuthorizationService.save(authorization);
 
@@ -1495,7 +1477,7 @@ describe("DeviceAuthorizationGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
 
       const grant = withServices(
-        new DeviceAuthorizationGrant<TestClient, TestUser, BasicScope>({
+        new DeviceAuthorizationGrant<TestClient, TestUser>({
           allowRefreshToken: false,
         }),
         {

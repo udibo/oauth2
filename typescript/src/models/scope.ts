@@ -1,5 +1,3 @@
-import { InvalidScopeError } from "../errors.ts";
-
 /** NQCHAR as defined in RFC 6749. */
 export const NQCHAR: RegExp = /[\x21\x23-\x5b\x5d-\x7e]/;
 
@@ -11,169 +9,182 @@ export const SCOPE: RegExp = new RegExp(
 /** Regex for extracting scope tokens. */
 export const SCOPE_TOKEN: RegExp = new RegExp(`${NQCHAR.source}+`, "g");
 
+const SINGLE_TOKEN: RegExp = new RegExp(`^${NQCHAR.source}+$`);
+
 /**
- * The contract every OAuth2 scope type meets, which the authorization
- * server, grants, and adapters rely on. A custom scope type (e.g. one that
- * enforces a fixed vocabulary, or one that encodes hierarchical scopes)
- * implements it; the framework only requires a constructor that accepts an
- * optional scope string ({@linkcode ScopeConstructor}) and the members
- * declared here.
+ * Thrown by {@linkcode Scope} for text RFC 6749 section 3.3 does not allow: an
+ * empty token (a leading, trailing or doubled space) or a character outside
+ * NQCHAR.
  *
- * The default implementation is {@link BasicScope}; it stores a set of
- * space-delimited NQCHAR tokens per RFC 6749 Section 3.3.
+ * It is a plain error, not an OAuth error: the library turns it into
+ * `invalid_scope` where it parses a request's `scope` parameter, and a store
+ * that reads back a stored scope which does not parse lets it propagate, so
+ * the caller is answered `server_error` for what is corrupt data.
+ *
+ * @example
+ * ```ts
+ * import { Scope, ScopeSyntaxError } from "@udibo/oauth2/server";
+ *
+ * try {
+ *   new Scope("read  write");
+ * } catch (error) {
+ *   console.log(error instanceof ScopeSyntaxError); // true
+ * }
+ * ```
  */
-export interface ScopeInterface {
-  /** Deletes all scope tokens from this scope. */
-  clear(): this;
-
-  /** Adds all scope tokens in the passed in scope to this scope. */
-  add(scope: ScopeInterface): this;
-
-  /** Removes all scope tokens in the passed in scope from this scope. */
-  remove(scope: ScopeInterface): this;
-
-  /** Checks that this scope has all scope tokens in the passed in scope. */
-  has(scope: ScopeInterface): boolean;
-
-  /** Checks that this scope is equal to the passed in scope. */
-  equals(scope: ScopeInterface): boolean;
-
-  /** Returns the number of scope tokens. */
-  readonly size: number;
-
-  /** Converts the scope to a string representation. */
-  toString(): string;
-
-  /** Converts the scope to a JSON representation. */
-  toJSON(): string;
-
-  /** Returns an iterator over the scope's tokens in insertion order. */
-  [Symbol.iterator](): IterableIterator<string>;
+export class ScopeSyntaxError extends SyntaxError {
+  /** Creates the error with the fixed message `invalid scope`. */
+  constructor() {
+    super("invalid scope");
+    this.name = "ScopeSyntaxError";
+  }
 }
 
 /**
- * Constructor for a scope type. The framework only needs `new Scope(text)`
- * to parse scope strings from incoming requests; static helpers like
- * `from` / `union` / `intersection` remain specific to {@link BasicScope}
- * and are not part of this contract.
+ * An OAuth 2.0 scope: an immutable, ordered set of RFC 6749 scope tokens.
+ *
+ * Parse it once from the space-delimited string, check it as a set, and turn
+ * it back into a string only for JSON or a form field. Tokens compare exactly
+ * and case-sensitively; parsing drops duplicates and keeps first-seen order;
+ * {@linkcode Scope.equals} ignores order. No method changes a scope: the set
+ * operations return a new one.
+ *
+ * Narrowing (refresh, token exchange), consent reuse and device approval are
+ * literal containment ({@linkcode Scope.isSupersetOf}) and nothing else. A
+ * fixed vocabulary belongs in the token policy's accepted-scope decision, and
+ * a hierarchy (`repo` implies `repo:read`) is expanded there at issuance, so
+ * the stored scope already holds `repo repo:read`; an API can also honor a
+ * hierarchy with the resource server's `scopeSatisfies` option.
+ *
+ * `JSON.stringify` writes the space-delimited string. Parsing sets no limit on
+ * the number or length of tokens; the bound is the request or response size
+ * the transport accepts.
+ *
+ * @example
+ * ```ts
+ * const granted = new Scope("read write");
+ * const requested = new Scope("read");
+ * granted.isSupersetOf(requested); // true
+ * granted.has("write"); // true
+ * granted.union(new Scope("admin")).toString(); // "read write admin"
+ * granted.difference(requested).toString(); // "write"
+ * ```
  */
-export type ScopeConstructor<S extends ScopeInterface = BasicScope> = new (
-  scope?: string,
-) => S;
-
-/** A basic implementation of OAuth2 scope. */
-export class BasicScope implements ScopeInterface {
-  private stringCache?: string;
-  private tokens: Set<string>;
+export class Scope implements Iterable<string> {
+  readonly #tokens: ReadonlySet<string>;
+  #text?: string;
 
   /**
-   * Parses a space-delimited scope string into its tokens.
+   * Parses a space-delimited scope string. No argument, or the empty string,
+   * is the empty scope.
    *
-   * @throws {InvalidScopeError} If `scope` contains characters outside the
-   * RFC 6749 NQCHAR set.
+   * @throws {ScopeSyntaxError} When a token is empty or holds a character
+   * outside NQCHAR.
    */
   constructor(scope?: string) {
-    if (scope && !SCOPE.test(scope)) {
-      throw new InvalidScopeError("invalid scope");
+    if (scope === undefined || scope === "") {
+      this.#tokens = new Set();
+      return;
     }
-    this.tokens = scope ? new Set(scope.match(SCOPE_TOKEN)) : new Set();
-  }
-
-  /** Creates a new scope with the scope tokens of `scope`. */
-  static from(scope: ScopeInterface): BasicScope {
-    return new BasicScope().add(scope);
-  }
-
-  /** Creates a new scope with all scope tokens from both scopes. */
-  static union(a: ScopeInterface, b: ScopeInterface): BasicScope {
-    return BasicScope.from(a).add(b);
-  }
-
-  /** Creates a new scope with all scope tokens that are present in both scopes. */
-  static intersection(a: ScopeInterface, b: ScopeInterface): BasicScope {
-    assertScopeObject(a);
-    const result = new BasicScope();
-    const other = BasicScope.from(b);
-    for (const token of a) {
-      if (other.tokens.has(token)) result.tokens.add(token);
+    if (typeof scope !== "string" || !SCOPE.test(scope)) {
+      throw new ScopeSyntaxError();
     }
-    return result;
+    this.#tokens = new Set(scope.split(" "));
   }
 
-  /** Deletes all scope tokens from this scope. */
-  clear(): this {
-    this.tokens = new Set<string>();
-    delete this.stringCache;
-    return this;
-  }
-
-  /** Adds all scope tokens in the passed in scope to this scope. */
-  add(scope: ScopeInterface): this {
-    assertScopeObject(scope);
-    for (const token of scope) {
-      this.tokens.add(token);
+  /**
+   * A scope of `tokens`, each checked on its own, duplicates dropped and
+   * first-seen order kept.
+   *
+   * @throws {ScopeSyntaxError} When a token is empty or holds a character
+   * outside NQCHAR.
+   *
+   * @example
+   * ```ts
+   * Scope.fromTokens(["repo:read", "user"]).toString(); // "repo:read user"
+   * ```
+   */
+  static fromTokens(tokens: Iterable<string>): Scope {
+    const list: string[] = [];
+    for (const token of tokens) {
+      if (typeof token !== "string" || !SINGLE_TOKEN.test(token)) {
+        throw new ScopeSyntaxError();
+      }
+      list.push(token);
     }
-    delete this.stringCache;
-    return this;
+    return new Scope(list.join(" "));
   }
 
-  /** Removes all scope tokens in the passed in scope from this scope. */
-  remove(scope: ScopeInterface): this {
-    assertScopeObject(scope);
-    for (const token of scope) {
-      this.tokens.delete(token);
-    }
-    delete this.stringCache;
-    return this;
+  /** Whether the scope holds `token`, compared exactly. */
+  has(token: string): boolean {
+    return this.#tokens.has(token);
   }
 
-  /** Checks that this scope has all scope tokens in the passed in scope. */
-  has(scope: ScopeInterface): boolean {
-    assertScopeObject(scope);
-    for (const token of scope) {
-      if (!this.tokens.has(token)) return false;
+  /**
+   * Whether the scope holds every token of `other` (set containment). Every
+   * scope is a superset of the empty scope.
+   */
+  isSupersetOf(other: Scope): boolean {
+    assertScope(other);
+    for (const token of other) {
+      if (!this.#tokens.has(token)) return false;
     }
     return true;
   }
 
-  /** Checks that this scope is equal to the passed in scope. */
-  equals(scope: ScopeInterface): boolean {
-    assertScopeObject(scope);
-    if (this.tokens.size !== scope.size) return false;
-    for (const token of scope) {
-      if (!this.tokens.has(token)) return false;
-    }
-    return true;
+  /** Every token of this scope, then every token of `other` it lacks. */
+  union(other: Scope): Scope {
+    assertScope(other);
+    return Scope.fromTokens([...this, ...other]);
   }
 
-  /** Returns the number of scope tokens. */
+  /** The tokens of this scope that `other` also holds, in this scope's order. */
+  intersection(other: Scope): Scope {
+    assertScope(other);
+    return Scope.fromTokens([...this].filter((token) => other.has(token)));
+  }
+
+  /** The tokens of this scope that `other` lacks, in this scope's order. */
+  difference(other: Scope): Scope {
+    assertScope(other);
+    return Scope.fromTokens([...this].filter((token) => !other.has(token)));
+  }
+
+  /** Whether both scopes hold the same tokens, in any order. */
+  equals(other: Scope): boolean {
+    assertScope(other);
+    return this.size === other.size && this.isSupersetOf(other);
+  }
+
+  /** The number of tokens. */
   get size(): number {
-    return this.tokens.size;
+    return this.#tokens.size;
   }
 
-  /** Converts the scope to a string representation. */
+  /** Whether the scope has no tokens. */
+  get isEmpty(): boolean {
+    return this.#tokens.size === 0;
+  }
+
+  /** The tokens joined with single spaces, in first-seen order. */
   toString(): string {
-    if (typeof this.stringCache !== "string") {
-      this.stringCache = [...this].join(" ");
-    }
-    return this.stringCache;
+    this.#text ??= [...this.#tokens].join(" ");
+    return this.#text;
   }
 
-  /** Converts the scope to a JSON representation. */
+  /** The space-delimited string, so `JSON.stringify` writes the wire form. */
   toJSON(): string {
     return this.toString();
   }
 
-  /** Iterates the scope's tokens in insertion order. */
-  *[Symbol.iterator](): IterableIterator<string> {
-    yield* this.tokens.values();
+  /** Iterates the tokens in first-seen order. */
+  [Symbol.iterator](): IterableIterator<string> {
+    return this.#tokens.values();
   }
 }
 
-function assertScopeObject(scope: ScopeInterface): void {
-  if (typeof scope !== "object" || scope === null) {
-    throw new TypeError(
-      "expected a scope object; wrap a string in new BasicScope(...)",
-    );
+function assertScope(scope: unknown): asserts scope is Scope {
+  if (!(scope instanceof Scope)) {
+    throw new TypeError("expected a Scope; parse a string with new Scope(...)");
   }
 }

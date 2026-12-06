@@ -20,11 +20,11 @@
  *   ExpressAuthorizationServer,
  * } from "@udibo/oauth2/express/authorization-server";
  * import type { AuthorizationServerOptions } from "@udibo/oauth2/server/authorization";
- * import type { BasicScope } from "@udibo/oauth2/server";
+ * import { Scope } from "@udibo/oauth2/server";
  *
  * interface Client { id: string }
  * interface User { id: string }
- * declare const options: AuthorizationServerOptions<Client, User, BasicScope>;
+ * declare const options: AuthorizationServerOptions<Client, User>;
  * declare const authenticateUser: ExpressAuthenticateUserFn<User, express.Request>;
  *
  * const authServer = new ExpressAuthorizationServer<Client, User>(options);
@@ -48,7 +48,7 @@ import type {
 } from "../../models/authentication.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { UserInterface } from "../../models/user.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   type AuthorizeAuthenticationRequest,
   AuthorizationServer,
@@ -114,15 +114,14 @@ export type ExpressAuthenticateUserFn<
   Req extends ExpressRequestLike = ExpressRequestLike,
   Res extends ExpressResponseLike = ExpressResponseLike,
   Client extends ClientInterface = ClientInterface,
-  S extends ScopeInterface = ScopeInterface,
 > = (
   req: Req,
   res: Res,
-  authentication?: AuthorizeAuthenticationRequest<Client, S>,
+  authentication?: AuthorizeAuthenticationRequest<Client>,
 ) => Promise<
   | {
       user: User;
-      authorizedScope?: ScopeInterface;
+      authorizedScope?: Scope;
       authenticationContext?: AuthenticationContext;
       reauthenticated?: boolean;
     }
@@ -139,40 +138,37 @@ export type ExpressAuthenticateUserFn<
  */
 export type ExpressHandleConsentFn<
   Client extends ClientInterface,
-  S extends ScopeInterface,
   Req extends ExpressRequestLike = ExpressRequestLike,
   Res extends ExpressResponseLike = ExpressResponseLike,
 > = (
   req: Req,
   res: Res,
   client: Client,
-  requestedScope: S | undefined,
+  requestedScope: Scope | undefined,
   user: unknown,
   authentication?: AuthenticationRequest,
-) => Promise<{ approved: boolean; scope?: S } | Response>;
+) => Promise<{ approved: boolean; scope?: Scope } | Response>;
 
 /** Options for {@link ExpressAuthorizationServer.routes}. */
 export interface ExpressRoutesOptions<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface,
   Req extends ExpressRequestLike = ExpressRequestLike,
   Res extends ExpressResponseLike = ExpressResponseLike,
 > {
   /** Authenticates the resource owner at the authorize endpoint. */
-  authenticateUser: ExpressAuthenticateUserFn<User, Req, Res, Client, S>;
+  authenticateUser: ExpressAuthenticateUserFn<User, Req, Res, Client>;
   /** Collects consent for the requested scope. Omit to auto-consent. */
-  handleConsent?: ExpressHandleConsentFn<Client, S, Req, Res>;
+  handleConsent?: ExpressHandleConsentFn<Client, Req, Res>;
 }
 
 /** Options for {@link ExpressAuthorizationServer.authorizeHandler}. */
 export type ExpressAuthorizeHandlerOptions<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface,
   Req extends ExpressRequestLike = ExpressRequestLike,
   Res extends ExpressResponseLike = ExpressResponseLike,
-> = ExpressRoutesOptions<Client, User, S, Req, Res>;
+> = ExpressRoutesOptions<Client, User, Req, Res>;
 
 /**
  * Express-specific wrapper around {@link AuthorizationServer}. Adds endpoint
@@ -183,12 +179,11 @@ export type ExpressAuthorizeHandlerOptions<
 export class ExpressAuthorizationServer<
   Client extends ClientInterface,
   User extends UserInterface,
-  S extends ScopeInterface = BasicScope,
-  Services extends AuthorizationServerServices<Client, User, S> =
-    UncheckedServices<Client, User, S>,
-> extends AuthorizationServer<Client, User, S, Services> {
+  Services extends AuthorizationServerServices<Client, User> =
+    UncheckedServices<Client, User>,
+> extends AuthorizationServer<Client, User, Services> {
   /** Forwards `options` to the core {@linkcode AuthorizationServer}. */
-  constructor(options: AuthorizationServerOptions<Client, User, S, Services>) {
+  constructor(options: AuthorizationServerOptions<Client, User, Services>) {
     super(options);
   }
 
@@ -200,9 +195,7 @@ export class ExpressAuthorizationServer<
   protect(requiredScope?: string): ExpressMiddleware {
     return createProtectMiddleware(
       this.resourceServer,
-      requiredScope === undefined
-        ? undefined
-        : new this.resourceServer.Scope(requiredScope),
+      requiredScope === undefined ? undefined : new Scope(requiredScope),
     );
   }
 
@@ -215,7 +208,7 @@ export class ExpressAuthorizationServer<
     return createRequireScopeMiddleware(
       this.resourceServer,
       "ExpressAuthorizationServer",
-      new this.resourceServer.Scope(requiredScope),
+      new Scope(requiredScope),
     );
   }
 
@@ -239,8 +232,8 @@ export class ExpressAuthorizationServer<
    */
   authenticate(
     req: ExpressRequestLike | Request,
-    requiredScope?: S,
-  ): Promise<AuthenticatedContext<Client, User, S>> {
+    requiredScope?: Scope,
+  ): Promise<AuthenticatedContext<Client, User>> {
     return authenticateExpressRequest(this.resourceServer, req, requiredScope);
   }
 
@@ -259,8 +252,8 @@ export class ExpressAuthorizationServer<
    *
    * @throws {Error} If `protect` did not run first for this request.
    */
-  getContext(res: ExpressResponseLike): AuthenticatedContext<Client, User, S> {
-    return readContext<Client, User, S>(res, "ExpressAuthorizationServer");
+  getContext(res: ExpressResponseLike): AuthenticatedContext<Client, User> {
+    return readContext<Client, User>(res, "ExpressAuthorizationServer");
   }
 
   /**
@@ -281,7 +274,7 @@ export class ExpressAuthorizationServer<
     Req extends ExpressRequestLike = ExpressRequestLike,
     Res extends ExpressResponseLike = ExpressResponseLike,
   >(
-    options: ExpressAuthorizeHandlerOptions<Client, User, S, Req, Res>,
+    options: ExpressAuthorizeHandlerOptions<Client, User, Req, Res>,
   ): ExpressMiddleware<Req, Res> {
     const { authenticateUser, handleConsent } = options;
     return fetchHandler<Req, Res>((request, req, res) =>
@@ -399,7 +392,7 @@ export class ExpressAuthorizationServer<
     Req extends ExpressRequestLike = ExpressRequestLike,
     Res extends ExpressResponseLike = ExpressResponseLike,
   >(
-    options: ExpressRoutesOptions<Client, User, S, Req, Res>,
+    options: ExpressRoutesOptions<Client, User, Req, Res>,
   ): ExpressMiddleware<Req, Res> {
     const handlers: Record<
       keyof typeof ENDPOINT_PATHS,

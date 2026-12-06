@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import { rejection } from "../_test_assert.ts";
 import { encodeBasicAuth } from "../utils/basic-auth.ts";
 import { DirectClient } from "../client/direct-client.ts";
@@ -99,7 +99,7 @@ describe("createMemoryAuthorizationServer", () => {
       new Request("http://api.localhost/resource", {
         headers: { Authorization: `Bearer ${accessToken}` },
       }),
-      new BasicScope("read"),
+      new Scope("read"),
     );
     expect(context.client.id).toBe("m2m");
     expect(context.user).toBe(undefined);

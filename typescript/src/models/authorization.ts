@@ -17,7 +17,7 @@
  * @module
  */
 
-import { type ScopeInterface, BasicScope } from "./scope.ts";
+import { Scope } from "./scope.ts";
 
 /**
  * The active organization a credential was issued in: the one organization
@@ -96,7 +96,7 @@ export type AuthorizationFailure =
 /** The parts an {@link Authorization} is constructed from. */
 export interface AuthorizationInit {
   /** The scope granted to the client, when known. */
-  scope?: ScopeInterface | null;
+  scope?: Scope | null;
   /** Issuer-wide role slugs the subject holds, outside any organization. */
   roles?: Iterable<string>;
   /** Permissions the subject holds (issuer-wide plus the active organization's). */
@@ -132,7 +132,7 @@ export interface AuthorizationInit {
  */
 export class Authorization {
   /** The scope granted to the client, or `null` when unknown. */
-  readonly scope: ScopeInterface | null;
+  readonly scope: Scope | null;
   /** Issuer-wide role slugs the subject holds, outside any organization. */
   readonly roles: ReadonlySet<string>;
   /** Permissions the subject holds in the credential's scope of issue. */
@@ -154,7 +154,7 @@ export class Authorization {
    * named scopes. `false` when the granted scope is unknown.
    */
   hasScope(scope: string): boolean {
-    return this.scope?.has(new BasicScope(scope)) ?? false;
+    return this.scope?.isSupersetOf(new Scope(scope)) ?? false;
   }
 
   /**
@@ -260,7 +260,7 @@ function stringsOf(value: unknown): string[] {
  */
 export function authorizationFromClaims(
   claims: Record<string, unknown> | null | undefined,
-  scope?: ScopeInterface | null,
+  scope?: Scope | null,
 ): Authorization {
   const orgId = claims?.org_id;
   const orgSlug = claims?.org_slug;

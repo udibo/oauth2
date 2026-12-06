@@ -11,7 +11,6 @@
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { ActorClaim, Token } from "../../models/token.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
 import type { TokenStore } from "../../server/services/token.ts";
@@ -23,19 +22,18 @@ import type { MemoryUserShape } from "../services.ts";
 export interface TokenExchangeContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
 > {
   /** Returns fresh services for each test. */
   makeServices():
     | Promise<{
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        tokenService: TokenStore<C, U, S>;
+        tokenService: TokenStore<C, U>;
       }>
     | {
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        tokenService: TokenStore<C, U, S>;
+        tokenService: TokenStore<C, U>;
       };
   /** Persists a user with the given password into the user service under test. */
   addUser(
@@ -100,8 +98,7 @@ export interface TokenExchangeContractOptions<
 export function runTokenExchangeContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
->(options: TokenExchangeContractOptions<C, U, S>): void {
+>(options: TokenExchangeContractOptions<C, U>): void {
   const clock = options.clock ?? systemClock;
   const makeUser =
     options.makeUser ??
@@ -109,7 +106,7 @@ export function runTokenExchangeContractTests<
   const makeClient = options.makeClient ?? ((id: string) => ({ id }) as C);
 
   describe(options.describeName ?? "token exchange storage contract", () => {
-    let tokenService: TokenStore<C, U, S>;
+    let tokenService: TokenStore<C, U>;
     let user: U;
     let subjectClient: C;
     let agentClient: C;
@@ -138,7 +135,7 @@ export function runTokenExchangeContractTests<
       fields: { actor?: ActorClaim; exchangedFrom?: string } = {},
     ): Promise<string> {
       const accessToken = crypto.randomUUID();
-      const token: Token<C, U, S> = {
+      const token: Token<C, U> = {
         accessToken,
         accessTokenExpiresAt: new Date(clock.now() + 3_600_000),
         client,

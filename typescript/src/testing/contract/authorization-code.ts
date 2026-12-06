@@ -9,7 +9,6 @@ import { type Clock, systemClock } from "../../utils/clock.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { AuthorizationCodeServiceInterface } from "../../server/services/authorization-code.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
 import type { UserServiceInterface } from "../../server/services/user.ts";
@@ -20,19 +19,18 @@ import { CONCURRENT_CALLERS, race } from "./_race.ts";
 export interface AuthorizationCodeServiceContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
 > {
   /** Returns fresh services for each test. */
   makeServices():
     | Promise<{
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        authorizationCodeService: AuthorizationCodeServiceInterface<C, U, S>;
+        authorizationCodeService: AuthorizationCodeServiceInterface<C, U>;
       }>
     | {
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        authorizationCodeService: AuthorizationCodeServiceInterface<C, U, S>;
+        authorizationCodeService: AuthorizationCodeServiceInterface<C, U>;
       };
   /** Persists a user with the given password into the user service under test. */
   addUser(
@@ -77,8 +75,7 @@ const defaultMakeClient = <C extends ClientInterface>(seq: number): C =>
 export function runAuthorizationCodeServiceContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
->(options: AuthorizationCodeServiceContractOptions<C, U, S>): void {
+>(options: AuthorizationCodeServiceContractOptions<C, U>): void {
   const clock = options.clock ?? systemClock;
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;
@@ -88,7 +85,7 @@ export function runAuthorizationCodeServiceContractTests<
     () => {
       let userService: UserServiceInterface<U>;
       let clientService: ClientServiceInterface<C, U>;
-      let codeService: AuthorizationCodeServiceInterface<C, U, S>;
+      let codeService: AuthorizationCodeServiceInterface<C, U>;
       let user: U;
       let client: C;
 
@@ -117,7 +114,7 @@ export function runAuthorizationCodeServiceContractTests<
       it("save + get round-trips an authorization code [contract:authorization-code-service/save-get-round-trips-authorization]", async () => {
         const code = await codeService.generateCode(client, user);
         const expiresAt = await codeService.expiresAt(client, user);
-        const ac: AuthorizationCode<C, U, S> = {
+        const ac: AuthorizationCode<C, U> = {
           code,
           expiresAt,
           client,

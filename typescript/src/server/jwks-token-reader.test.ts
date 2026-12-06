@@ -1,4 +1,4 @@
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import { assert, describe, expect, it } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
 import { rejection, thrown } from "../_test_assert.ts";
@@ -1662,7 +1662,7 @@ async function issueAccessToken(key: SigningKey): Promise<string> {
   return await generate({
     client: { id: "my-client" },
     user: { id: "user-1" },
-    scope: new BasicScope("read"),
+    scope: new Scope("read"),
   });
 }
 

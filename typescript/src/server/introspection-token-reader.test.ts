@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rejection } from "../_test_assert.ts";
 import { serve } from "../_test_server.ts";
-import { BasicScope } from "../models/scope.ts";
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
 import { IntrospectionTokenReader } from "./introspection-token-reader.ts";
 import { encodeBasicAuth, parseBasicAuth } from "../utils/basic-auth.ts";
@@ -381,7 +380,7 @@ describe("IntrospectionTokenReader", () => {
     });
   });
 
-  it("should use custom Scope constructor", async () => {
+  it("parses the introspected scope", async () => {
     const responses = new Map([
       [
         "scoped-token",
@@ -401,7 +400,6 @@ describe("IntrospectionTokenReader", () => {
         clientSecret: "test-secret",
         getClient,
         getUser,
-        Scope: BasicScope,
       });
       const token = await reader.getToken("scoped-token");
 

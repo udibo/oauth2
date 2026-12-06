@@ -13,7 +13,7 @@ import { readFile } from "node:fs/promises";
 import { Hono } from "hono";
 
 const KNOWN_EXPORTS = {
-  "./server": "BasicScope",
+  "./server": "Scope",
   "./server/authorization": "AuthorizationServer",
   "./server/resource": "ResourceServer",
   "./server/public-suffix": "isPublicSuffix",

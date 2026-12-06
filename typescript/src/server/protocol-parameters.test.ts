@@ -4,7 +4,6 @@ import { Hono } from "hono";
 
 import { HonoAuthorizationServer } from "../adapters/hono/authorization-server.ts";
 import { InvalidRequestError } from "../errors.ts";
-import type { BasicScope } from "../models/scope.ts";
 import {
   basicAuthHeader,
   formRequest,
@@ -36,7 +35,7 @@ type Transport = "core" | "hono";
 async function createFixture(
   transport: Transport,
   options: Pick<
-    AuthorizationServerOptions<TestClient, TestUser, BasicScope>,
+    AuthorizationServerOptions<TestClient, TestUser>,
     "errorFormat" | "throwOnError"
   > = {},
 ) {
@@ -81,7 +80,7 @@ async function createFixture(
   };
   const clientCredentials = new ClientCredentialsGrant<TestClient, TestUser>();
   let extensions: Record<string, FormDataEntryValue[]> = {};
-  const custom: Grant<TestClient, TestUser, BasicScope, typeof services> = {
+  const custom: Grant<TestClient, TestUser, typeof services> = {
     grantType: CUSTOM_GRANT,
     issuesIdToken: false,
     authenticateClient: (tokenRequest, grantServices) =>

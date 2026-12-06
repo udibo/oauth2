@@ -11,8 +11,7 @@ import { isPast } from "../utils/_expiry.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { ActorClaim, Token } from "../models/token.ts";
-import type { ScopeInterface, ScopeConstructor } from "../models/scope.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import {
   AccessDeniedError,
   InsufficientPermissionsError,
@@ -79,23 +78,15 @@ const DPOP_CHALLENGE_ERROR_CODES = new Set([
 ]);
 
 /** Services required by the resource server. */
-export interface ResourceServerServices<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> {
+export interface ResourceServerServices<Client extends ClientInterface, User> {
   /** Reads and validates access tokens for this request. */
-  tokenService: TokenReaderInterface<Client, User, S>;
+  tokenService: TokenReaderInterface<Client, User>;
 }
 
 /** Per-request context resolved by a {@link ResourceServer}. */
-export interface ResourceServerContext<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> {
+export interface ResourceServerContext<Client extends ClientInterface, User> {
   /** The services to use for this request. */
-  services: ResourceServerServices<Client, User, S>;
+  services: ResourceServerServices<Client, User>;
   /**
    * This resource's public origin, such as `https://api.example.com`, from
    * trusted configuration. With {@linkcode ResourceServerOptions.dpop}, a
@@ -106,11 +97,7 @@ export interface ResourceServerContext<
 }
 
 /** Options for configuring the resource server. */
-export interface ResourceServerOptions<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> {
+export interface ResourceServerOptions<Client extends ClientInterface, User> {
   /**
    * Resolves the per-request configuration — the {@link
    * ResourceServerServices} for THIS request — so one server can serve the
@@ -135,10 +122,8 @@ export interface ResourceServerOptions<
   resolve: (
     request: Request,
   ) =>
-    | ResourceServerContext<Client, User, S>
-    | Promise<ResourceServerContext<Client, User, S>>;
-  /** Scope constructor used to parse and compare scopes. Defaults to {@linkcode BasicScope}. */
-  Scope?: ScopeConstructor<S>;
+    | ResourceServerContext<Client, User>
+    | Promise<ResourceServerContext<Client, User>>;
   /**
    * Protection space named in `WWW-Authenticate` challenges. Defaults to
    * `"Service"`. Must be printable ASCII (U+0020 to U+007E); a product name
@@ -230,7 +215,7 @@ export interface ResourceServerOptions<
    */
   dpopUrl?: (
     request: Request,
-    context: ResourceServerContext<Client, User, S>,
+    context: ResourceServerContext<Client, User>,
   ) => string | undefined;
   /**
    * If true, handlers rethrow errors (as {@link OAuth2Error}) instead of
@@ -241,19 +226,15 @@ export interface ResourceServerOptions<
 }
 
 /** Authentication context returned by the resource server. */
-export interface AuthenticatedContext<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> {
+export interface AuthenticatedContext<Client extends ClientInterface, User> {
   /** The validated access token backing this request. */
-  token: Token<Client, User, S>;
+  token: Token<Client, User>;
   /** The client the token was issued to. */
   client: Client;
   /** The resource owner, absent for client-credentials tokens. */
   user?: User;
   /** The scope granted to the token, if any. */
-  scope?: S | null;
+  scope?: Scope | null;
   /**
    * The token's claims as one checkable object — scope, roles, permissions,
    * and the active organization. Built from {@linkcode Token.claims}; a token
@@ -285,7 +266,6 @@ export interface AuthenticatedContext<
  *
  * @template Client The client entity type.
  * @template User The resource-owner entity type.
- * @template S The scope type used for granted/required scope comparisons.
  *
  * @example
  * ```ts
@@ -306,7 +286,7 @@ export interface AuthenticatedContext<
  *   try {
  *     const { user } = await server.authenticate(
  *       c.req.raw,
- *       new server.Scope("identity:read"),
+ *       new Scope("identity:read"),
  *     );
  *     return c.json(user ?? null);
  *   } catch (error) {
@@ -315,13 +295,7 @@ export interface AuthenticatedContext<
  * });
  * ```
  */
-export class ResourceServer<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface = BasicScope,
-> {
-  /** Scope constructor used to parse and compare scopes. */
-  Scope: ScopeConstructor<S>;
+export class ResourceServer<Client extends ClientInterface, User> {
   /** Body format of protected-resource refusals: OAuth2 or RFC 9457 problem details. See {@linkcode ResourceServerOptions.errorFormat}. */
   errorFormat: "oauth2" | "problem-details";
   /** When true, handler boundaries rethrow {@linkcode OAuth2Error} instead of returning a response. */
@@ -329,8 +303,8 @@ export class ResourceServer<
   #resolveContext: (
     request: Request,
   ) =>
-    | ResourceServerContext<Client, User, S>
-    | Promise<ResourceServerContext<Client, User, S>>;
+    | ResourceServerContext<Client, User>
+    | Promise<ResourceServerContext<Client, User>>;
 
   readonly #clock: Clock;
   #clockSkewSeconds = 0;
@@ -338,7 +312,7 @@ export class ResourceServer<
   #dpop?: DpopOptions;
   #dpopUrl: (
     request: Request,
-    context: ResourceServerContext<Client, User, S>,
+    context: ResourceServerContext<Client, User>,
   ) => string | undefined;
   #realm = "Service";
 
@@ -388,9 +362,7 @@ export class ResourceServer<
    * @throws {TypeError} If `realm` contains a character outside printable
    *   ASCII.
    */
-  constructor(options: ResourceServerOptions<Client, User, S>) {
-    this.Scope =
-      options.Scope ?? (BasicScope as unknown as ScopeConstructor<S>);
+  constructor(options: ResourceServerOptions<Client, User>) {
     this.realm = options.realm ?? "Service";
     this.clockSkewSeconds = options.clockSkewSeconds ?? 0;
     this.#maxTokenBodyBytes =
@@ -615,8 +587,8 @@ export class ResourceServer<
    */
   async getToken(
     accessToken: string,
-    services: ResourceServerServices<Client, User, S>,
-  ): Promise<Token<Client, User, S>> {
+    services: ResourceServerServices<Client, User>,
+  ): Promise<Token<Client, User>> {
     const { tokenService } = services;
     const token = await tokenService.getToken(accessToken);
 
@@ -652,8 +624,8 @@ export class ResourceServer<
    */
   async authenticate(
     request: Request,
-    requiredScope?: S,
-  ): Promise<AuthenticatedContext<Client, User, S>> {
+    requiredScope?: Scope,
+  ): Promise<AuthenticatedContext<Client, User>> {
     const presented = await this.#presentedToken(request);
 
     if (!presented) {
@@ -681,8 +653,8 @@ export class ResourceServer<
   async #assertSender(
     request: Request,
     presented: { accessToken: string; scheme: "Bearer" | "DPoP" },
-    token: Token<Client, User, S>,
-    context: ResourceServerContext<Client, User, S>,
+    token: Token<Client, User>,
+    context: ResourceServerContext<Client, User>,
   ): Promise<void> {
     const dpop = this.#dpop;
     if (!dpop) return;
@@ -739,15 +711,12 @@ export class ResourceServer<
    *   organization condition fails (403, no challenge code).
    */
   assertAuthorized(
-    context: AuthenticatedContext<Client, User, S>,
+    context: AuthenticatedContext<Client, User>,
     conditions: RequireConditions,
   ): void {
     assertRequireConditions(conditions);
     if (conditions.scope !== undefined) {
-      this.assertScope(
-        context.scope,
-        new this.Scope(conditions.scope.join(" ")),
-      );
+      this.assertScope(context.scope, new Scope(conditions.scope.join(" ")));
     }
     const failure = context.authorization.unmet(conditions);
     if (failure) {
@@ -772,8 +741,8 @@ export class ResourceServer<
    *
    * @throws {InsufficientScopeError} If `granted` lacks `requiredScope` (403).
    */
-  assertScope(granted: S | null | undefined, requiredScope: S): void {
-    if (!granted?.has(requiredScope)) {
+  assertScope(granted: Scope | null | undefined, requiredScope: Scope): void {
+    if (!granted?.isSupersetOf(requiredScope)) {
       throw new InsufficientScopeError("insufficient scope", {
         extensions: { requiredScope: requiredScope.toString() },
       });
@@ -818,7 +787,7 @@ function asUnauthorized(error: unknown): unknown {
 
 function requestDpopUrl(
   request: Request,
-  context: ResourceServerContext<ClientInterface, unknown, ScopeInterface>,
+  context: ResourceServerContext<ClientInterface, unknown>,
 ): string | undefined {
   if (!context.origin) return undefined;
   return `${context.origin}${new URL(request.url).pathname}`;

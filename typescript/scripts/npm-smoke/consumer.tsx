@@ -65,7 +65,7 @@ import {
   MockOAuth2Provider,
 } from "@udibo/oauth2/react/testing";
 import {
-  BasicScope,
+  Scope,
   InvalidTargetError,
   isOAuth2Error,
   type Token,
@@ -123,7 +123,7 @@ export const stores: Pick<
 
 export const forwardHeaders: readonly string[] = DEFAULT_PROXY_FORWARD_HEADERS;
 
-export const scope: BasicScope = new BasicScope("openid");
+export const scope: Scope = new Scope("openid");
 export const errorGuard: typeof isOAuth2Error = isOAuth2Error;
 
 export const authorizationServerCtor: typeof AuthorizationServer =

@@ -25,8 +25,7 @@ delegates token lookup to a `tokenService` — any object implementing
 
 ```ts
 import type {
-  ScopeInterface,
-  BasicScope,
+  Scope,
   ClientInterface,
   Token,
 } from "@udibo/oauth2/server";
@@ -34,11 +33,10 @@ import type {
 interface TokenReaderInterface<
   Client extends ClientInterface,
   User,
-  Scope extends ScopeInterface = BasicScope,
 > {
   getToken(
     accessToken: string,
-  ): Promise<Token<Client, User, Scope> | undefined>;
+  ): Promise<Token<Client, User> | undefined>;
 }
 ```
 

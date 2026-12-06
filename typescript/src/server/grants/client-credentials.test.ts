@@ -1,5 +1,4 @@
 import { assert, describe, expect, it } from "vitest";
-import type { BasicScope } from "../../models/scope.ts";
 import {
   basicAuthHeader,
   exchangeToken,
@@ -31,7 +30,7 @@ async function createTestGrant() {
   await userService.add(testUser, "password");
 
   const grant = withServices(
-    new ClientCredentialsGrant<TestClient, TestUser, BasicScope>(),
+    new ClientCredentialsGrant<TestClient, TestUser>(),
     {
       clientService,
       tokenService,
@@ -194,7 +193,7 @@ describe("ClientCredentialsGrant", () => {
         clientService: memoryClientService,
         userService,
       });
-      return new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      return new AuthorizationServer<TestClient, TestUser>({
         resolve: () => ({
           services: {
             clientService,
@@ -204,11 +203,7 @@ describe("ClientCredentialsGrant", () => {
           },
         }),
         grants: {
-          clientCredentials: new ClientCredentialsGrant<
-            TestClient,
-            TestUser,
-            BasicScope
-          >(),
+          clientCredentials: new ClientCredentialsGrant<TestClient, TestUser>(),
         },
       });
     }

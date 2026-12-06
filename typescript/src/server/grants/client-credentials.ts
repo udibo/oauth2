@@ -6,7 +6,6 @@
 
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
 import {
   InvalidClientError,
   InvalidTargetError,
@@ -40,8 +39,7 @@ import {
 export type ClientCredentialsGrantServices<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface,
-> = GrantServices<Client, User, S>;
+> = GrantServices<Client, User>;
 
 /**
  * Options for configuring the client credentials grant. This grant never issues
@@ -50,13 +48,12 @@ export type ClientCredentialsGrantServices<
 export interface ClientCredentialsGrantOptions<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface,
-> extends Omit<GrantOptions<S>, "allowRefreshToken"> {
+> extends Omit<GrantOptions, "allowRefreshToken"> {
   /**
    * Opts issuance into single-resource indicators (RFC 8707), each decided by
    * this policy. Omit it to ignore `resource` on the request.
    */
-  resourceIndicators?: ResourcePolicy<Client, User, S>;
+  resourceIndicators?: ResourcePolicy<Client, User>;
 }
 
 /**
@@ -91,15 +88,7 @@ export class ClientCredentialsGrant<
   // oxlint-disable-next-line typescript/no-explicit-any
   User = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  S extends ScopeInterface = any,
-> implements Grant<
-  Client,
-  User,
-  S,
-  ClientCredentialsGrantServices<Client, User, S>
-> {
-  /** Constructor used to parse scope strings into scope objects. */
-  readonly Scope: ScopeConstructor<S>;
+> implements Grant<Client, User, ClientCredentialsGrantServices<Client, User>> {
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
@@ -117,12 +106,11 @@ export class ClientCredentialsGrant<
    * The policy deciding the RFC 8707 resource bound to each token, or
    * `undefined` when resource indicators are off.
    */
-  readonly resourcePolicy: ResourcePolicy<Client, User, S> | undefined;
+  readonly resourcePolicy: ResourcePolicy<Client, User> | undefined;
 
   /** Creates the grant from its {@linkcode ClientCredentialsGrantOptions}. */
-  constructor(options: ClientCredentialsGrantOptions<Client, User, S> = {}) {
+  constructor(options: ClientCredentialsGrantOptions<Client, User> = {}) {
     const settings = grantSettings({ ...options, allowRefreshToken: false });
-    this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
     this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
       clientService: ["getUser"],
@@ -145,7 +133,7 @@ export class ClientCredentialsGrant<
    */
   async authenticateClient(
     { request, body }: TokenRequest,
-    services: ClientCredentialsGrantServices<Client, User, S>,
+    services: ClientCredentialsGrantServices<Client, User>,
   ): Promise<AuthenticatedClient<Client>> {
     const credentials = extractClientCredentials(request, body);
     if (!credentials.clientSecret) {
@@ -176,15 +164,14 @@ export class ClientCredentialsGrant<
    */
   async token(
     { body }: TokenRequest,
-    services: ClientCredentialsGrantServices<Client, User, S>,
+    services: ClientCredentialsGrantServices<Client, User>,
     { client }: AuthenticatedClient<Client>,
     binding?: TokenRequestBinding,
-  ): Promise<Token<Client, User, S>> {
+  ): Promise<Token<Client, User>> {
     const { tokenService, clientService } = services;
 
     const scopeText = body.get("scope");
     const requested = parseScope(
-      this.Scope,
       typeof scopeText === "string" ? scopeText : undefined,
     );
 

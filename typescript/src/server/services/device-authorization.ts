@@ -7,7 +7,7 @@
 
 import type { ClientInterface } from "../../models/client.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
-import type { ScopeInterface } from "../../models/scope.ts";
+import type { Scope } from "../../models/scope.ts";
 
 /**
  * Names a stored device authorization by one of its codes: the device code
@@ -29,15 +29,14 @@ export type DeviceAuthorizationKey =
  *   type DeviceAuthorizationServiceInterface,
  *   deviceAuthorizationKey,
  * } from "@udibo/oauth2/server/authorization";
- * import type { BasicScope, ClientInterface } from "@udibo/oauth2/server";
+ * import type { ClientInterface } from "@udibo/oauth2/server";
  *
  * interface User {
  *   id: string;
  * }
  * declare const deviceService: DeviceAuthorizationServiceInterface<
  *   ClientInterface,
- *   User,
- *   BasicScope
+ *   User
  * >;
  * declare const userCode: string;
  * declare const user: User;
@@ -81,7 +80,6 @@ export function deviceAuthorizationKey(authorization: {
 export interface DeviceAuthorizationServiceInterface<
   Client extends ClientInterface,
   User,
-  Scope extends ScopeInterface,
 > {
   /**
    * Lifetime of device codes in seconds. RFC 8628 sets no default; 15–30
@@ -122,8 +120,8 @@ export interface DeviceAuthorizationServiceInterface<
    * Saves a device authorization request.
    */
   save(
-    authorization: DeviceAuthorization<Client, User, Scope>,
-  ): Promise<DeviceAuthorization<Client, User, Scope>>;
+    authorization: DeviceAuthorization<Client, User>,
+  ): Promise<DeviceAuthorization<Client, User>>;
 
   /**
    * Gets a device authorization by device code.
@@ -132,7 +130,7 @@ export interface DeviceAuthorizationServiceInterface<
    */
   getByDeviceCode(
     deviceCode: string,
-  ): Promise<DeviceAuthorization<Client, User, Scope> | undefined>;
+  ): Promise<DeviceAuthorization<Client, User> | undefined>;
 
   /**
    * Gets a device authorization by user code.
@@ -141,7 +139,7 @@ export interface DeviceAuthorizationServiceInterface<
    */
   getByUserCode(
     userCode: string,
-  ): Promise<DeviceAuthorization<Client, User, Scope> | undefined>;
+  ): Promise<DeviceAuthorization<Client, User> | undefined>;
 
   /**
    * Marks a device authorization as authorized by the user.
@@ -168,7 +166,7 @@ export interface DeviceAuthorizationServiceInterface<
     key: DeviceAuthorizationKey,
     user: User,
     scope?: Scope | null,
-  ): Promise<DeviceAuthorization<Client, User, Scope>>;
+  ): Promise<DeviceAuthorization<Client, User>>;
 
   /**
    * Marks a device authorization as denied by the user.
@@ -178,9 +176,7 @@ export interface DeviceAuthorizationServiceInterface<
    * a stored, unexpired authorization that is neither approved nor denied, in
    * one conditional write, and reject otherwise without re-creating it.
    */
-  deny(
-    key: DeviceAuthorizationKey,
-  ): Promise<DeviceAuthorization<Client, User, Scope>>;
+  deny(key: DeviceAuthorizationKey): Promise<DeviceAuthorization<Client, User>>;
 
   /**
    * Records that the device polled now, storing its current polling
@@ -203,7 +199,7 @@ export interface DeviceAuthorizationServiceInterface<
   updateLastPolled(
     key: DeviceAuthorizationKey,
     interval: number,
-  ): Promise<DeviceAuthorization<Client, User, Scope>>;
+  ): Promise<DeviceAuthorization<Client, User>>;
 
   /**
    * Revokes a device authorization, named by either of its codes.

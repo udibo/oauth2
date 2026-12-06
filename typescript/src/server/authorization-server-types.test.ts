@@ -3,7 +3,6 @@ import { ExpressAuthorizationServer } from "../adapters/express/authorization-se
 import { HonoAuthorizationServer } from "../adapters/hono/authorization-server.ts";
 import type { ClientInterface } from "../models/client.ts";
 import type { UserInterface } from "../models/user.ts";
-import { BasicScope } from "../models/scope.ts";
 import {
   MemoryAuthorizationCodeService,
   MemoryClientService,
@@ -76,10 +75,10 @@ describe("AuthorizationServer type inference", () => {
       },
     });
     expectTypeOf(server).toEqualTypeOf<
-      AuthorizationServer<AppClient, AppUser, BasicScope, typeof services>
+      AuthorizationServer<AppClient, AppUser, typeof services>
     >();
     expectTypeOf(server.grants.authorizationCode).toEqualTypeOf<
-      AuthorizationCodeGrant<AppClient, AppUser, BasicScope> | undefined
+      AuthorizationCodeGrant<AppClient, AppUser> | undefined
     >();
     expect(server.grants.refreshToken).toBeInstanceOf(RefreshTokenGrant);
   });
@@ -94,7 +93,7 @@ describe("AuthorizationServer type inference", () => {
       grants: { authorizationCode },
     });
     expectTypeOf(server.grants.authorizationCode).toEqualTypeOf<
-      AuthorizationCodeGrant<AppClient, AppUser, BasicScope> | undefined
+      AuthorizationCodeGrant<AppClient, AppUser> | undefined
     >();
     expect(server.grants.authorizationCode).toBe(authorizationCode);
   });
@@ -112,10 +111,10 @@ describe("AuthorizationServer type inference", () => {
       userClaims: (user) => ({ plan: user.plan }),
     });
     expectTypeOf(hono.grants.authorizationCode).toEqualTypeOf<
-      AuthorizationCodeGrant<AppClient, AppUser, BasicScope> | undefined
+      AuthorizationCodeGrant<AppClient, AppUser> | undefined
     >();
     expectTypeOf(express.grants.authorizationCode).toEqualTypeOf<
-      AuthorizationCodeGrant<AppClient, AppUser, BasicScope> | undefined
+      AuthorizationCodeGrant<AppClient, AppUser> | undefined
     >();
   });
 
@@ -159,7 +158,6 @@ describe("AuthorizationServer type inference", () => {
     const grants: AuthorizationServerGrants<
       AppClient,
       AppUser,
-      BasicScope,
       typeof services
     > = {
       refreshToken: new RefreshTokenGrant(),
@@ -192,11 +190,8 @@ describe("AuthorizationServer type inference", () => {
       new HonoAuthorizationServer(options);
     const express: ExpressAuthorizationServer<AppClient, AppUser> =
       new ExpressAuthorizationServer(options);
-    const typedOptions: AuthorizationServerOptions<
-      AppClient,
-      AppUser,
-      BasicScope
-    > = options;
+    const typedOptions: AuthorizationServerOptions<AppClient, AppUser> =
+      options;
     expect([core, hono, express].every(Boolean)).toBe(true);
     expect(typedOptions.grants.authorizationCode).toBeInstanceOf(
       AuthorizationCodeGrant,
@@ -235,39 +230,6 @@ describe("AuthorizationServer type inference", () => {
         authorizationCode: new AuthorizationCodeGrant(),
       },
     });
-  });
-
-  it("takes the scope type from the token store", () => {
-    class AppScope extends BasicScope {
-      readonly app = true;
-    }
-    const userService = new MemoryUserService<AppUser>();
-    const clientService = new MemoryClientService<AppClient, AppUser>({
-      userService,
-    });
-    const server = new AuthorizationServer({
-      resolve: () => ({
-        services: {
-          clientService,
-          tokenService: new MemoryTokenStore<AppClient, AppUser, AppScope>({
-            clientService,
-            userService,
-          }),
-          tokenPolicy: defaultTokenPolicy<AppClient, AppUser, AppScope>(),
-          tokenGenerator: opaqueTokenGenerator<AppClient, AppUser, AppScope>(),
-        },
-        issuer,
-      }),
-      grants: {},
-    });
-    expectTypeOf(server).toEqualTypeOf<
-      AuthorizationServer<
-        AppClient,
-        AppUser,
-        AppScope,
-        ServicesOf<typeof server>
-      >
-    >();
   });
 
   it("fails to compile when one branch of resolve lacks a service", () => {
@@ -312,9 +274,9 @@ describe("AuthorizationServer type inference", () => {
     });
   });
 
-  it("keeps the check with typeof services as the fourth type argument", () => {
+  it("keeps the check with typeof services as the third type argument", () => {
     const services = withoutCodeService();
-    new AuthorizationServer<AppClient, AppUser, BasicScope, typeof services>({
+    new AuthorizationServer<AppClient, AppUser, typeof services>({
       resolve: () => ({ services, issuer }),
       grants: {
         // @ts-expect-error resolve returns no authorizationCodeService
@@ -326,11 +288,10 @@ describe("AuthorizationServer type inference", () => {
   it("skips the compile-time check when resolve is annotated with the context type", () => {
     const services = withoutCodeService();
     const server = new AuthorizationServer({
-      resolve: (): AuthorizationServerContext<
-        AppClient,
-        AppUser,
-        BasicScope
-      > => ({ services, issuer }),
+      resolve: (): AuthorizationServerContext<AppClient, AppUser> => ({
+        services,
+        issuer,
+      }),
       grants: { authorizationCode: new AuthorizationCodeGrant() },
     });
     expect(server.grants.authorizationCode).toBeInstanceOf(
@@ -380,12 +341,7 @@ describe("AuthorizationServer type inference", () => {
         grants: {},
       });
       expectTypeOf(server).toEqualTypeOf<
-        AuthorizationServer<
-          AppClient,
-          AppUser,
-          BasicScope,
-          ServicesOf<typeof server>
-        >
+        AuthorizationServer<AppClient, AppUser, ServicesOf<typeof server>>
       >();
     });
 
@@ -407,7 +363,6 @@ describe("AuthorizationServer type inference", () => {
         AuthorizationServer<
           ClientInterface,
           MemoryUserShape,
-          BasicScope,
           ServicesOf<typeof server>
         >
       >();
@@ -429,12 +384,7 @@ describe("AuthorizationServer type inference", () => {
         grants: {},
       });
       expectTypeOf(server).toEqualTypeOf<
-        AuthorizationServer<
-          AppClient,
-          UserInterface,
-          BasicScope,
-          ServicesOf<typeof server>
-        >
+        AuthorizationServer<AppClient, UserInterface, ServicesOf<typeof server>>
       >();
     });
 
@@ -471,6 +421,4 @@ describe("AuthorizationServer type inference", () => {
 });
 
 type ServicesOf<T> =
-  T extends AuthorizationServer<infer _C, infer _U, infer _S, infer X>
-    ? X
-    : never;
+  T extends AuthorizationServer<infer _C, infer _U, infer X> ? X : never;

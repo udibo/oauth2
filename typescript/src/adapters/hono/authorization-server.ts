@@ -43,7 +43,7 @@ import type {
 } from "../../models/authentication.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { UserInterface } from "../../models/user.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   type AuthenticateUserFn,
   type AuthorizeAuthenticationRequest,
@@ -101,14 +101,13 @@ import {
 export type HonoAuthenticateUserFn<
   User,
   Client extends ClientInterface = ClientInterface,
-  S extends ScopeInterface = ScopeInterface,
 > = (
   c: Context,
-  authentication?: AuthorizeAuthenticationRequest<Client, S>,
+  authentication?: AuthorizeAuthenticationRequest<Client>,
 ) => Promise<
   | {
       user: User;
-      authorizedScope?: ScopeInterface;
+      authorizedScope?: Scope;
       authenticationContext?: AuthenticationContext;
       reauthenticated?: boolean;
     }
@@ -136,35 +135,27 @@ export type HonoAuthenticateUserFn<
  * With `prompt=consent` the server calls it even when the scope is already
  * authorized, and the fifth argument, always passed, says so.
  */
-export type HonoHandleConsentFn<
-  Client extends ClientInterface,
-  S extends ScopeInterface,
-> = (
+export type HonoHandleConsentFn<Client extends ClientInterface> = (
   c: Context,
   client: Client,
-  requestedScope: S | undefined,
+  requestedScope: Scope | undefined,
   user: unknown,
   authentication?: AuthenticationRequest,
-) => Promise<{ approved: boolean; scope?: S } | Response>;
+) => Promise<{ approved: boolean; scope?: Scope } | Response>;
 
 /** Options for {@link HonoAuthorizationServer.routes}. */
-export interface HonoRoutesOptions<
-  Client extends ClientInterface,
-  User,
-  S extends ScopeInterface,
-> {
+export interface HonoRoutesOptions<Client extends ClientInterface, User> {
   /** Authenticates the resource owner at the authorize endpoint. */
-  authenticateUser: HonoAuthenticateUserFn<User, Client, S>;
+  authenticateUser: HonoAuthenticateUserFn<User, Client>;
   /** Collects consent for the requested scope. Omit to auto-consent. */
-  handleConsent?: HonoHandleConsentFn<Client, S>;
+  handleConsent?: HonoHandleConsentFn<Client>;
 }
 
 /** Options for {@link HonoAuthorizationServer.authorizeHandler}. */
 export type HonoAuthorizeHandlerOptions<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface,
-> = HonoRoutesOptions<Client, User, S>;
+> = HonoRoutesOptions<Client, User>;
 
 /**
  * Hono-specific wrapper around {@link AuthorizationServer}. Adds endpoint
@@ -192,12 +183,11 @@ export type HonoAuthorizeHandlerOptions<
 export class HonoAuthorizationServer<
   Client extends ClientInterface,
   User extends UserInterface,
-  S extends ScopeInterface = BasicScope,
-  Services extends AuthorizationServerServices<Client, User, S> =
-    UncheckedServices<Client, User, S>,
-> extends AuthorizationServer<Client, User, S, Services> {
+  Services extends AuthorizationServerServices<Client, User> =
+    UncheckedServices<Client, User>,
+> extends AuthorizationServer<Client, User, Services> {
   /** Forwards `options` to the core {@linkcode AuthorizationServer}. */
-  constructor(options: AuthorizationServerOptions<Client, User, S, Services>) {
+  constructor(options: AuthorizationServerOptions<Client, User, Services>) {
     super(options);
   }
 
@@ -211,9 +201,7 @@ export class HonoAuthorizationServer<
   protect(requiredScope?: string): MiddlewareHandler {
     return createProtectMiddleware(
       this.resourceServer,
-      requiredScope === undefined
-        ? undefined
-        : new this.resourceServer.Scope(requiredScope),
+      requiredScope === undefined ? undefined : new Scope(requiredScope),
     );
   }
 
@@ -227,7 +215,7 @@ export class HonoAuthorizationServer<
     return createRequireScopeMiddleware(
       this.resourceServer,
       "HonoAuthorizationServer",
-      new this.resourceServer.Scope(requiredScope),
+      new Scope(requiredScope),
     );
   }
 
@@ -257,8 +245,8 @@ export class HonoAuthorizationServer<
    */
   authenticate(
     c: Context | Request,
-    requiredScope?: S,
-  ): Promise<AuthenticatedContext<Client, User, S>> {
+    requiredScope?: Scope,
+  ): Promise<AuthenticatedContext<Client, User>> {
     return authenticateHonoRequest(this.resourceServer, c, requiredScope);
   }
 
@@ -272,8 +260,8 @@ export class HonoAuthorizationServer<
   }
 
   /** Typed accessor for the authenticated OAuth2 context. */
-  getContext(c: Context): AuthenticatedContext<Client, User, S> {
-    return readContext<Client, User, S>(c, "HonoAuthorizationServer");
+  getContext(c: Context): AuthenticatedContext<Client, User> {
+    return readContext<Client, User>(c, "HonoAuthorizationServer");
   }
 
   #endpoint(
@@ -303,15 +291,15 @@ export class HonoAuthorizationServer<
    * Mount at `GET /authorize`. Callbacks receive the Hono {@link Context}.
    */
   authorizeHandler(
-    options: HonoAuthorizeHandlerOptions<Client, User, S>,
+    options: HonoAuthorizeHandlerOptions<Client, User>,
   ): Handler {
     const { authenticateUser, handleConsent } = options;
     return this.#endpoint((request, c) => {
-      const auth: AuthenticateUserFn<User, Client, S> = (
+      const auth: AuthenticateUserFn<User, Client> = (
         _request,
         authentication,
       ) => authenticateUser(c, authentication);
-      const consent: HandleConsentFn<Client, S> | undefined = handleConsent
+      const consent: HandleConsentFn<Client> | undefined = handleConsent
         ? (client, requestedScope, user, authentication) =>
             handleConsent(c, client, requestedScope, user, authentication)
         : undefined;
@@ -415,7 +403,7 @@ export class HonoAuthorizationServer<
    * points at where you mounted it. Users who want custom paths or only a
    * subset of endpoints should mount the individual handler factories instead.
    */
-  routes(options: HonoRoutesOptions<Client, User, S>): Hono {
+  routes(options: HonoRoutesOptions<Client, User>): Hono {
     const handlers: Record<keyof typeof ENDPOINT_PATHS, Handler> = {
       authorization: this.authorizeHandler(options),
       token: this.tokenHandler(),

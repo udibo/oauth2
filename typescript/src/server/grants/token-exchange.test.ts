@@ -7,7 +7,7 @@ import {
   InvalidTargetError,
   ServerError,
 } from "../../errors.ts";
-import { BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import {
   basicAuthHeader,
@@ -57,24 +57,18 @@ const agent: TestClient = {
 };
 const other: TestClient = { id: "other", confidential: true };
 
-type Options = Omit<
-  TokenExchangeGrantOptions<TestClient, TestUser, BasicScope>,
-  "resolve"
->;
+type Options = Omit<TokenExchangeGrantOptions<TestClient, TestUser>, "resolve">;
 
 type Overrides = Partial<
-  Pick<TokenPolicy<TestClient, TestUser, BasicScope>, "acceptedScope"> &
-    ResourcePolicy<TestClient, TestUser, BasicScope> &
-    Pick<
-      TokenGenerator<TestClient, TestUser, BasicScope>,
-      "generateAccessToken"
-    >
+  Pick<TokenPolicy<TestClient, TestUser>, "acceptedScope"> &
+    ResourcePolicy<TestClient, TestUser> &
+    Pick<TokenGenerator<TestClient, TestUser>, "generateAccessToken">
 >;
 
 async function setup(options: Options = {}, overrides: Overrides = {}) {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService({ userService });
-  const tokenService = new MemoryTokenStore<TestClient, TestUser, BasicScope>({
+  const tokenService = new MemoryTokenStore<TestClient, TestUser>({
     clientService,
     userService,
   });
@@ -100,7 +94,7 @@ async function setup(options: Options = {}, overrides: Overrides = {}) {
   await clientService.add(agent, "agent-secret");
   await clientService.add(other, "other-secret");
   const grant = withServices(
-    new TokenExchangeGrant<TestClient, TestUser, BasicScope>({
+    new TokenExchangeGrant<TestClient, TestUser>({
       resourceIndicators: acceptedResource ? { acceptedResource } : undefined,
       ...options,
     }),
@@ -108,9 +102,9 @@ async function setup(options: Options = {}, overrides: Overrides = {}) {
   );
 
   async function issue(
-    fields: Partial<Token<TestClient, TestUser, BasicScope>> & {
+    fields: Partial<Token<TestClient, TestUser>> & {
       client: TestClient;
-      scope?: BasicScope | null;
+      scope?: Scope | null;
     },
   ): Promise<string> {
     const accessToken = crypto.randomUUID();
@@ -127,7 +121,7 @@ async function setup(options: Options = {}, overrides: Overrides = {}) {
   async function exchange(
     fields: Record<string, string>,
     client: TestClient = agent,
-  ): Promise<Token<TestClient, TestUser, BasicScope>> {
+  ): Promise<Token<TestClient, TestUser>> {
     return await exchangeToken(
       grant,
       tokenRequest({
@@ -171,7 +165,7 @@ describe("TokenExchangeGrant", () => {
       const subjectToken = await issue({
         client: app,
         user,
-        scope: new BasicScope("read write"),
+        scope: new Scope("read write"),
       });
 
       const token = await exchange({ subject_token: subjectToken });
@@ -257,7 +251,7 @@ describe("TokenExchangeGrant", () => {
       const { issue, exchange } = await setup();
       const machineToken = await issue({
         client: other,
-        scope: new BasicScope("admin"),
+        scope: new Scope("admin"),
       });
 
       await expect(exchange({ subject_token: machineToken })).rejects.toThrow(
@@ -518,7 +512,7 @@ describe("TokenExchangeGrant", () => {
       const subjectToken = await issue({
         client: app,
         user,
-        scope: new BasicScope("read write"),
+        scope: new Scope("read write"),
       });
 
       const token = await exchange({
@@ -534,7 +528,7 @@ describe("TokenExchangeGrant", () => {
       const subjectToken = await issue({
         client: app,
         user,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       });
 
       await expect(
@@ -547,11 +541,11 @@ describe("TokenExchangeGrant", () => {
       const subjectToken = await issue({
         client: app,
         user,
-        scope: new BasicScope("read write"),
+        scope: new Scope("read write"),
       });
       const actorToken = await issue({
         client: agent,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       });
 
       await expect(
@@ -571,14 +565,14 @@ describe("TokenExchangeGrant", () => {
           acceptedScope: () =>
             Promise.resolve({
               kind: "grant",
-              scope: new BasicScope("read admin"),
+              scope: new Scope("read admin"),
             }),
         },
       );
       const subjectToken = await issue({
         client: app,
         user,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       });
 
       await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
@@ -602,7 +596,7 @@ describe("TokenExchangeGrant", () => {
         const subjectToken = await issue({
           client: app,
           user,
-          scope: held.length ? new BasicScope(held.join(" ")) : null,
+          scope: held.length ? new Scope(held.join(" ")) : null,
         });
         const fields: Record<string, string> = { subject_token: subjectToken };
         if (requested.length) fields.scope = requested.join(" ");
@@ -793,11 +787,7 @@ describe("TokenExchangeGrant", () => {
     ) {
       const key = await generateSigningKey();
       const signingKeys = new StaticSigningKeyProvider([key]);
-      const { generateAccessToken } = jwtTokenGenerator<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({
+      const { generateAccessToken } = jwtTokenGenerator<TestClient, TestUser>({
         signingKeys,
         issuer: "https://issuer.example",
         userClaims: () => ({ may_act: { sub: "someone-else" } }),
@@ -849,7 +839,7 @@ describe("TokenExchangeGrant", () => {
 
   describe("audit", () => {
     it("reports issued and refused exchanges with what was resolved", async () => {
-      const events: TokenExchangeEvent<TestClient, TestUser, BasicScope>[] = [];
+      const events: TokenExchangeEvent<TestClient, TestUser>[] = [];
       const { issue, exchange } = await setup({
         onExchange: (event) => {
           events.push(event);
@@ -858,7 +848,7 @@ describe("TokenExchangeGrant", () => {
       const subjectToken = await issue({
         client: app,
         user,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       });
 
       const token = await exchange({ subject_token: subjectToken });
@@ -881,7 +871,7 @@ describe("TokenExchangeGrant", () => {
     });
 
     it("reports an impersonation with the actor the token carries", async () => {
-      const events: TokenExchangeEvent<TestClient, TestUser, BasicScope>[] = [];
+      const events: TokenExchangeEvent<TestClient, TestUser>[] = [];
       const { issue, exchange } = await setup({
         impersonation: () => true,
         onExchange: (event) => {
@@ -958,9 +948,7 @@ describe("TokenExchangeGrant", () => {
         return revoke(value, tokenType);
       };
       if (where === "save") {
-        tokenService.save = (async (
-          token: Token<TestClient, TestUser, BasicScope>,
-        ) => {
+        tokenService.save = (async (token: Token<TestClient, TestUser>) => {
           const saved = await save(token);
           return token.exchangedFrom ? { ...saved, [field]: undefined } : saved;
         }) as typeof tokenService.save;
@@ -1134,14 +1122,14 @@ describe("TokenExchangeGrant", () => {
   describe("token endpoint", () => {
     it("states issued_token_type and returns no refresh_token or id_token", async () => {
       const { grant, issue } = await setup();
-      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      const server = new AuthorizationServer<TestClient, TestUser>({
         resolve: () => ({ services: servicesOf(grant) }),
         grants: { tokenExchange: grant },
       });
       const subjectToken = await issue({
         client: app,
         user,
-        scope: new BasicScope("openid read"),
+        scope: new Scope("openid read"),
       });
 
       const response = await server.handleTokenRequest(
@@ -1165,7 +1153,7 @@ describe("TokenExchangeGrant", () => {
 
     it("refuses a repeated subject_token as invalid_request", async () => {
       const { grant } = await setup();
-      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      const server = new AuthorizationServer<TestClient, TestUser>({
         resolve: () => ({ services: servicesOf(grant) }),
         grants: { tokenExchange: grant },
       });
@@ -1190,7 +1178,7 @@ describe("TokenExchangeGrant", () => {
   describe("readers", () => {
     it("reports act at the introspection endpoint and drops a forged one", async () => {
       const { grant, issue, exchange } = await setup();
-      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      const server = new AuthorizationServer<TestClient, TestUser>({
         resolve: () => ({ services: servicesOf(grant) }),
         grants: { tokenExchange: grant },
         introspectionClaims: () => ({ act: { sub: "forged", client_id: "x" } }),
@@ -1213,11 +1201,9 @@ describe("TokenExchangeGrant", () => {
 
     it("exposes the actor on the resource server's authenticated context", async () => {
       const { tokenService, issue, exchange } = await setup();
-      const resourceServer = new ResourceServer<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({ resolve: () => ({ services: { tokenService } }) });
+      const resourceServer = new ResourceServer<TestClient, TestUser>({
+        resolve: () => ({ services: { tokenService } }),
+      });
       const subjectToken = await issue({ client: app, user });
       const exchanged = await exchange({ subject_token: subjectToken });
       const authenticate = async (token: string) =>
@@ -1238,11 +1224,7 @@ describe("TokenExchangeGrant", () => {
   describe("signed tokens", () => {
     it("emits act as a protocol claim that userClaims cannot override", async () => {
       const key = await generateSigningKey();
-      const { generateAccessToken } = jwtTokenGenerator<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({
+      const { generateAccessToken } = jwtTokenGenerator<TestClient, TestUser>({
         signingKeys: new StaticSigningKeyProvider([key]),
         issuer: "https://issuer.example",
         userClaims: () => ({ act: { sub: "forged" } }),

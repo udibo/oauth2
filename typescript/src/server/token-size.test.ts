@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import {
   basicAuthHeader,
   MemoryAuthorizationCodeService,
@@ -63,7 +63,7 @@ async function createServer(options: {
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
   const grant = withServices(
-    new AuthorizationCodeGrant<TestClient, TestUser, BasicScope>({
+    new AuthorizationCodeGrant<TestClient, TestUser>({
       requirePKCE: false,
     }),
     {
@@ -75,7 +75,7 @@ async function createServer(options: {
     },
   );
   const refreshTokenGrant = withServices(
-    new RefreshTokenGrant<TestClient, TestUser, BasicScope>(),
+    new RefreshTokenGrant<TestClient, TestUser>(),
     {
       clientService,
       tokenService,
@@ -84,7 +84,7 @@ async function createServer(options: {
     },
   );
   let claims = options.claims ?? {};
-  const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+  const server = new AuthorizationServer<TestClient, TestUser>({
     resolve: () => ({
       services: {
         clientService,
@@ -108,7 +108,7 @@ async function createServer(options: {
       {
         client: testClient,
         user: testUser,
-        scope: new BasicScope("openid"),
+        scope: new Scope("openid"),
         redirectUri: "https://example.com/callback",
       },
       servicesOf(grant),
@@ -293,7 +293,7 @@ describe("JWT access token size budget", () => {
     return await generate({
       client: { id: "client-1" },
       user: { id: "user-1" },
-      scope: new BasicScope("read"),
+      scope: new Scope("read"),
     });
   }
 

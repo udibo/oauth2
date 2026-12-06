@@ -20,7 +20,6 @@
 
 import type { ClientInterface } from "../../models/client.ts";
 import type { Token } from "../../models/token.ts";
-import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
 import { InvalidGrantError, InvalidRequestError } from "../../errors.ts";
 import type { UserServiceInterface } from "../services/user.ts";
 import type { Clock } from "../../utils/clock.ts";
@@ -48,16 +47,13 @@ import {
 export interface PasswordGrantServices<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface,
-> extends GrantServices<Client, User, S> {
+> extends GrantServices<Client, User> {
   /** Authenticates the resource owner by username and password. */
   userService: UserServiceInterface<User>;
 }
 
 /** Options for configuring the password grant. */
-export interface PasswordGrantOptions<
-  S extends ScopeInterface,
-> extends GrantOptions<S> {
+export interface PasswordGrantOptions extends GrantOptions {
   /** Whether to issue a refresh token with the access token. Defaults to `true`. */
   allowRefreshToken?: boolean;
 }
@@ -95,10 +91,7 @@ export class PasswordGrant<
   // oxlint-disable-next-line typescript/no-explicit-any
   User = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  S extends ScopeInterface = any,
-> implements Grant<Client, User, S, PasswordGrantServices<Client, User, S>> {
-  /** Constructor used to parse scope strings into scope objects. */
-  readonly Scope: ScopeConstructor<S>;
+> implements Grant<Client, User, PasswordGrantServices<Client, User>> {
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
@@ -117,9 +110,8 @@ export class PasswordGrant<
   ];
 
   /** Creates the grant from its {@linkcode PasswordGrantOptions}. */
-  constructor(options: PasswordGrantOptions<S> = {}) {
+  constructor(options: PasswordGrantOptions = {}) {
     const settings = grantSettings(options, true);
-    this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
     this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
       userService: ["getAuthenticated"],
@@ -141,15 +133,14 @@ export class PasswordGrant<
    */
   async token(
     { body }: TokenRequest,
-    services: PasswordGrantServices<Client, User, S>,
+    services: PasswordGrantServices<Client, User>,
     { client }: AuthenticatedClient<Client>,
     binding?: TokenRequestBinding,
-  ): Promise<Token<Client, User, S>> {
+  ): Promise<Token<Client, User>> {
     const { tokenService, userService } = services;
 
     const scopeText = body.get("scope");
     const requested = parseScope(
-      this.Scope,
       typeof scopeText === "string" ? scopeText : undefined,
     );
 
@@ -192,7 +183,7 @@ export class PasswordGrant<
    */
   async authenticateClient(
     { request, body }: TokenRequest,
-    services: PasswordGrantServices<Client, User, S>,
+    services: PasswordGrantServices<Client, User>,
   ): Promise<AuthenticatedClient<Client>> {
     return await authenticateRequestClient(
       request,

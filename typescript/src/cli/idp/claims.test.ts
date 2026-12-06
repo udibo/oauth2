@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 
 import { claimsForScope, claimsSupportedBy } from "./claims.ts";
 
@@ -27,7 +27,7 @@ describe("claimsForScope", () => {
     "releases for %s only the claims its scopes map to, plus non-standard ones",
     (scope, expected) => {
       expect(
-        Object.keys(claimsForScope(seeded, new BasicScope(scope))).sort(),
+        Object.keys(claimsForScope(seeded, new Scope(scope))).sort(),
       ).toStrictEqual(expected);
     },
   );
@@ -40,9 +40,10 @@ describe("claimsForScope", () => {
   });
 
   it("keeps each released claim's value", () => {
-    expect(
-      claimsForScope(seeded, new BasicScope("openid address")),
-    ).toStrictEqual({ address: { country: "US" }, roles: ["admin"] });
+    expect(claimsForScope(seeded, new Scope("openid address"))).toStrictEqual({
+      address: { country: "US" },
+      roles: ["admin"],
+    });
   });
 });
 

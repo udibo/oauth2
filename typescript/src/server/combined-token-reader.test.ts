@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { AccessTokenFormat } from "../models/client.ts";
-import type { BasicScope } from "../models/scope.ts";
 import {
   basicAuthHeader,
   MemoryClientService,
@@ -62,11 +61,10 @@ async function createDeployment(keys: SigningKey[]) {
     userService,
   });
   const signingKeys = new SwitchableKeys(keys);
-  const tokenService = new MemoryTokenStore<
-    SwitchableClient,
-    TestUser,
-    BasicScope
-  >({ clientService, userService });
+  const tokenService = new MemoryTokenStore<SwitchableClient, TestUser>({
+    clientService,
+    userService,
+  });
   const tokenPolicy = defaultTokenPolicy<SwitchableClient, TestUser>();
   const tokenGenerator = jwtTokenGenerator<SwitchableClient, TestUser>({
     signingKeys,
@@ -83,11 +81,7 @@ async function createDeployment(keys: SigningKey[]) {
     { id: "orders-api", confidential: true, grants: [] },
     "api-secret",
   );
-  const server = new AuthorizationServer<
-    SwitchableClient,
-    TestUser,
-    BasicScope
-  >({
+  const server = new AuthorizationServer<SwitchableClient, TestUser>({
     resolve: () => ({
       services: { clientService, tokenService, tokenPolicy, tokenGenerator },
       issuer: ISSUER,

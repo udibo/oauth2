@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { assert, describe, expect, it } from "vitest";
 import { decodeBase64Url } from "../utils/_encoding.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import type { UserInterface } from "../models/user.ts";
 import {
   exportSigningKeyJwk,
@@ -434,7 +434,7 @@ describe("jwtTokenGenerator userClaims", () => {
   async function generateAndVerify(
     options: Omit<JwtTokenGeneratorOptions, "signingKeys" | "issuer">,
     subject: UserInterface | undefined,
-    scope?: BasicScope,
+    scope?: Scope,
   ): Promise<Record<string, unknown>> {
     const key = await generateSigningKey();
     const { generateAccessToken: generate } = jwtTokenGenerator({
@@ -486,7 +486,7 @@ describe("jwtTokenGenerator userClaims", () => {
         },
       },
       user,
-      new BasicScope("openid posts:read"),
+      new Scope("openid posts:read"),
     );
 
     expect(claims.permissions).toStrictEqual(["posts:write"]);
@@ -533,7 +533,7 @@ describe("jwtTokenGenerator userClaims", () => {
         },
       },
       undefined,
-      new BasicScope("identity:users:read"),
+      new Scope("identity:users:read"),
     );
 
     expect(invoked).toStrictEqual(false);

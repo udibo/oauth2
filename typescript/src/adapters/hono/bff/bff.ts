@@ -77,7 +77,7 @@ import {
 import type { ClientInterface } from "../../../models/client.ts";
 import type { UserInterface } from "../../../models/user.ts";
 import { withTake } from "../../../client/_auth-request-storage.ts";
-import type { ScopeInterface, BasicScope } from "../../../models/scope.ts";
+import { Scope } from "../../../models/scope.ts";
 import { defaultFetch } from "../../../utils/_default-fetch.ts";
 import { inboundRequestWithHeaders } from "../../../utils/_inbound-request.ts";
 import { timingSafeMatchIndex } from "../../../utils/_timing-safe.ts";
@@ -143,10 +143,7 @@ export type HonoBffResourceServer<
   Client extends ClientInterface = any,
   // oxlint-disable-next-line typescript/no-explicit-any
   User extends UserInterface = any,
-  S extends ScopeInterface = BasicScope,
-> =
-  | HonoResourceServer<Client, User, S>
-  | HonoAuthorizationServer<Client, User, S>;
+> = HonoResourceServer<Client, User> | HonoAuthorizationServer<Client, User>;
 
 /**
  * Cookie settings for the BFF session cookie. Defaults follow the IETF
@@ -2765,9 +2762,7 @@ export class HonoBff {
       );
     }
     const scope =
-      requiredScope === undefined
-        ? undefined
-        : new resourceServer.Scope(requiredScope);
+      requiredScope === undefined ? undefined : new Scope(requiredScope);
     return async (c, next) => {
       try {
         assertHonoRequestAuthority(c);

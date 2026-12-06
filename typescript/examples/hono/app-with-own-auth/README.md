@@ -225,7 +225,7 @@ first-party you can skip consent two ways:
   if (!requestedScope) return Promise.resolve({ approved: true });
   return Promise.resolve({
     approved: true,
-    scope: BasicScope.intersection(requestedScope, new BasicScope(u.maxScope)),
+    scope: requestedScope.intersection(new Scope(u.maxScope)),
   });
   ```
 

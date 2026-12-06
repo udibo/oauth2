@@ -22,7 +22,7 @@ import {
   generateSigningKey,
   StaticSigningKeyProvider,
 } from "../server/signing-keys.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import {
   AccessDeniedError,
   InvalidClientError,
@@ -533,11 +533,7 @@ class ConfidentialClientCredentialsGrant extends ClientCredentialsGrant<
   FakeTenantUser
 > {
   constructor(
-    options: ClientCredentialsGrantOptions<
-      FakeTenantClient,
-      FakeTenantUser,
-      BasicScope
-    >,
+    options: ClientCredentialsGrantOptions<FakeTenantClient, FakeTenantUser>,
     isConfidential: (client: FakeTenantClient) => boolean,
   ) {
     super(options);
@@ -548,11 +544,7 @@ class ConfidentialClientCredentialsGrant extends ClientCredentialsGrant<
 
   override async authenticateClient(
     tokenRequest: TokenRequest,
-    services: ClientCredentialsGrantServices<
-      FakeTenantClient,
-      FakeTenantUser,
-      BasicScope
-    >,
+    services: ClientCredentialsGrantServices<FakeTenantClient, FakeTenantUser>,
   ): Promise<AuthenticatedClient<FakeTenantClient>> {
     const authenticated = await super.authenticateClient(
       tokenRequest,
@@ -590,9 +582,9 @@ type Route = (request: Request, params: string[]) => Promise<Response>;
 
 function tenantTokenPolicy(
   clock: Clock,
-): TokenPolicy<FakeTenantClient, FakeTenantUser, BasicScope> {
+): TokenPolicy<FakeTenantClient, FakeTenantUser> {
   return {
-    ...defaultTokenPolicy<FakeTenantClient, FakeTenantUser, BasicScope>({
+    ...defaultTokenPolicy<FakeTenantClient, FakeTenantUser>({
       clock,
     }),
     acceptedScope: (client, user, scope) => {
@@ -618,13 +610,9 @@ function tenantTokenGenerator(options: {
     client: FakeTenantClient,
     user: FakeTenantUser | undefined,
     organizationId: string | undefined,
-  ) => TokenGenerator<FakeTenantClient, FakeTenantUser, BasicScope>;
-}): TokenGenerator<FakeTenantClient, FakeTenantUser, BasicScope> {
-  const opaque = opaqueTokenGenerator<
-    FakeTenantClient,
-    FakeTenantUser,
-    BasicScope
-  >();
+  ) => TokenGenerator<FakeTenantClient, FakeTenantUser>;
+}): TokenGenerator<FakeTenantClient, FakeTenantUser> {
+  const opaque = opaqueTokenGenerator<FakeTenantClient, FakeTenantUser>();
   return {
     generateAccessToken: async (request) => {
       const { client, user } = request;
@@ -949,14 +937,14 @@ export async function createFakeTenant(
   >({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService<
     FakeTenantClient,
-    FakeTenantUser,
-    BasicScope
+    FakeTenantUser
   >({ clientService, userService, clock });
-  const tokenService = new MemoryTokenStore<
-    FakeTenantClient,
-    FakeTenantUser,
-    BasicScope
-  >({ clientService, userService, clock, authorizationCodeService });
+  const tokenService = new MemoryTokenStore<FakeTenantClient, FakeTenantUser>({
+    clientService,
+    userService,
+    clock,
+    authorizationCodeService,
+  });
   const tokenPolicy = tenantTokenPolicy(clock);
   const tokenGenerator = tenantTokenGenerator({
     issuanceOf: (userId) => pendingIssuance.get(userId),
@@ -967,7 +955,7 @@ export async function createFakeTenant(
           client.type === "third-party" ? undefined : issuance.sessionId,
       }),
     jwtGenerator: (client, user, organizationId) =>
-      jwtTokenGenerator<FakeTenantClient, FakeTenantUser, BasicScope>({
+      jwtTokenGenerator<FakeTenantClient, FakeTenantUser>({
         signingKeys,
         issuer,
         clock,
@@ -991,7 +979,6 @@ export async function createFakeTenant(
   const server = new AuthorizationServer<
     FakeTenantClient,
     FakeTenantUser,
-    BasicScope,
     typeof services
   >({
     resolve: () => ({
@@ -1045,9 +1032,8 @@ export async function createFakeTenant(
         : {},
   });
 
-  const isMachineToken = (
-    token: Token<FakeTenantClient, FakeTenantUser, BasicScope>,
-  ) => !token.user;
+  const isMachineToken = (token: Token<FakeTenantClient, FakeTenantUser>) =>
+    !token.user;
 
   const withIssuance = async <T>(
     userId: string | undefined,
@@ -1073,7 +1059,7 @@ export async function createFakeTenant(
     request: Request,
     machineRefusal: Record<string, unknown> = {},
   ): Promise<Caller | Response> => {
-    let token: Token<FakeTenantClient, FakeTenantUser, BasicScope>;
+    let token: Token<FakeTenantClient, FakeTenantUser>;
     try {
       ({ token } = await server.resourceServer.authenticate(request));
     } catch (error) {
@@ -2287,7 +2273,7 @@ export async function createFakeTenant(
   const machineCaller = async (
     request: Request,
   ): Promise<{ client: FakeTenantClient; scopes: string[] } | Response> => {
-    let token: Token<FakeTenantClient, FakeTenantUser, BasicScope>;
+    let token: Token<FakeTenantClient, FakeTenantUser>;
     try {
       ({ token } = await server.resourceServer.authenticate(request));
     } catch (error) {
@@ -2624,7 +2610,7 @@ export async function createFakeTenant(
         throw new Error(`Client "${request.clientId}" does not exist`);
       }
       if (!user) throw new Error(`User "${request.userId}" does not exist`);
-      const scope = new BasicScope(request.scope ?? "openid");
+      const scope = new Scope(request.scope ?? "openid");
       return await withIssuance(
         user.id,
         {

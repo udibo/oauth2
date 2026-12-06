@@ -1,6 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 import type { AuthenticationContext } from "../models/authentication.ts";
-import { BasicScope } from "../models/scope.ts";
+import { Scope } from "../models/scope.ts";
 import { systemClock } from "../utils/clock.ts";
 import {
   basicAuthHeader,
@@ -65,10 +65,10 @@ describe("authentication event propagation", () => {
       };
       const claims = (
         _user: TestUser,
-        _scope?: BasicScope | null,
+        _scope?: Scope | null,
         event?: AuthenticationContext,
       ): Record<string, unknown> => ({ ...event });
-      const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      const server = new AuthorizationServer<TestClient, TestUser>({
         resolve: () => ({ services, issuer: "https://auth.example" }),
         grants: {
           authorizationCode: new AuthorizationCodeGrant<TestClient, TestUser>({
@@ -190,7 +190,7 @@ describe("authentication event propagation", () => {
       { tokenPolicy, tokenGenerator },
       {
         client: { id: "machine" },
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
         authenticationContext: {
           auth_time: 1000,
           acr: "mfa",
@@ -212,7 +212,7 @@ describe("authentication event propagation", () => {
     const userService = new MemoryUserService();
     const clientService = new MemoryClientService({ userService });
     const tokenService = new MemoryTokenStore({ clientService, userService });
-    const server = new AuthorizationServer<TestClient, TestUser, BasicScope>({
+    const server = new AuthorizationServer<TestClient, TestUser>({
       resolve: () => ({ services: { clientService, tokenService } }),
       grants: {},
     });

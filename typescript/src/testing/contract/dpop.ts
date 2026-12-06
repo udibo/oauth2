@@ -21,7 +21,6 @@
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import type { DpopReplayStore } from "../../server/dpop.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
@@ -91,19 +90,18 @@ export function runDpopReplayStoreContractTests(
 export interface DpopTokenStorageContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
 > {
   /** Returns fresh services for each test. */
   makeServices():
     | Promise<{
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        tokenService: TokenStore<C, U, S>;
+        tokenService: TokenStore<C, U>;
       }>
     | {
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        tokenService: TokenStore<C, U, S>;
+        tokenService: TokenStore<C, U>;
       };
   /** Persists a user with the given password into the user service under test. */
   addUser(
@@ -166,8 +164,7 @@ export interface DpopTokenStorageContractOptions<
 export function runDpopTokenStorageContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
->(options: DpopTokenStorageContractOptions<C, U, S>): void {
+>(options: DpopTokenStorageContractOptions<C, U>): void {
   const clock = options.clock ?? systemClock;
   const makeUser =
     options.makeUser ??
@@ -175,7 +172,7 @@ export function runDpopTokenStorageContractTests<
   const makeClient = options.makeClient ?? (() => ({ id: "dpop-client" }) as C);
 
   describe(options.describeName ?? "DPoP token storage contract", () => {
-    let tokenService: TokenStore<C, U, S>;
+    let tokenService: TokenStore<C, U>;
     let user: U;
     let client: C;
 
@@ -188,8 +185,8 @@ export function runDpopTokenStorageContractTests<
       await options.addClient(services.clientService, client);
     });
 
-    async function save(jkt?: string): Promise<RefreshToken<C, U, S>> {
-      const token: RefreshToken<C, U, S> = {
+    async function save(jkt?: string): Promise<RefreshToken<C, U>> {
+      const token: RefreshToken<C, U> = {
         accessToken: crypto.randomUUID(),
         accessTokenExpiresAt: new Date(clock.now() + 3_600_000),
         refreshToken: crypto.randomUUID(),

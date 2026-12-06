@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { thrown } from "../../_test_assert.ts";
-import { BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import { ManualClock } from "../../testing/clock.ts";
 import type { TestClient, TestUser } from "../../testing/_test_fixtures.ts";
 import { authorizationCodeServiceDefaults } from "./authorization-code.ts";
@@ -25,7 +25,7 @@ describe("opaqueTokenGenerator", () => {
 
 describe("defaultTokenPolicy", () => {
   it("accepts the requested scope unchanged", async () => {
-    const scope = new BasicScope("read");
+    const scope = new Scope("read");
     const defaults = defaultTokenPolicy<TestClient, TestUser>();
     expect(
       await defaults.acceptedScope(testClient, testUser, scope),

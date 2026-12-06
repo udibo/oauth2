@@ -10,7 +10,6 @@ import { setTimeout as delay, setImmediate } from "node:timers/promises";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import type { ClientInterface } from "../../models/client.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 import type { ClientServiceInterface } from "../../server/services/client.ts";
 import {
   type DeviceAuthorizationServiceInterface,
@@ -24,27 +23,18 @@ import { CONCURRENT_CALLERS, race } from "./_race.ts";
 export interface DeviceAuthorizationServiceContractOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
 > {
   /** Returns fresh services for each test. */
   makeServices():
     | Promise<{
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        deviceAuthorizationService: DeviceAuthorizationServiceInterface<
-          C,
-          U,
-          S
-        >;
+        deviceAuthorizationService: DeviceAuthorizationServiceInterface<C, U>;
       }>
     | {
         userService: UserServiceInterface<U>;
         clientService: ClientServiceInterface<C, U>;
-        deviceAuthorizationService: DeviceAuthorizationServiceInterface<
-          C,
-          U,
-          S
-        >;
+        deviceAuthorizationService: DeviceAuthorizationServiceInterface<C, U>;
       };
   /** Persists a user with the given password into the user service under test. */
   addUser(
@@ -85,8 +75,7 @@ const defaultMakeClient = <C extends ClientInterface>(seq: number): C =>
 export function runDeviceAuthorizationServiceContractTests<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
->(options: DeviceAuthorizationServiceContractOptions<C, U, S>): void {
+>(options: DeviceAuthorizationServiceContractOptions<C, U>): void {
   const clock = options.clock ?? systemClock;
   const makeUser = options.makeUser ?? defaultMakeUser<U>;
   const makeClient = options.makeClient ?? defaultMakeClient<C>;
@@ -96,7 +85,7 @@ export function runDeviceAuthorizationServiceContractTests<
     () => {
       let userService: UserServiceInterface<U>;
       let clientService: ClientServiceInterface<C, U>;
-      let deviceService: DeviceAuthorizationServiceInterface<C, U, S>;
+      let deviceService: DeviceAuthorizationServiceInterface<C, U>;
       let user: U;
       let client: C;
 
@@ -111,7 +100,7 @@ export function runDeviceAuthorizationServiceContractTests<
         await options.addClient(clientService, client);
       });
 
-      async function makeDeviceAuth(): Promise<DeviceAuthorization<C, U, S>> {
+      async function makeDeviceAuth(): Promise<DeviceAuthorization<C, U>> {
         return {
           deviceCode: await deviceService.generateDeviceCode(client),
           userCode: await deviceService.generateUserCode(client),
@@ -197,9 +186,9 @@ export function runDeviceAuthorizationServiceContractTests<
       });
 
       interface SavedDeviceAuth {
-        auth: DeviceAuthorization<C, U, S>;
-        byDeviceCode: DeviceAuthorization<C, U, S>;
-        byUserCode: DeviceAuthorization<C, U, S>;
+        auth: DeviceAuthorization<C, U>;
+        byDeviceCode: DeviceAuthorization<C, U>;
+        byUserCode: DeviceAuthorization<C, U>;
       }
 
       const racedShapes: [
@@ -207,7 +196,7 @@ export function runDeviceAuthorizationServiceContractTests<
         recordFor: (
           saved: SavedDeviceAuth,
           caller: number,
-        ) => DeviceAuthorization<C, U, S>,
+        ) => DeviceAuthorization<C, U>,
       ][] = [
         [
           "every caller holds the getByDeviceCode record",
@@ -237,7 +226,7 @@ export function runDeviceAuthorizationServiceContractTests<
       }
 
       async function assertUnreachableByEitherCode(
-        auth: DeviceAuthorization<C, U, S>,
+        auth: DeviceAuthorization<C, U>,
       ): Promise<void> {
         expect(
           await deviceService.getByDeviceCode(auth.deviceCode),

@@ -32,7 +32,7 @@
 
 import type { RequireConditions } from "../../models/authorization.ts";
 import type { ClientInterface } from "../../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   type AuthenticatedContext,
   ResourceServer,
@@ -70,8 +70,7 @@ export {
 export class ExpressResourceServer<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface = BasicScope,
-> extends ResourceServer<Client, User, S> {
+> extends ResourceServer<Client, User> {
   /**
    * Returns an Express middleware that validates the bearer token.
    *
@@ -83,7 +82,7 @@ export class ExpressResourceServer<
   protect(requiredScope?: string): ExpressMiddleware {
     return createProtectMiddleware(
       this,
-      requiredScope === undefined ? undefined : new this.Scope(requiredScope),
+      requiredScope === undefined ? undefined : new Scope(requiredScope),
     );
   }
 
@@ -115,7 +114,7 @@ export class ExpressResourceServer<
     return createRequireScopeMiddleware(
       this,
       "ExpressResourceServer",
-      new this.Scope(requiredScope),
+      new Scope(requiredScope),
     );
   }
 
@@ -138,8 +137,8 @@ export class ExpressResourceServer<
    */
   override authenticate(
     req: ExpressRequestLike | Request,
-    requiredScope?: S,
-  ): Promise<AuthenticatedContext<Client, User, S>> {
+    requiredScope?: Scope,
+  ): Promise<AuthenticatedContext<Client, User>> {
     return authenticateExpressRequest(this, req, requiredScope);
   }
 
@@ -149,7 +148,7 @@ export class ExpressResourceServer<
    *
    * @throws {Error} If `protect` did not run first for this request.
    */
-  getContext(res: ExpressResponseLike): AuthenticatedContext<Client, User, S> {
-    return readContext<Client, User, S>(res, "ExpressResourceServer");
+  getContext(res: ExpressResponseLike): AuthenticatedContext<Client, User> {
+    return readContext<Client, User>(res, "ExpressResourceServer");
   }
 }

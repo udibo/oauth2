@@ -8,7 +8,6 @@ import { isPast } from "../../utils/_expiry.ts";
 import type { RefreshTokenStore } from "../services/token.ts";
 import type { ClientInterface } from "../../models/client.ts";
 import type { RefreshToken } from "../../models/token.ts";
-import type { ScopeInterface, ScopeConstructor } from "../../models/scope.ts";
 import {
   InvalidGrantError,
   InvalidRequestError,
@@ -46,10 +45,9 @@ const REPLAY_GRACE_CLOCK_TOLERANCE_SECONDS = 300;
 export interface RefreshTokenGrantServices<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface,
-> extends GrantServices<Client, User, S> {
+> extends GrantServices<Client, User> {
   /** Issues tokens and rotates refresh tokens in one atomic step. */
-  tokenService: RefreshTokenStore<Client, User, S>;
+  tokenService: RefreshTokenStore<Client, User>;
 }
 
 /**
@@ -74,8 +72,7 @@ export interface TokenReuseEvent<Client extends ClientInterface, User> {
 export interface RefreshTokenGrantOptions<
   Client extends ClientInterface,
   User,
-  S extends ScopeInterface,
-> extends Omit<GrantOptions<S>, "allowRefreshToken"> {
+> extends Omit<GrantOptions, "allowRefreshToken"> {
   /**
    * Called when reuse detection catches a rotated-out refresh token being
    * replayed by the client it was issued to (after the family was revoked) —
@@ -154,15 +151,7 @@ export class RefreshTokenGrant<
   // oxlint-disable-next-line typescript/no-explicit-any
   User = any,
   // oxlint-disable-next-line typescript/no-explicit-any
-  S extends ScopeInterface = any,
-> implements Grant<
-  Client,
-  User,
-  S,
-  RefreshTokenGrantServices<Client, User, S>
-> {
-  /** Constructor used to parse scope strings into scope objects. */
-  readonly Scope: ScopeConstructor<S>;
+> implements Grant<Client, User, RefreshTokenGrantServices<Client, User>> {
   /** Whether tokens with a user are issued a refresh token. */
   readonly allowRefreshToken: boolean;
   /** Time source for expiry checks. */
@@ -186,9 +175,8 @@ export class RefreshTokenGrant<
   readonly resourceIndicators: boolean;
 
   /** Creates the grant from its {@linkcode RefreshTokenGrantOptions}. */
-  constructor(options: RefreshTokenGrantOptions<Client, User, S> = {}) {
+  constructor(options: RefreshTokenGrantOptions<Client, User> = {}) {
     const settings = grantSettings({ ...options, allowRefreshToken: true });
-    this.Scope = settings.Scope;
     this.allowRefreshToken = settings.allowRefreshToken;
     this.requiredServices = grantServiceRequirements(this.allowRefreshToken, {
       tokenService: [
@@ -221,7 +209,7 @@ export class RefreshTokenGrant<
    */
   async authenticateClient(
     { request, body }: TokenRequest,
-    services: RefreshTokenGrantServices<Client, User, S>,
+    services: RefreshTokenGrantServices<Client, User>,
   ): Promise<AuthenticatedClient<Client>> {
     return await authenticateRequestClient(
       request,
@@ -260,10 +248,10 @@ export class RefreshTokenGrant<
    */
   async token(
     { body }: TokenRequest,
-    services: RefreshTokenGrantServices<Client, User, S>,
+    services: RefreshTokenGrantServices<Client, User>,
     { client, method }: AuthenticatedClient<Client>,
     binding?: TokenRequestBinding,
-  ): Promise<RefreshToken<Client, User, S>> {
+  ): Promise<RefreshToken<Client, User>> {
     const { tokenService } = services;
 
     const refreshTokenStr = body.get("refresh_token");
@@ -337,9 +325,9 @@ export class RefreshTokenGrant<
     let nextScope = scope;
     const requestedScopeText = body.get("scope");
     if (typeof requestedScopeText === "string") {
-      const requestedScope = parseScope(this.Scope, requestedScopeText);
+      const requestedScope = parseScope(requestedScopeText);
       if (requestedScope) {
-        if (!scope || !scope.has(requestedScope)) {
+        if (!scope || !scope.isSupersetOf(requestedScope)) {
           throw new InvalidScopeError(
             "requested scope exceeds the scope of the original grant",
           );
@@ -370,9 +358,9 @@ export class RefreshTokenGrant<
       extensions: bindingExtensions(binding),
     });
 
-    const nextRefreshToken: RefreshToken<Client, User, S> =
+    const nextRefreshToken: RefreshToken<Client, User> =
       "refreshToken" in nextToken
-        ? (nextToken as RefreshToken<Client, User, S>)
+        ? (nextToken as RefreshToken<Client, User>)
         : {
             ...nextToken,
             refreshToken: currentToken.refreshToken,
@@ -399,8 +387,8 @@ export class RefreshTokenGrant<
   }
 
   async #withinReplayGrace(
-    tokenService: RefreshTokenGrantServices<Client, User, S>["tokenService"],
-    replayed: RefreshToken<Client, User, S>,
+    tokenService: RefreshTokenGrantServices<Client, User>["tokenService"],
+    replayed: RefreshToken<Client, User>,
   ): Promise<boolean> {
     const { rotatedAt, familyId } = replayed;
     if (this.#replayGraceSeconds === 0 || !rotatedAt || !familyId) {

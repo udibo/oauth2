@@ -1,7 +1,6 @@
 import type { CodeExchange } from "../../server/services/token.ts";
 import { saveIssuedToken } from "../../server/grants/grant.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
-import type { BasicScope } from "../../models/scope.ts";
 import type { Token } from "../../models/token.ts";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
@@ -15,8 +14,8 @@ import type {
   DeviceCodeExchangeContractServices,
 } from "./device-code-exchange.ts";
 
-type TestAuthorization = DeviceAuthorization<TestClient, TestUser, BasicScope>;
-type TestToken = Token<TestClient, TestUser, BasicScope>;
+type TestAuthorization = DeviceAuthorization<TestClient, TestUser>;
+type TestToken = Token<TestClient, TestUser>;
 
 class DeviceCodeLocks {
   readonly #tails = new Map<string, Promise<void>>();
@@ -38,14 +37,9 @@ class DeviceCodeLocks {
 
 class SaveThenRevokeTokenService extends MemoryTokenStore<
   TestClient,
-  TestUser,
-  BasicScope
+  TestUser
 > {
-  readonly #devices: MemoryDeviceAuthorizationService<
-    TestClient,
-    TestUser,
-    BasicScope
-  >;
+  readonly #devices: MemoryDeviceAuthorizationService<TestClient, TestUser>;
   readonly #barriers: DeviceCodeExchangeBarriers;
   readonly #locks: DeviceCodeLocks | undefined;
   readonly #awaitsBarrier: boolean;
@@ -55,7 +49,7 @@ class SaveThenRevokeTokenService extends MemoryTokenStore<
       clientService: MemoryClientService<TestClient, TestUser>;
       userService: MemoryUserService<TestUser>;
     },
-    devices: MemoryDeviceAuthorizationService<TestClient, TestUser, BasicScope>,
+    devices: MemoryDeviceAuthorizationService<TestClient, TestUser>,
     barriers: DeviceCodeExchangeBarriers,
     locks: DeviceCodeLocks | undefined,
     awaitsBarrier: boolean,
@@ -108,8 +102,7 @@ export function lockingDeviceCodeExchangeServices(
   });
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService<
     TestClient,
-    TestUser,
-    BasicScope
+    TestUser
   >({ clientService, userService });
   const tokenService = new SaveThenRevokeTokenService(
     { clientService, userService },

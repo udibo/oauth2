@@ -1,11 +1,10 @@
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
-import type { BasicScope } from "../../models/scope.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import { MemoryClientService, MemoryUserService } from "../services.ts";
 import { LockingTokenService } from "./_test_locking_token_service.ts";
 import { runTokenRotationContractTests } from "./token-rotation.ts";
 
-type TestRefreshToken = RefreshToken<TestClient, TestUser, BasicScope>;
+type TestRefreshToken = RefreshToken<TestClient, TestUser>;
 
 const digest = (value: string): Promise<ArrayBuffer> =>
   crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));

@@ -6,7 +6,7 @@
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { ClientInterface } from "../../models/client.ts";
-import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
+import type { Scope } from "../../models/scope.ts";
 
 /**
  * Service interface for authorization code management.
@@ -14,7 +14,6 @@ import type { ScopeInterface, BasicScope } from "../../models/scope.ts";
 export interface AuthorizationCodeServiceInterface<
   Client extends ClientInterface,
   User,
-  Scope extends ScopeInterface = BasicScope,
 > {
   /** Generates an authorization code string. */
   generateCode(
@@ -27,9 +26,7 @@ export interface AuthorizationCodeServiceInterface<
   expiresAt(client: Client, user: User, scope?: Scope | null): Promise<Date>;
 
   /** Retrieves an existing authorization code. */
-  get(
-    code: string,
-  ): Promise<AuthorizationCode<Client, User, Scope> | undefined>;
+  get(code: string): Promise<AuthorizationCode<Client, User> | undefined>;
 
   /**
    * Saves an authorization code, preserving its `authenticationContext`
@@ -39,8 +36,8 @@ export interface AuthorizationCodeServiceInterface<
    * the code back after saving it and refuses to issue one that lost it.
    */
   save(
-    authorizationCode: AuthorizationCode<Client, User, Scope>,
-  ): Promise<AuthorizationCode<Client, User, Scope>>;
+    authorizationCode: AuthorizationCode<Client, User>,
+  ): Promise<AuthorizationCode<Client, User>>;
 
   /**
    * Revokes an authorization code, accepting the record or its raw string.
@@ -73,9 +70,8 @@ export interface AuthorizationCodeServiceDefaultsOptions {
 export type AuthorizationCodeServiceDefaults<
   Client extends ClientInterface,
   User,
-  Scope extends ScopeInterface = BasicScope,
 > = Pick<
-  AuthorizationCodeServiceInterface<Client, User, Scope>,
+  AuthorizationCodeServiceInterface<Client, User>,
   "generateCode" | "expiresAt"
 >;
 
@@ -110,10 +106,9 @@ export type AuthorizationCodeServiceDefaults<
 export function authorizationCodeServiceDefaults<
   Client extends ClientInterface,
   User,
-  Scope extends ScopeInterface = BasicScope,
 >(
   options: AuthorizationCodeServiceDefaultsOptions = {},
-): AuthorizationCodeServiceDefaults<Client, User, Scope> {
+): AuthorizationCodeServiceDefaults<Client, User> {
   const lifetime = options.lifetime ?? 600;
   const clock = options.clock ?? systemClock;
   return {

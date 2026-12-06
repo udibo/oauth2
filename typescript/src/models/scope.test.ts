@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { thrown } from "../_test_assert.ts";
-import { InvalidScopeError } from "../errors.ts";
+import { isOAuth2Error } from "../errors.ts";
 import {
-  type ScopeInterface,
-  BasicScope,
+  Scope,
+  ScopeSyntaxError,
   NQCHAR,
   SCOPE,
   SCOPE_TOKEN,
@@ -81,55 +81,57 @@ describe("SCOPE_TOKEN", () => {
   });
 });
 
-describe("BasicScope", () => {
+describe("Scope", () => {
   describe("constructor", () => {
     it("should accept valid scope strings", () => {
-      new BasicScope("a");
-      new BasicScope("a b a c");
-      new BasicScope("!#0A[]a~ !#1B[]b~ !#0A[]a~ !#2C[]c~");
+      new Scope("a");
+      new Scope("a b a c");
+      new Scope("!#0A[]a~ !#1B[]b~ !#0A[]a~ !#2C[]c~");
     });
 
     it("should accept empty string", () => {
-      const scope = new BasicScope("");
+      const scope = new Scope("");
       expect(scope.toString()).toBe("");
     });
 
-    it("should throw InvalidBasicScopeError for invalid scope", () => {
-      thrown(() => new BasicScope(" "), InvalidScopeError, "invalid scope");
-      thrown(() => new BasicScope(" a"), InvalidScopeError, "invalid scope");
-      thrown(() => new BasicScope("a "), InvalidScopeError, "invalid scope");
-      thrown(() => new BasicScope("a  b"), InvalidScopeError, "invalid scope");
-      thrown(() => new BasicScope('"'), InvalidScopeError, "invalid scope");
-      thrown(() => new BasicScope('a"b'), InvalidScopeError, "invalid scope");
-      thrown(
-        () => new BasicScope('a b"ca d'),
-        InvalidScopeError,
-        "invalid scope",
-      );
-      thrown(() => new BasicScope("\\"), InvalidScopeError, "invalid scope");
-      thrown(() => new BasicScope("a\\b"), InvalidScopeError, "invalid scope");
-      thrown(
-        () => new BasicScope("a b\\c a d"),
-        InvalidScopeError,
-        "invalid scope",
-      );
+    it("should throw ScopeSyntaxError, a plain error, for invalid scope", () => {
+      thrown(() => new Scope(" "), ScopeSyntaxError, "invalid scope");
+      thrown(() => new Scope(" a"), ScopeSyntaxError, "invalid scope");
+      thrown(() => new Scope("a "), ScopeSyntaxError, "invalid scope");
+      thrown(() => new Scope("a  b"), ScopeSyntaxError, "invalid scope");
+      thrown(() => new Scope('"'), ScopeSyntaxError, "invalid scope");
+      thrown(() => new Scope('a"b'), ScopeSyntaxError, "invalid scope");
+      thrown(() => new Scope('a b"ca d'), ScopeSyntaxError, "invalid scope");
+      thrown(() => new Scope("\\"), ScopeSyntaxError, "invalid scope");
+      thrown(() => new Scope("a\\b"), ScopeSyntaxError, "invalid scope");
+      thrown(() => new Scope("a b\\c a d"), ScopeSyntaxError, "invalid scope");
+    });
+  });
+
+  describe("parse errors", () => {
+    it("are not OAuth errors", () => {
+      try {
+        new Scope("a  b");
+      } catch (error) {
+        expect(isOAuth2Error(error)).toBe(false);
+      }
     });
   });
 
   describe("toString", () => {
     it("should return deduplicated space-separated tokens", () => {
-      let scope = new BasicScope("a");
+      let scope = new Scope("a");
       expect(scope.toString()).toBe("a");
 
-      scope = new BasicScope("a b a c");
+      scope = new Scope("a b a c");
       expect(scope.toString()).toBe("a b c");
 
-      scope = new BasicScope("!#0A[]a~ !#1B[]b~ !#0A[]a~ !#2C[]c~");
+      scope = new Scope("!#0A[]a~ !#1B[]b~ !#0A[]a~ !#2C[]c~");
       expect(scope.toString()).toBe("!#0A[]a~ !#1B[]b~ !#2C[]c~");
     });
 
     it("should be idempotent", () => {
-      const scope = new BasicScope("a b c");
+      const scope = new Scope("a b c");
       expect(scope.toString()).toBe("a b c");
       expect(scope.toString()).toBe("a b c");
     });
@@ -137,191 +139,88 @@ describe("BasicScope", () => {
 
   describe("toJSON", () => {
     it("should return same as toString", () => {
-      let scope = new BasicScope("a");
+      let scope = new Scope("a");
       expect(scope.toJSON()).toBe("a");
 
-      scope = new BasicScope("a b a c");
+      scope = new Scope("a b a c");
       expect(scope.toJSON()).toBe("a b c");
 
-      scope = new BasicScope("!#0A[]a~ !#1B[]b~ !#0A[]a~ !#2C[]c~");
+      scope = new Scope("!#0A[]a~ !#1B[]b~ !#0A[]a~ !#2C[]c~");
       expect(scope.toJSON()).toBe("!#0A[]a~ !#1B[]b~ !#2C[]c~");
     });
   });
 
-  describe("from", () => {
-    it("should create copy from BasicScope", () => {
-      const original = new BasicScope("a b c");
-      const copy = BasicScope.from(original);
-      expect(copy.toString()).toBe("a b c");
-      copy.add(new BasicScope("d"));
-      expect(original.toString()).toBe("a b c");
-      expect(copy.toString()).toBe("a b c d");
+  describe("immutability", () => {
+    it("has no mutating methods and set operations return new scopes", () => {
+      const scope = new Scope("a b c");
+      for (const name of ["add", "remove", "clear"]) {
+        expect(name in scope).toBe(false);
+      }
+      const other = new Scope("b d");
+      expect(scope.union(other).toString()).toBe("a b c d");
+      expect(scope.intersection(other).toString()).toBe("b");
+      expect(scope.difference(other).toString()).toBe("a c");
+      expect(scope.toString()).toBe("a b c");
+      expect(other.toString()).toBe("b d");
     });
   });
 
-  describe("has", () => {
-    it("should return true for contained tokens", () => {
-      const scope = new BasicScope("a b c");
-      expect(scope.has(new BasicScope("a"))).toBe(true);
-      expect(scope.has(new BasicScope("b"))).toBe(true);
-      expect(scope.has(new BasicScope("c"))).toBe(true);
+  describe("has and isSupersetOf", () => {
+    it("has compares one token exactly", () => {
+      const scope = new Scope("a b c");
+      expect(scope.has("a")).toBe(true);
+      expect(scope.has("A")).toBe(false);
+      expect(scope.has("a b")).toBe(false);
     });
 
-    it("should return false for non-contained tokens", () => {
-      const scope = new BasicScope("a b c");
-      expect(scope.has(new BasicScope("d"))).toBe(false);
-    });
-
-    it("should check multiple tokens", () => {
-      const scope = new BasicScope("a b c");
-      expect(scope.has(new BasicScope("a b"))).toBe(true);
-      expect(scope.has(new BasicScope("b c"))).toBe(true);
-      expect(scope.has(new BasicScope("a b c"))).toBe(true);
-      expect(scope.has(new BasicScope("c d"))).toBe(false);
-      expect(scope.has(new BasicScope("d a"))).toBe(false);
-    });
-
-    it("should accept BasicScope instance", () => {
-      const scope = new BasicScope("a b c");
-      expect(scope.has(new BasicScope("a"))).toBe(true);
-      expect(scope.has(new BasicScope("a b"))).toBe(true);
-      expect(scope.has(new BasicScope("d"))).toBe(false);
-    });
-  });
-
-  describe("add", () => {
-    it("should add tokens to scope", () => {
-      const scope = new BasicScope();
-      expect(scope.add(new BasicScope("a"))).toBe(scope);
-      expect(scope.toString()).toBe("a");
-      expect(scope.add(new BasicScope("b"))).toBe(scope);
-      expect(scope.toString()).toBe("a b");
-    });
-
-    it("should handle duplicates", () => {
-      const scope = new BasicScope("a b");
-      scope.add(new BasicScope("b c"));
-      expect(scope.toString()).toBe("a b c");
-    });
-
-    it("should accept BasicScope instance", () => {
-      const scope = new BasicScope("a");
-      scope.add(new BasicScope("b c"));
-      expect(scope.toString()).toBe("a b c");
-    });
-
-    it("should return this for chaining", () => {
-      const scope = new BasicScope();
-      scope
-        .add(new BasicScope("a"))
-        .add(new BasicScope("b"))
-        .add(new BasicScope("c"));
-      expect(scope.toString()).toBe("a b c");
-    });
-  });
-
-  describe("remove", () => {
-    it("should remove tokens from scope", () => {
-      const scope = new BasicScope("a b c d e f g");
-      expect(scope.remove(new BasicScope("a"))).toBe(scope);
-      expect(scope.toString()).toBe("b c d e f g");
-    });
-
-    it("should handle multiple tokens", () => {
-      const scope = new BasicScope("a b c d e");
-      scope.remove(new BasicScope("b c"));
-      expect(scope.toString()).toBe("a d e");
-    });
-
-    it("should accept BasicScope instance", () => {
-      const scope = new BasicScope("a b c d");
-      scope.remove(new BasicScope("b c"));
-      expect(scope.toString()).toBe("a d");
-    });
-
-    it("should handle non-existent tokens gracefully", () => {
-      const scope = new BasicScope("a b c");
-      scope.remove(new BasicScope("d e"));
-      expect(scope.toString()).toBe("a b c");
+    it("isSupersetOf is set containment, true for the empty scope", () => {
+      const scope = new Scope("a b c");
+      expect(scope.isSupersetOf(new Scope("a b"))).toBe(true);
+      expect(scope.isSupersetOf(new Scope("c a"))).toBe(true);
+      expect(scope.isSupersetOf(new Scope("c d"))).toBe(false);
+      expect(scope.isSupersetOf(new Scope())).toBe(true);
     });
   });
 
   describe("equals", () => {
-    it("should return true for equal scopes", () => {
-      const scope = new BasicScope("a b c");
-      expect(scope.equals(new BasicScope("a b c"))).toBe(true);
-      expect(scope.equals(new BasicScope("b c a"))).toBe(true);
-      expect(scope.equals(new BasicScope("a b c"))).toBe(true);
-    });
-
-    it("should return false for different scopes", () => {
-      const scope = new BasicScope("a b c");
-      expect(scope.equals(new BasicScope("a"))).toBe(false);
-      expect(scope.equals(new BasicScope("a b"))).toBe(false);
-      expect(scope.equals(new BasicScope("a b c d"))).toBe(false);
-      expect(scope.equals(new BasicScope("a d c"))).toBe(false);
+    it("ignores order but not size", () => {
+      const scope = new Scope("a b c");
+      expect(scope.equals(new Scope("b c a"))).toBe(true);
+      expect(scope.equals(new Scope("a b"))).toBe(false);
+      expect(scope.equals(new Scope("a b c d"))).toBe(false);
+      expect(scope.equals(new Scope("a d c"))).toBe(false);
     });
   });
 
-  describe("clear", () => {
-    it("should remove all tokens", () => {
-      const scope = new BasicScope("a b c");
-      expect(scope.clear()).toBe(scope);
-      expect(scope.toString()).toBe("");
-    });
-
-    it("should allow adding after clear", () => {
-      const scope = new BasicScope("a b c");
-      scope.clear().add(new BasicScope("x y"));
-      expect(scope.toString()).toBe("x y");
-    });
-  });
-
-  describe("union", () => {
-    it("should combine scopes without modifying originals", () => {
-      const scope1 = new BasicScope("a b c e");
-      const scope2 = new BasicScope("b d e f");
-      const unionScope = BasicScope.union(scope1, scope2);
-      expect(unionScope.toString()).toBe("a b c e d f");
-      expect(scope1.toString()).toBe("a b c e");
-      expect(scope2.toString()).toBe("b d e f");
-    });
-  });
-
-  describe("intersection", () => {
-    it("should find common tokens without modifying originals", () => {
-      const scope1 = new BasicScope("a b c e");
-      const scope2 = new BasicScope("b d e f");
-      const intersectionScope = BasicScope.intersection(scope1, scope2);
-      expect(intersectionScope.toString()).toBe("b e");
-      expect(scope1.toString()).toBe("a b c e");
-      expect(scope2.toString()).toBe("b d e f");
-    });
-
-    it("intersects any ScopeInterface, not only BasicScope", () => {
-      const other: ScopeInterface = new BasicScope("b d e f");
-      const intersectionScope = BasicScope.intersection(
-        new BasicScope("a b c e"),
-        other,
+  describe("set operations", () => {
+    it("union and intersection keep the first scope's order", () => {
+      expect(new Scope("b a").union(new Scope("c a")).toString()).toBe("b a c");
+      expect(new Scope("c b a").intersection(new Scope("a c")).toString()).toBe(
+        "c a",
       );
-      expect(intersectionScope.toString()).toBe("b e");
+    });
+  });
+
+  describe("fromTokens", () => {
+    it("checks each token, drops duplicates and keeps first-seen order", () => {
+      expect(Scope.fromTokens(["b", "a", "b"]).toString()).toBe("b a");
+      expect(Scope.fromTokens([]).isEmpty).toBe(true);
+      for (const invalid of ["", "a b", 'a"b']) {
+        expect(() => Scope.fromTokens([invalid])).toThrow(ScopeSyntaxError);
+      }
     });
   });
 
   describe("untyped callers", () => {
-    it("refuses a string where a scope object is expected", () => {
-      const scope = new BasicScope("read admin");
+    it("refuses a string where a scope is expected", () => {
+      const scope = new Scope("read admin");
       const text = "admin" as never;
       for (const call of [
-        () => scope.add(text),
-        () => scope.remove(text),
-        () => scope.has(text),
+        () => scope.isSupersetOf(text),
         () => scope.equals(text),
-        () => BasicScope.from(text),
-        () => BasicScope.union(text, scope),
-        () => BasicScope.union(scope, text),
-        () => BasicScope.intersection(text, scope),
-        () => BasicScope.intersection(scope, text),
+        () => scope.union(text),
+        () => scope.intersection(text),
+        () => scope.difference(text),
       ]) {
         expect(call).toThrow(TypeError);
       }
@@ -329,18 +228,26 @@ describe("BasicScope", () => {
     });
   });
 
+  describe("JSON", () => {
+    it("serializes as the space-delimited string", () => {
+      expect(JSON.stringify({ scope: new Scope("read write") })).toBe(
+        '{"scope":"read write"}',
+      );
+    });
+  });
+
   describe("size", () => {
     it("should return the number of unique tokens", () => {
-      expect(new BasicScope().size).toBe(0);
-      expect(new BasicScope("a").size).toBe(1);
-      expect(new BasicScope("a b c").size).toBe(3);
-      expect(new BasicScope("a b a c").size).toBe(3);
+      expect(new Scope().size).toBe(0);
+      expect(new Scope("a").size).toBe(1);
+      expect(new Scope("a b c").size).toBe(3);
+      expect(new Scope("a b a c").size).toBe(3);
     });
   });
 
   describe("iterator", () => {
     it("should iterate over tokens", () => {
-      const scope = new BasicScope("a c b d");
+      const scope = new Scope("a c b d");
       expect([...scope].sort()).toStrictEqual(["a", "b", "c", "d"]);
     });
   });

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../../_test_fake-time.ts";
 import { rejection } from "../../_test_assert.ts";
 import type { RefreshToken, Token } from "../../models/token.ts";
-import { BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   InvalidGrantError,
   InvalidRequestError,
@@ -50,15 +50,12 @@ async function createTestGrant() {
   await userService.add(testUser, "password");
   await clientService.add(testClient, "secret", testUser.id);
 
-  const grant = withServices(
-    new RefreshTokenGrant<TestClient, TestUser, BasicScope>(),
-    {
-      clientService,
-      tokenService,
-      tokenPolicy,
-      tokenGenerator,
-    },
-  );
+  const grant = withServices(new RefreshTokenGrant<TestClient, TestUser>(), {
+    clientService,
+    tokenService,
+    tokenPolicy,
+    tokenGenerator,
+  });
 
   return { grant, clientService, tokenService };
 }
@@ -70,13 +67,12 @@ async function createTestGrant() {
  */
 class StoreJudgedGraceTokenService extends MemoryTokenStore<
   TestClient,
-  TestUser,
-  BasicScope
+  TestUser
 > {
   verdict = true;
   graceChecks: Array<{ refreshToken: string; graceSeconds: number }> = [];
   override isWithinReplayGrace(
-    tombstone: RefreshToken<TestClient, TestUser, BasicScope>,
+    tombstone: RefreshToken<TestClient, TestUser>,
     graceSeconds: number,
   ): Promise<boolean> {
     this.graceChecks.push({
@@ -91,40 +87,29 @@ class StoreJudgedGraceTokenService extends MemoryTokenStore<
  * MemoryTokenStore subclass that counts the storage calls a refresh makes,
  * to pin rotation onto `rotate` when a service implements it.
  */
-class CountingTokenService extends MemoryTokenStore<
-  TestClient,
-  TestUser,
-  BasicScope
-> {
+class CountingTokenService extends MemoryTokenStore<TestClient, TestUser> {
   calls: string[] = [];
   refuseRotation = false;
   override rotate(
-    current: RefreshToken<TestClient, TestUser, BasicScope>,
-    next: RefreshToken<TestClient, TestUser, BasicScope>,
-  ): Promise<RefreshToken<TestClient, TestUser, BasicScope> | undefined> {
+    current: RefreshToken<TestClient, TestUser>,
+    next: RefreshToken<TestClient, TestUser>,
+  ): Promise<RefreshToken<TestClient, TestUser> | undefined> {
     this.calls.push("rotate");
     return this.refuseRotation
       ? Promise.resolve(undefined)
       : super.rotate(current, next);
   }
   override save(
-    token: RefreshToken<TestClient, TestUser, BasicScope>,
-  ): Promise<RefreshToken<TestClient, TestUser, BasicScope>>;
+    token: RefreshToken<TestClient, TestUser>,
+  ): Promise<RefreshToken<TestClient, TestUser>>;
   override save(
-    token: Token<TestClient, TestUser, BasicScope>,
-  ): Promise<Token<TestClient, TestUser, BasicScope>>;
+    token: Token<TestClient, TestUser>,
+  ): Promise<Token<TestClient, TestUser>>;
   override save(
-    token:
-      | Token<TestClient, TestUser, BasicScope>
-      | RefreshToken<TestClient, TestUser, BasicScope>,
-  ): Promise<
-    | Token<TestClient, TestUser, BasicScope>
-    | RefreshToken<TestClient, TestUser, BasicScope>
-  > {
+    token: Token<TestClient, TestUser> | RefreshToken<TestClient, TestUser>,
+  ): Promise<Token<TestClient, TestUser> | RefreshToken<TestClient, TestUser>> {
     this.calls.push("save");
-    return super.saveRefreshToken(
-      token as RefreshToken<TestClient, TestUser, BasicScope>,
-    );
+    return super.saveRefreshToken(token as RefreshToken<TestClient, TestUser>);
   }
 }
 
@@ -174,7 +159,7 @@ describe("RefreshTokenGrant", () => {
     it("should throw InvalidGrantError for expired refresh token", async () => {
       const { grant, tokenService } = await createTestGrant();
 
-      const expiredToken: RefreshToken<TestClient, TestUser, BasicScope> = {
+      const expiredToken: RefreshToken<TestClient, TestUser> = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() - 1000),
         refreshToken: "refresh-123",
@@ -229,7 +214,7 @@ describe("RefreshTokenGrant", () => {
       const otherClient: TestClient = { id: "other-client" };
       await clientService.add(otherClient);
 
-      const existingToken: RefreshToken<TestClient, TestUser, BasicScope> = {
+      const existingToken: RefreshToken<TestClient, TestUser> = {
         accessToken: "access-123",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         refreshToken: "refresh-123",
@@ -258,7 +243,7 @@ describe("RefreshTokenGrant", () => {
     it("should issue new token for valid refresh token", async () => {
       const { grant, tokenService } = await createTestGrant();
 
-      const existingToken: RefreshToken<TestClient, TestUser, BasicScope> = {
+      const existingToken: RefreshToken<TestClient, TestUser> = {
         accessToken: "old-access",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         refreshToken: "refresh-123",
@@ -311,8 +296,8 @@ describe("RefreshTokenGrant", () => {
     it("should preserve scope from original token", async () => {
       const { grant, tokenService } = await createTestGrant();
 
-      const scope = new BasicScope("read write");
-      const existingToken: RefreshToken<TestClient, TestUser, BasicScope> = {
+      const scope = new Scope("read write");
+      const existingToken: RefreshToken<TestClient, TestUser> = {
         accessToken: "old-access",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         refreshToken: "refresh-123",
@@ -336,14 +321,14 @@ describe("RefreshTokenGrant", () => {
     it("narrows scope to the requested subset (RFC 6749 Section 6)", async () => {
       const { grant, tokenService } = await createTestGrant();
 
-      const existingToken: RefreshToken<TestClient, TestUser, BasicScope> = {
+      const existingToken: RefreshToken<TestClient, TestUser> = {
         accessToken: "old-access",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         refreshToken: "refresh-123",
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read write delete"),
+        scope: new Scope("read write delete"),
       };
       await tokenService.saveRefreshToken(existingToken);
 
@@ -361,14 +346,14 @@ describe("RefreshTokenGrant", () => {
     it("rejects a requested scope outside the original grant", async () => {
       const { grant, tokenService } = await createTestGrant();
 
-      const existingToken: RefreshToken<TestClient, TestUser, BasicScope> = {
+      const existingToken: RefreshToken<TestClient, TestUser> = {
         accessToken: "old-access",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         refreshToken: "refresh-123",
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       };
       await tokenService.saveRefreshToken(existingToken);
 
@@ -388,14 +373,14 @@ describe("RefreshTokenGrant", () => {
     it("keeps the original scope when no scope parameter is sent", async () => {
       const { grant, tokenService } = await createTestGrant();
 
-      const existingToken: RefreshToken<TestClient, TestUser, BasicScope> = {
+      const existingToken: RefreshToken<TestClient, TestUser> = {
         accessToken: "old-access",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         refreshToken: "refresh-123",
         refreshTokenExpiresAt: new Date(Date.now() + 86400000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read write"),
+        scope: new Scope("read write"),
       };
       await tokenService.saveRefreshToken(existingToken);
 
@@ -412,7 +397,7 @@ describe("RefreshTokenGrant", () => {
     it("should revoke old token", async () => {
       const { grant, tokenService } = await createTestGrant();
 
-      const existingToken: RefreshToken<TestClient, TestUser, BasicScope> = {
+      const existingToken: RefreshToken<TestClient, TestUser> = {
         accessToken: "old-access",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         refreshToken: "refresh-123",
@@ -436,7 +421,7 @@ describe("RefreshTokenGrant", () => {
     it("should save new token", async () => {
       const { grant, tokenService } = await createTestGrant();
 
-      const existingToken: RefreshToken<TestClient, TestUser, BasicScope> = {
+      const existingToken: RefreshToken<TestClient, TestUser> = {
         accessToken: "old-access",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         refreshToken: "refresh-123",
@@ -460,7 +445,7 @@ describe("RefreshTokenGrant", () => {
     it("should work with token that has no expiration", async () => {
       const { grant, tokenService } = await createTestGrant();
 
-      const existingToken: RefreshToken<TestClient, TestUser, BasicScope> = {
+      const existingToken: RefreshToken<TestClient, TestUser> = {
         accessToken: "old-access",
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
         refreshToken: "refresh-123",
@@ -489,7 +474,7 @@ describe("RefreshTokenGrant", () => {
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
       const client = (await clientService.get("client-1"))!;
-      const parent: RefreshToken<TestClient, TestUser, BasicScope> = {
+      const parent: RefreshToken<TestClient, TestUser> = {
         accessToken: crypto.randomUUID(),
         accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
         refreshToken: crypto.randomUUID(),
@@ -514,7 +499,7 @@ describe("RefreshTokenGrant", () => {
       await tokenService.save(parent);
       tokenService.calls = [];
       const grant = withServices(
-        new RefreshTokenGrant<TestClient, TestUser, BasicScope>(),
+        new RefreshTokenGrant<TestClient, TestUser>(),
         {
           clientService,
           tokenService,
@@ -559,11 +544,11 @@ describe("RefreshTokenGrant", () => {
 
   describe("reuse detection", () => {
     async function seedRefreshToken(
-      tokenService: MemoryTokenStore<TestClient, TestUser, BasicScope>,
+      tokenService: MemoryTokenStore<TestClient, TestUser>,
       clientService: MemoryClientService<TestClient, TestUser>,
-    ): Promise<RefreshToken<TestClient, TestUser, BasicScope>> {
+    ): Promise<RefreshToken<TestClient, TestUser>> {
       const client = (await clientService.get("client-1"))!;
-      const token: RefreshToken<TestClient, TestUser, BasicScope> = {
+      const token: RefreshToken<TestClient, TestUser> = {
         accessToken: crypto.randomUUID(),
         accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
         refreshToken: crypto.randomUUID(),
@@ -623,7 +608,7 @@ describe("RefreshTokenGrant", () => {
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
       const grant = withServices(
-        new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
+        new RefreshTokenGrant<TestClient, TestUser>({
           onTokenReuse: (event) => {
             reuseEvents.push({
               familyId: event.familyId,
@@ -676,7 +661,7 @@ describe("RefreshTokenGrant", () => {
       await userService.add(testUser, "password");
       await clientService.add(testClient, "secret", testUser.id);
       const grant = withServices(
-        new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
+        new RefreshTokenGrant<TestClient, TestUser>({
           onTokenReuse: () => {
             throw new Error("audit sink down");
           },
@@ -707,16 +692,15 @@ describe("RefreshTokenGrant", () => {
       async function graceGrant(replayGraceSeconds?: number) {
         const userService = new MemoryUserService();
         const clientService = new MemoryClientService({ userService });
-        const tokenService = new MemoryTokenStore<
-          TestClient,
-          TestUser,
-          BasicScope
-        >({ clientService, userService });
+        const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+          clientService,
+          userService,
+        });
         await userService.add(testUser, "password");
         await clientService.add(testClient, "secret", testUser.id);
         const reuseEvents: string[] = [];
         const grant = withServices(
-          new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
+          new RefreshTokenGrant<TestClient, TestUser>({
             onTokenReuse: (event) => {
               reuseEvents.push(event.familyId);
             },
@@ -730,7 +714,7 @@ describe("RefreshTokenGrant", () => {
           },
         );
         const client = (await clientService.get("client-1"))!;
-        const original: RefreshToken<TestClient, TestUser, BasicScope> = {
+        const original: RefreshToken<TestClient, TestUser> = {
           accessToken: crypto.randomUUID(),
           accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
           refreshToken: crypto.randomUUID(),
@@ -831,7 +815,7 @@ describe("RefreshTokenGrant", () => {
       it("treats a token revoked other than by rotation as reuse inside the window", async () => {
         const { grant, tokenService, client, rotated, reuseEvents } =
           await graceGrant(30);
-        const sibling: RefreshToken<TestClient, TestUser, BasicScope> = {
+        const sibling: RefreshToken<TestClient, TestUser> = {
           ...rotated,
           accessToken: crypto.randomUUID(),
           refreshToken: crypto.randomUUID(),
@@ -904,7 +888,7 @@ describe("RefreshTokenGrant", () => {
         await clientService.add(testClient, "secret", testUser.id);
         const reuseEvents: string[] = [];
         const grant = withServices(
-          new RefreshTokenGrant<TestClient, TestUser, BasicScope>({
+          new RefreshTokenGrant<TestClient, TestUser>({
             onTokenReuse: (event) => {
               reuseEvents.push(event.familyId);
             },
@@ -918,7 +902,7 @@ describe("RefreshTokenGrant", () => {
           },
         );
         const client = (await clientService.get("client-1"))!;
-        const original: RefreshToken<TestClient, TestUser, BasicScope> = {
+        const original: RefreshToken<TestClient, TestUser> = {
           accessToken: crypto.randomUUID(),
           accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
           refreshToken: crypto.randomUUID(),
@@ -1044,7 +1028,7 @@ describe("RefreshTokenGrant", () => {
       it("does not excuse a token revoked other than by rotation, whatever the store says", async () => {
         const { grant, tokenService, client, rotated, reuseEvents } =
           await storeJudgedGrant(30);
-        const sibling: RefreshToken<TestClient, TestUser, BasicScope> = {
+        const sibling: RefreshToken<TestClient, TestUser> = {
           ...rotated,
           accessToken: crypto.randomUUID(),
           refreshToken: crypto.randomUUID(),
@@ -1087,11 +1071,10 @@ describe("RefreshTokenGrant", () => {
     ) {
       const userService = new MemoryUserService();
       const clientService = new MemoryClientService({ userService });
-      const tokenService = new MemoryTokenStore<
-        TestClient,
-        TestUser,
-        BasicScope
-      >({ clientService, userService });
+      const tokenService = new MemoryTokenStore<TestClient, TestUser>({
+        clientService,
+        userService,
+      });
       const defaults = defaultTokenPolicy<TestClient, TestUser>({
         refreshTokenLifetime: Math.min(
           7 * 24 * 60 * 60,
@@ -1124,7 +1107,7 @@ describe("RefreshTokenGrant", () => {
         testUser.id,
       );
       const grant = withServices(
-        new RefreshTokenGrant<TestClient, TestUser, BasicScope>(),
+        new RefreshTokenGrant<TestClient, TestUser>(),
         { clientService, tokenService, ...services },
       );
       const client = (await clientService.get("client-1"))!;
@@ -1132,11 +1115,11 @@ describe("RefreshTokenGrant", () => {
     }
 
     async function seedFamily(
-      tokenService: MemoryTokenStore<TestClient, TestUser, BasicScope>,
+      tokenService: MemoryTokenStore<TestClient, TestUser>,
       client: TestClient,
       familyCreatedAt: Date | undefined,
-    ): Promise<RefreshToken<TestClient, TestUser, BasicScope>> {
-      const token: RefreshToken<TestClient, TestUser, BasicScope> = {
+    ): Promise<RefreshToken<TestClient, TestUser>> {
+      const token: RefreshToken<TestClient, TestUser> = {
         accessToken: crypto.randomUUID(),
         accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
         refreshToken: crypto.randomUUID(),
@@ -1161,7 +1144,7 @@ describe("RefreshTokenGrant", () => {
         grant,
         refreshRequest(original.refreshToken),
         client,
-      )) as RefreshToken<TestClient, TestUser, BasicScope>;
+      )) as RefreshToken<TestClient, TestUser>;
 
       expect(rotated.refreshTokenExpiresAt?.getTime()).toBe(
         START.getTime() + 7 * DAY,
@@ -1183,7 +1166,7 @@ describe("RefreshTokenGrant", () => {
         grant,
         refreshRequest(original.refreshToken),
         client,
-      )) as RefreshToken<TestClient, TestUser, BasicScope>;
+      )) as RefreshToken<TestClient, TestUser>;
 
       expect(rotated.refreshTokenExpiresAt?.getTime()).toBe(
         START.getTime() + DAY,
@@ -1222,7 +1205,7 @@ describe("RefreshTokenGrant", () => {
           grant,
           refreshRequest(current.refreshToken),
           client,
-        )) as RefreshToken<TestClient, TestUser, BasicScope>;
+        )) as RefreshToken<TestClient, TestUser>;
         expect(current.familyCreatedAt?.getTime()).toBe(START.getTime());
       }
 
@@ -1252,7 +1235,7 @@ describe("RefreshTokenGrant", () => {
         grant,
         refreshRequest(original.refreshToken),
         client,
-      )) as RefreshToken<TestClient, TestUser, BasicScope>;
+      )) as RefreshToken<TestClient, TestUser>;
 
       expect(rotated.refreshTokenExpiresAt?.getTime()).toBe(
         START.getTime() + 7 * DAY,
@@ -1270,7 +1253,7 @@ describe("RefreshTokenGrant", () => {
         grant,
         refreshRequest(original.refreshToken),
         client,
-      )) as RefreshToken<TestClient, TestUser, BasicScope>;
+      )) as RefreshToken<TestClient, TestUser>;
 
       expect(rotated.refreshTokenExpiresAt?.getTime()).toBe(
         START.getTime() + 7 * DAY,
@@ -1306,7 +1289,7 @@ describe("RefreshTokenGrant", () => {
       const issued = (await generateToken(grant, services, {
         client,
         user: testUser,
-      })) as RefreshToken<TestClient, TestUser, BasicScope>;
+      })) as RefreshToken<TestClient, TestUser>;
 
       expect(issued.accessTokenExpiresAt?.getTime()).toBe(
         START.getTime() + 600_000,
@@ -1327,7 +1310,7 @@ describe("RefreshTokenGrant", () => {
         grant,
         refreshRequest(original.refreshToken),
         client,
-      )) as RefreshToken<TestClient, TestUser, BasicScope>;
+      )) as RefreshToken<TestClient, TestUser>;
 
       expect(rotated.familyCreatedAt?.getTime()).toBe(START.getTime());
       const stored = await tokenService.getRefreshToken(rotated.refreshToken);
@@ -1357,7 +1340,7 @@ describe("RefreshTokenGrant", () => {
         grant,
         refreshRequest(original.refreshToken),
         client,
-      )) as RefreshToken<TestClient, TestUser, BasicScope>;
+      )) as RefreshToken<TestClient, TestUser>;
 
       expect(rotated.refreshTokenExpiresAt?.getTime()).toBe(
         START.getTime() + 5 * DAY,

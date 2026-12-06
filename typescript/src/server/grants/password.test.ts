@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { rejection } from "../../_test_assert.ts";
-import type { BasicScope } from "../../models/scope.ts";
 import { InvalidGrantError, InvalidRequestError } from "../../errors.ts";
 import { AuthorizationServer } from "../authorization-server.ts";
 import {
@@ -36,7 +35,7 @@ async function createTestGrant(options: { allowRefreshToken?: boolean } = {}) {
   await userService.add(testUser, "hunter2");
 
   const grant = withServices(
-    new PasswordGrant<TestClient, TestUser, BasicScope>({
+    new PasswordGrant<TestClient, TestUser>({
       ...options,
     }),
     {
@@ -263,7 +262,7 @@ describe("PasswordGrant", () => {
     function createTokenServer(
       services: Awaited<ReturnType<typeof createTestGrant>>,
     ) {
-      return new AuthorizationServer<TestClient, TestUser, BasicScope>({
+      return new AuthorizationServer<TestClient, TestUser>({
         resolve: () => ({
           services: servicesOf(services.grant),
           issuer: "https://auth.example.com",

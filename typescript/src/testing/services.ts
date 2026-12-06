@@ -40,7 +40,7 @@ import type {
   TokenConfirmation,
 } from "../models/token.ts";
 import type { DeviceAuthorization } from "../models/device-authorization.ts";
-import type { ScopeInterface, BasicScope } from "../models/scope.ts";
+import type { Scope } from "../models/scope.ts";
 import type { AuthorizationCodeServiceInterface } from "../server/services/authorization-code.ts";
 import type { ClientServiceInterface } from "../server/services/client.ts";
 import type {
@@ -267,7 +267,6 @@ export class MemoryClientService<
 export interface MemoryTokenStoreOptions<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
 > {
   /** Resolves clients when hydrating stored tokens back into full records. */
   clientService: ClientServiceInterface<C, U>;
@@ -279,7 +278,7 @@ export interface MemoryTokenStoreOptions<
    * from the code store's own map, so a subclass that overrides the code
    * store's `revoke` is bypassed.
    */
-  authorizationCodeService?: MemoryAuthorizationCodeService<C, U, S>;
+  authorizationCodeService?: MemoryAuthorizationCodeService<C, U>;
   /**
    * The device-authorization store
    * {@linkcode MemoryTokenStore.exchangeDeviceCode} claims from; required
@@ -287,12 +286,12 @@ export interface MemoryTokenStoreOptions<
    * store's own maps, so a subclass that overrides the store's `revoke` is
    * bypassed.
    */
-  deviceAuthorizationService?: MemoryDeviceAuthorizationService<C, U, S>;
+  deviceAuthorizationService?: MemoryDeviceAuthorizationService<C, U>;
   /** Time source for expiry and rotation. Defaults to {@linkcode systemClock}. */
   clock?: Clock;
 }
 
-interface StoredToken<S extends ScopeInterface> {
+interface StoredToken {
   resource?: string;
   actor?: ActorClaim;
   exchangedFrom?: string;
@@ -302,7 +301,7 @@ interface StoredToken<S extends ScopeInterface> {
   accessTokenExpiresAt?: Date;
   clientId: string;
   userId?: string;
-  scope?: S | null;
+  scope?: Scope | null;
   refreshTokenHash?: string;
   refreshTokenExpiresAt?: Date;
   codeHash?: string;
@@ -321,18 +320,17 @@ interface StoredToken<S extends ScopeInterface> {
 export class MemoryTokenStore<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
 >
   implements
-    AuthorizationCodeTokenStore<C, U, S>,
-    DeviceCodeTokenStore<C, U, S>,
-    RefreshTokenStore<C, U, S>
+    AuthorizationCodeTokenStore<C, U>,
+    DeviceCodeTokenStore<C, U>,
+    RefreshTokenStore<C, U>
 {
   readonly #clock: Clock;
   #clientService: ClientServiceInterface<C, U>;
   #userService: UserServiceInterface<U>;
-  #tokensByAccessHash = new Map<string, StoredToken<S>>();
-  #tokensByRefreshHash = new Map<string, StoredToken<S>>();
+  #tokensByAccessHash = new Map<string, StoredToken>();
+  #tokensByRefreshHash = new Map<string, StoredToken>();
   #tokensByCodeHash = new Map<
     string,
     {
@@ -342,10 +340,10 @@ export class MemoryTokenStore<
       familyIds: Set<string>;
     }
   >();
-  #revokedByRefreshHash = new Map<string, StoredToken<S>>();
+  #revokedByRefreshHash = new Map<string, StoredToken>();
   #revokedFamilies = new Set<string>();
-  #codes?: MemoryAuthorizationCodeService<C, U, S>;
-  #devices?: MemoryDeviceAuthorizationService<C, U, S>;
+  #codes?: MemoryAuthorizationCodeService<C, U>;
+  #devices?: MemoryDeviceAuthorizationService<C, U>;
 
   /**
    * Creates an empty token store.
@@ -353,7 +351,7 @@ export class MemoryTokenStore<
    * @param options Backing client/user services, and the code and device
    * stores that `exchangeCode` and `exchangeDeviceCode` claim from.
    */
-  constructor(options: MemoryTokenStoreOptions<C, U, S>) {
+  constructor(options: MemoryTokenStoreOptions<C, U>) {
     this.#clock = options.clock ?? systemClock;
     this.#clientService = options.clientService;
     this.#userService = options.userService;
@@ -372,9 +370,9 @@ export class MemoryTokenStore<
    */
   async exchangeDeviceCode(
     deviceCode: string,
-    _authorization: DeviceAuthorization<C, U, S>,
-    token: Token<C, U, S>,
-  ): Promise<CodeExchange<Token<C, U, S>>> {
+    _authorization: DeviceAuthorization<C, U>,
+    token: Token<C, U>,
+  ): Promise<CodeExchange<Token<C, U>>> {
     const devices = this.#devices;
     if (!devices) {
       throw new ServerError(
@@ -400,9 +398,9 @@ export class MemoryTokenStore<
    */
   async exchangeCode(
     code: string,
-    _authorizationCode: AuthorizationCode<C, U, S>,
-    token: Token<C, U, S>,
-  ): Promise<CodeExchange<Token<C, U, S>>> {
+    _authorizationCode: AuthorizationCode<C, U>,
+    token: Token<C, U>,
+  ): Promise<CodeExchange<Token<C, U>>> {
     const codes = this.#codes;
     if (!codes) {
       throw new ServerError(
@@ -417,17 +415,17 @@ export class MemoryTokenStore<
   }
 
   async #hydrate(
-    stored: StoredToken<S>,
+    stored: StoredToken,
     accessToken: string,
     refreshToken?: string,
-  ): Promise<Token<C, U, S> | undefined> {
+  ): Promise<Token<C, U> | undefined> {
     const client = await this.#clientService.get(stored.clientId);
     if (!client) return undefined;
     const user = stored.userId
       ? await this.#userService.get(stored.userId)
       : undefined;
     if (stored.userId && !user) return undefined;
-    const token: Token<C, U, S> = {
+    const token: Token<C, U> = {
       accessToken,
       accessTokenExpiresAt: stored.accessTokenExpiresAt,
       client,
@@ -451,7 +449,7 @@ export class MemoryTokenStore<
         familyId: stored.familyId,
         familyCreatedAt: stored.familyCreatedAt,
         rotatedAt: stored.rotatedAt,
-      } as RefreshToken<C, U, S>;
+      } as RefreshToken<C, U>;
     }
     return token;
   }
@@ -460,7 +458,7 @@ export class MemoryTokenStore<
    * Resolves the token whose access token hashes to the given value, with its
    * client and user rehydrated, or `undefined` when not found.
    */
-  async getToken(accessToken: string): Promise<Token<C, U, S> | undefined> {
+  async getToken(accessToken: string): Promise<Token<C, U> | undefined> {
     const stored = this.#tokensByAccessHash.get(await sha256Hash(accessToken));
     if (!stored) return undefined;
     if (!this.#exchangedFromLive(stored)) {
@@ -470,7 +468,7 @@ export class MemoryTokenStore<
     return this.#hydrate(stored, accessToken);
   }
 
-  #exchangedFromLive(stored: StoredToken<S>): boolean {
+  #exchangedFromLive(stored: StoredToken): boolean {
     for (
       let parent = stored.exchangedFrom;
       parent !== undefined;
@@ -487,13 +485,13 @@ export class MemoryTokenStore<
    */
   async getRefreshToken(
     refreshToken: string,
-  ): Promise<RefreshToken<C, U, S> | undefined> {
+  ): Promise<RefreshToken<C, U> | undefined> {
     const stored = this.#tokensByRefreshHash.get(
       await sha256Hash(refreshToken),
     );
     if (!stored) return undefined;
     return this.#hydrate(stored, "", refreshToken) as Promise<
-      RefreshToken<C, U, S> | undefined
+      RefreshToken<C, U> | undefined
     >;
   }
 
@@ -503,8 +501,8 @@ export class MemoryTokenStore<
    * {@linkcode revokeCode} can find it). Returns the input unchanged.
    */
   async save(
-    token: Token<C, U, S> & { refreshToken?: undefined },
-  ): Promise<Token<C, U, S>> {
+    token: Token<C, U> & { refreshToken?: undefined },
+  ): Promise<Token<C, U>> {
     if (typeof token.refreshToken === "string") {
       throw new TypeError("save takes no refresh token; use saveRefreshToken");
     }
@@ -517,16 +515,16 @@ export class MemoryTokenStore<
    * {@linkcode save}. Returns the input unchanged.
    */
   async saveRefreshToken(
-    token: RefreshToken<C, U, S>,
-  ): Promise<RefreshToken<C, U, S>> {
+    token: RefreshToken<C, U>,
+  ): Promise<RefreshToken<C, U>> {
     this.#store(await this.#prepare(token));
     return token;
   }
 
   async #prepare(
-    token: Token<C, U, S> | RefreshToken<C, U, S>,
-  ): Promise<StoredToken<S>> {
-    const stored: StoredToken<S> = {
+    token: Token<C, U> | RefreshToken<C, U>,
+  ): Promise<StoredToken> {
+    const stored: StoredToken = {
       accessTokenHash: await sha256Hash(token.accessToken),
       accessTokenExpiresAt: token.accessTokenExpiresAt,
       clientId: token.client.id,
@@ -547,7 +545,7 @@ export class MemoryTokenStore<
       stored.codeVerifierHash = token.codeVerifierHash;
     }
     if ("refreshToken" in token) {
-      const rt = token as RefreshToken<C, U, S>;
+      const rt = token as RefreshToken<C, U>;
       stored.refreshTokenHash = await sha256Hash(rt.refreshToken);
       stored.refreshTokenExpiresAt = rt.refreshTokenExpiresAt;
       stored.familyId = rt.familyId;
@@ -556,7 +554,7 @@ export class MemoryTokenStore<
     return stored;
   }
 
-  #store(stored: StoredToken<S>): void {
+  #store(stored: StoredToken): void {
     if (stored.codeHash) {
       let bucket = this.#tokensByCodeHash.get(stored.codeHash);
       if (!bucket) {
@@ -607,9 +605,9 @@ export class MemoryTokenStore<
    * token's family has been revoked.
    */
   async rotate(
-    current: RefreshToken<C, U, S>,
-    next: RefreshToken<C, U, S>,
-  ): Promise<RefreshToken<C, U, S> | undefined> {
+    current: RefreshToken<C, U>,
+    next: RefreshToken<C, U>,
+  ): Promise<RefreshToken<C, U> | undefined> {
     const currentHash = await sha256Hash(current.refreshToken);
     const successor = await this.#prepare(next);
     const stored = this.#tokensByRefreshHash.get(currentHash);
@@ -651,7 +649,7 @@ export class MemoryTokenStore<
    * tombstone for.
    */
   async isWithinReplayGrace(
-    tombstone: RefreshToken<C, U, S>,
+    tombstone: RefreshToken<C, U>,
     graceSeconds: number,
   ): Promise<boolean> {
     const rotatedAt = this.#revokedByRefreshHash.get(
@@ -661,7 +659,7 @@ export class MemoryTokenStore<
     return this.#clock.now() - rotatedAt.getTime() <= graceSeconds * 1000;
   }
 
-  #tombstone(refreshTokenHash: string, stored: StoredToken<S>): void {
+  #tombstone(refreshTokenHash: string, stored: StoredToken): void {
     this.#revokedByRefreshHash.set(refreshTokenHash, stored);
   }
 
@@ -672,13 +670,13 @@ export class MemoryTokenStore<
    */
   async getRevokedRefreshToken(
     refreshToken: string,
-  ): Promise<RefreshToken<C, U, S> | undefined> {
+  ): Promise<RefreshToken<C, U> | undefined> {
     const stored = this.#revokedByRefreshHash.get(
       await sha256Hash(refreshToken),
     );
     if (!stored) return undefined;
     return this.#hydrate(stored, "", refreshToken) as Promise<
-      RefreshToken<C, U, S> | undefined
+      RefreshToken<C, U> | undefined
     >;
   }
 
@@ -806,13 +804,13 @@ export interface MemoryAuthorizationCodeServiceOptions<
   clock?: Clock;
 }
 
-interface StoredAuthorizationCode<S extends ScopeInterface> {
+interface StoredAuthorizationCode {
   authenticationContext?: AuthenticationContext;
   codeHash: string;
   expiresAt: Date;
   clientId: string;
   userId: string;
-  scope?: S | null;
+  scope?: Scope | null;
   redirectUri?: string;
   challenge?: string;
   challengeMethod?: string;
@@ -820,12 +818,8 @@ interface StoredAuthorizationCode<S extends ScopeInterface> {
   resource?: string;
 }
 
-let claimStoredCode: <
-  C extends ClientInterface,
-  U extends MemoryUserShape,
-  S extends ScopeInterface,
->(
-  service: MemoryAuthorizationCodeService<C, U, S>,
+let claimStoredCode: <C extends ClientInterface, U extends MemoryUserShape>(
+  service: MemoryAuthorizationCodeService<C, U>,
   codeHash: string,
 ) => boolean;
 
@@ -833,14 +827,13 @@ let claimStoredCode: <
 export class MemoryAuthorizationCodeService<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
-> implements AuthorizationCodeServiceInterface<C, U, S> {
+> implements AuthorizationCodeServiceInterface<C, U> {
   readonly #clock: Clock;
   /** Authorization-code lifetime in seconds applied by {@linkcode expiresAt}. */
   lifetime: number;
   #clientService: ClientServiceInterface<C, U>;
   #userService: UserServiceInterface<U>;
-  #codes = new Map<string, StoredAuthorizationCode<S>>();
+  #codes = new Map<string, StoredAuthorizationCode>();
 
   static {
     claimStoredCode = (service, codeHash) => service.#codes.delete(codeHash);
@@ -859,12 +852,12 @@ export class MemoryAuthorizationCodeService<
   }
 
   /** Mints a random opaque authorization code. */
-  generateCode(_client: C, _user: U, _scope?: S | null): Promise<string> {
+  generateCode(_client: C, _user: U, _scope?: Scope | null): Promise<string> {
     return Promise.resolve(crypto.randomUUID());
   }
 
   /** Returns now plus {@linkcode lifetime}. */
-  expiresAt(_client: C, _user: U, _scope?: S | null): Promise<Date> {
+  expiresAt(_client: C, _user: U, _scope?: Scope | null): Promise<Date> {
     return Promise.resolve(new Date(this.#clock.now() + this.lifetime * 1000));
   }
 
@@ -872,13 +865,13 @@ export class MemoryAuthorizationCodeService<
    * Resolves the code whose value hashes to the given input, with its client
    * and user rehydrated, or `undefined` when not found or either is missing.
    */
-  async get(code: string): Promise<AuthorizationCode<C, U, S> | undefined> {
+  async get(code: string): Promise<AuthorizationCode<C, U> | undefined> {
     const stored = this.#codes.get(await sha256Hash(code));
     if (!stored) return undefined;
     const client = await this.#clientService.get(stored.clientId);
     const user = await this.#userService.get(stored.userId);
     if (!client || !user) return undefined;
-    const authorizationCode: AuthorizationCode<C, U, S> = {
+    const authorizationCode: AuthorizationCode<C, U> = {
       code,
       expiresAt: stored.expiresAt,
       client,
@@ -903,8 +896,8 @@ export class MemoryAuthorizationCodeService<
    * challenge, redirect URI and resource. Returns the input unchanged.
    */
   async save(
-    authorizationCode: AuthorizationCode<C, U, S>,
-  ): Promise<AuthorizationCode<C, U, S>> {
+    authorizationCode: AuthorizationCode<C, U>,
+  ): Promise<AuthorizationCode<C, U>> {
     const hashed = await sha256Hash(authorizationCode.code);
     this.#codes.set(hashed, {
       codeHash: hashed,
@@ -952,12 +945,12 @@ export interface MemoryDeviceAuthorizationServiceOptions<
   clock?: Clock;
 }
 
-interface StoredDeviceAuthorization<S extends ScopeInterface> {
+interface StoredDeviceAuthorization {
   deviceCodeHash: string;
   userCodeHash: string;
   expiresAt: Date;
   clientId: string;
-  scope?: S | null;
+  scope?: Scope | null;
   interval: number;
   authorized?: boolean;
   userId?: string;
@@ -968,9 +961,8 @@ interface StoredDeviceAuthorization<S extends ScopeInterface> {
 let claimStoredDeviceCode: <
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface,
 >(
-  service: MemoryDeviceAuthorizationService<C, U, S>,
+  service: MemoryDeviceAuthorizationService<C, U>,
   deviceCodeHash: string,
 ) => boolean;
 
@@ -978,8 +970,7 @@ let claimStoredDeviceCode: <
 export class MemoryDeviceAuthorizationService<
   C extends ClientInterface,
   U extends MemoryUserShape,
-  S extends ScopeInterface = BasicScope,
-> implements DeviceAuthorizationServiceInterface<C, U, S> {
+> implements DeviceAuthorizationServiceInterface<C, U> {
   readonly #clock: Clock;
   /** Device-authorization lifetime in seconds applied by {@linkcode expiresAt}. */
   lifetime: number;
@@ -987,8 +978,8 @@ export class MemoryDeviceAuthorizationService<
   interval: number;
   #clientService: ClientServiceInterface<C, U>;
   #userService: UserServiceInterface<U>;
-  #byDeviceCode = new Map<string, StoredDeviceAuthorization<S>>();
-  #byUserCode = new Map<string, StoredDeviceAuthorization<S>>();
+  #byDeviceCode = new Map<string, StoredDeviceAuthorization>();
+  #byUserCode = new Map<string, StoredDeviceAuthorization>();
 
   static {
     claimStoredDeviceCode = (service, deviceCodeHash) => {
@@ -1015,7 +1006,7 @@ export class MemoryDeviceAuthorizationService<
   }
 
   /** Mints a random opaque device code (polled by the device). */
-  generateDeviceCode(_client: C, _scope?: S | null): Promise<string> {
+  generateDeviceCode(_client: C, _scope?: Scope | null): Promise<string> {
     return Promise.resolve(crypto.randomUUID());
   }
 
@@ -1023,7 +1014,7 @@ export class MemoryDeviceAuthorizationService<
    * Mints a short, human-enterable user code in `XXXX-XXXX` form drawn from an
    * unambiguous alphabet (no vowels or look-alike digits).
    */
-  generateUserCode(_client: C, _scope?: S | null): Promise<string> {
+  generateUserCode(_client: C, _scope?: Scope | null): Promise<string> {
     const chars = "BCDFGHJKLMNPQRSTVWXYZ23456789";
     let code = "";
     const array = new Uint8Array(8);
@@ -1036,15 +1027,15 @@ export class MemoryDeviceAuthorizationService<
   }
 
   /** Returns now plus {@linkcode lifetime}. */
-  expiresAt(_client: C, _scope?: S | null): Promise<Date> {
+  expiresAt(_client: C, _scope?: Scope | null): Promise<Date> {
     return Promise.resolve(new Date(this.#clock.now() + this.lifetime * 1000));
   }
 
   async #hydrate(
-    stored: StoredDeviceAuthorization<S>,
+    stored: StoredDeviceAuthorization,
     deviceCode: string,
     userCode: string,
-  ): Promise<DeviceAuthorization<C, U, S> | undefined> {
+  ): Promise<DeviceAuthorization<C, U> | undefined> {
     const client = await this.#clientService.get(stored.clientId);
     if (!client) return undefined;
     const user = stored.userId
@@ -1070,11 +1061,11 @@ export class MemoryDeviceAuthorizationService<
    * hashed user code. Returns the input unchanged.
    */
   async save(
-    authorization: DeviceAuthorization<C, U, S>,
-  ): Promise<DeviceAuthorization<C, U, S>> {
+    authorization: DeviceAuthorization<C, U>,
+  ): Promise<DeviceAuthorization<C, U>> {
     const deviceCodeHash = await sha256Hash(authorization.deviceCode);
     const userCodeHash = await sha256Hash(authorization.userCode);
-    const stored: StoredDeviceAuthorization<S> = {
+    const stored: StoredDeviceAuthorization = {
       deviceCodeHash,
       userCodeHash,
       expiresAt: authorization.expiresAt,
@@ -1097,7 +1088,7 @@ export class MemoryDeviceAuthorizationService<
    */
   async getByDeviceCode(
     deviceCode: string,
-  ): Promise<DeviceAuthorization<C, U, S> | undefined> {
+  ): Promise<DeviceAuthorization<C, U> | undefined> {
     const stored = this.#byDeviceCode.get(await sha256Hash(deviceCode));
     if (!stored) return undefined;
     return this.#hydrate(stored, deviceCode, "");
@@ -1109,7 +1100,7 @@ export class MemoryDeviceAuthorizationService<
    */
   async getByUserCode(
     userCode: string,
-  ): Promise<DeviceAuthorization<C, U, S> | undefined> {
+  ): Promise<DeviceAuthorization<C, U> | undefined> {
     const stored = this.#byUserCode.get(await sha256Hash(userCode));
     if (!stored) return undefined;
     return this.#hydrate(stored, "", userCode);
@@ -1117,16 +1108,16 @@ export class MemoryDeviceAuthorizationService<
 
   async #findStored(
     key: DeviceAuthorizationKey,
-  ): Promise<StoredDeviceAuthorization<S> | undefined> {
+  ): Promise<StoredDeviceAuthorization | undefined> {
     return key.kind === "deviceCode"
       ? this.#byDeviceCode.get(await sha256Hash(key.deviceCode))
       : this.#byUserCode.get(await sha256Hash(key.userCode));
   }
 
   async #hydrateFor(
-    stored: StoredDeviceAuthorization<S>,
+    stored: StoredDeviceAuthorization,
     key: DeviceAuthorizationKey,
-  ): Promise<DeviceAuthorization<C, U, S>> {
+  ): Promise<DeviceAuthorization<C, U>> {
     const authorization =
       key.kind === "deviceCode"
         ? await this.#hydrate(stored, key.deviceCode, "")
@@ -1140,7 +1131,7 @@ export class MemoryDeviceAuthorizationService<
   async #findPending(
     key: DeviceAuthorizationKey,
     method: string,
-  ): Promise<StoredDeviceAuthorization<S>> {
+  ): Promise<StoredDeviceAuthorization> {
     const stored = await this.#findStored(key);
     if (!stored) {
       throw new Error(`${method}: device authorization not found`);
@@ -1163,8 +1154,8 @@ export class MemoryDeviceAuthorizationService<
   async approve(
     key: DeviceAuthorizationKey,
     user: U,
-    scope?: S | null,
-  ): Promise<DeviceAuthorization<C, U, S>> {
+    scope?: Scope | null,
+  ): Promise<DeviceAuthorization<C, U>> {
     const stored = await this.#findPending(key, "approve");
     stored.authorized = true;
     stored.userId = user.id;
@@ -1177,9 +1168,7 @@ export class MemoryDeviceAuthorizationService<
    * Returns the updated record. Throws when the authorization is not stored,
    * has expired, or was already approved or denied.
    */
-  async deny(
-    key: DeviceAuthorizationKey,
-  ): Promise<DeviceAuthorization<C, U, S>> {
+  async deny(key: DeviceAuthorizationKey): Promise<DeviceAuthorization<C, U>> {
     const stored = await this.#findPending(key, "deny");
     stored.denied = true;
     return this.#hydrateFor(stored, key);
@@ -1193,7 +1182,7 @@ export class MemoryDeviceAuthorizationService<
   async updateLastPolled(
     key: DeviceAuthorizationKey,
     interval: number,
-  ): Promise<DeviceAuthorization<C, U, S>> {
+  ): Promise<DeviceAuthorization<C, U>> {
     const stored = await this.#findStored(key);
     if (!stored) {
       throw new Error("updateLastPolled: device authorization not found");

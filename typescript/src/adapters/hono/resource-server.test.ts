@@ -9,7 +9,7 @@ import {
   requestTargetHttp10,
   serve,
 } from "../../_test_server.ts";
-import { BasicScope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   MemoryClientService,
   MemoryTokenStore,
@@ -62,7 +62,7 @@ describe("HonoResourceServer", () => {
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       });
 
       const app = new Hono<{ Variables: Vars }>();
@@ -119,7 +119,7 @@ describe("HonoResourceServer", () => {
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope("read"),
+        scope: new Scope("read"),
       });
 
       const app = new Hono();
@@ -276,7 +276,7 @@ describe("HonoResourceServer", () => {
         accessTokenExpiresAt: new Date(Date.now() + 3600_000),
         client: testClient,
         user: testUser,
-        scope: new BasicScope(scope),
+        scope: new Scope(scope),
       });
     }
 
@@ -371,7 +371,7 @@ describe("HonoResourceServer require middleware", () => {
       accessTokenExpiresAt: new Date(Date.now() + 3600_000),
       client: testClient,
       user: testUser,
-      scope: new BasicScope("posts:read posts:write"),
+      scope: new Scope("posts:read posts:write"),
       claims: {
         roles: ["editor"],
         permissions: ["posts:write"],
@@ -384,7 +384,7 @@ describe("HonoResourceServer require middleware", () => {
       accessToken: "machine",
       accessTokenExpiresAt: new Date(Date.now() + 3600_000),
       client: testClient,
-      scope: new BasicScope("identity:users:read"),
+      scope: new Scope("identity:users:read"),
     },
   } as const;
   const server = new HonoResourceServer<TestClient, TestUser>({

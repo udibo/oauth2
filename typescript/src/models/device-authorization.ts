@@ -1,5 +1,5 @@
 import type { ClientInterface } from "./client.ts";
-import type { ScopeInterface, BasicScope } from "./scope.ts";
+import type { Scope } from "./scope.ts";
 
 /**
  * Device authorization request stored by the service.
@@ -7,11 +7,7 @@ import type { ScopeInterface, BasicScope } from "./scope.ts";
  * Contains all the information needed to complete the device flow
  * once the user has authorized the request.
  */
-export interface DeviceAuthorization<
-  Client extends ClientInterface,
-  User,
-  Scope extends ScopeInterface = BasicScope,
-> {
+export interface DeviceAuthorization<Client extends ClientInterface, User> {
   /** The device verification code. */
   deviceCode: string;
   /** The user verification code (displayed to the user). */

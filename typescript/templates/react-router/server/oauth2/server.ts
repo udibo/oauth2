@@ -33,7 +33,7 @@ import {
 } from "@udibo/oauth2/hono/bff";
 import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
 import { DirectClient } from "@udibo/oauth2/client";
-import type { BasicScope } from "@udibo/oauth2/server";
+import type { Scope } from "@udibo/oauth2/server";
 import {
   type AuthorizationCode,
   AuthorizationCodeGrant,
@@ -134,7 +134,7 @@ class SessionBoundCodeService implements AuthorizationCodeServiceInterface<
   generateCode(
     client: AppClient,
     user: AppUser,
-    scope?: BasicScope | null,
+    scope?: Scope | null,
   ): Promise<string> {
     return this.#codes.generateCode(client, user, scope);
   }
@@ -142,7 +142,7 @@ class SessionBoundCodeService implements AuthorizationCodeServiceInterface<
   expiresAt(
     client: AppClient,
     user: AppUser,
-    scope?: BasicScope | null,
+    scope?: Scope | null,
   ): Promise<Date> {
     return this.#codes.expiresAt(client, user, scope);
   }
