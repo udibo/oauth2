@@ -46,7 +46,7 @@ func TestIssuerAuthenticationControls(t *testing.T) {
 		{"", "9007199254740992", true, &now, "invalid_request"},
 	} {
 		again, event, alter = tc.active, tc.event, true
-		q := url.Values{"client_id": {"app"}, "redirect_uri": {"https://preview-one.example.org/cb"}, "response_type": {"code"}, "code_challenge_method": {"S256"}, "code_challenge": {oauth2.S256Challenge(oauth2.NewVerifier())}, "prompt": {tc.prompt}, "max_age": {tc.age}}
+		q := url.Values{"state": {"test-state"}, "client_id": {"app"}, "redirect_uri": {"https://preview-one.example.org/cb"}, "response_type": {"code"}, "code_challenge_method": {"S256"}, "code_challenge": {oauth2.S256Challenge(oauth2.NewVerifier())}, "prompt": {tc.prompt}, "max_age": {tc.age}}
 		r := httptest.NewRequest("GET", "/authorize?"+q.Encode(), nil)
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)

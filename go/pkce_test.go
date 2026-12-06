@@ -56,7 +56,7 @@ func TestPKCERegistration(t *testing.T) {
 		{"omitted", oauth2.S256Challenge(v), true}, {"custom", "custom:" + oauth2.S256Challenge(v), true}, {"custom", "", false}, {"", oauth2.S256Challenge(v), false},
 		{"plain", v, false}, {"unsafe", "unused", false}, {"S256", "short", false},
 	} {
-		q := url.Values{"response_type": {"code"}, "redirect_uri": {callback}, "client_id": {"app"}, "code_challenge": {tc.challenge}}
+		q := url.Values{"state": {"test-state"}, "response_type": {"code"}, "redirect_uri": {callback}, "client_id": {"app"}, "code_challenge": {tc.challenge}}
 		if tc.method != "omitted" {
 			q.Set("code_challenge_method", tc.method)
 		}
@@ -83,5 +83,64 @@ func TestPKCERegistration(t *testing.T) {
 	opts.AuthorizationCode.ExtraChallengeMethods = oauth2.ChallengeMethods{"S256": func(string) string { return "fixed" }}
 	if _, err := oauth2.NewAuthorizationServer(opts); err == nil {
 		t.Fatal("replaced the built-in method")
+	}
+}
+
+func TestAuthorizationRequestRefusals(t *testing.T) {
+	store, _, now := memoryFixture(t)
+	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{
+		Issuer: "https://issuer.example", IsPublicSuffix: oauth2.IsPublicSuffix,
+		Services: oauth2.ServerServices{Clock: now, Clients: &browserClients{}, Tokens: store, AuthorizationCodes: store},
+		AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
+			t.Fatal("invalid request reached the approval callback")
+			return oauth2.AuthorizationApproval{}, nil
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, field, value, code, detail string }{
+		{"missing state", "state", "", "invalid_request", "state required"},
+		{"empty state", "state", "empty", "invalid_request", "state required"},
+		{"missing response type", "response_type", "", "invalid_request", "response_type required"},
+		{"missing challenge", "code_challenge", "", "invalid_request", "code_challenge required"},
+		{"unsupported request object", "request", "unsupported", "request_not_supported", ""},
+		{"unregistered redirect", "redirect_uri", "https://unregistered.example/cb", "unauthorized_client", "redirect_uri not authorized"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const callback = "https://preview-one.example.org/cb"
+			q := url.Values{"response_type": {"code"}, "client_id": {"app"}, "redirect_uri": {callback}, "state": {"test-state"}, "code_challenge": {oauth2.S256Challenge(oauth2.NewVerifier())}}
+			switch tc.value {
+			case "":
+				q.Del(tc.field)
+			case "empty":
+				q.Set(tc.field, "")
+			default:
+				q.Set(tc.field, tc.value)
+			}
+			if tc.field == "request" {
+				q.Del("state")
+			}
+			w := httptest.NewRecorder()
+			server.ServeHTTP(w, httptest.NewRequest("GET", "/authorize?"+q.Encode(), nil))
+			if tc.field == "redirect_uri" {
+				var body struct {
+					Code   string `json:"error"`
+					Detail string `json:"error_description"`
+				}
+				if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusBadRequest || w.Header().Get("Location") != "" || body.Code != tc.code || body.Detail != tc.detail {
+					t.Fatal(w.Code, w.Header(), w.Body.String(), err)
+				}
+				return
+			}
+			location, err := w.Result().Location()
+			if err != nil || w.Code != http.StatusFound {
+				t.Fatal(w.Code, err)
+			}
+			params := location.Query()
+			if location.Scheme+"://"+location.Host+location.Path != callback || params.Get("error") != tc.code || !strings.Contains(params.Get("error_description"), tc.detail) || params.Has("code") || params.Get("iss") != "https://issuer.example" || params.Has("state") != (q.Get("state") != "") {
+				t.Fatal(location)
+			}
+		})
 	}
 }
