@@ -1,3 +1,9 @@
+## [0.113.3](https://github.com/udibo/oauth2/compare/0.113.2...0.113.3) (2026-12-06)
+
+### Bug Fixes
+
+* **server:** refuse introspection by a public client ([#653](https://github.com/udibo/oauth2/issues/653)) ([1794c94](https://github.com/udibo/oauth2/commit/1794c94dc056661602f74972dd3d84bde2b02d51)), closes [#319](https://github.com/udibo/oauth2/issues/319)
+
 ## [0.113.2](https://github.com/udibo/oauth2/compare/0.113.1...0.113.2) (2026-12-06)
 
 ### Bug Fixes
