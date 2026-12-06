@@ -228,8 +228,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	unsafe := r.Method != "GET" && r.Method != "HEAD"
 	proxy := h.opts.ProxyBase != "" && h.opts.Proxy.matches(r.URL.EscapedPath())
 	protected := r.URL.Path == h.opts.Paths.Session || unsafe && (proxy || r.URL.Path == h.opts.Paths.Logout)
-	csrf := r.Header.Values(h.opts.CSRF.Header)
-	if protected && h.readBrowserCookie(r, sessionCookie) != "" && (len(csrf) != 1 || strings.TrimSpace(csrf[0]) == "" || h.opts.CSRF.Value != "" && h.opts.CSRF.Value != csrf[0]) {
+	if protected && h.readBrowserCookie(r, sessionCookie) != "" && !h.csrfOK(r) {
 		writeJSON(w, 403, map[string]string{"error": "csrf_validation_failed"})
 		return
 	}
@@ -545,51 +544,14 @@ func (h *Handler) proxy(w http.ResponseWriter, r *http.Request) error {
 	}
 	copyProxyRequestHeaders(out.Header, r.Header, h.proxyHeaders)
 	var res *http.Response
-	err = h.opts.Sessions.WithRefreshLock(r.Context(), h.readBrowserCookie(r, sessionCookie), func(lease SessionLease) error {
-		s, err := lease.Read(r.Context())
-		if err != nil {
-			return err
-		}
-		if s == nil {
-			return ErrSession
-		}
-		token := s.token()
-		save := func(next *oauth2.ClientToken) error {
-			// Keep the ID token from the authenticated sign-in for RP logout.
-			updated := bundle(next)
-			updated.IDToken = s.Tokens.IDToken
-			s.Tokens = updated
-			s.RefreshToken = next.RefreshToken
-			s.UpdatedAt = h.opts.Clock().UnixMilli()
-			return lease.Update(r.Context(), *s)
-		}
-		now := h.opts.Clock()
-		if oauth2.StoredExpired(now, token.ExpiresAt, 0) || token.RefreshToken != "" && oauth2.StoredExpired(now.Add(h.refreshSkew), token.ExpiresAt, 0) {
-			if token.RefreshToken == "" {
-				return ErrSession
-			}
-			token, err = h.opts.Client.Refresh(r.Context(), token.RefreshToken)
-			if err != nil {
-				return refreshFailure(r.Context(), lease, err)
-			}
-			if err = save(token); err != nil {
-				return err
-			}
+	err = h.withSessionToken(r.Context(), h.opts.Sessions, h.readBrowserCookie(r, sessionCookie), func(token *oauth2.ClientToken, refreshed bool) (*oauth2.ClientToken, error) {
+		if refreshed || h.opts.Proxy.DisableRetryOn401 {
 			res, err = h.opts.Client.DoResource(r.Context(), out, h.upstreamOrigin, token)
-			return err
+			return nil, err
 		}
-		if h.opts.Proxy.DisableRetryOn401 {
-			res, err = h.opts.Client.DoResource(r.Context(), out, h.upstreamOrigin, token)
-			return err
-		}
-		var next *oauth2.ClientToken
-		res, next, err = h.opts.Client.DoResourceWithRefresh(r.Context(), out, h.upstreamOrigin, token)
-		if next != nil && next != token {
-			if saveErr := save(next); saveErr != nil {
-				return saveErr
-			}
-		}
-		return refreshFailure(r.Context(), lease, err)
+		var updated *oauth2.ClientToken
+		res, updated, err = h.opts.Client.DoResourceWithRefresh(r.Context(), out, h.upstreamOrigin, token)
+		return updated, err
 	})
 	if res != nil {
 		defer res.Body.Close()

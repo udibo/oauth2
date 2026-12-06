@@ -398,6 +398,13 @@ and connection-specific fields on every request. Repeated allowed fields
 keep their order. `BoundedSessionStore.MaxAge` lets the handler reject a
 browser cookie lifetime shorter than the store's advertised lifetime.
 
+`bff.Handler.Protect` verifies a local request through the configured
+resource reader and supplies `oauth2.RequestToken` to the application. An
+explicit request credential goes directly to the verifier. Cookie-backed
+calls require the configured CSRF header, and unsafe methods require the
+trusted origin. `AttachToken` is available for other trusted middleware.
+Both middleware paths share the proxy's refresh lease and support DPoP.
+
 `bff.Handler` serves login, callback, session and logout under `/auth`.
 The browser receives an opaque Secure, HttpOnly cookie with SameSite=Lax by
 default. Applications may set `SessionCookieSameSite`. The pending cookie

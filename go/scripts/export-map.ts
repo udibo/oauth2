@@ -113,6 +113,7 @@ const implemented: Record<string, string> = {
   BaseLoginOptions: "returnTo argument to bff.Client.LoginURL", LoginRedirect: "URL returned by bff.Client.LoginURL or ClientSession.Authorize",
   LogoutOptions: "returnTo argument to bff.Client.Logout", LogoutRedirect: "URL returned by bff.Client.Logout or DirectClient.EndSessionURL",
   SessionState: "bff.SessionState", SIGNED_OUT: "zero bff.SessionState", UserInfoClaims: "map[string]json.RawMessage",
+  HonoBffResourceServer: "bff.Handler.Protect with ResourceServerOptions",
   HonoBffPaths: "bff.Paths", HonoBffCsrfOptions: "bff.CSRFOptions with origin checks",
   AuthorizationCallbackResult: "ClientExchange from DirectClient.CallbackStoredResult",
   ExchangeOptions: "storage, browser binding and redirect parameters to DirectClient.CallbackStoredResult",

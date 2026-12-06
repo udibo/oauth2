@@ -308,10 +308,13 @@ func (c *DirectClient) DoBearer(ctx context.Context, req *http.Request, resource
 	return c.DoResource(ctx, req, resourceOrigin, token)
 }
 
-// DoResource sends a bearer or DPoP credential only to the trusted resource
-// origin. Each sender-constrained request receives a fresh proof.
-func (c *DirectClient) DoResource(ctx context.Context, req *http.Request, resourceOrigin string, token *ClientToken) (result *http.Response, failure error) {
-	defer finishClientExchange(ctx, &failure)
+// AuthorizeResourceRequest creates a request with a session credential for a
+// trusted origin. It supports in-process resource handlers and signs a fresh
+// DPoP proof for sender-constrained credentials.
+func (c *DirectClient) AuthorizeResourceRequest(ctx context.Context, req *http.Request, resourceOrigin string, token *ClientToken) (*http.Request, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if req == nil || req.URL == nil || token == nil || token.AccessToken == "" || StoredExpired(c.options.Clock(), token.ExpiresAt, 0) {
 		return nil, errors.New("missing or expired bearer credential")
 	}
@@ -340,6 +343,17 @@ func (c *DirectClient) DoResource(ctx context.Context, req *http.Request, resour
 		out.Header.Set("Authorization", "Bearer "+token.AccessToken)
 	default:
 		return nil, errors.New("token binding mismatch")
+	}
+	return out, nil
+}
+
+// DoResource sends a bearer or DPoP credential only to the trusted resource
+// origin. Each sender-constrained request receives a fresh proof.
+func (c *DirectClient) DoResource(ctx context.Context, req *http.Request, resourceOrigin string, token *ClientToken) (result *http.Response, failure error) {
+	defer finishClientExchange(ctx, &failure)
+	out, err := c.AuthorizeResourceRequest(ctx, req, resourceOrigin, token)
+	if err != nil {
+		return nil, err
 	}
 	res, err := c.http.Do(out)
 	if err != nil || c.options.DPoPKey == nil || res.StatusCode != http.StatusUnauthorized || !reportsChallengeError(res.Header.Values("WWW-Authenticate"), "DPoP", "use_dpop_nonce") {
