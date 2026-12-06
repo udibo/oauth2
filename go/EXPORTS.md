@@ -111,8 +111,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AuthorizationServerOptions` | AuthorizationServerOptions | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `RotatedOutRevocationEvent` | RefreshFamilyEvent | Available |
 | `AuthorizeAuthenticationRequest` | AuthorizationPrompt | Available |
-| `AuthenticateUserFn` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `HandleConsentFn` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthenticateUserFn` | AuthorizationCodeGrant.Authenticate | Available |
+| `HandleConsentFn` | AuthorizationCodeGrant.Consent | Available |
 | `ResolvedEndpoints` | AuthorizationServer.EndpointURL | Available |
 | `EndpointKey` | ServerEndpoint | Available |
 | `BUILT_IN_GRANT_TYPES` | BuiltInGrantTypes | Available |
@@ -834,20 +834,20 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `MemoryAuthorizationServerGrants` | oauthtest.ServerOptions.Grants | Available |
 | `MemoryAuthorizationServerHarness` | oauthtest.Server | Available |
 | `MemoryAuthorizationServerUserSeed` | oauthtest.UserFixture | Available |
-| `createFakeTenant` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `FakeTenant` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `FakeTenantClient` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `FakeTenantGrant` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `createFakeTenant` | tenant.New | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
+| `FakeTenant` | tenant.Tenant | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
+| `FakeTenantClient` | tenant.Client | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
+| `FakeTenantGrant` | tenant.Grant | Available |
 | `FakeTenantLinkedAccount` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `FakeTenantMachinePermission` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `FakeTenantMembership` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `FakeTenantOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `FakeTenantOrganization` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `FakeTenantOrganizationRole` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `FakeTenantMachinePermission` | tenant.Client.MachinePermissions | Available |
+| `FakeTenantMembership` | tenant.Membership | Available |
+| `FakeTenantOptions` | tenant.Options | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
+| `FakeTenantOrganization` | tenant.Organization | Available |
+| `FakeTenantOrganizationRole` | tenant.OrganizationRole | Available |
 | `FakeTenantSignIn` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `FakeTenantSubject` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `FakeTenantTokenRequest` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `FakeTenantUser` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `FakeTenantSubject` | tenant.Subject | Available |
+| `FakeTenantTokenRequest` | tenant.TokenRequest | Available |
+| `FakeTenantUser` | tenant.User | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
 | `TestPasskeyAlgorithm` | passkey.Algorithm | Available |
 | `TestPasskeyAuthenticateOptions` | credential ID passed to oauthtest.PasskeyAuthenticator.Authenticate | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
 | `TestPasskeyAuthenticator` | oauthtest.PasskeyAuthenticator | Available |

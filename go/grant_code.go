@@ -2,7 +2,6 @@ package oauth2
 
 import (
 	"context"
-
 	"errors"
 	"io"
 	"mime"
@@ -63,7 +62,30 @@ func NewAuthorizationCodeIssuer(clock Clock, lifetime time.Duration) (Authorizat
 	}, nil
 }
 
+// AuthenticationResult identifies a signed-in user and their previous consent,
+// or provides an HTTP response to continue signing in.
+type AuthenticationResult struct {
+	User            User
+	AuthorizedScope Scope
+	Authentication  *AuthenticationContext
+	Reauthenticated bool
+	Interaction     http.Handler
+}
+
+// ConsentResult approves the accepted scope, optionally narrows it, or
+// supplies an interactive response. Its zero value refuses the request.
+type ConsentResult struct {
+	Approved    bool
+	Scope       Scope
+	Interaction http.Handler
+}
+
 type AuthorizationCodeGrant struct {
+	// Authenticate and Consent are the separate login and consent callbacks.
+	// Use them in place of Approve. Without Consent, Authenticate must report
+	// prior authorization for the accepted scope.
+	Authenticate func(context.Context, *http.Request, AuthorizationPrompt) (AuthenticationResult, error)
+	Consent      func(context.Context, *http.Request, AuthorizationPrompt, User, Scope) (ConsentResult, error)
 	// IssueCode defaults to NewAuthorizationCodeIssuer with the server clock.
 	IssueCode AuthorizationCodeIssuer
 	OnReuse   func(context.Context, CodeReuseEvent)
@@ -211,11 +233,15 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	code, err := s.issueCode(r, reg, q)
+	result, err := s.issueCode(r, reg, q)
 	if err != nil {
 		fixed.Set("error", ProtocolError(err).Code())
 	} else {
-		fixed.Set("code", code)
+		if result.interaction != nil {
+			result.interaction.ServeHTTP(w, r)
+			return
+		}
+		fixed.Set("code", result.code)
 	}
 	if q.Has("state") {
 		fixed.Set("state", q.Get("state"))
@@ -226,26 +252,45 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 	w.WriteHeader(http.StatusFound)
 }
 
-func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, q url.Values) (string, error) {
+type authorizationResult struct {
+	code        string
+	interaction http.Handler
+}
+
+func interactionResult(prompt AuthorizationPrompt, handler http.Handler, silentError string) (authorizationResult, error) {
+	if slices.Contains(prompt.Prompt, "none") {
+		return authorizationResult{}, oauthFailure(silentError)
+	}
+	return authorizationResult{interaction: handler}, nil
+}
+
+func (p AuthorizationPrompt) clone() AuthorizationPrompt {
+	p.Prompt = slices.Clone(p.Prompt)
+	p.ACRValues = slices.Clone(p.ACRValues)
+	p.MaxAgeSeconds = copyPtr(p.MaxAgeSeconds)
+	return p
+}
+
+func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, q url.Values) (authorizationResult, error) {
 	if !slices.Contains(reg.GrantTypes, "authorization_code") {
-		return "", oauthFailure("unauthorized_client")
+		return authorizationResult{}, oauthFailure("unauthorized_client")
 	}
 	if q.Get("response_type") != "code" {
-		return "", oauthFailure("unsupported_response_type")
+		return authorizationResult{}, oauthFailure("unsupported_response_type")
 	}
 	if q.Has("request") {
-		return "", oauthFailure("request_not_supported")
+		return authorizationResult{}, oauthFailure("request_not_supported")
 	}
 	if q.Has("request_uri") {
-		return "", oauthFailure("request_uri_not_supported")
+		return authorizationResult{}, oauthFailure("request_uri_not_supported")
 	}
 	for _, name := range []string{"dpop_jkt", "claims", "authorization_details", "id_token_hint"} {
 		if q.Has(name) {
-			return "", oauthFailure("invalid_request")
+			return authorizationResult{}, oauthFailure("invalid_request")
 		}
 	}
 	if q.Has("response_mode") && q.Get("response_mode") != "query" {
-		return "", oauthFailure("invalid_request")
+		return authorizationResult{}, oauthFailure("invalid_request")
 	}
 	challenge := q.Get("code_challenge")
 	method := q.Get("code_challenge_method")
@@ -253,95 +298,134 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 		method = "S256"
 	}
 	if method == "" || s.options.AuthorizationCode.ExtraChallengeMethods.Lookup(method) == nil || !ValidCodeChallenge(challenge, method) {
-		return "", oauthFailure("invalid_request")
+		return authorizationResult{}, oauthFailure("invalid_request")
 	}
 	scope, err := scopeParameter(q)
 	if err != nil {
-		return "", err
+		return authorizationResult{}, err
 	}
 	if s.scopes.Present() && !s.scopes.Contains(scope) {
-		return "", oauthFailure("invalid_scope")
+		return authorizationResult{}, oauthFailure("invalid_scope")
 	}
 	prompt := authenticationValues(q.Get("prompt"))
 	if !validSubset(prompt, []string{"none", "login", "consent"}) || slices.Contains(prompt, "none") && len(prompt) != 1 {
-		return "", oauthFailure("invalid_request")
+		return authorizationResult{}, oauthFailure("invalid_request")
 	}
 	requestedResource, err := ResourceIndicator(q)
 	if err != nil {
-		return "", err
+		return authorizationResult{}, err
 	}
 	authPrompt := AuthorizationPrompt{RedirectURI: q.Get("redirect_uri"), Resource: requestedResource, Client: reg.Client, Scope: scope, Prompt: prompt, ACRValues: authenticationValues(q.Get("acr_values"))}
 	if raw := q.Get("max_age"); raw != "" {
 		age, err := strconv.ParseUint(raw, 10, 53)
 		if err != nil {
-			return "", oauthFailure("invalid_request")
+			return authorizationResult{}, oauthFailure("invalid_request")
 		}
 		authPrompt.MaxAgeSeconds = new(int64(age))
 	}
 	if scope.Has("openid") && (s.options.SigningKeys == nil || reg.IDTokenAlgorithm != "" && !slices.Contains(s.options.SigningKeys.algorithms, reg.IDTokenAlgorithm)) {
-		return "", oauthFailure("invalid_scope")
+		return authorizationResult{}, oauthFailure("invalid_scope")
 	}
-	callbackPrompt := authPrompt
-	callbackPrompt.Prompt = slices.Clone(authPrompt.Prompt)
-	callbackPrompt.MaxAgeSeconds = copyPtr(authPrompt.MaxAgeSeconds)
-	approval, err := s.options.AuthorizationCode.Approve(r.Context(), r, callbackPrompt)
-	if err != nil {
-		return "", err
+	grant := s.options.AuthorizationCode
+	var approval AuthorizationApproval
+	var previous Scope
+	if grant.Authenticate != nil {
+		auth, err := grant.Authenticate(r.Context(), r, authPrompt.clone())
+		if err != nil {
+			return authorizationResult{}, err
+		}
+		if auth.Interaction != nil {
+			if auth.User != nil {
+				return authorizationResult{}, errors.New("login returned both a user and an interaction")
+			}
+			return interactionResult(authPrompt, auth.Interaction, "login_required")
+		}
+		previous = auth.AuthorizedScope
+		approval = AuthorizationApproval{User: auth.User, Scope: scope, Reauthenticated: auth.Reauthenticated, Authentication: copyAuth(auth.Authentication)}
+	} else {
+		approval, err = grant.Approve(r.Context(), r, authPrompt.clone())
+		if err != nil {
+			return authorizationResult{}, err
+		}
 	}
 	if approval.User == nil {
-		return "", oauthFailure("access_denied")
+		return authorizationResult{}, oauthFailure("access_denied")
 	}
 	if !SatisfiesAuthenticationRequest(authPrompt, approval, s.options.Services.Clock()) {
-		return "", oauthFailure("login_required")
+		return authorizationResult{}, oauthFailure("login_required")
 	}
 
 	sub := GrantSubject{Client: reg.Client, User: approval.User, Scope: approval.Scope}
 	if _, err = sub.Subject(); err != nil {
-		return "", err
+		return authorizationResult{}, err
 	}
 	other, err := lookupRegistration(r.Context(), s.options.Services.Clients, approval.User.UserID())
 	if err != nil {
-		return "", err
+		return authorizationResult{}, err
 	}
 	if other != nil {
-		return "", errors.New("user ID collides with a registered client")
+		return authorizationResult{}, errors.New("user ID collides with a registered client")
 	}
 	if !scope.Contains(sub.Scope) {
-		return "", errors.New("approval expanded scope")
+		return authorizationResult{}, errors.New("approval expanded scope")
 	}
 	sub.Scope, err = approvedBoundScope(r.Context(), s.options.Services.Policy, sub)
 	if err != nil {
-		return "", err
+		return authorizationResult{}, err
+	}
+	if grant.Authenticate != nil && (slices.Contains(prompt, "consent") || !previous.Present() || !previous.Contains(sub.Scope)) {
+		if grant.Consent == nil {
+			return authorizationResult{}, oauthFailure("consent_required")
+		}
+		consent, err := grant.Consent(r.Context(), r, authPrompt.clone(), approval.User, sub.Scope)
+		if err != nil {
+			return authorizationResult{}, err
+		}
+		if consent.Interaction != nil {
+			if consent.Approved || consent.Scope.Present() {
+				return authorizationResult{}, errors.New("consent returned both a decision and an interaction")
+			}
+			return interactionResult(authPrompt, consent.Interaction, "consent_required")
+		}
+		if !consent.Approved {
+			return authorizationResult{}, oauthFailure("access_denied")
+		}
+		if consent.Scope.Present() {
+			if !sub.Scope.Contains(consent.Scope) {
+				return authorizationResult{}, errors.New("consent expanded scope")
+			}
+			sub.Scope = consent.Scope
+		}
 	}
 	resource, err := acceptedResource(r.Context(), s.options.Services.ResourcePolicy, sub, "authorization_code", q)
 	if err != nil {
-		return "", err
+		return authorizationResult{}, err
 	}
 	if method == "S256" && len(challenge) != 43 {
-		return "", oauthFailure("invalid_request")
+		return authorizationResult{}, oauthFailure("invalid_request")
 	}
 	value, expiry, err := s.options.AuthorizationCode.IssueCode(r.Context(), sub)
 	if err != nil {
-		return "", err
+		return authorizationResult{}, err
 	}
 	if value == "" || StoredExpired(s.options.Services.Clock(), &expiry, 0) {
-		return "", errors.New("authorization code issuer returned an empty or expired code")
+		return authorizationResult{}, errors.New("authorization code issuer returned an empty or expired code")
 	}
 	code := AuthorizationCode{Resource: resource, GrantSubject: sub, Code: value, RedirectURI: q.Get("redirect_uri"), Challenge: challenge, ChallengeMethod: method, Nonce: q.Get("nonce"), Authentication: copyAuth(approval.Authentication), ExpiresAt: expiry}
 	if err = s.options.Services.AuthorizationCodes.SaveAuthorizationCode(r.Context(), code); err != nil {
-		return "", err
+		return authorizationResult{}, err
 	}
 	if resource != "" {
 		saved, err := s.options.Services.AuthorizationCodes.GetAuthorizationCode(r.Context(), code.Code)
 		if err != nil {
-			return "", err
+			return authorizationResult{}, err
 		}
 		if saved == nil || saved.Resource != resource {
 			_, err = s.options.Services.AuthorizationCodes.ConsumeAuthorizationCode(r.Context(), code.Code)
-			return "", errors.Join(errors.New("authorization store lost the requested resource"), err)
+			return authorizationResult{}, errors.Join(errors.New("authorization store lost the requested resource"), err)
 		}
 	}
-	return code.Code, nil
+	return authorizationResult{code: code.Code}, nil
 }
 
 func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {

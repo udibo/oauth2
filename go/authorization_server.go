@@ -214,8 +214,8 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	}
 	server := &AuthorizationServer{routes: routes, options: o, scopes: supported, grants: make(map[GrantType]ServerGrant)}
 	if g := o.AuthorizationCode; g != nil {
-		if s.AuthorizationCodes == nil || g.Approve == nil {
-			return nil, errors.New("authorization code grant requires an atomic code store and approval handler")
+		if s.AuthorizationCodes == nil || (g.Approve == nil) == (g.Authenticate == nil) || g.Consent != nil && g.Authenticate == nil {
+			return nil, errors.New("authorization code grant requires an atomic code store and either Approve or Authenticate with optional Consent")
 		}
 		copied := *g
 		if copied.IssueCode == nil {
