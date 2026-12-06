@@ -21,13 +21,36 @@ import (
 )
 
 var (
-	ErrInvalid = errors.New("invalid passkey response")
-	ErrExpired = errors.New("unknown, expired or spent ceremony")
-	ErrLimit   = errors.New("passkey limit reached")
-	ErrReplay  = errors.New("passkey changed during verification")
+	ErrInvalid   = errors.New("invalid passkey response")
+	ErrExpired   = errors.New("unknown, expired or spent ceremony")
+	ErrLimit     = errors.New("passkey limit reached")
+	ErrReplay    = errors.New("passkey changed during verification")
+	ErrDuplicate = fmt.Errorf("%w: credential already registered", ErrInvalid)
+	ErrUnknown   = fmt.Errorf("%w: credential is unknown to the relying party", ErrInvalid)
+	ErrSignCount = fmt.Errorf("%w: authenticator counter did not advance", ErrReplay)
 )
 
+// Algorithm is a COSE algorithm identifier for WebAuthn registration.
+type Algorithm int
+
+const (
+	EdDSA   Algorithm = -8
+	ES256   Algorithm = -7
+	RS256   Algorithm = -257
+	MLDSA44 Algorithm = -48
+	MLDSA65 Algorithm = -49
+	MLDSA87 Algorithm = -50
+	// AMR denotes proof of possession in an OIDC authentication methods claim.
+	AMR = "pop"
+)
+
+// DefaultAlgorithms returns the registration preferences in wire order.
+func DefaultAlgorithms() []Algorithm { return []Algorithm{EdDSA, ES256, RS256} }
+
 type Options struct {
+	// Algorithms selects the allowed registration keys, in preference order.
+	// Existing credentials remain usable on toolchains able to verify them.
+	Algorithms []Algorithm
 	RPID, Name string
 	Origins    []string
 	Store      Store
@@ -52,6 +75,28 @@ func New(o Options) (*Service, error) {
 		}
 	}
 	o.Origins = slices.Clone(o.Origins)
+	if o.Algorithms == nil {
+		o.Algorithms = DefaultAlgorithms()
+	} else {
+		o.Algorithms = slices.Clone(o.Algorithms)
+	}
+	if len(o.Algorithms) == 0 {
+		return nil, errors.New("missing registration algorithms")
+	}
+	for i, alg := range o.Algorithms {
+		if slices.Contains(o.Algorithms[:i], alg) {
+			return nil, errors.New("duplicate registration algorithm")
+		}
+		switch alg {
+		case EdDSA, ES256, RS256:
+		case MLDSA44, MLDSA65, MLDSA87:
+			if !supportsMLDSA {
+				return nil, errors.New("ML-DSA passkeys require Go 1.27 or later")
+			}
+		default:
+			return nil, errors.New("unsupported registration algorithm")
+		}
+	}
 	if o.TTL == 0 {
 		o.TTL = 5 * time.Minute
 	}
@@ -120,8 +165,8 @@ func (s *Service) BeginRegistration(ctx context.Context, session string, u User)
 		u.DisplayName = u.Name
 	}
 	params := []map[string]any{}
-	for _, alg := range []int{-8, -7, -257} {
-		params = append(params, map[string]any{"type": "public-key", "alg": alg})
+	for _, alg := range s.opts.Algorithms {
+		params = append(params, map[string]any{"type": "public-key", "alg": int(alg)})
 	}
 	return s.start(ctx, session, u.ID, "registration", map[string]any{
 		"rp": map[string]string{"id": s.opts.RPID, "name": s.opts.Name}, "user": map[string]string{"id": base64.RawURLEncoding.EncodeToString([]byte(u.ID)), "name": u.Name, "displayName": u.DisplayName},
@@ -152,20 +197,28 @@ func (s *Service) take(ctx context.Context, id, session, user, kind string) (*Ch
 	}
 	return c, nil
 }
-func strongKey(raw []byte) bool {
+func credentialAlgorithm(raw []byte) Algorithm {
 	key, err := webauthncose.ParsePublicKey(raw)
 	if err != nil {
-		return false
+		return 0
 	}
 	switch k := key.(type) {
 	case webauthncose.OKPPublicKeyData:
-		return k.Algorithm == -8 && k.Curve == 6
+		if k.Algorithm == int64(EdDSA) && k.Curve == 6 {
+			return EdDSA
+		}
 	case webauthncose.EC2PublicKeyData:
-		return k.Algorithm == -7 && k.Curve == 1
+		if k.Algorithm == int64(ES256) && k.Curve == 1 {
+			return ES256
+		}
 	case webauthncose.RSAPublicKeyData:
-		return k.Algorithm == -257 && new(big.Int).SetBytes(k.Modulus).BitLen() >= 2048
+		if k.Algorithm == int64(RS256) && new(big.Int).SetBytes(k.Modulus).BitLen() >= 2048 {
+			return RS256
+		}
+	default:
+		return mlDSAAlgorithm(key)
 	}
-	return false
+	return 0
 }
 
 type RegistrationResponse struct {
@@ -181,6 +234,7 @@ type RegistrationResponse struct {
 type Verification struct {
 	UserID, CredentialID string
 	UserVerified         bool
+	Credential           Credential `json:"-"`
 }
 
 // FinishRegistration consumes the ceremony before validating the reply. An
@@ -218,7 +272,7 @@ func (s *Service) FinishRegistration(ctx context.Context, ceremony, session, use
 	}
 	var data protocol.AuthenticatorData
 	rp := sha256.Sum256([]byte(c.RPID))
-	if data.Unmarshal(authData) != nil || !data.Flags.HasAttestedCredentialData() || data.Verify(rp[:], nil, false, true) != nil || data.Flags.HasBackupState() && !data.Flags.HasBackupEligible() || !strongKey(data.AttData.CredentialPublicKey) {
+	if data.Unmarshal(authData) != nil || !data.Flags.HasAttestedCredentialData() || data.Verify(rp[:], nil, false, true) != nil || data.Flags.HasBackupState() && !data.Flags.HasBackupEligible() || !slices.Contains(s.opts.Algorithms, credentialAlgorithm(data.AttData.CredentialPublicKey)) {
 		return nil, ErrInvalid
 	}
 	if enc.EncodeToString(data.AttData.CredentialID) != reply.ID {
@@ -233,10 +287,13 @@ func (s *Service) FinishRegistration(ctx context.Context, ceremony, session, use
 	if added == LimitReached {
 		return nil, ErrLimit
 	}
+	if added == Duplicate {
+		return nil, ErrDuplicate
+	}
 	if added != Added {
 		return nil, ErrInvalid
 	}
-	return &Verification{user, cred.ID, data.Flags.HasUserVerified()}, nil
+	return &Verification{UserID: user, CredentialID: cred.ID, UserVerified: data.Flags.HasUserVerified(), Credential: clone(cred)}, nil
 }
 
 // FinishAuthentication verifies the signed WebAuthn assertion against the
@@ -265,7 +322,10 @@ func (s *Service) FinishAuthentication(ctx context.Context, ceremony, session, u
 	if err != nil {
 		return nil, err
 	}
-	if cred == nil || cred.ID != id || cred.UserID == "" || cred.RPID != c.RPID || user != "" && cred.UserID != user || !handle.matches(cred.UserID) || !strongKey(cred.PublicKey) {
+	if cred == nil || cred.RPID != c.RPID {
+		return nil, ErrUnknown
+	}
+	if cred.ID != id || cred.UserID == "" || user != "" && cred.UserID != user || !handle.matches(cred.UserID) || credentialAlgorithm(cred.PublicKey) == 0 {
 		return nil, ErrInvalid
 	}
 	data := p.Response.AuthenticatorData
@@ -276,14 +336,19 @@ func (s *Service) FinishAuthentication(ctx context.Context, ceremony, session, u
 		return nil, ErrInvalid
 	}
 	if (data.Counter != 0 || cred.Counter != 0) && data.Counter <= cred.Counter {
-		return nil, ErrReplay
+		return nil, ErrSignCount
 	}
-	ok, err := s.opts.Store.RecordUse(ctx, id, Use{UserID: cred.UserID, RPID: cred.RPID, PublicKey: cred.PublicKey, Previous: cred.Counter, Counter: data.Counter, BackedUp: data.Flags.HasBackupState(), At: s.opts.Clock()})
+	usedAt := s.opts.Clock()
+	ok, err := s.opts.Store.RecordUse(ctx, id, Use{UserID: cred.UserID, RPID: cred.RPID, PublicKey: cred.PublicKey, Previous: cred.Counter, Counter: data.Counter, BackedUp: data.Flags.HasBackupState(), At: usedAt})
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
 		return nil, ErrReplay
 	}
-	return &Verification{cred.UserID, id, data.Flags.HasUserVerified()}, nil
+	updated := clone(*cred)
+	updated.Counter = data.Counter
+	updated.BackedUp = data.Flags.HasBackupState()
+	updated.LastUsedAt = &usedAt
+	return &Verification{UserID: cred.UserID, CredentialID: id, UserVerified: data.Flags.HasUserVerified(), Credential: updated}, nil
 }

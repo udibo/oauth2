@@ -81,6 +81,11 @@ func client(t *testing.T, kind string, c *passkey.Ceremony, site string) []byte 
 }
 func (a *authenticator) register(t *testing.T, stmt any) (*passkey.Verification, error) {
 	t.Helper()
+	pub := a.priv.Public().(ed25519.PublicKey)
+	return a.registerKey(t, toCBOR(t, map[int]any{1: 1, 3: -8, -1: 6, -2: []byte(pub)}), stmt)
+}
+func (a *authenticator) registerKey(t *testing.T, key []byte, stmt any) (*passkey.Verification, error) {
+	t.Helper()
 	u := passkey.User{ID: "alice", Name: "Alice"}
 	c, err := a.s.BeginRegistration(t.Context(), "browser", u)
 	if err != nil {
@@ -90,8 +95,7 @@ func (a *authenticator) register(t *testing.T, stmt any) (*passkey.Verification,
 	raw = append(raw, make([]byte, 16)...)
 	raw = binary.BigEndian.AppendUint16(raw, uint16(len(a.id)))
 	raw = append(raw, a.id...)
-	pub := a.priv.Public().(ed25519.PublicKey)
-	raw = append(raw, toCBOR(t, map[int]any{1: 1, 3: -8, -1: 6, -2: []byte(pub)})...)
+	raw = append(raw, key...)
 	id := enc.EncodeToString(a.id)
 	response := passkey.RegistrationResponse{ID: id, RawID: id, Type: "public-key"}
 	response.Response.ClientData = enc.EncodeToString(client(t, "webauthn.create", c, origin))
