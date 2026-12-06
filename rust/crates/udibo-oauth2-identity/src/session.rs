@@ -80,7 +80,9 @@ pub trait ListableSessionService: RevocableSessionService {
 
 /// Whether a session authenticated within `max_age` of `now`: a step-up
 /// check for sensitive actions. An `authenticated_at` at or before the Unix
-/// epoch means unknown and is never recent; one after `now` is recent.
+/// epoch means unknown and is never recent. One after `now` (another
+/// server's clock running ahead) is recent only while it is within `max_age`
+/// of `now`, so a corrupt far-future time never passes.
 ///
 /// ```
 /// use std::time::{Duration, SystemTime};
@@ -101,7 +103,7 @@ pub fn is_recently_authenticated(
     }
     match now.duration_since(authenticated_at) {
         Ok(age) => age <= max_age,
-        Err(_) => true,
+        Err(ahead) => ahead.duration() <= max_age,
     }
 }
 
@@ -142,9 +144,14 @@ mod tests {
     }
 
     #[test]
-    fn treats_a_timestamp_after_now_as_recent() {
+    fn treats_a_timestamp_after_now_as_recent_only_within_max_age() {
         assert!(is_recently_authenticated(
             at(NOW + FIVE_MIN),
+            FIVE_MIN,
+            at(NOW)
+        ));
+        assert!(!is_recently_authenticated(
+            at(NOW + FIVE_MIN + Duration::from_millis(1)),
             FIVE_MIN,
             at(NOW)
         ));

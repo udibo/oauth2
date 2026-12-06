@@ -51,3 +51,21 @@ scenarios:
           json: { error: server_error }
           location: null
           set_cookie: {}
+
+  - id: bff.sign-in.discovery-error-not-relayed
+    title: An OAuth error the issuer answers discovery with is not relayed to the browser
+    steps:
+      - fake:
+          "GET /.well-known/openid-configuration": { status: 403, json: { error: access_denied, error_description: issuer-chosen-text, error_uri: "https://evil.example/doc" } }
+          "GET /.well-known/oauth-authorization-server": { status: 403, json: { error: access_denied, error_description: issuer-chosen-text, error_uri: "https://evil.example/doc" } }
+      - browser: GET /auth/login
+        expect:
+          status: 500
+          json:
+            error: server_error
+            error_description: { $not: issuer-chosen-text }
+            detail: { $not: issuer-chosen-text }
+            error_uri: { $absent: true }
+            type: { $not: "https://evil.example/doc" }
+          location: null
+          set_cookie: {}

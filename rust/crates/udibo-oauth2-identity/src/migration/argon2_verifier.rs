@@ -3,8 +3,9 @@ use async_trait::async_trait;
 use udibo_oauth2::crypto::constant_time_eq;
 
 use super::{
-    LegacyPasswordVerifier, MAX_ENCODED_LENGTH, MAX_HASH_BYTES, MAX_SALT_BYTES, MIN_HASH_BYTES,
-    PasswordNotCheckedError, decimal, is_strict_phc, parse_phc,
+    DEFAULT_MAX_CONCURRENT, LegacyPasswordVerifier, MAX_ENCODED_LENGTH, MAX_HASH_BYTES,
+    MAX_SALT_BYTES, MIN_HASH_BYTES, PasswordNotCheckedError, VerifySlots, decimal, is_strict_phc,
+    parse_phc,
 };
 use crate::encoding::js_length;
 
@@ -25,8 +26,13 @@ const DEFAULT_MAX_PARALLELISM: u32 = 16;
 /// lanes. Anything else, including the `keyid` and `data` parameters, is
 /// declined, which reads as a wrong password.
 ///
-/// Verifying runs argon2 on the calling task and allocates the hash's
-/// memory cost.
+/// One check allocates the hash's memory cost.
+/// At most 4 checks run at once unless set with
+/// [`with_max_concurrent`](Self::with_max_concurrent); one past the limit
+/// answers [`PasswordNotCheckedError`]. The check runs on the calling task
+/// and holds its worker for the whole computation, so on a multi-threaded
+/// runtime implement [`LegacyPasswordVerifier`] over your runtime's blocking
+/// pool (Tokio's `spawn_blocking`) and call this verifier there.
 ///
 /// ```
 /// use udibo_oauth2_identity::migration::{Argon2Verifier, LegacyPasswordVerifier};
@@ -41,6 +47,7 @@ pub struct Argon2Verifier {
     max_memory_kib: u32,
     max_iterations: u32,
     max_parallelism: u32,
+    pub(super) slots: VerifySlots,
 }
 
 impl Default for Argon2Verifier {
@@ -65,6 +72,7 @@ impl Argon2Verifier {
             max_memory_kib: DEFAULT_MAX_MEMORY_KIB,
             max_iterations: DEFAULT_MAX_ITERATIONS,
             max_parallelism: DEFAULT_MAX_PARALLELISM,
+            slots: VerifySlots::new(DEFAULT_MAX_CONCURRENT),
         }
     }
 
@@ -72,6 +80,21 @@ impl Argon2Verifier {
     #[must_use]
     pub fn with_id(mut self, id: impl Into<String>) -> Self {
         self.id = id.into();
+        self
+    }
+
+    /// Sets how many checks may run at once; 4 by default. A check that
+    /// would go past the limit is not run and answers
+    /// [`PasswordNotCheckedError`], which the sign-in flow reports as
+    /// `not_checked` without counting it as a failed attempt. Clones share
+    /// one limit.
+    ///
+    /// # Panics
+    ///
+    /// When `max_concurrent` is 0.
+    #[must_use]
+    pub fn with_max_concurrent(mut self, max_concurrent: usize) -> Self {
+        self.slots = self.slots.with_limit(max_concurrent);
         self
     }
 
@@ -158,6 +181,7 @@ impl LegacyPasswordVerifier for Argon2Verifier {
         let Some(parsed) = self.parse(phc) else {
             return Ok(false);
         };
+        let _slot = self.slots.take(&self.id)?;
         let mut derived = vec![0u8; parsed.expected.len()];
         let hashed = Argon2::new(parsed.algorithm, parsed.version, parsed.params)
             .hash_password_into(password.as_bytes(), &parsed.salt, &mut derived);

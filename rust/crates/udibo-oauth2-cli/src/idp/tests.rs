@@ -89,7 +89,7 @@ fn takes_signing_keys_from_the_environment_then_the_config_then_generates() {
     let error = resolve_signing_keys(&config, Some("{".to_owned()))
         .err()
         .unwrap();
-    assert_eq!(error.0, "OIDC_SIGNING_KEY is not valid JSON");
+    assert_eq!(error.0, "IDP_SIGNING_KEY is not valid JSON");
 }
 
 #[test]
@@ -97,19 +97,26 @@ fn describes_each_seeded_user_and_client() {
     let mut config = config::default_config();
     config.clients[1].access_token_format = config::AccessTokenFormat::Jwt;
     config.clients[1].audience = Some("https://api.test".to_owned());
-    let lines = describe_seed(&config);
+    let lines = describe_seed(&config, true);
     assert_eq!(
         lines[1],
         "  alice@example.com  password: password  sub: user-alice"
     );
     assert!(lines.contains(&"  dev-client  secret: dev-secret".to_owned()));
+    let hidden = describe_seed(&config, false);
+    assert_eq!(
+        hidden[1],
+        "  alice@example.com  password: (in the config file, not printed)  sub: user-alice"
+    );
+    assert!(hidden.contains(&"  dev-client  secret: (in the config file, not printed)".to_owned()));
+    assert!(hidden.contains(&"  dev-public-client  public client".to_owned()));
     assert!(lines.contains(&"  dev-public-client  public client".to_owned()));
     assert!(lines.contains(&"    access tokens: jwt, audience https://api.test".to_owned()));
 
     config.users.clear();
     config.clients.clear();
     assert_eq!(
-        describe_seed(&config),
+        describe_seed(&config, true),
         ["Users:", "  (none)", "", "Clients:", "  (none)"]
     );
 }
@@ -177,7 +184,7 @@ async fn listening(
 #[tokio::test]
 async fn prints_only_a_generated_admin_token_and_no_key_material() {
     let (generated, config, keys) = listening(None).await;
-    let text = banner(&generated, &config, &keys, "", None);
+    let text = banner(&generated, &config, &keys, "", None, true);
     assert!(text.contains(&format!("Admin token: {}", generated.admin_token())));
     assert!(text.contains("Set IDP_ADMIN_TOKEN to choose it yourself."));
     let private = keys[0].to_jwk().unwrap();
@@ -186,7 +193,14 @@ async fn prints_only_a_generated_admin_token_and_no_key_material() {
 
     let token = "chosen-admin-token-0123";
     let (chosen, config, keys) = listening(Some(token)).await;
-    let text = banner(&chosen, &config, &keys, "", Some(ADMIN_TOKEN_VARIABLE));
+    let text = banner(
+        &chosen,
+        &config,
+        &keys,
+        "",
+        Some(ADMIN_TOKEN_VARIABLE),
+        true,
+    );
     assert!(text.contains("Admin token: from IDP_ADMIN_TOKEN (not printed)"));
     assert!(!text.contains(token));
 }

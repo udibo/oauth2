@@ -10156,12 +10156,14 @@ Generate a key once and hand it to the server:
 npx udibo-oauth2 oidc keygen
 ```
 
-Pass it as `OIDC_SIGNING_KEY`, or paste the JWK into the config file's
-`signingKey` field. `OIDC_SIGNING_KEY` wins when both are set, so CI can
-override a committed config without editing it:
+Pass it as `IDP_SIGNING_KEY`, or paste the JWK into the config file's
+`signingKey` field. `IDP_SIGNING_KEY` wins when both are set, so CI can
+override a committed config without editing it. The variable is not your
+server's `OIDC_SIGNING_KEY` on purpose: a shell that holds the production key
+never hands it to the development provider.
 
 ```sh
-OIDC_SIGNING_KEY='{"kty":"EC",...}' npx udibo-oauth2 idp dev --config idp.json
+IDP_SIGNING_KEY='{"kty":"EC",...}' npx udibo-oauth2 idp dev --config idp.json
 ```
 
 The server never writes key material to disk. When no key is supplied it says so
@@ -10188,7 +10190,7 @@ set `idTokenSignedResponseAlg` on that client:
 ```
 
 To pin both keys, generate the second with `oidc keygen --alg RS256` and pass a
-JSON array of the two JWKs, ES256 first, as `OIDC_SIGNING_KEY` or `signingKey`.
+JSON array of the two JWKs, ES256 first, as `IDP_SIGNING_KEY` or `signingKey`.
 `signingAlgorithms` only applies when no key is pinned. Discovery lists every
 algorithm the server holds a key for, and `/jwks` publishes every key.
 
@@ -10337,7 +10339,7 @@ in the background once `@udibo/oauth2` is a dev dependency.
 
 - name: Start the identity provider
   env:
-    OIDC_SIGNING_KEY: ${{ secrets.CI_OIDC_SIGNING_KEY }}
+    IDP_SIGNING_KEY: ${{ secrets.CI_IDP_SIGNING_KEY }}
     IDP_ADMIN_TOKEN: ${{ github.run_id }}-idp-admin
   run: |
     npx udibo-oauth2 idp dev --config idp.ci.json \
@@ -10482,7 +10484,7 @@ to any provider — this one included — see the BFF wiring in
       `postLogoutRedirectUris`.
 - [ ] A browser app's origin is the origin of one of those URIs, or is listed
       in `corsOrigins`.
-- [ ] `OIDC_SIGNING_KEY` is set wherever a token or a cached JWKS has to outlive
+- [ ] `IDP_SIGNING_KEY` is set wherever a token or a cached JWKS has to outlive
       a restart.
 - [ ] The application reads its endpoints from discovery, not from constants.
 - [ ] Tests reset state between scenarios instead of depending on order.
@@ -12383,6 +12385,43 @@ Nothing changes at runtime.
 use it as a value (`new RateLimiter(...)`) or import the `Like` interface
 beside it; a type-only `RateLimiter` reads the same on 1.0, because the class
 implements the interface.
+
+## The BFF login hides the provider's error
+
+When discovery or the authorization server fails while `HonoBff` starts a
+sign-in, the login route now answers `server_error` with the standard text
+instead of passing on the provider's own error code, description and link.
+The original error stays on the response's `cause` for your logs.
+
+**What to do:** nothing, unless a test expected the provider's error text from
+the login route.
+
+## Client checks that tighten what a session accepts
+
+- `DirectClient.getUserInfo` throws `ServerError` when an ID token is stored
+  and the userinfo response's `sub` is not the ID token's (OpenID Connect Core
+  1.0 §5.3.2). `getUser` reads the stored ID token first, so it is unaffected.
+- `DirectClient.pollDeviceToken` gives up after 30 minutes when no `expiresAt`
+  is given. Pass the device authorization response's `expires_in` as
+  `expiresAt` to follow the server's lifetime instead.
+- `isRecentlyAuthenticated` treats an `authenticatedAt` later than `now` as
+  recent only while it is within `maxAgeMs` of `now`, so a corrupt far-future
+  time no longer passes a step-up check.
+
+**What to do:** nothing for a provider that follows OpenID Connect.
+
+## The development identity provider reads `IDP_SIGNING_KEY`
+
+`udibo-oauth2 idp dev` reads its pinned signing key from `IDP_SIGNING_KEY`
+instead of `OIDC_SIGNING_KEY`, so a shell that holds a production key never
+hands it to the development provider. With a `--config` file, the banner no
+longer prints the seeded passwords and client secrets; the built-in demo
+config still lists its public ones. The provider decides whether it is on
+loopback from the address it actually bound, so a name that resolves beyond
+loopback needs `--unsafe-remote-access` too.
+
+**What to do:** rename `OIDC_SIGNING_KEY` to `IDP_SIGNING_KEY` where you start
+the development provider, for example in CI.
 
 ---
 

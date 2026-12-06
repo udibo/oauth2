@@ -76,7 +76,7 @@ serves both, and an unknown field is an error. The TypeScript
 documents every field, the admin endpoints (`reset`, `session`, `tokens`,
 `state`) and CI recipes; all of it applies here.
 
-The signing key comes from `OIDC_SIGNING_KEY`, then the config's
+The signing key comes from `IDP_SIGNING_KEY`, then the config's
 `signingKey`; otherwise one is generated per process. Generate a stable one
 with `udibo-oauth2 oidc keygen`.
 

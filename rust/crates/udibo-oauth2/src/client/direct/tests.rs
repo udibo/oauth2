@@ -1252,6 +1252,30 @@ fn the_device_flow_polls_until_approved() {
 }
 
 #[test]
+fn device_polling_gives_up_after_30_minutes_without_an_expiry() {
+    let setup = Setup::new();
+    let client = full(&setup);
+    for _ in 0..3 {
+        setup
+            .http
+            .json(TOKEN, 400, json!({"error": "authorization_pending"}));
+    }
+    let clock = Arc::clone(&setup.clock);
+    let options = PollDeviceTokenOptions::new(move |delay| {
+        clock.advance(delay);
+        std::future::ready(())
+    })
+    .with_interval(600);
+    assert_eq!(
+        block_on(client.poll_device_token("dc", &options))
+            .unwrap_err()
+            .description(),
+        Some("device code expired before authorization")
+    );
+    assert_eq!(setup.http.sent().len(), 3);
+}
+
+#[test]
 fn device_polling_stops_at_the_deadline_or_a_terminal_error() {
     let setup = Setup::new();
     let client = full(&setup);
@@ -1353,6 +1377,32 @@ fn user_info_sends_the_access_token() {
         block_on(client.get_user()).unwrap().unwrap()["sub"],
         "user-1"
     );
+}
+
+#[test]
+fn user_info_refuses_a_sub_that_is_not_the_id_tokens() {
+    let setup = Setup::new();
+    let client = full(&setup);
+    let mut bundle = TokenBundle::new("access");
+    bundle.id_token = Some(id_token(&json!({"sub": "user-1"})).into());
+    block_on(setup.tokens.set(bundle)).unwrap();
+    setup
+        .http
+        .json(USERINFO, 200, json!({"sub": "user-2", "name": "Ada"}));
+    let error = block_on(client.get_user_info()).unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Server);
+    assert!(
+        error
+            .description()
+            .unwrap()
+            .contains("does not match the ID token")
+    );
+    setup.http.json(USERINFO, 200, json!({"name": "Ada"}));
+    assert!(block_on(client.get_user_info()).is_err());
+    setup
+        .http
+        .json(USERINFO, 200, json!({"sub": "user-1", "name": "Ada"}));
+    assert_eq!(block_on(client.get_user_info()).unwrap()["name"], "Ada");
 }
 
 #[test]

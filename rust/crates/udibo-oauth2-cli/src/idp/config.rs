@@ -110,7 +110,7 @@ pub(crate) struct DevIdpConfig {
     /// Seconds.
     pub(crate) access_token_lifetime: u64,
     pub(crate) grants: DevIdpGrants,
-    /// Private JWKs, default first; `OIDC_SIGNING_KEY` overrides them.
+    /// Private JWKs, default first; `IDP_SIGNING_KEY` overrides them.
     pub(crate) signing_key: Option<Vec<Map<String, Value>>>,
     /// Algorithms to generate per-process keys for when none is pinned.
     pub(crate) signing_algorithms: Option<Vec<SigningAlgorithm>>,

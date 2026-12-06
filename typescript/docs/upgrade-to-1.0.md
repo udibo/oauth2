@@ -153,3 +153,40 @@ Nothing changes at runtime.
 use it as a value (`new RateLimiter(...)`) or import the `Like` interface
 beside it; a type-only `RateLimiter` reads the same on 1.0, because the class
 implements the interface.
+
+## The BFF login hides the provider's error
+
+When discovery or the authorization server fails while `HonoBff` starts a
+sign-in, the login route now answers `server_error` with the standard text
+instead of passing on the provider's own error code, description and link.
+The original error stays on the response's `cause` for your logs.
+
+**What to do:** nothing, unless a test expected the provider's error text from
+the login route.
+
+## Client checks that tighten what a session accepts
+
+- `DirectClient.getUserInfo` throws `ServerError` when an ID token is stored
+  and the userinfo response's `sub` is not the ID token's (OpenID Connect Core
+  1.0 §5.3.2). `getUser` reads the stored ID token first, so it is unaffected.
+- `DirectClient.pollDeviceToken` gives up after 30 minutes when no `expiresAt`
+  is given. Pass the device authorization response's `expires_in` as
+  `expiresAt` to follow the server's lifetime instead.
+- `isRecentlyAuthenticated` treats an `authenticatedAt` later than `now` as
+  recent only while it is within `maxAgeMs` of `now`, so a corrupt far-future
+  time no longer passes a step-up check.
+
+**What to do:** nothing for a provider that follows OpenID Connect.
+
+## The development identity provider reads `IDP_SIGNING_KEY`
+
+`udibo-oauth2 idp dev` reads its pinned signing key from `IDP_SIGNING_KEY`
+instead of `OIDC_SIGNING_KEY`, so a shell that holds a production key never
+hands it to the development provider. With a `--config` file, the banner no
+longer prints the seeded passwords and client secrets; the built-in demo
+config still lists its public ones. The provider decides whether it is on
+loopback from the address it actually bound, so a name that resolves beyond
+loopback needs `--unsafe-remote-access` too.
+
+**What to do:** rename `OIDC_SIGNING_KEY` to `IDP_SIGNING_KEY` where you start
+the development provider, for example in CI.

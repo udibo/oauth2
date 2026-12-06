@@ -63,7 +63,14 @@ pub enum SessionMode {
     /// The app created the session at its own login step; the BFF attaches
     /// tokens to it with `update`, and creates one only when the browser
     /// has no session cookie. Name the app's cookie in
-    /// [`BffCookieOptions`]. The app's login must mint a fresh session id.
+    /// [`BffCookieOptions`].
+    ///
+    /// **Session fixation is the app's to prevent in this mode.** The BFF
+    /// keeps the inbound session id, because the record and every other
+    /// reference to its id belong to the app. So the app's login step must
+    /// mint a fresh session id on success, or the store's `update` must
+    /// return a new cookie value (the BFF then sets it), or a cookie an
+    /// attacker planted before sign-in will carry the signed-in session.
     Shared,
 }
 

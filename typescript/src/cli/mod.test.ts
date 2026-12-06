@@ -191,12 +191,12 @@ async function withIdpProcess(
 }
 
 describe("idp dev", () => {
-  it("serves discovery signed by the key in OIDC_SIGNING_KEY", async () => {
+  it("serves discovery signed by the key in IDP_SIGNING_KEY", async () => {
     const key = await generateSigningKey();
     const jwk = await exportSigningKeyJwk(key);
 
     await withIdpProcess(
-      { args: [], env: { OIDC_SIGNING_KEY: JSON.stringify(jwk) } },
+      { args: [], env: { IDP_SIGNING_KEY: JSON.stringify(jwk) } },
       async ({ url, banner }) => {
         const metadata = await (
           await fetch(`${url}/.well-known/openid-configuration`)
@@ -206,7 +206,7 @@ describe("idp dev", () => {
         const { keys } = await (await fetch(`${url}/jwks`)).json();
         expect(keys[0].kid).toStrictEqual(key.kid);
         expect(banner).toMatch(/DEVELOPMENT AND CI ONLY/);
-        expect(banner).toMatch(/loaded from OIDC_SIGNING_KEY/);
+        expect(banner).toMatch(/loaded from IDP_SIGNING_KEY/);
         expect(banner).toMatch(
           /Reachable from: this machine only \(loopback\)/,
         );
@@ -235,7 +235,9 @@ describe("idp dev", () => {
             expect(state.users).toStrictEqual([{ id: "dev", username: "dev" }]);
             expect(state.clients[0].id).toStrictEqual("web");
             expect(state.clients[0].confidential).toStrictEqual(false);
-            expect(banner).toMatch(/dev {2}password: pw/);
+            expect(banner).toContain(
+              "dev  password: (in the config file, not printed)",
+            );
           },
         ),
     );

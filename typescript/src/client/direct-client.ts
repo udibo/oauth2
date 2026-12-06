@@ -581,11 +581,16 @@ export interface DeviceAuthorizationOptions {
 export interface PollDeviceTokenOptions {
   /** Minimum seconds between polls. Defaults to the RFC 8628 fallback of 5. */
   interval?: number;
-  /** Unix ms at which polling should give up. */
+  /**
+   * Unix ms at which polling should give up, from the response's
+   * `expires_in`. Without it, polling gives up 30 minutes after it starts.
+   */
   expiresAt?: number;
   /** Abort signal to cancel polling. */
   signal?: AbortSignal;
 }
+
+const DEFAULT_DEVICE_POLL_LIFETIME_MS = 30 * 60_000;
 
 /** Generic token introspection response. */
 export type IntrospectionResult = IntrospectionResponse;
@@ -1681,7 +1686,8 @@ export class DirectClient implements OAuth2Client {
    * @throws The signal's `reason` (an `AbortError` unless the caller gave
    * another) when `signal` aborts.
    * @throws {AccessDeniedError} when the user declines.
-   * @throws {InvalidGrantError} when `expiresAt` passes before approval. A
+   * @throws {InvalidGrantError} when `expiresAt`, or 30 minutes when it is
+   * not given, passes before approval. A
    * server that reports the code expired first throws `ExpiredTokenError`
    * instead.
    * @throws {TemporarilyUnavailableError} when the token endpoint cannot be
@@ -1696,7 +1702,8 @@ export class DirectClient implements OAuth2Client {
     this.#requireRefreshTokenStorage();
     const version = ++this.#sessionVersion;
     let interval = Math.max(1, options.interval ?? 5);
-    const deadline = options.expiresAt ?? Infinity;
+    const deadline =
+      options.expiresAt ?? this.#clock.now() + DEFAULT_DEVICE_POLL_LIFETIME_MS;
 
     for (;;) {
       if (options.signal?.aborted) {
@@ -1826,6 +1833,8 @@ export class DirectClient implements OAuth2Client {
    * cannot be reached or its response does not arrive in full before the
    * deadline; `cause` is the transport failure.
    * @throws {OAuth2Error} when the refresh or the userinfo endpoint fails.
+   * @throws {ServerError} when an ID token is stored and the response's `sub`
+   * is not the ID token's (OpenID Connect Core 1.0 §5.3.2).
    */
   async getUserInfo(): Promise<UserInfoClaims> {
     return await this.#fetchUserInfo(false);
@@ -1855,7 +1864,18 @@ export class DirectClient implements OAuth2Client {
       await res.body?.cancel();
       res = await send();
     }
-    return await receiveJson(res, "userinfo endpoint");
+    const claims = await receiveJson(res, "userinfo endpoint");
+    if (tokens.idToken) {
+      const expected = this.decodeIdToken(tokens.idToken).sub;
+      if (expected === undefined || claims.sub !== expected) {
+        throw markUpstream(
+          new ServerError(
+            "the userinfo response's sub does not match the ID token's",
+          ),
+        );
+      }
+    }
+    return claims;
   }
 
   /**

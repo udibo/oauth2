@@ -101,6 +101,13 @@ impl StdError for PasswordNotCheckedError {}
 ///     }
 /// }
 /// ```
+///
+/// # Blocking
+///
+/// A slow hash holds the task that awaits it, and a memory-hard one
+/// allocates its memory cost per check. Bound how many checks run at once,
+/// as the built-in verifiers do, and on a multi-threaded runtime run the
+/// work on a blocking pool (Tokio's `spawn_blocking`) inside `verify`.
 #[async_trait]
 pub trait LegacyPasswordVerifier: Send + Sync {
     /// A stable name for the format (`"bcrypt"`, `"argon2id"`), surfaced on
@@ -217,6 +224,58 @@ const MAX_HASH_BYTES: usize = 64;
 const MAX_SALT_BYTES: usize = 1024;
 const MAX_ENCODED_LENGTH: usize = 2048;
 const MAX_PBKDF2_ITERATIONS: u64 = 1_000_000;
+
+#[cfg(any(feature = "argon2", feature = "bcrypt", feature = "scrypt"))]
+const DEFAULT_MAX_CONCURRENT: usize = 4;
+
+#[cfg(any(feature = "argon2", feature = "bcrypt", feature = "scrypt"))]
+#[derive(Clone, Debug)]
+struct VerifySlots {
+    limit: usize,
+    taken: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+#[cfg(any(feature = "argon2", feature = "bcrypt", feature = "scrypt"))]
+impl VerifySlots {
+    fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            taken: Arc::default(),
+        }
+    }
+
+    fn with_limit(mut self, limit: usize) -> Self {
+        assert!(limit > 0, "the concurrency limit must be at least 1");
+        self.limit = limit;
+        self.taken = Arc::default();
+        self
+    }
+
+    fn take(&self, id: &str) -> Result<VerifySlot, PasswordNotCheckedError> {
+        use std::sync::atomic::Ordering;
+        self.taken
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+                (taken < self.limit).then_some(taken + 1)
+            })
+            .map(|_| VerifySlot(Arc::clone(&self.taken)))
+            .map_err(|_| {
+                PasswordNotCheckedError::new(format!(
+                    "{id} verifier is at its limit of {} concurrent checks",
+                    self.limit
+                ))
+            })
+    }
+}
+
+#[cfg(any(feature = "argon2", feature = "bcrypt", feature = "scrypt"))]
+struct VerifySlot(Arc<std::sync::atomic::AtomicUsize>);
+
+#[cfg(any(feature = "argon2", feature = "bcrypt", feature = "scrypt"))]
+impl Drop for VerifySlot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+    }
+}
 
 #[cfg(any(feature = "argon2", feature = "scrypt"))]
 fn decimal(raw: &str) -> Option<u32> {
