@@ -13,6 +13,9 @@ import (
 	"github.com/felixge/httpsnoop"
 )
 
+// encodeURIComponent leaves these query-name characters unescaped.
+var queryNameEscapes = strings.NewReplacer("+", "%20", "%21", "!", "%27", "'", "%28", "(", "%29", ")", "%2A", "*")
+
 // RedactedRequestTarget retains the escaped path and query names, in order.
 // It omits the authority and fragment. Names and paths must be safe to log.
 func RedactedRequestTarget(u *url.URL) string {
@@ -37,7 +40,7 @@ func RedactedRequestTarget(u *url.URL) string {
 		}
 		out.WriteString(separator)
 		separator = "&"
-		out.WriteString(strings.ReplaceAll(url.QueryEscape(name), "+", "%20"))
+		out.WriteString(queryNameEscapes.Replace(url.QueryEscape(name)))
 		out.WriteString("=[redacted]")
 	}
 	return out.String()

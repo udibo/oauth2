@@ -3,7 +3,6 @@ package oauth2_test
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/udibo/oauth2/go"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -11,14 +10,16 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/udibo/oauth2/go"
 )
 
 func TestRequestLogger(t *testing.T) {
-	u, err := url.Parse("https://user:password@app.example/cb?code=secret&code=next&x%20y=99#fragment")
+	u, err := url.Parse("https://user:password@app.example/cb?code=secret&code=next&x%20y=99&%21%27%28%29%2A=secret#fragment")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := oauth2.RedactedRequestTarget(u); got != "/cb?code=[redacted]&code=[redacted]&x%20y=[redacted]" {
+	if got := oauth2.RedactedRequestTarget(u); got != "/cb?code=[redacted]&code=[redacted]&x%20y=[redacted]&!'()*=[redacted]" {
 		t.Fatal(got)
 	}
 	var buf bytes.Buffer

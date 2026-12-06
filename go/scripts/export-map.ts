@@ -412,7 +412,7 @@ lines.push("## Client and handler methods", "",
   "| DirectClient.logout (RP-initiated redirect) | DirectClient.EndSessionURL |",
   "| DirectClient.refresh and revoke | DirectClient.Refresh and DirectClient.Revoke |",
   "| DirectClient.request | DirectClient.DoResource or DoResourceWithRefresh |",
-  "| ResourceServer bearer and DPoP authentication | BearerHandler or DPoPHandler, followed by RequestToken |",
+  "| ResourceServer bearer and DPoP authentication | ResourceServer.Authenticate, or ResourceServer.Protect followed by RequestToken |",
   "| Serialize an OAuth error or Problem Details response | Error.Write with OAuthFormat or ProblemDetailsFormat |", "");
 for (const entry of new Set(symbols.map((s) => s.specifier))) {
   lines.push(`## \`${entry}\``, "", "| TypeScript export | Go API | Status |", "| --- | --- | --- |");
