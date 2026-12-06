@@ -618,6 +618,12 @@ process is killed during rotation, check the key set and remove the stale
 lock before retrying. Every instance must finish switching to the new key
 before the previous key's retention countdown starts.
 
+For configurable authorization-code generation, pass an
+`AuthorizationCodeIssuer` to the grant. The default generates an opaque,
+random credential using the server clock and a ten-minute lifetime. Issuing
+the value and storing the approved record are separate operations. An
+expired or empty result fails before the store commits.
+
 For request-specific issuers or services, mount an `AuthorizationServerResolver`
 as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
