@@ -4,4 +4,4 @@ package main
 
 import "os"
 
-func ownershipChanged(_, _ os.FileInfo) bool { return false }
+func changedPermissions(_, _ os.FileInfo) string { return "" }

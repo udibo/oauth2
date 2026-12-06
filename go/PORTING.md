@@ -789,6 +789,8 @@ same signing keys across restarts. The browser login requires the seeded
 password. A test runner can create sessions or mint tokens with its admin
 credential. Reset discards outstanding credentials while retaining the keys.
 Browser callbacks registered on localhost are exact, including their port.
+On interrupt or termination, the CLI stops accepting requests and waits up to
+five seconds for active requests. A second signal terminates the process.
 
 Build the Go operator CLI with `go build ./cmd/udibo-oauth2` from the module.
 `oidc keygen` emits one private JWK on standard output. `oidc rotate`
