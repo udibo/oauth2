@@ -48,6 +48,7 @@ import { Scope } from "../models/scope.ts";
 import {
   AccessDeniedError,
   ConsentRequiredError,
+  InvalidClientError,
   InvalidDpopProofError,
   InvalidRequestError,
   InvalidScopeError,
@@ -612,10 +613,11 @@ export interface AuthorizationServerOptions<
    * resolved refresh token is the record `getRefreshToken` returned, whose
    * `accessToken` may be empty.
    *
-   * Omitted by default for compatibility with separately authorized resource
-   * servers: every client admitted to the endpoint may introspect any token.
-   * Configure this policy when ordinary client credentials can reach the
-   * endpoint. A public client ID alone does not authenticate its holder.
+   * Omitted by default for separately authorized resource servers: every
+   * confidential client may introspect any token. Configure this policy when
+   * ordinary client credentials can reach the endpoint. A public client is
+   * refused with `invalid_client` before this policy runs, because a public
+   * client ID alone does not authenticate its holder.
    *
    * @example
    * ```ts
@@ -2922,8 +2924,10 @@ class AuthorizationServerClass<
    * about the token including whether it is active.
    * {@linkcode AuthorizationServerOptions.canIntrospectToken} controls which
    * tokens an authenticated caller may inspect. A denial returns only
-   * `{ active: false }`; without a policy, all admitted clients may inspect
-   * any token, including separately authorized resource servers.
+   * `{ active: false }`. A public client (one that presented no secret) is
+   * refused with a 401 `invalid_client`, since its client ID alone proves
+   * nothing; without a policy, every confidential client may inspect any
+   * token, including separately authorized resource servers.
    *
    * Both access tokens and refresh tokens introspect. `token_type_hint` orders
    * the lookup rather than restricting it (RFC 7662 Section 2.1 requires the
@@ -2957,11 +2961,17 @@ class AuthorizationServerClass<
       const {
         context,
         body,
-        client: { client },
+        client: { client, method },
       } = await this.#beginClientAuthenticatedRequest(request, {
         validateBody: (body) =>
           this.#assertSingletonParameters(body, ["token", "token_type_hint"]),
       });
+
+      if (method === "none") {
+        throw new InvalidClientError(
+          "a public client cannot introspect tokens",
+        );
+      }
 
       const tokenValue = body.get("token");
       if (typeof tokenValue !== "string") {
