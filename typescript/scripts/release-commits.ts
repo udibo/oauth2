@@ -10,6 +10,7 @@ import { generateNotes as notes } from "@semantic-release/release-notes-generato
  */
 export const SHIPPED_PATHS = [
   "typescript/src/",
+  "typescript/codemods/",
   "typescript/docs/",
   "typescript/skills/udibo-oauth2/SKILL.md",
   "typescript/README.md",
@@ -25,6 +26,8 @@ export const SHIPPED_PATHS = [
 ] as const;
 
 const UNSHIPPED = [
+  /^typescript\/codemods\/.*\.test\.ts$/,
+  /^typescript\/codemods\/build-table\.mjs$/,
   /^typescript\/src\/.*\.test\.tsx?$/,
   /^typescript\/src\/.*\.e2e\.ts$/,
   /^typescript\/src\/(?:.*\/)?_test_/,
