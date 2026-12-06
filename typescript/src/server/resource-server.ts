@@ -100,19 +100,36 @@ export interface ResourceServerContext<App extends OAuth2Types> {
 /** Options for configuring the resource server. */
 export interface ResourceServerOptions<App extends OAuth2Types> {
   /**
-   * Resolves the per-request configuration — the {@link
-   * ResourceServerServices} for THIS request — so one server can serve the
-   * origins or applications a business operates. This is the only services
-   * seam: for a single deployment it is a constant function returning the
-   * same services every time (create the services once, outside `resolve`,
-   * and return them here).
+   * The services the server uses for every request. Give either `services`
+   * (with `origin` when DPoP is on) or `resolve`, never both.
+   *
+   * @example
+   * ```ts
+   * import type { Client, TokenReader, User } from "@udibo/oauth2/server";
+   * import { ResourceServer } from "@udibo/oauth2/server/resource";
+   *
+   * declare const tokenService: TokenReader<{ client: Client; user: User }>;
+   * const server = new ResourceServer({ services: { tokenService } });
+   * ```
+   */
+  services?: ResourceServerServices<App>;
+  /**
+   * This resource's public origin, such as `https://api.example.com`, used
+   * with `services`; see {@linkcode ResourceServerContext.origin}. With
+   * `resolve`, return it from `resolve` instead.
+   */
+  origin?: string;
+  /**
+   * Resolves the configuration per request, the {@link
+   * ResourceServerServices} and `origin` for this request, in place of
+   * `services`. Give either `services` or `resolve`, never both.
    *
    * `request.url` is whatever the host or adapter built. Its authority comes
    * from the `Host` header, or from the request target itself when a client
    * sends an absolute-form one, and either is chosen by the caller. Before
-   * keying a tenant, an issuer or a set of services on it, check it against
+   * keying a choice of services or an origin on it, check it against
    * trusted configuration such as an allowlist of hosts, and never echo it
-   * into an issuer or endpoint URL unchecked. Its scheme is whatever the
+   * into a URL unchecked. Its scheme is whatever the
    * adapter or proxy configuration says (the socket's, a trusted
    * `X-Forwarded-Proto`, or the one an absolute-form target names), so take
    * the public origin, scheme included, from trusted configuration. The Hono
@@ -120,7 +137,7 @@ export interface ResourceServerOptions<App extends OAuth2Types> {
    * its `Host` header, and one whose absolute-form target arrives with no
    * `Host` header; they compare the host and port, never the scheme.
    */
-  resolve: (
+  resolve?: (
     request: Request,
   ) => ResourceServerContext<App> | Promise<ResourceServerContext<App>>;
   /**
@@ -138,7 +155,7 @@ export interface ResourceServerOptions<App extends OAuth2Types> {
    *
    * declare const tokenService: TokenReader<{ client: { id: string }; user: { id: string } }>;
    * const server = new ResourceServer({
-   *   resolve: () => ({ services: { tokenService } }),
+   *   services: { tokenService },
    *   scopeSatisfies: (granted, required) =>
    *     [...required].every(
    *       (token) => granted.has(token) || granted.has(token.split(":")[0]!),
@@ -354,7 +371,7 @@ class ResourceServerClass<App extends OAuth2Types> {
     assertMaxBodyBytes(this.#maxTokenBodyBytes, "maxTokenBodyBytes");
     this.errorFormat = options.errorFormat ?? "oauth2";
     this.throwOnError = options.throwOnError ?? false;
-    this.#resolveContext = options.resolve;
+    this.#resolveContext = resolverOf(options);
     this.#dpop = options.dpop;
     this.#dpopUrl = options.dpopUrl ?? requestDpopUrl;
     this.#clock = options.clock ?? systemClock;
@@ -825,9 +842,8 @@ export interface ResourceServerConstructor {
  * authentication. Framework-agnostic: it works on web `Request`/`Response`, so
  * an adapter (Hono, etc.) wires {@linkcode authenticate} into its middleware.
  *
- * Per-request services come from the `resolve` callback in
- * {@linkcode ResourceServerOptions}. For a single deployment, `resolve` is a
- * constant function returning the same services every time.
+ * Its services come from the `services` option in
+ * {@linkcode ResourceServerOptions}, or per request from `resolve`.
  *
  * {@linkcode authenticate} throws {@linkcode HttpError} subclasses on failure
  * ({@linkcode AccessDeniedError} when no token is sent,
@@ -849,7 +865,7 @@ export interface ResourceServerConstructor {
  * declare const tokenService: TokenReader<{ client: Client; user: User }>;
  *
  * const server = new ResourceServer({
- *   resolve: () => ({ services: { tokenService } }),
+ *   services: { tokenService },
  * });
  *
  * app.get("/api/me", async (c) => {
@@ -894,6 +910,34 @@ export type {
   JwksTokenReaderOptions,
   JwtAccessTokenClaims,
 } from "./jwks-token-reader.ts";
+
+function resolverOf<App extends OAuth2Types>(
+  options: ResourceServerOptions<App>,
+): (
+  request: Request,
+) => ResourceServerContext<App> | Promise<ResourceServerContext<App>> {
+  const { resolve, services, origin } = options;
+  if (resolve !== undefined && services !== undefined) {
+    throw new TypeError("give either services or resolve, not both");
+  }
+  if (resolve !== undefined) {
+    if (typeof resolve !== "function") {
+      throw new TypeError("resolve must be a function");
+    }
+    if (origin !== undefined) {
+      throw new TypeError("with resolve, return origin from resolve");
+    }
+    return resolve;
+  }
+  if (typeof services !== "object" || services === null) {
+    throw new TypeError("give services or resolve");
+  }
+  const context: ResourceServerContext<App> = Object.freeze({
+    services,
+    ...(origin === undefined ? {} : { origin }),
+  });
+  return () => context;
+}
 
 function asUnauthorized(error: unknown): unknown {
   if (!isLocalOAuth2Error(error) || error.status !== 400) return error;

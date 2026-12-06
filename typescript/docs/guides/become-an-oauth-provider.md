@@ -93,10 +93,11 @@ implementations and prove them with the contract test runners in
 
 `HonoAuthorizationServer` (from `@udibo/oauth2/hono/authorization-server`) takes
 the same options as the core `AuthorizationServer` and adds the Hono mounting
-helpers. Configuration flows through one seam: `resolve(request)` returns the
-services the server's endpoints and its grants need plus the issuer and
-endpoint URLs. For an application server, return the configured issuer and
-persistent services. Keep issuer selection in trusted application
+helpers. Give it `services`, every service the server's endpoints and its
+grants need, plus the `issuer` and any endpoint URLs that differ from the
+issuer-derived defaults. A server that must choose them per request passes
+`resolve(request)` instead, returning the same fields; give one or the
+other, never both. Keep issuer selection in trusted application
 configuration.
 
 ```ts
@@ -137,14 +138,12 @@ const services = {
 };
 
 const authServer = new HonoAuthorizationServer({
-  resolve: () => ({
-    services,
-    issuer,
-    authorizationEndpoint: `${issuer}/oauth2/authorize`,
-    tokenEndpoint: `${issuer}/oauth2/token`,
-    revocationEndpoint: `${issuer}/oauth2/revoke`,
-    introspectionEndpoint: `${issuer}/oauth2/introspect`,
-  }),
+  services,
+  issuer,
+  authorizationEndpoint: `${issuer}/oauth2/authorize`,
+  tokenEndpoint: `${issuer}/oauth2/token`,
+  revocationEndpoint: `${issuer}/oauth2/revoke`,
+  introspectionEndpoint: `${issuer}/oauth2/introspect`,
   grants: {
     authorizationCode: new AuthorizationCodeGrant({ allowRefreshToken: true }),
     refreshToken: new RefreshTokenGrant(),
@@ -153,9 +152,9 @@ const authServer = new HonoAuthorizationServer({
 });
 ```
 
-`resolve` returns every service the server and its grants use; the grants
+`services` holds every service the server and its grants use; the grants
 hold none. Each built-in grant has its own slot in `grants`, and a grant type
-outside them goes in `grants.extra`. A request whose `resolve` leaves out a
+outside them goes in `grants.extra`. A request whose services leave out a
 service a slotted grant needs fails with a `server_error` naming it. For
 machine-to-machine callers, add `clientCredentials: new ClientCredentialsGrant()`.
 
@@ -167,7 +166,7 @@ compiler then checks two things: a slotted grant's services are present,
 always returned and typed for those clients and users, failing with an error
 that names them; and a `tokenService` or grant service typed looser than
 `clientService`, such as `new MemoryTokenStore()` beside a
-`MemoryClientService<{ client: AppClient; user: AppUser }>`, fails where `resolve` returns it.
+`MemoryClientService<{ client: AppClient; user: AppUser }>`, fails where it is passed.
 Per-tenant services typed for different clients fail too: type them for the
 clients' common supertype.
 
@@ -176,7 +175,7 @@ other services widens the whole server to its types; a `tokenPolicy` or
 `tokenGenerator` typed for another user compiles; a client service whose
 `getUser` does not carry your user type leaves the user type at
 `User`; and grants in `grants.extra` are not checked. The server's
-per-request check stays the backstop: a request whose `resolve` leaves out a
+per-request check stays the backstop: a request whose services leave out a
 service a grant needs fails with `server_error` naming it.
 
 The compile-time check is off entirely when the type arguments are written
@@ -534,10 +533,8 @@ declare const tokenPolicy: TokenPolicy<{ client: Client; user: User }>;
 declare const tokenGenerator: TokenGenerator<{ client: Client; user: User }>;
 
 const server = new AuthorizationServer({
-  resolve: () => ({
-    services: { clientService, tokenService, tokenPolicy, tokenGenerator },
-    issuer: "https://auth.example.com",
-  }),
+  services: { clientService, tokenService, tokenPolicy, tokenGenerator },
+  issuer: "https://auth.example.com",
   grants: {
     clientCredentials: new ClientCredentialsGrant(),
   },
@@ -651,8 +648,7 @@ names no scope can be granted whatever default `acceptedScope` supplies. Show
 the user the scope being granted from `handleConsent`, which receives the scope
 after `acceptedScope`, rather than presenting `requestedScope` as the grant.
 
-A deployment that serves several hosts picks its issuer and services in
-`resolve`, from `request.url`. Treat that URL as caller-supplied. Its authority
+A `resolve` callback sees `request.url`. Treat that URL as caller-supplied. Its authority
 comes from the `Host` header, or from the request target itself when a client
 sends an absolute-form one (`GET http://other.example/… HTTP/1.1`). Its scheme
 is whatever your adapter or proxy configuration says: the socket's under
@@ -1456,8 +1452,8 @@ grant is registered. It reports what the server will actually accept rather than
 a fixed string.
 
 `claims_supported` is yours to state: the server does not derive it. Set
-`claimsSupported` on the server options, or return it from `resolve` to vary
-it per request, exactly as `scopesSupported` works; the context's value wins,
+`claimsSupported` on the server options, or return it from `resolve`,
+exactly as `scopesSupported` works; the context's value wins,
 including an empty array, and the field is omitted when neither is set. List
 every claim your ID tokens and UserInfo responses can carry: `sub`, the ones
 your `userClaims` adds, and `auth_time`, `acr` and `amr` when you report them.
@@ -1465,7 +1461,7 @@ your `userClaims` adds, and `auth_time`, `acr` and `amr` when you report them.
 Both discovery documents are sent with `Cache-Control: no-store` unless you set
 `discoveryCacheControl` on the server options, for example
 `"public, max-age=300, must-revalidate"`. The default is conservative because
-`resolve` can answer differently per request; choose a shared-cache policy once
+a `resolve` callback can answer differently per request; choose a shared-cache policy once
 the URL alone determines the document. With the two options a host has no
 reason to parse and re-serialize the document.
 
@@ -1656,15 +1652,13 @@ interface AppUser {
   emailVerified?: boolean;
 }
 
-declare const resolve: () => {
-  services: AuthorizationServerServices<{ client: AppClient; user: AppUser }>;
-  issuer: string;
-};
+declare const services: AuthorizationServerServices<{ client: AppClient; user: AppUser }>;
 declare const grants: AuthorizationServerGrants<{ client: AppClient; user: AppUser }>;
 declare const signingKeys: SigningKeyProvider;
 
 const authServer = new HonoAuthorizationServer<{ client: AppClient; user: AppUser }>({
-  resolve,
+  services,
+  issuer: "https://auth.example.com",
   grants,
   scopesSupported: ["openid", "profile", "email", "read", "write"],
   signingKeys,
@@ -1711,7 +1705,7 @@ With `signingKeys` configured:
   this endpoint — and JWKS and UserInfo — return 404, so relying parties fail
   fast instead of reading a document missing its required members.
 
-Add `jwksEndpoint` and `userinfoEndpoint` to your `resolve` context if the
+Set `jwksEndpoint` and `userinfoEndpoint` beside `issuer` if the
 issuer-derived defaults (`${issuer}/jwks`, `${issuer}/userinfo`) don't match
 where you mounted the routes.
 

@@ -17,6 +17,7 @@ import {
   type AuthorizationServerOptions,
 } from "./authorization-server.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
+import { ResourceServer } from "./resource-server.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
 
@@ -87,6 +88,37 @@ describe("AuthorizationServer type inference", () => {
       AuthorizationCodeGrant<{ client: AppClient; user: AppUser }> | undefined
     >();
     expect(server.grants.refreshToken).toBeInstanceOf(RefreshTokenGrant);
+  });
+
+  it("takes the client and user types from services given directly", () => {
+    const services = appServices();
+    const server = new AuthorizationServer({
+      services,
+      issuer,
+      grants: {
+        authorizationCode: new AuthorizationCodeGrant(),
+        refreshToken: new RefreshTokenGrant(),
+      },
+      userClaims: (user) => ({ plan: user.plan }),
+    });
+    expectTypeOf(server).toEqualTypeOf<
+      AuthorizationServer<{ client: AppClient; user: AppUser }, typeof services>
+    >();
+  });
+
+  it("fails to compile a grant whose services the services option lacks", () => {
+    const services = withoutCodeService();
+    expect(
+      () =>
+        new AuthorizationServer({
+          services,
+          issuer,
+          grants: {
+            // @ts-expect-error services has no authorizationCodeService
+            authorizationCode: new AuthorizationCodeGrant(),
+          },
+        }),
+    ).not.toThrow();
   });
 
   it("types a grant built before the server from the server's services", () => {
@@ -221,10 +253,10 @@ describe("AuthorizationServer type inference", () => {
       userService: looseUsers,
     });
     new AuthorizationServer({
+      // @ts-expect-error the token store is typed for other clients and users
       resolve: () => ({
         services: {
           ...services,
-          // @ts-expect-error the token store is typed for other clients and users
           tokenService: looseTokens,
         },
         issuer,
@@ -454,8 +486,8 @@ describe("AuthorizationServer type inference", () => {
       };
       const services = appServices();
       new AuthorizationServer({
+        // @ts-expect-error type per-tenant services for their common client supertype
         resolve: (request) => ({
-          // @ts-expect-error type per-tenant services for their common client supertype
           services: request.url.startsWith("https://partner.")
             ? partner
             : services,
@@ -470,3 +502,23 @@ describe("AuthorizationServer type inference", () => {
 type ServicesOf<T> =
   // oxlint-disable-next-line typescript/no-explicit-any
   T extends AuthorizationServer<any, infer X> ? X : never;
+
+describe("ResourceServer type inference", () => {
+  it("takes the client and user types from services given directly", () => {
+    const { tokenService } = appServices();
+    const server = new ResourceServer({ services: { tokenService } });
+    expectTypeOf(server).toEqualTypeOf<
+      ResourceServer<{ client: AppClient; user: AppUser }>
+    >();
+  });
+
+  it("takes the client and user types from the services resolve returns", () => {
+    const { tokenService } = appServices();
+    const server = new ResourceServer({
+      resolve: () => ({ services: { tokenService } }),
+    });
+    expectTypeOf(server).toEqualTypeOf<
+      ResourceServer<{ client: AppClient; user: AppUser }>
+    >();
+  });
+});

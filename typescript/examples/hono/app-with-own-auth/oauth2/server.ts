@@ -449,23 +449,21 @@ await userService.add(STANDARD_USER, "password");
 await clientService.add(DEMO_CLIENT, DEMO_CLIENT_SECRET);
 
 export const authServer = new HonoAuthorizationServer({
-  resolve: () => ({
-    services: {
-      clientService,
-      tokenService,
-      tokenPolicy,
-      tokenGenerator,
-      authorizationCodeService,
-      deviceAuthorizationService: deviceService,
-    },
-    issuer,
-    tokenEndpoint: `${issuer}/oauth2/token`,
-    authorizationEndpoint: `${issuer}/oauth2/authorize`,
-    revocationEndpoint: `${issuer}/oauth2/revoke`,
-    introspectionEndpoint: `${issuer}/oauth2/introspect`,
-    deviceAuthorizationEndpoint: `${issuer}/oauth2/device_authorization`,
-    verificationUri: `${issuer}/device`,
-  }),
+  services: {
+    clientService,
+    tokenService,
+    tokenPolicy,
+    tokenGenerator,
+    authorizationCodeService,
+    deviceAuthorizationService: deviceService,
+  },
+  issuer,
+  tokenEndpoint: `${issuer}/oauth2/token`,
+  authorizationEndpoint: `${issuer}/oauth2/authorize`,
+  revocationEndpoint: `${issuer}/oauth2/revoke`,
+  introspectionEndpoint: `${issuer}/oauth2/introspect`,
+  deviceAuthorizationEndpoint: `${issuer}/oauth2/device_authorization`,
+  verificationUri: `${issuer}/device`,
   grants: {
     authorizationCode: new AuthorizationCodeGrant({ allowRefreshToken: true }),
     clientCredentials: new ClientCredentialsGrant(),
@@ -491,7 +489,7 @@ export const resourceServer = new HonoResourceServer<{
   client: DemoClient;
   user: DemoUser;
 }>({
-  resolve: () => ({ services: { tokenService } }),
+  services: { tokenService },
 });
 
 /** The BFF's server-side sessions, each holding one browser's tokens. */

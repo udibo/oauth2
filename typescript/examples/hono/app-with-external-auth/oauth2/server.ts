@@ -105,7 +105,7 @@ export const resourceServer = new HonoResourceServer<{
   client: ExternalClient;
   user: ExternalUser;
 }>({
-  resolve: () => ({ services: { tokenService: tokenReader } }),
+  services: { tokenService: tokenReader },
   realm: "App with External Auth",
 });
 

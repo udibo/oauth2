@@ -337,8 +337,8 @@ example uses this in-process shape.
 ## A minimal protected API
 
 With a token reader in hand, construct the Hono resource server and mount its
-middleware. The `resolve` option supplies the services for each request; for an
-application API it's a constant function returning the same reader every time.
+middleware. The `services` option holds the token reader it checks every
+request with.
 
 ```ts
 import { Hono } from "hono";
@@ -360,7 +360,7 @@ interface User {
 declare const tokenReader: TokenReader<{ client: Client; user: User }>;
 
 const resourceServer = new HonoResourceServer<{ client: Client; user: User }>({
-  resolve: () => ({ services: { tokenService: tokenReader } }),
+  services: { tokenService: tokenReader },
   realm: "Example API",
 });
 
@@ -433,7 +433,7 @@ interface User {
 declare const tokenReader: TokenReader<{ client: Client; user: User }>;
 
 const resourceServer = new ExpressResourceServer<{ client: Client; user: User }>({
-  resolve: () => ({ services: { tokenService: tokenReader } }),
+  services: { tokenService: tokenReader },
   realm: "Example API",
 });
 
@@ -485,10 +485,8 @@ interface User {
 declare const tokenReader: TokenReader<{ client: Client; user: User }>;
 
 const resourceServer = new HonoResourceServer<{ client: Client; user: User }>({
-  resolve: () => ({
-    services: { tokenService: tokenReader },
-    origin: "https://api.example.com",
-  }),
+  services: { tokenService: tokenReader },
+  origin: "https://api.example.com",
   dpop: { replayStore: new MemoryDpopReplayStore() },
 });
 ```
@@ -751,7 +749,7 @@ interface User {
 declare const tokenReader: TokenReader<{ client: Client; user: User }>;
 
 const resourceServer = new HonoResourceServer<{ client: Client; user: User }>({
-  resolve: () => ({ services: { tokenService: tokenReader } }),
+  services: { tokenService: tokenReader },
   realm: "Example API",
   errorFormat: "problem-details",
 });

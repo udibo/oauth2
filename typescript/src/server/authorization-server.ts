@@ -407,13 +407,55 @@ type ResolvedContext<
 export interface AuthorizationServerOptions<
   App extends OAuth2Types<User>,
   Services extends AuthorizationServerServices<App> = UncheckedServices<App>,
-> extends Omit<ResourceServerOptions<App>, "resolve"> {
+>
+  extends
+    Omit<ResourceServerOptions<App>, "resolve" | "services" | "origin">,
+    Omit<
+      Partial<AuthorizationServerContext<App, Services>>,
+      "services" | "scopesSupported" | "claimsSupported"
+    > {
   /**
-   * Resolves the per-request configuration — the server's own services plus
-   * the issuer and endpoint URLs — so one server can serve the origins or
-   * applications a business operates. This is the only services seam: for a
-   * single deployment it is a constant function returning the same context
-   * every time.
+   * The services the server and its grants use for every request. Give
+   * either `services`, with `issuer` and any endpoint URL overrides beside
+   * it, or `resolve`, never both.
+   *
+   * Without type arguments, the server takes its client and user types from
+   * `clientService` and `tokenService`; see `resolve`.
+   *
+   * @example
+   * ```ts
+   * import {
+   *   AuthorizationServer,
+   *   ClientCredentialsGrant,
+   *   type ClientService,
+   *   defaultTokenPolicy,
+   *   opaqueTokenGenerator,
+   *   type TokenStore,
+   * } from "@udibo/oauth2/server/authorization";
+   * import type { Client, User } from "@udibo/oauth2/server";
+   *
+   * type App = { client: Client; user: User };
+   * declare const clientService: ClientService<App>;
+   * declare const tokenService: TokenStore<App>;
+   *
+   * const server = new AuthorizationServer({
+   *   services: {
+   *     clientService,
+   *     tokenService,
+   *     tokenPolicy: defaultTokenPolicy<App>(),
+   *     tokenGenerator: opaqueTokenGenerator<App>(),
+   *   },
+   *   issuer: "https://auth.example.com",
+   *   grants: { clientCredentials: new ClientCredentialsGrant() },
+   * });
+   * ```
+   */
+  services?: ResolvedContext<App, Services>["services"];
+  /**
+   * Resolves the configuration per request, the server's services plus the
+   * issuer and endpoint URLs, in place of `services`. Give either `services`
+   * or `resolve`, never both; with `resolve`, the issuer and endpoint URLs
+   * come from its result, not from these options.
    *
    * `request.url` is whatever the host or adapter built. Its authority comes
    * from the `Host` header, or from the request target itself when a client
@@ -435,7 +477,7 @@ export interface AuthorizationServerOptions<
    * `clientService` typed wider than the rest widens the whole server, and a
    * `tokenPolicy` or `tokenGenerator` typed for another user is not caught.
    */
-  resolve: (
+  resolve?: (
     request: Request,
   ) => ResolvedContext<App, Services> | Promise<ResolvedContext<App, Services>>;
   /**
@@ -1083,6 +1125,54 @@ interface ResolvedToken<App extends OAuth2Types> {
   token: Token<App> | RefreshToken<App>;
 }
 
+const STATIC_CONTEXT_KEYS = [
+  "issuer",
+  "authorizationEndpoint",
+  "tokenEndpoint",
+  "revocationEndpoint",
+  "introspectionEndpoint",
+  "deviceAuthorizationEndpoint",
+  "verificationUri",
+  "jwksEndpoint",
+  "userinfoEndpoint",
+  "endSessionEndpoint",
+] as const;
+
+function authorizationResolverOf<
+  App extends OAuth2Types<User>,
+  Services extends AuthorizationServerServices<App>,
+>(
+  options: AuthorizationServerOptions<App, Services>,
+): (
+  request: Request,
+) =>
+  | AuthorizationServerContext<App, Services>
+  | Promise<AuthorizationServerContext<App, Services>> {
+  const { resolve, services } = options;
+  if (resolve !== undefined && services !== undefined) {
+    throw new TypeError("give either services or resolve, not both");
+  }
+  const given = STATIC_CONTEXT_KEYS.filter((key) => options[key] !== undefined);
+  if (resolve !== undefined) {
+    if (typeof resolve !== "function") {
+      throw new TypeError("resolve must be a function");
+    }
+    if (given.length > 0) {
+      throw new TypeError(
+        `with resolve, return ${given.join(", ")} from resolve`,
+      );
+    }
+    return resolve;
+  }
+  if (typeof services !== "object" || services === null) {
+    throw new TypeError("give services or resolve");
+  }
+  const context = { services } as AuthorizationServerContext<App, Services>;
+  for (const key of given) context[key] = options[key];
+  Object.freeze(context);
+  return () => context;
+}
+
 function grantsByType<App extends OAuth2Types<User>, Services>(
   grants: AuthorizationServerGrants<App, Services>,
 ): Map<string, Grant<App, Services>> {
@@ -1216,8 +1306,9 @@ class AuthorizationServerClass<
    */
   constructor(options: AuthorizationServerOptions<App, Services>) {
     assertNoSubjectOf(options, "AuthorizationServer");
+    const resolve = authorizationResolverOf(options);
     const resourceServerOptions = {
-      resolve: options.resolve,
+      resolve,
       realm: options.realm,
       clockSkewSeconds: options.clockSkewSeconds,
       maxTokenBodyBytes: options.maxTokenBodyBytes,
@@ -1242,7 +1333,7 @@ class AuthorizationServerClass<
           .userinfo,
     });
     this.#clock = options.clock ?? systemClock;
-    this.#resolve = options.resolve;
+    this.#resolve = resolve;
     const grants = Object.freeze({
       ...options.grants,
       ...(options.grants.extra
@@ -3139,8 +3230,8 @@ export interface AuthorizationServerConstructor {
  * which validates bearer tokens on any route you protect with it. A DPoP
  * proof there must name the route: the context's `origin` (or the issuer's
  * origin) plus the request path. The UserInfo endpoint checks proofs against
- * its own URL. Its issuer, endpoint URLs and services come per request from the
- * `resolve` callback in {@linkcode AuthorizationServerOptions}.
+ * its own URL. Its services, issuer and endpoint URLs come from the options
+ * in {@linkcode AuthorizationServerOptions}, or per request from `resolve`.
  *
  * The handlers throw {@linkcode HttpError} subclasses on failure (e.g.
  * {@linkcode InvalidRequestError}, {@linkcode InvalidClientError},
@@ -3154,7 +3245,8 @@ export interface AuthorizationServerConstructor {
  * @example
  * ```ts
  * const server = new AuthorizationServer({
- *   resolve: () => ({ services, issuer: "https://auth.example.com" }),
+ *   services,
+ *   issuer: "https://auth.example.com",
  *   grants: {
  *     authorizationCode: new AuthorizationCodeGrant(),
  *     refreshToken: new RefreshTokenGrant(),

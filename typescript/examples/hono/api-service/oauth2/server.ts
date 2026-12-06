@@ -70,6 +70,6 @@ export const resourceServer = new HonoResourceServer<{
   client: ExampleClient;
   user: ExampleUser;
 }>({
-  resolve: () => ({ services: { tokenService: tokenReader } }),
+  services: { tokenService: tokenReader },
   realm: "Example API",
 });

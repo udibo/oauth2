@@ -37,7 +37,7 @@ function createTestServices() {
 function createTestServer() {
   const services = createTestServices();
   const server = new ResourceServer<{ client: TestClient; user: TestUser }>({
-    resolve: () => ({ services: { tokenService: services.tokenService } }),
+    services: { tokenService: services.tokenService },
   });
   return { server, ...services };
 }
@@ -91,6 +91,40 @@ describe("BEARER_TOKEN", () => {
 
 describe("ResourceServer", () => {
   describe("constructor", () => {
+    it("refuses services and resolve together", () => {
+      const { tokenService } = createTestServices();
+      thrown(
+        () =>
+          new ResourceServer({
+            services: { tokenService },
+            resolve: () => ({ services: { tokenService } }),
+          }),
+        TypeError,
+        "give either services or resolve, not both",
+      );
+    });
+
+    it("refuses options with neither services nor resolve", () => {
+      thrown(
+        () => new ResourceServer({}),
+        TypeError,
+        "give services or resolve",
+      );
+    });
+
+    it("refuses an origin option beside resolve", () => {
+      const { tokenService } = createTestServices();
+      thrown(
+        () =>
+          new ResourceServer({
+            resolve: () => ({ services: { tokenService } }),
+            origin: "https://api.example.com",
+          }),
+        TypeError,
+        "with resolve, return origin from resolve",
+      );
+    });
+
     for (const clockSkewSeconds of [
       NaN,
       Infinity,

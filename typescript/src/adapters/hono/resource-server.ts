@@ -15,7 +15,7 @@
  * } from "@udibo/oauth2/hono/resource-server";
  *
  * const resourceServer = new HonoResourceServer({
- *   resolve: () => ({ services: { tokenService } }),
+ *   services: { tokenService },
  * });
  * const app = new Hono<{
  *   Variables: HonoResourceServerVariables<{ client: Client; user: User }>;

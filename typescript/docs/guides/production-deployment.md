@@ -50,8 +50,7 @@ requested scopes, session lifetimes, and storage configuration in deployment
 configuration. Validate required values at startup. Do not silently fall back to
 demo secrets or localhost URLs in production.
 
-For an app-owned issuer, construct `resolve` with the configured services and
-issuer. Do not derive the issuer or emailed links from an unvalidated `Host`
+For an app-owned issuer, pass the configured `services` and `issuer`. Do not derive the issuer or emailed links from an unvalidated `Host`
 header.
 
 ## Secrets

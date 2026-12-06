@@ -277,6 +277,63 @@ describe("AuthorizationServer", () => {
       );
     });
 
+    it("refuses services and resolve together", () => {
+      const services = grantServerServices();
+      thrown(
+        () =>
+          new AuthorizationServer({
+            services,
+            resolve: () => ({ services }),
+            grants: {},
+          }),
+        TypeError,
+        "give either services or resolve, not both",
+      );
+    });
+
+    it("refuses options with neither services nor resolve", () => {
+      thrown(
+        () => new AuthorizationServer({ grants: {} } as never),
+        TypeError,
+        "give services or resolve",
+      );
+    });
+
+    it("refuses an issuer or endpoint option beside resolve", () => {
+      const services = grantServerServices();
+      thrown(
+        () =>
+          new AuthorizationServer({
+            resolve: () => ({ services }),
+            issuer: "https://auth.example.com",
+            tokenEndpoint: "https://auth.example.com/oauth/token",
+            grants: {},
+          }),
+        TypeError,
+        "with resolve, return issuer, tokenEndpoint from resolve",
+      );
+    });
+
+    it("serves every request from services given directly", async () => {
+      const services = grantServerServices();
+      const server = new AuthorizationServer({
+        services,
+        issuer: "https://auth.example.com",
+        tokenEndpoint: "https://auth.example.com/oauth/token",
+        grants: {},
+      });
+      const response = await server.handleMetadataRequest(
+        new Request(
+          "https://auth.example.com/.well-known/oauth-authorization-server",
+        ),
+      );
+      const metadata = (await response.json()) as Record<string, unknown>;
+      expect(metadata.issuer).toBe("https://auth.example.com");
+      expect(metadata.token_endpoint).toBe(
+        "https://auth.example.com/oauth/token",
+      );
+    });
+
     it("throws when a slot holds a grant of another grant type", () => {
       const services = grantServerServices();
       thrown(

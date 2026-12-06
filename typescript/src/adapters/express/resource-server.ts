@@ -17,7 +17,7 @@
  * declare const tokenService: TokenReader<{ client: Client; user: User }>;
  *
  * const resourceServer = new ExpressResourceServer<{ client: Client; user: User }>({
- *   resolve: () => ({ services: { tokenService } }),
+ *   services: { tokenService },
  * });
  * const app = express();
  *

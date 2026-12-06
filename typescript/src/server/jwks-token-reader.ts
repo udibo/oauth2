@@ -466,7 +466,7 @@ function scopeTextOf(claims: JwtAccessTokenClaims): string | undefined {
  * });
  *
  * const resourceServer = new ResourceServer<{ client: MyClient; user: MyUser }>({
- *   resolve: () => ({ services: { tokenService: tokenReader } }),
+ *   services: { tokenService: tokenReader },
  * });
  * ```
  */
