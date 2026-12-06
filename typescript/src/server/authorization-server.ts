@@ -49,6 +49,7 @@ import {
   ConsentRequiredError,
   InvalidDpopProofError,
   InvalidRequestError,
+  InvalidScopeError,
   InvalidTargetError,
   InvalidTokenError,
   isLocalOAuth2Error,
@@ -348,8 +349,9 @@ export interface AuthorizationServerContext<
   /** The issuer identifier URL for this request. */
   issuer?: string;
   /**
-   * Scopes advertised for this request in discovery metadata. Overrides the
-   * server-wide default, including when set to an empty array.
+   * Scopes advertised for this request in discovery metadata, and the
+   * vocabulary its requested scopes are held to. Overrides the server-wide
+   * default, including when set to an empty array.
    */
   scopesSupported?: string[];
   /**
@@ -489,8 +491,13 @@ export interface AuthorizationServerOptions<
    */
   grants: NoInfer<AuthorizationServerGrants<App, Services>>;
   /**
-   * Default scopes advertised in RFC 8414 metadata when the request context
-   * does not supply scopesSupported.
+   * The scopes the server knows, advertised in RFC 8414 metadata when the
+   * request context does not supply `scopesSupported`. When set, it is also
+   * the vocabulary requests are held to: a requested scope with a token
+   * outside it is refused with `invalid_scope` at the authorization, device
+   * authorization and token endpoints, before the token policy's
+   * `acceptedScope` runs. Leave it unset to accept any scope the policy
+   * accepts.
    */
   scopesSupported?: string[];
   /**
@@ -1571,6 +1578,20 @@ class AuthorizationServerClass<
     });
   }
 
+  #assertScopeSupported(
+    scope: Scope | undefined,
+    context: { scopesSupported?: string[] },
+  ): void {
+    const supported = context.scopesSupported ?? this.scopesSupported;
+    if (!scope || !supported) return;
+    const vocabulary = new Set(supported);
+    for (const token of scope) {
+      if (!vocabulary.has(token)) {
+        throw new InvalidScopeError(`unsupported scope: ${token}`);
+      }
+    }
+  }
+
   /** Sets the RFC 6749 §5.2 `no-store` cache headers on an error. */
   private addCacheHeaders(error: OAuth2Error): void {
     error.headers.set("Cache-Control", "no-store");
@@ -1742,6 +1763,11 @@ class AuthorizationServerClass<
           grantFromBody: (body) => this.#grantFromBody(body),
           validateBody: (body) => this.#assertTokenSingletonParameters(body),
         });
+      const scopeText = body.get("scope");
+      this.#assertScopeSupported(
+        typeof scopeText === "string" ? parseScope(scopeText) : undefined,
+        context,
+      );
 
       const binding = await this.#tokenRequestBinding(
         request,
@@ -2402,7 +2428,8 @@ class AuthorizationServerClass<
   ): Promise<Response> {
     const params = this.parseAuthorizeParameters(request);
     const grant = this.#authorizationCodeGrant();
-    const { services, issuer } = await this.authorizationContext(request);
+    const { services, issuer, scopesSupported } =
+      await this.authorizationContext(request);
     const client = await this.#resolveAuthorizeClient(
       grant,
       params.clientId,
@@ -2422,6 +2449,7 @@ class AuthorizationServerClass<
 
     this.#validateResponseType(params.responseType);
     const requestedScope = parseScope(params.scope);
+    this.#assertScopeSupported(requestedScope, { scopesSupported });
     this.#validateChallenge(grant, params);
     const resourcePolicy = grant.resourcePolicy;
     const resource = resourcePolicy
@@ -3213,6 +3241,7 @@ class AuthorizationServerClass<
       const scopeText = body.get("scope");
       const scope =
         typeof scopeText === "string" ? parseScope(scopeText) : undefined;
+      this.#assertScopeSupported(scope, context);
 
       // RFC 8628 §3.2 requires a verification_uri the user can visit.
       if (!context.verificationUri) {

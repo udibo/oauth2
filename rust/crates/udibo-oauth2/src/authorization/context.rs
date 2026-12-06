@@ -213,8 +213,9 @@ pub trait ServerContext<T: OAuth2Types>: ResourceContext<T> {
     /// Mints token values.
     fn token_generator(&self) -> &dyn TokenGenerator<T>;
 
-    /// The scopes metadata advertises for this request, overriding the
-    /// server's. Defaults to `None`, which uses the server's.
+    /// The scopes metadata advertises for this request and its requested
+    /// scopes are held to, overriding the server's. Defaults to `None`, which
+    /// uses the server's.
     fn scopes_supported(&self) -> Option<&[String]> {
         None
     }

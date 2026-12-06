@@ -394,7 +394,12 @@ where
         self
     }
 
-    /// Sets the scopes metadata advertises, unless the context sets its own.
+    /// Sets the scopes the server knows, unless the context sets its own.
+    /// Metadata advertises them, and requests are held to them: a requested
+    /// scope with a token outside the list is refused with `invalid_scope` at
+    /// the authorization, device authorization and token endpoints, before
+    /// the token policy decides the granted scope. Leave it unset to accept
+    /// any scope the policy accepts.
     #[must_use]
     pub fn scopes_supported(mut self, scopes: Vec<String>) -> Self {
         self.scopes_supported = Some(scopes);
@@ -824,6 +829,10 @@ where
         let token_request = TokenRequest::new(request, &form).with_prepare(&step);
         let client = grant.authenticate_client(&token_request, &context).await?;
         assert_grant_authorized(&client.client, grant.grant_type())?;
+        self.assert_scope_supported(
+            super::grants::parse_scope(form.get("scope"))?.as_ref(),
+            &context,
+        )?;
         let binding = self
             .token_request_binding(request, &client.client, &context)
             .await?;
@@ -846,6 +855,34 @@ where
             _ => step.build(issued.token()).await?,
         };
         Ok(no_store(json_response(StatusCode::OK, &body)?))
+    }
+
+    /// Refuses a requested scope with a token outside the scopes the server
+    /// supports for this request, when it names any.
+    fn assert_scope_supported(
+        &self,
+        scope: Option<&Scope>,
+        context: &R::Context,
+    ) -> Result<(), OAuth2Error> {
+        let Some(supported) = context
+            .scopes_supported()
+            .or(self.scopes_supported.as_deref())
+        else {
+            return Ok(());
+        };
+        let Some(scope) = scope else {
+            return Ok(());
+        };
+        match scope
+            .tokens()
+            .find(|token| !supported.iter().any(|known| known == token))
+        {
+            Some(token) => Err(OAuth2Error::new(
+                ErrorCode::InvalidScope,
+                format!("unsupported scope: {token}"),
+            )),
+            None => Ok(()),
+        }
     }
 
     async fn token_request_binding(

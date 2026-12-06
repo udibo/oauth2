@@ -153,6 +153,7 @@ where
         }
         validate_response_type(params.response_type.as_deref())?;
         let requested_scope = parse_scope(params.scope.as_deref())?;
+        self.assert_scope_supported(requested_scope.as_ref(), &context)?;
         validate_challenge(grant, &params)?;
         let resource_policy = grant.resource_policy();
         let resource = match resource_policy {

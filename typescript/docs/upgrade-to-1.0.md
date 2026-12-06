@@ -60,3 +60,16 @@ equivalent GET.
 
 **What to do:** nothing, unless you mount routes from `ENDPOINT_METHODS` and
 something else already answers `POST /authorize` in your app.
+
+## `scopesSupported` refuses scopes outside it
+
+`scopesSupported`, on the server or returned for a request, used to feed
+discovery metadata only. It is now also the vocabulary requests are held to:
+a requested scope with a token outside it is refused with `invalid_scope` at
+the authorization endpoint (redirected back to the client), the device
+authorization endpoint and the token endpoint, before `acceptedScope` runs.
+
+**What to do:** list every scope your clients request, `openid` and
+`offline_access` included, in `scopesSupported`. If you cannot, leave it
+unset: the server then accepts any scope your token policy accepts, but
+metadata advertises no `scopes_supported`.

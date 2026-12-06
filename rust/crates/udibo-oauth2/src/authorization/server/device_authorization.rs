@@ -80,6 +80,7 @@ where
             )
         })?;
         let scope = parse_scope(form.get("scope"))?;
+        self.assert_scope_supported(scope.as_ref(), &context)?;
         let verification_uri = context
             .verification_uri()
             .filter(|uri| !uri.is_empty())
