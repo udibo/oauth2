@@ -195,6 +195,11 @@ The BFF callback maps access denial and token refusal to fixed public codes.
 
 ## Authorization server
 
+An issuer can install `UserClaims` for signed access and ID tokens and
+UserInfo, and `IntrospectionClaims` for authorized inspection of active
+credentials. The hooks see the credential's recorded authentication evidence.
+The issuer retains ownership of token identity, nonce and sender binding.
+
 Go issuers can use `HandleEndSession` to end the browser session or return a
 refusal. The callback receives the registered client when known, the subject
 of a verified ID token, and the raw logout hint for chooser UIs. An expired
