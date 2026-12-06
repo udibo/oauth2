@@ -259,8 +259,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AuthenticatedContext` | RequestToken | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
 | `ResourceServerConstructor` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
 | `ResourceServer` | BearerHandler, DPoPHandler and RequestToken | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
-| `CombinedTokenReader` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
-| `CombinedTokenReaderOptions` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
+| `CombinedTokenReader` | CombinedTokenReader | Available |
+| `CombinedTokenReaderOptions` | CombinedTokenReaderOptions | Available |
 | `IntrospectionTokenReader` | IntrospectionTokenReader | Available |
 | `IntrospectionTokenReaderOptions` | IntrospectionTokenReader fields and DirectClientOptions | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
 | `JwksTokenReader` | JWKSTokenReader | Available |

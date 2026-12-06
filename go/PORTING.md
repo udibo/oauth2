@@ -31,6 +31,11 @@ every exit. A failed insertion therefore permits a retry.
 `contracttest.HeldClaims` lets adapters exercise the split between claim and
 insert, including rollback and an overlapping refresh through the grant.
 
+`CombinedTokenReader` routes a recognized access-token media type to the
+configured JWT reader. Its refusal or error is final. Other token formats go
+to introspection. Configure the same custom access-token media types through
+`JWKSOptions.Types` when using the local JWKS verifier.
+
 ## Verification
 
 Run these commands from `go/` with shell pipeline failure propagation enabled.
