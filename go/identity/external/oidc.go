@@ -1,0 +1,199 @@
+package external
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/udibo/oauth2/go"
+	"github.com/udibo/oauth2/go/internal/jsonobject"
+)
+
+type OIDCOptions struct {
+	ID, DisplayName, Issuer, ClientID, ClientSecret string
+	Scopes                                          []string
+	Clock                                           oauth2.Clock
+	DiscoveryCache                                  oauth2.DiscoveryCache
+	Transport                                       http.RoundTripper
+	// AllowCrossClientIdentity ignores azp while still checking the signature,
+	// issuer and audience. It supports providers with multiple related clients.
+	AllowCrossClientIdentity bool
+}
+
+type oidcProvider struct {
+	o      OIDCOptions
+	client *oauth2.DirectClient
+}
+
+func NewOIDCProvider(o OIDCOptions) (Provider, error) {
+	if o.ID == "" {
+		o.ID = "oidc"
+	}
+	if o.DisplayName == "" {
+		o.DisplayName = "OpenID Connect"
+	}
+	if o.Scopes == nil {
+		o.Scopes = []string{"openid", "email", "profile"}
+	} else {
+		o.Scopes = slices.Clone(o.Scopes)
+	}
+	if !httpsURL(o.Issuer) {
+		return nil, &Error{o.ID, Configuration, "configure an HTTPS OIDC issuer"}
+	}
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret, DiscoveryCache: o.DiscoveryCache, Clock: o.Clock, HTTPClient: &http.Client{Transport: o.Transport}})
+	if err != nil {
+		return nil, &Error{o.ID, Configuration, "invalid OIDC client configuration"}
+	}
+	return &oidcProvider{o: o, client: c}, nil
+}
+
+type GoogleOptions struct {
+	ClientID, ClientSecret   string
+	Scopes                   []string
+	Clock                    oauth2.Clock
+	DiscoveryCache           oauth2.DiscoveryCache
+	Transport                http.RoundTripper
+	AllowCrossClientIdentity bool
+}
+
+func NewGoogleProvider(o GoogleOptions) (Provider, error) {
+	return NewOIDCProvider(OIDCOptions{ID: "google", DisplayName: "Google", Issuer: "https://accounts.google.com", ClientID: o.ClientID, ClientSecret: o.ClientSecret, Scopes: o.Scopes,
+		Clock: o.Clock, DiscoveryCache: o.DiscoveryCache, Transport: o.Transport, AllowCrossClientIdentity: o.AllowCrossClientIdentity})
+}
+
+func (p *oidcProvider) Info() ProviderInfo {
+	return ProviderInfo{ID: p.o.ID, DisplayName: p.o.DisplayName, DefaultScopes: slices.Clone(p.o.Scopes), UsesNonce: true, UsesPKCE: true}
+}
+
+func (p *oidcProvider) metadata(ctx context.Context) (map[string]json.RawMessage, error) {
+	doc, err := p.client.Discover(ctx)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil || stringField(doc, "issuer") != p.o.Issuer {
+		return nil, &Error{p.o.ID, Configuration, "OIDC discovery failed or returned a different issuer"}
+	}
+	return doc, nil
+}
+func (p *oidcProvider) AuthorizationURL(ctx context.Context, in AuthorizationInput) (string, error) {
+	if in.State == "" || in.Nonce == "" || in.CodeChallenge == "" || !httpsURL(in.RedirectURI) {
+		return "", &Error{p.o.ID, Configuration, "authorization requires callback, state, nonce and S256 challenge"}
+	}
+	doc, err := p.metadata(ctx)
+	if err != nil {
+		return "", err
+	}
+	target := stringField(doc, "authorization_endpoint")
+	if !httpsURL(target) {
+		return "", &Error{p.o.ID, Configuration, "issuer has no HTTPS authorization endpoint"}
+	}
+	u, _ := url.Parse(target)
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return "", &Error{p.o.ID, Configuration, "invalid authorization endpoint query"}
+	}
+	q.Set("response_type", "code")
+	q.Set("client_id", p.o.ClientID)
+	q.Set("redirect_uri", in.RedirectURI)
+	q.Set("scope", strings.Join(in.Scopes, " "))
+	q.Set("code_challenge_method", "S256")
+	q.Set("code_challenge", in.CodeChallenge)
+	q.Set("state", in.State)
+	q.Set("nonce", in.Nonce)
+	if in.Prompt != "" {
+		q.Set("prompt", in.Prompt)
+	}
+	u.RawQuery = q.Encode()
+	return u.String(), nil
+}
+
+func (p *oidcProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Profile, error) {
+	doc, err := p.metadata(ctx)
+	if err != nil {
+		return nil, err
+	}
+	requireIssuer := false
+	if v := doc["authorization_response_iss_parameter_supported"]; v != nil && string(v) != "true" && string(v) != "false" {
+		return nil, &Error{p.o.ID, Configuration, "invalid issuer response parameter metadata"}
+	} else if v != nil {
+		requireIssuer = string(v) == "true"
+	}
+	if in.Issuer != nil && *in.Issuer != p.o.Issuer || requireIssuer && in.Issuer == nil || in.Nonce == "" {
+		return nil, &Error{p.o.ID, InvalidCallback, "missing or mismatched callback binding"}
+	}
+	token, err := p.client.ExchangeAuthorizationCode(ctx, in.Code, in.RedirectURI, in.CodeVerifier)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		return nil, &Error{p.o.ID, ProviderError, "OIDC token exchange failed"}
+	}
+	policy := oauth2.ConditionalAuthorizedParty
+	if p.o.AllowCrossClientIdentity {
+		policy = oauth2.AudienceOnly
+	}
+	claims, err := p.client.VerifyIDTokenWithAudiencePolicy(ctx, token, in.Nonce, policy)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if errors.Is(err, oauth2.ErrIDTokenNonce) {
+		return nil, &Error{p.o.ID, NonceMismatch, "identity token nonce does not match the browser's attempt"}
+	}
+	if err != nil {
+		return nil, &Error{p.o.ID, ProviderError, "identity token verification failed"}
+	}
+	if target := stringField(doc, "userinfo_endpoint"); target != "" {
+		extra := p.userInfo(ctx, target, token)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if stringField(extra, "sub") == stringField(claims, "sub") {
+			// A replacement email needs its own verification assertion.
+			if stringField(extra, "email") == "" {
+				delete(extra, "email_verified")
+			}
+			if extra["email"] != nil && stringField(extra, "email") != stringField(claims, "email") {
+				delete(claims, "email_verified")
+			}
+			// Keep the token's verified protocol claims authoritative.
+			for _, k := range []string{"iss", "aud", "azp", "exp", "iat", "nbf", "nonce", "sub", "at_hash", "auth_time", "acr", "amr", "sid", "events"} {
+				delete(extra, k)
+			}
+			maps.Copy(claims, extra)
+		}
+	}
+	return &Profile{Provider: p.o.ID, Subject: stringField(claims, "sub"), Email: stringField(claims, "email"), EmailVerified: string(claims["email_verified"]) == "true",
+		Name: stringField(claims, "name"), GivenName: stringField(claims, "given_name"), FamilyName: stringField(claims, "family_name"), Picture: stringField(claims, "picture"), Raw: claims}, nil
+}
+
+func (p *oidcProvider) userInfo(ctx context.Context, target string, token *oauth2.ClientToken) map[string]json.RawMessage {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("Accept", "application/json")
+	res, err := p.client.DoBearer(ctx, req, req.URL.Scheme+"://"+req.URL.Host, token)
+	if err != nil {
+		return nil
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return nil
+	}
+	const limit = 64 * 1024
+	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil || len(body) > limit {
+		return nil
+	}
+	obj, err := jsonobject.Decode(body)
+	if err != nil || obj["error"] != nil {
+		return nil
+	}
+	return obj
+}

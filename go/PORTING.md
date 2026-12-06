@@ -212,6 +212,12 @@ additional claims from the host's scoped callback. Logout requires a current
 issuer-signed ID token and passes its subject to the host to end the matching
 browser session. Logout redirects must exactly match the client's registration.
 
+`TokenBudgets` limits compact signed access and ID tokens. The defaults are
+7,900 and 3,900 bytes, respectively. `CheckClientTokenSizes` signs representative
+claims with the actual configured key. Built-in grants prepare the ID token
+before committing credentials. A budget failure leaves the authorization code
+claimable. Extra grants can use `GrantRequest.PrepareResponse` at the same point.
+
 Run `go run ./cmd/conformance-server --exit-with-stdin` to start the seedable
 Go issuer. Add `--client` for the direct client harness or `--bff` for the browser BFF harness. All three accept
 `--port` and expose a manual clock. CI runs the full shared server catalog
@@ -516,6 +522,13 @@ Callback processing rejects expired and future records, ambiguous parameters
 and missing bindings before exchange. A provider must validate the response
 issuer before redeeming the code and verify the OIDC nonce when requested.
 The account key is the pair of provider ID and subject.
+
+The OIDC and Google connectors verify the ID token signature with the issuer's
+JWKS, require the expected nonce and check issuer, audience and expiry.
+Applications can explicitly allow a provider's cross-client authorized party
+while retaining the audience check. Optional userinfo contributes profile
+fields only for the same subject. A replacement email needs its own verification
+claim. The direct client's default ID-token verification requires a sole audience.
 
 `external.NewOAuth2Provider` exchanges the code and optionally loads a user
 profile over HTTPS. Applications can inject an HTTP transport and a profile

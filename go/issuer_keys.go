@@ -118,10 +118,11 @@ func (k *SigningKeys) sign(alg, typ string, claims map[string]any) (string, erro
 
 type issuerTokenGenerator struct {
 	OpaqueTokenGenerator
-	keys    *SigningKeys
-	issuer  string
-	clock   Clock
-	clients ServerClients
+	keys     *SigningKeys
+	issuer   string
+	clock    Clock
+	clients  ServerClients
+	maxBytes int
 }
 
 func (g issuerTokenGenerator) GenerateAccessToken(ctx context.Context, r AccessTokenRequest) (string, error) {
@@ -160,7 +161,8 @@ func (g issuerTokenGenerator) GenerateAccessToken(ctx context.Context, r AccessT
 	if r.Confirmation != nil {
 		claims["cnf"] = r.Confirmation
 	}
-	return g.keys.sign(reg.AccessTokenAlgorithm, "at+jwt", claims)
+	value, _, err := g.keys.signWithBudget(reg.AccessTokenAlgorithm, "at+jwt", claims, g.maxBytes)
+	return value, err
 }
 
 func (s *AuthorizationServer) idToken(token *Token, client *RegisteredClient) (string, error) {
@@ -184,5 +186,6 @@ func (s *AuthorizationServer) idToken(token *Token, client *RegisteredClient) (s
 			claims["amr"] = a.AMR
 		}
 	}
-	return s.options.SigningKeys.sign(client.IDTokenAlgorithm, "JWT", claims)
+	value, _, err := s.options.SigningKeys.signWithBudget(client.IDTokenAlgorithm, "JWT", claims, s.options.TokenBudgets.IDTokenBytes)
+	return value, err
 }

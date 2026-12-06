@@ -149,13 +149,13 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ClientCredentialsGrant` | ClientCredentialsGrant | Available |
 | `ClientCredentialsGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `ClientCredentialsGrantServices` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `checkClientTokenSizes` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `CheckClientTokenSizesOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `ClientTokenSizes` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `checkClientTokenSizes` | CheckClientTokenSizes | Available |
+| `CheckClientTokenSizesOptions` | TokenSizeOptions | Available |
+| `ClientTokenSizes` | ClientTokenSizes | Available |
 | `jwtTokenGenerator` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `JwtTokenGeneratorOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `DEFAULT_MAX_ID_TOKEN_BYTES` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | DefaultMaxAccessTokenBytes | Available |
+| `DEFAULT_MAX_ID_TOKEN_BYTES` | DefaultMaxIDTokenBytes | Available |
 | `exportSigningKeyJwk` | json.Marshal on the private jose.JSONWebKey | Available |
 | `GenerateSigningKeyOptions` | algorithm argument to GenerateSigningKey | Available |
 | `generateSigningKey` | GenerateSigningKey | Available |
@@ -169,7 +169,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `signJwt` | oauthcrypto.SignRS256 | Partial · [#421](https://github.com/udibo/oauth2/issues/421) |
 | `StaticSigningKeyProvider` | NewSigningKeys | Available |
 | `JwtAccessTokenClient` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `TokenSize` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `TokenSize` | TokenSize | Available |
 | `verifyJwt` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `VerifyJwtOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `RefreshTokenGrant` | RefreshTokenGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
@@ -472,17 +472,17 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ExternalAuthFlowOptions` | external.Options | Available |
 | `ExternalAuthStartInput` | external.StartOptions | Available |
 | `ExternalAuthStartResult` | external.StartResult | Available |
-| `oidcProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `OidcProviderOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `AzpPolicy` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `oidcProvider` | external.NewOIDCProvider | Available |
+| `OidcProviderOptions` | external.OIDCOptions | Available |
+| `AzpPolicy` | external.OIDCOptions.AllowCrossClientIdentity | Available |
 | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `DEFAULT_DISCOVERY_TTL_MS` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `DiscoveryCache` | DiscoveryCache | Available |
 | `DiscoveryCacheEntry` | DiscoveryEntry | Available |
 | `MemoryDiscoveryCache` | MemoryDiscoveryCache | Available |
 | `MemoryDiscoveryCacheOptions` | NewMemoryDiscoveryCache parameters | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
-| `googleProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `GoogleProviderOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `googleProvider` | external.NewGoogleProvider | Available |
+| `GoogleProviderOptions` | external.GoogleOptions | Available |
 | `githubProvider` | external.NewGitHubProvider | Available |
 | `GithubProviderOptions` | external.GitHubOptions | Available |
 | `OAuth2ProfileMapper` | external.ProfileMapper | Available |
