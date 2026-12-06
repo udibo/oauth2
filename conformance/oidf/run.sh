@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Runs the OpenID Foundation conformance suite's Basic and Config OP plans
 # against `idp dev`. Usage and the recorded results: conformance/oidf/README.md.
-#   conformance/oidf/run.sh <work-dir> [default|pkce-optional]
+#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust]
 # `default` runs idp.json as written; `pkce-optional` runs it with
 # "requirePKCE": false, checked against expected-failures-pkce-optional.json.
-# Needs Docker with Compose, python3, openssl, git and a built package
-# (`pnpm build`). Exits non-zero when a result differs from
-# expected-failures.json or expected-skips.json.
+# `typescript` (the default) runs the package's `idp dev`; `rust` runs the
+# Rust binary from rust/target/release (`cargo build --release -p
+# udibo-oauth2-cli`). Both are held to the same expected files.
+# Needs Docker with Compose, python3, openssl, git and a built provider.
+# Exits non-zero when a result differs from expected-failures.json or
+# expected-skips.json.
 set -euo pipefail
 
 SUITE_REPOSITORY=https://gitlab.com/openid/conformance-suite.git
@@ -20,15 +23,23 @@ PLANS=(
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="$(mkdir -p "${1:?usage: run.sh <work-dir> [default|pkce-optional]}" && cd "$1" && pwd)"
 PROFILE="${2:-default}"
+LANGUAGE="${3:-typescript}"
 case "$PROFILE" in
   default) EXPECTED_FAILURES="$HERE/expected-failures.json" ;;
   pkce-optional) EXPECTED_FAILURES="$HERE/expected-failures-pkce-optional.json" ;;
   *) echo "Unknown profile: $PROFILE" >&2; exit 2 ;;
 esac
 RESULTS="$WORK/results"
-export TLS_DIR="$WORK/tls" IDP_CONFIG_DIR="$WORK/idp"
+export TLS_DIR="$WORK/tls" IDP_CONFIG_DIR="$WORK/idp" COMPOSE_PROFILES="$LANGUAGE"
 
-test -f "$HERE/../../typescript/dist/cli/bin.js" || { echo "Run pnpm build first" >&2; exit 2; }
+case "$LANGUAGE" in
+  typescript)
+    test -f "$HERE/../../typescript/dist/cli/bin.js" || { echo "Run pnpm build first" >&2; exit 2; } ;;
+  rust)
+    test -x "${RUST_BIN_DIR:-$HERE/../../rust/target/release}/udibo-oauth2" ||
+      { echo "Run cargo build --release -p udibo-oauth2-cli first" >&2; exit 2; } ;;
+  *) echo "Unknown language: $LANGUAGE" >&2; exit 2 ;;
+esac
 
 if [[ ! -d "$WORK/suite/.git" ]]; then
   git init -q "$WORK/suite"
