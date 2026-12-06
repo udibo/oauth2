@@ -1841,6 +1841,28 @@ must persist and restore `AuthorizationCode.actor` (run the contract suite
 with `supportsActor: true`), and your token store must keep `Token.actor`; the
 grant refuses a code or token whose store dropped it.
 
+The ID token and UserInfo name the actor in `act` too, so a relying party,
+including the library's own clients and BFF session (whose `user` holds the ID
+token's claims), can tell the session is not the user's own. The server sets
+`act` itself: whatever `userClaims` returns for `act` is replaced, or removed
+when there is no actor. `offline_access` is dropped from the granted scope, so
+the client is never told it holds offline access.
+
+Rules for an actor session:
+
+- **Nothing is saved as the user's own act.** At the authorization endpoint
+  the library writes only the authorization code. The consent handler's
+  fourth argument carries `actor`; a consent given then is the actor's, so
+  never remember it as the user's `authorizedScope`.
+- **Refuse what the user must do themselves.** The library cannot see your
+  device approval page or your passkey, password and MFA enrolment. While a
+  person is signed in as someone else, refuse device approvals and credential
+  changes in your own routes.
+- **`auth_time`, `acr` and `amr` describe the actor's sign-in.** Report the
+  authentication context of the person acting, never the user's last sign-in.
+- Only `response_type=code` is served, so the actor always reaches the client
+  through a code and a token request.
+
 Claims are opt-in through the existing hooks. Use the credential's context in
 each response, rather than looking up the current session:
 

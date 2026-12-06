@@ -17,6 +17,7 @@ import { HonoResourceServer } from "../src/adapters/hono/resource-server.ts";
 import type { AuthenticationContext } from "../src/models/authentication.ts";
 import { OAuth2Error } from "../src/errors.ts";
 import type { Client } from "../src/models/client.ts";
+import type { ActorClaim } from "../src/models/token.ts";
 import { Scope } from "../src/models/scope.ts";
 import type { AuthorizationServerOptions } from "../src/server/authorization-server.ts";
 import { AuthorizationCodeGrant } from "../src/server/grants/authorization-code.ts";
@@ -80,6 +81,7 @@ export interface SeedLogin {
   acr?: string;
   amr?: string[];
   auth_time?: number;
+  actor?: Record<string, unknown>;
 }
 
 /** The body of `POST /__conformance/reset`; `conformance/schema/seed.schema.json` is its schema. */
@@ -114,6 +116,7 @@ const SUPPORTED_OPTIONS = new Set([
   "access_token_lifetime",
   "refresh_token_lifetime",
   "faults",
+  "drop_actor",
 ]);
 
 const FAULT_POINTS = new Set([
@@ -340,6 +343,22 @@ export async function buildFromSeed(
     deviceAuthorizationService,
     clock,
   });
+  if (options.drop_actor === "code") {
+    const get = authorizationCodeService.get.bind(authorizationCodeService);
+    authorizationCodeService.get = async (code) => {
+      const found = await get(code);
+      if (found) delete found.actor;
+      return found;
+    };
+  }
+  if (options.drop_actor === "token") {
+    const getToken = tokenService.getToken.bind(tokenService);
+    tokenService.getToken = async (accessToken) => {
+      const found = await getToken(accessToken);
+      if (found) delete found.actor;
+      return found;
+    };
+  }
   const tokenPolicy = defaultTokenPolicy<{
     client: Client;
     user: HarnessUser;
@@ -595,7 +614,13 @@ export async function buildFromSeed(
           ...(built.login.acr ? { acr: built.login.acr } : {}),
           ...(built.login.amr ? { amr: built.login.amr } : {}),
         };
-        return { user, authenticationContext };
+        return {
+          user,
+          authenticationContext,
+          ...(built.login.actor
+            ? { actor: built.login.actor as unknown as ActorClaim }
+            : {}),
+        };
       },
       handleConsent: async () => {
         const approve = built.login.approve ?? "requested";

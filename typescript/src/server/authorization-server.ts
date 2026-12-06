@@ -69,6 +69,7 @@ import {
   authenticateRequestClient,
 } from "./client-authentication.ts";
 import { resourceIndicatorOf } from "./_resource-indicator.ts";
+import { copyActor } from "./_actor.ts";
 import {
   assertSupportedValues,
   authenticationShortfall,
@@ -1131,7 +1132,17 @@ function idTokenBasis(token: Token<OAuth2Types>): string {
     token.scope ? [...token.scope].sort() : null,
     token.nonce ?? null,
     token.authenticationContext ?? null,
+    token.actor ?? null,
   ]);
+}
+
+function withActor(
+  claims: Record<string, unknown>,
+  actor: ActorClaim | undefined,
+): void {
+  const act = actor ? copyActor(actor) : null;
+  if (act) claims.act = act;
+  else delete claims.act;
 }
 
 interface AuthorizeRedirectTarget {
@@ -1961,6 +1972,7 @@ class AuthorizationServerClass<
     else delete claims.auth_time;
     if (event?.acr !== undefined) claims.acr = event.acr;
     else delete claims.acr;
+    withActor(claims, token.actor);
     return { idToken: await signJwt(key, claims), alg: key.alg };
   }
 
@@ -2060,6 +2072,7 @@ class AuthorizationServerClass<
         scope,
         token.authenticationContext,
       );
+      withActor(claims, token.actor);
       return new Response(JSON.stringify(claims), {
         status: 200,
         headers: {
@@ -2501,7 +2514,9 @@ class AuthorizationServerClass<
       requestedScope,
       authorizedScope,
       handleConsent,
-      authentication,
+      authentication: authResult.actor
+        ? { ...authentication, actor: copyActor(authResult.actor) ?? undefined }
+        : authentication,
     });
     if (consented instanceof Response) return consented;
     if (

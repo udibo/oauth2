@@ -60,6 +60,7 @@ pub(crate) struct Login {
     pub(crate) acr: Option<String>,
     pub(crate) amr: Option<Vec<String>>,
     pub(crate) auth_time: Option<u64>,
+    pub(crate) actor: Option<serde_json::Value>,
 }
 
 /// What a user approves: everything requested, a subset, or nothing.

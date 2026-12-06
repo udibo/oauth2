@@ -167,6 +167,7 @@ where
             client: &client,
             requested_scope: requested_scope.as_ref(),
             redirect_uri: &redirect_uri,
+            actor: None,
         };
         let silent = authentication.prompt.iter().any(|value| value == "none");
 
@@ -199,6 +200,10 @@ where
             return Err(OAuth2Error::new(ErrorCode::LoginRequired, shortfall));
         }
         let user = &authenticated.user;
+        let authentication = AuthorizeAuthentication {
+            actor: authenticated.actor.as_ref(),
+            ..authentication
+        };
 
         let scope = match resolve_scope_and_consent(
             grant,

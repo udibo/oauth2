@@ -16,6 +16,12 @@ import { generateCodeChallenge, generateCodeVerifier } from "../utils/pkce.ts";
 import { AuthorizationServer } from "./authorization-server.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
+import {
+  generateSigningKey,
+  StaticSigningKeyProvider,
+  verifyJwt,
+} from "./signing-keys.ts";
+import type { AuthenticationRequest } from "../models/authentication.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
 
 type App = { client: TestClient; user: TestUser };
@@ -31,11 +37,17 @@ const CLIENT: TestClient = {
 };
 const ALICE: TestUser = { id: "alice", username: "alice" };
 const SUPPORT: ActorClaim = { sub: "support-7", client_id: "support-console" };
+const KEY = await generateSigningKey();
 
-async function fixture(
-  actor: unknown,
-  options: { dropActor?: "code" | "token" } = {},
-) {
+interface FixtureOptions {
+  dropActor?: "code" | "token";
+  scope?: string;
+  authorizedScope?: string;
+  userClaims?: Record<string, unknown>;
+  consent?: (authentication?: AuthenticationRequest) => void;
+}
+
+async function fixture(actor: unknown, options: FixtureOptions = {}) {
   const userService = new MemoryUserService<TestUser>();
   const clientService = new MemoryClientService<App>({ userService });
   await userService.add(ALICE, "unused");
@@ -67,6 +79,22 @@ async function fixture(
   }
   const tokenGenerator = opaqueTokenGenerator<App>();
   const generateAccessToken = vi.spyOn(tokenGenerator, "generateAccessToken");
+  const writes: string[] = [];
+  for (const [label, store] of [
+    ["codes", authorizationCodeService],
+    ["tokens", tokenService],
+  ] as const) {
+    for (const method of ["save", "saveRefreshToken", "revoke"] as const) {
+      const original = (store as unknown as Record<string, unknown>)[method];
+      if (typeof original !== "function") continue;
+      (store as unknown as Record<string, unknown>)[method] = (
+        ...args: unknown[]
+      ) => {
+        writes.push(`${label}.${method}`);
+        return (original as (...a: unknown[]) => unknown).apply(store, args);
+      };
+    }
+  }
   const services = {
     clientService,
     tokenService,
@@ -76,6 +104,8 @@ async function fixture(
   };
   const server = new AuthorizationServer({
     resolve: () => ({ services, issuer: ISSUER }),
+    signingKeys: new StaticSigningKeyProvider([KEY]),
+    userClaims: () => ({ name: "Alice", ...options.userClaims }),
     grants: {
       authorizationCode: withServices(new AuthorizationCodeGrant(), services),
       refreshToken: withServices(new RefreshTokenGrant(), services),
@@ -91,17 +121,24 @@ async function fixture(
       client_id: CLIENT.id,
       redirect_uri: REDIRECT,
       state: "synthetic-state",
-      scope: "read",
+      scope: options.scope ?? "read",
       code_challenge: challenge,
       code_challenge_method: "S256",
     })) {
       url.searchParams.set(name, value);
     }
-    return await server.handleAuthorizeRequest(new Request(url), async () => ({
-      user: ALICE,
-      authorizedScope: new Scope("read"),
-      actor: actor as ActorClaim,
-    }));
+    return await server.handleAuthorizeRequest(
+      new Request(url),
+      async () => ({
+        user: ALICE,
+        authorizedScope: new Scope(options.authorizedScope ?? "read"),
+        actor: actor as ActorClaim,
+      }),
+      async (_client, _scope, _user, authentication) => {
+        options.consent?.(authentication);
+        return { approved: true };
+      },
+    );
   }
 
   async function exchange(code: string): Promise<Response> {
@@ -130,7 +167,25 @@ async function fixture(
     return (await response.json()) as Record<string, unknown>;
   }
 
-  return { authorize, exchange, introspect, generateAccessToken, tokenService };
+  async function userInfo(token: string): Promise<Record<string, unknown>> {
+    const response = await server.handleUserInfoRequest(
+      new Request(`${ISSUER}/userinfo`, {
+        headers: { authorization: `Bearer ${token}` },
+      }),
+    );
+    expect(response.status).toBe(200);
+    return (await response.json()) as Record<string, unknown>;
+  }
+
+  return {
+    authorize,
+    exchange,
+    introspect,
+    userInfo,
+    generateAccessToken,
+    tokenService,
+    writes,
+  };
 }
 
 function codeOf(response: Response): string {
@@ -218,5 +273,79 @@ describe("an actor returned by authenticateUser", () => {
     const response = await exchange(codeOf(await authorize()));
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({ error: "server_error" });
+  });
+
+  it("names the actor in the ID token and at UserInfo", async () => {
+    const actor = { ...SUPPORT, act: { sub: "agent", client_id: "agent-app" } };
+    const { authorize, exchange, userInfo } = await fixture(actor, {
+      scope: "openid read",
+      authorizedScope: "openid read",
+    });
+    const body = (await (await exchange(codeOf(await authorize()))).json()) as {
+      access_token: string;
+      id_token: string;
+    };
+    const idToken = await verifyJwt(body.id_token, KEY.publicJwk);
+    expect(idToken).toMatchObject({ sub: ALICE.id, act: actor });
+    expect(await userInfo(body.access_token)).toStrictEqual({
+      name: "Alice",
+      sub: ALICE.id,
+      act: actor,
+    });
+  });
+
+  it("never lets userClaims set act", async () => {
+    for (const actor of [undefined, SUPPORT]) {
+      const { authorize, exchange, userInfo } = await fixture(actor, {
+        scope: "openid read",
+        authorizedScope: "openid read",
+        userClaims: { act: { sub: "forged", client_id: "forged" } },
+      });
+      const body = (await (
+        await exchange(codeOf(await authorize()))
+      ).json()) as {
+        access_token: string;
+        id_token: string;
+      };
+      const idToken = await verifyJwt(body.id_token, KEY.publicJwk);
+      expect(idToken?.act).toStrictEqual(actor);
+      expect((await userInfo(body.access_token)).act).toStrictEqual(actor);
+    }
+  });
+
+  it("drops offline_access from the code and issues no refresh token", async () => {
+    const { authorize, exchange, introspect } = await fixture(SUPPORT, {
+      scope: "read offline_access",
+      authorizedScope: "read offline_access",
+    });
+    const body = (await (await exchange(codeOf(await authorize()))).json()) as {
+      access_token: string;
+      scope: string;
+      refresh_token?: string;
+    };
+    expect(body.refresh_token).toBeUndefined();
+    expect(body.scope).toBe("read");
+    expect((await introspect(body.access_token)).scope).toBe("read");
+  });
+
+  it("tells the consent handler about the actor", async () => {
+    const seen: (AuthenticationRequest | undefined)[] = [];
+    for (const actor of [SUPPORT, undefined]) {
+      const { authorize } = await fixture(actor, {
+        scope: "read write",
+        consent: (authentication) => seen.push(authentication),
+      });
+      codeOf(await authorize());
+    }
+    expect(seen[0]?.actor).toStrictEqual(SUPPORT);
+    expect(seen[1]?.actor).toBeUndefined();
+  });
+
+  it("writes only the authorization code at the authorization endpoint", async () => {
+    const { authorize, writes } = await fixture(SUPPORT, {
+      scope: "read write",
+    });
+    codeOf(await authorize());
+    expect(writes).toStrictEqual(["codes.save"]);
   });
 });

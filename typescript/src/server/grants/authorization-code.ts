@@ -16,7 +16,7 @@ import { snapshotAuthenticationContext } from "../../utils/authentication-contex
 import type { Client } from "../../models/client.ts";
 import type { ActorClaim, Token } from "../../models/token.ts";
 import { copyActor, sameActor } from "../_actor.ts";
-import { type Scope } from "../../models/scope.ts";
+import { Scope } from "../../models/scope.ts";
 import {
   InvalidClientError,
   InvalidGrantError,
@@ -404,6 +404,9 @@ class AuthorizationCodeGrantClass<
    * Generates and saves an authorization code with the request's
    * `authorizationCodeService`.
    *
+   * With an `actor`, `offline_access` is dropped from the code's scope: a
+   * token with an actor never gets a refresh token.
+   *
    * A code bound to a `resource` or an `actor` is read back after saving;
    * when the store did not keep the exact value, the code is revoked and
    * never returned.
@@ -427,7 +430,6 @@ class AuthorizationCodeGrantClass<
     const {
       client,
       user,
-      scope,
       redirectUri,
       challenge,
       challengeMethod,
@@ -441,6 +443,10 @@ class AuthorizationCodeGrantClass<
     if (actor === null) {
       throw new ServerError("authorization code actor is malformed");
     }
+    const scope =
+      actor && options.scope?.has("offline_access")
+        ? options.scope.difference(new Scope("offline_access"))
+        : options.scope;
 
     const authorizationCode: AuthorizationCode<App> = {
       code: await authorizationCodeService.generateCode(client, user, scope),

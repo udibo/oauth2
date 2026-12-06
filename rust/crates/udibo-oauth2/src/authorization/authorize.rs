@@ -95,6 +95,11 @@ pub struct AuthorizeAuthentication<'a, T: OAuth2Types> {
     /// The redirect URI the response goes to: the requested one, or the
     /// client's single registered one.
     pub redirect_uri: &'a str,
+    /// The RFC 8693 actor the sign-in hook returned: someone signed in as
+    /// the user. Set only for the consent hook. A consent given then is the
+    /// actor's, not the user's, so never remember it as the user's
+    /// consented scope.
+    pub actor: Option<&'a ActorClaim>,
 }
 
 impl<T: OAuth2Types> Deref for AuthorizeAuthentication<'_, T> {

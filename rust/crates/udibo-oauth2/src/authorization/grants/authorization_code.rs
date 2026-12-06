@@ -304,7 +304,8 @@ where
     }
 
     /// Generates and saves an authorization code through the context's code
-    /// service. A code bound to a resource or an actor is read back after
+    /// service. With an actor, `offline_access` is dropped from the code's
+    /// scope: a token with an actor never gets a refresh token. A code bound to a resource or an actor is read back after
     /// saving; when the store did not keep the exact value, the code is
     /// revoked and never returned.
     ///
@@ -343,6 +344,12 @@ where
                 "authorization code actor is malformed",
             ));
         }
+        let scope = match scope {
+            Some(scope) if actor.is_some() && scope.contains("offline_access") => {
+                Some(scope.difference(&"offline_access".parse()?))
+            }
+            scope => scope,
+        };
         let codes = context.authorization_code_service();
         let mut code = AuthorizationCode::new(
             codes.generate_code(client, user, scope.as_ref()).await?,

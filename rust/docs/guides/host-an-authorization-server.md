@@ -204,7 +204,14 @@ request; the server checks them before it issues a code. Set `actor` (an
 RFC 8693 `ActorClaim`) when someone acts as the user, such as a support
 person: the access token names it in `act` and no refresh token is issued.
 Your code store must keep `AuthorizationCode::actor`, and the contract
-fixture's `supports_actor` checks it. The
+fixture's `supports_actor` checks it. The ID token and UserInfo name the actor
+in `act` (the server sets it, replacing any `act` from `user_claims`), and
+`offline_access` is dropped from the granted scope. At the authorization
+endpoint the library saves only the code; the consent hook sees the actor in
+`AuthorizeAuthentication::actor`, and a consent given then is the actor's, so
+never remember it as the user's. Refuse device approvals and credential
+changes in your own routes while someone acts as a user, and report the
+acting person's sign-in in `authentication_context`. The
 `udibo-oauth2-identity` crate supplies the sign-in itself: passwords, MFA,
 passkeys, sign-in links and external providers, behind one `IdentityService`.
 
