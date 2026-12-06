@@ -299,6 +299,18 @@ describe("AuthorizationServer", () => {
       );
     });
 
+    it("refuses a resolve that is not a function", () => {
+      thrown(
+        () =>
+          new AuthorizationServer({
+            resolve: "nope" as never,
+            grants: {},
+          }),
+        TypeError,
+        "resolve must be a function",
+      );
+    });
+
     it("refuses an issuer or endpoint option beside resolve", () => {
       const services = grantServerServices();
       thrown(

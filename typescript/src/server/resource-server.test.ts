@@ -112,6 +112,23 @@ describe("ResourceServer", () => {
       );
     });
 
+    it("refuses a resolve that is not a function", () => {
+      thrown(
+        () => new ResourceServer({ resolve: "nope" as never }),
+        TypeError,
+        "resolve must be a function",
+      );
+    });
+
+    it("accepts an origin beside services", () => {
+      const { tokenService } = createTestServices();
+      const server = new ResourceServer({
+        services: { tokenService },
+        origin: "https://api.example.com",
+      });
+      expect(server).toBeInstanceOf(ResourceServer);
+    });
+
     it("refuses an origin option beside resolve", () => {
       const { tokenService } = createTestServices();
       thrown(
