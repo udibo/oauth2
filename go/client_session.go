@@ -58,6 +58,9 @@ type clientDelivery struct {
 // serialize against each other, including resource requests that can refresh.
 type ClientSession struct {
 	client  *DirectClient
+	store   ClientCredentialStore
+	key     ClientCredentialKey
+	lease   ClientCredentialLease
 	gate    chan struct{}
 	pending *AuthorizationRequest
 	current atomic.Pointer[ClientToken]
@@ -72,7 +75,7 @@ func (c *DirectClient) NewSession() *ClientSession {
 	return &ClientSession{client: c, gate: make(chan struct{}, 1)}
 }
 
-// Token reads the latest committed credentials, including the refresh token.
+// Token returns the last bundle observed by this instance. ReadToken reloads shared state.
 func (s *ClientSession) Token() *ClientToken { return copyClientToken(s.current.Load()) }
 
 // Subscribe returns an idempotent stop function. Delivery uses subscription
@@ -100,6 +103,25 @@ func (s *ClientSession) lock(ctx context.Context) error {
 			<-s.gate
 			return err
 		}
+		if s.store != nil {
+			lease, err := s.store.Acquire(ctx, s.key)
+			if err != nil {
+				<-s.gate
+				return err
+			}
+			if lease == nil {
+				<-s.gate
+				return errors.New("store returned an empty credential lease")
+			}
+			t, err := lease.Load(ctx)
+			if err != nil {
+				lease.Release()
+				<-s.gate
+				return err
+			}
+			s.lease = lease
+			s.current.Store(copyClientToken(t))
+		}
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
@@ -112,6 +134,7 @@ func (s *ClientSession) finish(events ...ClientEvent) {
 	s.mu.Lock()
 	for _, e := range events {
 		if len(s.listeners) > 0 {
+			e.token = copyClientToken(e.token)
 			s.queue = append(s.queue, clientDelivery{e, slices.Clone(s.listeners)})
 		}
 	}
@@ -120,6 +143,10 @@ func (s *ClientSession) finish(events ...ClientEvent) {
 		s.delivering = true
 	}
 	s.mu.Unlock()
+	if s.lease != nil {
+		s.lease.Release()
+		s.lease = nil
+	}
 	<-s.gate
 	if !drain {
 		return
@@ -173,13 +200,17 @@ func (s *ClientSession) Callback(ctx context.Context, raw string) (*ClientToken,
 		return nil, err
 	}
 	s.pending = nil
-	s.current.Store(t)
+	if err := s.commitIssued(ctx, t); err != nil {
+		return nil, s.finishFailure(ctx, err, false)
+	}
 	s.finish(ClientEvent{Kind: ClientAuthenticated, token: t})
 	return copyClientToken(t), nil
 }
 
 // Refresh commits the new credential before notifying listeners. An issuer's
-// invalid_grant response clears the dead session. Transient errors retain it.
+// invalid_grant response clears the dead session. A shared store spends the
+// refresh credential before sending it. After an ambiguous failure its access
+// token remains available until expiry and a new login can replace it.
 func (s *ClientSession) Refresh(ctx context.Context, scope Scope) (*ClientToken, error) {
 	if err := s.lock(ctx); err != nil {
 		return nil, err
@@ -190,26 +221,32 @@ func (s *ClientSession) Refresh(ctx context.Context, scope Scope) (*ClientToken,
 		s.finishFailure(ctx, err, false)
 		return nil, err
 	}
-	t, err := s.client.RefreshWithScope(ctx, old.RefreshToken, scope)
+	t, err := s.refreshToken(ctx, old, scope)
 	if err != nil {
-		s.finishFailure(ctx, err, true)
-		return nil, err
+		return nil, s.finishFailure(ctx, err, true)
 	}
-	s.current.Store(t)
+	if err := s.commitIssued(ctx, t); err != nil {
+		return nil, s.finishFailure(ctx, err, false)
+	}
 	s.finish(ClientEvent{Kind: ClientTokenRefreshed, token: t})
 	return copyClientToken(t), nil
 }
 
-func (s *ClientSession) finishFailure(ctx context.Context, err error, refresh bool, prior ...ClientEvent) {
+func (s *ClientSession) finishFailure(ctx context.Context, err error, refresh bool, prior ...ClientEvent) error {
 	if e, ok := err.(*Error); refresh && ok && e.IsUpstream() && e.Code() == "invalid_grant" {
-		s.current.Store(nil)
+		if clearErr := s.commitIssued(ctx, nil); clearErr != nil {
+			err = errors.Join(err, clearErr)
+			s.finish(append(prior, ClientEvent{Kind: ClientFailed, Err: err})...)
+			return err
+		}
 		s.finish(append(prior, ClientEvent{Kind: ClientLoggedOut, Reason: "invalid_grant"})...)
-		return
+		return err
 	}
 	if !errors.Is(err, context.Canceled) && (ctx.Err() == nil || !errors.Is(err, ctx.Err())) {
 		prior = append(prior, ClientEvent{Kind: ClientFailed, Err: err})
 	}
 	s.finish(prior...)
+	return err
 }
 
 // DoResource retries an invalid-token challenge with the session's refresh
@@ -219,14 +256,19 @@ func (s *ClientSession) DoResource(ctx context.Context, req *http.Request, origi
 		return nil, err
 	}
 	old := s.current.Load()
-	res, next, err := s.client.DoResourceWithRefresh(ctx, req, origin, old)
+	res, next, err := s.client.doResourceWithRefresh(ctx, req, origin, old, func(ctx context.Context, _ string) (*ClientToken, error) { return s.refreshToken(ctx, old, Scope{}) })
 	var events []ClientEvent
 	if next != nil && next != old {
-		s.current.Store(next)
+		if persistErr := s.commitIssued(ctx, next); persistErr != nil {
+			if res != nil {
+				res.Body.Close()
+			}
+			return nil, s.finishFailure(ctx, errors.Join(err, persistErr), false)
+		}
 		events = append(events, ClientEvent{Kind: ClientTokenRefreshed, token: next})
 	}
 	if err != nil {
-		s.finishFailure(ctx, err, next == old, events...)
+		err = s.finishFailure(ctx, err, next == old, events...)
 	} else {
 		s.finish(events...)
 	}
@@ -240,7 +282,10 @@ func (s *ClientSession) Logout(ctx context.Context) error {
 		return err
 	}
 	s.pending = nil
-	old := s.current.Swap(nil)
+	old := s.current.Load()
+	if err := s.replace(ctx, nil); err != nil {
+		return s.finishFailure(ctx, err, false)
+	}
 	s.finish(ClientEvent{Kind: ClientLoggedOut, Reason: "user"})
 	if old != nil && old.RefreshToken != "" {
 		return s.client.Revoke(ctx, old.RefreshToken, "refresh_token")

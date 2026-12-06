@@ -370,6 +370,10 @@ func (c *DirectClient) DoResource(ctx context.Context, req *http.Request, resour
 // Persist the returned credential even when sending the retried request fails.
 // Callers serialize refreshes for each session.
 func (c *DirectClient) DoResourceWithRefresh(ctx context.Context, req *http.Request, origin string, token *ClientToken) (response *http.Response, nextToken *ClientToken, failure error) {
+	return c.doResourceWithRefresh(ctx, req, origin, token, c.Refresh)
+}
+
+func (c *DirectClient) doResourceWithRefresh(ctx context.Context, req *http.Request, origin string, token *ClientToken, refresh func(context.Context, string) (*ClientToken, error)) (response *http.Response, nextToken *ClientToken, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	res, err := c.DoResource(ctx, req, origin, token)
 	if err != nil {
@@ -386,7 +390,7 @@ func (c *DirectClient) DoResourceWithRefresh(ctx context.Context, req *http.Requ
 			return nil, token, err
 		}
 	}
-	rotated, err := c.Refresh(ctx, token.RefreshToken)
+	rotated, err := refresh(ctx, token.RefreshToken)
 	if err != nil {
 		if retry.Body != nil {
 			retry.Body.Close()
