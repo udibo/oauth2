@@ -22,6 +22,8 @@ type Options struct {
 	SigningKeys *oauth2.SigningKeys
 }
 type User struct {
+	UserMetadata              map[string]json.RawMessage
+	HasPassword               *bool
 	ID, Username, Name, Email string
 	EmailVerified             *bool
 	Permissions               []string
@@ -54,6 +56,9 @@ type TokenRequest struct {
 }
 
 type Tenant struct {
+	links          map[string]accountLink
+	linkOrder      []string
+	userMetadata   map[string]map[string]json.RawMessage
 	chosen         chosenUser
 	sessions       *browserStore
 	issuer         string
@@ -100,7 +105,7 @@ func New(ctx context.Context, o Options) (*Tenant, error) {
 			return nil, err
 		}
 	}
-	t := &Tenant{issuer: o.Issuer, directory: d, users: map[string]User{}, clients: map[string]Client{}, orgs: map[string]Organization{}, members: map[string]map[string]Membership{}, types: map[string]bool{}, removed: map[string]bool{}, roles: map[string]OrganizationRole{}, roleIDs: map[string]string{}}
+	t := &Tenant{links: map[string]accountLink{}, userMetadata: map[string]map[string]json.RawMessage{}, issuer: o.Issuer, directory: d, users: map[string]User{}, clients: map[string]Client{}, orgs: map[string]Organization{}, members: map[string]map[string]Membership{}, types: map[string]bool{}, removed: map[string]bool{}, roles: map[string]OrganizationRole{}, roleIDs: map[string]string{}}
 	policy, err := oauth2.NewDefaultTokenPolicy(oauth2.TokenPolicyOptions{Clock: o.Clock})
 	if err != nil {
 		return nil, err
@@ -157,6 +162,14 @@ func (t *Tenant) AddUser(ctx context.Context, u User) error {
 			return errors.New("duplicate username")
 		}
 	}
+	m, err := metadataSnapshot(u.UserMetadata)
+	if err != nil {
+		return err
+	}
+	u.UserMetadata = nil
+	if u.HasPassword != nil {
+		u.HasPassword = new(*u.HasPassword)
+	}
 	u.Permissions = slices.Clone(u.Permissions)
 	if u.EmailVerified != nil {
 		u.EmailVerified = new(*u.EmailVerified)
@@ -165,6 +178,7 @@ func (t *Tenant) AddUser(ctx context.Context, u User) error {
 		return err
 	}
 	t.users[u.ID] = u
+	t.userMetadata[u.ID] = m
 	return nil
 }
 func (t *Tenant) AddClient(ctx context.Context, c Client) error {

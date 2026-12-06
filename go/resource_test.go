@@ -127,3 +127,51 @@ func TestAmbiguousBearer(t *testing.T) {
 		}
 	}
 }
+
+func TestIntrospectionProjectionAndLimits(t *testing.T) {
+	const body = `{"active":true,"client_id":"service","sub":"person","token_type":"bearer","color":"blue"}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.PostFormValue("token") == "wait" {
+			<-r.Context().Done()
+			return
+		}
+		io.WriteString(w, body)
+	}))
+	defer server.Close()
+	reader := oauth2.IntrospectionTokenReader{Client: directFor(t, server.URL), MaxResponseBytes: int64(len(body))}
+	reader.Project.Client = func(_ context.Context, data map[string]json.RawMessage) (oauth2.Client, error) {
+		if string(data["color"]) != `"blue"` {
+			t.Fatal("missing verified application claims")
+		}
+		data["sub"][1] = 'x'
+		return registeredClient("service"), nil
+	}
+	reader.Project.User = func(_ context.Context, data map[string]json.RawMessage) (oauth2.User, error) {
+		if string(data["sub"]) != `"person"` {
+			t.Fatal("shared mutable projection claims")
+		}
+		return projectedSubject("person"), nil
+	}
+	tok, err := reader.GetToken(t.Context(), "issued")
+	if err != nil || tok == nil || tok.User.UserID() != "person" || string(tok.Claims["sub"]) != `"person"` {
+		t.Fatal(tok, err)
+	}
+	reader.Project.User = func(context.Context, map[string]json.RawMessage) (oauth2.User, error) {
+		return projectedSubject("wrong-person"), nil
+	}
+	if tok, err = reader.GetToken(t.Context(), "issued"); err != nil || tok != nil {
+		t.Fatal("subject mismatch accepted", tok, err)
+	}
+	reader.MaxResponseBytes--
+	if tok, err = reader.GetToken(t.Context(), "issued"); err == nil || tok != nil {
+		t.Fatal("response limit ignored")
+	}
+	reader.Timeout = 20 * time.Millisecond
+	if tok, err = reader.GetToken(t.Context(), "wait"); err == nil || tok != nil {
+		t.Fatal("timeout ignored")
+	}
+}
+
+type projectedSubject string
+
+func (s projectedSubject) UserID() string { return string(s) }

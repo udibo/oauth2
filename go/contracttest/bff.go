@@ -46,14 +46,7 @@ func BFFSessions(t *testing.T, fresh func(*testing.T) (BFFSessionStore, func(tim
 		}
 		return v
 	}
-	list := func(t *testing.T, s BFFSessionStore, user string) []identity.SessionSummary {
-		t.Helper()
-		rows, err := s.ListSessions(t.Context(), user)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return rows
-	}
+
 	for _, id := range []string{"create-returns-non-empty-cookie", "read-returns-null-unknown-cookie", "create-read-round-trips-session", "preserves-createdat-which-carries-sessions", "update-reflects-changes-subsequent-read", "destroy-removes-session", "never-advertises-max-age-without", "reports-max-age-was-built", "stops-reading-session-older-than"} {
 		run("session-store/"+id, func(t *testing.T, s BFFSessionStore, advance func(time.Duration)) {
 			ctx := t.Context()
@@ -225,82 +218,51 @@ func BFFSessions(t *testing.T, fresh func(*testing.T) (BFFSessionStore, func(tim
 			}
 		})
 	}
-	for _, id := range []string{"reports-zero-users-without-sessions", "revokes-all-selected-users-sessions", "keeps-only-selected-current-session", "foreign-keepsessionid-cannot-exempt-selected", "does-not-double-count-concurrent"} {
-		run("revocable-session-service/"+id, func(t *testing.T, s BFFSessionStore, _ func(time.Duration)) {
-			ctx := t.Context()
-			a := create(t, s, value("u"))
-			b := create(t, s, value("u"))
-			other := create(t, s, value("v"))
-			var n int
-			var err error
-			switch id {
-			case "reports-zero-users-without-sessions":
-				n, err = s.RevokeAllByUser(ctx, "missing")
-				if n != 0 || err != nil {
-					t.Fatal(n, err)
+	sessionFactory := func(t *testing.T) SessionFixture {
+		store, advance := fresh(t)
+		now := time.Unix(1000, 0)
+		cookies := map[string]string{}
+		return SessionFixture{Revocation: store, Listing: store, User: "u", OtherUser: "v", Clock: func() time.Time { return now },
+			Seed: func(ctx context.Context, user string, summary identity.SessionSummary, state SessionState) (string, error) {
+				session := value(user)
+				session.CreatedAt = summary.CreatedAt.UnixMilli()
+				session.UpdatedAt = summary.LastSeenAt.UnixMilli()
+				if state == SessionExpired {
+					session.CreatedAt = now.Add(-store.MaxAge() + time.Millisecond).UnixMilli()
 				}
-				return
-			case "keeps-only-selected-current-session":
-				keep := list(t, s, "u")[0].ID
-				n, err = s.RevokeOthers(ctx, "u", keep)
-				rows := list(t, s, "u")
-				if n != 1 || err != nil || len(rows) != 1 || rows[0].ID != keep || read(t, s, other) == nil {
-					t.Fatal("wrong current session exemption")
+				cookie, err := store.Create(ctx, session)
+				if err != nil {
+					return "", err
 				}
-				return
-			case "foreign-keepsessionid-cannot-exempt-selected":
-				n, err = s.RevokeOthers(ctx, "u", list(t, s, "v")[0].ID)
-			case "does-not-double-count-concurrent":
-				var count atomic.Int32
-				var wg sync.WaitGroup
-				for range 8 {
-					wg.Go(func() {
-						got, e := s.RevokeAllByUser(ctx, "u")
-						if e != nil {
-							t.Error(e)
-						}
-						count.Add(int32(got))
-					})
+				rows, err := store.ListSessions(ctx, user)
+				if err != nil {
+					return "", err
 				}
-				wg.Wait()
-				n = int(count.Load())
-			default:
-				n, err = s.RevokeAllByUser(ctx, "u")
-			}
-			if err != nil || n != 2 || read(t, s, a) != nil || read(t, s, b) != nil || read(t, s, other) == nil {
-				t.Fatal("wrong revocation set", n, err)
-			}
-			if again, err := s.RevokeAllByUser(ctx, "u"); err != nil || again != 0 {
-				t.Fatal("revoked a session twice")
-			}
-		})
+				for _, r := range rows {
+					if _, seen := cookies[r.ID]; seen {
+						continue
+					}
+					if r.ID == cookie {
+						return "", errors.New("session display exposes a credential")
+					}
+					cookies[r.ID] = cookie
+					switch state {
+					case SessionExpired:
+						advance(time.Millisecond)
+						now = now.Add(time.Millisecond)
+					case SessionRevoked, SessionIdleTimedOut:
+						err = store.Destroy(ctx, cookie)
+					}
+					return r.ID, err
+				}
+				return "", errors.New("no display ID for seeded session")
+			},
+			IsLive: func(ctx context.Context, id string) (bool, error) {
+				v, e := store.Read(ctx, cookies[id])
+				return v != nil, e
+			},
+		}
 	}
-	for _, id := range []string{"returns-empty-list-user-without", "lists-only-owners-live-sessions", "removes-revoked-sessions-from-authoritative"} {
-		run("listable-session-service/"+id, func(t *testing.T, s BFFSessionStore, advance func(time.Duration)) {
-			if id == "returns-empty-list-user-without" {
-				if len(list(t, s, "unknown")) != 0 {
-					t.Fatal("invented session")
-				}
-				return
-			}
-			a := create(t, s, value("u"))
-			_ = create(t, s, value("v"))
-			advance(time.Second)
-			newer := value("u")
-			newer.CreatedAt += 1000
-			newer.UpdatedAt += 1000
-			b := create(t, s, newer)
-			rows := list(t, s, "u")
-			if len(rows) != 2 || !rows[0].LastSeenAt.After(rows[1].LastSeenAt) || rows[0].ID == rows[1].ID || rows[0].ID == b || rows[1].ID == a {
-				t.Fatal("list order, ownership, or public IDs")
-			}
-			if err := s.Destroy(t.Context(), b); err != nil {
-				t.Fatal(err)
-			}
-			remaining := list(t, s, "u")
-			if len(remaining) != 1 || remaining[0].ID != rows[1].ID {
-				t.Fatal("listing retained revoked session")
-			}
-		})
-	}
+	RevocableSessions(t, sessionFactory)
+	ListableSessions(t, sessionFactory)
 }
