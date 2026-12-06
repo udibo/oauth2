@@ -217,7 +217,7 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	redirect := q.Get("redirect_uri")
-	if reg == nil || reg.Client == nil || reg.Client.ClientID() != q.Get("client_id") || safeEndpoint(redirect, s.options.AllowLoopbackHTTP) != nil {
+	if reg == nil || reg.Client == nil || reg.Client.ClientID() != q.Get("client_id") || safeRedirectURI(redirect, s.options.AllowLoopbackHTTP) != nil {
 		_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
 		return
 	}
@@ -434,7 +434,7 @@ func (s *AuthorizationServer) GenerateAuthorizationCode(ctx context.Context, app
 	if reg == nil || reg.Client == nil || reg.Client.ClientID() != approved.Client.ClientID() || !slices.Contains(reg.GrantTypes, AuthorizationCodeGrantType) {
 		return nil, oauthFailure("unauthorized_client")
 	}
-	if safeEndpoint(approved.RedirectURI, s.options.AllowLoopbackHTTP) != nil {
+	if safeRedirectURI(approved.RedirectURI, s.options.AllowLoopbackHTTP) != nil {
 		return nil, oauthFailure("invalid_request")
 	}
 	if _, ok := MatchRedirectURI(reg.RedirectURIs, approved.RedirectURI, s.options.IsPublicSuffix); !ok {

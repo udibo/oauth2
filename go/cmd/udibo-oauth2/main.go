@@ -1,27 +1,33 @@
-// Command udibo-oauth2 manages OIDC issuer signing keys.
+// Command udibo-oauth2 runs a development identity provider and manages signing keys.
 package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/udibo/oauth2/go"
+	"github.com/udibo/oauth2/go/internal/devidp"
 	"github.com/udibo/oauth2/go/internal/jsonobject"
 )
 
-const usage = `udibo-oauth2 oidc keygen [--alg algorithm]
-udibo-oauth2 oidc rotate --keys file --token-lifetime seconds [--alg algorithm] [--out file] [--stdout]`
+const keygenUsage = "udibo-oauth2 oidc keygen [--alg algorithm]"
+const rotateUsage = "udibo-oauth2 oidc rotate --keys file --token-lifetime seconds [--alg algorithm] [--out file] [--stdout]"
+const usage = devidp.Usage + "\n" + keygenUsage + "\n" + rotateUsage
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr, time.Now); err != nil {
@@ -30,9 +36,33 @@ func main() {
 	}
 }
 func run(args []string, out, info io.Writer, now oauth2.Clock) error {
-	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
-		_, err := fmt.Fprintln(out, usage)
+	if len(args) == 1 && (args[0] == "--version" || args[0] == "-V") {
+		version := "(devel)"
+		if build, ok := debug.ReadBuildInfo(); ok && build.Main.Version != "" {
+			version = build.Main.Version
+		}
+		_, err := fmt.Fprintln(out, "udibo-oauth2", version)
 		return err
+	}
+	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
+		help := usage
+		if len(args) >= 2 {
+			switch strings.Join(args[:2], " ") {
+			case "idp dev":
+				help = devidp.Usage
+			case "oidc keygen":
+				help = keygenUsage
+			case "oidc rotate":
+				help = rotateUsage
+			}
+		}
+		_, err := fmt.Fprintln(out, help)
+		return err
+	}
+	if len(args) >= 2 && args[0] == "idp" && args[1] == "dev" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return devidp.Run(ctx, args[2:], out, info, now)
 	}
 	if len(args) < 2 || args[0] != "oidc" {
 		return errors.New(usage)
@@ -118,6 +148,7 @@ func parseSet(data []byte) (keySet, error) {
 }
 
 func rotate(source, dest string, stdout bool, alg string, lifetime time.Duration, out, info io.Writer, now oauth2.Clock) error {
+	var original os.FileInfo
 	if dest != "" {
 		// Serialize writers before reading. A failed or interrupted command never
 		// replaces an existing key set with a partial document.
@@ -131,6 +162,7 @@ func rotate(source, dest string, stdout bool, alg string, lifetime time.Duration
 			return errors.New("unable to close output file lock")
 		}
 		fi, err := os.Lstat(dest)
+		original = fi
 		if err == nil && !fi.Mode().IsRegular() || err != nil && !os.IsNotExist(err) {
 			return errors.New("output must be a regular file or a new file")
 		}
@@ -196,14 +228,23 @@ func rotate(source, dest string, stdout bool, alg string, lifetime time.Duration
 		return errors.New("could not encode rotated key set")
 	}
 	contents = append(contents, '\n')
+	if stdout {
+		if _, err := out.Write(contents); err != nil {
+			return err
+		}
+	}
 	if dest != "" {
 		if err := writePrivately(dest, contents); err != nil {
 			return err
 		}
-	}
-	if stdout {
-		if _, err := out.Write(contents); err != nil {
-			return err
+		if original != nil {
+			current, err := os.Stat(dest)
+			if err != nil {
+				return err
+			}
+			if current.Mode().Perm() != original.Mode().Perm() || ownershipChanged(original, current) {
+				fmt.Fprintln(info, "Output file permissions or ownership changed. Check that the issuer can read the replacement.")
+			}
 		}
 	}
 	earliest := now().UTC().Add(lifetime + 5*time.Minute).Format(time.RFC3339)

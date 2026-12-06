@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -104,5 +105,22 @@ func TestSymlinkOutput(t *testing.T) {
 	err := run([]string{"oidc", "rotate", "--out", link, "--keys", source, "--token-lifetime=1"}, &out, &out, func() time.Time { return time.Time{} })
 	if err == nil || !strings.Contains(err.Error(), "regular file") {
 		t.Fatal("symlink was not refused", err)
+	}
+}
+
+func TestSubcommandHelpAndVersion(t *testing.T) {
+	for _, tc := range []struct {
+		args         []string
+		want, absent string
+	}{
+		{[]string{"idp", "dev", "--help"}, "--admin-token", "oidc rotate"},
+		{[]string{"oidc", "keygen", "-h"}, "--alg", "--keys"},
+		{[]string{"oidc", "rotate", "--help"}, "--keys", "idp dev"},
+		{[]string{"-V"}, "udibo-oauth2 ", "--alg"},
+	} {
+		var out bytes.Buffer
+		if err := run(tc.args, &out, io.Discard, time.Now); err != nil || !strings.Contains(out.String(), tc.want) || strings.Contains(out.String(), tc.absent) {
+			t.Fatal(tc.args, err, out.String())
+		}
 	}
 }

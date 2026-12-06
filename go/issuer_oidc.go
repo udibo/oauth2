@@ -165,7 +165,7 @@ func (s *AuthorizationServer) logout(w http.ResponseWriter, r *http.Request) err
 	}
 	target := ""
 	raw := q.Get("post_logout_redirect_uri")
-	if reg != nil && raw != "" && slices.Contains(reg.PostLogoutRedirectURIs, raw) && safeEndpoint(raw, s.options.AllowLoopbackHTTP) == nil {
+	if reg != nil && raw != "" && slices.Contains(reg.PostLogoutRedirectURIs, raw) && safeRedirectURI(raw, s.options.AllowLoopbackHTTP) == nil {
 		u, _ := url.Parse(raw)
 		fixed, err := url.ParseQuery(u.RawQuery)
 		if err == nil && !fixed.Has("state") {
@@ -232,7 +232,7 @@ func (s *AuthorizationServer) validLogoutFallback(raw string) bool {
 		return false
 	}
 	if u.IsAbs() {
-		return safeEndpoint(raw, s.options.AllowLoopbackHTTP) == nil
+		return safeRedirectURI(raw, s.options.AllowLoopbackHTTP) == nil
 	}
 	return u.Host == "" && strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && !strings.HasPrefix(u.Path, "//") && !strings.Contains(u.Path, "\\")
 }
