@@ -75,6 +75,14 @@ including an expected failure that no longer happens. The suite's own
 interface stays at `https://localhost.emobix.co.uk:8443` while the stack runs.
 Results land in `/tmp/oauth2-conformance/results`.
 
+## Go, recorded on 2026-12-06
+
+The Go default profile matched the shared expected results in [the Config and
+Basic OP run](https://github.com/udibo/oauth2/actions/runs/47624927388/job/146004129213).
+Discovery passed. The Basic plan completed the valid-PKCE code flow and
+returned the expected refusals for flows that omitted PKCE. The legacy
+optional-PKCE profile is tracked in [#613](https://github.com/udibo/oauth2/issues/613).
+
 ## Rust, recorded on 2026-12-06
 
 The Rust `idp dev` was run against both profiles with suite v5.3.5 and gave
