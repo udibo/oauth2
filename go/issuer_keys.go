@@ -121,6 +121,8 @@ func (k *SigningKeys) sign(alg, typ string, claims map[string]any) (string, erro
 // tokens. An optional registry selects the registered signing algorithm and
 // honors clients that explicitly request opaque credentials.
 type JWTTokenGeneratorOptions struct {
+	// KeyProvider resolves the snapshot for each signed access token. Supply either KeyProvider or SigningKeys.
+	KeyProvider       SigningKeyProvider
 	SigningKeys       *SigningKeys
 	Issuer, Audience  string
 	Clock             Clock
@@ -134,7 +136,7 @@ type JWTTokenGeneratorOptions struct {
 // NewJWTTokenGenerator creates a standalone generator. The default JWT lifetime
 // is one hour. A shorter expiry supplied by the grant always takes precedence.
 func NewJWTTokenGenerator(o JWTTokenGeneratorOptions) (TokenGenerator, error) {
-	if o.Clock == nil || o.SigningKeys == nil || len(o.SigningKeys.keys) == 0 {
+	if o.Clock == nil || (o.SigningKeys == nil) == (o.KeyProvider == nil) || o.SigningKeys != nil && len(o.SigningKeys.keys) == 0 {
 		return nil, errors.New("JWT generation requires keys and a clock")
 	}
 	if err := safeEndpoint(o.Issuer, o.AllowLoopbackHTTP); err != nil {
@@ -153,10 +155,11 @@ func NewJWTTokenGenerator(o JWTTokenGeneratorOptions) (TokenGenerator, error) {
 	if err != nil {
 		return nil, err
 	}
-	return issuerTokenGenerator{keys: o.SigningKeys, issuer: o.Issuer, clock: o.Clock, clients: o.Clients, maxBytes: budget.AccessTokenBytes, audience: o.Audience, lifetime: o.Lifetime, userClaims: o.UserClaims, defaultJWT: true}, nil
+	return issuerTokenGenerator{keys: o.SigningKeys, provider: o.KeyProvider, issuer: o.Issuer, clock: o.Clock, clients: o.Clients, maxBytes: budget.AccessTokenBytes, audience: o.Audience, lifetime: o.Lifetime, userClaims: o.UserClaims, defaultJWT: true}, nil
 }
 
 type issuerTokenGenerator struct {
+	provider   SigningKeyProvider
 	audience   string
 	lifetime   time.Duration
 	defaultJWT bool
@@ -237,7 +240,14 @@ func (g issuerTokenGenerator) GenerateAccessToken(ctx context.Context, r AccessT
 	if r.Confirmation != nil {
 		claims["cnf"] = r.Confirmation
 	}
-	value, _, err := g.keys.signWithBudget(reg.AccessTokenAlgorithm, "at+jwt", claims, g.maxBytes)
+	keys := g.keys
+	if g.provider != nil {
+		keys, err = g.provider.snapshot(ctx)
+		if err != nil {
+			return "", err
+		}
+	}
+	value, _, err := keys.signWithBudget(reg.AccessTokenAlgorithm, "at+jwt", claims, g.maxBytes)
 	return value, err
 }
 

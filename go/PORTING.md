@@ -797,3 +797,11 @@ can select a member organization by ID or slug. A first-party credential
 belongs to a login session. A third-party credential records its origin and
 survives the session ending. The account session routes list, revoke and
 protect the current session using the presented credential.
+
+A `SigningKeyProvider` returns an immutable `SigningKeys` snapshot. Use
+`NewKeyedAuthorizationServer` to bind the snapshot to one complete HTTP
+request, including discovery, JWKS, token generation and grant processing.
+The builder retains the application's stores across rotations. A failed key
+lookup refuses the request. Standalone JWT generators accept the same
+provider. `PublicSuffixListInfo()` reports the exact snapshot from the
+compiled Go public suffix dependency.
