@@ -261,8 +261,7 @@
     },
     "testing/server.ts": {
       "crate": "udibo-oauth2-testing",
-      "module": "",
-      "planned": "Not ported yet: tracked by the parity audit."
+      "module": "server"
     },
     "testing/tenant.ts": {
       "crate": "udibo-oauth2-testing",
@@ -516,7 +515,7 @@
       "skip": "TypeScript type-level marker that turns off the grant-slot services check; Rust grant traits state their service bounds, so the compiler checks them for every server."
     },
     "server/authorization-server.ts#localAuthServerFetch": {
-      "skip": "Rust clients take a transport::HttpClient, not a fetch function; to reach an in-process server, implement HttpClient over its handle_* methods, as rust/examples/app-with-own-auth's server::LocalHttpClient does."
+      "skip": "Rust clients take a transport::HttpClient, not a fetch function; udibo_oauth2_testing::server::MemoryAuthorizationServer is one, and any in-process server can implement HttpClient over its handle_* methods."
     },
     "server/authorization-server.ts#ServedBy": {
       "skip": "TypeScript type-level check that a slot's grant gets its services; Rust grant traits state their service bounds, so the compiler checks them for every server."
@@ -1664,8 +1663,27 @@
       "name": "IdentityUserStoreFixture",
       "note": "The same fixture trait; `IdentityUserContractProfile` holds the profiles."
     },
-    "testing/clock.ts#ManualClock": {
-      "planned": "Not ported yet: tracked by the parity audit."
+    "testing/server.ts#createMemoryAuthorizationServer": {
+      "name": "MemoryAuthorizationServer::builder",
+      "note": "The builder's build() returns the server; it is the harness itself."
+    },
+    "testing/server.ts#CreateMemoryAuthorizationServerOptions": {
+      "name": "MemoryAuthorizationServerBuilder",
+      "note": "Options are builder methods."
+    },
+    "testing/server.ts#MemoryAuthorizationServerHarness": {
+      "name": "MemoryAuthorizationServer",
+      "note": "It implements transport::HttpClient in place of the harness fetch, and context() in place of services."
+    },
+    "testing/server.ts#MemoryAuthorizationServerGrants": {
+      "name": "MemoryAuthorizationServerBuilder::grants",
+      "note": "Takes the GrantType values to enable; DEFAULT_GRANTS lists the default set."
+    },
+    "testing/server.ts#MemoryAuthorizationServerUserSeed": {
+      "name": "MemoryAuthorizationServerBuilder::user"
+    },
+    "testing/server.ts#MemoryAuthorizationServerClientSeed": {
+      "name": "MemoryAuthorizationServerBuilder::client"
     }
   }
 }

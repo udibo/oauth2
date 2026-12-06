@@ -109,7 +109,7 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `ENDPOINT_METHODS` | `udibo_oauth2::authorization::Endpoint::methods` | authorization |  |
 | `AuthorizationServerConstructor` |  |  | Not ported: TypeScript constructor type; Rust builds the struct with `new` or a builder. |
 | `AuthorizationServer` | `udibo_oauth2::authorization::AuthorizationServer` | authorization |  |
-| `localAuthServerFetch` |  |  | Not ported: Rust clients take a transport::HttpClient, not a fetch function; to reach an in-process server, implement HttpClient over its handle_* methods, as rust/examples/app-with-own-auth's server::LocalHttpClient does. |
+| `localAuthServerFetch` |  |  | Not ported: Rust clients take a transport::HttpClient, not a fetch function; udibo_oauth2_testing::server::MemoryAuthorizationServer is one, and any in-process server can implement HttpClient over its handle_* methods. |
 | `AuthenticatedClient` | `udibo_oauth2::authorization::AuthenticatedClient` | authorization |  |
 | `authenticateRequestClient` | `udibo_oauth2::authorization::authenticate_client_credentials` | authorization | Takes the credentials `extract_client_credentials` read from the request. |
 | `ClientAuthenticationMethod` | `udibo_oauth2::authorization::ClientAuthMethod` | authorization |  |
@@ -804,7 +804,7 @@ A path marked _Planned_ names an item not written yet; every other path names an
 
 | TypeScript | Rust | Feature | Note |
 | --- | --- | --- | --- |
-| `ManualClock` | `udibo_oauth2_testing::clock::ManualClock` |  | Planned: Not ported yet: tracked by the parity audit. |
+| `ManualClock` | `udibo_oauth2_testing::clock::ManualClock` |  |  |
 | `MemoryAuthorizationCodeService` | `udibo_oauth2_testing::MemoryAuthorizationCodeService` |  |  |
 | `MemoryAuthorizationCodeServiceOptions` |  |  | Not ported: `MemoryAuthorizationCodeService::new` takes the client and user services, then `with_lifetime` and `with_clock`. |
 | `MemoryClientService` | `udibo_oauth2_testing::MemoryClientService` |  |  |
@@ -816,12 +816,12 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `MemoryUserService` | `udibo_oauth2_testing::MemoryUserService` |  | Keeps salted SHA-256 password hashes; PHC credentials move to `udibo-oauth2-identity`. |
 | `MemoryUserServiceOptions` |  |  | Not ported: `MemoryUserService::new` takes no options; the password hasher option moves with PHC credentials to `udibo-oauth2-identity`. |
 | `MemoryUserShape` | `udibo_oauth2_testing::MemoryUserShape` |  | A trait with `id()` and `username()`, required of `OAuth2Types::User` by the in-memory stores. |
-| `createMemoryAuthorizationServer` | `udibo_oauth2_testing::create_memory_authorization_server` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `CreateMemoryAuthorizationServerOptions` | `udibo_oauth2_testing::CreateMemoryAuthorizationServerOptions` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `MemoryAuthorizationServerClientSeed` | `udibo_oauth2_testing::MemoryAuthorizationServerClientSeed` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `MemoryAuthorizationServerGrants` | `udibo_oauth2_testing::MemoryAuthorizationServerGrants` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `MemoryAuthorizationServerHarness` | `udibo_oauth2_testing::MemoryAuthorizationServerHarness` |  | Planned: Not ported yet: tracked by the parity audit. |
-| `MemoryAuthorizationServerUserSeed` | `udibo_oauth2_testing::MemoryAuthorizationServerUserSeed` |  | Planned: Not ported yet: tracked by the parity audit. |
+| `createMemoryAuthorizationServer` | `udibo_oauth2_testing::server::MemoryAuthorizationServer::builder` |  | The builder's build() returns the server; it is the harness itself. |
+| `CreateMemoryAuthorizationServerOptions` | `udibo_oauth2_testing::server::MemoryAuthorizationServerBuilder` |  | Options are builder methods. |
+| `MemoryAuthorizationServerClientSeed` | `udibo_oauth2_testing::server::MemoryAuthorizationServerBuilder::client` |  |  |
+| `MemoryAuthorizationServerGrants` | `udibo_oauth2_testing::server::MemoryAuthorizationServerBuilder::grants` |  | Takes the GrantType values to enable; DEFAULT_GRANTS lists the default set. |
+| `MemoryAuthorizationServerHarness` | `udibo_oauth2_testing::server::MemoryAuthorizationServer` |  | It implements transport::HttpClient in place of the harness fetch, and context() in place of services. |
+| `MemoryAuthorizationServerUserSeed` | `udibo_oauth2_testing::server::MemoryAuthorizationServerBuilder::user` |  |  |
 | `createFakeTenant` | `udibo_oauth2_testing::create_fake_tenant` |  | Planned: Not ported yet: tracked by the parity audit. |
 | `FakeTenant` | `udibo_oauth2_testing::FakeTenant` |  | Planned: Not ported yet: tracked by the parity audit. |
 | `FakeTenantClient` | `udibo_oauth2_testing::FakeTenantClient` |  | Planned: Not ported yet: tracked by the parity audit. |
