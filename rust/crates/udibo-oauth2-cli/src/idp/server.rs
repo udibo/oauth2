@@ -8,11 +8,13 @@
 //! dropped on exit) and the admin endpoints, which mint tokens for any seeded
 //! user without their password.
 //!
-//! Three guardrails are enforced rather than documented: the admin endpoints
-//! require a startup token in a custom header (so a browser must preflight,
-//! and a drive-by page cannot), a non-loopback bind needs an explicit opt-in,
-//! and the issuer is pinned at startup instead of read from the request's
-//! `Host`.
+//! Guardrails enforced rather than documented: the admin endpoints require a
+//! startup token in a custom header (so a browser must preflight, and a
+//! drive-by page cannot); a non-loopback bind needs an explicit opt-in, and
+//! turns the one-click sign-in off; on loopback, a request whose `Host` is
+//! not this server is refused (DNS rebinding); the issuer is pinned at
+//! startup instead of read from `Host`; the sign-in and consent forms carry
+//! single-use tokens; and the pages forbid framing and scripts.
 
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
@@ -61,11 +63,19 @@ use url::form_urlencoded;
 
 use super::claims::{claims_for_scope, claims_supported_by};
 use super::config::{self, ConsentMode, DevIdpClient, DevIdpConfig};
-use super::pages::{consent_page, html_response, login_page, message_page, status_page};
+use super::pages::{
+    LoginPage, add_page_security_headers, consent_page, html_response, login_page, message_page,
+    status_page,
+};
 
 const SESSION_COOKIE: &str = "dev_idp_session";
 const CONSENT_COOKIE: &str = "dev_idp_consent";
 const CONSENT_LIFETIME_SECONDS: u64 = 120;
+const FORM_TOKEN_LIFETIME_SECONDS: u64 = 600;
+const MAX_FORM_TOKENS: usize = 1000;
+
+/// The shortest admin token a caller may choose.
+pub(crate) const MIN_ADMIN_TOKEN_LENGTH: usize = 16;
 const REAUTHENTICATION_WINDOW_SECONDS: u64 = 600;
 const CORS_PREFLIGHT_MAX_AGE: &str = "600";
 
@@ -228,7 +238,68 @@ impl Session {
 struct ConsentDecision {
     user_id: String,
     client_id: String,
+    return_to: String,
+    created_at: u64,
     approved: bool,
+}
+
+/// What a single-use form token was issued for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum FormPurpose {
+    Login,
+    /// The consent form for `return_to`, shown to the browser holding
+    /// `session_id`.
+    Consent {
+        session_id: String,
+        return_to: String,
+    },
+}
+
+#[derive(Clone, Debug)]
+struct FormToken {
+    purpose: FormPurpose,
+    created_at: u64,
+}
+
+/// Single-use tokens for the sign-in and consent forms, oldest first.
+#[derive(Default)]
+struct FormTokens {
+    order: std::collections::VecDeque<String>,
+    tokens: HashMap<String, FormToken>,
+}
+
+impl FormTokens {
+    fn issue(&mut self, purpose: FormPurpose) -> String {
+        let now = now_seconds();
+        while let Some(oldest) = self.order.front() {
+            let expired = self.tokens.get(oldest).is_none_or(|token| {
+                now.saturating_sub(token.created_at) > FORM_TOKEN_LIFETIME_SECONDS
+            });
+            if !expired && self.tokens.len() < MAX_FORM_TOKENS {
+                break;
+            }
+            if let Some(oldest) = self.order.pop_front() {
+                self.tokens.remove(&oldest);
+            }
+        }
+        let id = random_token(16);
+        self.order.push_back(id.clone());
+        self.tokens.insert(
+            id.clone(),
+            FormToken {
+                purpose,
+                created_at: now,
+            },
+        );
+        id
+    }
+
+    /// The token's purpose, once, while it is fresh.
+    fn take(&mut self, id: Option<&str>) -> Option<FormPurpose> {
+        let token = self.tokens.remove(id?)?;
+        (now_seconds().saturating_sub(token.created_at) <= FORM_TOKEN_LIFETIME_SECONDS)
+            .then_some(token.purpose)
+    }
 }
 
 type Sessions = Arc<Mutex<HashMap<String, Session>>>;
@@ -240,6 +311,7 @@ struct State {
     clients: Arc<MemoryClientService<Idp>>,
     sessions: Sessions,
     consents: Mutex<HashMap<String, ConsentDecision>>,
+    form_tokens: Mutex<FormTokens>,
     secrets: HashMap<String, String>,
 }
 
@@ -248,6 +320,10 @@ pub(crate) struct Provider {
     config: DevIdpConfig,
     issuer: String,
     admin_token: String,
+    /// Whether `as=` signs a user in without a password: loopback only.
+    quick_sign_in: bool,
+    /// The `Host` values answered; `None` answers any (a non-loopback bind).
+    served_hosts: Option<BTreeSet<String>>,
     signing_keys: Arc<StaticSigningKeyProvider>,
     cors_origins: BTreeSet<String>,
     state: RwLock<Arc<State>>,
@@ -483,6 +559,7 @@ fn build_state(
         clients,
         sessions,
         consents: Mutex::new(HashMap::new()),
+        form_tokens: Mutex::new(FormTokens::default()),
         secrets,
     })
 }
@@ -551,6 +628,68 @@ fn json_response(body: &Value, status: StatusCode) -> Response {
 
 fn json_error(status: StatusCode, message: &str) -> Response {
     json_response(&json!({ "error": message }), status)
+}
+
+/// Adds `nosniff` to every response, and the page headers to HTML the
+/// library rendered.
+fn add_security_headers(response: &mut Response) {
+    let headers = response.headers_mut();
+    headers.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
+    let html = headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("text/html"));
+    if html && !headers.contains_key("content-security-policy") {
+        add_page_security_headers(headers);
+    }
+}
+
+fn host_authority(host: &str, port: u16) -> String {
+    if host.contains(':') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    }
+}
+
+/// The `Host` values a loopback-bound server answers: its issuer and the
+/// loopback names on its port. Anything else is a page that resolved its own
+/// name to this machine (DNS rebinding).
+fn served_hosts(issuer: &str, address: SocketAddr) -> BTreeSet<String> {
+    let port = address.port();
+    let mut hosts: BTreeSet<String> = [
+        address.ip().to_string(),
+        "localhost".to_owned(),
+        "127.0.0.1".to_owned(),
+        "::1".to_owned(),
+    ]
+    .iter()
+    .map(|host| host_authority(host, port))
+    .collect();
+    if let Ok(issuer) = url::Url::parse(issuer)
+        && let Some(host) = issuer.host_str()
+    {
+        let host = bind_host(host);
+        match issuer.port_or_known_default() {
+            Some(port) if issuer.port().is_none() => {
+                hosts.insert(host.to_owned());
+                hosts.insert(host_authority(host, port));
+            }
+            Some(port) => {
+                hosts.insert(host_authority(host, port));
+            }
+            None => {
+                hosts.insert(host.to_owned());
+            }
+        }
+    }
+    hosts
+        .into_iter()
+        .map(|host| host.to_ascii_lowercase())
+        .collect()
 }
 
 /// A failure the provider's own endpoints answer as `{ "error": message }`.
@@ -665,10 +804,46 @@ fn safe(value: Option<&str>) -> String {
     safe_return_to(value, "/", &SafeReturnToOptions::default()).to_owned()
 }
 
+/// The sign-in page with a fresh form token.
+fn login_page_for(
+    state: &State,
+    config: &DevIdpConfig,
+    quick_sign_in: bool,
+    return_to: &str,
+    error: Option<&str>,
+) -> String {
+    let form_token = lock(&state.form_tokens).issue(FormPurpose::Login);
+    login_page(&LoginPage {
+        return_to,
+        users: &config.users,
+        quick_sign_in,
+        form_token: &form_token,
+        error,
+    })
+}
+
+/// Whether two return-to paths name the same request.
+fn same_return_to(left: &str, right: &str) -> bool {
+    let parse = |value: &str| {
+        url::Url::parse("http://idp.invalid")
+            .and_then(|base| base.join(value))
+            .ok()
+    };
+    match (parse(left), parse(right)) {
+        (Some(left), Some(right)) => {
+            left.origin() == right.origin()
+                && left.path() == right.path()
+                && left.query() == right.query()
+        }
+        _ => false,
+    }
+}
+
 /// Signs in the browser's session user, or answers the sign-in page.
 struct SignIn<'a> {
     state: &'a State,
     config: &'a DevIdpConfig,
+    quick_sign_in: bool,
 }
 
 #[async_trait]
@@ -705,7 +880,13 @@ impl AuthenticateUser<Idp, Context> for SignIn<'_> {
             }
         }
         Ok(Authentication::Respond(html_response(
-            login_page(&return_to, &self.config.users, None),
+            login_page_for(
+                self.state,
+                self.config,
+                self.quick_sign_in,
+                &return_to,
+                None,
+            ),
             StatusCode::OK,
         )))
     }
@@ -727,10 +908,13 @@ impl HandleConsent<Idp, Context> for AskConsent<'_> {
         authentication: &AuthorizeAuthentication<'_, Idp>,
     ) -> Result<Consent, ServiceError> {
         let client_id = authentication.client.id();
+        let return_to = path_and_query(request);
         if let Some(id) = read_cookie(request.headers(), CONSENT_COOKIE)
             && let Some(decision) = lock(&self.state.consents).remove(&id)
             && decision.user_id == user.id
             && decision.client_id == client_id
+            && same_return_to(&decision.return_to, &return_to)
+            && now_seconds().saturating_sub(decision.created_at) <= CONSENT_LIFETIME_SECONDS
         {
             return Ok(if decision.approved {
                 Consent::Approved { scope: None }
@@ -739,12 +923,17 @@ impl HandleConsent<Idp, Context> for AskConsent<'_> {
             });
         }
         let scope = authentication.requested_scope.map(ToString::to_string);
+        let form_token = lock(&self.state.form_tokens).issue(FormPurpose::Consent {
+            session_id: read_cookie(request.headers(), SESSION_COOKIE).unwrap_or_default(),
+            return_to: return_to.clone(),
+        });
         Ok(Consent::Respond(html_response(
             consent_page(
                 client_id,
                 scope.as_deref(),
                 &user.username,
-                &path_and_query(request),
+                &return_to,
+                &form_token,
             ),
             StatusCode::OK,
         )))
@@ -820,8 +1009,27 @@ impl Provider {
     ) -> Result<Response, Failure> {
         let form = parse_form(self.checked_body(request)?);
         let return_to = safe(form_value(&form, "return_to").as_deref());
+        let purpose = lock(&state.form_tokens).take(form_value(&form, "form_token").as_deref());
+        if purpose != Some(FormPurpose::Login) {
+            return Ok(html_response(
+                login_page_for(
+                    state,
+                    &self.config,
+                    self.quick_sign_in,
+                    &return_to,
+                    Some(
+                        "This sign-in form expired or was not issued by this server. Sign in again.",
+                    ),
+                ),
+                StatusCode::FORBIDDEN,
+            ));
+        }
         let quick = form_value(&form, "as").filter(|name| !name.is_empty());
         let (user, error) = match quick {
+            Some(_) if !self.quick_sign_in => (
+                None,
+                "One-click sign-in is off because this server is not bound to loopback. Enter the password.".to_owned(),
+            ),
             Some(username) => match state.users.find_by_username(&username) {
                 Some(user) => (Some(user), String::new()),
                 None => (None, format!("No seeded user named \"{username}\".")),
@@ -838,7 +1046,13 @@ impl Provider {
         };
         let Some(user) = user else {
             return Ok(html_response(
-                login_page(&return_to, &self.config.users, Some(&error)),
+                login_page_for(
+                    state,
+                    &self.config,
+                    self.quick_sign_in,
+                    &return_to,
+                    Some(&error),
+                ),
                 StatusCode::UNAUTHORIZED,
             ));
         };
@@ -872,12 +1086,30 @@ impl Provider {
                 StatusCode::BAD_REQUEST,
             ));
         };
+        let purpose = lock(&state.form_tokens).take(form_value(&form, "form_token").as_deref());
+        let session_id = read_cookie(request.headers(), SESSION_COOKIE).unwrap_or_default();
+        let issued_here = matches!(
+            &purpose,
+            Some(FormPurpose::Consent { session_id: issued_to, return_to: issued_for })
+                if *issued_to == session_id && same_return_to(issued_for, &return_to)
+        );
+        if !issued_here {
+            return Ok(html_response(
+                message_page(
+                    "Consent form expired",
+                    "This consent form expired or was not issued for this request. Start again from your app.",
+                ),
+                StatusCode::FORBIDDEN,
+            ));
+        }
         let id = random_token(16);
         lock(&state.consents).insert(
             id.clone(),
             ConsentDecision {
                 user_id: user.id,
                 client_id,
+                return_to: return_to.clone(),
+                created_at: now_seconds(),
                 approved: form_value(&form, "decision").as_deref() == Some("approve"),
             },
         );
@@ -1199,6 +1431,7 @@ impl Provider {
                 let sign_in = SignIn {
                     state: &state,
                     config: &self.config,
+                    quick_sign_in: self.quick_sign_in,
                 };
                 let ask = AskConsent { state: &state };
                 let consent: Option<&dyn HandleConsent<Idp, Context>> = match self.config.consent {
@@ -1222,9 +1455,11 @@ impl Provider {
             }
             "/login" if method == Method::POST => self.login_submission(&state, request).await?,
             "/login" => html_response(
-                login_page(
+                login_page_for(
+                    &state,
+                    &self.config,
+                    self.quick_sign_in,
                     &safe(query_value(request.uri(), "return_to").as_deref()),
-                    &self.config.users,
                     None,
                 ),
                 StatusCode::OK,
@@ -1252,9 +1487,38 @@ impl Provider {
         })
     }
 
-    /// Answers one request, adding CORS headers on the endpoints a browser
-    /// app calls directly.
+    /// Answers one request: refuses a `Host` this server does not serve,
+    /// adds CORS headers on the endpoints a browser app calls directly, and
+    /// the security headers on every response.
     pub(crate) async fn handle(&self, request: &Request) -> Response {
+        let mut response = self.answer(request).await;
+        add_security_headers(&mut response);
+        response
+    }
+
+    async fn answer(&self, request: &Request) -> Response {
+        if let Some(served) = &self.served_hosts {
+            let host = request
+                .headers()
+                .get(http::header::HOST)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_ascii_lowercase)
+                .or_else(|| {
+                    request
+                        .uri()
+                        .authority()
+                        .map(|a| a.as_str().to_ascii_lowercase())
+                });
+            if !host.as_ref().is_some_and(|host| served.contains(host)) {
+                return json_error(
+                    StatusCode::MISDIRECTED_REQUEST,
+                    &format!(
+                        "this server does not answer for host {}; use its issuer or a loopback address",
+                        serde_json::Value::from(host.unwrap_or_default())
+                    ),
+                );
+            }
+        }
         let path = request.uri().path();
         if !CORS_PATHS.contains(&path) {
             return self.route(request).await;
@@ -1316,14 +1580,40 @@ impl Listening {
         &self.provider.admin_token
     }
 
-    /// Serves until `shutdown` resolves, then drains in-flight requests.
-    pub(crate) async fn serve(
+    /// Serves until `shutdown` resolves, then drains in-flight requests for
+    /// at most `drain_deadline`, or until the future `force` makes resolves
+    /// (a second Ctrl-C), whichever comes first.
+    pub(crate) async fn serve<Force, Forced>(
         self,
         shutdown: impl std::future::Future<Output = ()> + Send + 'static,
-    ) -> std::io::Result<()> {
-        axum::serve(self.listener, router(self.provider))
-            .with_graceful_shutdown(shutdown)
-            .await
+        drain_deadline: Duration,
+        force: Force,
+    ) -> std::io::Result<()>
+    where
+        Force: FnOnce() -> Forced,
+        Forced: std::future::Future<Output = ()>,
+    {
+        let (stopping, stopped) = tokio::sync::oneshot::channel::<()>();
+        let server = axum::serve(self.listener, router(self.provider))
+            .with_graceful_shutdown(async move {
+                shutdown.await;
+                let _ = stopping.send(());
+            })
+            .into_future();
+        tokio::pin!(server);
+        tokio::select! {
+            result = &mut server => return result,
+            signalled = stopped => {
+                if signalled.is_err() {
+                    return server.await;
+                }
+            }
+        }
+        tokio::select! {
+            result = &mut server => result,
+            () = tokio::time::sleep(drain_deadline) => Ok(()),
+            () = force() => Ok(()),
+        }
     }
 }
 
@@ -1371,7 +1661,15 @@ pub(crate) async fn start(options: StartOptions) -> Result<Listening, String> {
         admin_token,
         allow_remote_access,
     } = options;
-    if !is_loopback_hostname(&config.hostname) && !allow_remote_access {
+    if let Some(token) = &admin_token
+        && token.chars().count() < MIN_ADMIN_TOKEN_LENGTH
+    {
+        return Err(format!(
+            "the admin token must be at least {MIN_ADMIN_TOKEN_LENGTH} characters"
+        ));
+    }
+    let loopback = is_loopback_hostname(&config.hostname);
+    if !loopback && !allow_remote_access {
         return Err(format!(
             "refusing to bind {}: a non-loopback address exposes the admin endpoints, which \
              mint tokens for any seeded user. Pass --unsafe-remote-access if the network \
@@ -1408,6 +1706,8 @@ pub(crate) async fn start(options: StartOptions) -> Result<Listening, String> {
     check_clients_can_be_signed(&config, &signing_keys, &issuer).await?;
     let state = build_state(&config, &signing_keys, &issuer)?;
     let provider = Arc::new(Provider {
+        quick_sign_in: loopback,
+        served_hosts: loopback.then(|| served_hosts(&issuer, address)),
         cors_origins: config::cors_origins_of(&config),
         config,
         issuer,

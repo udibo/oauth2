@@ -3,7 +3,6 @@ package oauth2
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -27,11 +26,14 @@ const (
 // state. Keep it in the initiating user's server-side session until callback.
 type AuthorizationRequest struct {
 	URL     string
+	State   string
 	pending *pendingAuthorization
 }
 type pendingAuthorization struct {
+	returnTo                          string
 	client                            *DirectClient
 	state, verifier, redirect, issuer string
+	alternateIssuer                   string
 	requireIssuer                     bool
 	maxAge                            RecordedMaxAge
 	expires                           time.Time
@@ -46,11 +48,26 @@ func (c *DirectClient) Authorize(ctx context.Context, redirectURI string, scope 
 
 // AuthorizeWithParams adds non-reserved provider parameters to the request.
 func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI string, scope Scope, extra map[string]string) (*AuthorizationRequest, error) {
-	return c.authorize(ctx, redirectURI, scope, extra, RecordedMaxAge{})
+	return c.AuthorizeWithOptions(ctx, LoginOptions{RedirectURI: redirectURI, Scope: scope, Extra: extra})
 }
 
-func (c *DirectClient) authorize(ctx context.Context, redirectURI string, scope Scope, extra map[string]string, maxAge RecordedMaxAge) (result *AuthorizationRequest, failure error) {
+// LoginOptions describes one authorization request. Origin, when supplied by
+// the application, retargets the authorization endpoint. RedirectURI is the
+// exact registered callback for this application.
+type LoginOptions struct {
+	RedirectURI, Origin string
+	Scope               Scope
+	Extra               map[string]string
+	MaxAge              RecordedMaxAge
+}
+
+// AuthorizeWithOptions creates a single-use request with pinned callback controls.
+func (c *DirectClient) AuthorizeWithOptions(ctx context.Context, o LoginOptions) (result *AuthorizationRequest, failure error) {
 	defer finishClientExchange(ctx, &failure)
+	redirectURI, scope, maxAge := o.RedirectURI, o.Scope, o.MaxAge
+	if err := checkAuthorizationParams(o.Extra); err != nil {
+		return nil, err
+	}
 	if err := safeRedirectURI(redirectURI, c.options.AllowLoopbackHTTP); err != nil {
 		return nil, err
 	}
@@ -64,40 +81,35 @@ func (c *DirectClient) authorize(ctx context.Context, redirectURI string, scope 
 			return nil, errors.New("redirect URI includes a response parameter")
 		}
 	}
-	target := c.options.AuthorizationEndpoint
-	var fields map[string]json.RawMessage
-	if target == "" {
-		fields, err = c.Discover(ctx)
-		if err != nil {
-			return nil, err
-		}
-		target = memberString(fields, "authorization_endpoint")
-		if err := safeEndpoint(target, c.options.AllowLoopbackHTTP); err != nil {
-			return nil, err
-		}
+	target, required, err := c.authorizationEndpoint(ctx)
+	if err != nil {
+		return nil, err
+	}
+	alternate, err := c.alternateIssuer(o.Origin)
+	if err != nil {
+		return nil, err
 	}
 	u, _ := url.Parse(target)
+	if o.Origin != "" {
+		origin, _ := url.Parse(o.Origin)
+		u.Scheme, u.Host = origin.Scheme, origin.Host
+	}
 	query, err := url.ParseQuery(u.RawQuery)
 	if err != nil {
 		return nil, err
 	}
-	p := &pendingAuthorization{client: c, state: NewVerifier(), verifier: NewVerifier(), redirect: redirectURI, issuer: c.options.Issuer, expires: c.options.Clock().Add(authRequestLifetime)}
-	if c.options.AuthorizationEndpoint != "" {
-		p.requireIssuer = c.options.RequireAuthorizationResponseIssuer == nil || *c.options.RequireAuthorizationResponseIssuer
-	} else if v := fields["authorization_response_iss_parameter_supported"]; v != nil {
-		var required *bool
-		if json.Unmarshal(v, &required) != nil || required == nil {
-			return nil, errors.New("invalid issuer response metadata")
+	for k := range query {
+		if ownedAuthorizationParam(k) || strings.EqualFold(k, "max_age") && k != "max_age" {
+			query.Del(k)
 		}
-		p.requireIssuer = *required
 	}
-	for k, v := range extra {
-		switch k {
-		case "", "response_type", "client_id", "redirect_uri", "state", "code_challenge_method", "code_challenge", "scope", "request", "request_uri", "dpop_jkt", "nonce", "max_age", "response_mode":
-			return nil, errors.New("reserved authorization parameter")
-		}
+	for k, v := range c.options.AuthorizationParams {
 		query.Set(k, v)
 	}
+	for k, v := range o.Extra {
+		query.Set(k, v)
+	}
+	p := &pendingAuthorization{client: c, state: NewVerifier(), verifier: NewVerifier(), redirect: redirectURI, issuer: c.options.Issuer, alternateIssuer: alternate, requireIssuer: required, expires: c.options.Clock().Add(c.options.AuthRequestTTL)}
 	query.Set("response_type", "code")
 	query.Set("client_id", c.options.ClientID)
 	query.Set("redirect_uri", redirectURI)
@@ -127,7 +139,7 @@ func (c *DirectClient) authorize(ctx context.Context, redirectURI string, scope 
 		query.Del("max_age")
 	}
 	u.RawQuery = query.Encode()
-	return &AuthorizationRequest{URL: u.String(), pending: p}, nil
+	return &AuthorizationRequest{URL: u.String(), State: p.state, pending: p}, nil
 }
 
 // ErrInvalidCallback marks a malformed, unbound, or previously consumed
@@ -163,6 +175,11 @@ func callbackQuery(redirect, raw string) (url.Values, error) {
 // Callback validates the reply and consumes the pending request before the
 // network exchange. Its token result is for OAuth access, not user identity.
 func (a *AuthorizationRequest) Callback(ctx context.Context, raw string) (result *ClientToken, failure error) {
+	return tokenOnly(a.CallbackResult(ctx, raw))
+}
+
+// CallbackResult also returns the wire response and recorded continuation.
+func (a *AuthorizationRequest) CallbackResult(ctx context.Context, raw string) (result *ClientExchange, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if a == nil || a.pending == nil {
 		return nil, fmt.Errorf("%w: missing pending authorization", ErrInvalidCallback)
@@ -172,17 +189,15 @@ func (a *AuthorizationRequest) Callback(ctx context.Context, raw string) (result
 	if err != nil {
 		return nil, errors.Join(ErrInvalidCallback, err)
 	}
-	return tokenOnly(p.exchangeCallback(ctx, query))
+	return p.exchangeCallback(ctx, query)
 }
 
 func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.Values) (*ClientExchange, error) {
 	if subtle.ConstantTimeCompare([]byte(p.state), []byte(query.Get("state"))) != 1 {
 		return nil, fmt.Errorf("%w: callback state mismatch", ErrInvalidCallback)
 	}
-	if query.Has("iss") || p.requireIssuer {
-		if query.Get("iss") != p.issuer {
-			return nil, fmt.Errorf("%w: callback issuer mismatch", ErrInvalidCallback)
-		}
+	if err := verifyCallbackIssuer(query, p.issuer, p.alternateIssuer, p.requireIssuer); err != nil {
+		return nil, err
 	}
 	if p.used.Swap(true) || !p.client.options.Clock().Before(p.expires) {
 		return nil, fmt.Errorf("%w: spent or expired authorization request", ErrInvalidCallback)
@@ -205,6 +220,7 @@ func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.V
 		return nil, err
 	}
 	result.MaxAge = p.maxAge
+	result.ReturnTo = p.returnTo
 	if limit, ok := p.maxAge.Seconds(); ok {
 		claims, err := p.client.VerifyIDToken(ctx, result.Token, "")
 		if err != nil {

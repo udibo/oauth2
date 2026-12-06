@@ -131,6 +131,12 @@ clock skew. A nonce policy can select authenticated token-endpoint clients.
 Resource requests pass no client and return HTTP 401 with the new nonce.
 The replay record remains live for the entire configured acceptance window.
 
+A client can set default authorization parameters and override them for an
+individual login. Protocol-owned parameter names are reserved in all ASCII
+cases. `LoginOptions.Origin` is a trusted deployment origin. Go keeps the
+explicit redirect URI intact, and records the alternate issuer with the
+pending request for callback validation even on a different instance.
+
 DPoP uses a P-256 signing key supplied by the application. Proofs bind the
 method, public URL and, for resource requests, the access token. The resource
 handler builds the expected URL from its configured public origin and checks
@@ -157,6 +163,17 @@ one or more permission names in a slice. The Go result contains booleans for
 the requested permissions. A missing or non-boolean decision, a mismatched
 resource, or a malformed response fails the check before it returns any grants.
 
+
+The identity service accepts a default rate limiter and per-flow overrides.
+Its optional `LogOnly` mode reports observed limits and account locks
+through `IdentityEvent.Enforced`. Credential verification and protection
+store errors still determine whether the service can authenticate a user.
+
+The test authenticator accepts per-ceremony registration and assertion options,
+including an offered algorithm, a same-RP origin, UV and backup flags, and
+a reported counter. Its stored key always has the matching COSE algorithm.
+Verifier tests that need malformed registration data supply a
+`passkey.RegistrationResponse` directly. The fixture never uses real user keys.
 
 For a standalone signed claims object, use `SigningKeys.SignJWT` and
 `VerifyJWT` with a trusted public JWK and an injected clock. The signing key
@@ -752,6 +769,8 @@ the value and storing the approved record are separate operations. An
 expired or empty result fails before the store commits.
 
 `NewResourceHandler` accepts a fixed token reader or a per-request resolver.
+Use `ResourceServer.Authenticate` to receive the verified token or an OAuth error carrying the challenge. `Protect` runs the same check as middleware. Deployments that rewrite paths can set `ResourceServerOptions.DPoPURL` to resolve the public target per request. An empty target fails verification.
+
 Set the DPoP origin from trusted application configuration. A form-encoded
 POST may carry a bearer token within the configured byte limit. The route
 can read the original body. An explicit Authorization field must be valid.
@@ -768,6 +787,13 @@ For request-specific issuers or services, mount an `AuthorizationServerResolver`
 as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
 Resolving an unknown tenant to a nil server fails closed.
+
+Pass `ApplicationClient` to application code that can use either a direct
+session or a BFF cookie. For a direct client, bind the per-user session with
+`ClientSession.ApplicationClient` and complete the redirect with
+`CallbackResult`. The result carries the continuation saved before navigation.
+The direct adapter verifies ID-token claims before returning a user and
+sends protected requests only to its configured resource origin.
 
 Direct clients can pin each protocol endpoint separately. A fixed authorization
 endpoint requires the configured issuer in the callback by default. A host that
@@ -791,3 +817,29 @@ can select a member organization by ID or slug. A first-party credential
 belongs to a login session. A third-party credential records its origin and
 survives the session ending. The account session routes list, revoke and
 protect the current session using the presented credential.
+
+A `SigningKeyProvider` returns an immutable `SigningKeys` snapshot. Use
+`NewKeyedAuthorizationServer` to bind the snapshot to one complete HTTP
+request, including discovery, JWKS, token generation and grant processing.
+The builder retains the application's stores across rotations. A failed key
+lookup refuses the request. Standalone JWT generators accept the same
+provider. `PublicSuffixListInfo()` reports the exact snapshot from the
+compiled Go public suffix dependency.
+
+Introspection and JWKS readers accept a `ClaimProjection` when application
+models need verified extension fields. The reader checks each model ID against
+the original claim. Each callback gets its own copy. The introspection reader
+bounds the HTTP call to five seconds and 64 KiB by default. Configure its
+`Timeout` or `MaxResponseBytes` to use another positive bound.
+
+A direct client holds a validated discovery document until the exact expiry
+reported by an external cache. Concurrent callers share one resolution.
+Use `DiscoveryNeverExpires` for an explicitly unlimited cache lifetime.
+`MemoryDiscoveryCache.Clear` drops retained entries and leaves callers
+already waiting on a load attached to it.
+
+Identity store authors can run `contracttest.RevocableSessions` and
+`contracttest.ListableSessions` independently. A `SessionFixture` seeds
+application-owned display IDs and reports whether their credentials are still
+live, including revoked, expired and idle-timed-out states. The BFF contract
+uses the same suites with its native cookies and public session IDs.

@@ -17,6 +17,8 @@ type IdentityEvent struct {
 	Failures, SessionsRevoked       int
 	LockedUntil                     time.Time
 	Invalidated                     bool
+	// Enforced indicates whether the reported lockout or rate limit is in enforcing mode.
+	Enforced bool
 }
 
 type FailureReason string
@@ -55,8 +57,12 @@ func (s *Service[P, U]) requireLimit(ctx context.Context, l *RateLimiter, key st
 	err := l.Require(ctx, key)
 	var limited *AccountError
 	if errors.As(err, &limited) {
+		event.Enforced = !s.o.LogOnly || err != limited
 		event.RetryAfter = limited.RetryAfter
 		s.emit(ctx, event)
+		if !event.Enforced {
+			return nil
+		}
 	}
 	return err
 }

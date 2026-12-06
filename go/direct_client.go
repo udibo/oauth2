@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -31,6 +32,10 @@ type IDTokenKeySet struct {
 // DirectClientOptions configures a confidential or public client for a trusted
 // issuer. Explicit endpoints are useful when discovery is unavailable.
 type DirectClientOptions struct {
+	// AuthRequestTTL bounds a pending authorization and defaults to ten minutes.
+	AuthRequestTTL time.Duration
+	// AuthorizationParams supplies provider parameters shared by sign-ins.
+	AuthorizationParams                                                             map[string]string
 	AuthorizationEndpoint, RevocationEndpoint, UserInfoEndpoint, EndSessionEndpoint string
 	// RequireAuthorizationResponseIssuer sets the RFC 9207 requirement for a
 	// fixed authorization endpoint. The default requires the configured issuer.
@@ -57,10 +62,11 @@ type DirectClientOptions struct {
 }
 
 type DirectClient struct {
-	options DirectClientOptions
-	http    *http.Client
-	cache   DiscoveryCache
-	idKeys  *MemoryDiscoveryCache
+	options       DirectClientOptions
+	http          *http.Client
+	cache         DiscoveryCache
+	discoveryMemo *MemoryDiscoveryCache
+	idKeys        *MemoryDiscoveryCache
 }
 
 // Issuer returns the configured issuer identifier.
@@ -72,6 +78,12 @@ func (c *DirectClient) ClientID() string { return c.options.ClientID }
 // NewDirectClient validates the configured destinations before credentials
 // can reach the network. Protocol requests do not follow redirects.
 func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
+	if o.AuthRequestTTL < 0 {
+		return nil, errors.New("negative pending authorization lifetime")
+	}
+	if o.AuthRequestTTL == 0 {
+		o.AuthRequestTTL = authRequestLifetime
+	}
 	if o.ClientID == "" || o.Clock == nil {
 		return nil, errors.New("client ID and clock required")
 	}
@@ -81,6 +93,10 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	if o.RequireAuthorizationResponseIssuer != nil && o.AuthorizationEndpoint == "" {
 		return nil, errors.New("issuer response override requires a fixed authorization endpoint")
 	}
+	if err := checkAuthorizationParams(o.AuthorizationParams); err != nil {
+		return nil, err
+	}
+	o.AuthorizationParams = maps.Clone(o.AuthorizationParams)
 	o.RequireAuthorizationResponseIssuer = copyPtr(o.RequireAuthorizationResponseIssuer)
 	if o.Issuer == "" && o.TokenEndpoint == "" && o.IntrospectionEndpoint == "" && o.DeviceAuthorizationEndpoint == "" && o.RevocationEndpoint == "" && o.UserInfoEndpoint == "" && o.EndSessionEndpoint == "" {
 		return nil, errors.New("issuer or explicit endpoint required")
@@ -153,7 +169,11 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 		}
 		client.Transport = publicTransport()
 	}
-	return &DirectClient{options: o, http: client, cache: cache, idKeys: NewMemoryDiscoveryCache(o.Clock, keyTTL, 1)}, nil
+	var memo *MemoryDiscoveryCache
+	if o.DiscoveryCache != nil {
+		memo = NewMemoryDiscoveryCache(o.Clock, DefaultDiscoveryTTL, 1)
+	}
+	return &DirectClient{options: o, http: client, cache: cache, discoveryMemo: memo, idKeys: NewMemoryDiscoveryCache(o.Clock, keyTTL, 1)}, nil
 }
 
 func protocolHTTPClient(source *http.Client) *http.Client {
@@ -315,6 +335,21 @@ func (c *DirectClient) Discover(ctx context.Context) (result map[string]json.Raw
 	if issuer == "" {
 		return nil, errors.New("missing issuer for endpoint discovery")
 	}
+	load := func(ctx context.Context) (DiscoveryEntry, error) { return c.discoveryEntry(ctx, issuer) }
+	var entry DiscoveryEntry
+	var err error
+	if c.discoveryMemo == nil {
+		entry, err = load(ctx)
+	} else {
+		entry, err = c.discoveryMemo.resolveEntry(ctx, issuer, load)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return readMembers(entry.Metadata)
+}
+
+func (c *DirectClient) discoveryEntry(ctx context.Context, issuer string) (DiscoveryEntry, error) {
 	entry, err := c.cache.Resolve(ctx, issuer, func(ctx context.Context) (json.RawMessage, error) {
 		var last error
 		for _, path := range []string{"/.well-known/oauth-authorization-server", "/.well-known/openid-configuration"} {
@@ -335,19 +370,19 @@ func (c *DirectClient) Discover(ctx context.Context) (result map[string]json.Raw
 		return nil, last
 	})
 	if err != nil {
-		return nil, err
+		return DiscoveryEntry{}, err
 	}
 	fields, err := readMembers(entry.Metadata)
 	if err != nil {
-		return nil, err
+		return DiscoveryEntry{}, err
 	}
 	if strings.TrimSuffix(memberString(fields, "issuer"), "/") != issuer {
-		return nil, errors.New("cached discovery issuer mismatch")
+		return DiscoveryEntry{}, errors.New("cached discovery issuer mismatch")
 	}
 	if err := validateEndpoints(fields, c.options.AllowLoopbackHTTP); err != nil {
-		return nil, err
+		return DiscoveryEntry{}, err
 	}
-	return fields, nil
+	return entry, nil
 }
 
 func validateEndpoints(fields map[string]json.RawMessage, allowLoopback bool) error {
@@ -477,6 +512,10 @@ func (c *DirectClient) parseIssuedToken(fields map[string]json.RawMessage) (*Cli
 // Introspect requests an RFC 7662 response. Callers making authorization
 // decisions must check active, token type, time, resource and sender binding.
 func (c *DirectClient) Introspect(ctx context.Context, token string) (result map[string]json.RawMessage, failure error) {
+	return c.introspect(ctx, token, 65536)
+}
+
+func (c *DirectClient) introspect(ctx context.Context, token string, limit int64) (result map[string]json.RawMessage, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if c.options.ClientSecret == "" {
 		return nil, upstreamError("invalid_client", "introspection requires client authentication", nil)
@@ -485,5 +524,5 @@ func (c *DirectClient) Introspect(ctx context.Context, token string) (result map
 	if err != nil {
 		return nil, err
 	}
-	return c.request(ctx, target, url.Values{"token": {token}}, 65536)
+	return c.request(ctx, target, url.Values{"token": {token}}, limit)
 }

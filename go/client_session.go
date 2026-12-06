@@ -65,6 +65,12 @@ type ClientSession struct {
 	pending *AuthorizationRequest
 	current atomic.Pointer[ClientToken]
 
+	events ClientEvents
+}
+
+// ClientEvents delivers committed client events to ordered subscribers.
+// Its zero value is ready to use. Listeners may unsubscribe or reenter.
+type ClientEvents struct {
 	mu         sync.Mutex
 	listeners  []*clientListener
 	queue      []clientDelivery
@@ -82,6 +88,9 @@ func (s *ClientSession) Token() *ClientToken { return copyClientToken(s.current.
 // order and a snapshot taken at commit. A listener may stop itself or call
 // session methods. An event already queued may still reach a stopped listener.
 func (s *ClientSession) Subscribe(receive func(ClientEvent)) (stop func()) {
+	return s.events.Subscribe(receive)
+}
+func (s *ClientEvents) Subscribe(receive func(ClientEvent)) func() {
 	if receive == nil {
 		panic("oauth2: nil session listener")
 	}
@@ -131,6 +140,24 @@ func (s *ClientSession) lock(ctx context.Context) error {
 // Queue the committed events before allowing the next operation in. Only one
 // caller drains the queue, outside both locks, even for reentrant listeners.
 func (s *ClientSession) finish(events ...ClientEvent) {
+	drain := s.events.enqueue(events...)
+	if s.lease != nil {
+		s.lease.Release()
+		s.lease = nil
+	}
+	<-s.gate
+	if drain {
+		s.events.drain()
+	}
+}
+
+// Publish notifies listeners without holding an application lock.
+func (s *ClientEvents) Publish(event ClientEvent) {
+	if s.enqueue(event) {
+		s.drain()
+	}
+}
+func (s *ClientEvents) enqueue(events ...ClientEvent) bool {
 	s.mu.Lock()
 	for _, e := range events {
 		if len(s.listeners) > 0 {
@@ -143,14 +170,9 @@ func (s *ClientSession) finish(events ...ClientEvent) {
 		s.delivering = true
 	}
 	s.mu.Unlock()
-	if s.lease != nil {
-		s.lease.Release()
-		s.lease = nil
-	}
-	<-s.gate
-	if !drain {
-		return
-	}
+	return drain
+}
+func (s *ClientEvents) drain() {
 	for {
 		s.mu.Lock()
 		if len(s.queue) == 0 {
@@ -176,14 +198,18 @@ func deliverClientEvent(l *clientListener, e ClientEvent) {
 
 // Authorize begins a browser sign-in. A successful call replaces any previous pending login.
 func (s *ClientSession) Authorize(ctx context.Context, redirect string, scope Scope, extra map[string]string) (string, error) {
+	return s.authorize(ctx, LoginOptions{RedirectURI: redirect, Scope: scope, Extra: extra}, "")
+}
+func (s *ClientSession) authorize(ctx context.Context, o LoginOptions, returnTo string) (string, error) {
 	if err := s.lock(ctx); err != nil {
 		return "", err
 	}
-	request, err := s.client.AuthorizeWithParams(ctx, redirect, scope, extra)
+	request, err := s.client.AuthorizeWithOptions(ctx, o)
 	if err != nil {
 		s.finishFailure(ctx, err, false)
 		return "", err
 	}
+	request.pending.returnTo = returnTo
 	s.pending = request
 	s.finish()
 	return request.URL, nil
@@ -191,20 +217,26 @@ func (s *ClientSession) Authorize(ctx context.Context, redirect string, scope Sc
 
 // Callback exchanges only this session's pending authorization.
 func (s *ClientSession) Callback(ctx context.Context, raw string) (*ClientToken, error) {
+	return tokenOnly(s.CallbackResult(ctx, raw))
+}
+
+// CallbackResult commits the session and returns its original application
+// continuation together with the validated token response.
+func (s *ClientSession) CallbackResult(ctx context.Context, raw string) (*ClientExchange, error) {
 	if err := s.lock(ctx); err != nil {
 		return nil, err
 	}
-	t, err := s.pending.Callback(ctx, raw)
+	result, err := s.pending.CallbackResult(ctx, raw)
 	if err != nil {
-		s.finishFailure(ctx, err, false)
-		return nil, err
-	}
-	s.pending = nil
-	if err := s.commitIssued(ctx, t); err != nil {
 		return nil, s.finishFailure(ctx, err, false)
 	}
-	s.finish(ClientEvent{Kind: ClientAuthenticated, token: t})
-	return copyClientToken(t), nil
+	s.pending = nil
+	if err := s.commitIssued(ctx, result.Token); err != nil {
+		return nil, s.finishFailure(ctx, err, false)
+	}
+	s.finish(ClientEvent{Kind: ClientAuthenticated, token: result.Token})
+	result.Token = copyClientToken(result.Token)
+	return result, nil
 }
 
 // Refresh commits the new credential before notifying listeners. An issuer's
@@ -278,17 +310,21 @@ func (s *ClientSession) DoResource(ctx context.Context, req *http.Request, origi
 // Logout clears local credentials and pending login, then revokes the old
 // refresh token if present. Local logout survives a revocation failure.
 func (s *ClientSession) Logout(ctx context.Context) error {
+	_, err := s.end(ctx)
+	return err
+}
+func (s *ClientSession) end(ctx context.Context) (*ClientToken, error) {
 	if err := s.lock(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	s.pending = nil
 	old := s.current.Load()
 	if err := s.replace(ctx, nil); err != nil {
-		return s.finishFailure(ctx, err, false)
+		return nil, s.finishFailure(ctx, err, false)
 	}
 	s.finish(ClientEvent{Kind: ClientLoggedOut, Reason: "user"})
 	if old != nil && old.RefreshToken != "" {
-		return s.client.Revoke(ctx, old.RefreshToken, "refresh_token")
+		return old, s.client.Revoke(ctx, old.RefreshToken, "refresh_token")
 	}
-	return nil
+	return old, nil
 }

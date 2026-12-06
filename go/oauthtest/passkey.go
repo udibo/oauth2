@@ -32,6 +32,23 @@ type PasskeyAuthenticatorOptions struct {
 	UserVerified, Synced *bool
 	CountSignatures      bool
 }
+
+// RegistrationOptions selects an offered signing algorithm and attestation.
+type RegistrationOptions struct {
+	Origin               string
+	Algorithm            passkey.Algorithm
+	AttestationFormat    string
+	AttestationStatement map[string]any
+}
+
+// AssertionOptions describes the credential and authenticator state for one
+// ceremony. Nil fields retain the authenticator profile and counter policy.
+type AssertionOptions struct {
+	CredentialID, Origin string
+	UserVerified, Synced *bool
+	SignCount            *uint32
+}
+
 type TestCredential struct {
 	ID, RPID, UserHandle string
 	Algorithm            passkey.Algorithm
@@ -119,13 +136,13 @@ func listed(ds []descriptor, id string) bool {
 	return slices.ContainsFunc(ds, func(d descriptor) bool { return d.Type == "public-key" && d.ID == id })
 }
 
-func (a *PasskeyAuthenticator) data(rp string, count uint32, register bool) []byte {
+func authenticatorData(rp string, count uint32, register, verified, synced bool) []byte {
 	h := sha256.Sum256([]byte(rp))
 	flags := byte(1)
-	if a.verified {
+	if verified {
 		flags |= 4
 	}
-	if a.synced {
+	if synced {
 		flags |= 24
 	}
 	if register {
@@ -133,9 +150,19 @@ func (a *PasskeyAuthenticator) data(rp string, count uint32, register bool) []by
 	}
 	return binary.BigEndian.AppendUint32(append(h[:], flags), count)
 }
-func (a *PasskeyAuthenticator) clientData(kind, challenge string) []byte {
-	b, _ := json.Marshal(map[string]string{"type": kind, "origin": a.origin, "challenge": challenge})
+func clientData(kind, challenge, origin string) []byte {
+	b, _ := json.Marshal(map[string]string{"type": kind, "origin": origin, "challenge": challenge})
 	return b
+}
+func (a *PasskeyAuthenticator) ceremonyOrigin(override, rp string) (string, error) {
+	if override == "" {
+		return a.origin, nil
+	}
+	u, err := url.Parse(override)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Scheme+"://"+u.Host != override || u.Hostname() != rp && !strings.HasSuffix(u.Hostname(), "."+rp) {
+		return "", errors.New("test origin must belong to the relying party")
+	}
+	return override, nil
 }
 func authenticatorSigner(alg passkey.Algorithm) (crypto.Signer, []byte, error) {
 	var signer crypto.Signer
@@ -175,8 +202,17 @@ func authenticatorSigner(alg passkey.Algorithm) (crypto.Signer, []byte, error) {
 // Register chooses the relying party's first supported algorithm and creates
 // a discoverable credential. The response can go to Service.FinishRegistration.
 func (a *PasskeyAuthenticator) Register(ctx context.Context, c *passkey.Ceremony) (passkey.RegistrationResponse, error) {
+	return a.RegisterWithOptions(ctx, c, RegistrationOptions{})
+}
+
+// RegisterWithOptions generates a registration for this relying party.
+func (a *PasskeyAuthenticator) RegisterWithOptions(ctx context.Context, c *passkey.Ceremony, options RegistrationOptions) (passkey.RegistrationResponse, error) {
 	var reply passkey.RegistrationResponse
 	o, rp, err := a.options(c, true)
+	if err != nil {
+		return reply, err
+	}
+	origin, err := a.ceremonyOrigin(options.Origin, rp)
 	if err != nil {
 		return reply, err
 	}
@@ -196,7 +232,7 @@ func (a *PasskeyAuthenticator) Register(ctx context.Context, c *passkey.Ceremony
 	}
 	var alg passkey.Algorithm
 	for _, p := range o.PubKeyCredParams {
-		if p.Type == "public-key" && slices.Contains(a.algorithms, p.Alg) {
+		if p.Type == "public-key" && slices.Contains(a.algorithms, p.Alg) && (options.Algorithm == 0 || p.Alg == options.Algorithm) {
 			alg = p.Alg
 			break
 		}
@@ -210,11 +246,19 @@ func (a *PasskeyAuthenticator) Register(ctx context.Context, c *passkey.Ceremony
 	}
 	var id [32]byte
 	rand.Read(id[:])
-	raw := append(a.data(rp, 0, true), make([]byte, 16)...)
+	raw := append(authenticatorData(rp, 0, true, a.verified, a.synced), make([]byte, 16)...)
 	raw = binary.BigEndian.AppendUint16(raw, uint16(len(id)))
 	raw = append(raw, id[:]...)
 	raw = append(raw, pub...)
-	att, err := cbor.Marshal(map[string]any{"fmt": "none", "attStmt": map[string]any{}, "authData": raw})
+	format := options.AttestationFormat
+	if format == "" {
+		format = "none"
+	}
+	statement := options.AttestationStatement
+	if statement == nil {
+		statement = map[string]any{}
+	}
+	att, err := cbor.Marshal(map[string]any{"fmt": format, "attStmt": statement, "authData": raw})
 	if err != nil {
 		return reply, err
 	}
@@ -222,7 +266,7 @@ func (a *PasskeyAuthenticator) Register(ctx context.Context, c *passkey.Ceremony
 	reply.RawID = reply.ID
 	reply.Type = "public-key"
 	reply.Response.Attestation = web64.EncodeToString(att)
-	reply.Response.ClientData = web64.EncodeToString(a.clientData("webauthn.create", o.Challenge))
+	reply.Response.ClientData = web64.EncodeToString(clientData("webauthn.create", o.Challenge, origin))
 	reply.Response.Transports = []string{"internal"}
 	a.keys = append(a.keys, authenticatorKey{TestCredential{ID: reply.ID, RPID: rp, UserHandle: o.User.ID, Algorithm: alg}, key})
 	return reply, nil
@@ -231,6 +275,12 @@ func (a *PasskeyAuthenticator) Register(ctx context.Context, c *passkey.Ceremony
 // Authenticate signs a fresh assertion with an allowed credential for this RP.
 // An empty id selects the first matching credential.
 func (a *PasskeyAuthenticator) Authenticate(ctx context.Context, c *passkey.Ceremony, id string) ([]byte, error) {
+	return a.AuthenticateWithOptions(ctx, c, AssertionOptions{CredentialID: id})
+}
+
+// AuthenticateWithOptions signs for an allowed credential and relying party.
+func (a *PasskeyAuthenticator) AuthenticateWithOptions(ctx context.Context, c *passkey.Ceremony, options AssertionOptions) ([]byte, error) {
+	id := options.CredentialID
 	o, rp, err := a.options(c, false)
 	if err != nil {
 		return nil, err
@@ -239,6 +289,17 @@ func (a *PasskeyAuthenticator) Authenticate(ctx context.Context, c *passkey.Cere
 	defer a.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	origin, err := a.ceremonyOrigin(options.Origin, rp)
+	if err != nil {
+		return nil, err
+	}
+	verified, synced := a.verified, a.synced
+	if options.UserVerified != nil {
+		verified = *options.UserVerified
+	}
+	if options.Synced != nil {
+		synced = *options.Synced
 	}
 	for i := range a.keys {
 		k := &a.keys[i]
@@ -252,8 +313,12 @@ func (a *PasskeyAuthenticator) Authenticate(ctx context.Context, c *passkey.Cere
 			}
 			count++
 		}
-		raw := a.data(rp, count, false)
-		client := a.clientData("webauthn.get", o.Challenge)
+		reported := count
+		if options.SignCount != nil {
+			reported = *options.SignCount
+		}
+		raw := authenticatorData(rp, reported, false, verified, synced)
+		client := clientData("webauthn.get", o.Challenge, origin)
 		ch := sha256.Sum256(client)
 		message := append(slices.Clone(raw), ch[:]...)
 		var opts crypto.SignerOpts = crypto.Hash(0)
