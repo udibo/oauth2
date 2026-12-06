@@ -21,7 +21,13 @@
           "bearer_challenge": { "type": "boolean" },
           "dpop_challenge": { "type": "boolean" },
           "error_type": { "type": "boolean" },
-          "reference": { "type": "string", "pattern": "^https://" }
+          "reference": { "type": "string", "pattern": "^https://" },
+          "headers": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]*$" }
+          }
         }
       }
     },

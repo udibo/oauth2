@@ -242,6 +242,25 @@ impl ErrorCode {
                 | Self::UseDpopNonce
         )
     }
+
+    /// Headers an error of this code may carry by itself, beyond the
+    /// `responses` headers of `spec/errors.yaml`.
+    pub(crate) fn own_headers(self) -> &'static [&'static str] {
+        match self {
+            Self::TemporarilyUnavailable => &["retry-after"],
+            Self::UseDpopNonce => &["dpop-nonce"],
+            _ => &[],
+        }
+    }
+}
+
+/// The `responses` headers of `spec/errors.yaml`, which an endpoint sets on
+/// its own error responses.
+pub(crate) const RESPONSE_ERROR_HEADERS: &[&str] = &["cache-control", "pragma", "www-authenticate"];
+
+/// Whether `spec/errors.yaml` lets an error response of `code` carry `name`.
+fn allowed_error_header(code: ErrorCode, name: &HeaderName) -> bool {
+    RESPONSE_ERROR_HEADERS.contains(&name.as_str()) || code.own_headers().contains(&name.as_str())
 }
 
 impl fmt::Display for ErrorCode {
@@ -674,7 +693,9 @@ pub fn error_response(error: &OAuth2Error) -> Response {
     *response.status_mut() = error.status();
     let headers = response.headers_mut();
     for (name, value) in error.headers() {
-        headers.append(name, value.clone());
+        if allowed_error_header(error.code(), name) {
+            headers.append(name, value.clone());
+        }
     }
     headers.insert(
         CONTENT_TYPE,
@@ -685,7 +706,7 @@ pub fn error_response(error: &OAuth2Error) -> Response {
 
 /// Renders `error` as RFC 9457 problem details: its status, the
 /// [body](OAuth2Error::problem_details) as `application/problem+json`, and the
-/// error's headers except `Content-Type`.
+/// error's headers that [`error_response`] would send.
 ///
 /// # Example
 ///
@@ -709,7 +730,7 @@ pub fn problem_details_response(error: &OAuth2Error) -> Response {
     *response.status_mut() = http_error.status();
     let headers = response.headers_mut();
     for (name, value) in http_error.headers() {
-        if name != CONTENT_TYPE {
+        if allowed_error_header(error.code(), name) {
             headers.append(name, value.clone());
         }
     }

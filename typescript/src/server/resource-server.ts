@@ -460,9 +460,12 @@ class ResourceServerClass<App extends OAuth2Types> {
    * - `"problem-details"`: RFC 9457 Problem Details with OAuth2 extensions.
    *
    * Does **not** set any response headers beyond `Content-Type`. Any extra
-   * response headers (`WWW-Authenticate`, `Cache-Control`, `Pragma`, …) must
-   * be set on the error via its `headers` property before calling this
-   * method; they are copied through verbatim.
+   * response headers (`WWW-Authenticate`, `Cache-Control`, `Pragma`) must be
+   * set on the error via its `headers` property before calling this method.
+   * Only the headers `spec/errors.yaml` allows on the error's code are sent:
+   * those three, plus `DPoP-Nonce` on `use_dpop_nonce` and `Retry-After` on
+   * `temporarily_unavailable`. Any other header, such as `Set-Cookie`, is
+   * removed from the error.
    */
   createErrorResponse(error: unknown): Response {
     const oauth2Error = toOAuth2Error(error);

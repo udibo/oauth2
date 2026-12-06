@@ -15,6 +15,7 @@
 
 import { HttpError, type HttpErrorOptions } from "@udibo/http-error";
 
+import { filterErrorHeaders } from "./_error-headers.ts";
 import { hasUpstreamMark } from "./_upstream.ts";
 
 /**
@@ -174,6 +175,12 @@ export function isLocalOAuth2Error(value: unknown): value is OAuth2Error {
  * Problem Details format, which emits `type`, carries it. `type` is never
  * copied into `extensions.error_uri`, so a problem-details body does not repeat
  * it; the RFC 6749 error format emits `error_uri` from either field.
+ *
+ * A local error also loses, **in place**, every header `spec/errors.yaml` does
+ * not allow on its code: only `Cache-Control`, `Pragma` and
+ * `WWW-Authenticate`, plus `DPoP-Nonce` on `use_dpop_nonce` and `Retry-After`
+ * on `temporarily_unavailable`, reach the response. A `Set-Cookie` or
+ * `Location` set on an error is dropped.
  */
 export function toOAuth2Error(error: unknown): OAuth2Error {
   const oauth2Error = isLocalOAuth2Error(error)
@@ -186,6 +193,7 @@ export function toOAuth2Error(error: unknown): OAuth2Error {
   if (oauth2Error.extensions.error_uri && !oauth2Error.type) {
     oauth2Error.type = oauth2Error.extensions.error_uri;
   }
+  filterErrorHeaders(oauth2Error, oauth2Error.extensions.error ?? "");
 
   return oauth2Error;
 }

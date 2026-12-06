@@ -290,7 +290,7 @@ describe("ResourceServer", () => {
       expect(body.error).toBe("server_error");
     });
 
-    it("should copy headers from the error to the response", () => {
+    it("copies only the headers spec/errors.yaml allows from the error to the response", () => {
       const { server } = createTestServer();
       const error = new AccessDeniedError("access denied");
       error.headers.set("WWW-Authenticate", 'Bearer realm="Service"');
@@ -301,7 +301,7 @@ describe("ResourceServer", () => {
       expect(response.headers.get("WWW-Authenticate")).toBe(
         'Bearer realm="Service"',
       );
-      expect(response.headers.get("X-Custom")).toBe("value");
+      expect(response.headers.get("X-Custom")).toBe(null);
     });
 
     it("emits error_uri from error.type in the oauth2 format without copying it into the error", async () => {
@@ -382,7 +382,7 @@ describe("ResourceServer", () => {
     });
   });
 
-  describe("createErrorResponse with repeated Set-Cookie", () => {
+  describe("createErrorResponse with Set-Cookie on the error", () => {
     const cookies = [
       "theme=light; Path=/",
       "locale=en; Expires=Wed, 09 Jun 2027 10:18:14 GMT",
@@ -399,7 +399,7 @@ describe("ResourceServer", () => {
       ["oauth2", "application/json;charset=UTF-8"],
       ["problem-details", "application/problem+json"],
     ] as const)(
-      "keeps every cookie in order in the %s format",
+      "drops every cookie in the %s format",
       (errorFormat, contentType) => {
         const services = createTestServices();
         const server = new ResourceServer<{
@@ -414,7 +414,7 @@ describe("ResourceServer", () => {
 
         const response = server.createErrorResponse(cookieError());
 
-        expect(response.headers.getSetCookie()).toStrictEqual(cookies);
+        expect(response.headers.getSetCookie()).toStrictEqual([]);
         expect(response.headers.get("Content-Type")).toBe(contentType);
         expect(response.headers.get("Cache-Control")).toBe("no-store");
       },
@@ -467,7 +467,7 @@ describe("ResourceServer", () => {
       );
     });
 
-    it("should copy headers from the error to the response", () => {
+    it("copies only the headers spec/errors.yaml allows from the error to the response", () => {
       const { server } = createProblemDetailsServer();
       const error = new AccessDeniedError("access denied");
       error.headers.set("WWW-Authenticate", 'Bearer realm="Service"');
