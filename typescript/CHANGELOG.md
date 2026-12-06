@@ -1,3 +1,9 @@
+## [0.104.1](https://github.com/udibo/oauth2/compare/0.104.0...0.104.1) (2026-12-06)
+
+### Bug Fixes
+
+* **typescript:** keep application types and import placement in the codemod ([#539](https://github.com/udibo/oauth2/issues/539)) ([7c09e33](https://github.com/udibo/oauth2/commit/7c09e337f15223bc2f80f8781d23c847f7631c26)), closes [#538](https://github.com/udibo/oauth2/issues/538)
+
 ## [0.104.0](https://github.com/udibo/oauth2/compare/0.103.4...0.104.0) (2026-12-06)
 
 ### ⚠ BREAKING CHANGES
