@@ -19,7 +19,7 @@ import {
   InsufficientScopeError,
   InvalidDpopProofError,
   InvalidTokenError,
-  isOAuth2Error,
+  isLocalOAuth2Error,
   type OAuth2Error,
   ServerError,
   toOAuth2Error,
@@ -896,7 +896,7 @@ export type {
 } from "./jwks-token-reader.ts";
 
 function asUnauthorized(error: unknown): unknown {
-  if (!isOAuth2Error(error) || error.status !== 400) return error;
+  if (!isLocalOAuth2Error(error) || error.status !== 400) return error;
   const Refusal =
     error.extensions.error === "use_dpop_nonce"
       ? UseDpopNonceError

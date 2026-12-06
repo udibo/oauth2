@@ -9,6 +9,7 @@
  * @module
  */
 
+import { markClientErrors } from "./_mark-upstream.ts";
 import { loginContinuation as computeLoginContinuation } from "../utils/url.ts";
 
 import { receiveJson, sendGuarded } from "./_http.ts";
@@ -391,3 +392,5 @@ export class BffClient implements OAuth2Client {
     });
   }
 }
+
+markClientErrors(BffClient);

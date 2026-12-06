@@ -1,6 +1,6 @@
 # TypeScript to Go export map
 
-This inventory covers 818 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Partial entries link to the remaining work. Browser components use the TypeScript implementation.
+This inventory covers 822 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Partial entries link to the remaining work. Browser components use the TypeScript implementation.
 
 Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -59,7 +59,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `InvalidScopeError` | Error, constructed with the corresponding OAuth error code | Available |
 | `InvalidTokenError` | Error, constructed with the corresponding OAuth error code | Available |
 | `InvalidTargetError` | Error, constructed with the corresponding OAuth error code | Available |
+| `isLocalOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
 | `isOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
+| `isUpstreamOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
 | `LoginRequiredError` | Error, constructed with the corresponding OAuth error code | Available |
 | `OAuth2Error` | Error, NewError | Available |
 | `RequestNotSupportedError` | Error, constructed with the corresponding OAuth error code | Available |
@@ -335,7 +337,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OrganizationContext` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `OrganizationMatch` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `OrganizationRequirement` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `isLocalOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
 | `isOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
+| `isUpstreamOAuth2Error` | Error, constructed with the corresponding OAuth error code | Available |
 | `OAuth2Error` | Error, NewError | Available |
 | `IndexedDBRefreshTokenStorage` | Browser API | TypeScript |
 | `IndexedDBRefreshTokenStorageOptions` | Browser API | TypeScript |

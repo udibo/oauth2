@@ -28,7 +28,7 @@ import { snapshotAuthenticationContext } from "../../utils/authentication-contex
 import { Scope, ScopeSyntaxError } from "../../models/scope.ts";
 import {
   InvalidScopeError,
-  isOAuth2Error,
+  isLocalOAuth2Error,
   type OAuth2Error,
   ServerError,
 } from "../../errors.ts";
@@ -557,7 +557,7 @@ export async function settleCodeExchange<T>(
   if (settled.kind === "exchanged" && settled.token != null) return result;
   if (settled.kind === "refused") {
     if (refusesExchange(settled.error)) return result;
-    if (isOAuth2Error(settled.error)) throw settled.error;
+    if (isLocalOAuth2Error(settled.error)) throw settled.error;
   }
   throw new ServerError(
     "the token store's code exchange did not resolve a CodeExchange",
@@ -565,5 +565,5 @@ export async function settleCodeExchange<T>(
 }
 
 function refusesExchange(error: unknown): error is OAuth2Error {
-  return isOAuth2Error(error) && error.status < 500;
+  return isLocalOAuth2Error(error) && error.status < 500;
 }

@@ -15,6 +15,8 @@
 
 import { HttpError, type HttpErrorOptions } from "@udibo/http-error";
 
+import { hasUpstreamMark } from "./_upstream.ts";
+
 /**
  * Problem Details extension members carried by every {@linkcode OAuth2Error}.
  *
@@ -111,11 +113,61 @@ export function isOAuth2Error(value: unknown): value is OAuth2Error {
 }
 
 /**
+ * True for an OAuth2 error that the library's own client raised: an error
+ * another server reported (a token, introspection or revocation endpoint's
+ * error response, an authorization callback's `error`) or one the client
+ * raised about that exchange (a malformed response, an issuer or state
+ * mismatch, a refused address, a timeout).
+ *
+ * Such an error describes the exchange with the upstream server, not the
+ * caller's request, so a server boundary ({@linkcode toOAuth2Error}) answers
+ * it as `server_error` and keeps it only as the unexposed `cause`. Its text can
+ * come from the upstream, so treat it as untrusted in logs. The mark belongs
+ * to the error object: a copy or a new error built from it is not marked.
+ *
+ * @example
+ * ```ts
+ * import { DirectClient, isUpstreamOAuth2Error } from "@udibo/oauth2/client";
+ *
+ * declare const client: DirectClient;
+ * try {
+ *   await client.refresh();
+ * } catch (error) {
+ *   if (isUpstreamOAuth2Error(error)) console.warn("the issuer refused");
+ * }
+ * ```
+ */
+export function isUpstreamOAuth2Error(value: unknown): value is OAuth2Error {
+  return isOAuth2Error(value) && hasUpstreamMark(value);
+}
+
+/**
+ * True for an OAuth2 error that the application or the library constructed
+ * for this response: an {@linkcode isOAuth2Error} value that is not
+ * {@linkcode isUpstreamOAuth2Error}. Only a local error is answered as
+ * itself at a server boundary.
+ *
+ * @example
+ * ```ts
+ * import { InvalidGrantError, isLocalOAuth2Error } from "@udibo/oauth2/server";
+ *
+ * isLocalOAuth2Error(new InvalidGrantError("code expired")); // true
+ * isLocalOAuth2Error(new Error("database down")); // false
+ * ```
+ */
+export function isLocalOAuth2Error(value: unknown): value is OAuth2Error {
+  return isOAuth2Error(value) && !hasUpstreamMark(value);
+}
+
+/**
  * Converts an arbitrary error into an {@link OAuth2Error}.
  *
- * An input that is already an OAuth2Error is returned as the same object;
- * anything else is wrapped in a {@link ServerError} with the original error
- * attached as `cause`.
+ * This is the server boundary for errors the application's stores, hooks and
+ * callbacks throw. It looks only at the outermost value, never through
+ * `cause`. A local OAuth2 error ({@link isLocalOAuth2Error}) is returned as
+ * the same object. Anything else, including an OAuth2 error the library's
+ * client raised ({@link isUpstreamOAuth2Error}), is wrapped in a
+ * {@link ServerError} with the original attached as the unexposed `cause`.
  *
  * An error that sets `extensions.error_uri` but no `type` gets `type` set to
  * the same URI — **mutating an OAuth2Error input in place** — so the RFC 9457
@@ -124,9 +176,12 @@ export function isOAuth2Error(value: unknown): value is OAuth2Error {
  * it; the RFC 6749 error format emits `error_uri` from either field.
  */
 export function toOAuth2Error(error: unknown): OAuth2Error {
-  const oauth2Error = isOAuth2Error(error)
+  const oauth2Error = isLocalOAuth2Error(error)
     ? error
-    : new ServerError("unexpected error", { cause: error });
+    : new ServerError(
+        hasUpstreamMark(error) ? "upstream error" : "unexpected error",
+        { cause: error },
+      );
 
   if (oauth2Error.extensions.error_uri && !oauth2Error.type) {
     oauth2Error.type = oauth2Error.extensions.error_uri;

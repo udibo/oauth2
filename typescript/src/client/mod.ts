@@ -106,7 +106,12 @@ export type {
   OrganizationMatch,
   OrganizationRequirement,
 } from "../models/authorization.ts";
-export { isOAuth2Error, OAuth2Error } from "../errors.ts";
+export {
+  isLocalOAuth2Error,
+  isOAuth2Error,
+  isUpstreamOAuth2Error,
+  OAuth2Error,
+} from "../errors.ts";
 export {
   IndexedDBRefreshTokenStorage,
   type IndexedDBRefreshTokenStorageOptions,

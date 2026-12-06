@@ -50,7 +50,7 @@ import {
   InvalidRequestError,
   InvalidTargetError,
   InvalidTokenError,
-  isOAuth2Error,
+  isLocalOAuth2Error,
   LoginRequiredError,
   OAuth2Error,
   RequestNotSupportedError,
@@ -2331,7 +2331,11 @@ class AuthorizationServerClass<
     target: AuthorizeRedirectTarget,
   ): Response {
     const redirectUrl = target.url;
-    if (!redirectUrl || !(error instanceof Error) || !isOAuth2Error(error)) {
+    if (
+      !redirectUrl ||
+      !(error instanceof Error) ||
+      !isLocalOAuth2Error(error)
+    ) {
       return this.#handleEndpointError(error);
     }
 

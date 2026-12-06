@@ -47,7 +47,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `InvalidScopeError` | `udibo_oauth2::error::ErrorCode::InvalidScope` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `InvalidTokenError` | `udibo_oauth2::error::ErrorCode::InvalidToken` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `InvalidTargetError` | `udibo_oauth2::error::ErrorCode::InvalidTarget` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
+| `isLocalOAuth2Error` | `udibo_oauth2::error::OAuth2Error::is_upstream` |  | Local is `!error.is_upstream()`. |
 | `isOAuth2Error` |  |  | Not ported: Rust's type system answers it: functions return `Result<_, OAuth2Error>`. |
+| `isUpstreamOAuth2Error` | `udibo_oauth2::error::OAuth2Error::is_upstream` |  | A method on the error; `ServiceError` conversion answers a marked error as `server_error`. |
 | `LoginRequiredError` | `udibo_oauth2::error::ErrorCode::LoginRequired` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
 | `OAuth2Error` | `udibo_oauth2::error::OAuth2Error` |  | Struct holding an `ErrorCode`, status, description, URI and source; `OAuth2Error::default()` is a `server_error`. |
 | `RequestNotSupportedError` | `udibo_oauth2::error::ErrorCode::RequestNotSupported` |  | Variant of the error-code enum generated from `spec/errors.yaml`. |
@@ -323,7 +325,9 @@ Paths are planned until the module is ported; `PORTING.md` → _Export map_ give
 | `OrganizationContext` | `udibo_oauth2::models::OrganizationContext` |  |  |
 | `OrganizationMatch` | `udibo_oauth2::models::OrganizationMatch` |  |  |
 | `OrganizationRequirement` | `udibo_oauth2::models::OrganizationRequirement` |  |  |
+| `isLocalOAuth2Error` | `udibo_oauth2::error::OAuth2Error::is_upstream` |  | Local is `!error.is_upstream()`. |
 | `isOAuth2Error` |  |  | Not ported: Rust's type system answers it: functions return `Result<_, OAuth2Error>`. |
+| `isUpstreamOAuth2Error` | `udibo_oauth2::error::OAuth2Error::is_upstream` |  | A method on the error; `ServiceError` conversion answers a marked error as `server_error`. |
 | `OAuth2Error` | `udibo_oauth2::error::OAuth2Error` |  | Struct holding an `ErrorCode`, status, description, URI and source; `OAuth2Error::default()` is a `server_error`. |
 | `IndexedDBRefreshTokenStorage` |  |  | Not ported: Browser storage; the Rust port skips browser code. |
 | `IndexedDBRefreshTokenStorageOptions` |  |  | Not ported: Browser storage; the Rust port skips browser code. |

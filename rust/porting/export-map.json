@@ -1533,6 +1533,14 @@
     },
     "client/base.ts#OAuth2Client": {
       "skip": "Rust has one client, `DirectClient`, so no shared interface."
+    },
+    "errors.ts#isUpstreamOAuth2Error": {
+      "name": "OAuth2Error::is_upstream",
+      "note": "A method on the error; `ServiceError` conversion answers a marked error as `server_error`."
+    },
+    "errors.ts#isLocalOAuth2Error": {
+      "name": "OAuth2Error::is_upstream",
+      "note": "Local is `!error.is_upstream()`."
     }
   }
 }

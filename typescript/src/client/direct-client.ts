@@ -11,6 +11,7 @@
  * @module
  */
 
+import { markClientErrors } from "./_mark-upstream.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import {
   AccessDeniedError,
@@ -2449,3 +2450,5 @@ function pollDelay(ms: number, signal?: AbortSignal): Promise<void> {
     throw new AccessDeniedError("aborted");
   });
 }
+
+markClientErrors(DirectClient);

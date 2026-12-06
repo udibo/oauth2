@@ -36,6 +36,7 @@ import {
   UnsupportedTokenTypeError,
   UseDpopNonceError,
 } from "../errors.ts";
+import { markUpstream } from "../_upstream.ts";
 import { packageDeadlineSignal } from "../utils/_default-fetch.ts";
 import { sanitizeProviderText } from "../utils/text.ts";
 
@@ -339,14 +340,16 @@ function reportedError(value: unknown): ReportedError | null {
 
 function buildError(reported: ReportedError, status?: number): OAuth2Error {
   const ErrorClass = errorClassForCode(reported.error);
-  return new ErrorClass(reported.description ?? reported.error, {
-    status: status !== undefined && status >= 400 ? status : undefined,
-    extensions: {
-      error: reported.error,
-      error_description: reported.description,
-      error_uri: reported.uri,
-    },
-  });
+  return markUpstream(
+    new ErrorClass(reported.description ?? reported.error, {
+      status: status !== undefined && status >= 400 ? status : undefined,
+      extensions: {
+        error: reported.error,
+        error_description: reported.description,
+        error_uri: reported.uri,
+      },
+    }),
+  );
 }
 
 function scanErrorCode(text: string): ReportedError | null {
@@ -362,9 +365,11 @@ function errorFromBody(
 ): OAuth2Error {
   const reported = reportedError(parsed) ?? scanErrorCode(raw);
   if (reported) return buildError(reported, res.status);
-  return new ServerError(
-    `${what}: HTTP ${res.status}`,
-    res.status >= 400 ? { status: res.status } : undefined,
+  return markUpstream(
+    new ServerError(
+      `${what}: HTTP ${res.status}`,
+      res.status >= 400 ? { status: res.status } : undefined,
+    ),
   );
 }
 
