@@ -2173,3 +2173,244 @@ mod management {
         assert_eq!(PASSKEY_AMR, "pop");
     }
 }
+
+/// The crates match `spec/passkeys.yaml`: its algorithms, defaults and rules.
+mod spec {
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    struct PasskeysSpec {
+        default_algorithms: Vec<String>,
+        opt_in_algorithms: Vec<String>,
+        defaults: BTreeMap<String, String>,
+        rules: Vec<String>,
+    }
+
+    fn list(value: &str) -> Vec<String> {
+        value
+            .trim()
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .split(',')
+            .map(|name| name.trim().to_owned())
+            .collect()
+    }
+
+    /// `spec/passkeys.yaml`, read line by line: the file is flat YAML
+    /// written by hand.
+    fn passkeys_spec() -> PasskeysSpec {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../spec/passkeys.yaml");
+        let text = std::fs::read_to_string(path).unwrap();
+        let mut spec = PasskeysSpec {
+            default_algorithms: Vec::new(),
+            opt_in_algorithms: Vec::new(),
+            defaults: BTreeMap::new(),
+            rules: Vec::new(),
+        };
+        let mut name = None;
+        for line in text.lines() {
+            if let Some(value) = line.strip_prefix("  default: ") {
+                spec.default_algorithms = list(value);
+            } else if let Some(value) = line.strip_prefix("  opt_in: ") {
+                spec.opt_in_algorithms = list(value);
+            } else if let Some(value) = line.strip_prefix("  - name: ") {
+                name = Some(value.trim().to_owned());
+            } else if let Some(value) = line.strip_prefix("    value: ") {
+                spec.defaults
+                    .insert(name.take().unwrap(), value.trim().to_owned());
+            } else if let Some(id) = line.strip_prefix("  - id: ") {
+                spec.rules.push(id.trim().to_owned());
+            }
+        }
+        spec
+    }
+
+    fn named(names: &[String]) -> Vec<PasskeyAlgorithm> {
+        names
+            .iter()
+            .map(|name| {
+                [-48, -49, -50, -8, -7, -257]
+                    .into_iter()
+                    .filter_map(PasskeyAlgorithm::from_cose)
+                    .find(|algorithm| algorithm.as_str() == name)
+                    .unwrap_or_else(|| panic!("no passkey algorithm named {name}"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn offers_the_default_algorithms_and_accepts_the_opt_in_ones() {
+        let spec = passkeys_spec();
+        assert_eq!(DEFAULT_PASSKEY_ALGORITHMS, named(&spec.default_algorithms));
+        let mut every = named(&spec.opt_in_algorithms);
+        every.extend(named(&spec.default_algorithms));
+        assert!(setup().passkeys.with_algorithms(&every).is_ok());
+    }
+
+    /// Every default, as the service shows it.
+    fn rust_defaults(spec: &PasskeysSpec) -> BTreeMap<String, String> {
+        let setup = setup();
+        let (registration, authentication) = block_on(async {
+            (
+                setup
+                    .passkeys
+                    .start_registration(&rp(), &ada())
+                    .await
+                    .unwrap()
+                    .options,
+                setup
+                    .passkeys
+                    .start_authentication(&rp(), None)
+                    .await
+                    .unwrap()
+                    .options,
+            )
+        });
+        assert_eq!(registration.timeout, authentication.timeout);
+
+        let handle_bytes: usize = spec.defaults["max_user_handle_bytes"].parse().unwrap();
+        let longest = (1..=handle_bytes + 1)
+            .take_while(|length| PasskeyUser::new("u".repeat(*length), "u").is_ok())
+            .last()
+            .unwrap();
+
+        let name_length: usize = spec.defaults["max_name_length"].parse().unwrap();
+        let passkey = block_on(async {
+            let ceremony = setup
+                .passkeys
+                .start_registration(&rp(), &bob())
+                .await
+                .unwrap();
+            let response = authenticator()
+                .register(&ceremony.options, TestPasskeyRegisterOptions::default())
+                .unwrap();
+            match setup
+                .passkeys
+                .finish_registration(
+                    &rp(),
+                    &ceremony.ceremony_id,
+                    BOB,
+                    &response,
+                    Some(&"🔑".repeat(name_length + 1)),
+                )
+                .await
+                .unwrap()
+            {
+                PasskeyRegistration::Registered { passkey, .. } => *passkey,
+                other => panic!("registration should succeed: {other:?}"),
+            }
+        });
+
+        let limited = setup_with(|service| service);
+        let user = PasskeyUser::new("user-many", "many").unwrap();
+        let mut registered = 0;
+        while block_on(limited.passkeys.start_registration(&rp(), &user)).is_ok() {
+            register_as(&limited.passkeys, &authenticator(), &user, &rp());
+            registered += 1;
+            assert!(registered <= 1000, "no per-user limit");
+        }
+
+        [
+            ("challenge_ttl", (registration.timeout / 1000).to_string()),
+            ("max_passkeys_per_user", registered.to_string()),
+            ("max_user_handle_bytes", longest.to_string()),
+            ("max_name_length", passkey.name.chars().count().to_string()),
+            (
+                "resident_key",
+                registration.authenticator_selection.resident_key.clone(),
+            ),
+            (
+                "registration_user_verification",
+                registration
+                    .authenticator_selection
+                    .user_verification
+                    .clone(),
+            ),
+            (
+                "authentication_user_verification",
+                authentication.user_verification.clone(),
+            ),
+            ("attestation", registration.attestation.clone()),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect()
+    }
+
+    #[test]
+    fn uses_every_default_the_spec_declares() {
+        let spec = passkeys_spec();
+        assert_eq!(rust_defaults(&spec), spec.defaults);
+    }
+
+    fn follows(rule: &str) {
+        match rule {
+            "backup-eligibility-unchanged" => {
+                let setup = setup();
+                let key = authenticator();
+                register(&setup.passkeys, &key);
+                assert_eq!(
+                    sign_in_with(
+                        &setup.passkeys,
+                        &key,
+                        TestPasskeyAuthenticateOptions {
+                            synced: Some(false),
+                            ..Default::default()
+                        },
+                        None,
+                    )
+                    .unwrap(),
+                    refused(PasskeyVerifyFailureReason::Invalid)
+                );
+            }
+            "unrequested-attestation-ignored" => {
+                let attest = |statement: TestCbor| {
+                    let setup = setup();
+                    block_on(async {
+                        let ceremony = setup
+                            .passkeys
+                            .start_registration(&rp(), &ada())
+                            .await
+                            .unwrap();
+                        let response = authenticator()
+                            .register(
+                                &ceremony.options,
+                                TestPasskeyRegisterOptions {
+                                    attestation: Some(("packed".to_owned(), statement)),
+                                    ..Default::default()
+                                },
+                            )
+                            .unwrap();
+                        setup
+                            .passkeys
+                            .finish_registration(&rp(), &ceremony.ceremony_id, ADA, &response, None)
+                            .await
+                            .unwrap()
+                    })
+                };
+                assert!(matches!(
+                    attest(TestCbor::Map(vec![
+                        (TestCbor::Text("alg".into()), TestCbor::Int(-7)),
+                        (TestCbor::Text("sig".into()), TestCbor::Bytes(vec![0; 8])),
+                    ])),
+                    PasskeyRegistration::Registered { .. }
+                ));
+                assert_eq!(
+                    attest(TestCbor::Text("not a map".into())),
+                    not_registered(PasskeyRegistrationFailureReason::Invalid)
+                );
+            }
+            other => panic!("no probe for the passkey rule {other}"),
+        }
+    }
+
+    #[test]
+    fn follows_every_rule_the_spec_declares() {
+        let spec = passkeys_spec();
+        assert_eq!(spec.rules.len(), 2);
+        for rule in &spec.rules {
+            follows(rule);
+        }
+    }
+}

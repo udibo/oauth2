@@ -184,7 +184,8 @@
     "client/check.ts": {
       "crate": "udibo-oauth2",
       "module": "client",
-      "feature": "client"
+      "feature": "client",
+      "planned": "Not ported yet: tracked by the parity audit."
     },
     "client/bff-client.ts": {
       "skip": "Browser-side client for a BFF; the Rust port skips browser code."
@@ -260,11 +261,13 @@
     },
     "testing/server.ts": {
       "crate": "udibo-oauth2-testing",
-      "module": ""
+      "module": "",
+      "planned": "Not ported yet: tracked by the parity audit."
     },
     "testing/tenant.ts": {
       "crate": "udibo-oauth2-testing",
-      "module": ""
+      "module": "",
+      "planned": "Not ported yet: tracked by the parity audit."
     },
     "testing/passkey-authenticator.ts": {
       "crate": "udibo-oauth2-testing",
@@ -452,7 +455,8 @@
     },
     "testing/contract/tenant.ts": {
       "crate": "udibo-oauth2-testing",
-      "module": "contract"
+      "module": "contract",
+      "planned": "Not ported yet: tracked by the parity audit."
     },
     "testing/contract/token-exchange.ts": {
       "crate": "udibo-oauth2-testing",
@@ -1547,6 +1551,121 @@
       "module": "models",
       "feature": "",
       "note": "Parsing (`FromStr`) refuses a malformed name with `InvalidGrantType`."
+    },
+    "models/scope.ts#ScopeSyntaxError": {
+      "name": "InvalidScope",
+      "note": "The error `Scope`'s `FromStr` answers; it converts to an `invalid_scope` `OAuth2Error`."
+    },
+    "errors.ts#OAuth2ErrorOptions": {
+      "skip": "`OAuth2Error::new(code, description)` then `with_uri`, `with_header`, `with_source` and `with_expose`."
+    },
+    "server/authorization-server.ts#AuthorizationServerGrants": {
+      "skip": "Built-in grants register through the builder's typed slot methods; `grant()` takes any other grant."
+    },
+    "server/authorization-server.ts#AuthorizationServerServices": {
+      "skip": "The services are the methods of the `ServerContext` a `Resolver` returns."
+    },
+    "server/authorization-server.ts#AuthorizationServerContext": {
+      "name": "ServerContext",
+      "note": "A trait the resolved per-request context implements."
+    },
+    "server/authorization-server.ts#RotatedOutRevocationEvent": {
+      "name": "RotatedOutRevocation"
+    },
+    "server/authorization-server.ts#ResolvedEndpoints": {
+      "name": "Endpoints",
+      "note": "The endpoint URLs a `ServerContext` sets; `endpoint_url` falls back to the issuer plus `Endpoint::path`."
+    },
+    "server/authorization-server.ts#EndpointKey": {
+      "name": "Endpoint"
+    },
+    "server/authorization-server.ts#ENDPOINT_PATHS": {
+      "name": "Endpoint::path"
+    },
+    "server/authorization-server.ts#ENDPOINT_METHODS": {
+      "name": "Endpoint::methods"
+    },
+    "server/authorization-server.ts#AuthorizationServerConstructor": {
+      "skip": "TypeScript constructor type; Rust builds the struct with `new` or a builder."
+    },
+    "server/client-authentication.ts#authenticateRequestClient": {
+      "name": "authenticate_client_credentials",
+      "note": "Takes the credentials `extract_client_credentials` read from the request."
+    },
+    "server/grants/grant.ts#GrantOptions": {
+      "skip": "Grants read their stores from the request's `ServerContext` and take their settings through builder methods."
+    },
+    "server/grants/grant.ts#GrantServices": {
+      "skip": "Grants read their stores from the request's `ServerContext` and take their settings through builder methods."
+    },
+    "server/grants/grant.ts#GrantSettings": {
+      "skip": "Grants read their stores from the request's `ServerContext` and take their settings through builder methods."
+    },
+    "server/grants/grant.ts#grantSettings": {
+      "skip": "Grants read their stores from the request's `ServerContext` and take their settings through builder methods."
+    },
+    "server/grants/grant.ts#TokenRequestBinding": {
+      "name": "TokenBinding"
+    },
+    "server/services/device-authorization.ts#deviceAuthorizationKey": {
+      "name": "DeviceAuthorizationKey::of"
+    },
+    "server/resource-server.ts#DPOP_TOKEN": {
+      "skip": "`ResourceServer::presented_token` reads the DPoP token; the pattern is private."
+    },
+    "server/resource-server.ts#ResourceServerConstructor": {
+      "skip": "TypeScript constructor type; Rust builds the struct with `new` or a builder."
+    },
+    "adapters/hono/resource-server.ts#HonoResourceServerConstructor": {
+      "skip": "TypeScript constructor type; Rust builds the struct with `new` or a builder."
+    },
+    "adapters/hono/authorization-server.ts#HonoAuthorizationServerConstructor": {
+      "skip": "TypeScript constructor type; Rust builds the struct with `new` or a builder."
+    },
+    "adapters/hono/resource-server.ts#HonoResourceServer": {
+      "name": "Protect",
+      "note": "A tower layer over a `ResourceServer`; `Require` checks a scope or conditions."
+    },
+    "adapters/hono/_common.ts#HonoResourceServerVariables": {
+      "name": "Protected",
+      "note": "The extractor a handler behind `Protect` reads the authenticated request from."
+    },
+    "adapters/hono/_common.ts#OAUTH2_CONTEXT_KEY": {
+      "skip": "The `Protected` extractor reads the request's extensions; there is no key to name."
+    },
+    "adapters/hono/bff/bff.ts#HonoBffResourceServer": {
+      "skip": "`Bff::protect` and `BffRoutes::protect` take a `ResourceServer`; an authorization server provides one."
+    },
+    "testing/contract/dpop.ts#DpopReplayStoreContractOptions": {
+      "name": "DpopReplayStoreFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/mfa-store.ts#MfaStoreContractOptions": {
+      "name": "MfaStoreFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/passkey-store.ts#PasskeyChallengeStoreContractOptions": {
+      "name": "PasskeyChallengeStoreFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/passkey-store.ts#PasskeyStoreContractOptions": {
+      "name": "PasskeyStoreFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/auth-request-storage.ts#AuthRequestStorageContractOptions": {
+      "name": "AuthRequestStorageFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/identity-user-store.ts#IdentityUserStoreContractOptions": {
+      "name": "IdentityUserStoreFixture",
+      "note": "A trait the fixture type implements; `new` builds fresh stores per case."
+    },
+    "testing/contract/identity-user-store.ts#IdentityUserStoreContractFixture": {
+      "name": "IdentityUserStoreFixture",
+      "note": "The same fixture trait; `IdentityUserContractProfile` holds the profiles."
+    },
+    "testing/clock.ts#ManualClock": {
+      "planned": "Not ported yet: tracked by the parity audit."
     }
   }
 }

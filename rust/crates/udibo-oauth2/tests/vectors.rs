@@ -267,3 +267,41 @@ fn grant_type_vectors() {
     );
     assert_eq!(known.len(), GrantType::KNOWN.len());
 }
+
+#[cfg(all(feature = "authorization", feature = "public-suffix"))]
+#[derive(Deserialize)]
+struct RedirectUriVectors {
+    cases: Vec<RedirectUriCase>,
+}
+
+#[cfg(all(feature = "authorization", feature = "public-suffix"))]
+#[derive(Deserialize)]
+struct RedirectUriCase {
+    name: String,
+    registered: Vec<String>,
+    redirect_uri: String,
+    public_suffix_list: bool,
+    #[serde(rename = "match")]
+    matched: Option<String>,
+}
+
+#[cfg(all(feature = "authorization", feature = "public-suffix"))]
+#[test]
+fn redirect_uri_vectors() {
+    use udibo_oauth2::authorization::redirect_uri::{IsPublicSuffix, match_redirect_uri};
+    use udibo_oauth2::public_suffix::is_public_suffix;
+
+    let vectors: RedirectUriVectors = load("redirect-uri.json");
+    assert!(!vectors.cases.is_empty());
+    for case in vectors.cases {
+        let list: Option<&IsPublicSuffix> = case
+            .public_suffix_list
+            .then_some(&is_public_suffix as &IsPublicSuffix);
+        assert_eq!(
+            match_redirect_uri(&case.registered, &case.redirect_uri, list),
+            case.matched.as_deref(),
+            "{}",
+            case.name
+        );
+    }
+}
