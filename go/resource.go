@@ -7,7 +7,6 @@ import (
 	"errors"
 	"math"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -211,13 +210,13 @@ func BearerHandler(reader TokenReader, clock Clock, required []string, next http
 	scopes, err := NewScope(required...)
 	requirement := ScopeRequirement{Required: scopes}
 	if err != nil {
-		return protectedHandler(reader, clock, func(Scope) bool { return false }, next, "", nil)
+		return protectedHandler(reader, clock, func(Scope) bool { return false }, next, "", nil, resourceProtection{realm: "resource"})
 	}
 	return requirement.BearerHandler(reader, clock, next)
 }
 
 func (s ScopeRequirement) BearerHandler(reader TokenReader, clock Clock, next http.Handler) http.Handler {
-	return protectedHandler(reader, clock, s.allows, next, "", nil)
+	return protectedHandler(reader, clock, s.allows, next, "", nil, resourceProtection{realm: "resource"})
 }
 
 // DPoPHandler accepts bearer credentials and verifies sender-constrained ones
@@ -232,14 +231,17 @@ func DPoPHandler(reader TokenReader, clock Clock, required []string, next http.H
 }
 
 func (s ScopeRequirement) DPoPHandler(reader TokenReader, clock Clock, next http.Handler, origin string, replay DPoPReplayStore) (http.Handler, error) {
-	u, err := url.Parse(origin)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") || replay == nil {
-		return nil, errors.New("public DPoP origin and replay store required")
+	if replay == nil {
+		return nil, errors.New("DPoP replay store required")
 	}
-	return protectedHandler(reader, clock, s.allows, next, u.Scheme+"://"+u.Host, &DPoPVerifier{Clock: clock, Replay: replay}), nil
+	base, err := resourceDPoPOrigin(origin)
+	if err != nil {
+		return nil, err
+	}
+	return protectedHandler(reader, clock, s.allows, next, base, &DPoPVerifier{Clock: clock, Replay: replay}, resourceProtection{realm: "resource"}), nil
 }
 
-func protectedHandler(reader TokenReader, clock Clock, allows func(Scope) bool, next http.Handler, origin string, verifier *DPoPVerifier) http.Handler {
+func protectedHandler(reader TokenReader, clock Clock, allows func(Scope) bool, next http.Handler, origin string, verifier *DPoPVerifier, settings resourceProtection) http.Handler {
 	if reader == nil || clock == nil || next == nil {
 		panic("oauth2: missing bearer handler dependency")
 	}
@@ -247,7 +249,7 @@ func protectedHandler(reader TokenReader, clock Clock, allows func(Scope) bool, 
 		fail := func(code string, bare bool) {
 			e, _ := NewError(ErrorOptions{Code: code})
 			if e.StatusCode() == 401 || e.StatusCode() == 403 {
-				challenge := `Bearer realm="resource"`
+				challenge := `Bearer realm="` + settings.realm + `"`
 				if !bare {
 					challenge += `, error="` + e.Code() + `"`
 				}
@@ -259,33 +261,34 @@ func protectedHandler(reader TokenReader, clock Clock, allows func(Scope) bool, 
 				}
 				w.Header().Set("WWW-Authenticate", challenge)
 			}
-			_ = e.Write(w, OAuthFormat)
+			_ = e.Write(w, settings.format)
 		}
 		headers := r.Header.Values("Authorization")
-		if len(headers) == 0 {
-			fail("invalid_token", true)
-			return
-		}
-		if len(headers) != 1 || r.URL.Query().Has("access_token") {
+		if len(headers) > 1 || r.URL.Query().Has("access_token") {
 			fail("invalid_request", false)
 			return
 		}
-		match := bearerHeader.FindStringSubmatch(headers[0])
-		bound := false
-		if match == nil && verifier != nil {
-			match = dpopHeader.FindStringSubmatch(headers[0])
-			bound = match != nil
+		var credential string
+		var ok, bound bool
+		if len(headers) == 1 {
+			credential, ok = ParseBearerHeader(headers[0])
+			if !ok && verifier != nil {
+				credential, bound = ParseDPoPHeader(headers[0])
+				ok = bound
+			}
+		} else if settings.formLimit > 0 {
+			credential, ok = resourceFormToken(r, settings.formLimit)
 		}
-		if match == nil {
-			fail("invalid_token", false)
+		if !ok {
+			fail("invalid_token", len(headers) == 0)
 			return
 		}
-		t, err := reader.GetToken(r.Context(), match[1])
+		t, err := reader.GetToken(r.Context(), credential)
 		if err != nil {
-			_ = ProtocolError(err).Write(w, OAuthFormat)
+			_ = ProtocolError(err).Write(w, settings.format)
 			return
 		}
-		if t == nil || bound != (t.Confirmation != nil) || t.Client == nil || StoredExpired(clock(), t.ExpiresAt, 0) {
+		if t == nil || bound != (t.Confirmation != nil) || t.Client == nil || StoredExpired(clock(), t.ExpiresAt, settings.skew) {
 			fail("invalid_token", false)
 			return
 		}
@@ -295,13 +298,13 @@ func protectedHandler(reader TokenReader, clock Clock, allows func(Scope) bool, 
 				fail("invalid_token", false)
 				return
 			}
-			_, err := verifier.Verify(r.Context(), proofs[0], r.Method, origin+r.URL.EscapedPath(), match[1], t.Confirmation.Thumbprint)
+			_, err := verifier.Verify(r.Context(), proofs[0], r.Method, origin+r.URL.EscapedPath(), credential, t.Confirmation.Thumbprint)
 			if err != nil {
 				var refusal *Error
 				if errors.As(err, &refusal) && refusal.Code() == "invalid_dpop_proof" {
 					fail("invalid_token", false)
 				} else {
-					_ = ProtocolError(err).Write(w, OAuthFormat)
+					_ = ProtocolError(err).Write(w, settings.format)
 				}
 				return
 			}

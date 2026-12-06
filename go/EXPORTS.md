@@ -251,13 +251,13 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `BEARER_TOKEN` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
-| `DPOP_TOKEN` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
-| `ResourceServerServices` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
-| `ResourceServerContext` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
-| `ResourceServerOptions` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
+| `BEARER_TOKEN` | ParseBearerHeader | Available |
+| `DPOP_TOKEN` | ParseDPoPHeader | Available |
+| `ResourceServerServices` | ResourceContext.Tokens | Available |
+| `ResourceServerContext` | ResourceContext | Available |
+| `ResourceServerOptions` | ResourceServerOptions | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
 | `AuthenticatedContext` | RequestToken | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
-| `ResourceServerConstructor` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
+| `ResourceServerConstructor` | NewResourceHandler | Available |
 | `ResourceServer` | BearerHandler, DPoPHandler and RequestToken | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
 | `CombinedTokenReader` | CombinedTokenReader | Available |
 | `CombinedTokenReaderOptions` | CombinedTokenReaderOptions | Available |
@@ -265,7 +265,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `IntrospectionTokenReaderOptions` | IntrospectionTokenReader fields and DirectClientOptions | Partial · [#425](https://github.com/udibo/oauth2/issues/425) |
 | `JwksTokenReader` | JWKSTokenReader | Available |
 | `JwksTokenReaderOptions` | JWKSOptions | Available |
-| `JwtAccessTokenClaims` | Pending | [#425](https://github.com/udibo/oauth2/issues/425) |
+| `JwtAccessTokenClaims` | Token.Claims (map[string]json.RawMessage) | Available |
 
 ## `@udibo/oauth2/server/public-suffix`
 
