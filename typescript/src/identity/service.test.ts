@@ -4111,19 +4111,17 @@ describe("IdentityService passwordless", () => {
     }
   });
 
-  it("bounds sign-in code guessing across new codes when no limiter is given", async () => {
+  it("refuses the 11th sign-in code check in the window, requests included, when no limiter is given", async () => {
     const { service, signUp } = makePasswordlessService();
     await signUp();
 
-    const attempts = async () => {
-      await service.requestSignInCode("a@b.co");
-      for (let guess = 0; guess < 4; guess++) {
-        await service.verifySignInCode({ email: "a@b.co", code: "000000" });
-      }
-    };
-    await attempts();
-    await attempts();
-    const error = await rejection(attempts, IdentityError);
+    const operations = Array.from({ length: 11 }, (_, index) =>
+      index === 0 || index === 5
+        ? () => service.requestSignInCode("a@b.co")
+        : () => service.verifySignInCode({ email: "a@b.co", code: "000000" }),
+    );
+    for (const operation of operations.slice(0, 10)) await operation();
+    const error = await rejection(operations[10], IdentityError);
     expect(error.code).toStrictEqual("rate_limited");
   });
 
