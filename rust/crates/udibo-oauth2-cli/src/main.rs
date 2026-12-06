@@ -5,12 +5,15 @@
 //! ```sh
 //! udibo-oauth2 oidc keygen
 //! udibo-oauth2 oidc rotate --keys keys.json --out keys.json --token-lifetime 3600
+//! udibo-oauth2 idp dev
 //! ```
 //!
-//! Only `oidc rotate --out` writes to disk.
+//! Only `oidc rotate --out` writes to disk. `idp dev` serves a socket and
+//! reads its config file and `OIDC_SIGNING_KEY` from the environment.
 
 mod arguments;
 mod cli;
+mod idp;
 mod keygen;
 mod rotate;
 
