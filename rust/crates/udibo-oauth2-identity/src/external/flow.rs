@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::crypto::timing_safe_equal_string;
 use udibo_oauth2::pkce::{generate_code_verifier, generate_state};
+use udibo_oauth2::secret::SecretString;
 
 use super::shared::{DUPLICATE_ISS_PROBLEM, sanitize_provider_text};
 use super::{
@@ -146,7 +147,7 @@ impl ExternalAuthFlow {
             url,
             transient: ExternalAuthTransient {
                 state,
-                code_verifier,
+                code_verifier: code_verifier.map(SecretString::from),
                 nonce,
                 provider: self.provider.id().to_owned(),
                 redirect_uri: redirect_uri.to_owned(),
@@ -258,7 +259,10 @@ impl ExternalAuthFlow {
             .fetch_profile(ExternalProfileInput {
                 code,
                 redirect_uri: &transient.redirect_uri,
-                code_verifier: transient.code_verifier.as_deref(),
+                code_verifier: transient
+                    .code_verifier
+                    .as_ref()
+                    .map(SecretString::expose_secret),
                 nonce: transient.nonce.as_deref(),
                 iss: iss.first().copied(),
             })
