@@ -61,6 +61,8 @@ udibo-oauth2-identity = { path = "crates/udibo-oauth2-identity", version = "0.1.
 unsafe_code = "forbid"
 missing_docs = "deny"
 unreachable_pub = "warn"
+# cargo-fuzz builds with `--cfg fuzzing`; see rust/fuzz.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 rust_2018_idioms = { level = "warn", priority = -1 }
 
 [workspace.lints.rustdoc]
