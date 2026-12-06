@@ -72,15 +72,35 @@ ${body}
 `;
 }
 
+/**
+ * Headers every page carries: no scripts, no framing (so another local page
+ * cannot clickjack the consent screen), no sniffing, no referrer.
+ *
+ * There is deliberately no `form-action`: browsers apply it to the redirect
+ * that follows the sign-in and consent posts, which would block the redirect
+ * back to the client.
+ */
+export const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  "content-security-policy":
+    "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+  "x-frame-options": "DENY",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+};
+
 /** Wraps HTML in a `Response` with the headers a browser and a test expect. */
-export function htmlResponse(html: string, status = 200): Response {
-  return new Response(html, {
-    status,
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-store",
-    },
-  });
+export function htmlResponse(
+  html: string,
+  status = 200,
+  headers: HeadersInit = {},
+): Response {
+  const merged = new Headers(headers);
+  merged.set("content-type", "text/html; charset=utf-8");
+  merged.set("cache-control", "no-store");
+  for (const [name, value] of Object.entries(PAGE_SECURITY_HEADERS)) {
+    merged.set(name, value);
+  }
+  return new Response(html, { status, headers: merged });
 }
 
 /** Options for {@link loginPage}. */
@@ -89,18 +109,26 @@ export interface LoginPageOptions {
   returnTo: string;
   /** Seeded users, offered as one-click sign-in buttons. */
   users: readonly DevIdpUserConfig[];
+  /**
+   * Whether to offer the one-click buttons. Off when the server is bound to an
+   * address other than loopback.
+   */
+  quickSignIn: boolean;
+  /** Single-use form token the submission must carry. */
+  formToken: string;
   /** Message to show above the form after a failed attempt. */
   error?: string;
 }
 
 /**
  * The sign-in page. Submits to `POST /login` with `username` + `password`, or
- * with `as=<username>` from a one-click button.
+ * with `as=<username>` from a one-click button, and the `form_token` it was
+ * rendered with.
  */
 export function loginPage(options: LoginPageOptions): string {
-  const { returnTo, users, error } = options;
+  const { returnTo, users, error, formToken } = options;
   const quickSignIn =
-    users.length === 0
+    users.length === 0 || !options.quickSignIn
       ? ""
       : `
 <h2>Seeded users</h2>
@@ -114,7 +142,7 @@ ${users
   )
   .join("\n")}
 </div>
-<p class="mono">Passwords are printed in the startup banner.</p>`;
+`;
 
   return layout(
     "Sign in",
@@ -123,6 +151,7 @@ ${users
 ${error ? `<p class="error" id="sign-in-error">${escapeHtml(error)}</p>` : ""}
 <form method="post" action="/login" id="sign-in-form">
   <input type="hidden" name="return_to" value="${escapeHtml(returnTo)}">
+  <input type="hidden" name="form_token" value="${escapeHtml(formToken)}">
   <label for="username">Username</label>
   <input id="username" name="username" autocomplete="username" autofocus>
   <label for="password">Password</label>
@@ -145,6 +174,8 @@ export interface ConsentPageOptions {
   username: string;
   /** Authorize URL to resume once the decision is recorded. */
   returnTo: string;
+  /** Single-use form token the submission must carry. */
+  formToken: string;
 }
 
 /**
@@ -152,7 +183,7 @@ export interface ConsentPageOptions {
  * Submits to `POST /consent` with `decision=approve` or `decision=deny`.
  */
 export function consentPage(options: ConsentPageOptions): string {
-  const { clientId, scope, username, returnTo } = options;
+  const { clientId, scope, username, returnTo, formToken } = options;
   return layout(
     "Authorize application",
     `
@@ -165,6 +196,7 @@ account as <span class="mono">${escapeHtml(username)}</span>.</p>
     }</p>
 <form method="post" action="/consent" id="consent-form">
   <input type="hidden" name="return_to" value="${escapeHtml(returnTo)}">
+  <input type="hidden" name="form_token" value="${escapeHtml(formToken)}">
   <button type="submit" name="decision" value="approve" id="approve">
     Approve
   </button>
@@ -190,8 +222,7 @@ export function statusPage(options: StatusPageOptions): string {
   const userList = users
     .map(
       (user) =>
-        `  <li><span class="mono">${escapeHtml(user.username)}</span> · password
-    <span class="mono">${escapeHtml(user.password)}</span> · sub
+        `  <li><span class="mono">${escapeHtml(user.username)}</span> · sub
     <span class="mono">${escapeHtml(user.id)}</span></li>`,
     )
     .join("\n");
@@ -199,9 +230,7 @@ export function statusPage(options: StatusPageOptions): string {
     .map(
       (client) =>
         `  <li><span class="mono">${escapeHtml(client.id)}</span>${
-          client.secret
-            ? ` · secret <span class="mono">${escapeHtml(client.secret)}</span>`
-            : " · public client"
+          client.secret ? " · confidential client" : " · public client"
         }<br>redirect URIs: <span class="mono">${
           client.redirectUris.map(escapeHtml).join(", ") || "(none)"
         }</span><br>grants: <span class="mono">${client.grants
@@ -229,6 +258,8 @@ export function statusPage(options: StatusPageOptions): string {
     <span class="mono">/end_session</span>
     (also served at <span class="mono">/logout</span>)</li>
 </ul>
+<p>Passwords and client secrets are printed in the startup banner, not
+here.</p>
 <h2>Users</h2>
 <ul>
 ${userList || "  <li>(none seeded)</li>"}

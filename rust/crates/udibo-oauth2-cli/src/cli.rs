@@ -1,7 +1,7 @@
 use std::io::Write;
 
 use crate::arguments::shown_arguments;
-use crate::{keygen, rotate};
+use crate::{idp, keygen, rotate};
 
 /// What a command writes to: stdout for its result, stderr for guidance.
 pub(crate) struct Output<'a> {
@@ -47,6 +47,12 @@ const COMMANDS: &[Command] = &[
         summary: "Replace one algorithm's signing key in a key set file, keeping the old one as previous.",
         help: rotate::help,
         run: rotate::run,
+    },
+    Command {
+        name: "idp dev",
+        summary: "Run a local identity provider for development and CI.",
+        help: idp::help,
+        run: idp::run,
     },
 ];
 

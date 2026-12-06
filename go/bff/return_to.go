@@ -12,7 +12,11 @@ import (
 // returnPath only accepts paths on the configured origin, including when
 // percent escapes or browser backslash handling would turn one into a host.
 func returnPath(raw, fallback string) string {
-	if _, ok := resolvedReturnPath(raw, nil); !ok {
+	return limitedReturnPath(raw, fallback, nil)
+}
+
+func limitedReturnPath(raw, fallback string, limit *int) string {
+	if _, ok := resolvedReturnPath(raw, limit); !ok {
 		return fallback
 	}
 	u, err := url.ParseRequestURI(raw)

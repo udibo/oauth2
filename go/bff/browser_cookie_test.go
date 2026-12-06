@@ -16,7 +16,7 @@ import (
 
 func TestBrowserCookieAndCallbackOptions(t *testing.T) {
 	clock := func() time.Time { return time.Unix(1000, 0) }
-	c, e := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: "https://issuer.example", ClientID: "app", AuthorizationEndpoint: "https://issuer.example/authorize", TokenEndpoint: "https://issuer.example/token", Clock: clock})
+	c, e := oauth2.NewDirectClient(oauth2.DirectClientOptions{AuthRequestTTL: 20 * time.Minute, Issuer: "https://issuer.example", ClientID: "app", AuthorizationEndpoint: "https://issuer.example/authorize", TokenEndpoint: "https://issuer.example/token", Clock: clock})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -45,7 +45,7 @@ func TestBrowserCookieAndCallbackOptions(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String(), e)
 	}
 	pending := w.Result().Cookies()
-	if len(pending) != 1 || pending[0].Name != "oauth2_login_state" || pending[0].Domain != "example.org" || pending[0].Path != "/auth" || !pending[0].HttpOnly || !pending[0].Secure {
+	if len(pending) != 1 || pending[0].MaxAge != 1200 || pending[0].Name != "oauth2_login_state" || pending[0].Domain != "example.org" || pending[0].Path != "/auth" || !pending[0].HttpOnly || !pending[0].Secure {
 		t.Fatal(pending)
 	}
 	q := url.Values{"state": {auth.Query().Get("state")}, "error": {"access_denied"}, "error_description": {"untrusted text"}, "iss": {"https://issuer.example"}}

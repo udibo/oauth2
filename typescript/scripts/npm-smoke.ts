@@ -383,7 +383,7 @@ async function main(): Promise<void> {
       appDir,
       "pipe",
     );
-    if (!workspaceHelp.includes("Run a local identity provider")) {
+    if (!workspaceHelp.includes("Runs a local OpenID provider")) {
       fail("the workspace's auth:dev script did not resolve the installed CLI");
     }
     await checkIdpDev(consumerDir);

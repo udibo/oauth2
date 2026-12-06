@@ -93,7 +93,7 @@ func (c *DirectClient) CallbackStoredResult(ctx context.Context, store AuthReque
 	if row == nil || row.Binding != key || row.Issuer == "" || strings.TrimSuffix(row.Issuer, "/") != strings.TrimSuffix(c.options.Issuer, "/") || row.RequireIssuer == nil || !ValidVerifier(row.CodeVerifier) || !row.live(c.options.Clock()) {
 		return nil, ErrInvalidCallback
 	}
-	p := &pendingAuthorization{client: c, state: state, verifier: row.CodeVerifier, redirect: redirectURI, issuer: row.Issuer, alternateIssuer: row.AlternateIssuer, requireIssuer: *row.RequireIssuer, maxAge: row.MaxAge, expires: row.expiry()}
+	p := &pendingAuthorization{client: c, state: state, verifier: row.CodeVerifier, redirect: redirectURI, issuer: row.Issuer, alternateIssuer: row.AlternateIssuer, requireIssuer: *row.RequireIssuer, maxAge: row.MaxAge, expires: row.Expiry()}
 	result, err = p.exchangeCallback(ctx, q)
 	if err != nil {
 		return nil, err

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"time"
 
 	"github.com/udibo/oauth2/go"
 )
@@ -49,7 +48,7 @@ func (s *cookieRequests) Take(ctx context.Context, key string) (*oauth2.AuthRequ
 	if err != nil || v == nil {
 		return nil, err
 	}
-	err = s.Uses.Use(ctx, sha256.Sum256([]byte("pending:"+key)), time.UnixMilli(v.CreatedAt).Add(10*time.Minute), func() bool { return true })
+	err = s.Uses.Use(ctx, sha256.Sum256([]byte("pending:"+key)), v.Expiry(), func() bool { return true })
 	delete(s.rows, key)
 	if errors.Is(err, ErrSession) {
 		return nil, nil
