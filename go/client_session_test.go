@@ -171,3 +171,73 @@ func TestSessionRefreshRotationAndCancellation(t *testing.T) {
 		t.Fatal("lost rotation")
 	}
 }
+
+func TestDirectApplicationSession(t *testing.T) {
+	c, mux := sessionClient(t, func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"access_token": "live", "token_type": "Bearer", "refresh_token": "refresh", "expires_in": 60})
+	})
+	mux.HandleFunc("/revoke", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+	const redirect = "https://app.example/callback"
+	app, err := c.NewSession().ApplicationClient(oauth2.LoginOptions{RedirectURI: redirect}, "https://resource.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shared oauth2.ApplicationClient = app
+	start, err := shared.BeginLogin(t.Context(), "/home")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := app.CallbackResult(t.Context(), redirect+"?code=code&returnTo=wrong&state="+url.QueryEscape(u.Query().Get("state")))
+	if err != nil || result.ReturnTo != "/home" {
+		t.Fatal("callback continuation", err)
+	}
+	state, err := shared.GetSession(t.Context())
+	if err != nil || !state.IsAuthenticated || state.SessionExpiresIn == nil || *state.SessionExpiresIn != 60 || state.User != nil {
+		t.Fatal(state, err)
+	}
+	req := httptest.NewRequest("GET", "https://wrong.example/path", nil)
+	if res, err := shared.Do(t.Context(), req); err == nil || res != nil {
+		t.Fatal("forwarded credentials to foreign resource")
+	}
+	if _, err := shared.BeginLogout(t.Context(), "https://wrong.example"); err == nil {
+		t.Fatal("accepted unrelated continuation")
+	}
+	if _, err := shared.RenewSession(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	exit, err := shared.BeginLogout(t.Context(), "/signed-out")
+	if err != nil || exit != "https://app.example/signed-out" {
+		t.Fatal(exit, err)
+	}
+	state, err = shared.GetSession(t.Context())
+	if err != nil || state.IsAuthenticated {
+		t.Fatal(state, err)
+	}
+}
+
+func TestCustomPendingLifetime(t *testing.T) {
+	now := time.Unix(1000, 0)
+	clock := func() time.Time { return now }
+	store, err := oauth2.NewMemoryAuthRequestStorage(clock, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: "https://issuer.example", AuthorizationEndpoint: "https://issuer.example/auth", ClientID: "app", Clock: clock, AuthRequestTTL: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const redirect = "https://app.example/callback"
+	start, err := c.AuthorizeStored(t.Context(), store, "browser", redirect, oauth2.Scope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(start)
+	now = now.Add(time.Minute)
+	if _, err = c.CallbackStored(t.Context(), store, "browser", redirect, redirect+"?code=x&iss=https://issuer.example&state="+url.QueryEscape(u.Query().Get("state"))); err == nil {
+		t.Fatal("expired persisted login accepted")
+	}
+}

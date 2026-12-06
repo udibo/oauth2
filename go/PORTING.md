@@ -164,6 +164,11 @@ the requested permissions. A missing or non-boolean decision, a mismatched
 resource, or a malformed response fails the check before it returns any grants.
 
 
+The identity service accepts a default rate limiter and per-flow overrides.
+Its optional `LogOnly` mode reports observed limits and account locks
+through `IdentityEvent.Enforced`. Credential verification and protection
+store errors still determine whether the service can authenticate a user.
+
 The test authenticator accepts per-ceremony registration and assertion options,
 including an offered algorithm, a same-RP origin, UV and backup flags, and
 a reported counter. Its stored key always has the matching COSE algorithm.
@@ -780,6 +785,13 @@ For request-specific issuers or services, mount an `AuthorizationServerResolver`
 as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
 Resolving an unknown tenant to a nil server fails closed.
+
+Pass `ApplicationClient` to application code that can use either a direct
+session or a BFF cookie. For a direct client, bind the per-user session with
+`ClientSession.ApplicationClient` and complete the redirect with
+`CallbackResult`. The result carries the continuation saved before navigation.
+The direct adapter verifies ID-token claims before returning a user and
+sends protected requests only to its configured resource origin.
 
 Direct clients can pin each protocol endpoint separately. A fixed authorization
 endpoint requires the configured issuer in the callback by default. A host that

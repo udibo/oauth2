@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -22,14 +23,20 @@ type CredentialHasher interface {
 
 // ServiceOptions connects password identity to the application's account model.
 type ServiceOptions[P any, U oauth2.User] struct {
-	Users               UserStore[P, U]
-	Clock               oauth2.Clock
-	Passwords           CredentialHasher
-	Policy              PasswordPolicy
-	Imported            ImportedCredentials
-	LegacyVerifiers     []LegacyPasswordVerifier
-	Lockout             AccountLockoutPolicy
-	OnEvent             IdentityEventHook
+	Users           UserStore[P, U]
+	Clock           oauth2.Clock
+	Passwords       CredentialHasher
+	Policy          PasswordPolicy
+	Imported        ImportedCredentials
+	LegacyVerifiers []LegacyPasswordVerifier
+	Lockout         AccountLockoutPolicy
+	OnEvent         IdentityEventHook
+	// RateLimiter supplies the default window for all flows. A flow-specific
+	// limiter overrides it.
+	RateLimiter *RateLimiter
+	// LogOnly records configured throttling and lockout decisions while still
+	// requiring successful credential verification and healthy protection stores.
+	LogOnly             bool
 	SignInLimiter       *RateLimiter
 	NormalizeIdentifier func(string) string
 	// A resolver may provision an unknown user. The service independently
@@ -77,8 +84,15 @@ func NewService[P any, U oauth2.User](o ServiceOptions[P, U]) (*Service[P, U], e
 	if o.Wait == nil {
 		o.Wait = waitForSignIn
 	}
+	o.SignInLimiter = cmp.Or(o.SignInLimiter, o.RateLimiter)
 	if m := o.Mail; m != nil {
-		o.Mail = new(*m)
+		m = new(*m)
+		o.Mail = m
+		m.SignInCodeLimiter = cmp.Or(m.SignInCodeLimiter, o.RateLimiter)
+		m.SignInLinkLimiter = cmp.Or(m.SignInLinkLimiter, o.RateLimiter)
+		m.AccountUnlockLimiter = cmp.Or(m.AccountUnlockLimiter, o.RateLimiter)
+		m.PasswordResetLimiter = cmp.Or(m.PasswordResetLimiter, o.RateLimiter)
+		m.EmailVerificationLimiter = cmp.Or(m.EmailVerificationLimiter, o.RateLimiter)
 	}
 	o.LegacyVerifiers = slices.Clone(o.LegacyVerifiers)
 	return &Service[P, U]{o: o, floor: floor}, nil
@@ -176,7 +190,10 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 				ok, err = s.verifyCurrent(ctx, id, password)
 				if ok && s.o.Lockout != nil {
 					status, lockErr := s.o.Lockout.Status(ctx, id)
-					ok, err = !status.Locked, lockErr
+					if lockErr == nil && status.Locked {
+						s.emit(ctx, IdentityEvent{Kind: "sign_in.locked", Identifier: identifier, UserID: id, Enforced: !s.o.LogOnly})
+					}
+					ok, err = !status.Locked || s.o.LogOnly, lockErr
 				}
 			}
 		}
@@ -238,11 +255,15 @@ func (s *Service[P, U]) authenticate(ctx context.Context, id, password string, f
 		if res.JustLocked {
 			defer func() {
 				if !ok && err == nil && failure.Reason == WrongPassword {
-					s.emit(ctx, IdentityEvent{Kind: "lockout", UserID: id, Identifier: failure.Identifier, Failures: res.Failures, LockedUntil: res.LockedUntil})
+					s.emit(ctx, IdentityEvent{Kind: "lockout", UserID: id, Identifier: failure.Identifier, Failures: res.Failures, LockedUntil: res.LockedUntil, Enforced: !s.o.LogOnly})
 				}
 			}()
 		}
-		if res.Locked && !res.JustLocked {
+		if res.Locked && !res.JustLocked && s.o.LogOnly {
+			s.emit(ctx, IdentityEvent{Kind: "sign_in.locked", Identifier: failure.Identifier, UserID: id})
+		}
+		if res.Locked && !res.JustLocked && !s.o.LogOnly {
+			failure.Enforced = true
 			failure.Kind = "sign_in.locked"
 			failure.Reason = ""
 			if err := l.ReleaseAttempt(ctx, id); err != nil {

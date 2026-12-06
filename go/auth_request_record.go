@@ -55,6 +55,7 @@ type AuthRequestRecord struct {
 	MaxAge          RecordedMaxAge `json:"maxAge,omitzero"`
 	ScopeForwarded  bool           `json:"scopeForwarded,omitempty"`
 	ReplacesSession string         `json:"replacesSession,omitempty"`
+	ExpiresAt       *int64         `json:"expiresAt,omitempty"`
 	CreatedAt       int64          `json:"createdAt"`
 	// ScopeForwardedSet preserves an explicit false. A true ScopeForwarded
 	// is always encoded, including for records constructed by older callers.
