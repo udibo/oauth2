@@ -237,7 +237,9 @@ fn refuses_malformed_input_and_arguments_without_writing_anything() {
     );
     let not_a_jwk = dir.write("not-a-jwk.json", &json(&serde_json::json!([jwk, 42])));
     let missing = dir.path("missing.json");
+    let not_found = std::io::Error::from_raw_os_error(2);
     let no_dir = dir.path("no-such-dir/out.json");
+    let no_dir_error = std::fs::File::create(&no_dir).unwrap_err();
     let pasted = json(&jwk);
     let algs = "ES256, RS256, ML-DSA-44, ML-DSA-65, ML-DSA-87";
     let lifetime = "--token-lifetime must be a positive whole number of seconds up to 315360000 (10 years), got:";
@@ -336,7 +338,7 @@ fn refuses_malformed_input_and_arguments_without_writing_anything() {
         ),
         (
             with(&["--keys", &missing], &[]),
-            "could not read the --keys file (No such file or directory (os error 2))".into(),
+            format!("could not read the --keys file ({not_found})"),
         ),
         (
             vec![
@@ -347,7 +349,7 @@ fn refuses_malformed_input_and_arguments_without_writing_anything() {
                 "--token-lifetime".into(),
                 "60".into(),
             ],
-            "could not write the --out file (No such file or directory (os error 2))".into(),
+            format!("could not write the --out file ({no_dir_error})"),
         ),
         (
             with(&["--keys", &good], &["--alg"]),
