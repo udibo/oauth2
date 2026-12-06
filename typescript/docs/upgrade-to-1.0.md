@@ -105,8 +105,9 @@ token exchange recorded), and no `act` otherwise. An `act` member returned by
 
 `ClientService`, `UserService`, `AuthorizationCodeService`,
 `DeviceAuthorizationService`, `TokenReader`, `TokenStore` and its slices,
-`TokenPolicy`, `TokenGenerator` and `ResourcePolicy` now declare their members
-as function properties instead of methods. TypeScript checks the parameters of
+`TokenPolicy`, `TokenGenerator`, `ResourcePolicy`, `Grant` and
+`IdentityUserStore` now declare their members as function properties instead
+of methods. TypeScript checks the parameters of
 function properties strictly, so `new AuthorizationServer({ resolve, grants })`
 now refuses, at compile time:
 
@@ -115,7 +116,7 @@ now refuses, at compile time:
 - a `clientService` whose `getUser` does not name the user type the other
   services take;
 - a `tokenPolicy`, `tokenGenerator` or other grant service typed for another
-  user, when a slotted grant uses it.
+  user, when a slotted or `extra` grant uses it.
 
 Nothing changes at runtime, and classes that implement these interfaces with
 ordinary methods keep compiling.

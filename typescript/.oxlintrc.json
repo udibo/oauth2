@@ -47,5 +47,17 @@
     "templates/*/.react-router",
     "scripts/doc-check",
     "scripts/npm-smoke"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "src/server/services/*.ts",
+        "src/server/grants/grant.ts",
+        "src/identity/service.ts"
+      ],
+      "rules": {
+        "typescript/method-signature-style": ["error", "property"]
+      }
+    }
   ]
 }

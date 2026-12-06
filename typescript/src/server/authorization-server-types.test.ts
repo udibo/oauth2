@@ -15,6 +15,7 @@ import {
   type AuthorizationServerOptions,
 } from "./authorization-server.ts";
 import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
+import type { Grant } from "./grants/grant.ts";
 import { ResourceServer } from "./resource-server.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
@@ -422,6 +423,76 @@ describe("AuthorizationServer type inference", () => {
         grants: {
           // @ts-expect-error the token generator is typed for another user
           authorizationCode: new AuthorizationCodeGrant(),
+        },
+      });
+    });
+
+    it("known limit: compiles a token policy typed for another user when no grant uses it", () => {
+      const services = appServices();
+      const server = new AuthorizationServer({
+        resolve: () => ({
+          services: {
+            ...services,
+            tokenPolicy: defaultTokenPolicy<{
+              client: AppClient;
+              user: OtherUser;
+            }>(),
+          },
+          issuer,
+        }),
+        grants: {},
+      });
+      expectTypeOf(server).toEqualTypeOf<
+        AuthorizationServer<
+          { client: AppClient; user: AppUser },
+          ServicesOf<typeof server>
+        >
+      >();
+    });
+
+    it("fails to compile an extra grant whose services are typed for another user", () => {
+      const services = appServices();
+      const otherPolicy = defaultTokenPolicy<{
+        client: AppClient;
+        user: OtherUser;
+      }>();
+      const extra: Grant<
+        { client: AppClient; user: AppUser },
+        {
+          clientService: typeof services.clientService;
+          tokenPolicy: typeof otherPolicy;
+        }
+      > = {
+        grantType: "urn:example:grant-type:custom",
+        issuesIdToken: false,
+        authenticateClient: () => Promise.reject<never>(new Error("unused")),
+        token: () => Promise.reject<never>(new Error("unused")),
+      };
+      new AuthorizationServer({
+        resolve: () => ({ services, issuer }),
+        grants: {
+          // @ts-expect-error the extra grant's token policy is typed for another user
+          extra: [extra],
+        },
+      });
+    });
+
+    it("fails to compile an extra grant needing a service resolve does not return", () => {
+      const services = withoutCodeService();
+      const extra: Grant<
+        { client: AppClient; user: AppUser },
+        ReturnType<typeof appServices>
+      > = {
+        grantType: "urn:example:grant-type:custom",
+        issuesIdToken: false,
+        authenticateClient: () => Promise.reject<never>(new Error("unused")),
+        token: () => Promise.reject<never>(new Error("unused")),
+      };
+      new AuthorizationServer({
+        resolve: () => ({ services, issuer }),
+        grants: {
+          // @ts-expect-error resolve returns no authorizationCodeService
+          extra: [extra],
         },
       });
     });

@@ -311,9 +311,14 @@ export interface AuthorizationServerGrants<
   tokenExchange?: ServedBy<TokenExchangeGrant<App>, Services>;
   /**
    * Any other grants. Each must use a grant type no slot names, built-in or
-   * not, and no other grant registered.
+   * not, and no other grant registered. Each is checked against the services
+   * `resolve` returns, like a slot; with {@linkcode UncheckedServices} it is
+   * unchecked.
    */
-  extra?: readonly Grant<App, Services>[];
+  extra?: typeof servicesUnchecked extends keyof Services
+    ? // oxlint-disable-next-line typescript/no-explicit-any
+      readonly Grant<App, any>[]
+    : readonly Grant<App, Services>[];
 }
 
 /**
