@@ -1,12 +1,8 @@
 # Shared contracts awaiting Go coverage, grouped by the issue implementing the suite.
 ids:
-  # The multi-user memory store prunes expired rows on clear. Clearing all users' live sign-ins is a separate adapter profile. See #423.
-  - auth-request-storage/set-get-delete/clears-every-record
   # Go requires atomic take. The non-atomic skip marker describes another profile. See #423.
   - auth-request-storage/take-not-implemented-two-callbacks
-  # The built-in store lives in one process. The persistence cases need independent durable connections, and the third ID is the suite's skip marker. See #423.
-  - auth-request-storage/independent-handles/keeps-record-after-writer-closes
-  - auth-request-storage/independent-handles/hands-record-exactly-n-handles
+  # The suite skips this marker when independent handles are provided. Go tests independent SQLite connections. See #423.
   - auth-request-storage/independent-handles-not-covered
   # This optional profile ignores PKCE on replay. Go requires the bound verifier. See #422.
   - code-exchange/revokecode-ignores-presented-verifier-replay
@@ -18,23 +14,6 @@ ids:
   - device-code-exchange/rolls-claim-back-insert-fails
   # The Go kit currently exercises the coalescing cache profile. The independent-load adapter profile is pending. See #423.
   - discovery-cache/loads-not-coalesced-overlapping-callers
-  # The Go contract kit has not ported the identity-user-store suite. See #430.
-  - identity-user-store/returns-undefined-unknown-lookup-keys
-  - identity-user-store/creates-distinct-users-resolves-each
-  - identity-user-store/replaces-every-credential-field-without
-  - identity-user-store/compares-credential-values-including-every
-  - identity-user-store/upgrades-absent-credential-only-once
-  - identity-user-store/allows-exactly-concurrent-replacement-same
-  - identity-user-store/resets-credential-revokes-every-session
-  - identity-user-store/changes-nothing-reset-fails-step
-  - identity-user-store/verifies-only-issued-email-idempotent
-  - identity-user-store/upgrades-imported-credential-only-imported
-  - identity-user-store/clears-selected-imported-credential-idempotent
-  # Go implements the multiple-active-code store. These cases describe the alternative one-active-code profile. See #430.
-  - otp-store/create-findactive/replaces-pairs-active-code
-  - otp-store/create-findactive/store-keeping-code-per-pair
-  - otp-store/consume/store-keeping-code-per-pair
-  - otp-store/invalidatebyid/store-keeping-code-per-pair
   # Go commits the claim and insert in one critical section. These barrier cases require an adapter with a pausable transaction. See #422.
   - token-rotation/refuses-second-rotation-starts-first
   - token-rotation/answers-replay-arrives-rotation-held
