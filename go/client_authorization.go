@@ -45,7 +45,7 @@ func (c *DirectClient) Authorize(ctx context.Context, redirectURI string, scope 
 // AuthorizeWithParams adds non-reserved provider parameters to the request.
 func (c *DirectClient) AuthorizeWithParams(ctx context.Context, redirectURI string, scope Scope, extra map[string]string) (result *AuthorizationRequest, failure error) {
 	defer finishClientExchange(ctx, &failure)
-	if err := safeEndpoint(redirectURI, c.options.AllowLoopbackHTTP); err != nil {
+	if err := safeRedirectURI(redirectURI, c.options.AllowLoopbackHTTP); err != nil {
 		return nil, err
 	}
 	redirect, _ := url.Parse(redirectURI)

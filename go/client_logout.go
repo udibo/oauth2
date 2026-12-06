@@ -11,7 +11,7 @@ import (
 // no end-session endpoint it returns the local redirect.
 func (c *DirectClient) EndSessionURL(ctx context.Context, redirectURI, idTokenHint string) (result string, failure error) {
 	defer finishClientExchange(ctx, &failure)
-	if err := safeEndpoint(redirectURI, c.options.AllowLoopbackHTTP); err != nil {
+	if err := safeRedirectURI(redirectURI, c.options.AllowLoopbackHTTP); err != nil {
 		return "", err
 	}
 	doc, err := c.Discover(ctx)

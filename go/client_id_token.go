@@ -42,22 +42,15 @@ func (c *DirectClient) VerifyIDToken(ctx context.Context, token *ClientToken, no
 	if token == nil || token.IDToken == "" || c.options.Issuer == "" {
 		return nil, ErrInvalidIDToken
 	}
-	doc, err := c.Discover(ctx)
-	if err != nil {
-		return nil, err
-	}
-	issuer := memberString(doc, "issuer")
-	keys := memberString(doc, "jwks_uri")
-	if err := safeEndpoint(keys, c.options.AllowLoopbackHTTP); err != nil {
-		return nil, err
-	}
-	reader := JWKSTokenReader{options: JWKSOptions{Issuer: issuer, JWKSURL: keys, Algorithms: []string{"ES256", "RS256"}}, http: c, keys: c.idKeys}
-	payload, err := reader.verifyJWT(ctx, token.IDToken, "", "jwt", "application/jwt")
+	payload, err := c.verifyIssuerJWT(ctx, token.IDToken, "", "jwt", "application/jwt")
 	if err != nil {
 		return nil, err
 	}
 	claims, err := readMembers(payload)
-	if err != nil || memberString(claims, "iss") != issuer || memberString(claims, "sub") == "" || !singleAudience(claims["aud"], c.options.ClientID) {
+	if err != nil || memberString(claims, "iss") != c.options.Issuer || memberString(claims, "sub") == "" || !singleAudience(claims["aud"], c.options.ClientID) {
+		return nil, ErrInvalidIDToken
+	}
+	if events, _ := readMembers(claims["events"]); events[logoutEvent] != nil {
 		return nil, ErrInvalidIDToken
 	}
 	if claims["azp"] != nil && memberString(claims, "azp") != c.options.ClientID {
@@ -96,4 +89,18 @@ func singleAudience(raw json.RawMessage, client string) bool {
 	}
 	var many []string
 	return json.Unmarshal(raw, &many) == nil && len(many) == 1 && many[0] == client
+}
+
+func (c *DirectClient) verifyIssuerJWT(ctx context.Context, compact string, types ...string) ([]byte, error) {
+	doc, err := c.Discover(ctx)
+	if err != nil {
+		return nil, err
+	}
+	issuer := memberString(doc, "issuer")
+	keys := memberString(doc, "jwks_uri")
+	if err := safeEndpoint(keys, c.options.AllowLoopbackHTTP); err != nil {
+		return nil, err
+	}
+	reader := JWKSTokenReader{options: JWKSOptions{Issuer: issuer, JWKSURL: keys, Algorithms: []string{"ES256", "RS256"}}, http: c, keys: c.idKeys}
+	return reader.verifyJWT(ctx, compact, types...)
 }

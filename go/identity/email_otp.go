@@ -163,14 +163,23 @@ func (s *EmailOTP) Verify(ctx context.Context, email, purpose, code string) (OTP
 
 type otpPair struct{ email, purpose string }
 type MemoryOTPStore struct {
-	mu      sync.Mutex
-	records map[string]OTPRecord
+	oneActive bool
+	mu        sync.Mutex
+	records   map[string]OTPRecord
 	// Insertion order breaks equal-timestamp ties in favor of the newest send.
 	active map[otpPair][]string
 }
 
 func NewMemoryOTPStore() *MemoryOTPStore {
 	return &MemoryOTPStore{records: make(map[string]OTPRecord), active: make(map[otpPair][]string)}
+}
+
+// NewSingleCodeOTPStore makes each send replace the active code for that
+// email and purpose. A failed later delivery cannot reactivate an older code.
+func NewSingleCodeOTPStore() *MemoryOTPStore {
+	s := NewMemoryOTPStore()
+	s.oneActive = true
+	return s
 }
 func (s *MemoryOTPStore) Create(ctx context.Context, r OTPRecord) error {
 	if r.ID == "" || r.Email == "" || r.Purpose == "" || r.CodeHash == "" || r.Attempts < 0 || r.MaxAttempts < 1 {
@@ -186,7 +195,11 @@ func (s *MemoryOTPStore) Create(ctx context.Context, r OTPRecord) error {
 	}
 	s.records[r.ID] = r
 	k := otpPair{r.Email, r.Purpose}
-	s.active[k] = append(s.active[k], r.ID)
+	ids := s.active[k]
+	if s.oneActive {
+		ids = ids[:0]
+	}
+	s.active[k] = append(ids, r.ID)
 	return nil
 }
 func (s *MemoryOTPStore) FindActive(ctx context.Context, email, purpose string) (*OTPRecord, error) {

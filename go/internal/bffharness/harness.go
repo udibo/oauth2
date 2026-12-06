@@ -118,7 +118,10 @@ func (h *Handler) configure(r *http.Request) error {
 		Prefix            string `json:"api_prefix"`
 		RefreshSkew       *int64 `json:"refresh_skew_seconds"`
 		SessionStore      string `json:"session_store"`
-		Cookie            struct {
+		BackchannelLogout *struct {
+			MaxBodyBytes *int64 `json:"max_body_bytes"`
+		} `json:"backchannel_logout"`
+		Cookie struct {
 			SameSite string `json:"same_site"`
 			Secure   *bool
 		}
@@ -129,7 +132,7 @@ func (h *Handler) configure(r *http.Request) error {
 	if c.Origin == "" {
 		c.Origin = h.origin
 	}
-	if c.SessionStore != "" && c.SessionStore != "memory" || c.Prefix != "" && c.Prefix != "/api" || c.Cookie.SameSite != "" && c.Cookie.SameSite != "Lax" || c.Cookie.Secure != nil && !*c.Cookie.Secure {
+	if c.SessionStore != "" && c.SessionStore != "memory" && c.SessionStore != "cookie" || c.Prefix != "" && c.Prefix != "/api" {
 		return errors.New("unsupported BFF configuration")
 	}
 	allowed := bffTransport{}
@@ -157,6 +160,33 @@ func (h *Handler) configure(r *http.Request) error {
 		return err
 	}
 	o := bff.Options{Client: client, Clock: now, Sessions: sessions, DefaultReturnTo: c.DefaultReturnTo, RPInitiatedLogout: c.RPInitiatedLogout, Origin: c.Origin, Scope: c.Scope, ProxyBase: c.Upstream, AllowLoopbackHTTP: true}
+	if c.SessionStore == "cookie" {
+		keys, err := bff.NewCookieKeys([][]byte{[]byte("Go conformance BFF cookie fixture secret")}, "", now)
+		if err != nil {
+			return err
+		}
+		o.Sessions = nil
+		o.EncryptedCookies = &bff.EncryptedCookieOptions{Keys: keys, Uses: bff.NewMemoryCookieUses(now)}
+	}
+	o.InsecureLoopbackCookies = c.Cookie.Secure != nil && !*c.Cookie.Secure
+	switch c.Cookie.SameSite {
+	case "", "Lax":
+	case "None":
+		o.SessionCookieSameSite = http.SameSiteNoneMode
+	case "Strict":
+		o.SessionCookieSameSite = http.SameSiteStrictMode
+	default:
+		return errors.New("invalid SameSite value")
+	}
+	if config := c.BackchannelLogout; config != nil {
+		o.BackchannelLogout = &bff.BackchannelLogoutOptions{Store: sessions}
+		if limit := config.MaxBodyBytes; limit != nil {
+			if *limit <= 0 {
+				return errors.New("invalid logout body limit")
+			}
+			o.BackchannelLogout.MaxBodyBytes = *limit
+		}
+	}
 	if c.RefreshSkew != nil {
 		if *c.RefreshSkew < 0 || *c.RefreshSkew > math.MaxInt64/int64(time.Second) {
 			return errors.New("invalid refresh skew")

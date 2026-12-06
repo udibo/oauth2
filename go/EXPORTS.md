@@ -314,12 +314,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DiscoveryCacheEntry` | DiscoveryEntry | Available |
 | `MemoryDiscoveryCache` | MemoryDiscoveryCache | Available |
 | `MemoryDiscoveryCacheOptions` | NewMemoryDiscoveryCache parameters | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
-| `AuthenticatedEvent` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `ErrorEvent` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `LoggedOutEvent` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `OAuth2ClientEvent` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `OAuth2ClientEventListener` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `TokenRefreshedEvent` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `AuthenticatedEvent` | ClientAuthenticated and ClientEvent.Tokens | Available |
+| `ErrorEvent` | ClientFailed and ClientEvent.Err | Available |
+| `LoggedOutEvent` | ClientLoggedOut and ClientEvent.Reason | Available |
+| `OAuth2ClientEvent` | ClientEvent | Available |
+| `OAuth2ClientEventListener` | ClientSession.Subscribe callback | Available |
+| `TokenRefreshedEvent` | ClientTokenRefreshed and ClientEvent.Tokens | Available |
 | `AuthRequestRecord` | AuthRequestRecord | Available |
 | `AuthRequestStorage` | AuthRequestStorage | Available |
 | `MemoryAuthRequestStorage` | MemoryAuthRequestStorage | Available |
@@ -327,7 +327,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `MemoryRefreshTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `MemoryTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `RefreshTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `TokenBundle` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `TokenBundle` | ClientToken and ClientEvent.Tokens | Available |
 | `TokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `checkPermissions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
 | `CheckPermissionsOptions` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
@@ -400,9 +400,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `IdentityRateLimiters` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `IdentityService` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `IdentityServiceOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityUser` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityUserStore` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ReplaceCredentialBinding` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `IdentityUser` | User | Available |
+| `IdentityUserStore` | identity.UserStore and identity.ImportedCredentials | Available |
+| `ReplaceCredentialBinding` | imported argument of identity.UserStore.ReplaceCredential | Available |
 | `UnlockAccountResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `VerifyEmailInput` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `VerifyEmailResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -610,10 +610,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `BackchannelLogoutSubject` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `BackchannelLogoutSubject` | LogoutSubject | Available |
 | `BffCallbackError` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBff` | bff.Handler | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
-| `HonoBffBackchannelOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `HonoBffBackchannelOptions` | bff.BackchannelLogoutOptions | Available |
 | `HonoBffCookieOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffCsrfOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffOptions` | bff.Options | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
@@ -622,16 +622,16 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `SessionCookieTooLargeError` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `AuthRequestCookieOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `AuthRequestStorageFactory` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `EncryptedCookieAuthRequestStorage` | bff.CookieKeys.OpenPending and SealPending | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
+| `EncryptedCookieAuthRequestStorage` | bff.EncryptedCookieOptions and bff.CookieKeys | Available |
 | `encryptedCookieAuthRequestStorage` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `EncryptedCookieAuthRequestStorageOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `MemoryAuthRequestStorageFactory` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `DEFAULT_PROXY_FORWARD_HEADERS` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffProxyOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `BackchannelLogoutStore` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `BackchannelLogoutStore` | bff.BackchannelLogoutStore | Available |
 | `BoundedSessionStore` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `DEFAULT_SESSION_MAX_AGE_MS` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `EncryptedCookieSessionStore` | bff.CookieKeys.OpenSession and SealSession | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
+| `EncryptedCookieSessionStore` | bff.EncryptedCookieOptions and bff.CookieKeys | Available |
 | `EncryptedCookieSessionStoreOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `MemorySessionStore` | bff.MemorySessionStore | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `MemorySessionStoreOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
@@ -640,7 +640,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `SessionData` | bff.Session | Available |
 | `SessionStore` | bff.SessionStore | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `sessionStoreMaxAgeMs` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `supportsBackchannelLogout` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `supportsBackchannelLogout` | bff.BackchannelLogoutOptions.Store (required interface) | Available |
 
 ## `@udibo/oauth2/hono/bff/testing`
 
@@ -911,7 +911,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `LockoutStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runLockoutStoreContractTests` | contracttest.Lockouts | Available |
 | `AuthRequestStorageContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runAuthRequestStorageContractTests` | contracttest.AuthRequests (scoped clear and atomic take) | Available |
+| `runAuthRequestStorageContractTests` | contracttest.AuthRequests, PrivateAuthRequests and IndependentAuthRequests | Available |
 | `DiscoveryCacheContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runDiscoveryCacheContractTests` | contracttest.DiscoveryCache | Available |
 | `runTenantContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
@@ -923,10 +923,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `TenantContractProfile` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `TenantContractSignInOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `TenantContractTokens` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `IdentityUserContractProfile` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `IdentityUserStoreContractFixture` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `IdentityUserStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runIdentityUserStoreContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `IdentityUserContractProfile` | contracttest.IdentityProfile | Available |
+| `IdentityUserStoreContractFixture` | contracttest.IdentityUserFixture | Available |
+| `IdentityUserStoreContractOptions` | contracttest.IdentityUsers parameters | Available |
+| `runIdentityUserStoreContractTests` | contracttest.IdentityUsers | Available |
 | `IdentitySessionContractState` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `ListableSessionServiceContractFixture` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `ListableSessionServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |

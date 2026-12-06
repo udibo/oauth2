@@ -17,6 +17,16 @@ The module contains the direct client, resource verification and authorization s
 
 The `oauthcrypto` package uses Go’s standard library for HKDF, AES-GCM, PBKDF2 and SHA-256. `cipher.NewGCMWithRandomNonce` generates the 12-byte nonce and places it at the start of each sealed value, matching the shared wire format. JWK thumbprints use only the public members required for the key type.
 
+
+The memory token store reserves the presented credential by grant type and
+digest before snapshotting the candidate's application models. Competing
+exchanges can return `Claimed`, or a lost rotation, while the winner is
+preparing its token. A reservation changes no persistent indexes. The store
+rechecks the source record and candidate under its commit lock, and releases
+the reservation on every exit. A failed insertion therefore permits a retry.
+`contracttest.HeldClaims` lets adapters exercise the split between claim and
+insert, including rollback and an overlapping refresh through the grant.
+
 ## Verification
 
 Run these commands from `go/` with shell pipeline failure propagation enabled.
@@ -84,6 +94,14 @@ configured), audience membership and required expiry of any returned ID token
 before releasing credentials. A rejected response cannot replace a BFF
 session's tokens or reach a custom user resolver. `VerifyIDToken` adds the
 signature and identity checks used for the BFF's default user profile.
+
+A `DirectClient` can serve many users. Call `NewSession` for one user's
+in-memory credentials, pending login and subscriptions. `Subscribe` returns
+an idempotent stop function. Events follow commit order. Listeners may read
+session state, unsubscribe or reenter the session. The event's access-token
+bundle excludes the refresh credential. A failed callback preserves the
+current login, and an issuer's `invalid_grant` during refresh clears it.
+The BFF commits browser credentials in its own session store.
 
 With `DisallowPrivateNetwork`, the built-in transport checks the resolved
 peer during dialing and connects directly. Applications using a custom
@@ -206,7 +224,10 @@ of that owner's ID.
 ## Backend for frontend
 
 `bff.Handler` serves login, callback, session and logout under `/auth`.
-The browser receives an opaque Secure, HttpOnly, SameSite=Lax cookie. The
+The browser receives an opaque Secure, HttpOnly cookie with SameSite=Lax by
+default. Applications may set `SessionCookieSameSite`. The pending cookie
+uses Lax to survive the return from the issuer. For Strict sessions the
+server records the previous session at login so the callback can replace it. The
 callback is bound to the browser's pending cookie, PKCE state and original
 session. By default the handler keeps up to 10,000 live requests in memory.
 Replicas can share `bff.Options.AuthRequests` and `Sessions`. The request
@@ -222,9 +243,17 @@ expiry, issued-at and optional not-before and access-token hash. The default
 profile accepts ES256 and RS256 for this client as the sole audience. A host
 may supply `ResolveUser` to obtain verified claims through UserInfo instead.
 
+An explicit `InsecureLoopbackCookies` configuration uses unprefixed session
+and login cookies on a loopback HTTP origin. Browser redirect URIs may name
+localhost with the development option. Every outbound HTTP connection still
+requires a literal loopback IP.
+
 The optional `/api` proxy attaches credentials only to a configured HTTPS
 upstream and strips browser cookies and caller authorization headers.
-The pinned upstream query wins over inbound values. The stateful session
+The pinned upstream query wins over inbound values. The response preserves
+repeated resource headers and rewrites Location and Content-Location under
+the upstream base to the proxy mount. The handler strips hop-by-hop fields,
+cookies and origin policy headers and keeps its no-store policy. The stateful session
 adapter serializes refresh per session, gives the callback a temporary lease,
 and enforces a maximum age against the original creation time. Public session
 IDs used for account management are independent of the browser secret.
@@ -239,6 +268,27 @@ lasts 14 days by default, subject to the session store's own lifetime. Sign-in r
 the same-origin return path to their PKCE verifier. The proxy refreshes
 within 30 seconds of expiry by default. RP-initiated logout is opt-in and
 sends its hint only to an end-session endpoint on the configured issuer origin.
+
+Set `BackchannelLogout` with a `bff.BackchannelLogoutStore` for the same
+sessions to receive issuer logout at `POST /auth/backchannel`. The handler
+bounds the form body before verification (64 KiB by default). The direct
+client verifies the issuer signature, audience, logout event and time claims.
+Applications may supply a verifier with their own replay policy. A session's
+logout binding comes from its signed ID token, including when a custom
+resolver supplies the displayed user. Stores match issuer and client first,
+then SID if present, or subject otherwise. Revocation also invalidates an
+outstanding refresh lease.
+
+Set `EncryptedCookies` to store the session and pending PKCE records in
+authenticated browser cookies. Supply a key ring and a `CookieUses` backend
+shared by all replicas. The backend serializes uses of a ciphertext digest and
+remembers spent digests until expiry. Session contents, refresh tokens and
+PKCE verifiers stay in the cookies. `MemoryCookieUses` serves a single
+process. Restarting it discards its spent digests. Use a durable coordinator
+when replay protection must survive restarts. The original session creation
+time bounds its lifetime across refreshes. The handler re-seals the cookie
+after rotation and consumes the previous value. Issuer-initiated logout
+requires the stateful store because it looks up sessions by issuer identity.
 
 The pending cookie preserves an omitted `maxAge`, explicit JSON null, and a
 numeric value including zero. The zero `RecordedMaxAge` identifies older
@@ -339,3 +389,25 @@ issuance. Consent, device approval, refresh and delegated exchange remain
 bounded by the permissions already approved. Resource handlers default to
 exact containment. A resource with a permission hierarchy can supply
 `ScopeRequirement.Satisfies`, which runs after credential verification.
+
+
+### Store contract fixtures
+
+Application identity stores implement `identity.UserStore` with their own
+profile and user types. A password reset commits the native credential, imported
+hash removal and session revocation together. `contracttest.IdentityUsers`
+accepts application-owned fixture setup, including a fault at each reset write.
+The Go suite uses SQLite transactions and triggers to check rollback and races.
+
+`NewSQLiteAuthRequestStorage` uses a caller-owned SQLite database (3.35 or
+later). Replicas sharing a namespace can redeem a PKCE record once with
+`DELETE … RETURNING`. Configure a busy timeout on each connection and restrict
+access to the database and its journals. `ForUser` provides a private namespace
+whose Clear cancels that user's sign-ins. Shared Clear prunes expired records.
+The SQLite driver used by the race suite is a test dependency. Applications
+choose their own driver.
+
+`NewSingleCodeOTPStore` replaces the previous active code for an email and
+purpose on every successful create. `NewMemoryOTPStore` keeps the original
+multiple-active-code behavior. The Go kit checks both profiles, including the
+case where delivery of a replacement fails and its predecessor stays retired.

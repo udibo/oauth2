@@ -27,7 +27,8 @@ type DirectClientOptions struct {
 	Clock                                Clock
 	DiscoveryCache                       DiscoveryCache
 	HTTPClient                           *http.Client
-	// AllowLoopbackHTTP permits HTTP only for a literal loopback IP.
+	// AllowLoopbackHTTP permits HTTP for literal loopback destinations.
+	// Browser-facing redirect URIs may also use the exact localhost name.
 	AllowLoopbackHTTP bool
 	// DisallowPrivateNetwork restricts every connection to public Internet peers.
 	DisallowPrivateNetwork bool
@@ -39,6 +40,12 @@ type DirectClient struct {
 	cache   DiscoveryCache
 	idKeys  *MemoryDiscoveryCache
 }
+
+// Issuer returns the configured issuer identifier.
+func (c *DirectClient) Issuer() string { return c.options.Issuer }
+
+// ClientID returns the registered OAuth client identifier.
+func (c *DirectClient) ClientID() string { return c.options.ClientID }
 
 // NewDirectClient validates the configured destinations before credentials
 // can reach the network. Protocol requests do not follow redirects.
@@ -119,6 +126,18 @@ func safeEndpoint(raw string, allowLoopback bool) error {
 		return nil
 	}
 	return errors.New("protocol endpoints require HTTPS")
+}
+
+// A redirect URI is passed to the browser. Server-side connections still use
+// safeEndpoint and require a literal loopback address for development HTTP.
+func safeRedirectURI(raw string, allowLoopback bool) error {
+	if allowLoopback {
+		u, err := url.Parse(raw)
+		if err == nil && u.Scheme == "http" && strings.EqualFold(u.Hostname(), "localhost") && u.User == nil && !strings.ContainsAny(raw, "#\\") {
+			return nil
+		}
+	}
+	return safeEndpoint(raw, allowLoopback)
 }
 
 func readMembers(body []byte) (map[string]json.RawMessage, error) {

@@ -34,6 +34,7 @@ type codeTokens struct {
 // and device indexes share the token mutex so a claim and insert commit together.
 type MemoryTokenStore struct {
 	mu                       sync.Mutex
+	inFlight                 sync.Map // memoryClaim -> struct{}
 	now                      Clock
 	lookup                   ModelLookup
 	access, refresh, revoked map[string]*storedToken
@@ -49,6 +50,22 @@ func NewMemoryTokenStore(now Clock, lookup ModelLookup) (*MemoryTokenStore, erro
 		return nil, errors.New("token store requires clock and model lookups")
 	}
 	return &MemoryTokenStore{now: now, lookup: lookup, access: make(map[string]*storedToken), refresh: make(map[string]*storedToken), revoked: make(map[string]*storedToken), revokedFamily: make(map[string]bool), byCode: make(map[string]*codeTokens), codes: make(map[string]AuthorizationCode), devices: make(map[string]DeviceAuthorization), userCodes: make(map[string]string)}, nil
+}
+
+// Reserve one presented credential while application-owned models are being
+// snapshotted. A competing caller can observe the claim without waiting for a
+// model callback. Only the final locked operation changes persisted indexes.
+type memoryClaim struct {
+	grant GrantType
+	key   string
+}
+
+func (s *MemoryTokenStore) reserve(grant GrantType, key string) (release func(), ok bool) {
+	claim := memoryClaim{grant, key}
+	if _, loaded := s.inFlight.LoadOrStore(claim, struct{}{}); loaded {
+		return nil, false
+	}
+	return func() { s.inFlight.Delete(claim) }, true
 }
 
 func digest(value string) string {
@@ -334,6 +351,15 @@ func (s *MemoryTokenStore) Rotate(ctx context.Context, current string, next Toke
 	if next.Refresh == nil {
 		return false, errors.New("rotation requires a refresh token")
 	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	key := digest(current)
+	release, ok := s.reserve(RefreshTokenGrantType, key)
+	if !ok {
+		return false, nil
+	}
+	defer release()
 	r, err := prepareToken(next)
 	if err != nil {
 		return false, err
@@ -343,7 +369,7 @@ func (s *MemoryTokenStore) Rotate(ctx context.Context, current string, next Toke
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	old := s.refresh[digest(current)]
+	old := s.refresh[key]
 	if old == nil || s.revokedFamily[old.token.Refresh.FamilyID] || s.revokedFamily[next.Refresh.FamilyID] {
 		return false, nil
 	}

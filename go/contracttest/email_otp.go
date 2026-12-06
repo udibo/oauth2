@@ -248,3 +248,47 @@ func (s *overlapOTP) Create(ctx context.Context, r identity.OTPRecord) error {
 	}
 	return s.OTPStore.Create(ctx, r)
 }
+
+// SingleActiveEmailCodes exercises the replacement semantics of stores with
+// one active code per (email, purpose), including overlapping sends.
+func SingleActiveEmailCodes(t *testing.T, fresh func(*testing.T) identity.OTPStore) {
+	run := func(id string, check func(otpCase)) {
+		t.Run("[contract:otp-store/"+id+"]", func(t *testing.T) {
+			check(otpCase{t, t.Context(), fresh(t), time.Unix(1700000000, 0)})
+		})
+	}
+	run("create-findactive/replaces-pairs-active-code", func(f otpCase) {
+		a, b, other := f.row("a", 0), f.row("b", time.Second), f.row("other", 0)
+		other.Purpose = "reset"
+		f.save(a)
+		f.save(other)
+		f.save(b)
+		f.claim(a.ID, false)
+		f.want(a, &b)
+		f.want(other, &other)
+	})
+	run("create-findactive/store-keeping-code-per-pair", func(f otpCase) {
+		a, b := f.row("a", time.Second), f.row("b", 0)
+		f.save(a)
+		f.save(b)
+		f.want(a, &b)
+		f.claim(a.ID, false)
+	})
+	run("consume/store-keeping-code-per-pair", func(f otpCase) {
+		a, b := f.row("a", 0), f.row("b", time.Second)
+		f.save(a)
+		f.save(b)
+		f.claim(a.ID, false)
+		f.claim(b.ID, true)
+		f.want(a, nil)
+	})
+	run("invalidatebyid/store-keeping-code-per-pair", func(f otpCase) {
+		a, b := f.row("a", 0), f.row("b", time.Second)
+		f.save(a)
+		f.save(b)
+		f.discard(b.ID)
+		f.want(a, nil)
+		f.claim(a.ID, false)
+		f.claim(b.ID, false)
+	})
+}
