@@ -187,6 +187,57 @@ describe("createMemoryAuthorizationServer", () => {
     );
   });
 
+  it("fetch refuses an origin the server does not serve", async () => {
+    const oauth = await createMemoryAuthorizationServer({
+      issuer: "http://localhost",
+    });
+    await rejection(
+      () =>
+        oauth.fetch("http://evil.test/oauth2/token", {
+          method: "POST",
+          body: new URLSearchParams({ grant_type: "client_credentials" }),
+        }),
+      Error,
+      "http://evil.test is not an origin this authorization server serves",
+    );
+    await rejection(
+      () => oauth.fetch("http://evil.test/.well-known/openid-configuration"),
+      Error,
+      "is not an origin this authorization server serves",
+    );
+  });
+
+  it("issues a password-grant refresh token only with the refresh grant", async () => {
+    for (const refreshToken of [true, false]) {
+      const oauth = await createMemoryAuthorizationServer({
+        issuer: "http://localhost",
+        grants: { password: true, refreshToken },
+        users: [{ user: { id: "u1", username: "alice" }, password: "pw" }],
+        clients: [
+          {
+            client: {
+              id: "app",
+              grants: ["password", ...(refreshToken ? ["refresh_token"] : [])],
+            },
+            secret: "s",
+          },
+        ],
+      });
+      const response = await oauth.fetch("http://localhost/oauth2/token", {
+        method: "POST",
+        headers: { authorization: encodeBasicAuth("app", "s") },
+        body: new URLSearchParams({
+          grant_type: "password",
+          username: "alice",
+          password: "pw",
+        }),
+      });
+      const body = (await response.json()) as { refresh_token?: string };
+      expect(response.status).toBe(200);
+      expect(typeof body.refresh_token === "string").toBe(refreshToken);
+    }
+  });
+
   it("authorize() drives the /authorize leg and yields a redeemable code", async () => {
     const oauth = await createMemoryAuthorizationServer({
       issuer: "http://localhost",

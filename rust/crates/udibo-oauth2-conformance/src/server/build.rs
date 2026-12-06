@@ -671,7 +671,11 @@ pub(crate) fn build(seed: Seed, origin: &str) -> Result<Built, String> {
         );
     }
     if has("password") {
-        builder = builder.password(PasswordGrant::new().with_clock(shared_clock.clone()));
+        builder = builder.password(
+            PasswordGrant::new()
+                .with_refresh_token(has("refresh_token"))
+                .with_clock(shared_clock.clone()),
+        );
     }
     if has(GrantType::TokenExchange.as_str()) {
         let mut grant = TokenExchangeGrant::new()

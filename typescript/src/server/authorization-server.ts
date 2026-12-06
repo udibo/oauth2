@@ -3298,6 +3298,8 @@ export type AuthorizationServer<
  * - `GET /.well-known/openid-configuration` → `handleOidcMetadataRequest`
  *
  * The two discovery paths are matched literally, not against the issuer.
+ * A request to an origin none of the resolved endpoints is on throws, so a
+ * client that calls the wrong host fails instead of reaching the server.
  *
  * The authorization and end-session endpoints are deliberately **not**
  * routed: in real flows both are browser navigations, never calls through the
@@ -3324,8 +3326,23 @@ export function localAuthServerFetch<
     const method = request.method.toUpperCase();
 
     const endpoints = await authServer.resolveEndpoints(request);
+    const resolved = Object.values(endpoints).filter(
+      (endpoint): endpoint is string => endpoint !== undefined,
+    );
+    const servedOrigins = new Set(
+      resolved.map((endpoint) => new URL(endpoint).origin),
+    );
+    if (servedOrigins.size > 0 && !servedOrigins.has(url.origin)) {
+      throw new Error(
+        `localAuthServerFetch: ${url.origin} is not an origin this ` +
+          `authorization server serves (${[...servedOrigins].join(", ")}). ` +
+          `Point the client at the server's issuer.`,
+      );
+    }
     const pathOf = (endpoint?: string): string | undefined =>
-      endpoint ? new URL(endpoint).pathname : undefined;
+      endpoint && new URL(endpoint).origin === url.origin
+        ? new URL(endpoint).pathname
+        : undefined;
 
     const handlers: Record<
       AdvertisedEndpointKey,
