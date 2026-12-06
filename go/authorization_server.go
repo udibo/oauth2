@@ -118,7 +118,12 @@ type AuthorizationServerOptions struct {
 	SigningKeys    *SigningKeys
 	TokenBudgets   TokenBudgets
 	UserInfoClaims UserInfoClaims
-	EndSession     EndSession
+	// UserClaims augments signed user tokens and, when UserInfoClaims is unset,
+	// the UserInfo response. Its evidence belongs to the issued credential.
+	UserClaims UserClaims
+	// IntrospectionClaims runs only for authorized clients inspecting live tokens.
+	IntrospectionClaims func(context.Context, *Token) (map[string]any, error)
+	EndSession          EndSession
 	// CanIntrospect authorizes a client to inspect a live token. By default a
 	// client may inspect only its own tokens.
 	CanIntrospect func(context.Context, *AuthenticatedClient, *Token, TokenHint) (bool, error)
@@ -177,7 +182,7 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		return nil, errors.New("empty issuer keys")
 	}
 	if s.Generator == nil {
-		s.Generator = issuerTokenGenerator{keys: o.SigningKeys, issuer: o.Issuer, clock: s.Clock, clients: s.Clients, maxBytes: budgets.AccessTokenBytes}
+		s.Generator = issuerTokenGenerator{keys: o.SigningKeys, issuer: o.Issuer, clock: s.Clock, clients: s.Clients, maxBytes: budgets.AccessTokenBytes, userClaims: o.UserClaims}
 	}
 	if o.RefreshToken == nil {
 		s.RefreshTokens = nil
@@ -481,7 +486,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 				if err != nil {
 					return err
 				}
-				id, err := s.idToken(t, client.Registration)
+				id, err := s.idToken(ctx, t, client.Registration)
 				if err != nil {
 					return err
 				}
@@ -599,6 +604,22 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 	}
 	if tok.Actor != nil {
 		result["act"] = tok.Actor
+	}
+	if hook := s.options.IntrospectionClaims; hook != nil {
+		snapshot, err := cloneToken(*tok)
+		if err != nil {
+			return nil, err
+		}
+		extra, err := hook(ctx, &snapshot)
+		if err != nil {
+			return nil, err
+		}
+		for name, v := range extra {
+			if _, set := result[name]; set || name == "act" || name == "cnf" || tok.User == nil && (name == "username" || name == "sub") {
+				continue
+			}
+			result[name] = v
+		}
 	}
 	return result, nil
 }

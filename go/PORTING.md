@@ -195,6 +195,11 @@ The BFF callback maps access denial and token refusal to fixed public codes.
 
 ## Authorization server
 
+An issuer can install `UserClaims` for signed access and ID tokens and
+UserInfo, and `IntrospectionClaims` for authorized inspection of active
+credentials. The hooks see the credential's recorded authentication evidence.
+The issuer retains ownership of token identity, nonce and sender binding.
+
 `AuthorizationServer` implements `http.Handler`. Its built-in slots accept
 authorization code, device code, refresh token, client credentials, password and token exchange. The constructor
 resolves each grant's dependencies once and requires its atomic store slice.

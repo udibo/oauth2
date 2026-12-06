@@ -3,6 +3,7 @@ package oauth2
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -13,6 +14,10 @@ import (
 // UserInfoClaims returns the claims the application allows for the granted
 // scopes. The issuer always supplies sub from the authenticated user's ID.
 type UserInfoClaims func(context.Context, User, Scope) (map[string]any, error)
+
+// UserClaims returns application claims for this user, scope, client and recorded
+// authentication event. The server owns protocol claims and snapshots evidence.
+type UserClaims func(context.Context, GrantSubject, *AuthenticationContext) (map[string]any, error)
 
 // EndSession ends the current browser session only if it belongs to subject.
 // The subject comes from an ID token verified by this issuer.
@@ -26,16 +31,18 @@ func (s *AuthorizationServer) userInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	claims := map[string]any{}
+	var extra map[string]any
+	var err error
 	if f := s.options.UserInfoClaims; f != nil {
-		extra, err := f(r.Context(), t.User, t.Scope)
-		if err != nil {
-			_ = ProtocolError(err).Write(w, s.options.ErrorFormat)
-			return
-		}
-		for key, value := range extra {
-			claims[key] = value
-		}
+		extra, err = f(r.Context(), t.User, t.Scope)
+	} else if f := s.options.UserClaims; f != nil {
+		extra, err = f(r.Context(), t.GrantSubject, copyAuth(t.Authentication))
 	}
+	if err != nil {
+		_ = ProtocolError(err).Write(w, s.options.ErrorFormat)
+		return
+	}
+	maps.Copy(claims, extra)
 	claims["sub"] = t.User.UserID()
 	data, err := json.Marshal(claims)
 	if err != nil {

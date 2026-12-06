@@ -128,7 +128,7 @@ type JWTTokenGeneratorOptions struct {
 	Lifetime          time.Duration
 	MaxTokenBytes     int
 	AllowLoopbackHTTP bool
-	UserClaims        func(context.Context, GrantSubject, *AuthenticationContext) (map[string]any, error)
+	UserClaims        UserClaims
 }
 
 // NewJWTTokenGenerator creates a standalone generator. The default JWT lifetime
@@ -160,7 +160,7 @@ type issuerTokenGenerator struct {
 	audience   string
 	lifetime   time.Duration
 	defaultJWT bool
-	userClaims func(context.Context, GrantSubject, *AuthenticationContext) (map[string]any, error)
+	userClaims UserClaims
 	OpaqueTokenGenerator
 	keys     *SigningKeys
 	issuer   string
@@ -241,13 +241,26 @@ func (g issuerTokenGenerator) GenerateAccessToken(ctx context.Context, r AccessT
 	return value, err
 }
 
-func (s *AuthorizationServer) idToken(token *Token, client *RegisteredClient) (string, error) {
+func (s *AuthorizationServer) idToken(ctx context.Context, token *Token, client *RegisteredClient) (string, error) {
 	sub, err := token.Subject()
 	if err != nil {
 		return "", err
 	}
 	now := s.options.Services.Clock()
 	claims := map[string]any{"sub": sub, "iss": s.options.Issuer, "aud": client.Client.ClientID(), "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()}
+	if hook := s.options.UserClaims; hook != nil {
+		extra, err := hook(ctx, token.GrantSubject, copyAuth(token.Authentication))
+		if err != nil {
+			return "", err
+		}
+		for name, value := range extra {
+			switch name {
+			case "sub", "iss", "aud", "iat", "exp", "nonce", "auth_time", "acr", "amr", "at_hash", "events":
+				continue
+			}
+			claims[name] = value
+		}
+	}
 	if token.Nonce != "" {
 		claims["nonce"] = token.Nonce
 	}
