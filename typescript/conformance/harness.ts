@@ -349,6 +349,7 @@ export async function buildFromSeed(
   }
   if (grantTypes.has("password")) {
     grants.password = new PasswordGrant({
+      allowRefreshToken: grantTypes.has("refresh_token"),
       clock,
     });
   }

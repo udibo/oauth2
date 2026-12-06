@@ -8,7 +8,9 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/udibo/oauth2/go/internal/jsonobject"
@@ -53,7 +55,40 @@ func (e *AccountError) HTTPStatus() int {
 	return http.StatusInternalServerError
 }
 
+// HandlerPaths supplies origin-relative routes. Omitted fields use the standard paths.
+type HandlerPaths struct {
+	SignUp, SignIn, RequestPasswordReset, ResetPassword, VerifyEmail string
+}
+
+func (p HandlerPaths) routes(o HandlerOptions) (map[string]string, error) {
+	routes := map[string]string{}
+	seen := map[string]bool{}
+	for _, route := range []struct {
+		path, defaultPath string
+		enabled           bool
+	}{
+		{p.SignUp, "/signup", o.Authenticated != nil}, {p.SignIn, "/signin", o.Authenticated != nil},
+		{p.RequestPasswordReset, "/password/reset-request", true}, {p.ResetPassword, "/password/reset", true},
+		{p.VerifyEmail, "/email/verify", o.SessionUserID != nil},
+	} {
+		name := route.path
+		if name == "" {
+			name = route.defaultPath
+		}
+		u, err := url.ParseRequestURI(name)
+		if err != nil || u.Path != name || u.EscapedPath() != name || !strings.HasPrefix(name, "/") || strings.ContainsAny(name, "?#\\") || path.Clean(name) != name || seen[name] {
+			return nil, errors.New("invalid or duplicate identity route")
+		}
+		seen[name] = true
+		if route.enabled {
+			routes[name] = route.defaultPath
+		}
+	}
+	return routes, nil
+}
+
 type HandlerOptions struct {
+	Paths HandlerPaths
 	// RateLimit can enforce a per-route or network-key limit before the
 	// handler reads credentials. Applications select the key from trusted
 	// request data and can use RateLimiter.Require.
@@ -114,10 +149,14 @@ func NewHandler(accounts PasswordAccounts, o HandlerOptions) (http.Handler, erro
 		}
 		origins[raw] = true
 	}
-	routes := map[string]bool{"/signup": o.Authenticated != nil, "/signin": o.Authenticated != nil, "/password/reset-request": true, "/password/reset": true, "/email/verify": o.SessionUserID != nil}
+	routes, err := o.Paths.routes(o)
+	if err != nil {
+		return nil, err
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if !routes[r.URL.Path] {
+		route := routes[r.URL.EscapedPath()]
+		if route == "" {
 			http.NotFound(w, r)
 			return
 		}
@@ -165,10 +204,10 @@ func NewHandler(accounts PasswordAccounts, o HandlerOptions) (http.Handler, erro
 			}
 		}
 		ctx := r.Context()
-		switch r.URL.Path {
+		switch route {
 		case "/signup", "/signin":
 			var id, action string
-			if r.URL.Path == "/signup" {
+			if route == "/signup" {
 				if input["password"] == "" {
 					accountFailure(w, 400, "invalid_request")
 					return
