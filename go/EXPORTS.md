@@ -121,7 +121,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ENDPOINT_METHODS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `AuthorizationServerConstructor` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `AuthorizationServer` | AuthorizationServer | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
-| `localAuthServerFetch` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `localAuthServerFetch` | oauthtest.Server.HTTPClient or net/http/httptest with AuthorizationServer | Available |
 | `AuthenticatedClient` | AuthenticatedClient | Available |
 | `authenticateRequestClient` | AuthenticateClient | Available |
 | `ClientAuthenticationMethod` | ClientAuthMethod | Available |
@@ -818,22 +818,22 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | --- | --- | --- |
 | `ManualClock` | oauthtest.ManualClock | Available |
 | `MemoryAuthorizationCodeService` | MemoryTokenStore code operations | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
-| `MemoryAuthorizationCodeServiceOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `MemoryAuthorizationCodeServiceOptions` | clock and ModelLookup passed to NewMemoryTokenStore | Available |
 | `MemoryClientService` | oauthtest.Directory | Available |
 | `MemoryClientServiceOptions` | oauthtest.ClientFixture and NewDirectory parameters | Available |
 | `MemoryDeviceAuthorizationService` | MemoryTokenStore device operations | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
-| `MemoryDeviceAuthorizationServiceOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `MemoryDeviceAuthorizationServiceOptions` | clock and ModelLookup passed to NewMemoryTokenStore | Available |
 | `MemoryTokenStore` | MemoryTokenStore | Partial · [#422](https://github.com/udibo/oauth2/issues/422) |
-| `MemoryTokenStoreOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `MemoryTokenStoreOptions` | clock and ModelLookup passed to NewMemoryTokenStore | Available |
 | `MemoryUserService` | oauthtest.Directory | Available |
 | `MemoryUserServiceOptions` | oauthtest.UserFixture and NewDirectory parameters | Available |
-| `MemoryUserShape` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `createMemoryAuthorizationServer` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `CreateMemoryAuthorizationServerOptions` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `MemoryAuthorizationServerClientSeed` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `MemoryAuthorizationServerGrants` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `MemoryAuthorizationServerHarness` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `MemoryAuthorizationServerUserSeed` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `MemoryUserShape` | User and oauthtest.UserFixture.Username | Available |
+| `createMemoryAuthorizationServer` | oauthtest.NewServer | Available |
+| `CreateMemoryAuthorizationServerOptions` | oauthtest.ServerOptions | Available |
+| `MemoryAuthorizationServerClientSeed` | oauthtest.ClientFixture | Available |
+| `MemoryAuthorizationServerGrants` | oauthtest.ServerOptions.Grants | Available |
+| `MemoryAuthorizationServerHarness` | oauthtest.Server | Available |
+| `MemoryAuthorizationServerUserSeed` | oauthtest.UserFixture | Available |
 | `createFakeTenant` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `FakeTenant` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
 | `FakeTenantClient` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
