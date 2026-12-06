@@ -1,6 +1,7 @@
 import type { Scope } from "./scope.ts";
 import type { OAuth2Types } from "./types.ts";
 import type { AuthenticationContext } from "./authentication.ts";
+import type { ActorClaim } from "./token.ts";
 
 /**
  * Authorization code model.
@@ -39,6 +40,16 @@ export interface AuthorizationCode<App extends OAuth2Types> {
    * are bound to it. Absent for a code issued without a resource.
    */
   resource?: string;
+  /**
+   * The RFC 8693 actor acting for {@linkcode user}, set when
+   * `authenticateUser` returned one, such as a support person signed in as
+   * the user. Code stores must persist it and restore it unchanged from
+   * `get`: the grant refuses to issue a code whose stored record loses it.
+   * The access token issued from the code names the actor in `act`, and no
+   * refresh token is issued, so the session cannot outlive the code's
+   * access token.
+   */
+  actor?: ActorClaim;
 }
 
 /**

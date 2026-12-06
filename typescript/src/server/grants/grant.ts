@@ -410,7 +410,8 @@ export interface GenerateTokenRequest<App extends OAuth2Types> {
 /**
  * Builds a token for `request`: expiries from the resolved `tokenPolicy`,
  * strings from the resolved `tokenGenerator`. Includes a refresh token if
- * `settings.allowRefreshToken` and the token has a user, which starts a new
+ * `settings.allowRefreshToken`, the token has a user and it names no actor,
+ * which starts a new
  * rotation family: `familyId` plus the `familyCreatedAt` anchor the refresh
  * grant caps rotations against. When the policy caps families
  * ({@linkcode TokenPolicy.refreshTokenFamilyExpiresAt}), both expiries are
@@ -455,7 +456,7 @@ export async function generateToken<App extends OAuth2Types>(
   let result: Token<App> | RefreshToken<App> = token;
   let ceiling = request.familyExpiresAt;
 
-  if (settings.allowRefreshToken && user !== undefined) {
+  if (settings.allowRefreshToken && user !== undefined && !extensions?.actor) {
     const familyCreatedAt = new Date(settings.clock.now());
     const withRefresh: RefreshToken<App> = {
       ...token,

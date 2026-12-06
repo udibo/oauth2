@@ -9,6 +9,7 @@ ids:
   - token-rotation/independent-handles/rotates-token-after-writer-closes
   - token-rotation/independent-handles/one-successor-n-handles
   - token-rotation/independent-handles-not-covered
+  - authorization-code-service/preserves-actor-through-save
 
 # These shared cases describe other adapter profiles. The Go contract kit
 # reports them as skipped. CI requires each named counterpart to pass in the

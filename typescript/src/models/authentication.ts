@@ -1,3 +1,4 @@
+import type { ActorClaim } from "./token.ts";
 /**
  * Verified authentication claims for one event, supplied by application policy.
  *
@@ -61,4 +62,11 @@ export interface AuthenticationRequest {
    * resources.
    */
   readonly resource?: string;
+  /**
+   * The RFC 8693 actor `authenticateUser` returned: someone signed in as the
+   * user. Set only on the consent handler's call. A consent given here is
+   * the actor's, not the user's, so never remember it as the user's
+   * `authorizedScope`.
+   */
+  readonly actor?: ActorClaim;
 }

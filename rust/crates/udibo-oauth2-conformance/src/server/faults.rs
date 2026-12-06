@@ -171,11 +171,19 @@ pub(crate) struct Faults {
     pub(crate) introspection_claims: Option<Fault>,
     token_policy: Option<Fault>,
     pub(crate) user_claims: Option<Fault>,
+    drop_code_actor: bool,
+    drop_token_actor: bool,
 }
 
 impl Faults {
     pub(crate) fn parse(options: &Map<String, Value>) -> Result<Self, String> {
         let mut faults = Self::default();
+        match options.get("drop_actor").map(|value| value.as_str()) {
+            None => {}
+            Some(Some("code")) => faults.drop_code_actor = true,
+            Some(Some("token")) => faults.drop_token_actor = true,
+            Some(_) => return Err("drop_actor must be code or token".into()),
+        }
         let Some(value) = options.get("faults") else {
             return Ok(faults);
         };
@@ -238,6 +246,7 @@ pub(crate) struct HarnessContext {
     clients: FailingClients,
     tokens: FailingTokens,
     policy: FailingPolicy,
+    codes: DroppingCodes,
 }
 
 impl HarnessContext {
@@ -250,6 +259,11 @@ impl HarnessContext {
             tokens: FailingTokens {
                 inner: memory.tokens.clone(),
                 fault: faults.token_lookup.clone(),
+                drop_actor: faults.drop_token_actor,
+            },
+            codes: DroppingCodes {
+                inner: memory.codes.clone(),
+                drop_actor: faults.drop_code_actor,
             },
             policy: FailingPolicy {
                 inner: memory.policy.clone(),
@@ -301,13 +315,20 @@ impl ClientService<App> for FailingClients {
 pub(crate) struct FailingTokens {
     inner: Arc<MemoryTokenStore<App>>,
     fault: Option<Fault>,
+    drop_actor: bool,
 }
 
 #[async_trait]
 impl TokenReader<App> for FailingTokens {
     async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, ServiceError> {
         Fault::fail(self.fault.as_ref())?;
-        self.inner.get_token(access_token).await
+        let mut token = self.inner.get_token(access_token).await?;
+        if self.drop_actor
+            && let Some(token) = token.as_mut()
+        {
+            token.actor = None;
+        }
+        Ok(token)
     }
 }
 
@@ -513,7 +534,7 @@ impl ServerContext<App> for HarnessContext {
 
 impl AuthorizationCodeContext<App> for HarnessContext {
     fn authorization_code_service(&self) -> &dyn AuthorizationCodeService<App> {
-        self.memory.authorization_code_service()
+        &self.codes
     }
 }
 
@@ -530,5 +551,54 @@ impl DeviceAuthorizationContext<App> for HarnessContext {
 
     fn verification_uri(&self) -> Option<&str> {
         self.memory.verification_uri()
+    }
+}
+
+/// The memory code store, losing the actor of every code it hands back when
+/// `options.drop_actor` is `code`.
+struct DroppingCodes {
+    inner: Arc<dyn AuthorizationCodeService<App>>,
+    drop_actor: bool,
+}
+
+#[async_trait]
+impl AuthorizationCodeService<App> for DroppingCodes {
+    async fn generate_code(
+        &self,
+        client: &Client,
+        user: &User,
+        scope: Option<&Scope>,
+    ) -> Result<String, ServiceError> {
+        self.inner.generate_code(client, user, scope).await
+    }
+
+    async fn expires_at(
+        &self,
+        client: &Client,
+        user: &User,
+        scope: Option<&Scope>,
+    ) -> Result<SystemTime, ServiceError> {
+        self.inner.expires_at(client, user, scope).await
+    }
+
+    async fn get(&self, code: &str) -> Result<Option<AuthorizationCode<App>>, ServiceError> {
+        let mut found = self.inner.get(code).await?;
+        if self.drop_actor
+            && let Some(found) = found.as_mut()
+        {
+            found.actor = None;
+        }
+        Ok(found)
+    }
+
+    async fn save(
+        &self,
+        authorization_code: AuthorizationCode<App>,
+    ) -> Result<AuthorizationCode<App>, ServiceError> {
+        self.inner.save(authorization_code).await
+    }
+
+    async fn revoke(&self, code: &str) -> Result<bool, ServiceError> {
+        self.inner.revoke(code).await
     }
 }

@@ -59,6 +59,12 @@ export interface AuthorizationCodeServiceContractOptions<
    */
   supportedResource?: string;
   /**
+   * Check that an RFC 8693 actor survives save and get. Set it when this
+   * store backs an authorization server whose `authenticateUser` returns an
+   * `actor`; leave it unset for stores that never see one.
+   */
+  supportsActor?: boolean;
+  /**
    * The clock the suite builds its fixture times from. Pass the store's own
    * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
    * {@linkcode systemClock}.
@@ -146,6 +152,29 @@ export function runAuthorizationCodeServiceContractTests<
           (await codeService.get(code))?.resource,
           "a store must retain the accepted resource, not just return its input from save",
         ).toBe(resource);
+      });
+    }
+
+    if (options.supportsActor) {
+      it("preserves the actor through save and get [contract:authorization-code-service/preserves-actor-through-save]", async () => {
+        const actor = {
+          sub: "support-7",
+          client_id: "support-console",
+          act: { sub: "agent", client_id: "agent-client" },
+        };
+        const code = await codeService.generateCode(client, user);
+        const saved = await codeService.save({
+          code,
+          expiresAt: await codeService.expiresAt(client, user),
+          client,
+          user,
+          actor,
+        });
+        expect(saved.actor).toStrictEqual(actor);
+        expect(
+          (await codeService.get(code))?.actor,
+          "a store must retain the actor, not just return its input from save",
+        ).toStrictEqual(actor);
       });
     }
 

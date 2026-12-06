@@ -343,6 +343,7 @@ runAuthorizationCodeServiceContractTests<{
   describeName:
     "MemoryAuthorizationCodeService satisfies AuthorizationCodeService contract",
   supportedResource: "https://api.example.com/inventory",
+  supportsActor: true,
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
     const clientService = new MemoryClientService<{

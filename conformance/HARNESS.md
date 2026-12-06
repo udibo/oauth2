@@ -96,6 +96,10 @@ fails.
 
 The harness's own setup (seeding clients and users) never fails.
 
+`options.drop_actor` makes a store lose the actor it was given: `"code"`
+drops it from authorization codes the code store hands back, and `"token"`
+drops it from access tokens the token store's lookup hands back.
+
 ### `POST /__conformance/clock`
 
 Moves the server's injected clock. The body is one of:
@@ -153,6 +157,9 @@ consent page, the harness decides from the current `login` block instead:
   that subset, and `"deny"` declines (an `access_denied` error).
 - `acr`, `amr`, `auth_time` — the authentication context the ID token carries.
   `auth_time` defaults to the clock's time at the request.
+- `actor` — an RFC 8693 actor (`sub`, `client_id`, optional nested `act`)
+  that login returns as someone signed in as `user`. The harness passes it as
+  given, unchecked, so a scenario can send a malformed one.
 
 An RP-initiated logout at `/end_session` ends the session: afterwards `user`
 is `null` until the next reset or `POST /__conformance/login`.

@@ -1502,6 +1502,7 @@ where
             Some(acr) => claims.insert("acr".into(), acr.into()),
             None => claims.remove("acr"),
         };
+        with_actor(&mut claims, token.actor.as_ref())?;
         let id_token = key.sign_jwt(&claims, &serde_json::Map::new())?;
         Ok(Some((id_token, key.alg())))
     }
@@ -1567,7 +1568,7 @@ where
                 "access token has no resource owner",
             )));
         };
-        let claims = self
+        let mut claims = self
             .oidc_claims(
                 user,
                 authenticated.scope(),
@@ -1575,6 +1576,7 @@ where
                 authenticated.token.authentication_context.as_ref(),
             )
             .await?;
+        with_actor(&mut claims, authenticated.token.actor.as_ref())?;
         let mut response = json_response(StatusCode::OK, &claims)?;
         response
             .headers_mut()
@@ -1871,6 +1873,23 @@ where
     id_token: std::sync::Mutex<Option<(IdTokenBasis, Option<String>)>>,
 }
 
+fn with_actor(
+    claims: &mut serde_json::Map<String, serde_json::Value>,
+    actor: Option<&crate::models::ActorClaim>,
+) -> Result<(), OAuth2Error> {
+    match actor {
+        Some(actor) => {
+            let act = serde_json::to_value(actor)
+                .map_err(|_| OAuth2Error::new(ErrorCode::Server, "actor is not serializable"))?;
+            claims.insert("act".into(), act);
+        }
+        None => {
+            claims.remove("act");
+        }
+    }
+    Ok(())
+}
+
 /// Every token field an ID token reads: a prepared ID token is answered only
 /// when the issued token agrees on all of them.
 #[derive(PartialEq)]
@@ -1880,6 +1899,7 @@ struct IdTokenBasis {
     scope: Option<Scope>,
     nonce: Option<String>,
     authentication_context: Option<crate::models::AuthenticationContext>,
+    actor: Option<crate::models::ActorClaim>,
 }
 
 impl IdTokenBasis {
@@ -1890,6 +1910,7 @@ impl IdTokenBasis {
             scope: token.scope.clone(),
             nonce: token.nonce.clone(),
             authentication_context: token.authentication_context.clone(),
+            actor: token.actor.clone(),
         }
     }
 }

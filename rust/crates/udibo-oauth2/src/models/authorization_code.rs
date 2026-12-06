@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
 use crate::OAuth2Types;
-use crate::models::AuthenticationContext;
+use crate::models::{ActorClaim, AuthenticationContext};
 use crate::scope::Scope;
 use crate::secret::SecretString;
 
@@ -35,6 +35,12 @@ pub struct AuthorizationCode<T: OAuth2Types> {
     /// policy accepted. A store used with resource indicators must restore it
     /// unchanged: the grant refuses a code whose stored record lost it.
     pub resource: Option<String>,
+    /// The RFC 8693 actor acting for [`user`](Self::user), such as a support
+    /// person signed in as the user. Code stores must persist it and restore
+    /// it unchanged: the grant refuses to issue a code whose stored record
+    /// lost it. The access token names it in `act`, and no refresh token is
+    /// issued.
+    pub actor: Option<ActorClaim>,
 }
 
 impl<T: OAuth2Types> AuthorizationCode<T> {
@@ -57,6 +63,7 @@ impl<T: OAuth2Types> AuthorizationCode<T> {
             nonce: None,
             authentication_context: None,
             resource: None,
+            actor: None,
         }
     }
 }

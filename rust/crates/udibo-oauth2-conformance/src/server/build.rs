@@ -29,6 +29,7 @@ use udibo_oauth2::clock::Clock;
 use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::dpop::{DpopNonceOptions, DpopOptions, MemoryDpopReplayStore};
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
+use udibo_oauth2::models::ActorClaim;
 use udibo_oauth2::models::{
     AccessTokenFormat, AuthenticationContext, Client, GrantType, SigningAlgorithm, User,
 };
@@ -52,8 +53,9 @@ use super::faults::{
 use super::seed::{Approve, DeviceDecision, Login, Seed, SeedClient};
 use crate::clock::{DEFAULT_CLOCK_SECONDS, HarnessClock};
 
-const SUPPORTED_OPTIONS: [&str; 8] = [
+const SUPPORTED_OPTIONS: [&str; 9] = [
     "faults",
+    "drop_actor",
     "resource_indicators",
     "device_code_lifetime",
     "dpop",
@@ -426,7 +428,28 @@ impl AuthenticateUser<App, Context> for SignIn {
             acr: login.acr,
             amr: login.amr,
         });
+        authenticated.actor = login.actor.as_ref().map(|actor| actor_of(actor, 0));
         Ok(Authentication::Authenticated(authenticated))
+    }
+}
+
+/// The seed's actor as given: a missing or non-string `sub` or `client_id`
+/// becomes empty, so the server refuses it as malformed.
+fn actor_of(value: &Value, depth: usize) -> ActorClaim {
+    let text = |name: &str| {
+        value
+            .get(name)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    ActorClaim {
+        sub: text("sub"),
+        client_id: text("client_id"),
+        act: value
+            .get("act")
+            .filter(|_| depth < 16)
+            .map(|inner| Box::new(actor_of(inner, depth + 1))),
     }
 }
 

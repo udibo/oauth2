@@ -251,6 +251,9 @@ impl<S: TokenShape> AuthorizationCodeFixture for Memory<S> {
     fn supported_resource(&self) -> Option<String> {
         Some("https://api.example.com/".to_owned())
     }
+    fn supports_actor(&self) -> bool {
+        true
+    }
 }
 
 impl<S: TokenShape> DeviceAuthorizationFixture for Memory<S> {

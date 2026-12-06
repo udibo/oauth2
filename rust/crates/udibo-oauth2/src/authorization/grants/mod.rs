@@ -11,6 +11,7 @@ mod refresh_token;
 pub(crate) mod resource_indicator;
 mod token_exchange;
 
+pub(crate) use authorization_code::well_formed_actor;
 pub use authorization_code::{
     AuthorizationCodeGrant, CodeReuseEvent, GenerateAuthorizationCode, OnCodeReuse,
 };
