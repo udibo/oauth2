@@ -324,11 +324,11 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `AuthRequestStorage` | AuthRequestStorage | Available |
 | `MemoryAuthRequestStorage` | MemoryAuthRequestStorage | Available |
 | `MemoryAuthRequestStorageOptions` | NewMemoryAuthRequestStorage parameters | Available |
-| `MemoryRefreshTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `MemoryTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
-| `RefreshTokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `MemoryRefreshTokenStorage` | MemoryClientCredentialStore | Available |
+| `MemoryTokenStorage` | MemoryClientCredentialStore | Available |
+| `RefreshTokenStorage` | ClientCredentialStore and ClientCredentialLease | Available |
 | `TokenBundle` | ClientToken and ClientEvent.Tokens | Available |
-| `TokenStorage` | Pending | [#424](https://github.com/udibo/oauth2/issues/424) |
+| `TokenStorage` | ClientCredentialStore and ClientCredentialLease | Available |
 | `checkPermissions` | CheckPermissions | Available |
 | `CheckPermissionsOptions` | PermissionCheck | Available |
 | `CheckPermissionsResult` | PermissionCheckResult | Available |

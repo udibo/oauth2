@@ -66,6 +66,18 @@ The parity inventory uses the shared scenario ledger in `conformance/expected-fa
 
 ## Direct client and protected resources
 
+`DirectClient.OpenSession` shares one credential bundle per user session,
+issuer, client ID, token endpoint and DPoP key. `ReadToken` reloads it.
+The memory store coordinates goroutines. The SQLite adapter encrypts the
+bundle and fences stale writers across database connections and restarts.
+The adapter takes an application-owned database, a namespace, a clock and
+a secret of at least 32 bytes. Its default lease lasts one minute.
+Before a stored session presents a refresh token it durably removes that
+refresh token. A lost response can require signing in again while any
+still-valid access token remains usable. A later caller cannot replay the
+old refresh token and revoke the family. Subscribers receive access-token
+snapshots after the complete replacement commits.
+
 `DirectClient` performs discovery, confidential client-credentials exchanges
 and introspection over an injected HTTP transport. Endpoints require HTTPS.
 An explicit option permits plain HTTP to literal loopback IPs for development.

@@ -196,6 +196,8 @@ const implemented: Record<string, string> = {
   AuthenticatedEvent: "ClientAuthenticated and ClientEvent.Tokens",
   TokenRefreshedEvent: "ClientTokenRefreshed and ClientEvent.Tokens",
   LoggedOutEvent: "ClientLoggedOut and ClientEvent.Reason", ErrorEvent: "ClientFailed and ClientEvent.Err",
+  MemoryRefreshTokenStorage: "MemoryClientCredentialStore", MemoryTokenStorage: "MemoryClientCredentialStore",
+  RefreshTokenStorage: "ClientCredentialStore and ClientCredentialLease", TokenStorage: "ClientCredentialStore and ClientCredentialLease",
   OAuth2ClientEvent: "ClientEvent", OAuth2ClientEventListener: "ClientSession.Subscribe callback",
   TokenBundle: "ClientToken and ClientEvent.Tokens",
   Client: "Client", User: "User", Token: "Token",
