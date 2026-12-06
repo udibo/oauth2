@@ -51,3 +51,15 @@ cases:
     rule: "Rolls the claim back when the insert fails after it"
     kind: fault
     guards: "A claim that commits even though the token insert after it failed."
+  - id: code-exchange/independent-handles/exchanges-code-after-writer-closes
+    rule: "independent handles: exchanges a code saved through one handle after that handle closes"
+    kind: behavior
+    guards: "A durable store that keeps a code only in the connection that saved it, so the worker answering the token request cannot redeem it."
+  - id: code-exchange/independent-handles/hands-code-exactly-n-handles
+    rule: "independent handles: hands a code to exactly one of 8 independent handles exchanging it at once"
+    kind: race
+    guards: "A durable store whose exchange lets several workers with their own connections redeem one authorization code."
+  - id: code-exchange/independent-handles-not-covered
+    rule: "Not run across independent handles: a code's survival and single redemption across workers is not covered (no openHandle)"
+    kind: race
+    guards: "Documents that an in-memory or single-handle fixture leaves cross-worker redemption untested."

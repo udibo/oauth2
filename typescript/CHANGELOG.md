@@ -1,3 +1,9 @@
+## [0.111.0](https://github.com/udibo/oauth2/compare/0.110.0...0.111.0) (2026-12-06)
+
+### Features
+
+* **server:** carry an RFC 8693 actor from the code to the access token ([#640](https://github.com/udibo/oauth2/issues/640)) ([cd361aa](https://github.com/udibo/oauth2/commit/cd361aa190294585e338387dcbe67ae95c5f66e1))
+
 ## [0.110.0](https://github.com/udibo/oauth2/compare/0.109.0...0.110.0) (2026-12-06)
 
 ### ⚠ BREAKING CHANGES

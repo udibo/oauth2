@@ -25,3 +25,27 @@ struct RunALocalIdentityProvider;
 #[cfg(all(doctest, feature = "aws-lc-rs"))]
 #[doc = include_str!("../../../docs/guides/use-udibo.md")]
 struct UseUdibo;
+
+#[cfg(all(doctest, feature = "aws-lc-rs"))]
+#[doc = include_str!("../../../docs/guides/add-login.md")]
+struct AddLogin;
+
+#[cfg(all(doctest, feature = "aws-lc-rs"))]
+#[doc = include_str!("../../../docs/guides/add-mfa.md")]
+struct AddMfa;
+
+#[cfg(all(doctest, feature = "aws-lc-rs"))]
+#[doc = include_str!("../../../docs/guides/add-passkeys.md")]
+struct AddPasskeys;
+
+#[cfg(all(doctest, feature = "aws-lc-rs"))]
+#[doc = include_str!("../../../docs/guides/passwordless.md")]
+struct Passwordless;
+
+#[cfg(all(doctest, feature = "aws-lc-rs"))]
+#[doc = include_str!("../../../docs/guides/social-sign-in.md")]
+struct SocialSignIn;
+
+#[cfg(all(doctest, feature = "aws-lc-rs"))]
+#[doc = include_str!("../../../docs/guides/migrate-passwords.md")]
+struct MigratePasswords;

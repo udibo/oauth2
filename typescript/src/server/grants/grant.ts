@@ -138,21 +138,21 @@ export interface Grant<App extends OAuth2Types, Services = GrantServices<App>> {
    * Authenticates the client presenting this grant's token request and says
    * which check ran.
    */
-  authenticateClient(
+  authenticateClient: (
     tokenRequest: TokenRequest,
     services: Services,
-  ): Promise<AuthenticatedClient<App["client"]>>;
+  ) => Promise<AuthenticatedClient<App["client"]>>;
   /**
    * Exchanges the request for a token. `client` is what
    * {@linkcode authenticateClient} returned; `binding` carries the request's
    * verified DPoP key, when it had one.
    */
-  token(
+  token: (
     tokenRequest: TokenRequest,
     services: Services,
     client: AuthenticatedClient<App["client"]>,
     binding?: TokenRequestBinding,
-  ): Promise<Token<App>>;
+  ) => Promise<Token<App>>;
 }
 
 /**

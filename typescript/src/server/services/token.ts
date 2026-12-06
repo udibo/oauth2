@@ -68,7 +68,7 @@ export interface AccessTokenExtensions {
  */
 export interface TokenReader<App extends OAuth2Types> {
   /** Retrieves an existing token by access token string. */
-  getToken(accessToken: string): Promise<Token<App> | undefined>;
+  getToken: (accessToken: string) => Promise<Token<App> | undefined>;
 }
 
 /** Which kind of token a raw value names, as RFC 7009 §2.1 hints it. */
@@ -160,9 +160,9 @@ export interface RefreshTokenRequest<App extends OAuth2Types> {
  */
 export interface TokenGenerator<App extends OAuth2Types> {
   /** Mints an access token string for `request`. */
-  generateAccessToken(request: AccessTokenRequest<App>): Promise<string>;
+  generateAccessToken: (request: AccessTokenRequest<App>) => Promise<string>;
   /** Mints a refresh token string for `request`. */
-  generateRefreshToken(request: RefreshTokenRequest<App>): Promise<string>;
+  generateRefreshToken: (request: RefreshTokenRequest<App>) => Promise<string>;
 }
 
 /**
@@ -181,25 +181,25 @@ export interface TokenPolicy<App extends OAuth2Types> {
    * its place (RFC 6749 §3.3), and `{ kind: "reject" }` answers
    * `invalid_scope`.
    */
-  acceptedScope(
+  acceptedScope: (
     client: App["client"],
     user: App["user"] | undefined,
     scope?: Scope,
-  ): Promise<ScopeDecision>;
+  ) => Promise<ScopeDecision>;
 
   /** The expiry of a new access token, or `undefined` for none. */
-  accessTokenExpiresAt(
+  accessTokenExpiresAt: (
     client: App["client"],
     user: App["user"] | undefined,
     scope?: Scope,
-  ): Promise<Date | undefined>;
+  ) => Promise<Date | undefined>;
 
   /** The expiry of a new refresh token, or `undefined` for none. */
-  refreshTokenExpiresAt(
+  refreshTokenExpiresAt: (
     client: App["client"],
     user: App["user"],
     scope?: Scope,
-  ): Promise<Date | undefined>;
+  ) => Promise<Date | undefined>;
 
   /**
    * The absolute date a rotation family stops being refreshable, from the
@@ -213,12 +213,12 @@ export interface TokenPolicy<App extends OAuth2Types> {
    * `user` is the refreshed token's own: `undefined` when the store returns a
    * token that has none, so cap from the client alone in that case.
    */
-  refreshTokenFamilyExpiresAt(
+  refreshTokenFamilyExpiresAt: (
     client: App["client"],
     user: App["user"] | undefined,
     familyCreatedAt: Date,
     scope?: Scope,
-  ): Promise<Date | undefined>;
+  ) => Promise<Date | undefined>;
 }
 
 /**
@@ -250,13 +250,13 @@ export interface ResourcePolicy<App extends OAuth2Types> {
    * `Token.resource`. The device authorization and password grants do not
    * support resource indicators.
    */
-  acceptedResource(
+  acceptedResource: (
     client: App["client"],
     user: App["user"] | undefined,
     resource: string | undefined,
     scope: Scope | undefined,
     context: ResourcePolicyContext,
-  ): Promise<boolean>;
+  ) => Promise<boolean>;
 }
 
 /**
@@ -275,7 +275,9 @@ export interface TokenStore<App extends OAuth2Types> extends TokenReader<App> {
    * Retrieves an existing token by refresh token. The record's `accessToken`
    * is not read from this lookup and may be an empty string.
    */
-  getRefreshToken(refreshToken: string): Promise<RefreshToken<App> | undefined>;
+  getRefreshToken: (
+    refreshToken: string,
+  ) => Promise<RefreshToken<App> | undefined>;
 
   /**
    * Persists an access token that has no refresh token and returns the saved
@@ -287,13 +289,15 @@ export interface TokenStore<App extends OAuth2Types> extends TokenReader<App> {
    * authorization code and refresh grants also read a bound token back
    * through `getToken` and `getRefreshToken` to check it.
    */
-  save(token: Token<App> & { refreshToken?: undefined }): Promise<Token<App>>;
+  save: (
+    token: Token<App> & { refreshToken?: undefined },
+  ) => Promise<Token<App>>;
 
   /**
    * Persists an access token with its refresh token and returns the saved
    * record, under the same preservation rules as {@linkcode save}.
    */
-  saveRefreshToken(token: RefreshToken<App>): Promise<RefreshToken<App>>;
+  saveRefreshToken: (token: RefreshToken<App>) => Promise<RefreshToken<App>>;
 
   /**
    * Revokes a token by its raw value, as the revocation endpoint receives it.
@@ -309,7 +313,7 @@ export interface TokenStore<App extends OAuth2Types> extends TokenReader<App> {
    * answer. `runTokenStoreContractTests` races concurrent callers on one
    * refresh token to check it.
    */
-  revoke(value: string, tokenType: TokenTypeHint): Promise<boolean>;
+  revoke: (value: string, tokenType: TokenTypeHint) => Promise<boolean>;
 
   /**
    * Looks up a refresh token that has already been revoked/rotated out. The
@@ -326,9 +330,9 @@ export interface TokenStore<App extends OAuth2Types> extends TokenReader<App> {
    * recent tombstones here: a hidden tombstone also hides the family from a
    * sign-out racing the refresh, which then leaves the successor live.
    */
-  getRevokedRefreshToken(
+  getRevokedRefreshToken: (
     refreshToken: string,
-  ): Promise<RefreshToken<App> | undefined>;
+  ) => Promise<RefreshToken<App> | undefined>;
 
   /**
    * Revokes every token belonging to a rotation family — called by the
@@ -346,7 +350,7 @@ export interface TokenStore<App extends OAuth2Types> extends TokenReader<App> {
    * successor revoked. A store whose `rotate` can be paused between its claim
    * and its insert meets this by taking one per-family lock in both methods.
    */
-  revokeFamily(familyId: string): Promise<boolean>;
+  revokeFamily: (familyId: string) => Promise<boolean>;
 
   /**
    * Revokes every token issued to the user: access tokens, refresh tokens and
@@ -367,7 +371,7 @@ export interface TokenStore<App extends OAuth2Types> extends TokenReader<App> {
    * their own stores. `runTokenRotationContractTests` checks the race with
    * `rotate`.
    */
-  revokeByUser(userId: string): Promise<boolean>;
+  revokeByUser: (userId: string) => Promise<boolean>;
 }
 
 /**
@@ -429,11 +433,11 @@ export interface AuthorizationCodeTokenStore<
    * `runCodeExchangeContractTests` checks it under concurrent callers, with
    * the store's barrier wired between its claim and its insert.
    */
-  exchangeCode(
+  exchangeCode: (
     code: string,
     authorizationCode: AuthorizationCode<App>,
     token: Token<App>,
-  ): Promise<CodeExchange<Token<App>>>;
+  ) => Promise<CodeExchange<Token<App>>>;
 
   /**
    * Revokes all tokens issued with the given authorization code, called by the
@@ -471,11 +475,11 @@ export interface AuthorizationCodeTokenStore<
    *
    * @see https://datatracker.ietf.org/doc/html/rfc6819#section-4.4.1.1
    */
-  revokeCode(
+  revokeCode: (
     code: string,
     client?: App["client"],
     codeVerifierHash?: string,
-  ): Promise<boolean>;
+  ) => Promise<boolean>;
 }
 
 /**
@@ -505,11 +509,11 @@ export interface DeviceCodeTokenStore<
    * below 500 is read as `refused`; a `refused` error with a status of 500 or
    * more is read as a failure.
    */
-  exchangeDeviceCode(
+  exchangeDeviceCode: (
     deviceCode: string,
     authorization: DeviceAuthorization<App>,
     token: Token<App>,
-  ): Promise<CodeExchange<Token<App>>>;
+  ) => Promise<CodeExchange<Token<App>>>;
 }
 
 /**
@@ -538,17 +542,17 @@ export interface RefreshTokenStore<
    * `runTokenRotationContractTests` checks it under concurrent callers, with
    * the store's barrier wired between its claim and its insert.
    */
-  rotate(
+  rotate: (
     current: RefreshToken<App>,
     next: RefreshToken<App>,
-  ): Promise<RefreshToken<App> | undefined>;
+  ) => Promise<RefreshToken<App> | undefined>;
 
   /**
    * Whether the rotation family still has a live, unexpired refresh token.
    * Read by the refresh grant's `replayGraceSeconds`: while it answers
    * `false`, the grace never applies and every replay is treated as reuse.
    */
-  hasLiveRefreshToken(familyId: string): Promise<boolean>;
+  hasLiveRefreshToken: (familyId: string) => Promise<boolean>;
 
   /**
    * Whether `tombstone`, a record {@linkcode getRevokedRefreshToken} just
@@ -566,10 +570,10 @@ export interface RefreshTokenStore<
    * Implementing this never licenses hiding a tombstone from
    * `getRevokedRefreshToken`.
    */
-  isWithinReplayGrace(
+  isWithinReplayGrace: (
     tombstone: RefreshToken<App>,
     graceSeconds: number,
-  ): Promise<boolean>;
+  ) => Promise<boolean>;
 }
 
 /** Options for {@linkcode defaultTokenPolicy}. */

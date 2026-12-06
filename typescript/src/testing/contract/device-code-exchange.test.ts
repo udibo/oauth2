@@ -54,6 +54,7 @@ runDeviceCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
   addUser,
   addClient,
   exchangeAwaitsBarrier: false,
+  openHandle: (services) => services,
 });
 
 runDeviceCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
@@ -115,4 +116,28 @@ describe("runDeviceCodeExchangeContractTests catches a store whose racing call a
       ).toStrictEqual([...failing].sort());
     });
   }
+});
+
+describe("runDeviceCodeExchangeContractTests with openHandle", () => {
+  it("fails durable stores that lose an approval with its handle or hand it to two handles", async () => {
+    const run = await runSuiteInChild(
+      "src/testing/contract/_test_handle_device_code_exchange.ts",
+    );
+    const failed = run.tests
+      .filter((test) => test.status === "failed")
+      .map((test) => test.fullName)
+      .sort();
+
+    expect(
+      run.exitCode,
+      `the suite must fail these stores:\n${run.output}`,
+    ).not.toBe(0);
+    expect(failed).toStrictEqual(
+      [
+        "a durable device store that keeps approvals in each handle independent handles exchanges an authorization approved through one handle after that handle closes",
+        "a durable device store that keeps approvals in each handle independent handles hands an authorization to exactly one of 8 independent handles exchanging it at once",
+        "a durable store whose exchange reads the authorization, yields, then deletes it independent handles hands an authorization to exactly one of 8 independent handles exchanging it at once",
+      ].sort(),
+    );
+  });
 });

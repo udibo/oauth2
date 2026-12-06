@@ -13,12 +13,14 @@ publish = false
 axum = { workspace = true, features = ["http1", "json", "tokio"] }
 bytes.workspace = true
 http.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
 tower = { workspace = true, features = ["util"] }
 udibo-oauth2 = { workspace = true, features = ["aws-lc-rs", "authorization", "bff", "client", "resource", "reqwest"] }
-udibo-oauth2-axum = { path = "../udibo-oauth2-axum", features = ["authorization", "bff", "resource", "reqwest"] }
-udibo-oauth2-testing = { path = "../udibo-oauth2-testing", features = ["bff", "client", "tenant"] }
+udibo-oauth2-axum = { path = "../udibo-oauth2-axum", features = ["authorization", "bff", "identity", "resource", "reqwest"] }
+udibo-oauth2-identity = { workspace = true, features = ["argon2", "bcrypt", "scrypt"] }
+udibo-oauth2-testing = { path = "../udibo-oauth2-testing", features = ["bff", "client", "identity", "tenant"] }
 url.workspace = true
 
 [features]

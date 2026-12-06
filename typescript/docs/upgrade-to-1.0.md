@@ -108,6 +108,31 @@ token exchange recorded), and no `act` otherwise. An `act` member returned by
 **What to do:** nothing, unless your `userClaims` returned `act`. Return
 `actor` from `authenticateUser` instead.
 
+## Services typed for another client or user fail to compile
+
+`ClientService`, `UserService`, `AuthorizationCodeService`,
+`DeviceAuthorizationService`, `TokenReader`, `TokenStore` and its slices,
+`TokenPolicy`, `TokenGenerator`, `ResourcePolicy`, `Grant` and
+`IdentityUserStore` now declare their members as function properties instead
+of methods. TypeScript checks the parameters of
+function properties strictly, so `new AuthorizationServer({ resolve, grants })`
+now refuses, at compile time:
+
+- a `tokenService` typed for another client or user than `clientService`,
+  including a `clientService` typed wider than the other services;
+- a `clientService` whose `getUser` does not name the user type the other
+  services take;
+- a `tokenPolicy`, `tokenGenerator` or other grant service typed for another
+  user, when a slotted or `extra` grant uses it.
+
+Nothing changes at runtime, and classes that implement these interfaces with
+ordinary methods keep compiling.
+
+**What to do:** if the compiler now names one of your services, type it for
+the same `{ client; user }` as the others. An object literal or class whose
+parameters take a narrower client or user than the server's no longer stands
+in for these interfaces.
+
 ## Identity seams take plain names
 
 The interfaces an application implements to replace a built-in identity

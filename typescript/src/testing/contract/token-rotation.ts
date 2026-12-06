@@ -41,7 +41,7 @@ import {
 } from "../../server/services/token.ts";
 import type { UserService } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
-import { race } from "./_race.ts";
+import { CONCURRENT_CALLERS, race } from "./_race.ts";
 
 /**
  * The point inside a store's {@linkcode RefreshTokenStore.rotate} at which
@@ -132,6 +132,35 @@ export interface TokenRotationContractOptions<
    * a format other than a UUID. Defaults to `crypto.randomUUID()`.
    */
   makeFamilyId?(): string;
+  /**
+   * For a durable store that several processes share, opens a new handle
+   * onto the backing store this test's `makeServices` set up: the whole
+   * service set again, each with its own connection, as a fresh worker would
+   * build it. The suite then checks that a refresh token saved through one
+   * handle can be rotated after that handle closes, and that several other
+   * handles rotating it at once give it exactly one successor. Leave it out
+   * for an in-memory store; the suite registers an ignored case naming what
+   * is not covered.
+   *
+   * The suite opens up to 8 handles at once, so size a test pool for
+   * that many connections. The race case starts its calls on one event
+   * loop, so it only tests a driver that yields during the call; a
+   * synchronous driver needs its own multi-process test. A passing run
+   * without `openHandle` has not checked cross-connection behaviour.
+   */
+  openHandle?(
+    services: TokenRotationContractServices<App>,
+  ):
+    | Promise<TokenRotationContractServices<App>>
+    | TokenRotationContractServices<App>;
+  /**
+   * Closes a handle {@linkcode TokenRotationContractOptions.openHandle}
+   * opened, releasing its connections, even when the test fails. Defaults to
+   * doing nothing.
+   */
+  closeHandle?(
+    services: TokenRotationContractServices<App>,
+  ): Promise<void> | void;
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
   /**
@@ -214,11 +243,13 @@ export function runTokenRotationContractTests<
       },
     };
 
+    let services: TokenRotationContractServices<App>;
+
     beforeEach(async () => {
       armed = undefined;
       family = makeFamilyId();
       otherFamily = makeFamilyId();
-      const services = await options.makeServices(barriers);
+      services = await options.makeServices(barriers);
       clientService = services.clientService;
       tokenService = services.tokenService;
       user = makeUser(1);
@@ -692,6 +723,73 @@ export function runTokenRotationContractTests<
         (await rotate(parent, retry))?.refreshToken,
         "a failed rotation must release the family",
       ).toBe(retry.refreshToken);
+    });
+
+    describe("independent handles", () => {
+      const openHandle = options.openHandle;
+      if (!openHandle) {
+        it.skip("not run across independent handles — a refresh token's survival and single rotation across workers is not covered (no openHandle) [contract:token-rotation/independent-handles-not-covered]", () => {});
+        return;
+      }
+      const open = openHandle;
+
+      async function withHandles<T>(
+        count: number,
+        use: (handles: TokenRotationContractServices<App>[]) => Promise<T>,
+      ): Promise<T> {
+        const handles: TokenRotationContractServices<App>[] = [];
+        try {
+          while (handles.length < count) handles.push(await open(services));
+          return await use(handles);
+        } finally {
+          await Promise.all(
+            handles.map((handle) => options.closeHandle?.(handle)),
+          );
+        }
+      }
+
+      async function savedThroughClosedHandle(): Promise<RefreshToken<App>> {
+        const token = await member(family);
+        await withHandles(1, ([writer]) =>
+          writer!.tokenService.saveRefreshToken(token),
+        );
+        return token;
+      }
+
+      it("rotates a refresh token saved through one handle after that handle closes [contract:token-rotation/independent-handles/rotates-token-after-writer-closes]", async () => {
+        const parent = await savedThroughClosedHandle();
+        const successor = await member(family);
+        const rotated = await withHandles(1, ([reader]) =>
+          reader!.tokenService.rotate(parent, successor),
+        );
+        expect(
+          rotated?.refreshToken,
+          "a refresh token must outlive the worker connection that saved it",
+        ).toBe(successor.refreshToken);
+        expect(
+          await liveOf([parent.refreshToken, successor.refreshToken]),
+        ).toStrictEqual([successor.refreshToken]);
+      });
+
+      it(`gives a refresh token exactly one successor across ${CONCURRENT_CALLERS} independent handles rotating it at once [contract:token-rotation/independent-handles/one-successor-n-handles]`, async () => {
+        const parent = await savedThroughClosedHandle();
+        const successors = await Promise.all(
+          Array.from({ length: CONCURRENT_CALLERS }, () => member(family)),
+        );
+        const results = await withHandles(CONCURRENT_CALLERS, (handles) =>
+          Promise.all(
+            handles.map((handle, index) =>
+              handle.tokenService.rotate(parent, successors[index]!),
+            ),
+          ),
+        );
+        expect(
+          results.filter((result) => result !== undefined),
+          "workers with their own connections rotating one refresh token at " +
+            "once must not each mint a successor",
+        ).toHaveLength(1);
+        expect(await live([parent, ...successors])).toHaveLength(1);
+      });
     });
   });
 }

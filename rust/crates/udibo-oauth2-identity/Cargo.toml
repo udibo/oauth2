@@ -41,6 +41,7 @@ fips = ["udibo-oauth2/fips"]
 
 [package.metadata.docs.rs]
 # Every feature but `fips`, whose build needs Go and Perl.
+features = ["argon2", "bcrypt", "scrypt"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [lints]

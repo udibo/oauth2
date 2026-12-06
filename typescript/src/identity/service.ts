@@ -93,12 +93,12 @@ export interface IdentityUserStore<U extends IdentityUser> {
    * Create a user from a sign-up `profile` (your app's fields — validate them)
    * plus the hashed password credential.
    */
-  create(
+  create: (
     profile: Record<string, unknown>,
     credential: PasswordCredential,
-  ): Promise<U>;
+  ) => Promise<U>;
   /** Find a user by a sign-in identifier (email/username/phone). */
-  findByIdentifier(identifier: string): Promise<U | undefined>;
+  findByIdentifier: (identifier: string) => Promise<U | undefined>;
   /**
    * Find a user by email (password-reset / sign-in-link requests).
    *
@@ -107,7 +107,7 @@ export interface IdentityUserStore<U extends IdentityUser> {
    * was sent to to the same user. Normalize as at write time; a lookup that
    * case-folds lets a link requested with different casing still redeem.
    */
-  findByEmail(email: string): Promise<U | undefined>;
+  findByEmail: (email: string) => Promise<U | undefined>;
   /**
    * The email address stored for `user`, the one {@link findByEmail} matched.
    * {@link IdentityService.requestPasswordReset},
@@ -123,7 +123,7 @@ export interface IdentityUserStore<U extends IdentityUser> {
    * typed address, lower-cased, so pass one normalized the way
    * `findByEmail` folds it when that fold goes beyond letter case.
    */
-  emailOf(user: U): string | undefined | Promise<string | undefined>;
+  emailOf: (user: U) => string | undefined | Promise<string | undefined>;
   /**
    * The user's stored password credential, or `undefined`.
    *
@@ -134,9 +134,12 @@ export interface IdentityUserStore<U extends IdentityUser> {
    * that lost the compare-and-set, so a stale read lets a password retired by
    * the winning write still sign in.
    */
-  getCredential(userId: string): Promise<PasswordCredential | undefined>;
+  getCredential: (userId: string) => Promise<PasswordCredential | undefined>;
   /** Replace the user's password credential (reset / change). */
-  setCredential(userId: string, credential: PasswordCredential): Promise<void>;
+  setCredential: (
+    userId: string,
+    credential: PasswordCredential,
+  ) => Promise<void>;
   /**
    * Complete a password reset in one transaction: replace the credential,
    * drop any imported hash, and revoke **every** session of the user. Return
@@ -150,10 +153,10 @@ export interface IdentityUserStore<U extends IdentityUser> {
    * this commits, for session state outside the transaction, such as a cache.
    * Its `revokeAllByUser` then finds nothing left in the shared database.
    */
-  resetCredential(
+  resetCredential: (
     userId: string,
     credential: PasswordCredential,
-  ): Promise<number>;
+  ) => Promise<number>;
   /**
    * Atomically replace the credential only if it still equals `expected`.
    * `undefined` expects no native credential, for an imported-password upgrade.
@@ -169,12 +172,12 @@ export interface IdentityUserStore<U extends IdentityUser> {
    * it. Sign-in calls it for automatic rehash and imported credential
    * upgrades.
    */
-  replaceCredential(
+  replaceCredential: (
     userId: string,
     expected: PasswordCredential | undefined,
     credential: PasswordCredential,
     binding?: ReplaceCredentialBinding,
-  ): Promise<boolean>;
+  ) => Promise<boolean>;
   /**
    * Mark the user's email verified. {@link IdentityService.verifyEmail} calls
    * it before spending the verification link.
@@ -190,7 +193,7 @@ export interface IdentityUserStore<U extends IdentityUser> {
    * Must be idempotent: it runs before the single-use token is consumed, so a
    * retried link calls it again.
    */
-  markEmailVerified(userId: string, email?: string): Promise<void>;
+  markEmailVerified: (userId: string, email?: string) => Promise<void>;
   /**
    * The user's imported foreign password hash (bcrypt/argon2/PBKDF2/… PHC
    * string), or `null` once migrated or never imported. A store that never
@@ -201,7 +204,7 @@ export interface IdentityUserStore<U extends IdentityUser> {
    * a wrong password never falls back to the imported hash). Only consulted
    * when `legacyVerifiers` is set.
    */
-  getLegacyCredential(userId: string): Promise<string | null>;
+  getLegacyCredential: (userId: string) => Promise<string | null>;
   /**
    * Drop the user's imported foreign hash once it is superseded — after a
    * successful upgrade-on-login and after {@link IdentityService.resetPassword}.
@@ -211,7 +214,7 @@ export interface IdentityUserStore<U extends IdentityUser> {
    * once per user per supersession; a store that never imported passwords
    * does nothing.
    */
-  clearLegacyCredential(userId: string): Promise<void>;
+  clearLegacyCredential: (userId: string) => Promise<void>;
 }
 
 /**
@@ -701,10 +704,10 @@ type AuthenticateOutcome =
 type LegacyCheck = "verified" | "rejected" | "not_checked";
 
 interface SignInAttempt {
-  admit(): Promise<boolean>;
-  fail(): Promise<void>;
-  release(): Promise<void>;
-  abandon(): Promise<void>;
+  admit: () => Promise<boolean>;
+  fail: () => Promise<void>;
+  release: () => Promise<void>;
+  abandon: () => Promise<void>;
 }
 
 const NOT_CHECKED = Symbol("not checked");

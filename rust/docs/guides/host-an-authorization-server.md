@@ -212,8 +212,11 @@ endpoint the library saves only the code; the consent hook sees the actor in
 never remember it as the user's. Refuse device approvals and credential
 changes in your own routes while someone acts as a user, and report the
 acting person's sign-in in `authentication_context`. The
-`udibo-oauth2-identity` crate supplies the sign-in itself: passwords, MFA,
-passkeys, sign-in links and external providers, behind one `IdentityService`.
+`udibo-oauth2-identity` crate supplies the sign-in itself: see
+[Add login over your database](add-login.md), then [MFA](add-mfa.md),
+[passkeys](add-passkeys.md), [passwordless sign-in](passwordless.md),
+[external sign-in](social-sign-in.md) and
+[password migration](migrate-passwords.md).
 
 A consent step is a second hook, `HandleConsent`. Leave it out for your own
 first-party clients; add it before third-party clients can ask for access.

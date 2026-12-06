@@ -5,7 +5,7 @@ import type { OAuth2Types } from "../../models/types.ts";
  */
 export interface ClientService<App extends OAuth2Types> {
   /** Retrieves a client by ID. */
-  get(id: string): Promise<App["client"] | undefined>;
+  get: (id: string) => Promise<App["client"] | undefined>;
 
   /**
    * Authenticates a client from the credentials a request presented, resolving
@@ -38,15 +38,15 @@ export interface ClientService<App extends OAuth2Types> {
    * @param secret The presented `client_secret`, omitted when the request
    * carried none.
    */
-  getAuthenticated(
+  getAuthenticated: (
     id: string,
     secret?: string,
-  ): Promise<App["client"] | undefined>;
+  ) => Promise<App["client"] | undefined>;
 
   /**
    * Resolves the user a client-credentials token acts for. Resolving
    * `undefined` is the conformant case and yields a user-less machine token;
    * see `ClientCredentialsGrant` before mapping a client to a human user.
    */
-  getUser(client: App["client"]): Promise<App["user"] | undefined>;
+  getUser: (client: App["client"]) => Promise<App["user"] | undefined>;
 }

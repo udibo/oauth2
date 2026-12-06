@@ -28,10 +28,13 @@ mod bcrypt_verifier;
 mod scrypt_verifier;
 
 #[cfg(feature = "argon2")]
+#[cfg_attr(docsrs, doc(cfg(feature = "argon2")))]
 pub use self::argon2_verifier::Argon2Verifier;
 #[cfg(feature = "bcrypt")]
+#[cfg_attr(docsrs, doc(cfg(feature = "bcrypt")))]
 pub use self::bcrypt_verifier::BcryptVerifier;
 #[cfg(feature = "scrypt")]
+#[cfg_attr(docsrs, doc(cfg(feature = "scrypt")))]
 pub use self::scrypt_verifier::ScryptVerifier;
 
 /// The verifier did not check the password at all, as distinct from finding
