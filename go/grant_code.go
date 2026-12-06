@@ -81,6 +81,8 @@ type ConsentResult struct {
 }
 
 type AuthorizationCodeGrant struct {
+	GrantSettings
+	ResourcePolicy ResourcePolicy
 	// Authenticate and Consent are the separate login and consent callbacks.
 	// Use them in place of Approve. Without Consent, Authenticate must report
 	// prior authorization for the accepted scope.
@@ -397,35 +399,98 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 			sub.Scope = consent.Scope
 		}
 	}
-	resource, err := acceptedResource(r.Context(), s.options.Services.ResourcePolicy, sub, "authorization_code", q)
+	resource, err := acceptedResource(r.Context(), grantResourcePolicy(grant.ResourcePolicy, s.options.Services.ResourcePolicy), sub, "authorization_code", q)
 	if err != nil {
 		return authorizationResult{}, err
 	}
-	if method == "S256" && len(challenge) != 43 {
-		return authorizationResult{}, oauthFailure("invalid_request")
-	}
-	value, expiry, err := s.options.AuthorizationCode.IssueCode(r.Context(), sub)
+	code, err := s.saveApprovedCode(r.Context(), AuthorizationCode{Resource: resource, GrantSubject: sub, RedirectURI: q.Get("redirect_uri"), Challenge: challenge, ChallengeMethod: method, Nonce: q.Get("nonce"), Authentication: approval.Authentication})
 	if err != nil {
 		return authorizationResult{}, err
-	}
-	if value == "" || StoredExpired(s.options.Services.Clock(), &expiry, 0) {
-		return authorizationResult{}, errors.New("authorization code issuer returned an empty or expired code")
-	}
-	code := AuthorizationCode{Resource: resource, GrantSubject: sub, Code: value, RedirectURI: q.Get("redirect_uri"), Challenge: challenge, ChallengeMethod: method, Nonce: q.Get("nonce"), Authentication: copyAuth(approval.Authentication), ExpiresAt: expiry}
-	if err = s.options.Services.AuthorizationCodes.SaveAuthorizationCode(r.Context(), code); err != nil {
-		return authorizationResult{}, err
-	}
-	if resource != "" {
-		saved, err := s.options.Services.AuthorizationCodes.GetAuthorizationCode(r.Context(), code.Code)
-		if err != nil {
-			return authorizationResult{}, err
-		}
-		if saved == nil || saved.Resource != resource {
-			_, err = s.options.Services.AuthorizationCodes.ConsumeAuthorizationCode(r.Context(), code.Code)
-			return authorizationResult{}, errors.Join(errors.New("authorization store lost the requested resource"), err)
-		}
 	}
 	return authorizationResult{code: code.Code}, nil
+}
+
+// GenerateAuthorizationCode saves a code after a trusted application has
+// authenticated the user and obtained consent for Scope. The server verifies
+// the client's registration, PKCE, resource policy and scope ceiling. Supplied
+// Code and ExpiresAt values are ignored in favor of the configured issuer.
+func (s *AuthorizationServer) GenerateAuthorizationCode(ctx context.Context, approved AuthorizationCode) (*AuthorizationCode, error) {
+	grant := s.options.AuthorizationCode
+	if grant == nil || approved.Client == nil || approved.User == nil {
+		return nil, errors.New("missing authorization grant, client or user")
+	}
+	reg, err := lookupRegistration(ctx, s.options.Services.Clients, approved.Client.ClientID())
+	if err != nil {
+		return nil, err
+	}
+	if reg == nil || reg.Client == nil || reg.Client.ClientID() != approved.Client.ClientID() || !slices.Contains(reg.GrantTypes, AuthorizationCodeGrantType) {
+		return nil, oauthFailure("unauthorized_client")
+	}
+	if safeEndpoint(approved.RedirectURI, s.options.AllowLoopbackHTTP) != nil {
+		return nil, oauthFailure("invalid_request")
+	}
+	if _, ok := MatchRedirectURI(reg.RedirectURIs, approved.RedirectURI, s.options.IsPublicSuffix); !ok {
+		return nil, oauthFailure("invalid_request")
+	}
+	approved.Client = reg.Client
+	if _, err = approved.Subject(); err != nil {
+		return nil, err
+	}
+	if err = validateUserID(ctx, s.options.Services.Clients, approved.User); err != nil {
+		return nil, err
+	}
+	if s.scopes.Present() && !s.scopes.Contains(approved.Scope) {
+		return nil, oauthFailure("invalid_scope")
+	}
+	if approved.Scope.Has("openid") && (s.options.SigningKeys == nil || reg.IDTokenAlgorithm != "" && !slices.Contains(s.options.SigningKeys.algorithms, reg.IDTokenAlgorithm)) {
+		return nil, oauthFailure("invalid_scope")
+	}
+	approved.Scope, err = approvedBoundScope(ctx, s.options.Services.Policy, approved.GrantSubject)
+	if err != nil {
+		return nil, err
+	}
+	q := url.Values{}
+	if approved.Resource != "" {
+		q.Set("resource", approved.Resource)
+	}
+	approved.Resource, err = acceptedResource(ctx, grantResourcePolicy(grant.ResourcePolicy, s.options.Services.ResourcePolicy), approved.GrantSubject, AuthorizationCodeGrantType, q)
+	if err != nil {
+		return nil, err
+	}
+	return s.saveApprovedCode(ctx, approved)
+}
+
+func (s *AuthorizationServer) saveApprovedCode(ctx context.Context, code AuthorizationCode) (*AuthorizationCode, error) {
+	grant := s.options.AuthorizationCode
+	if code.ChallengeMethod == "" {
+		code.ChallengeMethod = "S256"
+	}
+	if grant.ExtraChallengeMethods.Lookup(code.ChallengeMethod) == nil || !ValidCodeChallenge(code.Challenge, code.ChallengeMethod) || code.ChallengeMethod == "S256" && len(code.Challenge) != 43 {
+		return nil, oauthFailure("invalid_request")
+	}
+	value, expiry, err := grant.IssueCode(ctx, code.GrantSubject)
+	if err != nil {
+		return nil, err
+	}
+	if value == "" || StoredExpired(s.options.Services.Clock(), &expiry, 0) {
+		return nil, errors.New("authorization code issuer returned an empty or expired code")
+	}
+	code.Code, code.ExpiresAt, code.Authentication = value, expiry, copyAuth(code.Authentication)
+	store := s.options.Services.AuthorizationCodes
+	if err = store.SaveAuthorizationCode(ctx, code); err != nil {
+		return nil, err
+	}
+	if code.Resource != "" {
+		saved, err := store.GetAuthorizationCode(ctx, code.Code)
+		if err != nil {
+			return nil, err
+		}
+		if saved == nil || saved.Resource != code.Resource {
+			_, err = store.ConsumeAuthorizationCode(ctx, code.Code)
+			return nil, errors.Join(errors.New("authorization store lost the requested resource"), err)
+		}
+	}
+	return &code, nil
 }
 
 func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
@@ -481,10 +546,10 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 	if code.User == nil || code.Client == nil || code.Client.ClientID() != c.Registration.Client.ClientID() || !g.ExtraChallengeMethods.verify(verifier, code.Challenge, code.ChallengeMethod) || code.RedirectURI == "" || code.RedirectURI != r.Form.Get("redirect_uri") {
 		return refused(oauthFailure("invalid_grant"))
 	}
-	if err := checkBoundResource(s.ResourcePolicy, r.Form, code.Resource); err != nil {
+	if err := checkBoundResource(grantResourcePolicy(g.ResourcePolicy, s.ResourcePolicy) != nil, r.Form, code.Resource); err != nil {
 		return refused(err)
 	}
-	t, err := s.GenerateToken(ctx, AccessTokenRequest{GrantSubject: code.GrantSubject, Resource: code.Resource, Authentication: copyAuth(code.Authentication), Confirmation: r.Confirmation}, TokenGenerationOptions{AllowRefresh: s.RefreshTokens != nil && slices.Contains(c.Registration.GrantTypes, "refresh_token")})
+	t, err := s.GenerateToken(ctx, AccessTokenRequest{GrantSubject: code.GrantSubject, Resource: code.Resource, Authentication: copyAuth(code.Authentication), Confirmation: r.Confirmation}, TokenGenerationOptions{AllowRefresh: g.allowsRefresh(s, c)})
 	if err != nil {
 		var overBudget *TokenSizeError
 		if errors.As(err, &overBudget) {

@@ -23,6 +23,7 @@ type DeviceAuthorizationStore interface {
 // DeviceCodeGrant sends the user to the host's authenticated consent page.
 // Lifetime defaults to 30 minutes and Interval to five seconds.
 type DeviceCodeGrant struct {
+	GrantSettings
 	VerificationURI    string
 	Lifetime, Interval time.Duration
 }
@@ -59,7 +60,7 @@ func (s *AuthorizationServer) startDevice(ctx context.Context, c *AuthenticatedC
 	return map[string]any{"device_code": d.DeviceCode, "user_code": d.UserCode, "expires_in": int64(grant.Lifetime / time.Second), "interval": int64(grant.Interval / time.Second), "verification_uri": grant.VerificationURI}, nil
 }
 
-func (DeviceCodeGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
+func (g DeviceCodeGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
 	presented := r.Form.Get("device_code")
 	if presented == "" {
 		return nil, oauthFailure("invalid_request")
@@ -96,7 +97,7 @@ func (DeviceCodeGrant) Exchange(ctx context.Context, s ServerServices, c *Authen
 		}
 		return nil, err
 	}
-	t, err := s.GenerateToken(ctx, AccessTokenRequest{GrantSubject: sub, Confirmation: r.Confirmation}, TokenGenerationOptions{AllowRefresh: s.RefreshTokens != nil && slices.Contains(c.Registration.GrantTypes, "refresh_token")})
+	t, err := s.GenerateToken(ctx, AccessTokenRequest{GrantSubject: sub, Confirmation: r.Confirmation}, TokenGenerationOptions{AllowRefresh: g.allowsRefresh(s, c)})
 	if err != nil {
 		return nil, err
 	}

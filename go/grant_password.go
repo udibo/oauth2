@@ -3,7 +3,6 @@ package oauth2
 import (
 	"context"
 	"errors"
-	"slices"
 )
 
 // UserService resolves application users and verifies password credentials. An
@@ -17,6 +16,7 @@ type UserService interface {
 // confidential clients. Authenticate verifies the credentials through the
 // host's identity service and returns nil for an unknown user or bad password.
 type PasswordGrant struct {
+	GrantSettings
 	Authenticate func(ctx context.Context, client Client, username, password string) (User, error)
 }
 
@@ -48,7 +48,7 @@ func (g PasswordGrant) Exchange(ctx context.Context, s ServerServices, c *Authen
 	if err != nil {
 		return nil, err
 	}
-	t, err := s.GenerateToken(ctx, AccessTokenRequest{GrantSubject: sub, Confirmation: r.Confirmation}, TokenGenerationOptions{AllowRefresh: s.RefreshTokens != nil && slices.Contains(c.Registration.GrantTypes, "refresh_token")})
+	t, err := s.GenerateToken(ctx, AccessTokenRequest{GrantSubject: sub, Confirmation: r.Confirmation}, TokenGenerationOptions{AllowRefresh: g.allowsRefresh(s, c)})
 	if err != nil {
 		return nil, err
 	}

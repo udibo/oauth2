@@ -130,24 +130,24 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `capAtFamilyExpiry` | TokenGenerationOptions.FamilyExpiresAt (before signing) | Available |
 | `generateToken` | ServerServices.GenerateToken | Available |
 | `GenerateTokenRequest` | AccessTokenRequest and TokenGenerationOptions | Available |
-| `Grant` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `GrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `GrantServiceRequirements` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `grantServiceRequirements` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `Grant` | ServerGrant and GrantResponseOptions | Available |
+| `GrantOptions` | GrantSettings and ServerServices.Clock | Available |
+| `GrantServiceRequirements` | typed ServerServices store slices and GrantResponseOptions.ValidateServices | Available |
+| `grantServiceRequirements` | NewAuthorizationServer and GrantResponseOptions.ValidateServices | Available |
 | `GrantServices` | ServerServices | Available |
-| `GrantSettings` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `grantSettings` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `GrantSettings` | GrantSettings | Available |
+| `grantSettings` | zero-value GrantSettings and the resolved server clock | Available |
 | `parseScope` | ParseScope | Available |
 | `saveIssuedToken` | TokenStore.Save (atomic access and refresh pair) | Available |
-| `TokenRequest` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `TokenRequest` | GrantRequest.Request and Form | Available |
 | `TokenRequestBinding` | GrantRequest.Confirmation | Available |
 | `AuthorizationCodeGrant` | AuthorizationCodeGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `AuthorizationCodeGrantOptions` | AuthorizationCodeGrant.Approve and AuthorizationServerOptions | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
-| `AuthorizationCodeGrantServices` | ServerServices and AuthorizationCodeStore | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `AuthorizationCodeGrantServices` | ServerServices and AuthorizationCodeStore | Available |
 | `CodeReuseEvent` | CodeReuseEvent | Available |
-| `GenerateAuthorizationCodeOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `GenerateAuthorizationCodeOptions` | AuthorizationCode passed to AuthorizationServer.GenerateAuthorizationCode | Available |
 | `ClientCredentialsGrant` | ClientCredentialsGrant | Available |
-| `ClientCredentialsGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `ClientCredentialsGrantOptions` | ClientCredentialsGrant.ResourcePolicy | Available |
 | `ClientCredentialsGrantServices` | ServerServices | Available |
 | `checkClientTokenSizes` | CheckClientTokenSizes | Available |
 | `CheckClientTokenSizesOptions` | TokenSizeOptions | Available |
@@ -172,21 +172,21 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `TokenSize` | TokenSize | Available |
 | `verifyJwt` | VerifyJWT | Available |
 | `VerifyJwtOptions` | JWTVerificationOptions; AuthorizationServer end-session handler for expired logout hints | Available |
-| `RefreshTokenGrant` | RefreshTokenGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
-| `RefreshTokenGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `RefreshTokenGrantServices` | ServerServices and RefreshTokenStore | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `RefreshTokenGrant` | RefreshTokenGrant | Available |
+| `RefreshTokenGrantOptions` | RefreshTokenGrant | Available |
+| `RefreshTokenGrantServices` | ServerServices and RefreshTokenStore | Available |
 | `TokenReuseEvent` | RefreshFamilyEvent | Available |
-| `PasswordGrant` | PasswordGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
-| `PasswordGrantOptions` | PasswordGrant.Authenticate | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
-| `PasswordGrantServices` | ServerServices and PasswordGrant.Authenticate | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
-| `DeviceAuthorizationGrant` | DeviceCodeGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
-| `DeviceAuthorizationGrantOptions` | DeviceCodeGrant fields | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
-| `DeviceAuthorizationGrantServices` | ServerServices and DeviceAuthorizationStore | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `PasswordGrant` | PasswordGrant | Available |
+| `PasswordGrantOptions` | PasswordGrant | Available |
+| `PasswordGrantServices` | ServerServices and PasswordGrant.Authenticate | Available |
+| `DeviceAuthorizationGrant` | DeviceCodeGrant | Available |
+| `DeviceAuthorizationGrantOptions` | DeviceCodeGrant | Available |
+| `DeviceAuthorizationGrantServices` | ServerServices and DeviceAuthorizationStore | Available |
 | `TokenExchangeGrant` | TokenExchangeGrant | Available |
-| `TokenExchangeContext` | TokenExchangeContext | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `TokenExchangeContext` | TokenExchangeContext | Available |
 | `TokenExchangeEvent` | TokenExchangeEvent | Available |
 | `TokenExchangeGrantOptions` | TokenExchangeGrant and ServerServices.ResourcePolicy | Available |
-| `TokenExchangeGrantServices` | ServerServices | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `TokenExchangeGrantServices` | ServerServices | Available |
 | `AccessTokenExtensions` | AccessTokenRequest.Actor and Confirmation | Available |
 | `AccessTokenRequest` | AccessTokenRequest | Available |
 | `AuthorizationCodeTokenStore` | AuthorizationCodeTokenStore | Available |
