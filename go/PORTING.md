@@ -602,6 +602,11 @@ construction and shares one signed assertion across concurrent exchanges.
 Lifetimes and renewal windows use whole-second Go durations. An injected
 clock governs renewal and prevents reuse of a future-dated cached assertion.
 
+Use `bff.TestSessions{Handler: h}` to seed browser tests with the same
+session store and clock as the live handler. Its methods take and return
+`*http.Cookie` for use with `Request.AddCookie`. After forcing expiry,
+use the returned cookie because a sealed session rotates on update.
+
 Use `bff.SafeReturnTo` for an application-controlled fallback and
 `bff.LoginContinuation` to resume an in-flight authorization request with
 its original state. The default limit is 2048 UTF-16 code units. The BFF
@@ -623,6 +628,12 @@ For configurable authorization-code generation, pass an
 random credential using the server clock and a ten-minute lifetime. Issuing
 the value and storing the approved record are separate operations. An
 expired or empty result fails before the store commits.
+
+`NewResourceHandler` accepts a fixed token reader or a per-request resolver.
+Set the DPoP origin from trusted application configuration. A form-encoded
+POST may carry a bearer token within the configured byte limit. The route
+can read the original body. An explicit Authorization field must be valid.
+The BearerHandler and DPoPHandler convenience functions accept headers only.
 
 For request-specific issuers or services, mount an `AuthorizationServerResolver`
 as an HTTP handler. It selects one configured server for the whole request.
