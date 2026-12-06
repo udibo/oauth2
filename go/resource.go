@@ -304,11 +304,16 @@ func protectedHandler(reader TokenReader, clock Clock, allows func(Scope) bool, 
 			}
 			_, err := verifier.Verify(r.Context(), proofs[0], r.Method, target, credential, t.Confirmation.Thumbprint)
 			if err != nil {
-				var refusal *Error
-				if errors.As(err, &refusal) && refusal.Code() == "invalid_dpop_proof" {
+				refusal := ProtocolError(err)
+				switch refusal.Code() {
+				case "use_dpop_nonce":
+					w.Header().Set("WWW-Authenticate", `DPoP realm="`+settings.realm+`", algs="ES256", error="use_dpop_nonce"`)
+					unauthorized, _ := newError(ErrorOptions{Code: refusal.Code(), Headers: refusal.problem.Headers()}, http.StatusUnauthorized)
+					_ = unauthorized.Write(w, settings.format)
+				case "invalid_dpop_proof":
 					fail("invalid_token", false)
-				} else {
-					_ = ProtocolError(err).Write(w, settings.format)
+				default:
+					_ = refusal.Write(w, settings.format)
 				}
 				return
 			}

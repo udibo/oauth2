@@ -129,6 +129,7 @@ type AuthorizationServerOptions struct {
 	// client may inspect only its own tokens.
 	CanIntrospect func(context.Context, *AuthenticatedClient, *Token, TokenHint) (bool, error)
 
+	ProofPolicy       DPoPProofPolicy
 	Replay            DPoPReplayStore
 	Nonce             DPoPNoncePolicy
 	Issuer            string
@@ -167,9 +168,11 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	if o.EndSession != nil && o.HandleEndSession != nil {
 		return nil, errors.New("configure only one end-session callback")
 	}
-	if o.Nonce != nil && o.Replay == nil {
-		return nil, errors.New("nonce policy requires a replay store")
+	policy, err := o.ProofPolicy.snapshot(o.Replay, o.Nonce)
+	if err != nil {
+		return nil, err
 	}
+	o.ProofPolicy = policy
 	budgets, err := o.TokenBudgets.resolve()
 	if err != nil {
 		return nil, err
@@ -296,7 +299,7 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		if o.Replay == nil {
 			server.userInfoHandler = BearerHandler(s.Tokens, s.Clock, []string{"openid"}, next)
 		} else {
-			server.userInfoHandler = protectedHandler(s.Tokens, s.Clock, func(scope Scope) bool { return scope.Has("openid") }, next, "", &DPoPVerifier{Clock: s.Clock, Replay: o.Replay}, resourceProtection{realm: "resource", proofTarget: server.EndpointURL(EndpointUserInfo)})
+			server.userInfoHandler = protectedHandler(s.Tokens, s.Clock, func(scope Scope) bool { return scope.Has("openid") }, next, "", &DPoPVerifier{Clock: s.Clock, Replay: o.Replay, Nonce: o.Nonce, Policy: policy}, resourceProtection{realm: "resource", proofTarget: server.EndpointURL(EndpointUserInfo)})
 		}
 	} else if o.endSessionEnabled() || o.UserInfoClaims != nil {
 		return nil, errors.New("OpenID endpoints require signing keys")
@@ -370,7 +373,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 			doc["prompt_values_supported"] = []string{"none", "login", "consent"}
 		}
 		if s.options.Replay != nil {
-			doc["dpop_signing_alg_values_supported"] = []string{"ES256"}
+			doc["dpop_signing_alg_values_supported"] = DPoPSigningAlgorithms()
 		}
 		if s.options.ClaimsSupported != nil {
 			doc["claims_supported"] = s.options.ClaimsSupported
@@ -471,12 +474,12 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 			if len(proofs) != 1 || s.options.Replay == nil {
 				return nil, oauthFailure("invalid_dpop_proof")
 			}
-			verifier := DPoPVerifier{Clock: services.Clock, Replay: s.options.Replay, Nonce: s.options.Nonce}
-			jkt, err := verifier.Verify(ctx, proofs[0], "POST", s.EndpointURL(EndpointToken), "", "")
+			verifier := DPoPVerifier{Clock: services.Clock, Replay: s.options.Replay, Nonce: s.options.Nonce, Policy: s.options.ProofPolicy}
+			proof, err := verifier.VerifyProof(ctx, proofs[0], DPoPProofTarget{Method: "POST", URL: s.EndpointURL(EndpointToken), Client: client.Registration.Client})
 			if err != nil {
 				return nil, err
 			}
-			req.Confirmation = &Confirmation{Thumbprint: jkt}
+			req.Confirmation = &Confirmation{Thumbprint: proof.Thumbprint}
 		} else if client.Registration.RequireDPoP {
 			return nil, oauthFailure("invalid_dpop_proof")
 		}

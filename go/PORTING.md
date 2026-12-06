@@ -125,6 +125,12 @@ requests during rotation. A failed refresh reaches the caller as an
 operational error. RS256 signing accepts crypto.Signer for hardware-backed
 keys and uses the reference member ordering for deterministic shared vectors.
 
+`DPoPVerifier.VerifyProof` returns the verified public key and thumbprint.
+Issuer and resource handlers snapshot the configured proof age and future
+clock skew. A nonce policy can select authenticated token-endpoint clients.
+Resource requests pass no client and return HTTP 401 with the new nonce.
+The replay record remains live for the entire configured acceptance window.
+
 DPoP uses a P-256 signing key supplied by the application. Proofs bind the
 method, public URL and, for resource requests, the access token. The resource
 handler builds the expected URL from its configured public origin and checks

@@ -23,6 +23,8 @@ type ResourceContext struct {
 // ResourceServerOptions configures a protected handler. Supply Services or
 // Resolve. MaxTokenBodyBytes defaults to 16 KiB for form-encoded POST bodies.
 type ResourceServerOptions struct {
+	ProofPolicy       DPoPProofPolicy
+	Nonce             DPoPNoncePolicy
 	Services          *ResourceContext
 	Resolve           func(context.Context, *http.Request) (ResourceContext, error)
 	Clock             Clock
@@ -38,6 +40,10 @@ type ResourceServerOptions struct {
 func NewResourceHandler(o ResourceServerOptions, next http.Handler) (http.Handler, error) {
 	if (o.Services == nil) == (o.Resolve == nil) || o.Clock == nil || next == nil {
 		return nil, errors.New("one resource configuration, a clock and a handler are required")
+	}
+	policy, err := o.ProofPolicy.snapshot(o.Replay, o.Nonce)
+	if err != nil {
+		return nil, err
 	}
 	if o.ClockSkew < 0 || o.MaxTokenBodyBytes < 0 || o.MaxTokenBodyBytes == math.MaxInt64 || (o.ErrorFormat != OAuthFormat && o.ErrorFormat != ProblemDetailsFormat) {
 		return nil, errors.New("invalid resource verification options")
@@ -67,7 +73,7 @@ func NewResourceHandler(o ResourceServerOptions, next http.Handler) (http.Handle
 			if err != nil {
 				return nil, err
 			}
-			verifier = &DPoPVerifier{Clock: o.Clock, Replay: o.Replay}
+			verifier = &DPoPVerifier{Clock: o.Clock, Replay: o.Replay, Policy: policy, Nonce: o.Nonce}
 		}
 		return protectedHandler(s.Tokens, o.Clock, o.Scope.allows, next, origin, verifier, settings), nil
 	}

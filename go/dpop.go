@@ -116,7 +116,56 @@ func (k *DPoPKey) Proof(clock Clock, method, target, access, nonce string) (stri
 // DPoPNoncePolicy validates a nonce or returns a fresh challenge value.
 type DPoPNoncePolicy func(context.Context, string) (accepted bool, challenge string, err error)
 
+// DPoPSigningAlgorithms returns the algorithms accepted for proof keys.
+func DPoPSigningAlgorithms() []string { return []string{"ES256"} }
+
+// DPoPProofPolicy sets the proof time window and selects clients that require
+// the configured server nonce. Resource requests pass a nil client.
+type DPoPProofPolicy struct {
+	// Nil selects 60 seconds for age and 5 seconds for future skew.
+	MaxAge, MaxFuture *time.Duration
+	NonceRequired     func(context.Context, Client) (bool, error)
+}
+
+func (p DPoPProofPolicy) window() (time.Duration, time.Duration, error) {
+	age, future := 60*time.Second, 5*time.Second
+	if p.MaxAge != nil {
+		age = *p.MaxAge
+	}
+	if p.MaxFuture != nil {
+		future = *p.MaxFuture
+	}
+	if age < 0 || future < 0 {
+		return 0, 0, errors.New("negative DPoP time window")
+	}
+	return age, future, nil
+}
+
+func (p DPoPProofPolicy) snapshot(replay DPoPReplayStore, nonce DPoPNoncePolicy) (DPoPProofPolicy, error) {
+	if replay == nil && (nonce != nil || p.MaxAge != nil || p.MaxFuture != nil) || p.NonceRequired != nil && nonce == nil {
+		return p, errors.New("DPoP policy requires a replay store and a nonce provider when selecting clients")
+	}
+	_, _, err := p.window()
+	p.MaxAge, p.MaxFuture = copyPtr(p.MaxAge), copyPtr(p.MaxFuture)
+	return p, err
+}
+
+// DPoPProofTarget binds the proof to the deployment's trusted public URL,
+// request method, presented access token and expected holder. Client is only
+// supplied by the token endpoint after authenticating the client.
+type DPoPProofTarget struct {
+	Method, URL, AccessToken, BoundThumbprint string
+	Client                                    Client
+}
+
+// DPoPProof contains the verified public key and its RFC 7638 thumbprint.
+type DPoPProof struct {
+	Thumbprint string
+	PublicKey  jose.JSONWebKey
+}
+
 type DPoPVerifier struct {
+	Policy DPoPProofPolicy
 	Nonce  DPoPNoncePolicy
 	Clock  Clock
 	Replay DPoPReplayStore
@@ -126,91 +175,115 @@ type DPoPVerifier struct {
 // token hash/key binding before atomically spending the proof's unique ID.
 // target is the deployment's trusted public URL.
 func (v DPoPVerifier) Verify(ctx context.Context, proof, method, target, access, boundThumbprint string) (string, error) {
-	if v.Clock == nil || v.Replay == nil {
-		return "", errors.New("DPoP verifier needs a clock and replay store")
-	}
-	invalid, _ := NewError(ErrorOptions{Code: "invalid_dpop_proof"})
-	uri, err := proofURI(target)
+	verified, err := v.VerifyProof(ctx, proof, DPoPProofTarget{Method: method, URL: target, AccessToken: access, BoundThumbprint: boundThumbprint})
 	if err != nil {
 		return "", err
 	}
+	return verified.Thumbprint, nil
+}
+
+// VerifyProof returns both the public key and the key thumbprint only after
+// signature, bindings, nonce, time, and atomic replay checks succeed.
+func (v DPoPVerifier) VerifyProof(ctx context.Context, proof string, target DPoPProofTarget) (*DPoPProof, error) {
+	if v.Clock == nil || v.Replay == nil {
+		return nil, errors.New("DPoP verifier needs a clock and replay store")
+	}
+	age, future, err := v.Policy.window()
+	if err != nil {
+		return nil, err
+	}
+	if target.Method == "" || v.Policy.NonceRequired != nil && v.Nonce == nil {
+		return nil, errors.New("invalid DPoP target or missing nonce provider")
+	}
+	invalid, _ := NewError(ErrorOptions{Code: "invalid_dpop_proof"})
+	uri, err := proofURI(target.URL)
+	if err != nil {
+		return nil, err
+	}
 	h, _, ok := strings.Cut(proof, ".")
-	if !ok || len(proof) > 16384 || strings.Count(proof, ".") != 2 {
-		return "", invalid
+	if !ok || len(proof) > 8*1024 || strings.Count(proof, ".") != 2 {
+		return nil, invalid
 	}
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(h)
 	if err != nil {
-		return "", invalid
+		return nil, invalid
 	}
 	header, err := readMembers(raw)
 	if err != nil || memberString(header, "typ") != "dpop+jwt" || memberString(header, "alg") != "ES256" || header["crit"] != nil || header["b64"] != nil {
-		return "", invalid
+		return nil, invalid
 	}
 	members, err := readMembers(header["jwk"])
 	if err != nil || memberString(members, "kty") != "EC" || memberString(members, "crv") != "P-256" {
-		return "", invalid
+		return nil, invalid
 	}
 	for _, name := range []string{"d", "p", "q", "dp", "dq", "qi", "k", "oth"} {
 		if members[name] != nil {
-			return "", invalid
+			return nil, invalid
 		}
 	}
 	var key jose.JSONWebKey
 	if err = json.Unmarshal(header["jwk"], &key); err != nil || !matchesJWK(&key, "ES256") {
-		return "", invalid
+		return nil, invalid
 	}
 	obj, err := jose.ParseSignedCompact(proof, []jose.SignatureAlgorithm{jose.ES256})
 	if err != nil {
-		return "", invalid
+		return nil, invalid
 	}
 	payload, err := obj.Verify(key.Key)
 	if err != nil {
-		return "", invalid
+		return nil, invalid
 	}
 	data, err := readMembers(payload)
 	if err != nil {
-		return "", invalid
+		return nil, invalid
 	}
 	signedURI, err := proofURI(memberString(data, "htu"))
-	if err != nil || signedURI != uri || memberString(data, "htm") != method {
-		return "", invalid
+	if err != nil || signedURI != uri || memberString(data, "htm") != target.Method {
+		return nil, invalid
 	}
 	id := memberString(data, "jti")
 	issued, ok := numericDate(data["iat"])
 	now := v.Clock()
-	if id == "" || len(id) > 256 || !ok || issued.Before(now.Add(-60*time.Second)) || issued.After(now.Add(5*time.Second)) {
-		return "", invalid
+	if id == "" || len(id) > 256 || !ok || issued.Before(now.Add(-age)) || issued.After(now.Add(future)) {
+		return nil, invalid
 	}
-	if access != "" && memberString(data, "ath") != tokenHash(access) {
-		return "", invalid
+	if target.AccessToken != "" && memberString(data, "ath") != tokenHash(target.AccessToken) {
+		return nil, invalid
 	}
-	if v.Nonce != nil {
+	requireNonce := v.Nonce != nil
+	if v.Policy.NonceRequired != nil {
+		requireNonce, err = v.Policy.NonceRequired(ctx, target.Client)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if requireNonce {
 		accepted, challenge, err := v.Nonce(ctx, memberString(data, "nonce"))
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if !accepted {
 			if challenge == "" || strings.ContainsAny(challenge, "\r\n") {
-				return "", errors.New("invalid nonce challenge from policy")
+				return nil, errors.New("invalid nonce challenge from policy")
 			}
 			e, _ := NewError(ErrorOptions{Code: "use_dpop_nonce", Headers: http.Header{"Dpop-Nonce": {challenge}}})
-			return "", e
+			return nil, e
 		}
 	}
 	hash, err := key.Thumbprint(crypto.SHA256)
 	if err != nil {
-		return "", invalid
+		return nil, invalid
 	}
 	jkt := base64.RawURLEncoding.EncodeToString(hash)
-	if boundThumbprint != "" && jkt != boundThumbprint {
-		return "", invalid
+	if target.BoundThumbprint != "" && jkt != target.BoundThumbprint {
+		return nil, invalid
 	}
-	spent, err := v.Replay.Spend(ctx, jkt+":"+id, issued.Add(120*time.Second))
+	spent, err := v.Replay.Spend(ctx, jkt+":"+id, issued.Add(age).Add(60*time.Second))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if !spent {
-		return "", invalid
+		return nil, invalid
 	}
-	return jkt, nil
+	return &DPoPProof{Thumbprint: jkt, PublicKey: jose.JSONWebKey{Key: key.Key}}, nil
 }
