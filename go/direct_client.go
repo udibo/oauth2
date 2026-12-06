@@ -32,6 +32,8 @@ type IDTokenKeySet struct {
 // DirectClientOptions configures a confidential or public client for a trusted
 // issuer. Explicit endpoints are useful when discovery is unavailable.
 type DirectClientOptions struct {
+	// AuthRequestTTL bounds a pending authorization and defaults to ten minutes.
+	AuthRequestTTL time.Duration
 	// AuthorizationParams supplies provider parameters shared by sign-ins.
 	AuthorizationParams                                                             map[string]string
 	AuthorizationEndpoint, RevocationEndpoint, UserInfoEndpoint, EndSessionEndpoint string
@@ -76,6 +78,12 @@ func (c *DirectClient) ClientID() string { return c.options.ClientID }
 // NewDirectClient validates the configured destinations before credentials
 // can reach the network. Protocol requests do not follow redirects.
 func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
+	if o.AuthRequestTTL < 0 {
+		return nil, errors.New("negative pending authorization lifetime")
+	}
+	if o.AuthRequestTTL == 0 {
+		o.AuthRequestTTL = authRequestLifetime
+	}
 	if o.ClientID == "" || o.Clock == nil {
 		return nil, errors.New("client ID and clock required")
 	}

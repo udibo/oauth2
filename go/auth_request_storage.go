@@ -35,12 +35,20 @@ func NewMemoryAuthRequestStorage(now Clock, capacity int) (*MemoryAuthRequestSto
 	return &MemoryAuthRequestStorage{now: now, capacity: capacity, rows: make(map[string]AuthRequestRecord)}, nil
 }
 
+func (r AuthRequestRecord) expiry() time.Time {
+	if r.ExpiresAt != nil {
+		return time.UnixMilli(*r.ExpiresAt)
+	}
+	return time.UnixMilli(r.CreatedAt).Add(authRequestLifetime)
+}
+
 func (r AuthRequestRecord) live(now time.Time) bool {
 	created := time.UnixMilli(r.CreatedAt)
-	return !now.Before(created) && now.Before(created.Add(authRequestLifetime))
+	return !now.Before(created) && now.Before(r.expiry())
 }
 
 func (r AuthRequestRecord) clone() AuthRequestRecord {
+	r.ExpiresAt = copyPtr(r.ExpiresAt)
 	if r.RequireIssuer != nil {
 		r.RequireIssuer = new(*r.RequireIssuer)
 	}

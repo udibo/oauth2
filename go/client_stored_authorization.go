@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"strings"
-	"time"
 )
 
 // A browser binding is a server-validated session secret. Combining it with
@@ -56,7 +55,7 @@ func (c *DirectClient) AuthorizeStoredWithOptions(ctx context.Context, store Aut
 	row := AuthRequestRecord{
 		Binding: key, Issuer: p.issuer, AlternateIssuer: p.alternateIssuer, RequireIssuer: new(p.requireIssuer),
 		CodeVerifier: p.verifier, Scope: o.Scope.String(), MaxAge: p.maxAge, ReturnTo: o.ReturnTo, ReplacesSession: o.ReplacesSession,
-		CreatedAt: p.expires.Add(-authRequestLifetime).UnixMilli(),
+		CreatedAt: p.expires.Add(-c.options.AuthRequestTTL).UnixMilli(), ExpiresAt: new(p.expires.UnixMilli()),
 	}
 	if o.ScopeForwarded != nil {
 		row.ScopeForwardedSet = true
@@ -94,7 +93,7 @@ func (c *DirectClient) CallbackStoredResult(ctx context.Context, store AuthReque
 	if row == nil || row.Binding != key || row.Issuer == "" || strings.TrimSuffix(row.Issuer, "/") != strings.TrimSuffix(c.options.Issuer, "/") || row.RequireIssuer == nil || !ValidVerifier(row.CodeVerifier) || !row.live(c.options.Clock()) {
 		return nil, ErrInvalidCallback
 	}
-	p := &pendingAuthorization{client: c, state: state, verifier: row.CodeVerifier, redirect: redirectURI, issuer: row.Issuer, alternateIssuer: row.AlternateIssuer, requireIssuer: *row.RequireIssuer, maxAge: row.MaxAge, expires: time.UnixMilli(row.CreatedAt).Add(authRequestLifetime)}
+	p := &pendingAuthorization{client: c, state: state, verifier: row.CodeVerifier, redirect: redirectURI, issuer: row.Issuer, alternateIssuer: row.AlternateIssuer, requireIssuer: *row.RequireIssuer, maxAge: row.MaxAge, expires: row.expiry()}
 	result, err = p.exchangeCallback(ctx, q)
 	if err != nil {
 		return nil, err

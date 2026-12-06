@@ -115,7 +115,9 @@ const implemented: Record<string, string> = {
   BaseOptions: "HTTPClient field on DirectClientOptions and bff.ClientOptions",
   BaseLoginOptions: "returnTo argument to bff.Client.LoginURL", LoginRedirect: "URL returned by bff.Client.LoginURL or ClientSession.Authorize",
   LogoutOptions: "returnTo argument to bff.Client.Logout", LogoutRedirect: "URL returned by bff.Client.Logout or DirectClient.EndSessionURL",
-  SessionState: "bff.SessionState", SIGNED_OUT: "zero bff.SessionState", UserInfoClaims: "map[string]json.RawMessage",
+  OAuth2Client: "ApplicationClient implemented by DirectApplicationClient and bff.Client",
+  DirectClient: "DirectClient and its per-user ClientSession", DirectClientOptions: "DirectClientOptions and ClientSession.ApplicationClient",
+  SessionState: "ClientSessionState and bff.SessionState", SIGNED_OUT: "zero bff.SessionState", UserInfoClaims: "map[string]json.RawMessage",
   HonoBffResourceServer: "bff.Handler.Protect with ResourceServerOptions",
   HonoBffCookieOptions: "bff.BrowserCookieOptions and bff.Options", AuthRequestStorageFactory: "bff.Options.ResolveAuthRequests",
   AuthRequestCookieOptions: "bff.BrowserCookieOptions and bff.Options", EncryptedCookieAuthRequestStorageOptions: "bff.EncryptedCookieOptions",
@@ -337,7 +339,6 @@ const partial: Record<string, [string, number]> = {
 
 
   AuthorizationServer: ["AuthorizationServer", 427], AuthorizationServerOptions: ["AuthorizationServerOptions", 427],
-  DirectClient: ["DirectClient", 424], DirectClientOptions: ["DirectClientOptions", 424],
 
   ResourceServer: ["BearerHandler, DPoPHandler and RequestToken", 425],
   ResourceServerOptions: ["ResourceServerOptions", 425], AuthenticatedContext: ["RequestToken", 425],
