@@ -32,7 +32,13 @@ func TestBrowserIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys, err := oauth2.NewSigningKeys(jose.JSONWebKey{Key: key, KeyID: "one", Algorithm: "ES256", Use: "sig"})
+	newKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := jose.JSONWebKey{Key: newKey, KeyID: "two", Algorithm: "ES256", Use: "sig"}
+	previous := jose.JSONWebKey{Key: key.Public(), KeyID: "one", Algorithm: "ES256", Use: "sig"}
+	keys, err := oauth2.NewRotatingSigningKeys([]jose.JSONWebKey{current}, []jose.JSONWebKey{previous, current, previous})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,6 +90,15 @@ func TestBrowserIssuer(t *testing.T) {
 			t.Fatal("missing future expiry", err)
 		}
 	})
+	var published jose.JSONWebKeySet
+	if err := json.Unmarshal(send("GET", "/jwks", "").Body.Bytes(), &published); err != nil || len(published.Keys) != 2 {
+		t.Fatal("invalid rotation JWKS", err)
+	}
+	for i, kid := range []string{"two", "one"} {
+		if published.Keys[i].KeyID != kid || !published.Keys[i].IsPublic() {
+			t.Fatal("unexpected published key", i)
+		}
+	}
 	var doc struct {
 		Claims []string `json:"claims_supported"`
 		ACR    []string `json:"acr_values_supported"`

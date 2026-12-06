@@ -188,8 +188,10 @@ interval by five seconds. A failed token write still counts as a poll.
 terminal decisions and concurrent claims.
 
 `NewSigningKeys` accepts an ordered snapshot of ES256 and RS256 private
-JWKs. The issuer publishes their public components and selects the first key
-matching the client's registered algorithm. Access tokens default to opaque.
+JWKs, with one current key per algorithm. `NewRotatingSigningKeys` also
+accepts retired keys in public or private form. It keeps only their public
+components so outstanding tokens can be verified during rotation. The issuer
+advertises only current algorithms and publishes current keys first in JWKS. Access tokens default to opaque.
 A client can opt into RFC 9068 JWTs. OpenID requests use the same issuer keys
 for ID tokens. UserInfo requires a user token with the openid scope and gets
 additional claims from the host's scoped callback. Logout requires a current

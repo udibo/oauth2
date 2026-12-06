@@ -10,51 +10,81 @@ import (
 	jose "github.com/go-jose/go-jose/v4"
 )
 
-// SigningKeys is an ordered set of private issuer keys. Only the public
-// components are served at /jwks. The first key is the default.
+// SigningKeys holds an immutable snapshot of current signing keys and public
+// verification keys. The first current key is the default for signing.
 type SigningKeys struct {
-	keys       []jose.JSONWebKey
-	public     json.RawMessage
-	algorithms []string
+	keys         []jose.JSONWebKey
+	verification jose.JSONWebKeySet
+	public       json.RawMessage
+	algorithms   []string
 }
 
+// NewSigningKeys configures one current private key per signing algorithm.
 func NewSigningKeys(keys ...jose.JSONWebKey) (*SigningKeys, error) {
-	if len(keys) == 0 {
+	return NewRotatingSigningKeys(keys, nil)
+}
+
+// NewRotatingSigningKeys also publishes previous keys for verification during
+// rotation. Previous keys may be public. Keep them for the lifetime of tokens
+// already issued and the verifier's JWKS cache interval.
+func NewRotatingSigningKeys(current, previous []jose.JSONWebKey) (*SigningKeys, error) {
+	if len(current) == 0 {
 		return nil, errors.New("missing issuer signing keys")
 	}
 	set := &SigningKeys{}
-	pub := jose.JSONWebKeySet{}
-	seen := map[string]bool{}
-	for _, k := range keys {
-		if k.KeyID == "" || seen[k.KeyID] || k.IsPublic() || !k.Valid() || k.Algorithm != "ES256" && k.Algorithm != "RS256" {
-			return nil, errors.New("invalid private signing key or duplicate key ID")
+	seen := make(map[string]bool)
+	for _, key := range current {
+		if key.IsPublic() || seen[key.KeyID] || slices.Contains(set.algorithms, key.Algorithm) {
+			return nil, errors.New("current signing keys must be private and have unique key IDs and algorithms")
 		}
-		public := k.Public()
-		if !matchesJWK(&public, k.Algorithm) {
-			return nil, errors.New("invalid issuer signing key type or usage")
-		}
-		raw, err := json.Marshal(k)
+		owned, err := snapshotIssuerKey(key, false)
 		if err != nil {
 			return nil, err
 		}
-		var owned jose.JSONWebKey
-		if err = json.Unmarshal(raw, &owned); err != nil {
+		set.keys = append(set.keys, owned)
+		set.algorithms = append(set.algorithms, owned.Algorithm)
+		set.verification.Keys = append(set.verification.Keys, owned.Public())
+		seen[key.KeyID] = true
+	}
+	for _, key := range previous {
+		if seen[key.KeyID] {
+			continue
+		}
+		public, err := snapshotIssuerKey(key, true)
+		if err != nil {
 			return nil, err
 		}
-		seen[k.KeyID] = true
-		set.keys = append(set.keys, owned)
-		pub.Keys = append(pub.Keys, owned.Public())
-		if !slices.Contains(set.algorithms, k.Algorithm) {
-			set.algorithms = append(set.algorithms, k.Algorithm)
-		}
+		set.verification.Keys = append(set.verification.Keys, public)
+		seen[key.KeyID] = true
 	}
-	data, err := json.Marshal(pub)
+	data, err := json.Marshal(set.verification)
 	if err != nil {
 		return nil, err
 	}
 	set.public = data
 	return set, nil
 }
+
+func snapshotIssuerKey(key jose.JSONWebKey, publicOnly bool) (jose.JSONWebKey, error) {
+	if key.KeyID == "" || !key.Valid() || (key.Algorithm != "ES256" && key.Algorithm != "RS256") {
+		return jose.JSONWebKey{}, errors.New("invalid issuer signing key")
+	}
+	public := key.Public()
+	if !matchesJWK(&public, key.Algorithm) {
+		return jose.JSONWebKey{}, errors.New("invalid issuer signing key type or usage")
+	}
+	if publicOnly {
+		key = public
+	}
+	raw, err := json.Marshal(key)
+	if err != nil {
+		return jose.JSONWebKey{}, err
+	}
+	var owned jose.JSONWebKey
+	err = json.Unmarshal(raw, &owned)
+	return owned, err
+}
+
 func (k *SigningKeys) sign(alg, typ string, claims map[string]any) (string, error) {
 	if k == nil || len(k.keys) == 0 {
 		return "", errors.New("missing issuer signing keys")
