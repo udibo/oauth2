@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -116,7 +117,50 @@ func (k *SigningKeys) sign(alg, typ string, claims map[string]any) (string, erro
 	return signed.CompactSerialize()
 }
 
+// JWTTokenGeneratorOptions configures RFC 9068 access tokens and opaque refresh
+// tokens. An optional registry selects the registered signing algorithm and
+// honors clients that explicitly request opaque credentials.
+type JWTTokenGeneratorOptions struct {
+	SigningKeys       *SigningKeys
+	Issuer, Audience  string
+	Clock             Clock
+	Clients           ServerClients
+	Lifetime          time.Duration
+	MaxTokenBytes     int
+	AllowLoopbackHTTP bool
+	UserClaims        func(context.Context, GrantSubject, *AuthenticationContext) (map[string]any, error)
+}
+
+// NewJWTTokenGenerator creates a standalone generator. The default JWT lifetime
+// is one hour. A shorter expiry supplied by the grant always takes precedence.
+func NewJWTTokenGenerator(o JWTTokenGeneratorOptions) (TokenGenerator, error) {
+	if o.Clock == nil || o.SigningKeys == nil || len(o.SigningKeys.keys) == 0 {
+		return nil, errors.New("JWT generation requires keys and a clock")
+	}
+	if err := safeEndpoint(o.Issuer, o.AllowLoopbackHTTP); err != nil {
+		return nil, err
+	}
+	if strings.Contains(o.Issuer, "?") {
+		return nil, errors.New("issuer must not contain a query")
+	}
+	if o.Lifetime == 0 {
+		o.Lifetime = time.Hour
+	}
+	if o.Lifetime < time.Second || o.Lifetime%time.Second != 0 {
+		return nil, errors.New("JWT lifetime requires positive whole seconds")
+	}
+	budget, err := (TokenBudgets{AccessTokenBytes: o.MaxTokenBytes}).resolve()
+	if err != nil {
+		return nil, err
+	}
+	return issuerTokenGenerator{keys: o.SigningKeys, issuer: o.Issuer, clock: o.Clock, clients: o.Clients, maxBytes: budget.AccessTokenBytes, audience: o.Audience, lifetime: o.Lifetime, userClaims: o.UserClaims, defaultJWT: true}, nil
+}
+
 type issuerTokenGenerator struct {
+	audience   string
+	lifetime   time.Duration
+	defaultJWT bool
+	userClaims func(context.Context, GrantSubject, *AuthenticationContext) (map[string]any, error)
 	OpaqueTokenGenerator
 	keys     *SigningKeys
 	issuer   string
@@ -130,28 +174,60 @@ func (g issuerTokenGenerator) GenerateAccessToken(ctx context.Context, r AccessT
 	if err != nil {
 		return "", err
 	}
-	reg, err := lookupRegistration(ctx, g.clients, r.Client.ClientID())
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if reg == nil || reg.Client == nil || reg.Client.ClientID() != r.Client.ClientID() {
-		return "", errors.New("unknown issuing client")
+	reg := &RegisteredClient{Client: r.Client}
+	if g.clients != nil {
+		reg, err = lookupRegistration(ctx, g.clients, r.Client.ClientID())
+		if err != nil {
+			return "", err
+		}
+		if reg == nil || reg.Client == nil || reg.Client.ClientID() != r.Client.ClientID() {
+			return "", errors.New("unknown issuing client")
+		}
 	}
 	switch reg.AccessTokenFormat {
-	case "", "opaque":
+	case "":
+		if !g.defaultJWT {
+			return g.OpaqueTokenGenerator.GenerateAccessToken(ctx, r)
+		}
+	case "opaque":
 		return g.OpaqueTokenGenerator.GenerateAccessToken(ctx, r)
 	case "jwt":
 	default:
 		return "", errors.New("unknown registered access token format")
 	}
-	if r.ExpiresAt == nil {
+	now := g.clock()
+	expires := r.ExpiresAt
+	if g.lifetime != 0 {
+		limit := now.Add(g.lifetime)
+		expires = earlier(expires, &limit)
+	}
+	if expires == nil {
 		return "", errors.New("signed access token requires an expiry")
 	}
 	aud := r.Resource
 	if aud == "" {
+		aud = g.audience
+	}
+	if aud == "" {
 		aud = r.Client.ClientID()
 	}
-	claims := map[string]any{"iss": g.issuer, "aud": aud, "client_id": r.Client.ClientID(), "sub": sub, "iat": g.clock().Unix(), "exp": r.ExpiresAt.Unix(), "jti": randomCredential()}
+	claims := map[string]any{"iss": g.issuer, "aud": aud, "client_id": r.Client.ClientID(), "sub": sub, "iat": now.Unix(), "exp": expires.Unix(), "jti": randomCredential()}
+	if g.userClaims != nil && r.User != nil {
+		extra, err := g.userClaims(ctx, r.GrantSubject, copyAuth(r.Authentication))
+		if err != nil {
+			return "", err
+		}
+		for name, value := range extra {
+			switch name {
+			case "iss", "sub", "aud", "client_id", "iat", "exp", "jti", "scope", "act", "cnf":
+				continue
+			}
+			claims[name] = value
+		}
+	}
 	if r.Scope.Present() {
 		claims["scope"] = r.Scope.String()
 	}

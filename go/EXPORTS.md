@@ -107,40 +107,40 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ServedBy` | typed grant service fields validated by NewAuthorizationServer | Available |
 | `AuthorizationServerGrants` | typed grant fields and Extras on AuthorizationServerOptions | Available |
 | `AuthorizationServerServices` | ServerServices | Available |
-| `AuthorizationServerContext` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `AuthorizationServerContext` | AuthorizationServerResolver and AuthorizationServerOptions | Available |
 | `AuthorizationServerOptions` | AuthorizationServerOptions | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `RotatedOutRevocationEvent` | RefreshFamilyEvent | Available |
 | `AuthorizeAuthenticationRequest` | AuthorizationPrompt | Available |
 | `AuthenticateUserFn` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `HandleConsentFn` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `ResolvedEndpoints` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `EndpointKey` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `BUILT_IN_GRANT_TYPES` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `ResolvedEndpoints` | AuthorizationServer.EndpointURL | Available |
+| `EndpointKey` | ServerEndpoint | Available |
+| `BUILT_IN_GRANT_TYPES` | BuiltInGrantTypes | Available |
 | `isGrantType` | ParseGrantType | Available |
-| `ENDPOINT_PATHS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `ENDPOINT_METHODS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `ENDPOINT_PATHS` | ServerEndpoints and string(ServerEndpoint) | Available |
+| `ENDPOINT_METHODS` | ServerEndpoint.Methods | Available |
 | `AuthorizationServerConstructor` | NewAuthorizationServer and AuthorizationServerResolver | Available |
 | `AuthorizationServer` | AuthorizationServer | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
 | `localAuthServerFetch` | oauthtest.Server.HTTPClient or net/http/httptest with AuthorizationServer | Available |
 | `AuthenticatedClient` | AuthenticatedClient | Available |
 | `authenticateRequestClient` | AuthenticateClient | Available |
 | `ClientAuthenticationMethod` | ClientAuthMethod | Available |
-| `acceptScope` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `bindingExtensions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `capAtFamilyExpiry` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `generateToken` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `GenerateTokenRequest` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `acceptScope` | ResolveGrantScope | Available |
+| `bindingExtensions` | GrantRequest.Confirmation | Available |
+| `capAtFamilyExpiry` | TokenGenerationOptions.FamilyExpiresAt (before signing) | Available |
+| `generateToken` | ServerServices.GenerateToken | Available |
+| `GenerateTokenRequest` | AccessTokenRequest and TokenGenerationOptions | Available |
 | `Grant` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `GrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `GrantServiceRequirements` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `grantServiceRequirements` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `GrantServices` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `GrantServices` | ServerServices | Available |
 | `GrantSettings` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `grantSettings` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `parseScope` | ParseScope | Available |
-| `saveIssuedToken` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `saveIssuedToken` | TokenStore.Save (atomic access and refresh pair) | Available |
 | `TokenRequest` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `TokenRequestBinding` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `TokenRequestBinding` | GrantRequest.Confirmation | Available |
 | `AuthorizationCodeGrant` | AuthorizationCodeGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `AuthorizationCodeGrantOptions` | AuthorizationCodeGrant.Approve and AuthorizationServerOptions | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `AuthorizationCodeGrantServices` | ServerServices and AuthorizationCodeStore | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
@@ -148,12 +148,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `GenerateAuthorizationCodeOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
 | `ClientCredentialsGrant` | ClientCredentialsGrant | Available |
 | `ClientCredentialsGrantOptions` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
-| `ClientCredentialsGrantServices` | Pending | [#428](https://github.com/udibo/oauth2/issues/428) |
+| `ClientCredentialsGrantServices` | ServerServices | Available |
 | `checkClientTokenSizes` | CheckClientTokenSizes | Available |
 | `CheckClientTokenSizesOptions` | TokenSizeOptions | Available |
 | `ClientTokenSizes` | ClientTokenSizes | Available |
-| `jwtTokenGenerator` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `JwtTokenGeneratorOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `jwtTokenGenerator` | NewJWTTokenGenerator | Available |
+| `JwtTokenGeneratorOptions` | JWTTokenGeneratorOptions | Available |
 | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | DefaultMaxAccessTokenBytes | Available |
 | `DEFAULT_MAX_ID_TOKEN_BYTES` | DefaultMaxIDTokenBytes | Available |
 | `exportSigningKeyJwk` | json.Marshal on the private jose.JSONWebKey | Available |

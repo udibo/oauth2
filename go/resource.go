@@ -298,7 +298,11 @@ func protectedHandler(reader TokenReader, clock Clock, allows func(Scope) bool, 
 				fail("invalid_token", false)
 				return
 			}
-			_, err := verifier.Verify(r.Context(), proofs[0], r.Method, origin+r.URL.EscapedPath(), credential, t.Confirmation.Thumbprint)
+			target := settings.proofTarget
+			if target == "" {
+				target = origin + r.URL.EscapedPath()
+			}
+			_, err := verifier.Verify(r.Context(), proofs[0], r.Method, target, credential, t.Confirmation.Thumbprint)
 			if err != nil {
 				var refusal *Error
 				if errors.As(err, &refusal) && refusal.Code() == "invalid_dpop_proof" {
