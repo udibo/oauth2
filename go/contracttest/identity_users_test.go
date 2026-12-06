@@ -138,58 +138,61 @@ func (s accounts) ClearLegacyCredential(ctx context.Context, id string) error {
 	return err
 }
 func TestIdentityUserContracts(t *testing.T) {
-	contracttest.IdentityUsers(t, true, func(t *testing.T) contracttest.IdentityUserFixture[profile, account] {
-		db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "identity.db")+"?_busy_timeout=10000")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := db.Close(); err != nil {
-				t.Error(err)
-			}
-		})
-		exec := func(query string, args ...any) {
-			t.Helper()
-			if _, err := db.ExecContext(t.Context(), query, args...); err != nil {
-				t.Fatal(err)
-			}
-		}
-		exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, login TEXT UNIQUE, email TEXT UNIQUE,
-			credential TEXT, legacy TEXT, verified INTEGER NOT NULL DEFAULT 0);
-			CREATE TABLE sessions(id INTEGER PRIMARY KEY, owner INTEGER NOT NULL);`)
-		flag := func(query string, id string) bool {
-			t.Helper()
-			var b bool
-			if err := db.QueryRowContext(t.Context(), query, id).Scan(&b); err != nil {
-				t.Fatal(err)
-			}
-			return b
-		}
-		return contracttest.IdentityUserFixture[profile, account]{
-			Store: accounts{db}, Imported: accounts{db}, UnknownID: "999",
-			Profile: func(n int) contracttest.IdentityProfile[profile] {
-				p := profile{fmt.Sprintf("user%d", n), fmt.Sprintf("user%d@example.invalid", n)}
-				return contracttest.IdentityProfile[profile]{Profile: p, Identifier: p.login, Email: p.email}
-			},
-			RemoveCredential: func(id string) { exec("UPDATE users SET credential=NULL WHERE id=?", id) },
-			SetImported:      func(id, hash string) { exec("UPDATE users SET legacy=? WHERE id=?", hash, id) },
-			SetEmail:         func(id, email string) { exec("UPDATE users SET email=?,verified=0 WHERE id=?", email, id) },
-			EmailVerified:    func(id string) bool { return flag("SELECT verified FROM users WHERE id=?", id) },
-			StartSession: func(id string) string {
-				var key string
-				if err := db.QueryRowContext(t.Context(), "INSERT INTO sessions(owner) VALUES(?) RETURNING id", id).Scan(&key); err != nil {
-					t.Fatal(err)
-				}
-				return key
-			},
-			SessionLive: func(id string) bool { return flag("SELECT EXISTS(SELECT 1 FROM sessions WHERE id=?)", id) },
-			FailReset: func(step string) {
-				event := map[string]string{"credential": "UPDATE OF credential ON users", "legacy": "UPDATE OF legacy ON users", "sessions": "DELETE ON sessions"}[step]
-				if event == "" {
-					t.Fatal("unknown reset step", step)
-				}
-				exec("CREATE TRIGGER fail_reset AFTER " + event + " BEGIN SELECT RAISE(ABORT,'injected reset failure'); END")
-			},
+	contracttest.IdentityUsers(t, true, identityUserFixture)
+}
+
+func identityUserFixture(t *testing.T) contracttest.IdentityUserFixture[profile, account] {
+	t.Helper()
+	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "identity.db")+"?_busy_timeout=10000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
 		}
 	})
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(t.Context(), query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, login TEXT UNIQUE, email TEXT UNIQUE,
+			credential TEXT, legacy TEXT, verified INTEGER NOT NULL DEFAULT 0);
+			CREATE TABLE sessions(id INTEGER PRIMARY KEY, owner INTEGER NOT NULL);`)
+	flag := func(query string, id string) bool {
+		t.Helper()
+		var b bool
+		if err := db.QueryRowContext(t.Context(), query, id).Scan(&b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	return contracttest.IdentityUserFixture[profile, account]{
+		Store: accounts{db}, Imported: accounts{db}, UnknownID: "999",
+		Profile: func(n int) contracttest.IdentityProfile[profile] {
+			p := profile{fmt.Sprintf("user%d", n), fmt.Sprintf("user%d@example.invalid", n)}
+			return contracttest.IdentityProfile[profile]{Profile: p, Identifier: p.login, Email: p.email}
+		},
+		RemoveCredential: func(id string) { exec("UPDATE users SET credential=NULL WHERE id=?", id) },
+		SetImported:      func(id, hash string) { exec("UPDATE users SET legacy=? WHERE id=?", hash, id) },
+		SetEmail:         func(id, email string) { exec("UPDATE users SET email=?,verified=0 WHERE id=?", email, id) },
+		EmailVerified:    func(id string) bool { return flag("SELECT verified FROM users WHERE id=?", id) },
+		StartSession: func(id string) string {
+			var key string
+			if err := db.QueryRowContext(t.Context(), "INSERT INTO sessions(owner) VALUES(?) RETURNING id", id).Scan(&key); err != nil {
+				t.Fatal(err)
+			}
+			return key
+		},
+		SessionLive: func(id string) bool { return flag("SELECT EXISTS(SELECT 1 FROM sessions WHERE id=?)", id) },
+		FailReset: func(step string) {
+			event := map[string]string{"credential": "UPDATE OF credential ON users", "legacy": "UPDATE OF legacy ON users", "sessions": "DELETE ON sessions"}[step]
+			if event == "" {
+				t.Fatal("unknown reset step", step)
+			}
+			exec("CREATE TRIGGER fail_reset AFTER " + event + " BEGIN SELECT RAISE(ABORT,'injected reset failure'); END")
+		},
+	}
 }
