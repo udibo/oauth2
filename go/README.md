@@ -1,0 +1,36 @@
+# OAuth 2.0 for Go
+
+Build OAuth clients, protect HTTP resources, or host an authorization server with Go 1.26 or later. The root package uses `context.Context`, `net/http`, and a clock supplied by the application.
+
+```sh
+go get github.com/udibo/oauth2/go
+```
+
+## Call an OAuth API from a service
+
+Create a `DirectClient` with the service's registered client ID and secret, the trusted issuer's token endpoint, and a clock. Request the scope the API requires. The [client credentials example](example_test.go) sends the request to a TLS server and checks the returned token type and scope.
+
+## Protect a browser route with an external issuer
+
+Register a confidential client with an HTTPS callback at `/auth/callback` on your application's origin. Construct a `DirectClient` with the provider's issuer URL and the client's credentials. The client discovers the provider's endpoints. Mount a `bff.Handler` at `/auth/` and wrap the API route with `Handler.Protect`. Its `IntrospectionTokenReader` verifies the access token with the issuer, and the route reads the verified identity from `oauth2.RequestToken(r.Context())`.
+
+The browser starts sign-in at `/auth/login`. Once it returns, same-origin requests to a protected route send the session cookie and an `X-CSRF` header. The example uses a process-local session store. Instances serving the same application need shared sessions and shared atomic storage for pending authorization requests. [Runnable browser example](bff/example_test.go)
+
+Run both examples from this directory.
+
+```sh
+go test -run '^Example' -v . ./bff
+```
+
+## Packages and contracts
+
+| Package | Use it for |
+| --- | --- |
+| `oauth2` | Direct clients, token readers, resource middleware, authorization servers and grants |
+| `bff` | Browser sign-in and sessions, local resource protection and proxying to a separate API |
+| `identity` | Password credentials, external identity providers, sessions and identity management |
+| `identity/passkey` | WebAuthn registration and authentication |
+| `oauthtest` | A seeded issuer, a controllable clock and application test fixtures |
+| `contracttest` | Running the shared behavioral contracts against store implementations |
+
+The [export map](EXPORTS.md) maps TypeScript names to Go APIs. The [porting notes](PORTING.md) explain grant dependencies, exchange outcomes, store atomicity, clock rules and deployment choices. The [vector inventory](VECTORS.md) identifies the shared inputs covered by the Go tests.
