@@ -838,7 +838,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `FakeTenant` | tenant.Tenant | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
 | `FakeTenantClient` | tenant.Client | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |
 | `FakeTenantGrant` | tenant.Grant | Available |
-| `FakeTenantLinkedAccount` | Pending | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `FakeTenantLinkedAccount` | tenant.LinkedAccount and Tenant.LinkAccount | Available |
 | `FakeTenantMachinePermission` | tenant.Client.MachinePermissions | Available |
 | `FakeTenantMembership` | tenant.Membership | Available |
 | `FakeTenantOptions` | tenant.Options | Partial · [#434](https://github.com/udibo/oauth2/issues/434) |

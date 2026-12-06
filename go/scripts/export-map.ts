@@ -214,6 +214,7 @@ const implemented: Record<string, string> = {
   TokenReader: "TokenReader", TokenTypeHint: "TokenHint",
   FakeTenantOrganization: "tenant.Organization", FakeTenantMembership: "tenant.Membership",
   FakeTenantSignIn: "tenant.SignIn and Tenant.SignInAs",
+  FakeTenantLinkedAccount: "tenant.LinkedAccount and Tenant.LinkAccount",
   FakeTenantGrant: "tenant.Grant", FakeTenantSubject: "tenant.Subject", FakeTenantOrganizationRole: "tenant.OrganizationRole",
   FakeTenantTokenRequest: "tenant.TokenRequest", FakeTenantMachinePermission: "tenant.Client.MachinePermissions",
   IdentityEvent: "identity.IdentityEvent, identity.MFAEvent and passkey.Event", IdentityEventHook: "identity.IdentityEventHook and the service-specific OnEvent hooks",
