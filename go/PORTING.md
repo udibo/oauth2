@@ -510,6 +510,13 @@ and missing bindings before exchange. A provider must validate the response
 issuer before redeeming the code and verify the OIDC nonce when requested.
 The account key is the pair of provider ID and subject.
 
+The OIDC and Google connectors verify the ID token signature with the issuer's
+JWKS, require the expected nonce and check issuer, audience and expiry.
+Applications can explicitly allow a provider's cross-client authorized party
+while retaining the audience check. Optional userinfo contributes profile
+fields only for the same subject. A replacement email needs its own verification
+claim. The direct client's default ID-token verification requires a sole audience.
+
 `external.NewOAuth2Provider` exchanges the code and optionally loads a user
 profile over HTTPS. Applications can inject an HTTP transport and a profile
 mapper. Provider requests refuse redirects and bound response time and size.

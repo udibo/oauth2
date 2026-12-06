@@ -7,12 +7,29 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
 
 // ErrInvalidIDToken identifies a malformed or unverifiable ID token.
 var ErrInvalidIDToken = errors.New("invalid ID token")
+
+// ErrIDTokenNonce identifies a verified token with a missing or mismatched nonce.
+var ErrIDTokenNonce = fmt.Errorf("%w: nonce mismatch", ErrInvalidIDToken)
+
+type IDTokenAudiencePolicy int
+
+const (
+	// SoleAudience requires a single audience and checks azp whenever present.
+	SoleAudience IDTokenAudiencePolicy = iota
+	// ConditionalAuthorizedParty requires matching azp for multi-audience tokens
+	// and for any token with an azp claim.
+	ConditionalAuthorizedParty
+	// AudienceOnly allows cross-client identity at providers such as Google.
+	// The client must still be an audience of the signed ID token.
+	AudienceOnly
+)
 
 // validateIssuedIDToken checks the claims of a token received directly from
 // the configured token endpoint. VerifyIDToken separately verifies the
@@ -37,7 +54,13 @@ func (c *DirectClient) validateIssuedIDToken(raw string) error {
 // VerifyIDToken verifies a code-flow ID token before its claims are used for
 // a session. It accepts issuer-signed ES256 and RS256 tokens addressed solely
 // to this client. Pass the nonce sent at authorization, or "" if none was sent.
-func (c *DirectClient) VerifyIDToken(ctx context.Context, token *ClientToken, nonce string) (result map[string]json.RawMessage, failure error) {
+func (c *DirectClient) VerifyIDToken(ctx context.Context, token *ClientToken, nonce string) (map[string]json.RawMessage, error) {
+	return c.VerifyIDTokenWithAudiencePolicy(ctx, token, nonce, SoleAudience)
+}
+
+// VerifyIDTokenWithAudiencePolicy verifies issuer signature, expiry, audience,
+// nonce and token binding while applying the configured authorized-party rule.
+func (c *DirectClient) VerifyIDTokenWithAudiencePolicy(ctx context.Context, token *ClientToken, nonce string, policy IDTokenAudiencePolicy) (result map[string]json.RawMessage, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if token == nil || token.IDToken == "" || c.options.Issuer == "" {
 		return nil, ErrInvalidIDToken
@@ -47,18 +70,28 @@ func (c *DirectClient) VerifyIDToken(ctx context.Context, token *ClientToken, no
 		return nil, err
 	}
 	claims, err := readMembers(payload)
-	if err != nil || memberString(claims, "iss") != c.options.Issuer || memberString(claims, "sub") == "" || !singleAudience(claims["aud"], c.options.ClientID) {
+	if err != nil || memberString(claims, "iss") != c.options.Issuer || memberString(claims, "sub") == "" || !hasAudience(claims["aud"], c.options.ClientID) {
 		return nil, ErrInvalidIDToken
 	}
 	if events, _ := readMembers(claims["events"]); events[logoutEvent] != nil {
 		return nil, ErrInvalidIDToken
 	}
-	if claims["azp"] != nil && memberString(claims, "azp") != c.options.ClientID {
+	single := singleAudience(claims["aud"], c.options.ClientID)
+	switch policy {
+	case SoleAudience:
+		if !single {
+			return nil, ErrInvalidIDToken
+		}
+	case ConditionalAuthorizedParty, AudienceOnly:
+	default:
+		return nil, ErrInvalidIDToken
+	}
+	if policy != AudienceOnly && (!single || claims["azp"] != nil) && memberString(claims, "azp") != c.options.ClientID {
 		return nil, ErrInvalidIDToken
 	}
 	if nonce != "" || claims["nonce"] != nil {
 		if nonce == "" || subtle.ConstantTimeCompare([]byte(nonce), []byte(memberString(claims, "nonce"))) != 1 {
-			return nil, ErrInvalidIDToken
+			return nil, ErrIDTokenNonce
 		}
 	}
 	now := time.Unix(c.options.Clock().Unix(), 0)

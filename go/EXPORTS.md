@@ -472,17 +472,17 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ExternalAuthFlowOptions` | external.Options | Available |
 | `ExternalAuthStartInput` | external.StartOptions | Available |
 | `ExternalAuthStartResult` | external.StartResult | Available |
-| `oidcProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `OidcProviderOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `AzpPolicy` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `oidcProvider` | external.NewOIDCProvider | Available |
+| `OidcProviderOptions` | external.OIDCOptions | Available |
+| `AzpPolicy` | external.OIDCOptions.AllowCrossClientIdentity | Available |
 | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `DEFAULT_DISCOVERY_TTL_MS` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `DiscoveryCache` | DiscoveryCache | Available |
 | `DiscoveryCacheEntry` | DiscoveryEntry | Available |
 | `MemoryDiscoveryCache` | MemoryDiscoveryCache | Available |
 | `MemoryDiscoveryCacheOptions` | NewMemoryDiscoveryCache parameters | Partial · [#423](https://github.com/udibo/oauth2/issues/423) |
-| `googleProvider` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `GoogleProviderOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `googleProvider` | external.NewGoogleProvider | Available |
+| `GoogleProviderOptions` | external.GoogleOptions | Available |
 | `githubProvider` | external.NewGitHubProvider | Available |
 | `GithubProviderOptions` | external.GitHubOptions | Available |
 | `OAuth2ProfileMapper` | external.ProfileMapper | Available |
