@@ -19,11 +19,15 @@ The `oauthcrypto` package uses Go’s standard library for HKDF, AES-GCM, PBKDF2
 
 
 The memory token store reserves the presented credential by grant type and
-digest before snapshotting the candidate's application models. Competing
-exchanges can return `Claimed`, or a lost rotation, while the winner is
-preparing its token. A reservation changes no persistent indexes. The store
-rechecks the source record and candidate under its commit lock, and releases
-the reservation on every exit. A failed insertion therefore permits a retry.
+digest before snapshotting the candidate's application models. A competing
+authorization-code exchange waits for the transaction. After commit, the
+grant can revoke the issued tokens on a bound replay. After rollback, the
+waiting exchange can redeem the code.
+The wait respects context cancellation. Device-code and refresh-token
+contenders can lose the claim while the winner is preparing its token. A
+reservation changes no persistent indexes. The store rechecks the source
+record and candidate under its commit lock and releases the reservation on
+every exit. A failed insertion therefore permits a retry.
 `contracttest.HeldClaims` lets adapters exercise the split between claim and
 insert, including rollback and an overlapping refresh through the grant.
 
