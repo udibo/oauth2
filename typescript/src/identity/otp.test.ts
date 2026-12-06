@@ -30,7 +30,7 @@ function makeService(options?: {
       email,
       purpose,
       onDeliver: (code, expiresAt) => {
-        delivered.push({ code, expiresAt });
+        delivered.push({ code: code.expose(), expiresAt });
       },
     });
   return { service, store, delivered, request };
@@ -181,7 +181,7 @@ describe("EmailOtpService", () => {
       email: "a@b.co",
       purpose: "signin",
       onDeliver: (code, expiresAt) => {
-        delivered.push({ code, expiresAt });
+        delivered.push({ code: code.expose(), expiresAt });
       },
     });
 
@@ -306,7 +306,7 @@ describe("EmailOtpService", () => {
         email: "a@b.co",
         purpose: "signin",
         onDeliver: (code) => {
-          codes.push(code);
+          codes.push(code.expose());
         },
       });
     }

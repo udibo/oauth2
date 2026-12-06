@@ -179,16 +179,16 @@ function makeEventService(options?: {
     ttl: options?.ttl,
     delivery: {
       sendPasswordReset: (msg) => {
-        minted.passwordReset.push(msg.token);
+        minted.passwordReset.push(msg.token.expose());
       },
       sendEmailVerification: (msg) => {
-        minted.emailVerification.push(msg.token);
+        minted.emailVerification.push(msg.token.expose());
       },
       sendAccountUnlock: (msg) => {
-        minted.accountUnlock.push(msg.token);
+        minted.accountUnlock.push(msg.token.expose());
       },
       sendSignInLink: (msg) => {
-        minted.signInLink.push(msg.token);
+        minted.signInLink.push(msg.token.expose());
       },
     },
     rateLimiter:
@@ -267,7 +267,7 @@ describe("IdentityService", () => {
     const err = await rejection(
       () =>
         service.resetPassword({
-          token,
+          token: token.expose(),
           password: {} as unknown as string,
         }),
       IdentityError,
@@ -275,7 +275,7 @@ describe("IdentityService", () => {
     expect((err as IdentityError).code).toStrictEqual("weak_password");
 
     assert.exists(
-      await service.resetPassword({ token, password: "goodpass1" }),
+      await service.resetPassword({ token: token.expose(), password: "goodpass1" }),
     );
     assert.exists(
       await service.signIn({ identifier: "a@b.co", password: "goodpass1" }),
@@ -312,7 +312,7 @@ describe("IdentityService", () => {
 
     for (const password of ["short", "a".repeat(257)]) {
       const err = await rejection(
-        () => service.resetPassword({ token, password }),
+        () => service.resetPassword({ token: token.expose(), password }),
         IdentityError,
         undefined,
         `${password.length}-character password must not reach the hash`,
@@ -321,7 +321,7 @@ describe("IdentityService", () => {
     }
 
     assert.exists(
-      await service.resetPassword({ token, password: "goodpass1" }),
+      await service.resetPassword({ token: token.expose(), password: "goodpass1" }),
     );
     assert.exists(
       await service.signIn({ identifier: "a@b.co", password: "goodpass1" }),
@@ -413,11 +413,11 @@ describe("IdentityService", () => {
     expect(sent[0].hook).toStrictEqual("reset");
     const { token, url } = sent[0].msg;
     expect(url).toStrictEqual(
-      `https://app.example/reset-password?token=${token}`,
+      `https://app.example/reset-password?token=${token.expose()}`,
     );
 
     const result = await service.resetPassword({
-      token,
+      token: token.expose(),
       password: "newpassword1",
     });
     assert.exists(result);
@@ -435,7 +435,7 @@ describe("IdentityService", () => {
     ).toStrictEqual(result!.userId);
 
     expect(
-      await service.resetPassword({ token, password: "again12345" }),
+      await service.resetPassword({ token: token.expose(), password: "again12345" }),
     ).toStrictEqual(null);
   });
 
@@ -453,11 +453,11 @@ describe("IdentityService", () => {
     expect(sent[0].hook).toStrictEqual("verify");
     const { token, url } = sent[0].msg;
     expect(url).toStrictEqual(
-      `https://app.example/verify-email?token=${token}`,
+      `https://app.example/verify-email?token=${token.expose()}`,
     );
 
     const result = await service.verifyEmail({
-      token: token,
+      token: token.expose(),
       sessionUserId: user.id,
     });
     expect(result.status).toStrictEqual("success");
@@ -468,7 +468,7 @@ describe("IdentityService", () => {
     expect(verified.has(user.id)).toStrictEqual(true);
 
     expect(
-      (await service.verifyEmail({ token: token, sessionUserId: user.id }))
+      (await service.verifyEmail({ token: token.expose(), sessionUserId: user.id }))
         .status,
     ).toStrictEqual("invalid");
     expect(
@@ -491,7 +491,7 @@ describe("IdentityService", () => {
 
     changeEmail(user.id, "victim@corp.example");
     const result = await service.verifyEmail({
-      token: token,
+      token: token.expose(),
       sessionUserId: user.id,
     });
 
@@ -514,7 +514,7 @@ describe("IdentityService", () => {
 
     await time.tickAsync(24 * 60 * 60 * 1000 + 1000);
     expect(
-      (await service.verifyEmail({ token: token, sessionUserId: user.id }))
+      (await service.verifyEmail({ token: token.expose(), sessionUserId: user.id }))
         .status,
     ).toStrictEqual("expired");
   });
@@ -532,14 +532,14 @@ describe("IdentityService", () => {
     const { token } = sent[0].msg;
 
     for (const sessionUserId of [null, ""]) {
-      expect(await service.verifyEmail({ token, sessionUserId })).toStrictEqual(
+      expect(await service.verifyEmail({ token: token.expose(), sessionUserId })).toStrictEqual(
         { status: "sign-in-required" },
       );
     }
     expect(verified.size, "a click with no session must not vouch").toBe(0);
 
     expect(
-      await service.verifyEmail({ token, sessionUserId: owner.id }),
+      await service.verifyEmail({ token: token.expose(), sessionUserId: owner.id }),
     ).toStrictEqual({ status: "success", userId: owner.id, email: "a@b.co" });
     expect(verified.has(owner.id)).toBe(true);
   });
@@ -561,12 +561,12 @@ describe("IdentityService", () => {
     const { token } = sent[0].msg;
 
     expect(
-      await service.verifyEmail({ token, sessionUserId: other.id }),
+      await service.verifyEmail({ token: token.expose(), sessionUserId: other.id }),
     ).toStrictEqual({ status: "wrong-account" });
     expect(verified.size).toBe(0);
 
     expect(
-      (await service.verifyEmail({ token, sessionUserId: owner.id })).status,
+      (await service.verifyEmail({ token: token.expose(), sessionUserId: owner.id })).status,
     ).toStrictEqual("success");
     expect([...verified]).toStrictEqual([owner.id]);
   });
@@ -584,7 +584,7 @@ describe("IdentityService", () => {
     });
     const spent = sent[0].msg.token;
     expect(
-      (await service.verifyEmail({ token: spent, sessionUserId: owner.id }))
+      (await service.verifyEmail({ token: spent.expose(), sessionUserId: owner.id }))
         .status,
     ).toStrictEqual("success");
     await service.requestEmailVerification({
@@ -595,7 +595,7 @@ describe("IdentityService", () => {
 
     for (const sessionUserId of [null, "someone-else", owner.id]) {
       expect(
-        (await service.verifyEmail({ token: spent, sessionUserId })).status,
+        (await service.verifyEmail({ token: spent.expose(), sessionUserId })).status,
       ).toStrictEqual("invalid");
       expect(
         (await service.verifyEmail({ token: "garbage", sessionUserId })).status,
@@ -604,7 +604,7 @@ describe("IdentityService", () => {
     await time.tickAsync(24 * 60 * 60 * 1000 + 1000);
     for (const sessionUserId of [null, "someone-else"]) {
       expect(
-        (await service.verifyEmail({ token: expiring, sessionUserId })).status,
+        (await service.verifyEmail({ token: expiring.expose(), sessionUserId })).status,
       ).toStrictEqual("expired");
     }
   });
@@ -618,7 +618,7 @@ describe("IdentityService", () => {
       tokens,
       delivery: {
         sendPasswordReset: (msg) => {
-          capturedToken = msg.token;
+          capturedToken = msg.token.expose();
           throw new Error("mailer down");
         },
       },
@@ -658,7 +658,7 @@ describe("IdentityService", () => {
       tokens,
       delivery: {
         sendPasswordReset: (msg) => {
-          capturedToken = msg.token;
+          capturedToken = msg.token.expose();
           throw new Error("mailer down");
         },
       },
@@ -708,7 +708,7 @@ describe("IdentityService", () => {
       tokens,
       delivery: {
         sendEmailVerification: (msg) => {
-          capturedToken = msg.token;
+          capturedToken = msg.token.expose();
         },
       },
     });
@@ -787,7 +787,7 @@ describe("IdentityService", () => {
       tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       delivery: {
         sendPasswordReset: (msg) => {
-          resetToken = msg.token;
+          resetToken = msg.token.expose();
         },
       },
       onEvent: (event) => {
@@ -842,7 +842,7 @@ describe("IdentityService", () => {
       passwordPolicy: { minLength: 10 },
       delivery: {
         sendPasswordReset: (msg) => {
-          resetToken = msg.token;
+          resetToken = msg.token.expose();
         },
       },
     });
@@ -1719,11 +1719,11 @@ describe("IdentityService lockout", () => {
     await service.requestAccountUnlock({ userId: user.id, email: "a@b.co" });
     assert.exists(unlockMessage);
     expect(unlockMessage!.url).toStrictEqual(
-      `https://app.example/unlock-account?token=${unlockMessage!.token}`,
+      `https://app.example/unlock-account?token=${unlockMessage!.token.expose()}`,
     );
     lastEventOfType(events, "account_unlock.requested");
 
-    const result = await service.unlockAccount(unlockMessage!.token);
+    const result = await service.unlockAccount(unlockMessage!.token.expose());
     expect(result).toStrictEqual({ status: "success", userId: user.id });
     lastEventOfType(events, "account_unlock.completed");
 
@@ -1735,7 +1735,7 @@ describe("IdentityService lockout", () => {
     );
 
     expect(
-      (await service.unlockAccount(unlockMessage!.token)).status,
+      (await service.unlockAccount(unlockMessage!.token.expose())).status,
     ).toStrictEqual("invalid");
     expect((await service.unlockAccount("garbage")).status).toStrictEqual(
       "invalid",
@@ -1777,7 +1777,7 @@ describe("IdentityService lockout", () => {
     assert.exists(resetMessage);
     assert.exists(
       await service.resetPassword({
-        token: resetMessage!.token,
+        token: resetMessage!.token.expose(),
         password: "brand-new-pass-1",
       }),
     );
@@ -2652,7 +2652,7 @@ describe("IdentityService upgrade-on-login", () => {
       legacyVerifiers: [bcrypt.verifier],
       delivery: {
         sendPasswordReset: (message) => {
-          sent.push(message.token);
+          sent.push(message.token.expose());
         },
       },
     });
@@ -2831,7 +2831,7 @@ describe("IdentityService upgrade-on-login", () => {
       },
       delivery: {
         sendPasswordReset: (message) => {
-          sent.push(message.token);
+          sent.push(message.token.expose());
         },
       },
       onEvent: (event) => {
@@ -3789,15 +3789,15 @@ describe("IdentityService passwordless", () => {
     expect(links[0].to).toStrictEqual("a@b.co");
     expect(links[0].subject).toStrictEqual(user.id);
     expect(links[0].url).toStrictEqual(
-      `https://app.example/signin-link?token=${links[0].token}`,
+      `https://app.example/signin-link?token=${links[0].token.expose()}`,
     );
 
-    expect(await service.consumeSignInLink(links[0].token)).toStrictEqual({
+    expect(await service.consumeSignInLink(links[0].token.expose())).toStrictEqual({
       status: "success",
       userId: user.id,
       email: "a@b.co",
     });
-    expect(await service.consumeSignInLink(links[0].token)).toStrictEqual({
+    expect(await service.consumeSignInLink(links[0].token.expose())).toStrictEqual({
       status: "invalid",
     });
   });
@@ -3808,7 +3808,7 @@ describe("IdentityService passwordless", () => {
 
     await service.requestSignInLink("  a@b.co ");
 
-    expect(await service.consumeSignInLink(links[0].token)).toStrictEqual({
+    expect(await service.consumeSignInLink(links[0].token.expose())).toStrictEqual({
       status: "success",
       userId: user.id,
       email: "a@b.co",
@@ -3824,7 +3824,7 @@ describe("IdentityService passwordless", () => {
       ttlMs: 60_000,
     });
 
-    expect(await service.consumeSignInLink(token)).toStrictEqual({
+    expect(await service.consumeSignInLink(token.expose())).toStrictEqual({
       status: "success",
       userId: user.id,
     });
@@ -3839,7 +3839,7 @@ describe("IdentityService passwordless", () => {
 
     const url = new URL(links[0].url!);
     expect(url.searchParams.get(SIGN_IN_LINK_BINDING_PARAM)).toBe(binding);
-    expect(url.searchParams.get("token")).toBe(links[0].token);
+    expect(url.searchParams.get("token")).toBe(links[0].token.expose());
     expect(links[0].binding).toBe(binding);
     expect(
       verifySignInLinkBinding(nonce, url.searchParams.get("binding")),
@@ -3853,7 +3853,7 @@ describe("IdentityService passwordless", () => {
     await service.requestSignInLink("a@b.co", { binding });
 
     expect(
-      await service.consumeSignInLink(links[0].token, { nonce }),
+      await service.consumeSignInLink(links[0].token.expose(), { nonce: nonce.expose() }),
     ).toStrictEqual({ status: "success", userId: user.id, email: "a@b.co" });
   });
 
@@ -3866,10 +3866,10 @@ describe("IdentityService passwordless", () => {
 
     for (const other of [holder.nonce, undefined, null, "", binding]) {
       expect(
-        await service.consumeSignInLink(links[0].token, { nonce: other }),
+        await service.consumeSignInLink(links[0].token.expose(), { nonce: other }),
       ).toStrictEqual({ status: "other-browser" });
     }
-    expect(await service.consumeSignInLink(links[0].token)).toStrictEqual({
+    expect(await service.consumeSignInLink(links[0].token.expose())).toStrictEqual({
       status: "other-browser",
     });
     expect(
@@ -3882,7 +3882,7 @@ describe("IdentityService passwordless", () => {
     );
 
     expect(
-      await service.consumeSignInLink(links[0].token, { nonce }),
+      await service.consumeSignInLink(links[0].token.expose(), { nonce: nonce.expose() }),
     ).toStrictEqual({ status: "success", userId: user.id, email: "a@b.co" });
   });
 
@@ -3894,7 +3894,7 @@ describe("IdentityService passwordless", () => {
     const holder = createSignInLinkBinding();
 
     expect(
-      await service.consumeSignInLink(links[0].token, { nonce: holder.nonce }),
+      await service.consumeSignInLink(links[0].token.expose(), { nonce: holder.nonce.expose() }),
     ).toStrictEqual({ status: "other-browser" });
   });
 
@@ -3907,16 +3907,16 @@ describe("IdentityService passwordless", () => {
 
     await service.requestSignInLink("a@b.co", { binding });
     expect(
-      await service.consumeSignInLink(links[0].token, { nonce }),
+      await service.consumeSignInLink(links[0].token.expose(), { nonce: nonce.expose() }),
     ).toMatchObject({ status: "success" });
     expect(
-      await service.consumeSignInLink(links[0].token, { nonce: other }),
+      await service.consumeSignInLink(links[0].token.expose(), { nonce: other.expose() }),
     ).toStrictEqual({ status: "invalid" });
 
     await service.requestSignInLink("a@b.co", { binding });
     time.tick(15 * 60 * 1000 + 1);
     expect(
-      await service.consumeSignInLink(links[1].token, { nonce: other }),
+      await service.consumeSignInLink(links[1].token.expose(), { nonce: other.expose() }),
     ).toStrictEqual({ status: "expired" });
   });
 
@@ -3927,13 +3927,13 @@ describe("IdentityService passwordless", () => {
 
     await service.requestSignInLink("a@b.co");
     expect(
-      await service.consumeSignInLink(links[0].token, {
-        nonce,
+      await service.consumeSignInLink(links[0].token.expose(), {
+        nonce: nonce.expose(),
         requireBinding: true,
       }),
     ).toStrictEqual({ status: "other-browser" });
     expect(
-      await service.consumeSignInLink(links[0].token, { nonce }),
+      await service.consumeSignInLink(links[0].token.expose(), { nonce: nonce.expose() }),
     ).toStrictEqual({ status: "success", userId: user.id, email: "a@b.co" });
   });
 
@@ -3974,7 +3974,7 @@ describe("IdentityService passwordless", () => {
 
     await service.requestSignInLink("a@b.co");
     time.tick(15 * 60 * 1000 + 1);
-    expect(await service.consumeSignInLink(links[0].token)).toStrictEqual({
+    expect(await service.consumeSignInLink(links[0].token.expose())).toStrictEqual({
       status: "expired",
     });
 
@@ -3992,7 +3992,7 @@ describe("IdentityService passwordless", () => {
     await service.requestSignInLink("a@b.co", { ttlMs: 60_000 });
     expect(links[0].expiresAt).toStrictEqual(time.now + 60_000);
     time.tick(59_999);
-    expect(await service.consumeSignInLink(links[0].token)).toStrictEqual({
+    expect(await service.consumeSignInLink(links[0].token.expose())).toStrictEqual({
       status: "success",
       userId: user.id,
       email: "a@b.co",
@@ -4013,7 +4013,7 @@ describe("IdentityService passwordless", () => {
     expect(links[1].expiresAt).toStrictEqual(time.now + 5_000);
 
     time.tick(5_001);
-    expect(await service.consumeSignInLink(links[1].token)).toStrictEqual({
+    expect(await service.consumeSignInLink(links[1].token.expose())).toStrictEqual({
       status: "expired",
     });
   });
@@ -4024,10 +4024,10 @@ describe("IdentityService passwordless", () => {
 
     await service.requestSignInLink("a@b.co");
     await service.requestSignInLink("a@b.co");
-    expect(await service.consumeSignInLink(links[0].token)).toStrictEqual({
+    expect(await service.consumeSignInLink(links[0].token.expose())).toStrictEqual({
       status: "invalid",
     });
-    expect(await service.consumeSignInLink(links[1].token)).toStrictEqual({
+    expect(await service.consumeSignInLink(links[1].token.expose())).toStrictEqual({
       status: "success",
       userId: user.id,
       email: "a@b.co",
@@ -4137,13 +4137,13 @@ describe("IdentityService passwordless", () => {
     expect(
       await service.verifySignInCode({
         email: "a@b.co",
-        code: codes[0].code,
+        code: codes[0].code.expose(),
       }),
     ).toStrictEqual({ status: "success", userId: user.id });
     expect(
       await service.verifySignInCode({
         email: "a@b.co",
-        code: codes[0].code,
+        code: codes[0].code.expose(),
       }),
     ).toStrictEqual({ status: "invalid" });
 
@@ -4172,7 +4172,7 @@ describe("IdentityService passwordless", () => {
       otp: { store: new MemoryOtpStore() },
       delivery: {
         sendSignInCode: (msg) => {
-          capturedCode = msg.code;
+          capturedCode = msg.code.expose();
           throw new Error("mailer down");
         },
       },
@@ -4249,7 +4249,7 @@ describe("IdentityService passwordless", () => {
             await firstSendGate;
             throw new Error("mailer timed out");
           }
-          delivered.push(message.code);
+          delivered.push(message.code.expose());
         },
       },
     });
@@ -4281,7 +4281,7 @@ describe("IdentityService passwordless", () => {
       otp: { store: otpStore },
       delivery: {
         sendSignInCode: (msg) => {
-          capturedCode = msg.code;
+          capturedCode = msg.code.expose();
           throw new Error("mailer down");
         },
       },
@@ -4313,7 +4313,7 @@ describe("IdentityService passwordless", () => {
       readonly sent: string[] = [];
       #outbox = "outbox";
       sendSignInCode(message: CodeDeliveryMessage): void {
-        this.sent.push(`${this.#outbox}:${message.code}`);
+        this.sent.push(`${this.#outbox}:${message.code.expose()}`);
       }
     }
     const mailer = new Mailer();
@@ -4391,7 +4391,7 @@ describe("IdentityService passwordless", () => {
     expect(
       await service.verifySignInCode({
         email: "a@b.co",
-        code: codes[0].code,
+        code: codes[0].code.expose(),
       }),
     ).toStrictEqual({ status: "invalid" });
 
@@ -4400,7 +4400,7 @@ describe("IdentityService passwordless", () => {
     expect(
       await service.verifySignInCode({
         email: "a@b.co",
-        code: codes[1].code,
+        code: codes[1].code.expose(),
       }),
     ).toStrictEqual({ status: "invalid" });
     expect(lastEventOfType(events, "signin_code.failed")).toStrictEqual({
@@ -4419,13 +4419,13 @@ describe("IdentityService passwordless", () => {
     expect(
       await service.verifySignInCode({
         email: "a@b.co",
-        code: codes[0].code,
+        code: codes[0].code.expose(),
       }),
     ).toStrictEqual({ status: "invalid" });
     expect(
       await service.verifySignInCode({
         email: "a@b.co",
-        code: codes[1].code,
+        code: codes[1].code.expose(),
       }),
     ).toStrictEqual({ status: "success", userId: user.id });
   });
@@ -4453,7 +4453,7 @@ describe("IdentityService passwordless", () => {
     expect(
       await other.service.verifySignInCode({
         email: "a@b.co",
-        code: other.codes[0].code,
+        code: other.codes[0].code.expose(),
       }),
     ).toStrictEqual({ status: "success", userId: otherUser.id });
     await other.service.requestSignInCode("a@b.co");
@@ -5021,7 +5021,7 @@ describe("IdentityService per-flow rate limiters", () => {
     expect(
       await service.verifySignInCode({
         email: "a@b.co",
-        code: codes[0].code,
+        code: codes[0].code.expose(),
       }),
     ).toStrictEqual({ status: "success", userId: user.id });
 
@@ -5080,7 +5080,7 @@ describe("IdentityService resetPassword voids other credentials", () => {
     const reset = async (password: string) => {
       await service.requestPasswordReset("a@b.co");
       return await service.resetPassword({
-        token: resets.at(-1)!.token,
+        token: resets.at(-1)!.token.expose(),
         password,
       });
     };
@@ -5094,7 +5094,7 @@ describe("IdentityService resetPassword voids other credentials", () => {
 
     assert.exists(await reset("newpassword1"));
 
-    expect(await service.consumeSignInLink(links[0].token)).toStrictEqual({
+    expect(await service.consumeSignInLink(links[0].token.expose())).toStrictEqual({
       status: "invalid",
     });
   });
@@ -5107,7 +5107,7 @@ describe("IdentityService resetPassword voids other credentials", () => {
     assert.exists(await reset("newpassword1"));
 
     expect(
-      await service.verifySignInCode({ email: "a@b.co", code: codes[0].code }),
+      await service.verifySignInCode({ email: "a@b.co", code: codes[0].code.expose() }),
     ).toStrictEqual({ status: "invalid" });
   });
 
@@ -5195,7 +5195,7 @@ describe("IdentityService mailed links bind to the address they were sent to", (
       [TokenPurpose.SignIn, sent.signIn[0]],
       [TokenPurpose.AccountUnlock, sent.unlock[0]],
     ] as const) {
-      expect(await tokens.inspect(purpose, message.token)).toStrictEqual({
+      expect(await tokens.inspect(purpose, message.token.expose())).toStrictEqual({
         status: "valid",
         subject: user.id,
         data: { email: "a@b.co" },
@@ -5212,7 +5212,7 @@ describe("IdentityService mailed links bind to the address they were sent to", (
 
     expect(
       await service.resetPassword({
-        token: sent.reset[0].token,
+        token: sent.reset[0].token.expose(),
         password: "attackerpassword1",
       }),
     ).toStrictEqual(null);
@@ -5243,7 +5243,7 @@ describe("IdentityService mailed links bind to the address they were sent to", (
     await service.requestSignInLink("a@b.co");
     changeEmail(user.id, "new@b.co");
 
-    expect(await service.consumeSignInLink(sent.signIn[0].token)).toStrictEqual(
+    expect(await service.consumeSignInLink(sent.signIn[0].token.expose())).toStrictEqual(
       { status: "invalid" },
     );
     expect(lastEventOfType(events, "signin_link.failed")).toStrictEqual({
@@ -5263,7 +5263,7 @@ describe("IdentityService mailed links bind to the address they were sent to", (
     await service.requestAccountUnlock({ userId: user.id, email: "a@b.co" });
     changeEmail(user.id, "new@b.co");
 
-    expect(await service.unlockAccount(sent.unlock[0].token)).toStrictEqual({
+    expect(await service.unlockAccount(sent.unlock[0].token.expose())).toStrictEqual({
       status: "invalid",
     });
     expect(lastEventOfType(events, "account_unlock.failed")).toStrictEqual({
@@ -5283,16 +5283,16 @@ describe("IdentityService mailed links bind to the address they were sent to", (
     changeEmail(first.id, "new@b.co");
     await signUp("a@b.co");
 
-    expect(await service.consumeSignInLink(sent.signIn[0].token)).toStrictEqual(
+    expect(await service.consumeSignInLink(sent.signIn[0].token.expose())).toStrictEqual(
       { status: "invalid" },
     );
     expect(
       await service.resetPassword({
-        token: sent.reset[0].token,
+        token: sent.reset[0].token.expose(),
         password: "attackerpassword1",
       }),
     ).toStrictEqual(null);
-    expect(await service.unlockAccount(sent.unlock[0].token)).toStrictEqual({
+    expect(await service.unlockAccount(sent.unlock[0].token.expose())).toStrictEqual({
       status: "invalid",
     });
   });
@@ -5303,12 +5303,12 @@ describe("IdentityService mailed links bind to the address they were sent to", (
     await service.requestSignInLink("a@b.co");
     changeEmail(user.id, "new@b.co");
     expect(
-      (await service.consumeSignInLink(sent.signIn[0].token)).status,
+      (await service.consumeSignInLink(sent.signIn[0].token.expose())).status,
     ).toStrictEqual("invalid");
 
     changeEmail(user.id, "a@b.co");
 
-    expect(await service.consumeSignInLink(sent.signIn[0].token)).toStrictEqual(
+    expect(await service.consumeSignInLink(sent.signIn[0].token.expose())).toStrictEqual(
       { status: "success", userId: user.id, email: "a@b.co" },
     );
   });
@@ -5323,16 +5323,16 @@ describe("IdentityService mailed links bind to the address they were sent to", (
     await service.requestPasswordReset("A@B.Co");
     await service.requestAccountUnlock({ userId: user.id, email: "A@b.co" });
 
-    expect(await service.consumeSignInLink(sent.signIn[0].token)).toStrictEqual(
+    expect(await service.consumeSignInLink(sent.signIn[0].token.expose())).toStrictEqual(
       { status: "success", userId: user.id, email: "a@b.co" },
     );
     expect(
       await service.resetPassword({
-        token: sent.reset[0].token,
+        token: sent.reset[0].token.expose(),
         password: "newpassword1",
       }),
     ).toStrictEqual({ userId: user.id });
-    expect(await service.unlockAccount(sent.unlock[0].token)).toStrictEqual({
+    expect(await service.unlockAccount(sent.unlock[0].token.expose())).toStrictEqual({
       status: "success",
       userId: user.id,
     });
@@ -5352,11 +5352,11 @@ describe("IdentityService mailed links bind to the address they were sent to", (
     lookupFails = true;
 
     expect(
-      await rejection(service.consumeSignInLink(sent.signIn[0].token)),
+      await rejection(service.consumeSignInLink(sent.signIn[0].token.expose())),
     ).toStrictEqual(new Error("store offline"));
 
     lookupFails = false;
-    expect(await service.consumeSignInLink(sent.signIn[0].token)).toStrictEqual(
+    expect(await service.consumeSignInLink(sent.signIn[0].token.expose())).toStrictEqual(
       { status: "success", userId: user.id, email: "a@b.co" },
     );
   });
@@ -5371,17 +5371,17 @@ describe("IdentityService mailed links bind to the address they were sent to", (
     const unlockToken = await mint(TokenPurpose.AccountUnlock);
     changeEmail(user.id, "new@b.co");
 
-    expect(await service.consumeSignInLink(signInToken)).toStrictEqual({
+    expect(await service.consumeSignInLink(signInToken.expose())).toStrictEqual({
       status: "success",
       userId: user.id,
     });
     expect(
       await service.resetPassword({
-        token: resetToken,
+        token: resetToken.expose(),
         password: "newpassword1",
       }),
     ).toStrictEqual({ userId: user.id });
-    expect(await service.unlockAccount(unlockToken)).toStrictEqual({
+    expect(await service.unlockAccount(unlockToken.expose())).toStrictEqual({
       status: "success",
       userId: user.id,
     });
@@ -5856,13 +5856,13 @@ describe("IdentityService mail to the stored address", () => {
       otp: { store: new MemoryOtpStore() },
       delivery: {
         sendPasswordReset: (msg) => {
-          sent.push({ hook: "reset", to: msg.to, token: msg.token });
+          sent.push({ hook: "reset", to: msg.to, token: msg.token.expose() });
         },
         sendSignInLink: (msg) => {
-          sent.push({ hook: "link", to: msg.to, token: msg.token });
+          sent.push({ hook: "link", to: msg.to, token: msg.token.expose() });
         },
         sendSignInCode: (msg) => {
-          sent.push({ hook: "code", to: msg.to, token: msg.code });
+          sent.push({ hook: "code", to: msg.to, token: msg.code.expose() });
         },
       },
       baseUrl: "https://app.example",
@@ -5936,7 +5936,7 @@ describe("IdentityService mail to the stored address", () => {
       otp: { store: new MemoryOtpStore() },
       delivery: {
         sendSignInCode: (msg) => {
-          codes.push({ to: msg.to, code: msg.code });
+          codes.push({ to: msg.to, code: msg.code.expose() });
         },
       },
     });
@@ -6029,7 +6029,7 @@ describe("IdentityService mail to the stored address", () => {
       email: "mike@example.com",
       purpose: TokenPurpose.SignIn,
       onDeliver: (code) => {
-        minted.push(code);
+        minted.push(code.expose());
       },
     });
 

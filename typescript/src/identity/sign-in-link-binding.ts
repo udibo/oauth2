@@ -21,6 +21,7 @@
 import { createHash } from "node:crypto";
 
 import { randomToken, timingSafeEqualString } from "../utils/crypto.ts";
+import { Secret, type SecretInput } from "../models/secret.ts";
 
 /**
  * The query parameter {@link IdentityService.requestSignInLink} puts a link's
@@ -35,15 +36,18 @@ export interface SignInLinkBinding {
   /**
    * The secret the requesting browser keeps, 43 base64url characters. Store it
    * where only that browser sends it back, such as an `HttpOnly` cookie; never
-   * put it in the link or the email.
+   * put it in the link or the email. Call `nonce.expose()` for its text.
    */
-  nonce: string;
+  nonce: Secret;
   /** The nonce's SHA-256, base64url-encoded: what the emailed link carries. */
   binding: string;
 }
 
-function isSignInLinkNonce(value: unknown): value is string {
-  return typeof value === "string" && NONCE_PATTERN.test(value);
+function nonceText(value: unknown): string | undefined {
+  const text = Secret.is(value) ? value.expose() : value;
+  return typeof text === "string" && NONCE_PATTERN.test(text)
+    ? text
+    : undefined;
 }
 
 function bindingOf(nonce: string): string {
@@ -69,10 +73,10 @@ function bindingOf(nonce: string): string {
  * ```
  */
 export function createSignInLinkBinding(
-  nonce?: string | null,
+  nonce?: SecretInput | null,
 ): SignInLinkBinding {
-  const kept = isSignInLinkNonce(nonce) ? nonce : randomToken(32);
-  return { nonce: kept, binding: bindingOf(kept) };
+  const kept = nonceText(nonce) ?? randomToken(32);
+  return { nonce: new Secret(kept), binding: bindingOf(kept) };
 }
 
 /**
@@ -99,9 +103,10 @@ export function createSignInLinkBinding(
  * ```
  */
 export function verifySignInLinkBinding(
-  nonce: string | null | undefined,
+  nonce: SecretInput | null | undefined,
   binding: string | null | undefined,
 ): boolean {
-  if (!isSignInLinkNonce(nonce) || typeof binding !== "string") return false;
-  return timingSafeEqualString(binding, bindingOf(nonce));
+  const text = nonceText(nonce);
+  if (text === undefined || typeof binding !== "string") return false;
+  return timingSafeEqualString(binding, bindingOf(text));
 }

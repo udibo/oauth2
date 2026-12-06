@@ -121,7 +121,7 @@ describe("githubProvider", () => {
     assert(transient.codeVerifier, "the transient must carry a verifier");
 
     expect(authorizeUrl.searchParams.get("code_challenge")).toStrictEqual(
-      await generateCodeChallenge(transient.codeVerifier),
+      await generateCodeChallenge(transient.codeVerifier.expose()),
     );
     expect(
       authorizeUrl.searchParams.get("code_challenge_method"),
@@ -132,7 +132,7 @@ describe("githubProvider", () => {
       transient,
     });
     expect(stub.context.tokenRequest?.body.get("code_verifier")).toStrictEqual(
-      transient.codeVerifier,
+      transient.codeVerifier?.expose(),
     );
   });
 

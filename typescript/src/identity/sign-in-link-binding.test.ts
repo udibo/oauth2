@@ -8,9 +8,9 @@ describe("createSignInLinkBinding", () => {
   it("mints a 43-character base64url nonce and binds links to its SHA-256", () => {
     const { nonce, binding } = createSignInLinkBinding();
 
-    expect(nonce).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(nonce.expose()).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(binding).toBe(
-      createHash("sha256").update(nonce).digest("base64url"),
+      createHash("sha256").update(nonce.expose()).digest("base64url"),
     );
   });
 
@@ -38,8 +38,8 @@ describe("createSignInLinkBinding", () => {
     (_, held) => {
       const { nonce } = createSignInLinkBinding(held);
 
-      expect(nonce).not.toBe(held);
-      expect(nonce).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(nonce.expose()).not.toBe(held);
+      expect(nonce.expose()).toMatch(/^[A-Za-z0-9_-]{43}$/);
     },
   );
 
@@ -89,7 +89,7 @@ describe("verifySignInLinkBinding", () => {
   it("refuses a link whose binding is the browser's own nonce rather than its hash", () => {
     const { nonce } = createSignInLinkBinding();
 
-    expect(verifySignInLinkBinding(nonce, nonce)).toBe(false);
+    expect(verifySignInLinkBinding(nonce, nonce.expose())).toBe(false);
   });
 
   it("refuses a malformed nonce even when the link carries its hash", () => {

@@ -420,7 +420,7 @@ export function runOtpStoreContractTests(
             email: EMAIL,
             purpose: PURPOSE,
             onDeliver: (code, _expiresAt, codeId) => {
-              codes.set(codeId, code);
+              codes.set(codeId, code.expose());
             },
           });
         }

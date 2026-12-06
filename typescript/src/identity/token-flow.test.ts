@@ -22,7 +22,7 @@ describe("TokenFlowService", () => {
       subject: "u1",
       ttlMs: HOUR,
     });
-    expect(await store.get(token)).toStrictEqual(null);
+    expect(await store.get(token.expose())).toStrictEqual(null);
   });
 
   it("validates idempotently, then consumes once (single-use)", async () => {
@@ -34,19 +34,19 @@ describe("TokenFlowService", () => {
       ttlMs: HOUR,
     });
     expect(
-      (await tokens.validate(TokenPurpose.PasswordReset, token))?.subject,
+      (await tokens.validate(TokenPurpose.PasswordReset, token.expose()))?.subject,
     ).toStrictEqual("u1");
     expect(
-      (await tokens.validate(TokenPurpose.PasswordReset, token))?.subject,
+      (await tokens.validate(TokenPurpose.PasswordReset, token.expose()))?.subject,
     ).toStrictEqual("u1");
-    const consumed = await tokens.consume(TokenPurpose.PasswordReset, token);
+    const consumed = await tokens.consume(TokenPurpose.PasswordReset, token.expose());
     expect(consumed?.subject).toStrictEqual("u1");
     expect(consumed?.data?.email).toStrictEqual("a@b.co");
     expect(
-      await tokens.consume(TokenPurpose.PasswordReset, token),
+      await tokens.consume(TokenPurpose.PasswordReset, token.expose()),
     ).toStrictEqual(null);
     expect(
-      await tokens.validate(TokenPurpose.PasswordReset, token),
+      await tokens.validate(TokenPurpose.PasswordReset, token.expose()),
     ).toStrictEqual(null);
   });
 
@@ -59,8 +59,8 @@ describe("TokenFlowService", () => {
     });
 
     const results = await Promise.all([
-      tokens.consume(TokenPurpose.PasswordReset, token),
-      tokens.consume(TokenPurpose.PasswordReset, token),
+      tokens.consume(TokenPurpose.PasswordReset, token.expose()),
+      tokens.consume(TokenPurpose.PasswordReset, token.expose()),
     ]);
     expect(results.filter((result) => result !== null).length).toStrictEqual(1);
   });
@@ -95,10 +95,10 @@ describe("TokenFlowService", () => {
       ttlMs: HOUR,
     });
     expect(
-      await tokens.consume(TokenPurpose.PasswordReset, token),
+      await tokens.consume(TokenPurpose.PasswordReset, token.expose()),
     ).toStrictEqual(null);
     expect(
-      (await tokens.validate(TokenPurpose.EmailVerification, token))?.subject,
+      (await tokens.validate(TokenPurpose.EmailVerification, token.expose()))?.subject,
     ).toStrictEqual("u2");
 
     const expired = await tokens.create({
@@ -107,7 +107,7 @@ describe("TokenFlowService", () => {
       ttlMs: -1000,
     });
     expect(
-      await tokens.consume(TokenPurpose.EmailVerification, expired.token),
+      await tokens.consume(TokenPurpose.EmailVerification, expired.token.expose()),
     ).toStrictEqual(null);
   });
 
@@ -120,7 +120,7 @@ describe("TokenFlowService", () => {
       ttlMs: HOUR,
     });
 
-    const valid = await tokens.inspect(TokenPurpose.EmailVerification, token);
+    const valid = await tokens.inspect(TokenPurpose.EmailVerification, token.expose());
     expect(valid.status).toStrictEqual("valid");
     expect(valid.status === "valid" ? valid.subject : null).toStrictEqual("u1");
 
@@ -128,7 +128,7 @@ describe("TokenFlowService", () => {
       (await tokens.inspect(TokenPurpose.EmailVerification, "nope")).status,
     ).toStrictEqual("invalid");
     expect(
-      (await tokens.inspect(TokenPurpose.PasswordReset, token)).status,
+      (await tokens.inspect(TokenPurpose.PasswordReset, token.expose())).status,
     ).toStrictEqual("invalid");
 
     const expired = await tokens.create({
@@ -137,13 +137,13 @@ describe("TokenFlowService", () => {
       ttlMs: -1000,
     });
     expect(
-      (await tokens.inspect(TokenPurpose.EmailVerification, expired.token))
+      (await tokens.inspect(TokenPurpose.EmailVerification, expired.token.expose()))
         .status,
     ).toStrictEqual("expired");
 
-    await tokens.consume(TokenPurpose.EmailVerification, token);
+    await tokens.consume(TokenPurpose.EmailVerification, token.expose());
     expect(
-      (await tokens.inspect(TokenPurpose.EmailVerification, token)).status,
+      (await tokens.inspect(TokenPurpose.EmailVerification, token.expose())).status,
     ).toStrictEqual("consumed");
   });
 
@@ -162,10 +162,10 @@ describe("TokenFlowService", () => {
     });
     expect(a.token).not.toStrictEqual(b.token);
     expect(
-      await tokens.consume(TokenPurpose.PasswordReset, a.token),
+      await tokens.consume(TokenPurpose.PasswordReset, a.token.expose()),
     ).toStrictEqual(null);
     expect(
-      (await tokens.consume(TokenPurpose.PasswordReset, b.token))?.subject,
+      (await tokens.consume(TokenPurpose.PasswordReset, b.token.expose()))?.subject,
     ).toStrictEqual("u1");
   });
   it("leaves one live link when creates that invalidate existing ones race", async () => {
@@ -183,7 +183,7 @@ describe("TokenFlowService", () => {
 
     const live = [];
     for (const { token } of created) {
-      if (await tokens.validate(TokenPurpose.PasswordReset, token)) {
+      if (await tokens.validate(TokenPurpose.PasswordReset, token.expose())) {
         live.push(token);
       }
     }
@@ -223,7 +223,7 @@ describe("TokenFlowService", () => {
     ).not.toHaveBeenCalled();
     expect(store.save).not.toHaveBeenCalled();
     expect(
-      (await tokens.validate(TokenPurpose.PasswordReset, token))?.subject,
+      (await tokens.validate(TokenPurpose.PasswordReset, token.expose()))?.subject,
     ).toStrictEqual("u1");
   });
 
@@ -247,14 +247,14 @@ describe("TokenFlowService", () => {
 
     await tokens.invalidate(TokenPurpose.SignIn, "u1");
 
-    expect(await tokens.consume(TokenPurpose.SignIn, link.token)).toStrictEqual(
+    expect(await tokens.consume(TokenPurpose.SignIn, link.token.expose())).toStrictEqual(
       null,
     );
     expect(
-      (await tokens.consume(TokenPurpose.SignIn, otherUser.token))?.subject,
+      (await tokens.consume(TokenPurpose.SignIn, otherUser.token.expose()))?.subject,
     ).toStrictEqual("u2");
     expect(
-      (await tokens.consume(TokenPurpose.PasswordReset, reset.token))?.subject,
+      (await tokens.consume(TokenPurpose.PasswordReset, reset.token.expose()))?.subject,
     ).toStrictEqual("u1");
   });
 });

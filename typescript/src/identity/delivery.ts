@@ -10,6 +10,8 @@
  * @module
  */
 
+import { Secret, type SecretInput } from "../models/secret.ts";
+
 /** What a delivery hook receives for one message. */
 export interface DeliveryMessage {
   /** Recipient — an email address or phone number. */
@@ -21,8 +23,11 @@ export interface DeliveryMessage {
    * is absent and you build the link from `token` yourself.
    */
   url?: string;
-  /** The raw token, for apps that compose their own URL or message. */
-  token: string;
+  /**
+   * The raw token, for apps that compose their own URL or message. Call
+   * `token.expose()` for its text; `String(token)` gives a placeholder.
+   */
+  token: Secret;
   /** The subject the token acts on (typically a user id). */
   subject: string;
   /** Token expiry, epoch ms. */
@@ -46,8 +51,11 @@ export type DeliveryHook = (message: DeliveryMessage) => Promise<void> | void;
 export interface CodeDeliveryMessage {
   /** Recipient — an email address or phone number. */
   to: string;
-  /** The one-time code to include in the message body, e.g. `"482913"`. */
-  code: string;
+  /**
+   * The one-time code to include in the message body, e.g. `"482913"`. Call
+   * `code.expose()` for its text; `String(code)` gives a placeholder.
+   */
+  code: Secret;
   /** The subject the code signs in (typically a user id). */
   subject: string;
   /** Code expiry, epoch ms. */
@@ -102,18 +110,18 @@ export interface DeliveryHooks {
 export function buildTokenUrl(
   base: string,
   path: string,
-  token: string,
+  token: SecretInput,
   param = "token",
 ): string {
   const url = new URL(path, base);
-  url.searchParams.set(param, token);
+  url.searchParams.set(param, Secret.from(token).expose());
   return url.toString();
 }
 
 /** Build an email-verification URL (default path `/verify-email`). */
 export function buildVerificationUrl(
   base: string,
-  token: string,
+  token: SecretInput,
   path = "/verify-email",
 ): string {
   return buildTokenUrl(base, path, token);
@@ -122,7 +130,7 @@ export function buildVerificationUrl(
 /** Build a password-reset URL (default path `/reset-password`). */
 export function buildResetUrl(
   base: string,
-  token: string,
+  token: SecretInput,
   path = "/reset-password",
 ): string {
   return buildTokenUrl(base, path, token);
@@ -131,7 +139,7 @@ export function buildResetUrl(
 /** Build a passwordless sign-in (magic-link) URL (default path `/signin-link`). */
 export function buildSignInUrl(
   base: string,
-  token: string,
+  token: SecretInput,
   path = "/signin-link",
 ): string {
   return buildTokenUrl(base, path, token);
@@ -140,7 +148,7 @@ export function buildSignInUrl(
 /** Build an account-unlock URL (default path `/unlock-account`). */
 export function buildUnlockUrl(
   base: string,
-  token: string,
+  token: SecretInput,
   path = "/unlock-account",
 ): string {
   return buildTokenUrl(base, path, token);

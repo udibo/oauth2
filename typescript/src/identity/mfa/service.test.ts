@@ -1,3 +1,4 @@
+import { Secret } from "../../models/secret.ts";
 import { assert, describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../../_test_fake-time.ts";
 import { rejection, thrown } from "../../_test_assert.ts";
@@ -28,7 +29,10 @@ async function enroll(
     await generateTotpCode({ secret: base32, timestamp: Date.now() }),
   );
   assert(confirmation.confirmed);
-  return { base32, recoveryCodes: confirmation.recoveryCodes };
+  return {
+    base32: base32.expose(),
+    recoveryCodes: confirmation.recoveryCodes.map((code) => code.expose()),
+  };
 }
 
 describe("MfaService", () => {
@@ -40,7 +44,9 @@ describe("MfaService", () => {
       issuer: "Udibo",
       accountName: "u1@example.com",
     });
-    expect(start.otpauthUri).toContain(`secret=${start.base32}`);
+    expect(start.otpauthUri.expose()).toContain(
+      `secret=${start.base32.expose()}`,
+    );
     expect(await mfa.isEnrolled("u1")).toStrictEqual(false);
 
     const confirmation = await mfa.confirmEnrollment(
@@ -79,22 +85,22 @@ describe("MfaService", () => {
     ).toStrictEqual(true);
 
     const recoveryCode = confirmation.recoveryCodes[0];
-    expect(await mfa.verify("u1", recoveryCode)).toStrictEqual({
+    expect(await mfa.verify("u1", recoveryCode.expose())).toStrictEqual({
       valid: true,
       method: "recovery",
       remainingRecoveryCodes: 9,
     });
-    expect(await mfa.verify("u1", recoveryCode)).toStrictEqual({
+    expect(await mfa.verify("u1", recoveryCode.expose())).toStrictEqual({
       valid: false,
       reason: "invalid",
     });
 
     const regenerated = await mfa.regenerateRecoveryCodes("u1");
     expect(regenerated.length).toStrictEqual(10);
-    expect(await mfa.verify("u1", confirmation.recoveryCodes[1])).toStrictEqual(
-      { valid: false, reason: "invalid" },
-    );
-    expect(await mfa.verify("u1", regenerated[0])).toStrictEqual({
+    expect(
+      await mfa.verify("u1", confirmation.recoveryCodes[1].expose()),
+    ).toStrictEqual({ valid: false, reason: "invalid" });
+    expect(await mfa.verify("u1", regenerated[0].expose())).toStrictEqual({
       valid: true,
       method: "recovery",
       remainingRecoveryCodes: 9,
@@ -109,7 +115,7 @@ describe("MfaService", () => {
         await generateTotpCode({ secret: start.base32, timestamp: Date.now() }),
       ),
     ).toStrictEqual({ valid: false, reason: "invalid" });
-    expect(await mfa.verify("u1", regenerated[1])).toStrictEqual({
+    expect(await mfa.verify("u1", regenerated[1].expose())).toStrictEqual({
       valid: false,
       reason: "invalid",
     });
@@ -466,9 +472,9 @@ describe("MfaService", () => {
       issuer: "Udibo",
       accountName: "u1@example.com",
     });
-    expect(start.otpauthUri).toContain("algorithm=SHA256");
-    expect(start.otpauthUri).toContain("digits=8");
-    expect(start.otpauthUri).toContain("period=60");
+    expect(start.otpauthUri.expose()).toContain("algorithm=SHA256");
+    expect(start.otpauthUri.expose()).toContain("digits=8");
+    expect(start.otpauthUri.expose()).toContain("period=60");
     const confirmation = await mfa.confirmEnrollment(
       "u1",
       await generateTotpCode({
@@ -955,7 +961,7 @@ describe("MemoryMfaStore", () => {
     expect((await store.getTotp("u1"))?.secretBase32).toStrictEqual(undefined);
     expect(await store.activateTotp("u1", "SECOND", 5)).toStrictEqual(true);
     expect(await store.getTotp("u1")).toStrictEqual({
-      secretBase32: "SECOND",
+      secretBase32: new Secret("SECOND"),
       lastStep: 5,
     });
   });
@@ -985,8 +991,8 @@ describe("MemoryMfaStore", () => {
     const store = new MemoryMfaStore();
     await store.setPendingTotp("u1", "SECRET");
     const record = await store.getTotp("u1");
-    record!.pendingSecretBase32 = "TAMPERED";
-    expect((await store.getTotp("u1"))?.pendingSecretBase32).toStrictEqual(
+    record!.pendingSecretBase32 = new Secret("TAMPERED");
+    expect((await store.getTotp("u1"))?.pendingSecretBase32?.expose()).toStrictEqual(
       "SECRET",
     );
 

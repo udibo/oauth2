@@ -4,6 +4,7 @@
  * @module
  */
 
+import type { SecretInput } from "../../models/secret.ts";
 import type { DiscoveryCache } from "../../client/discovery-cache.ts";
 import type { AzpPolicy } from "./_shared.ts";
 import { oidcProvider } from "./oidc.ts";
@@ -14,7 +15,7 @@ export interface GoogleProviderOptions {
   /** OAuth client ID from the Google Cloud console ("Web application" type). */
   clientId: string;
   /** The matching OAuth client secret. */
-  clientSecret: string;
+  clientSecret: SecretInput;
   /** Scopes requested by default. Defaults to `["openid", "email", "profile"]`. */
   scopes?: string[];
   /**

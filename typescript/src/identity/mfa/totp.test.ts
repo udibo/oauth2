@@ -119,8 +119,8 @@ describe("generateTotpSecret", () => {
   it("returns 20 random bytes with an unpadded base32 round-trip", () => {
     const { secret, base32 } = generateTotpSecret();
     expect(secret.length).toStrictEqual(20);
-    assert(/^[A-Z2-7]{32}$/.test(base32));
-    expect(decodeTotpSecret(base32)).toStrictEqual(secret);
+    assert(/^[A-Z2-7]{32}$/.test(base32.expose()));
+    expect(decodeTotpSecret(base32.expose())).toStrictEqual(secret);
   });
 
   it("returns a different secret each call", () => {
@@ -131,11 +131,11 @@ describe("generateTotpSecret", () => {
 describe("decodeTotpSecret", () => {
   it("tolerates lowercase, whitespace, and missing padding", () => {
     const { secret, base32 } = generateTotpSecret();
-    expect(decodeTotpSecret(base32.toLowerCase())).toStrictEqual(secret);
+    expect(decodeTotpSecret(base32.expose().toLowerCase())).toStrictEqual(secret);
     expect(
-      decodeTotpSecret(`${base32.slice(0, 4)} ${base32.slice(4)}`),
+      decodeTotpSecret(`${base32.expose().slice(0, 4)} ${base32.expose().slice(4)}`),
     ).toStrictEqual(secret);
-    expect(decodeTotpSecret(`${base32}========`.slice(0, 40))).toStrictEqual(
+    expect(decodeTotpSecret(`${base32.expose()}========`.slice(0, 40))).toStrictEqual(
       secret,
     );
   });

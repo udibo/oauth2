@@ -15,6 +15,7 @@
 import { toArrayBuffer } from "../../utils/_buffer.ts";
 import { decodeBase32, encodeBase32 } from "../../utils/_encoding.ts";
 import { timingSafeMatchIndex } from "../../utils/_timing-safe.ts";
+import { Secret, type SecretInput } from "../../models/secret.ts";
 
 /**
  * The HMAC hash a TOTP credential uses. `"SHA-1"` is the RFC default and what
@@ -82,9 +83,10 @@ export interface GeneratedTotpSecret {
   secret: Uint8Array;
   /**
    * The secret encoded as unpadded RFC 4648 base32 — the form authenticator
-   * apps accept for manual entry and the `otpauth://` URI carries.
+   * apps accept for manual entry and the `otpauth://` URI carries. Call
+   * `base32.expose()` for its text.
    */
-  base32: string;
+  base32: Secret;
 }
 
 /**
@@ -105,13 +107,16 @@ export interface GeneratedTotpSecret {
  */
 export function generateTotpSecret(): GeneratedTotpSecret {
   const secret = crypto.getRandomValues(new Uint8Array(20));
-  return { secret, base32: encodeBase32(secret).replaceAll("=", "") };
+  return {
+    secret,
+    base32: new Secret(encodeBase32(secret).replaceAll("=", "")),
+  };
 }
 
 /** Options for {@link buildOtpauthUri}. */
 export interface OtpauthUriOptions {
   /** The base32-encoded TOTP secret (from {@link generateTotpSecret}). */
-  secret: string;
+  secret: SecretInput;
   /** The service name shown in the authenticator app (e.g. `"Udibo"`). */
   issuer: string;
   /** The account label shown under the issuer (typically the user's email). */
@@ -141,7 +146,7 @@ export function buildOtpauthUri(options: OtpauthUriOptions): string {
   const digits = options.digits ?? DEFAULT_DIGITS;
   const periodSeconds = options.periodSeconds ?? DEFAULT_PERIOD_SECONDS;
   const algorithm = options.algorithm ?? DEFAULT_ALGORITHM;
-  const secret = normalizeTotpSecret(options.secret);
+  const secret = normalizeTotpSecret(Secret.from(options.secret).expose());
   if (!/^[A-Z2-7]+$/.test(secret)) {
     throw new TypeError("otpauth secret must be base32");
   }
@@ -190,8 +195,9 @@ async function hotp(
   return (binary % 10 ** digits).toString().padStart(digits, "0");
 }
 
-function toKeyBytes(secret: string | Uint8Array): Uint8Array {
-  return typeof secret === "string" ? decodeTotpSecret(secret) : secret;
+function toKeyBytes(secret: SecretInput | Uint8Array): Uint8Array {
+  if (secret instanceof Uint8Array) return secret;
+  return decodeTotpSecret(Secret.from(secret).expose());
 }
 
 function timeStep(timestamp: number, periodSeconds: number): number {
@@ -201,7 +207,7 @@ function timeStep(timestamp: number, periodSeconds: number): number {
 /** Options for {@link generateTotpCode}. */
 export interface GenerateTotpCodeOptions {
   /** The TOTP secret, as base32 or raw key bytes. */
-  secret: string | Uint8Array;
+  secret: SecretInput | Uint8Array;
   /** Epoch milliseconds to generate the code for, from the caller's clock. */
   timestamp: number;
   /** Code length. Defaults to `6`. */
@@ -246,7 +252,7 @@ export async function generateTotpCode(
 /** Options for {@link verifyTotpCode}. */
 export interface VerifyTotpCodeOptions {
   /** The TOTP secret, as base32 or raw key bytes. */
-  secret: string | Uint8Array;
+  secret: SecretInput | Uint8Array;
   /**
    * The code the user submitted. Whitespace is stripped before checking, so
    * a code pasted in the spaced groups authenticator apps display verifies.

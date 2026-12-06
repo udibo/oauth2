@@ -18,6 +18,7 @@
  * @module
  */
 
+import { Secret, type SecretInput } from "../models/secret.ts";
 import type { Clock } from "../utils/clock.ts";
 import { delay } from "../utils/_delay.ts";
 import {
@@ -662,7 +663,7 @@ export interface ConsumeSignInLinkOptions {
    * {@link createSignInLinkBinding}, typically read from its cookie). A link
    * requested with a `binding` redeems only when this nonce hashes to it.
    */
-  nonce?: string | null;
+  nonce?: SecretInput | null;
   /**
    * Refuse a link minted without a binding as `other-browser`, as well as a
    * mismatched one. Set it once every link your app sends is bound.
@@ -1964,7 +1965,7 @@ export class IdentityService<U extends IdentityUser> {
   async #deliver(
     hook: TokenDeliveryHook,
     to: string,
-    token: string,
+    token: Secret,
     subject: string,
     expiresAt: number,
     binding?: string,
@@ -1981,14 +1982,14 @@ export class IdentityService<U extends IdentityUser> {
       hook,
       () => send.call(delivery, message),
       async () => {
-        await this.#tokens?.consume(DELIVERY_PURPOSES[hook], token);
+        await this.#tokens?.consume(DELIVERY_PURPOSES[hook], token.expose());
       },
     );
   }
 
   async #deliverCode(
     to: string,
-    code: string,
+    code: Secret,
     subject: string,
     expiresAt: number,
     codeId: string,

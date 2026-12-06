@@ -21,6 +21,7 @@
 import { type Clock, systemClock } from "../utils/clock.ts";
 import { sha256Hash } from "../server/utils/hash.ts";
 import { timingSafeEqualString } from "../utils/crypto.ts";
+import { Secret } from "../models/secret.ts";
 import { enforceRateLimit, type RateLimiter } from "./rate-limit.ts";
 
 function foldEmail(email: string): string {
@@ -164,10 +165,10 @@ export interface RequestOtpOptions {
    * Receives the raw code for delivery — the only place it ever exists. Send
    * it via your transport; it is not stored or recoverable. `codeId` identifies
    * the stored record, for {@link EmailOtpService.invalidateCode} when a send
-   * fails.
+   * fails. Call `code.expose()` for its text.
    */
   onDeliver: (
-    code: string,
+    code: Secret,
     expiresAt: number,
     codeId: string,
   ) => Promise<void> | void;
@@ -307,7 +308,7 @@ export class EmailOtpService {
       maxAttempts: this.#maxAttempts,
       createdAt: now,
     });
-    await options.onDeliver(code, expiresAt, id);
+    await options.onDeliver(new Secret(code), expiresAt, id);
     return { expiresAt, id };
   }
 

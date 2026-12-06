@@ -15,6 +15,7 @@
 import { type Clock, systemClock } from "../utils/clock.ts";
 import { sha256Hash } from "../server/utils/hash.ts";
 import { randomToken } from "../utils/crypto.ts";
+import { Secret } from "../models/secret.ts";
 
 /** Common token purposes. `purpose` is a free string; these are conventions. */
 export const TokenPurpose = {
@@ -123,8 +124,11 @@ export interface CreateTokenOptions {
 
 /** The raw token to deliver, available only at creation time. */
 export interface CreatedToken {
-  /** The raw token — send it to the user; it is never stored or recoverable. */
-  token: string;
+  /**
+   * The raw token — send it to the user; it is never stored or recoverable.
+   * Call `token.expose()` for its text.
+   */
+  token: Secret;
   /** When the token expires, epoch ms. */
   expiresAt: number;
 }
@@ -215,7 +219,7 @@ export class TokenFlowService {
     } else {
       await this.#store.save(record);
     }
-    return { token, expiresAt };
+    return { token: new Secret(token), expiresAt };
   }
 
   /**

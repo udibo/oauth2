@@ -5,7 +5,7 @@
  * @module
  */
 
-import { Secret } from "../../models/secret.ts";
+import { Secret, type SecretInput } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import { DirectClient } from "../../client/direct-client.ts";
 import type { DiscoveryCache } from "../../client/discovery-cache.ts";
@@ -56,7 +56,7 @@ export interface OidcProviderOptions {
    * confidential client (sent via HTTP Basic auth on the token exchange).
    * Omit for public clients — PKCE is always used either way.
    */
-  clientSecret?: string;
+  clientSecret?: SecretInput;
   /** Scopes requested by default. Defaults to `["openid", "email", "profile"]`. */
   scopes?: string[];
   /**

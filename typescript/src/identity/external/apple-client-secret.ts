@@ -7,6 +7,7 @@
  * @module
  */
 
+import { Secret, type SecretInput } from "../../models/secret.ts";
 import { type Clock, epochSeconds, systemClock } from "../../utils/clock.ts";
 import { toArrayBuffer } from "../../utils/_buffer.ts";
 import { decodeBase64 } from "../../utils/_encoding.ts";
@@ -45,7 +46,7 @@ export interface AppleClientSecretOptions {
    * (downloadable once). Both the full `-----BEGIN PRIVATE KEY-----` block and
    * the bare base64 body are accepted.
    */
-  privateKey: string;
+  privateKey: SecretInput;
   /**
    * Lifetime of the generated secret in seconds. Defaults to
    * {@link DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS}; must be a finite number
@@ -176,7 +177,10 @@ export async function generateAppleClientSecret(
     );
   }
 
-  const privateKey = await importPrivateKey(providerId, options.privateKey);
+  const privateKey = await importPrivateKey(
+    providerId,
+    Secret.from(options.privateKey).expose(),
+  );
   const now = epochSeconds(options.clock ?? systemClock);
   const header = { alg: "ES256", kid: keyId };
   const payload = {

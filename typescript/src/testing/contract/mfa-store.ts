@@ -93,7 +93,7 @@ export function runMfaStoreContractTests(
       it("stores a pending secret without activating it [contract:mfa-store/gettotp-setpendingtotp/stores-pending-secret-without-activating]", async () => {
         await store.setPendingTotp(USER, SECRET_A);
         const record = await store.getTotp(USER);
-        expect(record?.pendingSecretBase32).toStrictEqual(SECRET_A);
+        expect(record?.pendingSecretBase32?.expose()).toStrictEqual(SECRET_A);
         expect(record?.secretBase32).toBe(undefined);
       });
 
@@ -101,7 +101,7 @@ export function runMfaStoreContractTests(
         await store.setPendingTotp(USER, SECRET_A);
         await store.setPendingTotp(USER, SECRET_B);
         const record = await store.getTotp(USER);
-        expect(record?.pendingSecretBase32).toStrictEqual(SECRET_B);
+        expect(record?.pendingSecretBase32?.expose()).toStrictEqual(SECRET_B);
       });
 
       it("keeps an active credential when a new enrollment starts [contract:mfa-store/gettotp-setpendingtotp/keeps-active-credential-new-enrollment]", async () => {
@@ -109,9 +109,9 @@ export function runMfaStoreContractTests(
         await store.activateTotp(USER, SECRET_A, 100);
         await store.setPendingTotp(USER, SECRET_B);
         const record = await store.getTotp(USER);
-        expect(record?.secretBase32).toStrictEqual(SECRET_A);
+        expect(record?.secretBase32?.expose()).toStrictEqual(SECRET_A);
         expect(record?.lastStep).toStrictEqual(100);
-        expect(record?.pendingSecretBase32).toStrictEqual(SECRET_B);
+        expect(record?.pendingSecretBase32?.expose()).toStrictEqual(SECRET_B);
       });
 
       it("keeps each user's record separate [contract:mfa-store/gettotp-setpendingtotp/keeps-each-users-record-separate]", async () => {
@@ -125,7 +125,7 @@ export function runMfaStoreContractTests(
         await store.setPendingTotp(USER, SECRET_A);
         expect(await store.activateTotp(USER, SECRET_A, 42)).toBe(true);
         const record = await store.getTotp(USER);
-        expect(record?.secretBase32).toStrictEqual(SECRET_A);
+        expect(record?.secretBase32?.expose()).toStrictEqual(SECRET_A);
         expect(record?.lastStep).toStrictEqual(42);
         expect(record?.pendingSecretBase32).toBe(undefined);
       });
@@ -141,7 +141,7 @@ export function runMfaStoreContractTests(
         expect(await store.activateTotp(USER, SECRET_A, 42)).toBe(false);
         const record = await store.getTotp(USER);
         expect(record?.secretBase32).toBe(undefined);
-        expect(record?.pendingSecretBase32).toStrictEqual(SECRET_B);
+        expect(record?.pendingSecretBase32?.expose()).toStrictEqual(SECRET_B);
       });
 
       it(`activates for exactly one of ${CONCURRENT_CALLERS} concurrent confirmations [contract:mfa-store/activatetotp/activates-exactly-n-concurrent-confirmations]`, async () => {
@@ -155,7 +155,7 @@ export function runMfaStoreContractTests(
             "confirmation finds it already spent",
         ).toBe(1);
         const record = await store.getTotp(USER);
-        expect(record?.secretBase32).toStrictEqual(SECRET_A);
+        expect(record?.secretBase32?.expose()).toStrictEqual(SECRET_A);
         expect(record?.pendingSecretBase32).toBe(undefined);
       });
 
@@ -168,7 +168,7 @@ export function runMfaStoreContractTests(
         expect(countTrue(results)).toBe(1);
         const record = await store.getTotp(USER);
         expect(
-          record?.secretBase32,
+          record?.secretBase32?.expose(),
           "only the secret that was actually pending may become active",
         ).toStrictEqual(SECRET_B);
       });

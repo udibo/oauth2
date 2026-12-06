@@ -14,14 +14,14 @@ describe("generateRecoveryCodes", () => {
     expect(hashes.length).toStrictEqual(10);
     expect(new Set(codes).size).toStrictEqual(10);
     for (const code of codes) {
-      assert(/^[0-9A-HJKMNP-TV-Z]{8}-[0-9A-HJKMNP-TV-Z]{8}$/.test(code), code);
+      assert(/^[0-9A-HJKMNP-TV-Z]{8}-[0-9A-HJKMNP-TV-Z]{8}$/.test(code.expose()), code.expose());
     }
   });
 
   it("aligns each hash with its code", async () => {
     const { codes, hashes } = await generateRecoveryCodes({ count: 3 });
     for (let i = 0; i < codes.length; i++) {
-      expect(hashes[i]).toStrictEqual(await hashRecoveryCode(codes[i]));
+      expect(hashes[i]).toStrictEqual(await hashRecoveryCode(codes[i].expose()));
     }
   });
 
@@ -33,7 +33,7 @@ describe("generateRecoveryCodes", () => {
   it("normalizes every code to exactly RECOVERY_CODE_LENGTH characters", async () => {
     const { codes } = await generateRecoveryCodes();
     for (const code of codes) {
-      expect(normalizeRecoveryCode(code).length).toStrictEqual(
+      expect(normalizeRecoveryCode(code.expose()).length).toStrictEqual(
         RECOVERY_CODE_LENGTH,
       );
     }
@@ -71,7 +71,7 @@ describe("hashRecoveryCode", () => {
 describe("verifyRecoveryCode", () => {
   it("matches a stored hash and reports its index for burning", async () => {
     const { codes, hashes } = await generateRecoveryCodes({ count: 5 });
-    expect(await verifyRecoveryCode({ code: codes[3], hashes })).toStrictEqual({
+    expect(await verifyRecoveryCode({ code: codes[3].expose(), hashes })).toStrictEqual({
       valid: true,
       index: 3,
     });
@@ -79,7 +79,7 @@ describe("verifyRecoveryCode", () => {
 
   it("accepts any case with or without separators", async () => {
     const { codes, hashes } = await generateRecoveryCodes({ count: 2 });
-    const submitted = codes[1].toLowerCase().replaceAll("-", "");
+    const submitted = codes[1].expose().toLowerCase().replaceAll("-", "");
     expect(await verifyRecoveryCode({ code: submitted, hashes })).toStrictEqual(
       { valid: true, index: 1 },
     );
@@ -91,7 +91,7 @@ describe("verifyRecoveryCode", () => {
       await verifyRecoveryCode({ code: "AAAAAAAA-AAAAAAAA", hashes }),
     ).toStrictEqual({ valid: false });
     expect(
-      await verifyRecoveryCode({ code: codes[0], hashes: [] }),
+      await verifyRecoveryCode({ code: codes[0].expose(), hashes: [] }),
     ).toStrictEqual({ valid: false });
   });
 });

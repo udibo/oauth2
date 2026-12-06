@@ -4,8 +4,8 @@
  * {@link ExternalProfile}.
  *
  * The library's job ends at the profile. It stores nothing — the only state
- * is the JSON-serializable {@link ExternalAuthTransient} the caller keeps in a
- * cookie or session between {@link ExternalAuthFlow.start} and
+ * is the {@link ExternalAuthTransient} the caller keeps in a cookie or session
+ * (as {@link storedExternalAuthTransient} writes it) between {@link ExternalAuthFlow.start} and
  * {@link ExternalAuthFlow.finish} — and it takes no position on what the app
  * does with the profile (create a user, link an account, reject): key
  * identities by `(provider, subject)` in your own storage.
@@ -30,6 +30,7 @@
  * import {
  *   ExternalAuthFlow,
  *   googleProvider,
+ *   restoreExternalAuthTransient,
  * } from "@udibo/oauth2/identity/external";
  *
  * const google = new ExternalAuthFlow({
@@ -38,10 +39,14 @@
  *
  * // Route 1: redirect the user out.
  * const { url, transient } = await google.start({ redirectUri });
- * // …persist `transient` in a sealed cookie, redirect to `url`.
+ * // …persist storedExternalAuthTransient(transient) in a sealed cookie,
+ * // redirect to `url`.
  *
  * // Route 2: the callback.
- * const profile = await google.finish({ params: callbackUrl, transient });
+ * const profile = await google.finish({
+ *   params: callbackUrl,
+ *   transient: restoreExternalAuthTransient(storedFromCookie),
+ * });
  * // …app code: find-or-create the user for (profile.provider,
  * // profile.subject) and start a session.
  * ```
@@ -54,12 +59,15 @@ export {
   type ExternalAuthErrorCode,
   isExternalAuthError,
 } from "./errors.ts";
-export type {
-  ExternalAuthorizationUrlInput,
-  ExternalAuthTransient,
-  ExternalProfile,
-  ExternalProfileInput,
-  ExternalProvider,
+export {
+  type ExternalAuthorizationUrlInput,
+  type ExternalAuthTransient,
+  type ExternalProfile,
+  type ExternalProfileInput,
+  type ExternalProvider,
+  restoreExternalAuthTransient,
+  type StoredExternalAuthTransient,
+  storedExternalAuthTransient,
 } from "./provider.ts";
 export {
   DEFAULT_MAX_TRANSIENT_AGE_MS,

@@ -165,7 +165,7 @@ it("release: an email code succeeds only once under concurrency", async () => {
     email,
     purpose: "signin",
     onDeliver: (value) => {
-      code = value;
+      code = value.expose();
     },
   });
   const results = await Promise.all(
@@ -342,7 +342,7 @@ for (const legacy of [false, true]) {
     await started.promise;
     try {
       await identity.resetPassword({
-        token: reset.token,
+        token: reset.token.expose(),
         password: "new-password",
       });
     } finally {
