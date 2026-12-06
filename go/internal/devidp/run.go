@@ -89,7 +89,7 @@ func Run(ctx context.Context, args []string, out, info io.Writer, clock oauth2.C
 	if !loopback(c.Hostname) && !*remote {
 		return errors.New("non-loopback listeners require --unsafe-remote-access")
 	}
-	keys, err := c.keys(os.Getenv("OIDC_SIGNING_KEY"))
+	keys, err := c.keys(os.Getenv("IDP_SIGNING_KEY"))
 	if err != nil {
 		return err
 	}

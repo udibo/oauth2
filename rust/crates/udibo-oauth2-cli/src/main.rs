@@ -9,7 +9,7 @@
 //! ```
 //!
 //! Only `oidc rotate --out` writes to disk. `idp dev` serves a socket and
-//! reads its config file and `OIDC_SIGNING_KEY` from the environment.
+//! reads its config file and `IDP_SIGNING_KEY` from the environment.
 
 mod arguments;
 mod cli;

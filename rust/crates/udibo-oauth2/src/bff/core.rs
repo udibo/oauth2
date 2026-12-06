@@ -817,8 +817,10 @@ impl Bff {
     ///
     /// # Errors
     ///
-    /// The client's error when the authorize URL cannot be built, such as a
-    /// failed discovery, or the storage's when the pending request cannot
+    /// `server_error` when the authorize URL cannot be built because of the
+    /// authorization server (a failed discovery, for one), keeping the
+    /// client's error only as the unexposed source; the client's own error
+    /// for a local mistake; or the storage's when the pending request cannot
     /// be stored.
     pub async fn handle_login(&self, request: &Request) -> Result<Response, OAuth2Error> {
         let inner = &self.inner;
@@ -858,7 +860,14 @@ impl Bff {
         let redirect = inner
             .client
             .login(options.with_auth_request_storage(Arc::new(recording)))
-            .await?;
+            .await
+            .map_err(|error| {
+                if error.is_upstream() {
+                    OAuth2Error::unexpected(error)
+                } else {
+                    error
+                }
+            })?;
         let mut login_state = inner.login_state(&jar);
         login_state.hashes.push(sha256_hash(&redirect.state));
         inner.write_login_state(&jar, &login_state);
@@ -2230,7 +2239,7 @@ fn error_json(error: &OAuth2Error) -> Response {
         error.status(),
         &json!({
             "error": error.code().as_str(),
-            "error_description": error.description().unwrap_or_default(),
+            "error_description": error.exposed_description(),
         }),
     );
     if error.status() == StatusCode::UNAUTHORIZED
@@ -2248,7 +2257,8 @@ fn temporarily_unavailable() -> Response {
             ErrorCode::TemporarilyUnavailable,
             "token refresh temporarily unavailable",
         )
-        .with_status(StatusCode::BAD_GATEWAY),
+        .with_status(StatusCode::BAD_GATEWAY)
+        .with_expose(true),
     )
 }
 

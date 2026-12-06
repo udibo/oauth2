@@ -119,7 +119,9 @@ export function supportsSessionListing(
 /**
  * Whether a session authenticated within `maxAgeMs` — a recent-auth ("step-up")
  * check to gate sensitive actions. Re-prompt for credentials when this is false.
- * An `authenticatedAt` of `0` or less (unknown) is never recent.
+ * An `authenticatedAt` of `0` or less (unknown) is never recent. One after
+ * `now` (another server's clock running ahead) is recent only while it is
+ * within `maxAgeMs` of `now`, so a corrupt far-future time never passes.
  *
  * @param authenticatedAt When the session last actively authenticated (epoch ms).
  * @param maxAgeMs How recent counts as "fresh" (e.g. 5 minutes).
@@ -137,5 +139,5 @@ export function isRecentlyAuthenticated(
   maxAgeMs: number,
   now: number,
 ): boolean {
-  return authenticatedAt > 0 && now - authenticatedAt <= maxAgeMs;
+  return authenticatedAt > 0 && Math.abs(now - authenticatedAt) <= maxAgeMs;
 }

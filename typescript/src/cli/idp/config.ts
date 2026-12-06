@@ -193,7 +193,7 @@ export interface DevIdpConfig {
   /**
    * Private JWK, as printed by `oidc keygen`, or one per algorithm with the
    * default first. Pins the signing keys so tokens and JWKS survive a
-   * restart. `OIDC_SIGNING_KEY` overrides it.
+   * restart. `IDP_SIGNING_KEY` overrides it.
    */
   signingKey?:
     | (JsonWebKey & { kid?: string })

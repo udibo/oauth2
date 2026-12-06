@@ -365,12 +365,14 @@ Generate a key once and hand it to the server:
 npx udibo-oauth2 oidc keygen
 ```
 
-Pass it as `OIDC_SIGNING_KEY`, or paste the JWK into the config file's
-`signingKey` field. `OIDC_SIGNING_KEY` wins when both are set, so CI can
-override a committed config without editing it:
+Pass it as `IDP_SIGNING_KEY`, or paste the JWK into the config file's
+`signingKey` field. `IDP_SIGNING_KEY` wins when both are set, so CI can
+override a committed config without editing it. The variable is not your
+server's `OIDC_SIGNING_KEY` on purpose: a shell that holds the production key
+never hands it to the development provider.
 
 ```sh
-OIDC_SIGNING_KEY='{"kty":"EC",...}' npx udibo-oauth2 idp dev --config idp.json
+IDP_SIGNING_KEY='{"kty":"EC",...}' npx udibo-oauth2 idp dev --config idp.json
 ```
 
 The server never writes key material to disk. When no key is supplied it says so
@@ -397,7 +399,7 @@ set `idTokenSignedResponseAlg` on that client:
 ```
 
 To pin both keys, generate the second with `oidc keygen --alg RS256` and pass a
-JSON array of the two JWKs, ES256 first, as `OIDC_SIGNING_KEY` or `signingKey`.
+JSON array of the two JWKs, ES256 first, as `IDP_SIGNING_KEY` or `signingKey`.
 `signingAlgorithms` only applies when no key is pinned. Discovery lists every
 algorithm the server holds a key for, and `/jwks` publishes every key.
 
@@ -546,7 +548,7 @@ in the background once `@udibo/oauth2` is a dev dependency.
 
 - name: Start the identity provider
   env:
-    OIDC_SIGNING_KEY: ${{ secrets.CI_OIDC_SIGNING_KEY }}
+    IDP_SIGNING_KEY: ${{ secrets.CI_IDP_SIGNING_KEY }}
     IDP_ADMIN_TOKEN: ${{ github.run_id }}-idp-admin
   run: |
     npx udibo-oauth2 idp dev --config idp.ci.json \
@@ -691,7 +693,7 @@ to any provider — this one included — see the BFF wiring in
       `postLogoutRedirectUris`.
 - [ ] A browser app's origin is the origin of one of those URIs, or is listed
       in `corsOrigins`.
-- [ ] `OIDC_SIGNING_KEY` is set wherever a token or a cached JWKS has to outlive
+- [ ] `IDP_SIGNING_KEY` is set wherever a token or a cached JWKS has to outlive
       a restart.
 - [ ] The application reads its endpoints from discovery, not from constants.
 - [ ] Tests reset state between scenarios instead of depending on order.

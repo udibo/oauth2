@@ -25,7 +25,7 @@ import {
   startDevIdentityProvider,
 } from "./server.ts";
 
-const SIGNING_KEY_VARIABLE = "OIDC_SIGNING_KEY";
+const SIGNING_KEY_VARIABLE = "IDP_SIGNING_KEY";
 const ADMIN_TOKEN_VARIABLE = "IDP_ADMIN_TOKEN";
 
 interface IdpDevArgs {
@@ -157,12 +157,16 @@ async function resolveSigningKeys(
   };
 }
 
-function describeSeed(config: DevIdpConfig): string[] {
+const NOT_PRINTED = "(in the config file, not printed)";
+
+function describeSeed(config: DevIdpConfig, printSecrets: boolean): string[] {
   const lines = ["Users:"];
   if (config.users.length === 0) lines.push("  (none)");
   for (const user of config.users) {
     lines.push(
-      `  ${user.username}  password: ${user.password}  sub: ${user.id}`,
+      `  ${user.username}  password: ${
+        printSecrets ? user.password : NOT_PRINTED
+      }  sub: ${user.id}`,
     );
   }
   lines.push("", "Clients:");
@@ -170,7 +174,9 @@ function describeSeed(config: DevIdpConfig): string[] {
   for (const client of config.clients) {
     lines.push(
       `  ${client.id}  ${
-        client.secret ? `secret: ${client.secret}` : "public client"
+        client.secret
+          ? `secret: ${printSecrets ? client.secret : NOT_PRINTED}`
+          : "public client"
       }`,
       `    grants: ${client.grants.join(", ")}`,
       `    redirect URIs: ${client.redirectUris.join(", ") || "(none)"}`,
@@ -271,7 +277,7 @@ export async function idpDev(
         ? []
         : [`  Set ${ADMIN_TOKEN_VARIABLE} to choose it yourself.`]),
       "",
-      ...describeSeed(config),
+      ...describeSeed(config, options.configPath === undefined),
     ].join("\n"),
   );
 

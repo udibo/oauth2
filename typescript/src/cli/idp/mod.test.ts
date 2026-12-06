@@ -80,26 +80,29 @@ afterEach(async () => {
 });
 
 describe("idp dev", () => {
-  it("signs with the key in OIDC_SIGNING_KEY and says where it came from", async () => {
+  it("signs with the key in IDP_SIGNING_KEY and says where it came from", async () => {
     const key = await generateSigningKey();
     const jwk = await exportSigningKeyJwk(key);
     const idp = await startIdp(["--admin-token", ADMIN_TOKEN], {
-      OIDC_SIGNING_KEY: JSON.stringify(jwk),
+      IDP_SIGNING_KEY: JSON.stringify(jwk),
     });
 
     const { keys } = await (await fetch(`${idp.url}/jwks`)).json();
     expect(keys[0].kid).toBe(key.kid);
     expect(idp.banner).toContain(
-      `Signing key: loaded from OIDC_SIGNING_KEY (kid ${key.kid})`,
+      `Signing key: loaded from IDP_SIGNING_KEY (kid ${key.kid})`,
     );
     expect(idp.banner).toContain("DEVELOPMENT AND CI ONLY");
     expect(idp.banner).toContain(
       "Reachable from: this machine only (loopback)",
     );
     expect(idp.banner).toContain(
+      "alice@example.com  password: password  sub: user-alice",
+    );
+    expect(idp.banner).toContain(
       "Admin token: from --admin-token (not printed)",
     );
-    expect(idp.stderr()).not.toContain("No OIDC_SIGNING_KEY");
+    expect(idp.stderr()).not.toContain("No IDP_SIGNING_KEY");
     expect(await idp.stop()).toBe(0);
   });
 
@@ -117,12 +120,12 @@ describe("idp dev", () => {
     });
   });
 
-  it("lets OIDC_SIGNING_KEY win over the config file", async () => {
+  it("lets IDP_SIGNING_KEY win over the config file", async () => {
     const fromConfig = await exportSigningKeyJwk(await generateSigningKey());
     const fromEnvironment = await generateSigningKey();
     await withConfigFile({ signingKey: fromConfig }, async (path) => {
       const idp = await startIdp(["--config", path], {
-        OIDC_SIGNING_KEY: JSON.stringify(
+        IDP_SIGNING_KEY: JSON.stringify(
           await exportSigningKeyJwk(fromEnvironment),
         ),
       });
@@ -132,11 +135,11 @@ describe("idp dev", () => {
     });
   });
 
-  it("loads one pinned key per algorithm from OIDC_SIGNING_KEY", async () => {
+  it("loads one pinned key per algorithm from IDP_SIGNING_KEY", async () => {
     const ec = await generateSigningKey();
     const rsa = await generateSigningKey({ alg: "RS256" });
     const idp = await startIdp([], {
-      OIDC_SIGNING_KEY: JSON.stringify([
+      IDP_SIGNING_KEY: JSON.stringify([
         await exportSigningKeyJwk(ec),
         await exportSigningKeyJwk(rsa),
       ]),
@@ -148,12 +151,12 @@ describe("idp dev", () => {
       rsa.kid,
     ]);
     expect(idp.banner).toContain(
-      `Signing keys: loaded from OIDC_SIGNING_KEY (ES256 kid ${ec.kid}, RS256 kid ${rsa.kid})`,
+      `Signing keys: loaded from IDP_SIGNING_KEY (ES256 kid ${ec.kid}, RS256 kid ${rsa.kid})`,
     );
   });
 
   it("generates a key for each configured signing algorithm", async () => {
-    vi.stubEnv("OIDC_SIGNING_KEY", "");
+    vi.stubEnv("IDP_SIGNING_KEY", "");
     await withConfigFile(
       { signingAlgorithms: ["ES256", "RS256"] },
       async (path) => {
@@ -174,21 +177,21 @@ describe("idp dev", () => {
   });
 
   it("warns that a generated key changes on every restart", async () => {
-    vi.stubEnv("OIDC_SIGNING_KEY", "");
+    vi.stubEnv("IDP_SIGNING_KEY", "");
     const idp = await startIdp([]);
 
     expect(idp.banner).toMatch(/Signing key: generated \(kid \S+\)/);
-    expect(idp.stderr()).toContain("No OIDC_SIGNING_KEY");
+    expect(idp.stderr()).toContain("No IDP_SIGNING_KEY");
     expect(idp.stderr()).toContain("udibo-oauth2 oidc keygen");
   });
 
-  it("rejects an OIDC_SIGNING_KEY that is not JSON before listening", async () => {
-    vi.stubEnv("OIDC_SIGNING_KEY", "not json");
+  it("rejects an IDP_SIGNING_KEY that is not JSON before listening", async () => {
+    vi.stubEnv("IDP_SIGNING_KEY", "not json");
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
 
     expect(await runCli(["idp", "dev", "--port", "0"])).toBe(1);
     expect(String(error.mock.calls[0]?.[0])).toContain(
-      "OIDC_SIGNING_KEY is not valid JSON",
+      "IDP_SIGNING_KEY is not valid JSON",
     );
   });
 
@@ -223,7 +226,7 @@ describe("idp dev", () => {
     expect(accepted.status).toBe(200);
   });
 
-  it("seeds users and clients from the config file and lists them", async () => {
+  it("seeds users and clients from the config file and lists them without their secrets", async () => {
     await withConfigFile(
       {
         users: [{ username: "dev", password: "pw" }],
@@ -245,9 +248,14 @@ describe("idp dev", () => {
           ADMIN_TOKEN,
         ]);
 
-        expect(idp.banner).toMatch(/dev {2}password: pw {2}sub: dev/);
+        expect(idp.banner).toContain(
+          "dev  password: (in the config file, not printed)  sub: dev",
+        );
         expect(idp.banner).toContain("web  public client");
-        expect(idp.banner).toContain("api  secret: shh");
+        expect(idp.banner).toContain(
+          "api  secret: (in the config file, not printed)",
+        );
+        expect(idp.banner).not.toContain("shh");
         expect(idp.banner).toContain("redirect URIs: (none)");
         const state = await (
           await fetch(`${idp.url}/__admin/state`, {

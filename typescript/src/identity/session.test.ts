@@ -26,6 +26,15 @@ describe("isRecentlyAuthenticated", () => {
   it("treats a missing/zero timestamp as not recent", () => {
     expect(isRecentlyAuthenticated(0, FIVE_MIN, NOW)).toStrictEqual(false);
   });
+
+  it("treats a timestamp after now as recent only within maxAgeMs", () => {
+    expect(
+      isRecentlyAuthenticated(NOW + FIVE_MIN, FIVE_MIN, NOW),
+    ).toStrictEqual(true);
+    expect(
+      isRecentlyAuthenticated(NOW + FIVE_MIN + 1, FIVE_MIN, NOW),
+    ).toStrictEqual(false);
+  });
 });
 
 describe("RevocableSessionService (contract shape)", () => {

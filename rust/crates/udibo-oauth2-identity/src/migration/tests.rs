@@ -325,6 +325,30 @@ mod bcrypt {
     }
 
     #[test]
+    fn refuses_a_check_past_the_concurrency_limit() {
+        let verifier = BcryptVerifier::new().with_max_concurrent(1);
+        let shared = verifier.clone();
+        let held = verifier.slots.take("held").unwrap();
+        assert!(block_on(verifier.verify("wrong", HASH)).is_err());
+        assert!(block_on(shared.verify("wrong", HASH)).is_err());
+        drop(held);
+        assert!(!block_on(shared.verify("wrong", HASH)).unwrap());
+    }
+
+    #[test]
+    fn declines_without_a_slot_when_the_hash_is_not_recognized() {
+        let verifier = BcryptVerifier::new().with_max_concurrent(1);
+        let _held = verifier.slots.take("held").unwrap();
+        assert!(!block_on(verifier.verify("wrong", "$unknown$x")).unwrap());
+    }
+
+    #[test]
+    #[should_panic(expected = "at least 1")]
+    fn refuses_a_zero_concurrency_limit() {
+        let _ = BcryptVerifier::new().with_max_concurrent(0);
+    }
+
+    #[test]
     fn has_a_default_id() {
         assert_eq!(BcryptVerifier::new().id(), "bcrypt");
         assert_eq!(BcryptVerifier::new().with_id("devise").id(), "devise");
@@ -389,6 +413,30 @@ mod argon2 {
     #[test]
     fn passes_the_shared_vectors() {
         passes_legacy_vectors(&Argon2Verifier::new(), "argon2");
+    }
+
+    #[test]
+    fn refuses_a_check_past_the_concurrency_limit() {
+        let verifier = Argon2Verifier::new().with_max_concurrent(1);
+        let shared = verifier.clone();
+        let held = verifier.slots.take("held").unwrap();
+        assert!(block_on(verifier.verify("wrong", HASH)).is_err());
+        assert!(block_on(shared.verify("wrong", HASH)).is_err());
+        drop(held);
+        assert!(!block_on(shared.verify("wrong", HASH)).unwrap());
+    }
+
+    #[test]
+    fn declines_without_a_slot_when_the_hash_is_not_recognized() {
+        let verifier = Argon2Verifier::new().with_max_concurrent(1);
+        let _held = verifier.slots.take("held").unwrap();
+        assert!(!block_on(verifier.verify("wrong", "$unknown$x")).unwrap());
+    }
+
+    #[test]
+    #[should_panic(expected = "at least 1")]
+    fn refuses_a_zero_concurrency_limit() {
+        let _ = Argon2Verifier::new().with_max_concurrent(0);
     }
 
     #[test]
@@ -485,6 +533,30 @@ mod scrypt {
     #[test]
     fn passes_the_shared_vectors() {
         passes_legacy_vectors(&ScryptVerifier::new(), "scrypt");
+    }
+
+    #[test]
+    fn refuses_a_check_past_the_concurrency_limit() {
+        let verifier = ScryptVerifier::new().with_max_concurrent(1);
+        let shared = verifier.clone();
+        let held = verifier.slots.take("held").unwrap();
+        assert!(block_on(verifier.verify("wrong", HASH)).is_err());
+        assert!(block_on(shared.verify("wrong", HASH)).is_err());
+        drop(held);
+        assert!(!block_on(shared.verify("wrong", HASH)).unwrap());
+    }
+
+    #[test]
+    fn declines_without_a_slot_when_the_hash_is_not_recognized() {
+        let verifier = ScryptVerifier::new().with_max_concurrent(1);
+        let _held = verifier.slots.take("held").unwrap();
+        assert!(!block_on(verifier.verify("wrong", "$unknown$x")).unwrap());
+    }
+
+    #[test]
+    #[should_panic(expected = "at least 1")]
+    fn refuses_a_zero_concurrency_limit() {
+        let _ = ScryptVerifier::new().with_max_concurrent(0);
     }
 
     #[test]

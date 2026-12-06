@@ -1066,6 +1066,38 @@ describe("DirectClient", () => {
       expect(calls).toBe(3);
     });
 
+    it("gives up 30 minutes after it starts when no expiresAt is given", async () => {
+      using time = new FakeTime();
+      let calls = 0;
+      const client = new DirectClient({
+        authRequestStorage: new MemoryAuthRequestStorage(),
+        refreshTokenStorage: new MemoryRefreshTokenStorage(),
+        clientId: testPublicClient.id,
+        endpoints: { token: TOKEN_URL },
+        fetch: () => {
+          calls++;
+          return Promise.resolve(
+            Response.json({ error: "authorization_pending" }, { status: 400 }),
+          );
+        },
+      });
+
+      const settled = client
+        .pollDeviceToken("device-code", { interval: 600 })
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+      for (let i = 0; i < 3; i++) await time.tickAsync(600_000);
+      const error = await settled;
+
+      expect(error).toBeInstanceOf(InvalidGrantError);
+      expect((error as Error).message).toBe(
+        "device code expired before authorization",
+      );
+      expect(calls).toBe(3);
+    });
+
     it("rejects with the signal reason when aborted mid-wait", async () => {
       using time = new FakeTime();
       const controller = new AbortController();
@@ -2600,6 +2632,38 @@ describe("DirectClient response hardening", () => {
     });
     const error = await rejection(() => client.getUserInfo(), ServerError);
     expect(error.message).toContain("not valid JSON");
+  });
+
+  it("refuses a userinfo response whose sub is not the stored ID token's", async () => {
+    const idToken = [
+      base64urlEncode(new TextEncoder().encode('{"alg":"none"}')),
+      base64urlEncode(new TextEncoder().encode('{"sub":"user-1"}')),
+      "",
+    ].join(".");
+    const clientAnswering = (sub: string) => {
+      const tokenStorage = new MemoryTokenStorage();
+      tokenStorage.set({
+        accessToken: "at-seed",
+        tokenType: "Bearer",
+        accessTokenExpiresAt: Date.now() + 3600_000,
+        idToken,
+      });
+      return new DirectClient({
+        clientId: "spa",
+        endpoints: { token: TOKEN_URL, userInfo: `${ISSUER}/userinfo` },
+        tokenStorage,
+        fetch: respondingWith(() => Response.json({ sub, name: "Ada" })).fetch,
+      });
+    };
+    const error = await rejection(
+      () => clientAnswering("user-2").getUserInfo(),
+      ServerError,
+    );
+    expect(error.message).toContain("does not match the ID token");
+    expect(await clientAnswering("user-1").getUserInfo()).toStrictEqual({
+      sub: "user-1",
+      name: "Ada",
+    });
   });
 });
 
