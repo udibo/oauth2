@@ -1,0 +1,387 @@
+{
+  "description": "Text and number rules from spec/text.yaml. `identifiers`: a sign-in identifier is trimmed of the text-whitespace set and classified; `value` is what the lookup receives. `emailFold`: the key an email address is folded to (trim, then Unicode default full lowercase). `formDecode`: an application/x-www-form-urlencoded body decoded to its name/value pairs in order. `nonNegativeInteger`: a decimal integer parameter such as max_age, `value: null` meaning it is refused.",
+  "identifiers": [
+    {
+      "name": "surrounding ASCII whitespace is trimmed",
+      "input": "  alice@example.com\t",
+      "kind": "email",
+      "value": "alice@example.com"
+    },
+    {
+      "name": "byte order mark and ideographic space are whitespace",
+      "input": "﻿bob　",
+      "kind": "username",
+      "value": "bob"
+    },
+    {
+      "name": "line and paragraph separators are whitespace",
+      "input": " carol ",
+      "kind": "username",
+      "value": "carol"
+    },
+    {
+      "name": "no-break and narrow no-break spaces are whitespace",
+      "input": " dave ",
+      "kind": "username",
+      "value": "dave"
+    },
+    {
+      "name": "next line U+0085 is not whitespace",
+      "input": "erin",
+      "kind": "username",
+      "value": "erin"
+    },
+    {
+      "name": "zero width space U+200B is not whitespace",
+      "input": "​frank",
+      "kind": "username",
+      "value": "​frank"
+    },
+    {
+      "name": "mongolian vowel separator U+180E is not whitespace",
+      "input": "᠎grace",
+      "kind": "username",
+      "value": "᠎grace"
+    },
+    {
+      "name": "inner whitespace is kept",
+      "input": "heidi  smith",
+      "kind": "username",
+      "value": "heidi  smith"
+    },
+    {
+      "name": "phone with punctuation",
+      "input": "+1 (555) 010-0000",
+      "kind": "phone",
+      "value": "+1 (555) 010-0000"
+    },
+    {
+      "name": "phone separated by no-break spaces",
+      "input": "555 010 0000",
+      "kind": "phone",
+      "value": "555 010 0000"
+    },
+    {
+      "name": "six digits is a username",
+      "input": "123456",
+      "kind": "username",
+      "value": "123456"
+    },
+    {
+      "name": "seven digits is a phone",
+      "input": "1234567",
+      "kind": "phone",
+      "value": "1234567"
+    },
+    {
+      "name": "non-ASCII digits are not phone digits",
+      "input": "١٢٣٤٥٦٧",
+      "kind": "username",
+      "value": "١٢٣٤٥٦٧"
+    },
+    {
+      "name": "a letter makes a username",
+      "input": "1234567x",
+      "kind": "username",
+      "value": "1234567x"
+    },
+    {
+      "name": "plus in the middle makes a username",
+      "input": "123+4567",
+      "kind": "username",
+      "value": "123+4567"
+    },
+    {
+      "name": "at sign anywhere is an email",
+      "input": "@",
+      "kind": "email",
+      "value": "@"
+    }
+  ],
+  "emailFold": [
+    {
+      "name": "trim then lowercase",
+      "input": "  Alice@Example.COM ",
+      "output": "alice@example.com"
+    },
+    {
+      "name": "byte order mark is trimmed",
+      "input": "﻿a@b.co",
+      "output": "a@b.co"
+    },
+    {
+      "name": "next line U+0085 is kept",
+      "input": "A@B.CO",
+      "output": "a@b.co"
+    },
+    {
+      "name": "capital I with dot above becomes i plus combining dot",
+      "input": "İ@b.co",
+      "output": "i̇@b.co"
+    },
+    {
+      "name": "final sigma before a non-letter",
+      "input": "ΟΔΟΣ@b.co",
+      "output": "οδος@b.co"
+    },
+    {
+      "name": "sigma between letters",
+      "input": "ΣΑ@b.co",
+      "output": "σα@b.co"
+    },
+    {
+      "name": "Kelvin sign",
+      "input": "K@b.co",
+      "output": "k@b.co"
+    },
+    {
+      "name": "capital sharp s",
+      "input": "ẞ@b.co",
+      "output": "ß@b.co"
+    },
+    {
+      "name": "fullwidth letters",
+      "input": "Ａ@b.co",
+      "output": "ａ@b.co"
+    }
+  ],
+  "formDecode": [
+    {
+      "name": "pairs in order",
+      "body": "a=1&b=2",
+      "pairs": [
+        [
+          "a",
+          "1"
+        ],
+        [
+          "b",
+          "2"
+        ]
+      ]
+    },
+    {
+      "name": "repeated names keep every value in order",
+      "body": "a=1&b=x&a=2",
+      "pairs": [
+        [
+          "a",
+          "1"
+        ],
+        [
+          "b",
+          "x"
+        ],
+        [
+          "a",
+          "2"
+        ]
+      ]
+    },
+    {
+      "name": "plus is a space",
+      "body": "q=a+b",
+      "pairs": [
+        [
+          "q",
+          "a b"
+        ]
+      ]
+    },
+    {
+      "name": "percent-encoded plus is a plus",
+      "body": "q=a%2Bb",
+      "pairs": [
+        [
+          "q",
+          "a+b"
+        ]
+      ]
+    },
+    {
+      "name": "names are decoded",
+      "body": "%61=1",
+      "pairs": [
+        [
+          "a",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "invalid percent sequence is kept as text",
+      "body": "q=%zz&r=%4",
+      "pairs": [
+        [
+          "q",
+          "%zz"
+        ],
+        [
+          "r",
+          "%4"
+        ]
+      ]
+    },
+    {
+      "name": "invalid UTF-8 becomes U+FFFD",
+      "body": "q=%E2%82",
+      "pairs": [
+        [
+          "q",
+          "�"
+        ]
+      ]
+    },
+    {
+      "name": "overlong UTF-8 becomes U+FFFD per byte",
+      "body": "q=%C0%AF",
+      "pairs": [
+        [
+          "q",
+          "��"
+        ]
+      ]
+    },
+    {
+      "name": "name without equals has an empty value",
+      "body": "a",
+      "pairs": [
+        [
+          "a",
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "empty name",
+      "body": "=x",
+      "pairs": [
+        [
+          "",
+          "x"
+        ]
+      ]
+    },
+    {
+      "name": "empty pieces are skipped",
+      "body": "&a=1&&b=2&",
+      "pairs": [
+        [
+          "a",
+          "1"
+        ],
+        [
+          "b",
+          "2"
+        ]
+      ]
+    },
+    {
+      "name": "only the first equals splits",
+      "body": "a=b=c",
+      "pairs": [
+        [
+          "a",
+          "b=c"
+        ]
+      ]
+    },
+    {
+      "name": "semicolon is an ordinary character",
+      "body": "a;b=1",
+      "pairs": [
+        [
+          "a;b",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "percent-encoded ampersand stays in the value",
+      "body": "q=a%26b",
+      "pairs": [
+        [
+          "q",
+          "a&b"
+        ]
+      ]
+    },
+    {
+      "name": "UTF-8 decoded",
+      "body": "q=%C3%A9",
+      "pairs": [
+        [
+          "q",
+          "é"
+        ]
+      ]
+    }
+  ],
+  "nonNegativeInteger": [
+    {
+      "name": "zero",
+      "input": "0",
+      "value": 0
+    },
+    {
+      "name": "leading zeros",
+      "input": "007",
+      "value": 7
+    },
+    {
+      "name": "largest",
+      "input": "9007199254740991",
+      "value": 9007199254740991
+    },
+    {
+      "name": "one past the largest",
+      "input": "9007199254740992",
+      "value": null
+    },
+    {
+      "name": "negative",
+      "input": "-1",
+      "value": null
+    },
+    {
+      "name": "plus sign",
+      "input": "+1",
+      "value": null
+    },
+    {
+      "name": "decimal",
+      "input": "1.0",
+      "value": null
+    },
+    {
+      "name": "exponent",
+      "input": "1e3",
+      "value": null
+    },
+    {
+      "name": "leading space",
+      "input": " 1",
+      "value": null
+    },
+    {
+      "name": "trailing space",
+      "input": "1 ",
+      "value": null
+    },
+    {
+      "name": "non-ASCII digit",
+      "input": "١",
+      "value": null
+    },
+    {
+      "name": "hex",
+      "input": "0x10",
+      "value": null
+    },
+    {
+      "name": "underscore",
+      "input": "1_000",
+      "value": null
+    }
+  ]
+}
