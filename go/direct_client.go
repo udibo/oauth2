@@ -31,6 +31,11 @@ type IDTokenKeySet struct {
 // DirectClientOptions configures a confidential or public client for a trusted
 // issuer. Explicit endpoints are useful when discovery is unavailable.
 type DirectClientOptions struct {
+	AuthorizationEndpoint, RevocationEndpoint, UserInfoEndpoint, EndSessionEndpoint string
+	// RequireAuthorizationResponseIssuer sets the RFC 9207 requirement for a
+	// fixed authorization endpoint. The default requires the configured issuer.
+	// Discovery uses the issuer's advertised policy.
+	RequireAuthorizationResponseIssuer *bool
 	// IDTokenAlgorithms limits signature algorithms for ID and logout tokens.
 	// Nil selects ES256 and RS256. ML-DSA is opt-in on Go 1.27 and later.
 	IDTokenAlgorithms []string
@@ -70,7 +75,14 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	if o.ClientID == "" || o.Clock == nil {
 		return nil, errors.New("client ID and clock required")
 	}
-	if o.Issuer == "" && o.TokenEndpoint == "" && o.IntrospectionEndpoint == "" && o.DeviceAuthorizationEndpoint == "" {
+	if o.AuthorizationEndpoint != "" && o.Issuer == "" {
+		return nil, errors.New("a fixed authorization endpoint requires its issuer")
+	}
+	if o.RequireAuthorizationResponseIssuer != nil && o.AuthorizationEndpoint == "" {
+		return nil, errors.New("issuer response override requires a fixed authorization endpoint")
+	}
+	o.RequireAuthorizationResponseIssuer = copyPtr(o.RequireAuthorizationResponseIssuer)
+	if o.Issuer == "" && o.TokenEndpoint == "" && o.IntrospectionEndpoint == "" && o.DeviceAuthorizationEndpoint == "" && o.RevocationEndpoint == "" && o.UserInfoEndpoint == "" && o.EndSessionEndpoint == "" {
 		return nil, errors.New("issuer or explicit endpoint required")
 	}
 	if o.IDTokenAlgorithms == nil {
@@ -117,7 +129,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	default:
 		return nil, errors.New("unknown client authentication method")
 	}
-	for _, value := range []string{o.Issuer, o.TokenEndpoint, o.IntrospectionEndpoint, o.DeviceAuthorizationEndpoint} {
+	for _, value := range []string{o.Issuer, o.AuthorizationEndpoint, o.TokenEndpoint, o.IntrospectionEndpoint, o.DeviceAuthorizationEndpoint, o.RevocationEndpoint, o.UserInfoEndpoint, o.EndSessionEndpoint} {
 		if value != "" {
 			if err := safeEndpoint(value, o.AllowLoopbackHTTP); err != nil {
 				return nil, err

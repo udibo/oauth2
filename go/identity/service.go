@@ -28,7 +28,8 @@ type ServiceOptions[P any, U oauth2.User] struct {
 	Policy              PasswordPolicy
 	Imported            ImportedCredentials
 	LegacyVerifiers     []LegacyPasswordVerifier
-	Lockout             *AccountLockout
+	Lockout             AccountLockoutPolicy
+	OnEvent             IdentityEventHook
 	SignInLimiter       *RateLimiter
 	NormalizeIdentifier func(string) string
 	// A resolver may provision an unknown user. The service independently
@@ -76,6 +77,9 @@ func NewService[P any, U oauth2.User](o ServiceOptions[P, U]) (*Service[P, U], e
 	if o.Wait == nil {
 		o.Wait = waitForSignIn
 	}
+	if m := o.Mail; m != nil {
+		o.Mail = new(*m)
+	}
 	o.LegacyVerifiers = slices.Clone(o.LegacyVerifiers)
 	return &Service[P, U]{o: o, floor: floor}, nil
 }
@@ -107,6 +111,7 @@ func (s *Service[P, U]) SignUp(ctx context.Context, password string, profile P) 
 	if id == "" {
 		return "", errors.New("user store returned an empty ID")
 	}
+	s.emit(ctx, IdentityEvent{Kind: "sign_up", UserID: id})
 	return id, nil
 }
 
@@ -137,7 +142,7 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 	identifier = s.canonical(identifier)
 	window := s.window(identifier)
 	if l := s.o.SignInLimiter; l != nil {
-		if err := l.Require(ctx, window); err != nil {
+		if err := s.requireLimit(ctx, l, window, IdentityEvent{Kind: "sign_in.rate_limited", Identifier: identifier}); err != nil {
 			return "", err
 		}
 	}
@@ -147,14 +152,20 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 	}
 	var id string
 	var ok bool
+	failure := IdentityEvent{Kind: "sign_in.failed", Identifier: identifier, Reason: UnknownIdentifier}
 	if found {
 		id = user.UserID()
 		if id == "" {
 			return "", errors.New("user store returned an empty ID")
 		}
-		ok, err = s.authenticate(ctx, id, password)
+		failure.UserID = id
+		failure.Reason = WrongPassword
+		ok, err = s.authenticate(ctx, id, password, &failure)
 	} else if resolve := s.o.ResolveUnknownIdentifier; resolve != nil {
 		resolved, got, resolveErr := resolve(ctx, identifier, password)
+		if errors.Is(resolveErr, ErrPasswordNotChecked) {
+			failure.Reason = PasswordNotChecked
+		}
 		if got && resolveErr == nil && resolved.UserID() != "" {
 			id = resolved.UserID()
 			current, exists, lookupErr := s.o.Users.FindByIdentifier(ctx, identifier)
@@ -182,6 +193,7 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 				return "", err
 			}
 		}
+		s.emit(ctx, failure)
 		if delay := s.floor - s.o.Clock().Sub(start); delay > 0 {
 			return "", s.o.Wait(ctx, delay)
 		}
@@ -197,10 +209,11 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 			return "", err
 		}
 	}
+	s.emit(ctx, IdentityEvent{Kind: "sign_in.succeeded", Identifier: identifier, UserID: id})
 	return id, nil
 }
 
-func (s *Service[P, U]) authenticate(ctx context.Context, id, password string) (bool, error) {
+func (s *Service[P, U]) authenticate(ctx context.Context, id, password string, failure *IdentityEvent) (ok bool, err error) {
 	hash, err := s.o.Users.GetCredential(ctx, id)
 	if err != nil {
 		return false, err
@@ -213,6 +226,7 @@ func (s *Service[P, U]) authenticate(ctx context.Context, id, password string) (
 		}
 	}
 	if hash == nil && (legacy == nil || *legacy == "") {
+		failure.Reason = NoPassword
 		_, err := s.o.Passwords.Hash(ctx, password)
 		return false, err
 	}
@@ -221,7 +235,16 @@ func (s *Service[P, U]) authenticate(ctx context.Context, id, password string) (
 		if err != nil {
 			return false, err
 		}
+		if res.JustLocked {
+			defer func() {
+				if !ok && err == nil && failure.Reason == WrongPassword {
+					s.emit(ctx, IdentityEvent{Kind: "lockout", UserID: id, Identifier: failure.Identifier, Failures: res.Failures, LockedUntil: res.LockedUntil})
+				}
+			}()
+		}
 		if res.Locked && !res.JustLocked {
+			failure.Kind = "sign_in.locked"
+			failure.Reason = ""
 			if err := l.ReleaseAttempt(ctx, id); err != nil {
 				return false, err
 			}
@@ -229,6 +252,7 @@ func (s *Service[P, U]) authenticate(ctx context.Context, id, password string) (
 			return false, err
 		}
 	}
+	var verifierID string
 	if hash != nil {
 		ok, err := s.o.Passwords.Verify(ctx, password, *hash)
 		if !ok || err != nil {
@@ -238,9 +262,14 @@ func (s *Service[P, U]) authenticate(ctx context.Context, id, password string) (
 			return true, nil
 		}
 	} else {
-		ok, err := VerifyLegacyPassword(ctx, s.o.LegacyVerifiers, password, *legacy)
+		verifier := FindLegacyVerifier(s.o.LegacyVerifiers, *legacy)
+		ok, err := verifySelectedLegacy(ctx, verifier, password, *legacy)
+		if ok && err == nil {
+			verifierID = verifier.ID()
+		}
 		if !ok || err != nil {
 			if errors.Is(err, ErrPasswordNotChecked) {
+				failure.Reason = PasswordNotChecked
 				err = nil
 				if s.o.Lockout != nil {
 					err = s.o.Lockout.ReleaseAttempt(ctx, id)
@@ -267,6 +296,7 @@ func (s *Service[P, U]) authenticate(ctx context.Context, id, password string) (
 	if legacy != nil {
 		// The native credential is authoritative even if cleanup fails.
 		_ = s.o.Imported.ClearLegacyCredential(ctx, id)
+		s.emit(ctx, IdentityEvent{Kind: "password.upgraded", UserID: id, VerifierID: verifierID})
 	}
 	return true, ctx.Err()
 }

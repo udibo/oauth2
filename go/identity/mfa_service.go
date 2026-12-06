@@ -126,6 +126,8 @@ func (s *MFAService) StartEnrollment(ctx context.Context, user, issuer, account 
 
 func (s *MFAService) emit(ctx context.Context, event MFAEvent) {
 	if s.o.OnEvent != nil {
+		// Auditing cannot reverse a committed credential change.
+		defer func() { _ = recover() }()
 		s.o.OnEvent(ctx, event)
 	}
 }

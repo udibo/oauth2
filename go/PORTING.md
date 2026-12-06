@@ -200,6 +200,14 @@ UserInfo, and `IntrospectionClaims` for authorized inspection of active
 credentials. The hooks see the credential's recorded authentication evidence.
 The issuer retains ownership of token identity, nonce and sender binding.
 
+Go issuers can use `HandleEndSession` to end the browser session or return a
+refusal. The callback receives the registered client when known, the subject
+of a verified ID token, and the raw logout hint for chooser UIs. An expired
+ID token may identify a previous session. Hosts compare that subject with
+their current session. The server owns redirect selection and suppresses
+session-clearing headers on refusal. The narrower `EndSession` hook still
+requires a current ID token and a registered relying party.
+
 `AuthorizationServer` implements `http.Handler`. Its built-in slots accept
 authorization code, device code, refresh token, client credentials, password and token exchange. The constructor
 resolves each grant's dependencies once and requires its atomic store slice.
@@ -291,6 +299,13 @@ issuer and in both directions with TypeScript. The BFF runner exercises real bro
 JSON reports for each supported toolchain. The scenario check reconciles the passing IDs with the Go ledger.
 
 ## Identity credentials
+
+Account hosts receive server-side `identity.IdentityEvent` values through
+`ServiceOptions.OnEvent`. Sign-in refusal reasons, throttled flows, delivery
+cleanup and post-reset revocation outcomes are visible to the host. Public
+responses preserve the flow's privacy behavior. The event excludes secrets
+and raw provider error messages. Code uses distinct account, MFA and passkey
+event types. Observer panics leave committed operations intact.
 
 The `identity` package reads the TypeScript password credential shape,
 including the legacy PBKDF2 iteration count. The hasher accepts a configurable
@@ -684,6 +699,14 @@ For request-specific issuers or services, mount an `AuthorizationServerResolver`
 as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
 Resolving an unknown tenant to a nil server fails closed.
+
+Direct clients can pin each protocol endpoint separately. A fixed authorization
+endpoint requires the configured issuer in the callback by default. A host that
+knows the provider omits the RFC 9207 parameter may explicitly configure that
+policy. A supplied issuer must always match the saved request. `UserInfo`
+requires a subject and compares it with the verified ID token when present.
+Protected requests can answer one DPoP nonce challenge with a fresh proof when
+their body is replayable.
 
 Custom grants receive `ServerServices`. `ResolveGrantScope` applies the
 application's scope policy. `GenerateToken` uses the configured policy and

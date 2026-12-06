@@ -13,6 +13,8 @@ type Event struct {
 
 func (s *Service) emit(ctx context.Context, e Event) {
 	if s.opts.OnEvent != nil {
+		// Auditing cannot reverse a committed credential change.
+		defer func() { _ = recover() }()
 		s.opts.OnEvent(ctx, e)
 	}
 }
