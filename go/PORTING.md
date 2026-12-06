@@ -797,3 +797,9 @@ can select a member organization by ID or slug. A first-party credential
 belongs to a login session. A third-party credential records its origin and
 survives the session ending. The account session routes list, revoke and
 protect the current session using the presented credential.
+
+Introspection and JWKS readers accept a `ClaimProjection` when application
+models need verified extension fields. The reader checks each model ID against
+the original claim. Each callback gets its own copy. The introspection reader
+bounds the HTTP call to five seconds and 64 KiB by default. Configure its
+`Timeout` or `MaxResponseBytes` to use another positive bound.
