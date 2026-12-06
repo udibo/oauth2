@@ -71,7 +71,7 @@ const implemented: Record<string, string> = {
   AuthorizationCodeService: "AuthorizationCodeStore and AuthorizationCodeGrant.IssueCode", DeviceAuthorizationService: "DeviceAuthorizationStore and DeviceCodeGrant",
   MemoryTokenStore: "MemoryTokenStore", MemoryAuthorizationCodeService: "MemoryTokenStore and AuthorizationCodeGrant.IssueCode",
   MemoryDeviceAuthorizationService: "MemoryTokenStore and DeviceCodeGrant", RefreshToken: "Token with RefreshCredential",
-  runTokenStoreContractTests: "contracttest.TokenPersistence (bound client and verifier)", runTokenRotationContractTests: "contracttest.TokenPersistence, RefreshRotation and HeldClaims",
+  runTokenStoreContractTests: "contracttest.TokenPersistence (bound client and verifier)", runTokenRotationContractTests: "contracttest.TokenPersistence, RefreshRotation, IndependentRefreshRotation and HeldClaims",
   CreateTestSessionOptions: "bff.Session", createTestSession: "bff.TestSessions.Create",
   CreateAuthenticatedTestSessionOptions: "bff.AuthenticatedSessionOptions", createAuthenticatedTestSession: "bff.TestSessions.CreateAuthenticated",
   forceTokenExpiry: "bff.TestSessions.ForceTokenExpiry", readTestSession: "bff.TestSessions.Read",

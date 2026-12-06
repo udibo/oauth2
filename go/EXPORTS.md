@@ -879,7 +879,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `runDpopReplayStoreContractTests` | contracttest.DPoPReplayStore | Available |
 | `runDpopTokenStorageContractTests` | contracttest.DPoPTokenStorage | Available |
 | `RotationTokenStore` | RefreshTokenStore | Available |
-| `runTokenRotationContractTests` | contracttest.TokenPersistence, RefreshRotation and HeldClaims | Available |
+| `runTokenRotationContractTests` | contracttest.TokenPersistence, RefreshRotation, IndependentRefreshRotation and HeldClaims | Available |
 | `TokenRotationBarriers` | contracttest.HeldClaimFixture.HoldNextInsert | Available |
 | `TokenRotationContractOptions` | fixture factories passed to contracttest.RefreshRotation, TokenPersistence and HeldClaims | Available |
 | `TokenRotationContractServices` | contracttest.HeldClaimFixture and RefreshTokenStore | Available |
