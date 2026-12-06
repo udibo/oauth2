@@ -553,10 +553,11 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `PasskeyRegistrationResponse` | `udibo_oauth2_identity::passkeys::PasskeyRegistrationResponse` |  |  |
 | `PasskeyRelyingParty` | `udibo_oauth2_identity::passkeys::PasskeyRelyingParty` |  |  |
 | `PasskeyService` | `udibo_oauth2_identity::passkeys::PasskeyService` |  |  |
-| `PasskeyServiceOptions` |  |  | Not ported: `PasskeyService::new(store, challenges)` with `with_max_passkeys_per_user`, `with_challenge_ttl`, `with_algorithms`, `with_rate_limiter`, `with_protection_mode`, `with_event_hook` and `with_clock`. |
+| `PasskeyServiceOptions` |  |  | Not ported: `PasskeyService::new(store, challenges)` with `with_max_passkeys_per_user`, `with_challenge_ttl`, `with_algorithms`, `with_rate_limiter`, `with_protection_mode`, `with_event_hook`, `with_clock` and `with_user_verification`. |
 | `PasskeyStore` | `udibo_oauth2_identity::passkeys::PasskeyStore` |  |  |
 | `PasskeyUse` | `udibo_oauth2_identity::passkeys::PasskeyUse` |  |  |
 | `PasskeyUser` | `udibo_oauth2_identity::passkeys::PasskeyUser` |  |  |
+| `PasskeyUserVerification` | `udibo_oauth2_identity::passkeys::UserVerification` |  |  |
 | `PasskeyVerification` | `udibo_oauth2_identity::passkeys::PasskeyVerification` |  |  |
 | `PasskeyVerifyFailureReason` | `udibo_oauth2_identity::events::PasskeyVerifyFailureReason` |  |  |
 | `StartPasskeyAuthenticationOptions` |  |  | Not ported: `start_authentication(&relying_party, user_id)` takes the fields as arguments. |

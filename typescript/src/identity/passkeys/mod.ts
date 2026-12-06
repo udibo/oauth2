@@ -81,6 +81,7 @@ export {
   type PasskeyStore,
   type PasskeyUse,
   type PasskeyUser,
+  type PasskeyUserVerification,
   type PasskeyVerification,
   type PasskeyVerifyFailureReason,
   type StartPasskeyAuthenticationOptions,

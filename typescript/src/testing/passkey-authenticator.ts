@@ -59,6 +59,16 @@ export interface TestPasskeyAuthenticateOptions {
   origin?: string;
   /** Override the UV flag for this assertion. */
   userVerified?: boolean;
+  /**
+   * Report a cross-origin ceremony (`crossOrigin` true) run in an iframe
+   * under this top-level origin.
+   */
+  topOrigin?: string;
+  /**
+   * Report this `crossOrigin` value instead of the one `topOrigin` implies,
+   * as a browser that omits `topOrigin` or a misbehaving client would.
+   */
+  crossOrigin?: boolean;
   /** Report this sign count instead of the next one. */
   signCount?: number;
   /**
@@ -103,6 +113,16 @@ export interface TestPasskeyRegisterOptions {
    * that volunteers one the relying party did not request would.
    */
   attestation?: { format: string; statement: Map<string, unknown> };
+  /**
+   * Report a cross-origin ceremony (`crossOrigin` true) run in an iframe
+   * under this top-level origin.
+   */
+  topOrigin?: string;
+  /**
+   * Report this `crossOrigin` value instead of the one `topOrigin` implies,
+   * as a browser that omits `topOrigin` or a misbehaving client would.
+   */
+  crossOrigin?: boolean;
 }
 
 interface HeldCredential extends TestPasskeyCredential {
@@ -210,6 +230,8 @@ export class TestPasskeyAuthenticator {
       "webauthn.create",
       options.challenge,
       overrides.origin ?? this.#origin,
+      overrides.topOrigin,
+      overrides.crossOrigin,
     );
     const attestationObject = encodeCbor(
       new Map<string, unknown>([
@@ -273,6 +295,8 @@ export class TestPasskeyAuthenticator {
       "webauthn.get",
       options.challenge,
       overrides.origin ?? this.#origin,
+      overrides.topOrigin,
+      overrides.crossOrigin,
     );
     const signed = concat(
       authenticatorData,
@@ -427,9 +451,17 @@ function clientData(
   type: string,
   challenge: string,
   origin: string,
+  topOrigin: string | undefined,
+  crossOrigin: boolean | undefined,
 ): Uint8Array {
   return new TextEncoder().encode(
-    JSON.stringify({ type, challenge, origin, crossOrigin: false }),
+    JSON.stringify({
+      type,
+      challenge,
+      origin,
+      crossOrigin: crossOrigin ?? topOrigin !== undefined,
+      ...(topOrigin === undefined ? {} : { topOrigin }),
+    }),
   );
 }
 
