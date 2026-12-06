@@ -393,9 +393,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `IdentityRateLimiters` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `IdentityService` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `IdentityServiceOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityUser` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `IdentityUserStore` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ReplaceCredentialBinding` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `IdentityUser` | User | Available |
+| `IdentityUserStore` | identity.UserStore and identity.ImportedCredentials | Available |
+| `ReplaceCredentialBinding` | imported argument of identity.UserStore.ReplaceCredential | Available |
 | `UnlockAccountResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `VerifyEmailInput` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `VerifyEmailResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
@@ -900,7 +900,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `LockoutStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runLockoutStoreContractTests` | contracttest.Lockouts | Available |
 | `AuthRequestStorageContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runAuthRequestStorageContractTests` | contracttest.AuthRequests (scoped clear and atomic take) | Available |
+| `runAuthRequestStorageContractTests` | contracttest.AuthRequests, PrivateAuthRequests and IndependentAuthRequests | Available |
 | `DiscoveryCacheContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `runDiscoveryCacheContractTests` | contracttest.DiscoveryCache | Available |
 | `runTenantContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
@@ -912,10 +912,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `TenantContractProfile` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `TenantContractSignInOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `TenantContractTokens` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `IdentityUserContractProfile` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `IdentityUserStoreContractFixture` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `IdentityUserStoreContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
-| `runIdentityUserStoreContractTests` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
+| `IdentityUserContractProfile` | contracttest.IdentityProfile | Available |
+| `IdentityUserStoreContractFixture` | contracttest.IdentityUserFixture | Available |
+| `IdentityUserStoreContractOptions` | contracttest.IdentityUsers parameters | Available |
+| `runIdentityUserStoreContractTests` | contracttest.IdentityUsers | Available |
 | `IdentitySessionContractState` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `ListableSessionServiceContractFixture` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |
 | `ListableSessionServiceContractOptions` | Pending | [#423](https://github.com/udibo/oauth2/issues/423) |

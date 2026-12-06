@@ -15,6 +15,7 @@ import (
 
 func TestFlowStores(t *testing.T) {
 	contracttest.TokenFlows(t, func(*testing.T) identity.TokenFlowStore { return identity.NewMemoryTokenFlowStore() })
+	contracttest.SingleActiveEmailCodes(t, func(*testing.T) identity.OTPStore { return identity.NewSingleCodeOTPStore() })
 	contracttest.EmailCodes(t, func(*testing.T) identity.OTPStore { return identity.NewMemoryOTPStore() })
 }
 

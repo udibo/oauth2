@@ -379,3 +379,25 @@ issuance. Consent, device approval, refresh and delegated exchange remain
 bounded by the permissions already approved. Resource handlers default to
 exact containment. A resource with a permission hierarchy can supply
 `ScopeRequirement.Satisfies`, which runs after credential verification.
+
+
+### Store contract fixtures
+
+Application identity stores implement `identity.UserStore` with their own
+profile and user types. A password reset commits the native credential, imported
+hash removal and session revocation together. `contracttest.IdentityUsers`
+accepts application-owned fixture setup, including a fault at each reset write.
+The Go suite uses SQLite transactions and triggers to check rollback and races.
+
+`NewSQLiteAuthRequestStorage` uses a caller-owned SQLite database (3.35 or
+later). Replicas sharing a namespace can redeem a PKCE record once with
+`DELETE … RETURNING`. Configure a busy timeout on each connection and restrict
+access to the database and its journals. `ForUser` provides a private namespace
+whose Clear cancels that user's sign-ins. Shared Clear prunes expired records.
+The SQLite driver used by the race suite is a test dependency. Applications
+choose their own driver.
+
+`NewSingleCodeOTPStore` replaces the previous active code for an email and
+purpose on every successful create. `NewMemoryOTPStore` keeps the original
+multiple-active-code behavior. The Go kit checks both profiles, including the
+case where delivery of a replacement fails and its predecessor stays retired.
