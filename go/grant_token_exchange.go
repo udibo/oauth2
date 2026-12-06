@@ -24,7 +24,8 @@ type TokenExchangeContext struct {
 	Resource                 string
 }
 type TokenExchangeGrant struct {
-	MayAct func(context.Context, TokenExchangeContext) (bool, error)
+	OnExchange func(context.Context, TokenExchangeEvent)
+	MayAct     func(context.Context, TokenExchangeContext) (bool, error)
 }
 
 func (TokenExchangeGrant) GrantType() GrantType { return TokenExchangeGrantType }
@@ -113,7 +114,19 @@ func validateSubjectJWT(s ServerServices, raw string, subject *Token, actor *Act
 	}
 	return oauthFailure("invalid_grant")
 }
-func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
+func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (issued *Token, failure error) {
+	event := TokenExchangeEvent{Client: c.Registration.Client}
+	if g.OnExchange != nil {
+		defer func() {
+			if failure != nil {
+				event.ErrorCode = ProtocolError(failure).Code()
+			} else {
+				event.Issued = true
+				event.ExpiresAt = copyPtr(issued.ExpiresAt)
+			}
+			emitGrantEvent(ctx, g.OnExchange, event)
+		}()
+	}
 	f := r.Form
 	if c.Method == AuthNone {
 		return nil, oauthFailure("invalid_client")
@@ -130,6 +143,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 	if err != nil {
 		return nil, err
 	}
+	event.User, event.SubjectClientID, event.ExchangedFrom = subject.User, subject.Client.ClientID(), digest(value)
 	if subject.User == nil {
 		return nil, oauthFailure("invalid_grant")
 	}
@@ -156,6 +170,14 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 			return nil, err
 		}
 	}
+	// Copy only the validated, bounded chain for the observer.
+	if g.OnExchange != nil {
+		var tail **Actor = &event.Actor
+		for a := actor; a != nil; a = a.Actor {
+			*tail = &Actor{Subject: a.Subject, ClientID: a.ClientID}
+			tail = &(*tail).Actor
+		}
+	}
 	if !allowsActor(subject.Claims["may_act"], actor, s.issuer) {
 		return nil, oauthFailure("invalid_grant")
 	}
@@ -169,6 +191,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 			return nil, err
 		}
 	}
+	event.Scope = scope
 	if !subject.Scope.Contains(scope) || actorToken != nil && !actorToken.Scope.Contains(scope) {
 		return nil, oauthFailure("invalid_scope")
 	}
@@ -183,6 +206,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 	if resource == "" {
 		resource = subject.Resource
 	}
+	event.Resource, event.Scope = resource, sub.Scope
 	if s.ResourcePolicy != nil {
 		ok, err := s.ResourcePolicy(ctx, sub, resource, TokenExchangeGrantType)
 		if err != nil {

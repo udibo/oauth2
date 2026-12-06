@@ -3,14 +3,20 @@ package oauth2
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // RefreshTokenGrant rotates each refresh token atomically. Authenticated reuse
 // of a spent token revokes its family.
-type RefreshTokenGrant struct{}
+type RefreshTokenGrant struct {
+	// ReplayGrace allows an already-rotated token to be refused without
+	// revoking a still-live family during the configured retry window.
+	ReplayGrace time.Duration
+	OnReuse     func(context.Context, RefreshFamilyEvent)
+}
 
 func (RefreshTokenGrant) GrantType() GrantType { return RefreshTokenGrantType }
-func (RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
+func (g RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *AuthenticatedClient, r GrantRequest) (*Token, error) {
 	store := s.RefreshTokens
 	value := r.Form.Get("refresh_token")
 	if value == "" {
@@ -29,9 +35,18 @@ func (RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Auth
 			return nil, err
 		}
 		if bound(spent) && spent.Refresh.FamilyID != "" {
-			if _, err := store.RevokeFamily(ctx, spent.Refresh.FamilyID); err != nil {
+			grace, err := g.withinGrace(ctx, s, spent, value)
+			if err != nil {
 				return nil, err
 			}
+			if grace {
+				return nil, oauthFailure("invalid_grant")
+			}
+			revoked, err := store.RevokeFamily(ctx, spent.Refresh.FamilyID)
+			if err != nil {
+				return nil, err
+			}
+			emitGrantEvent(ctx, g.OnReuse, RefreshFamilyEvent{FamilyID: spent.Refresh.FamilyID, Client: spent.Client, User: spent.User, FamilyRevoked: revoked})
 		}
 		return nil, oauthFailure("invalid_grant")
 	}
@@ -75,4 +90,20 @@ func (RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Auth
 		return nil, err
 	}
 	return next, nil
+}
+
+func (g RefreshTokenGrant) withinGrace(ctx context.Context, s ServerServices, spent *Token, value string) (bool, error) {
+	if g.ReplayGrace <= 0 || spent.Refresh.RotatedAt == nil {
+		return false, nil
+	}
+	elapsed := s.Clock().Sub(*spent.Refresh.RotatedAt)
+	const tolerance = 5 * time.Minute
+	if elapsed < -tolerance || elapsed > g.ReplayGrace && elapsed-g.ReplayGrace > tolerance {
+		return false, nil
+	}
+	within, err := s.RefreshTokens.IsWithinReplayGrace(ctx, value, g.ReplayGrace)
+	if err != nil || !within {
+		return false, err
+	}
+	return s.RefreshTokens.HasLiveRefreshToken(ctx, spent.Refresh.FamilyID)
 }
