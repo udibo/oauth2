@@ -1,3 +1,9 @@
+## [0.113.4](https://github.com/udibo/oauth2/compare/0.113.3...0.113.4) (2026-12-06)
+
+### Bug Fixes
+
+* harden BFF login, dev IdP and client checks from the Rust security review ([#654](https://github.com/udibo/oauth2/issues/654)) ([2012a18](https://github.com/udibo/oauth2/commit/2012a18af98b80447a4e2f38c28b11c8983d9252)), closes [#319](https://github.com/udibo/oauth2/issues/319)
+
 ## [0.113.3](https://github.com/udibo/oauth2/compare/0.113.2...0.113.3) (2026-12-06)
 
 ### Bug Fixes
