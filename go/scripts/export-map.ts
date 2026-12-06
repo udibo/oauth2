@@ -49,6 +49,7 @@ const contractInputs: Record<string, string> = {
 const implemented: Record<string, string> = {
   DEFAULT_MAX_RETURN_TO_LENGTH: "bff.DefaultMaxReturnToLength", SafeReturnToOptions: "bff.ReturnToOptions",
   safeReturnTo: "bff.SafeReturnTo", LoginContinuationOptions: "bff.LoginContinuationOptions", loginContinuation: "bff.LoginContinuation",
+  EndSessionContext: "LogoutRequest and *http.Request", EndSessionResult: "LogoutResult", EndSessionFn: "EndSessionHandler",
   AccessTokenExtensions: "AccessTokenRequest.Actor and Confirmation", RefreshTokenRequest: "GrantSubject",
   AuthorizationCodeServiceDefaults: "AuthorizationCodeIssuer", authorizationCodeServiceDefaults: "NewAuthorizationCodeIssuer",
   AuthorizationCodeServiceDefaultsOptions: "clock and lifetime passed to NewAuthorizationCodeIssuer",
@@ -280,7 +281,7 @@ const partial: Record<string, [string, number]> = {
   AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant.Approve and AuthorizationServerOptions", 428],
   AuthorizationCodeGrantServices: ["ServerServices and AuthorizationCodeStore", 428],
   RefreshTokenGrant: ["RefreshTokenGrant", 428], RefreshTokenGrantServices: ["ServerServices and RefreshTokenStore", 428],
-  EndSessionFn: ["EndSession", 427],
+
   IntrospectionTokenReaderOptions: ["IntrospectionTokenReader fields and DirectClientOptions", 425],
   MemoryDiscoveryCacheOptions: ["NewMemoryDiscoveryCache parameters", 423],
   DpopProof: ["DPoPVerifier.Verify returns the verified thumbprint", 425],

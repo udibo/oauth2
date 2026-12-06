@@ -120,11 +120,12 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 type AuthorizationServerOptions struct {
 	OnRotatedOutRevocation func(context.Context, RefreshFamilyEvent)
 	// IsPublicSuffix enables wildcard redirect registrations when configured.
-	IsPublicSuffix func(string) bool
-	SigningKeys    *SigningKeys
-	TokenBudgets   TokenBudgets
-	UserInfoClaims UserInfoClaims
-	EndSession     EndSession
+	IsPublicSuffix   func(string) bool
+	SigningKeys      *SigningKeys
+	TokenBudgets     TokenBudgets
+	UserInfoClaims   UserInfoClaims
+	EndSession       EndSession
+	HandleEndSession EndSessionHandler
 	// CanIntrospect authorizes a client to inspect a live token. By default a
 	// client may inspect only its own tokens.
 	CanIntrospect func(context.Context, *AuthenticatedClient, *Token, TokenHint) (bool, error)
@@ -162,6 +163,9 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	issuer, _ := url.Parse(o.Issuer)
 	if issuer.RawQuery != "" || issuer.ForceQuery {
 		return nil, errors.New("issuer must not contain a query")
+	}
+	if o.EndSession != nil && o.HandleEndSession != nil {
+		return nil, errors.New("configure only one end-session callback")
 	}
 	if o.Nonce != nil && o.Replay == nil {
 		return nil, errors.New("nonce policy requires a replay store")
@@ -294,7 +298,7 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 			}
 			server.userInfoHandler = handler
 		}
-	} else if o.EndSession != nil || o.UserInfoClaims != nil {
+	} else if o.endSessionEnabled() || o.UserInfoClaims != nil {
 		return nil, errors.New("OpenID endpoints require signing keys")
 	}
 	return server, nil
@@ -315,7 +319,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		s.userInfoHandler.ServeHTTP(w, r)
 		return
 	}
-	if path == "/end_session" && s.options.EndSession != nil {
+	if path == "/end_session" && s.options.endSessionEnabled() {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		if r.Method != "GET" && r.Method != "POST" {
@@ -351,7 +355,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		}
 		if keys := s.options.SigningKeys; keys != nil {
 			doc["userinfo_endpoint"] = base + "/userinfo"
-			if s.options.EndSession != nil {
+			if s.options.endSessionEnabled() {
 				doc["end_session_endpoint"] = base + "/end_session"
 			}
 			doc["jwks_uri"] = base + "/jwks"
