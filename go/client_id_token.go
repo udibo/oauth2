@@ -132,15 +132,19 @@ func singleAudience(raw json.RawMessage, client string) bool {
 }
 
 func (c *DirectClient) verifyIssuerJWT(ctx context.Context, compact string, types ...string) ([]byte, error) {
-	doc, err := c.Discover(ctx)
-	if err != nil {
-		return nil, err
+	reader := JWKSTokenReader{options: JWKSOptions{Issuer: c.options.Issuer, Algorithms: c.options.IDTokenAlgorithms}, http: c, keys: c.idKeys}
+	if fixed := c.options.IDTokenKeys; fixed != nil {
+		reader.options.JWKSURL = fixed.URL
+		reader.requireKeyID, reader.refreshUnknownKey = fixed.RequireKeyID, fixed.RefreshUnknownKey
+	} else {
+		doc, err := c.Discover(ctx)
+		if err != nil {
+			return nil, err
+		}
+		reader.options.JWKSURL = memberString(doc, "jwks_uri")
+		if err := safeEndpoint(reader.options.JWKSURL, c.options.AllowLoopbackHTTP); err != nil {
+			return nil, err
+		}
 	}
-	issuer := memberString(doc, "issuer")
-	keys := memberString(doc, "jwks_uri")
-	if err := safeEndpoint(keys, c.options.AllowLoopbackHTTP); err != nil {
-		return nil, err
-	}
-	reader := JWKSTokenReader{options: JWKSOptions{Issuer: issuer, JWKSURL: keys, Algorithms: c.options.IDTokenAlgorithms}, http: c, keys: c.idKeys}
 	return reader.verifyJWT(ctx, compact, types...)
 }

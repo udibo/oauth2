@@ -114,6 +114,14 @@ before releasing credentials. A rejected response cannot replace a BFF
 session's tokens or reach a custom user resolver. `VerifyIDToken` adds the
 signature and identity checks used for the BFF's default user profile.
 
+For Sign in with Apple, use `external.NewAppleProvider` with the Services ID,
+team ID, key ID and PKCS#8 key, or inject an assertion factory. The flow
+sends a nonce and requests a form POST for scoped logins. Feed the parsed
+callback form to `Flow.Finish`. The connector verifies RS256 signatures
+against Apple's fixed JWKS and refreshes once for an unknown key ID. It
+accepts Apple's boolean and string forms of the verified email claim. The
+callback handler can capture the first-login name from Apple's form.
+
 A `DirectClient` can serve many users. Call `NewSession` for one user's
 in-memory credentials, pending login and subscriptions. `Subscribe` returns
 an idempotent stop function. Events follow commit order. Listeners may read
