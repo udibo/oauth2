@@ -393,3 +393,40 @@ mod check_answer {
         }
     }
 }
+
+#[cfg(any(feature = "resource", feature = "client", feature = "reqwest"))]
+#[derive(Deserialize)]
+struct PrivateAddressVectors {
+    cases: Vec<PrivateAddressCase>,
+}
+
+#[cfg(any(feature = "resource", feature = "client", feature = "reqwest"))]
+#[derive(Deserialize)]
+struct PrivateAddressCase {
+    name: String,
+    url: String,
+    address: String,
+    public: bool,
+}
+
+#[cfg(any(feature = "resource", feature = "client", feature = "reqwest"))]
+#[test]
+fn private_address_vectors() {
+    let vectors: PrivateAddressVectors = load("private-address.json");
+    assert!(!vectors.cases.is_empty());
+    for case in vectors.cases {
+        let url = url::Url::parse(&case.url).unwrap_or_else(|e| panic!("{}: {e}", case.name));
+        let address = match url.host() {
+            Some(url::Host::Ipv4(address)) => std::net::IpAddr::V4(address),
+            Some(url::Host::Ipv6(address)) => std::net::IpAddr::V6(address),
+            other => panic!("{}: {other:?} is not an IP host", case.name),
+        };
+        assert_eq!(Some(address), case.address.parse().ok(), "{}", case.name);
+        assert_eq!(
+            udibo_oauth2::transport::is_public_address(address),
+            case.public,
+            "{}",
+            case.name
+        );
+    }
+}

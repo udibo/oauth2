@@ -487,6 +487,35 @@ fn falls_back_to_openid_configuration_and_follows_redirects() {
 }
 
 #[test]
+fn refuses_a_discovery_redirect_that_leaves_the_issuer_origin() {
+    for location in [
+        "https://other.example/metadata",
+        "http://auth.example/metadata",
+        "https://auth.example:8443/metadata",
+    ] {
+        let setup = Setup::new();
+        let client = setup.issuer();
+        for path in ["oauth-authorization-server", "openid-configuration"] {
+            setup.http.reply(
+                &format!("https://auth.example/.well-known/{path}"),
+                Ok(Response::builder()
+                    .status(StatusCode::FOUND)
+                    .header(LOCATION, location)
+                    .body(Bytes::new())
+                    .unwrap()),
+            );
+        }
+        let error = block_on(client.discover()).unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Server, "{location}");
+        assert!(
+            error.description().unwrap().contains("issuer's origin"),
+            "{location}: {error:?}"
+        );
+        assert_eq!(setup.http.sent().len(), 2, "{location}");
+    }
+}
+
+#[test]
 fn refuses_a_document_for_another_issuer_or_with_an_insecure_endpoint() {
     let setup = Setup::new();
     let client = setup.issuer();

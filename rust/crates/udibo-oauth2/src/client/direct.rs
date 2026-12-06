@@ -982,8 +982,9 @@ impl DirectClient {
     /// is fresh.
     ///
     /// It tries `/.well-known/oauth-authorization-server` (RFC 8414), then
-    /// `/.well-known/openid-configuration`, following up to 10 redirects,
-    /// since the request carries no credential. Concurrent calls share one
+    /// `/.well-known/openid-configuration`, following up to 10 redirects
+    /// that stay within the issuer's origin (the request carries no
+    /// credential, and a redirect elsewhere is refused). Concurrent calls share one
     /// fetch, and a failure is not kept, so the next call retries. With a
     /// [`DiscoveryCache`] the copy expires when the cache's entry does;
     /// without one it expires [`DEFAULT_DISCOVERY_TTL`] after the fetch.
@@ -1083,6 +1084,7 @@ impl DirectClient {
         issuer: &str,
     ) -> Result<AuthorizationServerMetadata, OAuth2Error> {
         const WHAT: &str = "discovery endpoint";
+        let origin = url.origin();
         let mut redirects = 0;
         let response = loop {
             let request = Request::get(url.as_str())
@@ -1097,7 +1099,8 @@ impl DirectClient {
                 .headers()
                 .get(LOCATION)
                 .and_then(|value| value.to_str().ok())
-                .and_then(|location| url.join(location).ok());
+                .and_then(|location| url.join(location).ok())
+                .filter(|next| next.origin() == origin);
             match location {
                 Some(next) if redirects < MAX_DISCOVERY_REDIRECTS => {
                     url = next;
@@ -1108,7 +1111,7 @@ impl DirectClient {
                         ErrorCode::Server,
                         format!(
                             "the {WHAT} answered with a redirect (HTTP {}) the client could not \
-                             follow",
+                             follow: discovery follows a redirect only within the issuer's origin",
                             response.status().as_u16()
                         ),
                     ));

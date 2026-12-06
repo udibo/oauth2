@@ -36,7 +36,10 @@ use crate::otp::{
 };
 use crate::password::{PasswordCredential, PasswordHasher, PasswordIdentityService};
 use crate::password_policy::{PasswordPolicy, assert_password_policy};
-use crate::rate_limit::{ProtectionMode, RateLimitReport, RateLimiter, enforce_rate_limit};
+use crate::rate_limit::{
+    DefaultRateLimiter, MemoryRateLimitStore, ProtectionMode, RateLimitReport, RateLimiter,
+    enforce_rate_limit,
+};
 use crate::session::RevocableSessionService;
 use crate::sign_in_link_binding::{SIGN_IN_LINK_BINDING_PARAM, verify_sign_in_link_binding};
 use crate::token_flow::{
@@ -548,7 +551,9 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
     /// Holds every rejected sign-in to at least `floor` from entry, so an
     /// unknown identifier, a locked account and a wrong password take the
     /// same time while each finishes under it. 250 ms by default;
-    /// [`Duration::ZERO`] disables it.
+    /// [`Duration::ZERO`] disables it. Password reset, sign-in link and
+    /// sign-in code requests are held to it too, known email or not, so their
+    /// delivery hooks should hand off and return within it.
     #[must_use]
     pub fn failed_sign_in_floor(mut self, floor: Duration) -> Self {
         self.failed_sign_in_floor = floor;
@@ -609,7 +614,12 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
         self
     }
 
-    /// Enables one-time sign-in codes over `store`.
+    /// Enables one-time sign-in codes over `store`. Requesting and checking a
+    /// code are throttled together per email under the `sign_in_code`
+    /// limiter, or the shared one; with neither, the service counts 10 per
+    /// email per 15 minutes in its own memory, because a new code resets the
+    /// per-code guess cap and nothing else would bound guessing. Behind a
+    /// load balancer, pass a limiter over a store every instance shares.
     #[must_use]
     pub fn sign_in_codes(mut self, store: Arc<dyn OtpStore>, codes: SignInCodes) -> Self {
         self.sign_in_codes = Some((store, codes));
@@ -716,6 +726,7 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
         let shared = self.rate_limiter;
         let pick = |own: Option<Arc<dyn RateLimiter>>| own.or_else(|| shared.clone());
         let limiters = self.rate_limiters;
+        let otp_configured = self.sign_in_codes.is_some();
         let otp = self.sign_in_codes.map(|(store, codes)| {
             let service = EmailOtpService::new(store)
                 .with_digits(codes.digits)
@@ -749,7 +760,17 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
                 email_verification: pick(limiters.email_verification),
                 account_unlock: pick(limiters.account_unlock),
                 sign_in_link: pick(limiters.sign_in_link),
-                sign_in_code: pick(limiters.sign_in_code),
+                sign_in_code: pick(limiters.sign_in_code).or_else(|| {
+                    otp_configured.then(|| {
+                        let limiter =
+                            DefaultRateLimiter::new(Arc::new(MemoryRateLimitStore::new()));
+                        let limiter = match &self.clock {
+                            Some(clock) => limiter.with_clock(Arc::clone(clock)),
+                            None => limiter,
+                        };
+                        Arc::new(limiter) as Arc<dyn RateLimiter>
+                    })
+                }),
             },
             lockout: self.lockout,
             enforce,
@@ -1266,34 +1287,38 @@ impl<S: IdentityUserStore> IdentityService<S> {
             },
         )
         .await?;
-        let unmailed = IdentityEvent::PasswordResetRequested {
-            email: normalized.clone(),
-            user_id: None,
-        };
-        let Some(user) = self.users.find_by_email(&normalized).await? else {
-            self.emit(unmailed).await;
-            return Ok(());
-        };
-        let id = user_id(&user);
-        self.trap_mint_failure(CredentialMintFlow::PasswordReset, async {
-            let Some(to) = self.mail_address(&user).await? else {
+        let started = (self.monotonic)();
+        self.hold_to_floor(started, async {
+            let unmailed = IdentityEvent::PasswordResetRequested {
+                email: normalized.clone(),
+                user_id: None,
+            };
+            let Some(user) = self.users.find_by_email(&normalized).await? else {
                 self.emit(unmailed).await;
                 return Ok(());
             };
-            self.issue_and_deliver(
-                tokens,
-                LinkRequest {
-                    hook: LinkHook::PasswordReset,
-                    to,
-                    subject: id.clone(),
-                    ttl: self.ttls.password_reset,
-                    requested: IdentityEvent::PasswordResetRequested {
-                        email: normalized.clone(),
-                        user_id: Some(id.clone()),
+            let id = user_id(&user);
+            self.trap_mint_failure(CredentialMintFlow::PasswordReset, async {
+                let Some(to) = self.mail_address(&user).await? else {
+                    self.emit(unmailed).await;
+                    return Ok(());
+                };
+                self.issue_and_deliver(
+                    tokens,
+                    LinkRequest {
+                        hook: LinkHook::PasswordReset,
+                        to,
+                        subject: id.clone(),
+                        ttl: self.ttls.password_reset,
+                        requested: IdentityEvent::PasswordResetRequested {
+                            email: normalized.clone(),
+                            user_id: Some(id.clone()),
+                        },
+                        binding: None,
                     },
-                    binding: None,
-                },
-            )
+                )
+                .await
+            })
             .await
         })
         .await
@@ -1605,9 +1630,10 @@ impl<S: IdentityUserStore> IdentityService<S> {
 
     /// Mints and sends a passwordless sign-in link for the account `email`
     /// finds. Answers the same `Ok(())` whether or not it finds one; a failure
-    /// to mint or send is reported only through events. Only the known-email
-    /// branch awaits minting and delivery: send from a background queue and
-    /// throttle by IP at the route to close that timing signal.
+    /// to mint or send is reported only through events. Both branches are
+    /// held to the [failed sign-in floor](IdentityServiceBuilder::failed_sign_in_floor)
+    /// from the lookup on, so send from a background queue (time spent above
+    /// the floor stays visible) and throttle by IP at the route.
     ///
     /// # Errors
     ///
@@ -1636,34 +1662,38 @@ impl<S: IdentityUserStore> IdentityService<S> {
             },
         )
         .await?;
-        let unmailed = IdentityEvent::SigninLinkRequested {
-            email: normalized.clone(),
-            user_id: None,
-        };
-        let Some(user) = self.users.find_by_email(&normalized).await? else {
-            self.emit(unmailed).await;
-            return Ok(());
-        };
-        let id = user_id(&user);
-        self.trap_mint_failure(CredentialMintFlow::SigninLink, async {
-            let Some(to) = self.mail_address(&user).await? else {
+        let started = (self.monotonic)();
+        self.hold_to_floor(started, async {
+            let unmailed = IdentityEvent::SigninLinkRequested {
+                email: normalized.clone(),
+                user_id: None,
+            };
+            let Some(user) = self.users.find_by_email(&normalized).await? else {
                 self.emit(unmailed).await;
                 return Ok(());
             };
-            self.issue_and_deliver(
-                tokens,
-                LinkRequest {
-                    hook: LinkHook::SignInLink,
-                    to,
-                    subject: id.clone(),
-                    ttl: options.ttl.unwrap_or(self.ttls.sign_in_link),
-                    requested: IdentityEvent::SigninLinkRequested {
-                        email: normalized.clone(),
-                        user_id: Some(id.clone()),
+            let id = user_id(&user);
+            self.trap_mint_failure(CredentialMintFlow::SigninLink, async {
+                let Some(to) = self.mail_address(&user).await? else {
+                    self.emit(unmailed).await;
+                    return Ok(());
+                };
+                self.issue_and_deliver(
+                    tokens,
+                    LinkRequest {
+                        hook: LinkHook::SignInLink,
+                        to,
+                        subject: id.clone(),
+                        ttl: options.ttl.unwrap_or(self.ttls.sign_in_link),
+                        requested: IdentityEvent::SigninLinkRequested {
+                            email: normalized.clone(),
+                            user_id: Some(id.clone()),
+                        },
+                        binding: options.binding.clone(),
                     },
-                    binding: options.binding.clone(),
-                },
-            )
+                )
+                .await
+            })
             .await
         })
         .await
@@ -1754,32 +1784,36 @@ impl<S: IdentityUserStore> IdentityService<S> {
             },
         )
         .await?;
-        let unmailed = IdentityEvent::SigninCodeRequested {
-            email: normalized.clone(),
-            user_id: None,
-        };
-        let Some(user) = self.users.find_by_email(&normalized).await? else {
-            self.emit(unmailed).await;
-            return Ok(());
-        };
-        let id = user_id(&user);
-        self.trap_mint_failure(CredentialMintFlow::SigninCode, async {
-            let Some(to) = self.mail_address(&user).await? else {
+        let started = (self.monotonic)();
+        self.hold_to_floor(started, async {
+            let unmailed = IdentityEvent::SigninCodeRequested {
+                email: normalized.clone(),
+                user_id: None,
+            };
+            let Some(user) = self.users.find_by_email(&normalized).await? else {
                 self.emit(unmailed).await;
                 return Ok(());
             };
-            let sender = CodeSender {
-                service: self,
-                to: &to,
-                subject: &id,
-            };
-            otp.request(&to, TokenPurpose::SIGN_IN, &sender).await?;
-            self.emit(IdentityEvent::SigninCodeRequested {
-                email: normalized.clone(),
-                user_id: Some(id.clone()),
+            let id = user_id(&user);
+            self.trap_mint_failure(CredentialMintFlow::SigninCode, async {
+                let Some(to) = self.mail_address(&user).await? else {
+                    self.emit(unmailed).await;
+                    return Ok(());
+                };
+                let sender = CodeSender {
+                    service: self,
+                    to: &to,
+                    subject: &id,
+                };
+                otp.request(&to, TokenPurpose::SIGN_IN, &sender).await?;
+                self.emit(IdentityEvent::SigninCodeRequested {
+                    email: normalized.clone(),
+                    user_id: Some(id.clone()),
+                })
+                .await;
+                Ok(())
             })
-            .await;
-            Ok(())
+            .await
         })
         .await
     }
@@ -1942,6 +1976,21 @@ impl<S: IdentityUserStore> IdentityService<S> {
 
     async fn equalize_timing(&self, password: &str) {
         let _ = self.passwords.hash(password).await;
+    }
+
+    async fn hold_to_floor(
+        &self,
+        started: Instant,
+        work: impl Future<Output = Result<(), IdentityError>>,
+    ) -> Result<(), IdentityError> {
+        let result = work.await;
+        let remaining = self
+            .failed_sign_in_floor
+            .saturating_sub((self.monotonic)().saturating_duration_since(started));
+        if !remaining.is_zero() {
+            (self.sleep)(remaining).await;
+        }
+        result
     }
 
     async fn reject_sign_in(&self, started: Instant) -> Option<S::User> {

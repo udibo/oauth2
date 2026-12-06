@@ -343,3 +343,38 @@ fn measures_the_floor_with_the_real_clock_by_default() {
     assert_eq!(sign_in(&service, "ghost@b.co", "x"), None);
     assert!(started.elapsed() >= Duration::from_millis(50));
 }
+
+#[test]
+fn holds_request_answers_for_unknown_emails_to_the_floor() {
+    let store = Store::new();
+    let time = VirtualTime::new();
+    let clock = time.clone();
+    let mut delivery = hooks();
+    delivery.send_sign_in_link = Some(Outbox::default().hook());
+    delivery.send_sign_in_code = Some(CodeOutbox::default().hook());
+    let service = IdentityService::builder(store, time.sleep())
+        .passwords(Arc::new(CostedHasher(time.clone())))
+        .monotonic(Arc::new(move || clock.now()))
+        .failed_sign_in_floor(FLOOR)
+        .tokens(tokens())
+        .sign_in_codes(
+            Arc::new(crate::otp::MemoryOtpStore::new()),
+            SignInCodes::default(),
+        )
+        .delivery(delivery)
+        .base_url("https://app.example")
+        .build()
+        .unwrap();
+    assert_eq!(
+        time.elapsed(service.request_password_reset("ghost@b.co")),
+        FLOOR
+    );
+    assert_eq!(
+        time.elapsed(service.request_sign_in_link("ghost@b.co", Default::default())),
+        FLOOR
+    );
+    assert_eq!(
+        time.elapsed(service.request_sign_in_code("ghost@b.co")),
+        FLOOR
+    );
+}

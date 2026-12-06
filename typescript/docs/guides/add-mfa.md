@@ -104,10 +104,11 @@ over Redis or a database every instance shares: with per-process counters each
 instance grants its own guesses, multiplying the attacker's budget by the
 instance count. `DefaultRateLimiter` requires its `store` and has no default.
 
-The `rateLimiter` is not optional in spirit: a six-digit code is one in a
-million, and an unthrottled `verify` endpoint is a brute-force target — and so
-is an unthrottled `confirmEnrollment`, which checks a guess against the pending
-secret the same way. Both count toward one window keyed `mfa:verify:<userId>`,
+A six-digit code is one in a million, and an unthrottled `verify` endpoint is a
+brute-force target, and so is an unthrottled `confirmEnrollment`, which checks a
+guess against the pending secret the same way. So `MfaService` always
+throttles: without a `rateLimiter` it counts 10 checks per user per 15 minutes
+in its own process memory, which holds for one instance only. Both count toward one window keyed `mfa:verify:<userId>`,
 and a successful verification or confirmed enrollment resets it so a legitimate
 user who fat-fingers a code never accumulates toward a block (a `reset` that
 throws is logged, never turned into a failed sign-in — the code is already

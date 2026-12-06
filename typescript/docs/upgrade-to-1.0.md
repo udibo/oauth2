@@ -154,6 +154,46 @@ use it as a value (`new RateLimiter(...)`) or import the `Like` interface
 beside it; a type-only `RateLimiter` reads the same on 1.0, because the class
 implements the interface.
 
+## Code guessing is throttled by default, and request flows are held to the floor
+
+`MfaService` without a `rateLimiter`, and `IdentityService` with `otp` but no
+`rateLimiters.signInCode` or `rateLimiter`, now count attempts in a
+`DefaultRateLimiter` over a `MemoryRateLimitStore` (10 per user or email per
+15 minutes) instead of not counting at all. A new sign-in code resets that
+code's guess cap, so without this nothing bounded guessing.
+`requestPasswordReset`, `requestSignInLink` and `requestSignInCode` now take at
+least `failedSignInFloorMs` (250 ms by default) whether or not the email has an
+account.
+
+**What to do:** behind a load balancer, pass a limiter over a shared store, as
+before. Keep delivery hooks quick (enqueue and return), since time above the
+floor still shows.
+
+## Discovery follows redirects only within the issuer's origin
+
+`DirectClient.discover()` used to follow any redirect when `allowPrivateNetwork`
+was left on, and refuse every redirect when it was off. It now follows up to
+10 redirects that stay on the issuer's origin (same scheme, host and port) in
+both modes, and refuses one that goes anywhere else, including from `https:`
+to `http:`. With `allowPrivateNetwork: false`, `6to4` addresses
+(`2002::/16`), `192.88.99.0/24` and `3fff::/20` are now refused too.
+
+**What to do:** nothing, unless your issuer's well-known path redirects to
+another host. Then configure the issuer the redirect points to, or give the
+endpoints directly.
+
+## Public clients cannot introspect
+
+The introspection endpoint used to admit a public client that sent only its
+`client_id`, and, without `canIntrospectToken`, answer it about any token. It
+now refuses a public caller with a 401 `invalid_client`, before the policy
+runs. Confidential clients are unchanged: without a policy they may still
+introspect any token, which is what a separately registered resource server
+needs.
+
+**What to do:** nothing, unless a public client calls the introspection
+endpoint. Give that caller a secret, or have it ask your API instead.
+
 ## The BFF login hides the provider's error
 
 When discovery or the authorization server fails while `HonoBff` starts a

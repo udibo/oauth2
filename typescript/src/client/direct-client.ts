@@ -353,8 +353,9 @@ export interface DirectClientOptions extends BaseOptions {
    * to `localhost`, a `*.localhost` name, an IP literal that is not publicly
    * routable, or a URL whose host it cannot read, for the issuer, every
    * configured or discovered endpoint and {@link DirectClient.fetch} targets.
-   * No redirect is followed: discovery refuses one like every other
-   * authorization-server request, and `fetch` sends with
+   * No redirect to another origin is followed: discovery follows one only
+   * within the issuer's origin, other authorization-server requests refuse
+   * every redirect, and `fetch` sends with
    * `redirect: "manual"`, whatever the caller asked, and hands the redirect
    * back unfollowed. Other host names are not resolved, so a name that
    * resolves to a private address is not caught; where that matters, also
@@ -933,7 +934,7 @@ export class DirectClient implements OAuth2Client {
           { headers: { Accept: "application/json" } },
           "discovery endpoint",
           {
-            redirect: this.#allowPrivateNetwork ? "follow" : "refuse",
+            redirect: "same-origin",
             timeoutMs: this.#timeoutMs,
           },
         );

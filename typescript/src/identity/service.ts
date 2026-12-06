@@ -49,7 +49,12 @@ import {
   type PasswordPolicy,
 } from "./password-policy.ts";
 import { IdentityError } from "./errors.ts";
-import { enforceRateLimit, type RateLimiter } from "./rate-limit.ts";
+import {
+  DefaultRateLimiter,
+  enforceRateLimit,
+  MemoryRateLimitStore,
+  type RateLimiter,
+} from "./rate-limit.ts";
 import { EmailOtpService, otpRateKey, type OtpStore } from "./otp.ts";
 import {
   dispatchIdentityEvent,
@@ -286,7 +291,10 @@ export interface IdentityServiceOptions<U extends IdentityUser> {
    * account, no password set, wrong native password, wrong imported password —
    * is held to the same minimum duration, measured from the call's first
    * statement, so branches that finish under it are indistinguishable by
-   * response time.
+   * response time. {@link IdentityService.requestPasswordReset},
+   * {@link IdentityService.requestSignInLink} and
+   * {@link IdentityService.requestSignInCode} are held to it too, known email
+   * or not, so their delivery hooks should hand off and return within it.
    *
    * Set it above the cost of your slowest configured
    * {@link IdentityServiceOptions.legacyVerifiers} plus one password hash —
@@ -451,7 +459,12 @@ export interface IdentityServiceOptions<U extends IdentityUser> {
    * over the app-owned store. Storage and code shape only — the code flow's
    * single throttle is `rateLimiters.signInCode` (falling back to
    * {@link rateLimiter}) under the key `otp:signin:<email>`, so a request for
-   * a known email is throttled exactly like one for an unknown email.
+   * a known email is throttled exactly like one for an unknown email. With
+   * neither set, the service counts in a {@link DefaultRateLimiter} over a
+   * {@link MemoryRateLimitStore} (10 requests and checks per email per 15
+   * minutes), because a new code resets the per-code guess cap and nothing
+   * else would bound guessing. Behind a load balancer, pass a limiter over a
+   * shared store.
    */
   otp?: {
     /** App-owned code storage. */
@@ -764,7 +777,15 @@ export class IdentityService<U extends IdentityUser> {
         options.rateLimiters?.emailVerification ?? options.rateLimiter,
       accountUnlock: options.rateLimiters?.accountUnlock ?? options.rateLimiter,
       signInLink: options.rateLimiters?.signInLink ?? options.rateLimiter,
-      signInCode: options.rateLimiters?.signInCode ?? options.rateLimiter,
+      signInCode:
+        options.rateLimiters?.signInCode ??
+        options.rateLimiter ??
+        (options.otp
+          ? new DefaultRateLimiter({
+              store: new MemoryRateLimitStore(),
+              clock: options.clock,
+            })
+          : undefined),
     };
     this.#otp = options.otp
       ? new EmailOtpService({
@@ -1001,9 +1022,11 @@ export class IdentityService<U extends IdentityUser> {
   /**
    * Resolves with the same `void` whether or not the email maps to a user. If
    * it does, mints a single-use reset token, voiding outstanding ones, and
-   * calls `delivery.sendPasswordReset`. Only that branch awaits minting and delivery,
-   * so it is not timing-uniform — send from a background queue and throttle by
-   * IP at the route, as for {@link IdentityService.requestSignInLink}. A
+   * calls `delivery.sendPasswordReset`. Both branches are held to
+   * {@link IdentityServiceOptions.failedSignInFloorMs} from the lookup on, so
+   * the answer takes the same time as long as minting and delivery finish
+   * under it: send from a background queue, and throttle by IP at the route,
+   * as for {@link IdentityService.requestSignInLink}. A
    * token store that throws while minting is trapped like a throwing delivery
    * hook: the call still resolves `void`, a `credential_mint.failed` event is
    * emitted, and nothing is sent — so a store outage is not an enumeration
@@ -1023,25 +1046,29 @@ export class IdentityService<U extends IdentityUser> {
       "too many password reset requests",
       { type: "password_reset.rate_limited", email: normalized },
     );
+    const startedAt = performance.now();
     const user = await this.#users.findByEmail(normalized);
     const unmailed = () =>
       this.#emit({ type: "password_reset.requested", email: normalized });
-    if (!user) return await unmailed();
-    await this.#trapMintFailure("password_reset", async () => {
-      const to = await this.#mailAddress(user);
-      if (!to) return await unmailed();
-      await this.#issueAndDeliver(tokens, {
-        hook: "sendPasswordReset",
-        to,
-        subject: user.id,
-        ttlMs: this.#ttl.passwordReset,
-        requested: {
-          type: "password_reset.requested",
-          email: normalized,
-          userId: user.id,
-        },
-      });
-    });
+    if (!user) return await this.#holdToFloor(startedAt, unmailed());
+    await this.#holdToFloor(
+      startedAt,
+      this.#trapMintFailure("password_reset", async () => {
+        const to = await this.#mailAddress(user);
+        if (!to) return await unmailed();
+        await this.#issueAndDeliver(tokens, {
+          hook: "sendPasswordReset",
+          to,
+          subject: user.id,
+          ttlMs: this.#ttl.passwordReset,
+          requested: {
+            type: "password_reset.requested",
+            email: normalized,
+            userId: user.id,
+          },
+        });
+      }),
+    );
   }
 
   /**
@@ -1330,10 +1357,11 @@ export class IdentityService<U extends IdentityUser> {
    * ones, and calls
    * `delivery.sendSignInLink`; an unknown email does neither, so the **return
    * value** never reveals whether an account exists.
-   * The synchronous path is not fully timing-uniform, though — only the
-   * known-email branch awaits token minting and delivery — so send email from a
-   * background queue and apply IP-level throttling at the route to close the
-   * residual latency/side-channel oracle. A token store that throws while
+   * Both branches are held to {@link IdentityServiceOptions.failedSignInFloorMs}
+   * from the lookup on, so the answer takes the same time as long as minting
+   * and delivery finish under it; time spent above the floor stays visible, so
+   * send email from a background queue and apply IP-level throttling at the
+   * route. A token store that throws while
    * minting is trapped: the call still resolves `void` and a
    * `credential_mint.failed` event is the only signal, so neither a store nor
    * a mailer outage surfaces as an error on the known branch alone.
@@ -1360,26 +1388,30 @@ export class IdentityService<U extends IdentityUser> {
       "too many sign-in link requests",
       { type: "signin_link.rate_limited", email: normalized },
     );
+    const startedAt = performance.now();
     const user = await this.#users.findByEmail(normalized);
     const unmailed = () =>
       this.#emit({ type: "signin_link.requested", email: normalized });
-    if (!user) return await unmailed();
-    await this.#trapMintFailure("signin_link", async () => {
-      const to = await this.#mailAddress(user);
-      if (!to) return await unmailed();
-      await this.#issueAndDeliver(tokens, {
-        hook: "sendSignInLink",
-        to,
-        subject: user.id,
-        ttlMs: options?.ttlMs ?? this.#ttl.signInLink,
-        requested: {
-          type: "signin_link.requested",
-          email: normalized,
-          userId: user.id,
-        },
-        binding: options?.binding,
-      });
-    });
+    if (!user) return await this.#holdToFloor(startedAt, unmailed());
+    await this.#holdToFloor(
+      startedAt,
+      this.#trapMintFailure("signin_link", async () => {
+        const to = await this.#mailAddress(user);
+        if (!to) return await unmailed();
+        await this.#issueAndDeliver(tokens, {
+          hook: "sendSignInLink",
+          to,
+          subject: user.id,
+          ttlMs: options?.ttlMs ?? this.#ttl.signInLink,
+          requested: {
+            type: "signin_link.requested",
+            email: normalized,
+            userId: user.id,
+          },
+          binding: options?.binding,
+        });
+      }),
+    );
   }
 
   /**
@@ -1430,9 +1462,9 @@ export class IdentityService<U extends IdentityUser> {
    * email maps to a user, mints a one-time numeric code (invalidating any
    * outstanding one) and calls `delivery.sendSignInCode`; an unknown email does
    * neither, so the **return value** never reveals whether an account exists.
-   * As with {@link IdentityService.requestSignInLink}, only the known-email
-   * branch awaits code minting and delivery, so send from a background queue
-   * and throttle by IP at the route to close the residual timing oracle.
+   * As with {@link IdentityService.requestSignInLink}, both branches are held
+   * to {@link IdentityServiceOptions.failedSignInFloorMs}, so send from a
+   * background queue and throttle by IP at the route.
    * Requires the `otp` option. Throttled per email (case-folded, key
    * `otp:signin:<email>`, shared with {@link IdentityService.verifySignInCode})
    * when a `rateLimiter` — or a tighter `rateLimiters.signInCode` — is
@@ -1456,25 +1488,29 @@ export class IdentityService<U extends IdentityUser> {
       "too many sign-in code requests",
       { type: "signin_code.rate_limited", email: normalized },
     );
+    const startedAt = performance.now();
     const user = await this.#users.findByEmail(normalized);
     const unmailed = () =>
       this.#emit({ type: "signin_code.requested", email: normalized });
-    if (!user) return await unmailed();
-    await this.#trapMintFailure("signin_code", async () => {
-      const to = await this.#mailAddress(user);
-      if (!to) return await unmailed();
-      await otp.request({
-        email: to,
-        purpose: TokenPurpose.SignIn,
-        onDeliver: (code, expiresAt, codeId) =>
-          this.#deliverCode(to, code, user.id, expiresAt, codeId),
-      });
-      await this.#emit({
-        type: "signin_code.requested",
-        email: normalized,
-        userId: user.id,
-      });
-    });
+    if (!user) return await this.#holdToFloor(startedAt, unmailed());
+    await this.#holdToFloor(
+      startedAt,
+      this.#trapMintFailure("signin_code", async () => {
+        const to = await this.#mailAddress(user);
+        if (!to) return await unmailed();
+        await otp.request({
+          email: to,
+          purpose: TokenPurpose.SignIn,
+          onDeliver: (code, expiresAt, codeId) =>
+            this.#deliverCode(to, code, user.id, expiresAt, codeId),
+        });
+        await this.#emit({
+          type: "signin_code.requested",
+          email: normalized,
+          userId: user.id,
+        });
+      }),
+    );
   }
 
   /**
@@ -1558,6 +1594,16 @@ export class IdentityService<U extends IdentityUser> {
 
   async #equalizeTiming(password: string): Promise<void> {
     await this.#passwords.hash(password);
+  }
+
+  async #holdToFloor(startedAt: number, work: Promise<void>): Promise<void> {
+    try {
+      await work;
+    } finally {
+      const remaining =
+        this.#failedSignInFloorMs - (performance.now() - startedAt);
+      if (remaining > 0) await delay(remaining);
+    }
   }
 
   async #rejectSignIn(startedAt: number): Promise<null> {
