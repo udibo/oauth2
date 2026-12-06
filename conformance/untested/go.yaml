@@ -1,13 +1,35 @@
-# Shared contracts awaiting Go coverage, grouped by the issue implementing the suite.
-ids:
-  # Go requires atomic take. The non-atomic skip marker describes another profile. See #423.
-  - auth-request-storage/take-not-implemented-two-callbacks
-  # The suite skips this marker when independent handles are provided. Go tests independent SQLite connections. See #423.
-  - auth-request-storage/independent-handles-not-covered
-  # This optional profile ignores PKCE on replay. Go requires the bound verifier. See #422.
-  - code-exchange/revokecode-ignores-presented-verifier-replay
-  # Go coalesces loads, including failures. This alternate cache profile allows overlapping callers to receive different results. See #423.
-  - discovery-cache/loads-not-coalesced-overlapping-callers
-  # These alternative replay profiles omit client or PKCE binding. The Go adapter enforces both. See #422.
-  - token-store/revokecode/revokecode-ignores-presenting-client-any
-  - token-store/revokecode/revokecode-ignores-presented-verifier-replay
+# Missing contract behavior. CI requires a passing result or an entry here.
+ids: []
+
+# These shared cases describe other adapter profiles. The Go contract kit
+# reports them as skipped. CI requires each named counterpart to pass in the
+# same fixture, including its failure, concurrency or binding check.
+inapplicable:
+  - id: auth-request-storage/take-not-implemented-two-callbacks
+    reason: Go requires atomic take. See #423.
+    requires: [auth-request-storage/take/hands-record-exactly-n-concurrent]
+  - id: auth-request-storage/independent-handles-not-covered
+    reason: Go tests independent SQLite connections. See #423.
+    requires:
+      - auth-request-storage/independent-handles/keeps-record-after-writer-closes
+      - auth-request-storage/independent-handles/hands-record-exactly-n-handles
+  - id: code-exchange/revokecode-ignores-presented-verifier-replay
+    reason: Go binds code replay to the original verifier. See #422.
+    requires:
+      - code-exchange/revokes-token-saved-codeverifierhash-was
+      - code-exchange/keeps-tokens-codeverifierhash-so-revokecode
+  - id: discovery-cache/loads-not-coalesced-overlapping-callers
+    reason: Go shares overlapping loads and their failures. See #423.
+    requires:
+      - discovery-cache/gives-overlapping-caller-loads-metadata
+      - discovery-cache/gives-overlapping-caller-failed-loads
+  - id: token-store/revokecode/revokecode-ignores-presenting-client-any
+    reason: Go checks the presenting client before replay revocation. See #422.
+    requires:
+      - token-store/revokecode/revokes-nothing-client-other-than
+      - token-store/revokecode/revokes-client-codes-tokens-were
+  - id: token-store/revokecode/revokecode-ignores-presented-verifier-replay
+    reason: Go checks the presenting verifier before replay revocation. See #422.
+    requires:
+      - token-store/revokecode/revokes-nothing-codeverifierhash-other-than
+      - token-store/revokecode/revokes-codeverifierhash-codes-tokens-were

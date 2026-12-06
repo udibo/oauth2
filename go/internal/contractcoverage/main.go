@@ -49,10 +49,12 @@ func check(root string, results io.Reader) error {
 		}
 	}
 	covered := map[string]bool{}
+	passed := map[string]map[string]bool{}
+	skipped := map[string][]string{}
 	loadedVectors := map[string]bool{}
 	dec := json.NewDecoder(results)
 	for {
-		var event struct{ Action, Test, Output string }
+		var event struct{ Action, Package, Test, Output string }
 		err := dec.Decode(&event)
 		if errors.Is(err, io.EOF) {
 			break
@@ -68,19 +70,52 @@ func check(root string, results io.Reader) error {
 				loadedVectors[m[1]] = true
 			}
 		}
-		if event.Action != "pass" {
+		if event.Action != "pass" && event.Action != "skip" {
 			continue
 		}
 		if m := tag.FindStringSubmatch(event.Test); m != nil {
 			if !listed[m[1]] {
-				return fmt.Errorf("unknown passing contract %s", m[1])
+				return fmt.Errorf("unknown contract result %s", m[1])
 			}
+			fixture := event.Package + " " + strings.TrimSuffix(event.Test, m[0])
+			if event.Action == "skip" {
+				skipped[m[1]] = append(skipped[m[1]], fixture)
+				continue
+			}
+			if passed[fixture] == nil {
+				passed[fixture] = map[string]bool{}
+			}
+			passed[fixture][m[1]] = true
 			covered[m[1]] = true
 		}
 	}
-	var gaps struct{ IDs []string }
+	var gaps struct {
+		IDs          []string
+		Inapplicable []struct {
+			ID, Reason string
+			Requires   []string
+		}
+	}
 	if err := readYAML(filepath.Join(root, "untested", "go.yaml"), &gaps); err != nil {
 		return err
+	}
+	passing := len(covered)
+	for _, profile := range gaps.Inapplicable {
+		if !listed[profile.ID] || covered[profile.ID] || len(skipped[profile.ID]) == 0 || strings.TrimSpace(profile.Reason) == "" || len(profile.Requires) == 0 {
+			return fmt.Errorf("invalid or stale Go profile %s", profile.ID)
+		}
+		for _, fixture := range skipped[profile.ID] {
+			for _, required := range profile.Requires {
+				if !passed[fixture][required] {
+					return fmt.Errorf("%s: %s requires passing %s in the same fixture", fixture, profile.ID, required)
+				}
+			}
+		}
+		covered[profile.ID] = true
+		delete(skipped, profile.ID)
+	}
+	for id := range skipped {
+		return fmt.Errorf("unexpected skipped contract %s", id)
 	}
 	for _, id := range gaps.IDs {
 		if !listed[id] || covered[id] {
@@ -111,7 +146,7 @@ func check(root string, results io.Reader) error {
 		return fmt.Errorf("unknown Go vector result %s", name)
 	}
 	fmt.Printf("%d shared vector files loaded\n", len(vectors))
-	fmt.Printf("%d shared contracts: %d passing, %d ledgered\n", len(listed), len(listed)-len(gaps.IDs), len(gaps.IDs))
+	fmt.Printf("%d shared contracts: %d passing, %d inapplicable profiles, %d untested\n", len(listed), passing, len(gaps.Inapplicable), len(gaps.IDs))
 	return nil
 }
 
