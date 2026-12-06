@@ -287,6 +287,13 @@ JSON reports for each supported toolchain. The scenario check reconciles the pas
 
 ## Identity credentials
 
+Account hosts receive server-side `identity.IdentityEvent` values through
+`ServiceOptions.OnEvent`. Sign-in refusal reasons, throttled flows, delivery
+cleanup and post-reset revocation outcomes are visible to the host. Public
+responses preserve the flow's privacy behavior. The event excludes secrets
+and raw provider error messages. Code uses distinct account, MFA and passkey
+event types. Observer panics leave committed operations intact.
+
 The `identity` package reads the TypeScript password credential shape,
 including the legacy PBKDF2 iteration count. The hasher accepts a configurable
 upper work factor for imported credentials and reports when a verified password
@@ -680,9 +687,10 @@ as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
 Resolving an unknown tenant to a nil server fails closed.
 
-Account hosts receive server-side `identity.IdentityEvent` values through
-`ServiceOptions.OnEvent`. Sign-in refusal reasons, throttled flows, delivery
-cleanup and post-reset revocation outcomes are visible to the host. Public
-responses preserve the flow's privacy behavior. The event excludes secrets
-and raw provider error messages. Code uses distinct account, MFA and passkey
-event types. Observer panics leave committed operations intact.
+Custom grants receive `ServerServices`. `ResolveGrantScope` applies the
+application's scope policy. `GenerateToken` uses the configured policy and
+generator, caps both credentials before signing and returns them unsaved.
+Use `GrantRequest.PrepareResponse` before committing the complete token in
+the appropriate atomic store operation. `NewJWTTokenGenerator` supports
+resource-specific audiences, per-client signing algorithms, recorded
+authentication evidence, application claims, lifetime and size limits.
