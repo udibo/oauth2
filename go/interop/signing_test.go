@@ -29,19 +29,11 @@ func TestIssuerSigningAcrossLanguages(t *testing.T) {
 				t.Fatal(err)
 			}
 			claims := map[string]any{"iss": "https://issuer.example", "sub": "app", "aud": "resource", "client_id": "app", "jti": "sample", "iat": 1000, "exp": 2000}
-			raw, err := json.Marshal(claims)
+			keysToSign, err := oauth2.NewSigningKeys(local)
 			if err != nil {
 				t.Fatal(err)
 			}
-			signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.SignatureAlgorithm(alg), Key: local.Key}, new(jose.SignerOptions).WithType("at+jwt").WithHeader("kid", local.KeyID))
-			if err != nil {
-				t.Fatal(err)
-			}
-			signed, err := signer.Sign(raw)
-			if err != nil {
-				t.Fatal(err)
-			}
-			compact, err := signed.CompactSerialize()
+			compact, err := keysToSign.SignJWT(alg, "at+jwt", claims)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -62,6 +54,14 @@ func TestIssuerSigningAcrossLanguages(t *testing.T) {
 			}
 			if err = json.Unmarshal(reply, &ts); err != nil {
 				t.Fatal(err)
+			}
+			var jwk jose.JSONWebKey
+			if err := json.Unmarshal(ts.Key, &jwk); err != nil {
+				t.Fatal(err)
+			}
+			checked, err := oauth2.VerifyJWT(ts.Compact, jwk, oauth2.JWTVerificationOptions{Clock: func() time.Time { return time.Unix(1000, 0) }, Type: "at+jwt", RequireExpiry: true})
+			if err != nil || string(checked["sub"]) != `"app"` {
+				t.Fatal("portable JWT check", err)
 			}
 			keys := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				_ = json.NewEncoder(w).Encode(map[string]any{"keys": []json.RawMessage{ts.Key}})

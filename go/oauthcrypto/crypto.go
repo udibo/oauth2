@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 )
 
 // SealKey seals independent values under a purpose-specific AES-256-GCM key.
@@ -47,14 +46,7 @@ func (k *SealKey) Seal(plaintext []byte) string {
 // Open authenticates and decrypts a sealed value. All invalid inputs have the same error.
 func (k *SealKey) Open(sealed string) ([]byte, error) {
 	invalid := errors.New("invalid sealed value")
-	if strings.ContainsAny(sealed, "\r\n") {
-		return nil, invalid
-	}
-	encoding := base64.RawURLEncoding
-	if strings.HasSuffix(sealed, "=") {
-		encoding = base64.URLEncoding
-	}
-	packed, err := encoding.DecodeString(sealed)
+	packed, err := DecodeBase64URL(sealed)
 	if err != nil {
 		return nil, invalid
 	}

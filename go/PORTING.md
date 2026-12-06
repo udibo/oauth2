@@ -122,6 +122,14 @@ against Apple's fixed JWKS and refreshes once for an unknown key ID. It
 accepts Apple's boolean and string forms of the verified email claim. The
 callback handler can capture the first-login name from Apple's form.
 
+For a standalone signed claims object, use `SigningKeys.SignJWT` and
+`VerifyJWT` with a trusted public JWK and an injected clock. The signing key
+determines the protected algorithm and key ID. The caller can set the token
+type. Generic verification checks signature and expiry and can require a
+specific type. Use the ID and access token readers for issuer, audience,
+nonce and application policy. Expired logout hints have a dedicated path
+inside the issuer's end-session handler.
+
 For an in-process issuer, use `oauthtest.NewServer`. Seed users and client
 registrations at construction or through its concurrency-safe directory.
 Pass the fixture's HTTP client to a real `DirectClient` and hand browser
