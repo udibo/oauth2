@@ -122,6 +122,13 @@ against Apple's fixed JWKS and refreshes once for an unknown key ID. It
 accepts Apple's boolean and string forms of the verified email claim. The
 callback handler can capture the first-login name from Apple's form.
 
+For an in-process issuer, use `oauthtest.NewServer`. Seed users and client
+registrations at construction or through its concurrency-safe directory.
+Pass the fixture's HTTP client to a real `DirectClient` and hand browser
+authorization URLs to `Server.Authorize`. The default approved user is the
+first seed. The fixture uses the Go server's endpoint paths and an explicit
+clock. Its transport delivers requests only to the fixture origin.
+
 A `DirectClient` can serve many users. Call `NewSession` for one user's
 in-memory credentials, pending login and subscriptions. `Subscribe` returns
 an idempotent stop function. Events follow commit order. Listeners may read
