@@ -3,6 +3,7 @@ package bff
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -132,5 +133,73 @@ func TestCookieUseCancellationAndExpiry(t *testing.T) {
 	cancel()
 	if err := uses.Use(ctx, [32]byte{}, clock().Add(time.Hour), func() bool { t.Error("ran after cancellation"); return true }); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+func TestSealedPendingCustomDeadline(t *testing.T) {
+	now := time.Unix(30, 0)
+	clock := func() time.Time { return now }
+	keys, err := NewCookieKeys([][]byte{[]byte("shared pending request test key with adequate length")}, "", clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := now.Add(20 * time.Minute).UnixMilli()
+	sealed, err := keys.SealPending(map[string]Pending{"state": {CodeVerifier: "verifier", CreatedAt: now.UnixMilli(), ExpiresAt: &end}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(15 * time.Minute)
+	rows, err := keys.OpenPending(sealed)
+	if err != nil || rows["state"].CodeVerifier == "" {
+		t.Fatal("cleared live pending cookie", err)
+	}
+	config := EncryptedCookieOptions{Keys: keys, Uses: NewMemoryCookieUses(clock)}
+	for i := 0; i < 2; i++ {
+		rows, err = keys.OpenPending(sealed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requests := cookieRequests{EncryptedCookieOptions: config, rows: rows}
+		record, err := requests.Take(t.Context(), "state")
+		if err != nil || (record != nil) != (i == 0) {
+			t.Fatal("incorrect replay boundary", i, err)
+		}
+	}
+	now = time.UnixMilli(end)
+	rows, err = keys.OpenPending(sealed)
+	if err != nil || len(rows) != 0 {
+		t.Fatal("accepted at custom expiry", err)
+	}
+}
+
+func TestSharedSessionAttachment(t *testing.T) {
+	now := time.Unix(100, 0)
+	s, err := NewMemorySessionStore(func() time.Time { return now }, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := Session{CreatedAt: now.UnixMilli(), User: map[string]json.RawMessage{"sub": json.RawMessage(`"user"`)}, Tokens: TokenBundle{AccessToken: "first"}}
+	id, err := s.Create(t.Context(), v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Minute)
+	v.CreatedAt = now.UnixMilli()
+	v.Tokens.AccessToken = "updated"
+	got, err := s.Attach(t.Context(), id, v)
+	if err != nil || got != id {
+		t.Fatal("cookie identity changed", err)
+	}
+	live, err := s.Read(t.Context(), id)
+	if err != nil || live.CreatedAt == v.CreatedAt || live.Tokens.AccessToken != "updated" {
+		t.Fatal("attachment lifetime or credential mismatch", err)
+	}
+	v.User["sub"] = json.RawMessage(`"other"`)
+	if _, err = s.Attach(t.Context(), id, v); !errors.Is(err, ErrSession) {
+		t.Fatal("different subject attached", err)
+	}
+	now = now.Add(time.Hour)
+	if _, err = s.Attach(t.Context(), id, v); !errors.Is(err, ErrSession) {
+		t.Fatal("expired session restored", err)
 	}
 }

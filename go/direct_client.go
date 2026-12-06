@@ -75,6 +75,14 @@ func (c *DirectClient) Issuer() string { return c.options.Issuer }
 // ClientID returns the registered OAuth client identifier.
 func (c *DirectClient) ClientID() string { return c.options.ClientID }
 
+// AuthRequestLifetime returns the configured lifetime of a pending sign-in.
+func (c *DirectClient) AuthRequestLifetime() time.Duration {
+	if c.options.AuthRequestTTL == 0 {
+		return authRequestLifetime
+	}
+	return c.options.AuthRequestTTL
+}
+
 // NewDirectClient validates the configured destinations before credentials
 // can reach the network. Protocol requests do not follow redirects.
 func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {

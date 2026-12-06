@@ -184,7 +184,7 @@ func (k *CookieKeys) OpenPending(value string) (map[string]Pending, error) {
 	now := k.clock()
 	for state, v := range p {
 		created := time.UnixMilli(v.CreatedAt)
-		if state == "" || v.CodeVerifier == "" || now.Before(created) || now.UnixMilli() >= created.Add(10*time.Minute).UnixMilli() {
+		if state == "" || v.CodeVerifier == "" || now.Before(created) || !now.Before(v.Expiry()) {
 			delete(p, state)
 		}
 	}

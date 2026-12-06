@@ -123,6 +123,8 @@ const implemented: Record<string, string> = {
   OAuth2Client: "ApplicationClient implemented by DirectApplicationClient and bff.Client",
   DirectClient: "DirectClient and its per-user ClientSession", DirectClientOptions: "DirectClientOptions and ClientSession.ApplicationClient",
   SessionState: "ClientSessionState and bff.SessionState", SIGNED_OUT: "zero bff.SessionState", UserInfoClaims: "map[string]json.RawMessage",
+  HonoBff:"bff.Handler", HonoBffOptions:"bff.Options and host-specific net/http routing",
+  SessionStore:"bff.SessionStore and bff.SharedSessionStore", MemorySessionStore:"bff.MemorySessionStore",
   HonoBffResourceServer: "bff.Handler.Protect with ResourceServerOptions",
   HonoBffCookieOptions: "bff.BrowserCookieOptions and bff.Options", AuthRequestStorageFactory: "bff.Options.ResolveAuthRequests",
   AuthRequestCookieOptions: "bff.BrowserCookieOptions and bff.Options", EncryptedCookieAuthRequestStorageOptions: "bff.EncryptedCookieOptions",
@@ -334,8 +336,7 @@ const partial: Record<string, [string, number]> = {
   createFakeTenant: ["tenant.New", 434], FakeTenant: ["tenant.Tenant", 434], FakeTenantOptions: ["tenant.Options",434],
   FakeTenantUser: ["tenant.User",434], FakeTenantClient: ["tenant.Client",434],
 
-  HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
-  MemorySessionStore:["bff.MemorySessionStore",432],
+
 
   AuthorizationCodeGrant: ["AuthorizationCodeGrant", 428],
   AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant.Approve and AuthorizationServerOptions", 428],
