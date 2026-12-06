@@ -160,8 +160,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `GenerateSigningKeyOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `generateSigningKey` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `importSigningKeyJwk` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `RotatingSigningKeyProvider` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
-| `RotatingSigningKeyProviderOptions` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
+| `RotatingSigningKeyProvider` | NewRotatingSigningKeys (ES256 and RS256) | Partial · [#427](https://github.com/udibo/oauth2/issues/427) |
+| `RotatingSigningKeyProviderOptions` | current and previous arguments to NewRotatingSigningKeys | Available |
 | `SIGNING_ALGORITHMS` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `SigningAlgorithm` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |
 | `SigningKey` | Pending | [#427](https://github.com/udibo/oauth2/issues/427) |

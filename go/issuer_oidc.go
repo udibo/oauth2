@@ -65,12 +65,12 @@ func (s *AuthorizationServer) logout(w http.ResponseWriter, r *http.Request) err
 	if hdr.ExtraHeaders["typ"] != "JWT" {
 		return oauthFailure("invalid_request")
 	}
-	keys := s.options.SigningKeys.keys
+	keys := s.options.SigningKeys.verification.Keys
 	idx := slices.IndexFunc(keys, func(k jose.JSONWebKey) bool { return k.KeyID == hdr.KeyID && k.Algorithm == hdr.Algorithm })
 	if idx < 0 {
 		return oauthFailure("invalid_request")
 	}
-	payload, err := hint.Verify(keys[idx].Public().Key)
+	payload, err := hint.Verify(keys[idx].Key)
 	if err != nil {
 		return oauthFailure("invalid_request")
 	}

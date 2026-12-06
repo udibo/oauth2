@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols, type PublicSymbol } from "../../typescript/scripts/_exports.ts";
 
 const implemented: Record<string, string> = {
+  RotatingSigningKeyProviderOptions: "current and previous arguments to NewRotatingSigningKeys",
   Authorization: "Authorization", authorizationFromClaims: "AuthorizationFromClaims", AuthorizationInit: "Authorization fields",
   AuthorizationFailure: "AuthorizationFailure", OrganizationContext: "OrganizationContext", OrganizationMatch: "OrganizationID and OrganizationSlug",
   OrganizationRequirement: "OrganizationRequirement", RequireConditions: "RequireConditions",
@@ -135,6 +136,7 @@ const partial: Record<string, [string, number]> = {
   AuthorizationCodeGrantServices: ["ServerServices and AuthorizationCodeStore", 428],
   RefreshTokenGrant: ["RefreshTokenGrant", 428], RefreshTokenGrantServices: ["ServerServices and RefreshTokenStore", 428],
   EndSessionFn: ["EndSession", 427], StaticSigningKeyProvider: ["NewSigningKeys", 427],
+  RotatingSigningKeyProvider: ["NewRotatingSigningKeys (ES256 and RS256)", 427],
   RefreshToken: ["RefreshCredential", 422],
   IntrospectionTokenReaderOptions: ["IntrospectionTokenReader fields and DirectClientOptions", 425],
   MemoryDiscoveryCacheOptions: ["NewMemoryDiscoveryCache parameters", 423],
