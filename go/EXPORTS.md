@@ -590,20 +590,20 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `HonoResourceServerConstructor` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `HonoResourceServerConstructor` | NewResourceServer | Available |
 | `HonoResourceServer` | ResourceServer.Protect (net/http) | Available |
-| `HonoResourceServerVariables` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `OAUTH2_CONTEXT_KEY` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `HonoResourceServerVariables` | RequestToken on the request context | Available |
+| `OAUTH2_CONTEXT_KEY` | RequestToken (private Go context key) | Available |
 
 ## `@udibo/oauth2/hono/authorization-server`
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `HonoAuthenticateUserFn` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `HonoHandleConsentFn` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `HonoRoutesOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `HonoAuthorizeHandlerOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `HonoAuthorizationServerConstructor` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `HonoAuthenticateUserFn` | AuthorizationCodeGrant.Authenticate | Available |
+| `HonoHandleConsentFn` | AuthorizationCodeGrant.Consent | Available |
+| `HonoRoutesOptions` | AuthorizationCodeGrant.Authenticate and Consent | Available |
+| `HonoAuthorizeHandlerOptions` | AuthorizationCodeGrant | Available |
+| `HonoAuthorizationServerConstructor` | NewAuthorizationServer | Available |
 | `HonoAuthorizationServer` | AuthorizationServer.ServeHTTP | Available |
 
 ## `@udibo/oauth2/hono/bff`
@@ -659,8 +659,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `HonoIdentityPaths` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `HonoIdentityCsrfOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `HonoIdentityPaths` | identity.HandlerPaths | Available |
+| `HonoIdentityCsrfOptions` | identity.HandlerOptions.Origin and AllowedOrigins | Available |
 | `HonoIdentityOptions` | identity.HandlerOptions | Available |
 | `honoIdentityRoutes` | identity.NewHandler | Available |
 
@@ -668,35 +668,35 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `redactedRequestTarget` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `requestLogger` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `redactedRequestTarget` | RedactedRequestTarget | Available |
+| `requestLogger` | RequestLogger with log/slog | Available |
 
 ## `@udibo/oauth2/express/resource-server`
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `ExpressResourceServerConstructor` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `ExpressResourceServerConstructor` | NewResourceServer | Available |
 | `ExpressResourceServer` | ResourceServer.Protect (net/http) | Available |
-| `ExpressMiddleware` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `ExpressNextFunction` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `ExpressRequestLike` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `ExpressResponseLike` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `OAUTH2_CONTEXT_KEY` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `ExpressMiddleware` | func(http.Handler) http.Handler | Available |
+| `ExpressNextFunction` | next.ServeHTTP | Available |
+| `ExpressRequestLike` | *http.Request | Available |
+| `ExpressResponseLike` | http.ResponseWriter | Available |
+| `OAUTH2_CONTEXT_KEY` | RequestToken (private Go context key) | Available |
 
 ## `@udibo/oauth2/express/authorization-server`
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `ExpressAuthenticateUserFn` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `ExpressHandleConsentFn` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `ExpressRoutesOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `ExpressAuthorizeHandlerOptions` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `ExpressAuthorizationServerConstructor` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `ExpressAuthenticateUserFn` | AuthorizationCodeGrant.Authenticate | Available |
+| `ExpressHandleConsentFn` | AuthorizationCodeGrant.Consent | Available |
+| `ExpressRoutesOptions` | AuthorizationCodeGrant.Authenticate and Consent | Available |
+| `ExpressAuthorizeHandlerOptions` | AuthorizationCodeGrant | Available |
+| `ExpressAuthorizationServerConstructor` | NewAuthorizationServer | Available |
 | `ExpressAuthorizationServer` | AuthorizationServer.ServeHTTP | Available |
-| `ExpressMiddleware` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `ExpressNextFunction` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `ExpressRequestLike` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
-| `ExpressResponseLike` | Framework-specific adapter | [#434](https://github.com/udibo/oauth2/issues/434) |
+| `ExpressMiddleware` | func(http.Handler) http.Handler | Available |
+| `ExpressNextFunction` | next.ServeHTTP | Available |
+| `ExpressRequestLike` | *http.Request | Available |
+| `ExpressResponseLike` | http.ResponseWriter | Available |
 
 ## `@udibo/oauth2/react`
 

@@ -427,6 +427,16 @@ or empty handle uses the credential's registered owner. An explicit null is
 refused, and a supplied handle must be the exact unpadded base64url encoding
 of that owner's ID.
 
+Use `RequestLogger(logger, clock, next)` around OAuth routes to log the method,
+redacted target, status and elapsed time through `log/slog`. Nested calls that
+carry the request context are grouped with the outer call. The writer wrapper
+uses httpsnoop to retain streaming, hijacking and HTTP/2 interfaces. Credentials
+in query values, headers and bodies are excluded. Paths and query names are
+visible. `RedactedRequestTarget` provides the same target for application logs.
+
+`identity.HandlerOptions.Paths` names individual password routes. The handler
+checks its configured origin and allowed origins at each mapped route.
+
 ## Backend for frontend
 
 The BFF proxy uses `Options.ProxyBase` and `ProxyOptions` for its fixed

@@ -124,3 +124,29 @@ func TestPasswordRoutes(t *testing.T) {
 		send(path, j, "{}", nil, 404, "")
 	}
 }
+
+func TestPasswordRoutePaths(t *testing.T) {
+	a := new(passwordAccounts)
+	o := identity.HandlerOptions{Origin: "https://app.example", Paths: identity.HandlerPaths{RequestPasswordReset: "/accounts/forgot"}}
+	h, err := identity.NewHandler(a, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		path, origin string
+		status       int
+	}{{"/password/reset-request", o.Origin, 404}, {"/accounts/forgot", "https://other.example", 403}, {"/accounts/forgot", o.Origin, 200}} {
+		r := httptest.NewRequest("POST", tc.path, strings.NewReader(`{"email":"user@example.org"}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", tc.origin)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status {
+			t.Fatal(tc, w.Code)
+		}
+	}
+	o.Paths.SignIn = o.Paths.RequestPasswordReset
+	if _, err := identity.NewHandler(a, o); err == nil {
+		t.Fatal("duplicate route accepted")
+	}
+}
