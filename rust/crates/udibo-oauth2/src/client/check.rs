@@ -18,6 +18,7 @@ use http::{Method, Request};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::direct::secret_header_value;
 use super::http::{client_error, send_guarded};
 use crate::error::{ErrorCode, OAuth2Error};
 use crate::secret::SecretString;
@@ -104,6 +105,7 @@ impl CheckPermissionsOptions {
 
 /// The check endpoint's answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CheckPermissionsResult {
     /// The subject the answer is about: always the caller.
     pub subject: String,
@@ -111,6 +113,15 @@ pub struct CheckPermissionsResult {
     pub resource: Option<CheckResource>,
     /// Each asked permission mapped to whether the caller holds it.
     pub results: BTreeMap<String, bool>,
+}
+
+impl CheckPermissionsResult {
+    /// Whether the caller holds `permission`. `false` for a permission the
+    /// check did not ask about, so a typo denies instead of allowing.
+    #[must_use]
+    pub fn allows(&self, permission: &str) -> bool {
+        self.results.get(permission).copied().unwrap_or(false)
+    }
 }
 
 #[derive(Serialize)]
@@ -168,7 +179,7 @@ struct CheckBody<'a> {
 ///     .with_resource(CheckResource::organization(other_org_id)),
 /// )
 /// .await?;
-/// if answer.results.get("posts:write") == Some(&true) {
+/// if answer.allows("posts:write") {
 ///     // allowed in that organization
 /// }
 /// # Ok(())
@@ -191,7 +202,7 @@ pub async fn check_permissions(
         .uri(&options.endpoint)
         .header(
             AUTHORIZATION,
-            format!("Bearer {}", options.access_token.expose_secret()),
+            secret_header_value(&format!("Bearer {}", options.access_token.expose_secret()))?,
         )
         .header(CONTENT_TYPE, "application/json")
         .header(ACCEPT, "application/json")

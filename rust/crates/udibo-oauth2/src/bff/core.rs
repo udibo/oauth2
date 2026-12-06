@@ -1346,7 +1346,8 @@ impl Bff {
             }),
             Ok(Resolution::Active(entry)) => {
                 let bearer = format!("Bearer {}", entry.data.tokens.access_token.expose_secret());
-                let value = HeaderValue::from_str(&bearer).map_err(OAuth2Error::unexpected)?;
+                let mut value = HeaderValue::from_str(&bearer).map_err(OAuth2Error::unexpected)?;
+                value.set_sensitive(true);
                 request.headers.insert(AUTHORIZATION, value);
                 Ok(AttachToken::Continue {
                     set_cookies: jar.set_cookie_headers(),

@@ -237,3 +237,56 @@ fn accepts_plain_http_on_loopback_or_when_allowed() {
 fn keeps_the_access_token_out_of_debug_output() {
     assert!(!format!("{:?}", org_options()).contains("token-1"));
 }
+
+#[test]
+fn reports_a_rejected_token_or_missing_permission_to_check_as_a_server_error() {
+    for (status, error) in [
+        (StatusCode::UNAUTHORIZED, "invalid_token"),
+        (StatusCode::FORBIDDEN, "insufficient_scope"),
+    ] {
+        let error = failure(
+            &FakeHttp::status(status, json!({ "error": error })),
+            &org_options(),
+        );
+        assert_eq!(error.code(), ErrorCode::Server, "{status}");
+        assert_eq!(error.status(), status);
+        assert!(error.is_upstream());
+    }
+}
+
+#[test]
+fn refuses_an_answer_scoped_to_a_resource_when_none_was_asked() {
+    let http = FakeHttp::json(json!({
+        "subject": "user-1",
+        "resource": { "type": "organization", "id": "org-2" },
+        "results": { "posts:write": true },
+    }));
+    let options = CheckPermissionsOptions::new(ENDPOINT, "token-1", ["posts:write"]);
+    assert_eq!(failure(&http, &options).code(), ErrorCode::Server);
+}
+
+#[test]
+fn refuses_a_token_that_cannot_be_a_header_without_echoing_it() {
+    let http = FakeHttp::json(org_answer());
+    let options = CheckPermissionsOptions::new(ENDPOINT, "secret\ninjected", ["posts:write"]);
+    let error = failure(&http, &options);
+    assert!(!format!("{error}").contains("secret"), "{error}");
+    assert!(!format!("{error:?}").contains("secret"), "{error:?}");
+    assert!(http.sent.lock().unwrap().is_empty());
+}
+
+#[test]
+fn marks_the_bearer_header_sensitive() {
+    let http = FakeHttp::json(org_answer());
+    block_on(check_permissions(http.as_ref(), &org_options())).unwrap();
+    assert!(http.last().0.headers()[AUTHORIZATION].is_sensitive());
+}
+
+#[test]
+fn allows_only_asked_permissions_the_caller_holds() {
+    let http = FakeHttp::json(org_answer());
+    let result = block_on(check_permissions(http.as_ref(), &org_options())).unwrap();
+    assert!(result.allows("posts:write"));
+    assert!(!result.allows("posts:delete"));
+    assert!(!result.allows("posts:writ"));
+}

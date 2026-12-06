@@ -2162,11 +2162,17 @@ impl DirectClient {
         let mut headers = HeaderMap::new();
         let token = tokens.access_token.expose_secret();
         if tokens.token_type == TokenType::DPoP {
-            headers.insert(AUTHORIZATION, header_value(&format!("DPoP {token}"))?);
+            headers.insert(
+                AUTHORIZATION,
+                secret_header_value(&format!("DPoP {token}"))?,
+            );
             let proof = self.dpop_proof(method.as_str(), url, Some(token))?;
             headers.insert(DPOP, header_value(&proof)?);
         } else {
-            headers.insert(AUTHORIZATION, header_value(&format!("Bearer {token}"))?);
+            headers.insert(
+                AUTHORIZATION,
+                secret_header_value(&format!("Bearer {token}"))?,
+            );
         }
         Ok(headers)
     }
@@ -2277,7 +2283,10 @@ impl DirectClient {
                 body.retain(|(name, _)| *name != "client_id");
                 headers.insert(
                     AUTHORIZATION,
-                    header_value(&encode_basic_auth(&self.client_id, secret.expose_secret()))?,
+                    secret_header_value(&encode_basic_auth(
+                        &self.client_id,
+                        secret.expose_secret(),
+                    ))?,
                 );
             }
             None => {
@@ -2566,6 +2575,14 @@ fn header_value(value: &str) -> Result<HeaderValue, OAuth2Error> {
     HeaderValue::from_str(value).map_err(|error| {
         client_error(ErrorCode::Server, "a header value is not valid").with_source(error)
     })
+}
+
+/// A header value carrying a credential, marked sensitive so a transport
+/// that logs or prints requests leaves it out.
+pub(super) fn secret_header_value(value: &str) -> Result<HeaderValue, OAuth2Error> {
+    let mut value = header_value(value)?;
+    value.set_sensitive(true);
+    Ok(value)
 }
 
 fn is_loopback_host(url: &Url) -> bool {

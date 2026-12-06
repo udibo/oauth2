@@ -221,8 +221,9 @@ pub fn build_upstream_headers(
             headers.insert(name.clone(), value);
         }
     }
-    let bearer = HeaderValue::from_str(&format!("Bearer {access_token}"))
+    let mut bearer = HeaderValue::from_str(&format!("Bearer {access_token}"))
         .map_err(OAuth2Error::unexpected)?;
+    bearer.set_sensitive(true);
     headers.insert(AUTHORIZATION, bearer);
     Ok(headers)
 }
