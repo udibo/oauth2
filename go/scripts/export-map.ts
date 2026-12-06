@@ -10,6 +10,15 @@ const implemented: Record<string, string> = {
   runAuthRequestStorageContractTests: "contracttest.AuthRequests, PrivateAuthRequests and IndependentAuthRequests",
   matchRedirectUri:"MatchRedirectURI", isPublicSuffix:"IsPublicSuffix",
   DEFAULT_PBKDF2_ITERATIONS: "identity.DefaultPasswordIterations", PBKDF2_SHA256: "identity.PBKDF2SHA256",
+  createSignInLinkBinding: "identity.NewSignInLinkBinding", SignInLinkBinding: "identity.SignInLinkBinding",
+  verifySignInLinkBinding: "identity.VerifySignInLinkBinding", SIGN_IN_LINK_BINDING_PARAM: "identity.SignInLinkBindingParam",
+  buildTokenUrl: "identity.TokenURL", buildResetUrl: "identity.TokenURL with /reset-password", buildSignInUrl: "identity.TokenURL with /signin-link",
+  buildUnlockUrl: "identity.TokenURL with /unlock-account", buildVerificationUrl: "identity.TokenURL with /verify-email",
+  DeliveryMessage: "identity.DeliveryMessage", DeliveryHook: "identity.MailOptions.Deliver", DeliveryHooks: "identity.MailOptions.Deliver and DeliverCode",
+  CodeDeliveryMessage: "identity.CodeDeliveryMessage", CodeDeliveryHook: "identity.MailOptions.DeliverCode",
+  ConsumeSignInLinkOptions: "identity.ConsumeSignInLinkOptions", ConsumeSignInLinkResult: "identity.LinkResult", UnlockAccountResult: "identity.LinkResult",
+  VerifySignInCodeResult: "user ID returned by identity.Service.VerifySignInCode", VerifyEmailInput: "identity.Service.VerifyEmail arguments",
+  ResolvedToken: "identity.TokenFlowRecord", TokenPurpose: "identity.Purpose* constants",
   PasswordPolicy: "identity.PasswordPolicy", PasswordPolicyResult: "issue strings returned by identity.PasswordPolicy.Check",
   checkPasswordPolicy: "identity.PasswordPolicy.Check", assertPasswordPolicy: "identity.PasswordPolicy.Require",
   PasswordHasherLike: "identity.CredentialHasher", PasswordIdentityServiceOptions: "identity.PasswordHasher fields",
@@ -100,7 +109,6 @@ const implemented: Record<string, string> = {
 };
 const partial: Record<string, [string, number]> = {
   IdentityService: ["identity.Service",430], IdentityServiceOptions: ["identity.ServiceOptions",430],
-  DeliveryMessage: ["identity.DeliveryMessage",430],
   HonoBff:["bff.Handler",432],HonoBffOptions:["bff.Options",432],SessionStore:["bff.SessionStore",432],
   MemorySessionStore:["bff.MemorySessionStore",432],
   PasskeyService:["identity/passkey.Service",431],PasskeyServiceOptions:["identity/passkey.Options",431],

@@ -15,8 +15,10 @@ import (
 
 type OTPRecord struct {
 	ID, Email, Purpose, CodeHash string
-	CreatedAt, ExpiresAt         time.Time
-	Attempts, MaxAttempts        int
+	// Subject binds a sign-in code to the local account it was issued to.
+	Subject               string
+	CreatedAt, ExpiresAt  time.Time
+	Attempts, MaxAttempts int
 }
 type OTPStore interface {
 	Create(context.Context, OTPRecord) error
@@ -90,6 +92,10 @@ func numericCode(digits int) string {
 // Request supplies the raw code only to deliver. A failed delivery invalidates
 // just that issuance, preserving codes delivered by concurrent requests.
 func (s *EmailOTP) Request(ctx context.Context, email, purpose string, deliver func(context.Context, string, IssuedOTP) error) (IssuedOTP, error) {
+	return s.request(ctx, email, purpose, "", deliver)
+}
+
+func (s *EmailOTP) request(ctx context.Context, email, purpose, subject string, deliver func(context.Context, string, IssuedOTP) error) (IssuedOTP, error) {
 	email = foldEmail(email)
 	if email == "" || purpose == "" || strings.ContainsAny(email+purpose, "\r\n") || deliver == nil {
 		return IssuedOTP{}, errors.New("invalid code request")
@@ -105,7 +111,7 @@ func (s *EmailOTP) Request(ctx context.Context, email, purpose string, deliver f
 	code := numericCode(s.o.Digits)
 	now := s.o.Clock()
 	issued := IssuedOTP{ID: randomFlowToken(), ExpiresAt: now.Add(s.o.Lifetime)}
-	r := OTPRecord{ID: issued.ID, Email: email, Purpose: purpose, CodeHash: otpHash(email, purpose, code), CreatedAt: now, ExpiresAt: issued.ExpiresAt, MaxAttempts: s.o.MaxAttempts}
+	r := OTPRecord{ID: issued.ID, Subject: subject, Email: email, Purpose: purpose, CodeHash: otpHash(email, purpose, code), CreatedAt: now, ExpiresAt: issued.ExpiresAt, MaxAttempts: s.o.MaxAttempts}
 	if err := s.o.Store.Create(ctx, r); err != nil {
 		return IssuedOTP{}, err
 	}
@@ -116,6 +122,10 @@ func (s *EmailOTP) Request(ctx context.Context, email, purpose string, deliver f
 }
 
 func (s *EmailOTP) Verify(ctx context.Context, email, purpose, code string) (OTPStatus, error) {
+	return s.verify(ctx, email, purpose, "", code)
+}
+
+func (s *EmailOTP) verify(ctx context.Context, email, purpose, subject, code string) (OTPStatus, error) {
 	email = foldEmail(email)
 	code = strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) {
@@ -128,7 +138,7 @@ func (s *EmailOTP) Verify(ctx context.Context, email, purpose, code string) (OTP
 	if err != nil {
 		return OTPInvalid, err
 	}
-	if r == nil {
+	if r == nil || r.Subject != subject {
 		_ = subtle.ConstantTimeCompare([]byte(hash), []byte(hash))
 		return OTPInvalid, nil
 	}

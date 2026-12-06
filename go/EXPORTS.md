@@ -369,44 +369,44 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `CreatedToken` | identity.CreatedToken | Available |
 | `CreateTokenOptions` | identity.TokenOptions | Available |
 | `MemoryTokenFlowStore` | identity.MemoryTokenFlowStore | Available |
-| `ResolvedToken` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `ResolvedToken` | identity.TokenFlowRecord | Available |
 | `TokenFlowRecord` | identity.TokenFlowRecord | Available |
 | `TokenFlowService` | identity.TokenFlow | Available |
 | `TokenFlowServiceOptions` | identity.TokenFlow | Available |
 | `TokenFlowStore` | identity.TokenFlowStore | Available |
-| `TokenPurpose` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `TokenPurpose` | identity.Purpose* constants | Available |
 | `TokenStatus` | identity.TokenStatus | Available |
-| `buildResetUrl` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `buildSignInUrl` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `buildTokenUrl` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `buildUnlockUrl` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `buildVerificationUrl` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `CodeDeliveryHook` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `CodeDeliveryMessage` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `DeliveryHook` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `DeliveryHooks` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `DeliveryMessage` | identity.DeliveryMessage | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
-| `createSignInLinkBinding` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `SIGN_IN_LINK_BINDING_PARAM` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `SignInLinkBinding` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `verifySignInLinkBinding` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `buildResetUrl` | identity.TokenURL with /reset-password | Available |
+| `buildSignInUrl` | identity.TokenURL with /signin-link | Available |
+| `buildTokenUrl` | identity.TokenURL | Available |
+| `buildUnlockUrl` | identity.TokenURL with /unlock-account | Available |
+| `buildVerificationUrl` | identity.TokenURL with /verify-email | Available |
+| `CodeDeliveryHook` | identity.MailOptions.DeliverCode | Available |
+| `CodeDeliveryMessage` | identity.CodeDeliveryMessage | Available |
+| `DeliveryHook` | identity.MailOptions.Deliver | Available |
+| `DeliveryHooks` | identity.MailOptions.Deliver and DeliverCode | Available |
+| `DeliveryMessage` | identity.DeliveryMessage | Available |
+| `createSignInLinkBinding` | identity.NewSignInLinkBinding | Available |
+| `SIGN_IN_LINK_BINDING_PARAM` | identity.SignInLinkBindingParam | Available |
+| `SignInLinkBinding` | identity.SignInLinkBinding | Available |
+| `verifySignInLinkBinding` | identity.VerifySignInLinkBinding | Available |
 | `isRecentlyAuthenticated` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `ListableSessionService` | identity.ListableSessions | Available |
 | `RevocableSessionService` | identity.RevocableSessions | Available |
 | `SessionSummary` | identity.SessionSummary | Available |
 | `supportsSessionListing` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ConsumeSignInLinkOptions` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `ConsumeSignInLinkResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `ConsumeSignInLinkOptions` | identity.ConsumeSignInLinkOptions | Available |
+| `ConsumeSignInLinkResult` | identity.LinkResult | Available |
 | `IdentityRateLimiters` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
 | `IdentityService` | identity.Service | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
 | `IdentityServiceOptions` | identity.ServiceOptions | Partial · [#430](https://github.com/udibo/oauth2/issues/430) |
 | `IdentityUser` | User | Available |
 | `IdentityUserStore` | identity.UserStore and identity.ImportedCredentials | Available |
 | `ReplaceCredentialBinding` | imported argument of identity.UserStore.ReplaceCredential | Available |
-| `UnlockAccountResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `VerifyEmailInput` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `UnlockAccountResult` | identity.LinkResult | Available |
+| `VerifyEmailInput` | identity.Service.VerifyEmail arguments | Available |
 | `VerifyEmailResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
-| `VerifySignInCodeResult` | Pending | [#430](https://github.com/udibo/oauth2/issues/430) |
+| `VerifySignInCodeResult` | user ID returned by identity.Service.VerifySignInCode | Available |
 | `EmailOtpService` | identity.EmailOTP | Available |
 | `EmailOtpServiceOptions` | identity.EmailOTPOptions | Available |
 | `MemoryOtpStore` | identity.MemoryOTPStore | Available |
