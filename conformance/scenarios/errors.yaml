@@ -33,12 +33,6 @@ scenarios:
           json: { grant_type: client_credentials }
         expect: { status: 400, json: { error: invalid_request } }
 
-  - id: errors.token.get-not-allowed
-    title: The token endpoint does not answer GET
-    steps:
-      - request: { method: GET, path: /token }
-        expect: { status: { $one_of: [404, 405] } }
-
   - id: errors.token.duplicate-parameter-rejected
     title: A repeated token parameter answers invalid_request
     steps:
@@ -71,3 +65,30 @@ scenarios:
             location: { $absent: true }
             x-application: { $absent: true }
           json: { error: temporarily_unavailable }
+
+  - id: errors.method.not-allowed-names-allowed-methods
+    title: A request with a method an endpoint does not serve answers 405 with an Allow header naming the methods it does
+    steps:
+      - request:
+          path: /token
+          method: GET
+          query: { grant_type: client_credentials }
+        expect:
+          status: 405
+          headers:
+            allow: { $regex: "^\\s*POST\\s*$" }
+      - request:
+          path: /jwks
+          method: POST
+          form: { a: b }
+        expect:
+          status: 405
+          headers:
+            allow: { $regex: "(^|,)\\s*GET\\s*(,|$)" }
+      - request:
+          path: /authorize
+          method: DELETE
+        expect:
+          status: 405
+          headers:
+            allow: { $regex: "(^|,)\\s*GET\\s*,(.*,)?\\s*POST\\s*(,|$)|(^|,)\\s*POST\\s*,(.*,)?\\s*GET\\s*(,|$)" }

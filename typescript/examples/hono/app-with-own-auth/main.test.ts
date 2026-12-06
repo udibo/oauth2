@@ -1,4 +1,3 @@
-import { setTimeout } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -1613,17 +1612,17 @@ describe("password reset flow", () => {
     const responses = [approveAs(approver), approveAs(other), approveAs(other)];
     await allEntered.promise;
     expect(entered.filter((call) => call.session === approver)).toHaveLength(1);
-    const approverFirst = [
-      ...entered.filter((call) => call.session === approver),
-      ...entered.filter((call) => call.session !== approver),
-    ];
-    for (const { turn } of approverFirst) {
-      turn.resolve();
-      await setTimeout(0);
+    entered.find((call) => call.session === approver)?.turn.resolve();
+    const approverText = await (await responses[0]!).text();
+    for (const call of entered.filter((call) => call.session !== approver)) {
+      call.turn.resolve();
     }
-    const texts = await Promise.all(
-      responses.map(async (res) => await (await res).text()),
-    );
+    const texts = [
+      approverText,
+      ...(await Promise.all(
+        responses.slice(1).map(async (res) => await (await res).text()),
+      )),
+    ];
     expect(
       texts.filter((text) => text.includes("Device approved")),
     ).toHaveLength(1);

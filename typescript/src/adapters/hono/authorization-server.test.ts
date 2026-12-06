@@ -145,8 +145,27 @@ describe("HonoAuthorizationServer", () => {
         )
         .sort();
       expect(
-        app.routes.map(({ method, path }) => `${method} ${path}`).sort(),
+        app.routes
+          .filter(({ method }) => method !== "ALL")
+          .map(({ method, path }) => `${method} ${path}`)
+          .sort(),
       ).toStrictEqual(expected);
+    });
+
+    it("answers 405 with an Allow header naming an endpoint's methods for any other method", async () => {
+      const app = server.routes({
+        authenticateUser: () => Promise.resolve({ user: testUser }),
+      });
+      const token = await app.request("/token");
+      expect(token.status).toBe(405);
+      expect(token.headers.get("Allow")).toBe("POST");
+      const jwks = await app.request("/jwks", { method: "POST" });
+      expect(jwks.status).toBe(405);
+      expect(jwks.headers.get("Allow")).toBe("GET, HEAD");
+      const authorize = await app.request("/authorize", { method: "DELETE" });
+      expect(authorize.status).toBe(405);
+      expect(authorize.headers.get("Allow")).toBe("GET, POST, HEAD");
+      expect((await app.request("/elsewhere")).status).toBe(404);
     });
 
     it("tables the discovery documents' paths and each endpoint's verbs", () => {

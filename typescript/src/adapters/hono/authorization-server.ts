@@ -363,6 +363,8 @@ class HonoAuthorizationServerClass<
    *   callback)
    *
    * Mount with `app.route("/oauth2", server.routes({...}))`.
+   * A request to one of these paths with a method its endpoint does not
+   * serve answers `405` with an `Allow` header naming the methods it does.
    *
    * Every path and verb above comes from
    * {@link ENDPOINT_PATHS}/{@link ENDPOINT_METHODS}, the same paths the server
@@ -387,10 +389,13 @@ class HonoAuthorizationServerClass<
     const app = new Hono();
     for (const [key, handler] of Object.entries(handlers)) {
       const endpoint = key as keyof typeof ENDPOINT_PATHS;
-      app.on(
-        [...ENDPOINT_METHODS[endpoint]],
-        ENDPOINT_PATHS[endpoint],
-        handler,
+      const methods: readonly string[] = ENDPOINT_METHODS[endpoint];
+      app.on([...methods], ENDPOINT_PATHS[endpoint], handler);
+      const allow = (
+        methods.includes("GET") ? [...methods, "HEAD"] : [...methods]
+      ).join(", ");
+      app.all(ENDPOINT_PATHS[endpoint], (c) =>
+        c.body(null, 405, { Allow: allow }),
       );
     }
     return app;
