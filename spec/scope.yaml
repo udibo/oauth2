@@ -21,6 +21,16 @@ rules:
       carries that string. A scope value never changes after it is built;
       union, intersection and difference return new values.
     reference: https://www.rfc-editor.org/rfc/rfc6749#section-3.3
+  - id: scope-vocabulary
+    rule: >-
+      When the server names the scopes it supports (scopes_supported, set on
+      the server or for the request), a requested scope with any token
+      outside that list is refused with invalid_scope at the authorization
+      endpoint (redirected, once the redirect URI is validated), the device
+      authorization endpoint and the token endpoint, before the token policy
+      decides the granted scope. A server that names no scopes holds requests
+      to no vocabulary and leaves the decision to the policy.
+    reference: https://www.rfc-editor.org/rfc/rfc6749#section-5.2
   - id: scope-parse-errors
     rule: >-
       A scope parameter in a request that does not parse is answered

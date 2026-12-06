@@ -19,7 +19,8 @@ use super::context::{
 };
 use super::grants::{
     AuthorizationCodeGrant, ClientCredentialsGrant, DeviceAuthorizationGrant, Grant, IssuedToken,
-    PasswordGrant, RefreshTokenGrant, TokenBinding, TokenExchangeGrant, TokenRequest,
+    PasswordGrant, PrepareResponse, RefreshTokenGrant, TokenBinding, TokenExchangeGrant,
+    TokenRequest,
 };
 use super::redirect_uri::IsPublicSuffix;
 use super::signing_keys::{
@@ -393,7 +394,12 @@ where
         self
     }
 
-    /// Sets the scopes metadata advertises, unless the context sets its own.
+    /// Sets the scopes the server knows, unless the context sets its own.
+    /// Metadata advertises them, and requests are held to them: a requested
+    /// scope with a token outside the list is refused with `invalid_scope` at
+    /// the authorization, device authorization and token endpoints, before
+    /// the token policy decides the granted scope. Leave it unset to accept
+    /// any scope the policy accepts.
     #[must_use]
     pub fn scopes_supported(mut self, scopes: Vec<String>) -> Self {
         self.scopes_supported = Some(scopes);
@@ -812,9 +818,21 @@ where
         let grant = grant.ok_or_else(|| {
             OAuth2Error::new(ErrorCode::UnsupportedGrantType, "invalid grant_type")
         })?;
-        let token_request = TokenRequest::new(request, &form);
+        let refresh = *grant.grant_type() == GrantType::RefreshToken;
+        let step = ResponseStep {
+            server: self,
+            context: &context,
+            refresh,
+            issues_id_token: grant.issues_id_token(),
+            id_token: std::sync::Mutex::new(None),
+        };
+        let token_request = TokenRequest::new(request, &form).with_prepare(&step);
         let client = grant.authenticate_client(&token_request, &context).await?;
         assert_grant_authorized(&client.client, grant.grant_type())?;
+        self.assert_scope_supported(
+            super::grants::parse_scope(form.get("scope"))?.as_ref(),
+            &context,
+        )?;
         let binding = self
             .token_request_binding(request, &client.client, &context)
             .await?;
@@ -827,14 +845,44 @@ where
             .issued_token_type()
             .filter(|issued| !issued.is_empty())
             .map(str::to_owned);
-        if grant.issues_id_token() {
-            body.id_token = if *grant.grant_type() == GrantType::RefreshToken {
-                self.refreshed_id_token(issued.token(), &context).await?
-            } else {
-                self.id_token(issued.token(), &context).await?
-            };
-        }
+        let prepared = step
+            .id_token
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        body.id_token = match prepared {
+            Some((basis, id_token)) if basis == IdTokenBasis::of(issued.token()) => id_token,
+            _ => step.build(issued.token()).await?,
+        };
         Ok(no_store(json_response(StatusCode::OK, &body)?))
+    }
+
+    /// Refuses a requested scope with a token outside the scopes the server
+    /// supports for this request, when it names any.
+    fn assert_scope_supported(
+        &self,
+        scope: Option<&Scope>,
+        context: &R::Context,
+    ) -> Result<(), OAuth2Error> {
+        let Some(supported) = context
+            .scopes_supported()
+            .or(self.scopes_supported.as_deref())
+        else {
+            return Ok(());
+        };
+        let Some(scope) = scope else {
+            return Ok(());
+        };
+        match scope
+            .tokens()
+            .find(|token| !supported.iter().any(|known| known == token))
+        {
+            Some(token) => Err(OAuth2Error::new(
+                ErrorCode::InvalidScope,
+                format!("unsupported scope: {token}"),
+            )),
+            None => Ok(()),
+        }
     }
 
     async fn token_request_binding(
@@ -1811,6 +1859,82 @@ mod device_authorization;
 mod end_session;
 
 pub use end_session::{EndSession, EndSessionRequest, EndSessionResult};
+
+struct ResponseStep<'a, T: OAuth2Types, R: Resolver<T>>
+where
+    R::Context: ServerContext<T>,
+{
+    server: &'a AuthorizationServer<T, R>,
+    context: &'a R::Context,
+    refresh: bool,
+    issues_id_token: bool,
+    id_token: std::sync::Mutex<Option<(IdTokenBasis, Option<String>)>>,
+}
+
+/// Every token field an ID token reads: a prepared ID token is answered only
+/// when the issued token agrees on all of them.
+#[derive(PartialEq)]
+struct IdTokenBasis {
+    client_id: String,
+    user_id: Option<String>,
+    scope: Option<Scope>,
+    nonce: Option<String>,
+    authentication_context: Option<crate::models::AuthenticationContext>,
+}
+
+impl IdTokenBasis {
+    fn of<T: OAuth2Types>(token: &Token<T>) -> Self {
+        Self {
+            client_id: token.client.id().to_owned(),
+            user_id: token.user.as_ref().map(|user| user.id().into_owned()),
+            scope: token.scope.clone(),
+            nonce: token.nonce.clone(),
+            authentication_context: token.authentication_context.clone(),
+        }
+    }
+}
+
+impl<T: OAuth2Types, R: Resolver<T>> ResponseStep<'_, T, R>
+where
+    R::Context: ServerContext<T>,
+{
+    async fn build(&self, token: &Token<T>) -> Result<Option<String>, OAuth2Error> {
+        if !self.issues_id_token {
+            return Ok(None);
+        }
+        if self.refresh {
+            self.server.refreshed_id_token(token, self.context).await
+        } else {
+            self.server.id_token(token, self.context).await
+        }
+    }
+}
+
+#[async_trait]
+impl<T: OAuth2Types, R: Resolver<T>> PrepareResponse for ResponseStep<'_, T, R>
+where
+    R::Context: ServerContext<T>,
+{
+    async fn prepare(&self, token: &(dyn std::any::Any + Send + Sync)) -> Result<(), OAuth2Error> {
+        let Some(token) = token.downcast_ref::<Token<T>>() else {
+            return Err(OAuth2Error::new(
+                ErrorCode::Server,
+                "prepare_response was given a token of another type",
+            ));
+        };
+        self.id_token
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        let id_token = self.build(token).await?;
+        *self
+            .id_token
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some((IdTokenBasis::of(token), id_token));
+        Ok(())
+    }
+}
 
 #[cfg(test)]
 mod tests;

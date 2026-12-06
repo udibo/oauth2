@@ -276,9 +276,16 @@ let keys = Arc::new(StaticSigningKeyProvider::new([SigningKey::from_jwk(&jwk)?])
 
 `udibo-oauth2 oidc rotate` replaces the key and keeps the old one published
 until the tokens it signed expire; `RotatingSigningKeyProvider` serves both.
-`user_claims` adds profile claims to ID tokens and UserInfo. To issue JWT
-access tokens (RFC 9068) instead of opaque ones, use `JwtTokenGenerator` as
-the context's token generator.
+`user_claims` adds profile claims to ID tokens and UserInfo; keep it free of
+side effects, because the token endpoint calls it before the token is saved.
+To issue JWT access tokens (RFC 9068) instead of opaque ones, use
+`JwtTokenGenerator` as the context's token generator.
+
+A grant of your own (`AuthorizationServerBuilder::grant`) should call
+`request.prepare_response(&token).await?` after it builds the token and
+before the store call that saves it. The server builds the ID token there,
+so a failure saves nothing; a grant that skips the call gets its ID token
+built after the save, when a failure leaves the token saved but unanswered.
 
 ## Before you deploy
 

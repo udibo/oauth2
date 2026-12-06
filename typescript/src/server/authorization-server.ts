@@ -49,6 +49,7 @@ import {
   ConsentRequiredError,
   InvalidDpopProofError,
   InvalidRequestError,
+  InvalidScopeError,
   InvalidTargetError,
   InvalidTokenError,
   isLocalOAuth2Error,
@@ -348,8 +349,9 @@ export interface AuthorizationServerContext<
   /** The issuer identifier URL for this request. */
   issuer?: string;
   /**
-   * Scopes advertised for this request in discovery metadata. Overrides the
-   * server-wide default, including when set to an empty array.
+   * Scopes advertised for this request in discovery metadata, and the
+   * vocabulary its requested scopes are held to. Overrides the server-wide
+   * default, including when set to an empty array.
    */
   scopesSupported?: string[];
   /**
@@ -489,8 +491,13 @@ export interface AuthorizationServerOptions<
    */
   grants: NoInfer<AuthorizationServerGrants<App, Services>>;
   /**
-   * Default scopes advertised in RFC 8414 metadata when the request context
-   * does not supply scopesSupported.
+   * The scopes the server knows, advertised in RFC 8414 metadata when the
+   * request context does not supply `scopesSupported`. When set, it is also
+   * the vocabulary requests are held to: a requested scope with a token
+   * outside it is refused with `invalid_scope` at the authorization, device
+   * authorization and token endpoints, before the token policy's
+   * `acceptedScope` runs. Leave it unset to accept any scope the policy
+   * accepts.
    */
   scopesSupported?: string[];
   /**
@@ -564,6 +571,10 @@ export interface AuthorizationServerOptions<
    * The third argument is this credential's recorded authentication event,
    * including on refresh and UserInfo. Return its fields to emit them; never
    * substitute a user's newer session event. It is absent for legacy records.
+   * Keep it free of side effects: the token endpoint calls it before the
+   * token is saved, so it can run for a request that is then refused, such
+   * as a code another request redeemed first, and can run twice for one
+   * response.
    */
   userClaims?: (
     user: App["user"],
@@ -1106,6 +1117,18 @@ export const ENDPOINT_METHODS: Readonly<
   ENDPOINT_ENTRIES.map(([key, { methods }]) => [key, methods]),
 ) as Record<EndpointKey, string[]>;
 
+// Every token field #signIdToken reads: a prepared ID token is answered only
+// when the issued token agrees on all of them.
+function idTokenBasis(token: Token<OAuth2Types>): string {
+  return JSON.stringify([
+    token.client.id,
+    (token.user as { id?: string } | undefined)?.id ?? null,
+    token.scope ? [...token.scope].sort() : null,
+    token.nonce ?? null,
+    token.authenticationContext ?? null,
+  ]);
+}
+
 interface AuthorizeRedirectTarget {
   url: URL | null;
   issuer?: string;
@@ -1519,15 +1542,32 @@ class AuthorizationServerClass<
       "grantType" | "issuesIdToken" | "issuedTokenType"
     >,
   ): Promise<Response> {
+    return this.#tokenResponse(
+      token,
+      grant,
+      await this.#responseIdToken(token, context, grant),
+    );
+  }
+
+  async #responseIdToken(
+    token: Token<App>,
+    context: AuthorizationServerContext<App>,
+    grant?: Pick<Grant<App, Services>, "grantType" | "issuesIdToken">,
+  ): Promise<string | undefined> {
+    if (grant?.issuesIdToken === false) return undefined;
+    return grant?.grantType === "refresh_token"
+      ? await this.#refreshedIdToken(token, context)
+      : await this.mintIdToken(token, context);
+  }
+
+  #tokenResponse(
+    token: Token<App>,
+    grant: Pick<Grant<App, Services>, "issuedTokenType"> | undefined,
+    idToken: string | undefined,
+  ): Response {
     const body = this.bearerToken(token);
     if (grant?.issuedTokenType) body.issued_token_type = grant.issuedTokenType;
-    if (grant?.issuesIdToken !== false) {
-      const idToken =
-        grant?.grantType === "refresh_token"
-          ? await this.#refreshedIdToken(token, context)
-          : await this.mintIdToken(token, context);
-      if (idToken) body.id_token = idToken;
-    }
+    if (idToken) body.id_token = idToken;
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: {
@@ -1536,6 +1576,20 @@ class AuthorizationServerClass<
         Pragma: "no-cache",
       },
     });
+  }
+
+  #assertScopeSupported(
+    scope: Scope | undefined,
+    context: { scopesSupported?: string[] },
+  ): void {
+    const supported = context.scopesSupported ?? this.scopesSupported;
+    if (!scope || !supported) return;
+    const vocabulary = new Set(supported);
+    for (const token of scope) {
+      if (!vocabulary.has(token)) {
+        throw new InvalidScopeError(`unsupported scope: ${token}`);
+      }
+    }
   }
 
   /** Sets the RFC 6749 §5.2 `no-store` cache headers on an error. */
@@ -1709,21 +1763,44 @@ class AuthorizationServerClass<
           grantFromBody: (body) => this.#grantFromBody(body),
           validateBody: (body) => this.#assertTokenSingletonParameters(body),
         });
+      const scopeText = body.get("scope");
+      this.#assertScopeSupported(
+        typeof scopeText === "string" ? parseScope(scopeText) : undefined,
+        context,
+      );
 
       const binding = await this.#tokenRequestBinding(
         request,
         client.client,
         context,
       );
+      let prepared: { basis: string; idToken: string | undefined } | undefined;
+      const prepareResponse = async (issued: Token<OAuth2Types>) => {
+        prepared = undefined;
+        prepared = {
+          basis: idTokenBasis(issued),
+          idToken: await this.#responseIdToken(
+            issued as Token<App>,
+            context,
+            grant,
+          ),
+        };
+      };
       const token = await grant.token(
-        { request, body },
+        { request, body, prepareResponse },
         context.services,
         client,
         binding,
       );
       await this.#assertBound(token, client.client, binding, context);
 
-      return await this.createTokenResponse(token, context, grant);
+      return this.#tokenResponse(
+        token,
+        grant,
+        prepared?.basis === idTokenBasis(token)
+          ? prepared.idToken
+          : await this.#responseIdToken(token, context, grant),
+      );
     } catch (error) {
       return this.#handleEndpointError(
         error,
@@ -2351,7 +2428,8 @@ class AuthorizationServerClass<
   ): Promise<Response> {
     const params = this.parseAuthorizeParameters(request);
     const grant = this.#authorizationCodeGrant();
-    const { services, issuer } = await this.authorizationContext(request);
+    const { services, issuer, scopesSupported } =
+      await this.authorizationContext(request);
     const client = await this.#resolveAuthorizeClient(
       grant,
       params.clientId,
@@ -2371,6 +2449,7 @@ class AuthorizationServerClass<
 
     this.#validateResponseType(params.responseType);
     const requestedScope = parseScope(params.scope);
+    this.#assertScopeSupported(requestedScope, { scopesSupported });
     this.#validateChallenge(grant, params);
     const resourcePolicy = grant.resourcePolicy;
     const resource = resourcePolicy
@@ -3162,6 +3241,7 @@ class AuthorizationServerClass<
       const scopeText = body.get("scope");
       const scope =
         typeof scopeText === "string" ? parseScope(scopeText) : undefined;
+      this.#assertScopeSupported(scope, context);
 
       // RFC 8628 §3.2 requires a verification_uri the user can visit.
       if (!context.verificationUri) {

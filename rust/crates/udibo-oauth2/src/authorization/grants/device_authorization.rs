@@ -321,6 +321,7 @@ where
                 return Err(error);
             }
         };
+        request.prepare_response(token.token()).await?;
         let exchange = settle_code_exchange(
             context
                 .token_store()

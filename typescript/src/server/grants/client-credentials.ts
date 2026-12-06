@@ -133,7 +133,7 @@ class ClientCredentialsGrantClass<
    * @throws {ServerError} If storage drops or changes an accepted target.
    */
   async token(
-    { body }: TokenRequest,
+    { body, prepareResponse }: TokenRequest,
     services: ClientCredentialsGrantServices<App>,
     { client }: AuthenticatedClient<App["client"]>,
     binding?: TokenRequestBinding,
@@ -174,6 +174,7 @@ class ClientCredentialsGrantClass<
       resource,
       extensions: bindingExtensions(binding),
     });
+    await prepareResponse?.(token);
     const saved = await saveIssuedToken(tokenService, token);
     if (resourcePolicy !== undefined && saved.resource !== resource) {
       throw new ServerError("token storage did not preserve resource");

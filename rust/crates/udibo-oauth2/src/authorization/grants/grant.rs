@@ -13,25 +13,77 @@ use crate::{OAuth2Types, Request};
 
 /// A token request as a grant reads it: the request, and its form body
 /// parsed once by the token endpoint.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 #[non_exhaustive]
 pub struct TokenRequest<'a> {
     /// The HTTP request.
     pub request: &'a Request,
     /// Its form body.
     pub form: &'a Form,
+    prepare: Option<&'a (dyn PrepareResponse + 'a)>,
+}
+
+impl std::fmt::Debug for TokenRequest<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TokenRequest")
+            .field("request", &self.request)
+            .field("form", &self.form)
+            .field("prepares_response", &self.prepare.is_some())
+            .finish()
+    }
 }
 
 impl<'a> TokenRequest<'a> {
     /// The token request `request` makes with the form body `form`.
     pub fn new(request: &'a Request, form: &'a Form) -> Self {
-        Self { request, form }
+        Self {
+            request,
+            form,
+            prepare: None,
+        }
+    }
+
+    pub(crate) fn with_prepare(mut self, prepare: &'a (dyn PrepareResponse + 'a)) -> Self {
+        self.prepare = Some(prepare);
+        self
     }
 
     /// The request's headers.
     pub fn headers(&self) -> &'a HeaderMap {
         self.request.headers()
     }
+
+    /// Builds the parts of the token response that can fail, such as the ID
+    /// token, from the token about to be saved. A grant calls it after it
+    /// builds the token and before the store call that commits it (the code
+    /// exchange, the refresh rotation or the save), so a failure there saves
+    /// nothing and leaves the code or refresh token usable. Pass the token as
+    /// it will be answered, with the authorization request's `nonce` set on
+    /// it for the code grant. Does nothing outside the server's token
+    /// endpoint; a grant that never calls it gets its ID token built after
+    /// the save instead. The last call counts, and its result is used only
+    /// when the token the grant returns has the same client, user, scope,
+    /// nonce and authentication context; otherwise the server rebuilds from
+    /// the returned token.
+    ///
+    /// # Errors
+    ///
+    /// Whatever building the response returns, such as an error from the
+    /// user-claims hook.
+    pub async fn prepare_response<T: OAuth2Types>(
+        &self,
+        token: &Token<T>,
+    ) -> Result<(), OAuth2Error> {
+        match self.prepare {
+            Some(prepare) => prepare.prepare(token).await,
+            None => Ok(()),
+        }
+    }
+}
+
+#[async_trait]
+pub(crate) trait PrepareResponse: Send + Sync {
+    async fn prepare(&self, token: &(dyn std::any::Any + Send + Sync)) -> Result<(), OAuth2Error>;
 }
 
 /// What the token endpoint verified about a token request beyond its form
@@ -148,7 +200,9 @@ pub trait Grant<T: OAuth2Types, C: ServerContext<T>>: Send + Sync {
     }
 
     /// Exchanges the request for a token. `binding` carries the request's
-    /// verified DPoP key, when it had one.
+    /// verified DPoP key, when it had one. Call
+    /// [`TokenRequest::prepare_response`] with the token before the store call
+    /// that saves it.
     ///
     /// # Errors
     ///

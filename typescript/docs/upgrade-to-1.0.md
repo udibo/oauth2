@@ -33,6 +33,24 @@ other error, `temporarily_unavailable` included, is `server_error`.
 store's own error code reaching the client at these endpoints. To refuse a
 token at introspection, return `false` from `canIntrospectToken`.
 
+## The token endpoint builds the ID token before it saves the token
+
+The token endpoint used to build the ID token after the grant saved the
+token, so a `userClaims` hook or signing key that failed left the code spent
+or the refresh token rotated with no response. Grants now call the new
+`TokenRequest.prepareResponse(token)` after they build the token and before
+the store call that commits it, and the server builds the ID token there. A
+failure saves nothing: the client can retry with the same code or refresh
+token.
+
+**What to do:** nothing for the built-in grants. A custom grant should call
+`await request.prepareResponse?.(token)` just before it saves; one that does
+not keeps the old order and gets its ID token built after the save. The
+`userClaims` hook now runs before the save, so it can run for a request that
+is then refused (a code another request redeemed first): keep it free of
+side effects. An ID token over `maxIdTokenBytes` now fails the code exchange
+before the code is spent, so the client can retry once the budget is raised.
+
 ## The authorization endpoint answers POST
 
 `ENDPOINT_METHODS.authorization` is now `["GET", "POST"]`, as OpenID Connect
@@ -42,3 +60,16 @@ equivalent GET.
 
 **What to do:** nothing, unless you mount routes from `ENDPOINT_METHODS` and
 something else already answers `POST /authorize` in your app.
+
+## `scopesSupported` refuses scopes outside it
+
+`scopesSupported`, on the server or returned for a request, used to feed
+discovery metadata only. It is now also the vocabulary requests are held to:
+a requested scope with a token outside it is refused with `invalid_scope` at
+the authorization endpoint (redirected back to the client), the device
+authorization endpoint and the token endpoint, before `acceptedScope` runs.
+
+**What to do:** list every scope your clients request, `openid` and
+`offline_access` included, in `scopesSupported`. If you cannot, leave it
+unset: the server then accepts any scope your token policy accepts, but
+metadata advertises no `scopes_supported`.

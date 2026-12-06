@@ -46,7 +46,9 @@ use udibo_oauth2_testing::{
 };
 use url::Url;
 
-use super::faults::{FailingCanIntrospect, FailingIntrospectionClaims, Faults, HarnessContext};
+use super::faults::{
+    FailingCanIntrospect, FailingIntrospectionClaims, Fault, Faults, HarnessContext,
+};
 use super::seed::{Approve, DeviceDecision, Login, Seed, SeedClient};
 use crate::clock::{DEFAULT_CLOCK_SECONDS, HarnessClock};
 
@@ -332,6 +334,7 @@ fn claims_for(user: &HarnessUser, scope: Option<&Scope>) -> Map<String, Value> {
 /// Claims for ID tokens and UserInfo (`with_amr`) or JWT access tokens.
 struct HarnessClaims {
     with_amr: bool,
+    fault: Option<Fault>,
 }
 
 #[async_trait]
@@ -343,6 +346,7 @@ impl UserClaims<App> for HarnessClaims {
         _client: &HarnessClient,
         authentication_context: Option<&AuthenticationContext>,
     ) -> Result<Map<String, Value>, ServiceError> {
+        Fault::fail(self.fault.as_ref())?;
         let mut claims = claims_for(user, scope);
         if self.with_amr
             && let Some(amr) = authentication_context.and_then(|context| context.amr.as_ref())
@@ -577,7 +581,10 @@ pub(crate) fn build(seed: Seed, origin: &str) -> Result<Built, String> {
         memory.generator = Arc::new(
             JwtTokenGenerator::new(keys.clone(), issuer.clone())
                 .with_clock(clock.clone())
-                .with_user_claims(HarnessClaims { with_amr: false }),
+                .with_user_claims(HarnessClaims {
+                    with_amr: false,
+                    fault: None,
+                }),
         );
     }
 
@@ -631,7 +638,10 @@ pub(crate) fn build(seed: Seed, origin: &str) -> Result<Built, String> {
 
     let mut builder = AuthorizationServer::builder(resolver.clone())
         .clock(shared_clock.clone())
-        .user_claims(HarnessClaims { with_amr: true })
+        .user_claims(HarnessClaims {
+            with_amr: true,
+            fault: faults.user_claims.clone(),
+        })
         .end_session(SignOut(login.clone()));
     if let Some(scopes) = &seed.scopes {
         builder = builder.scopes_supported(scopes.clone());

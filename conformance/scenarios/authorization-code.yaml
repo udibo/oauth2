@@ -208,3 +208,16 @@ scenarios:
           path: /token
           form: { grant_type: authorization_code, client_id: spa, code: "${code}", redirect_uri: https://spa.example/callback, code_verifier: "${pkce_verifier}" }
         expect: { status: 200, json: { access_token: { $type: string } } }
+
+  - id: authorization-code.scope.unknown-scope-redirected
+    title: A scope outside the server's vocabulary is redirected back as invalid_scope, with no code
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid admin, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { state: s, error: invalid_scope, code: { $absent: true } }

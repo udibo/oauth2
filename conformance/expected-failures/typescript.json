@@ -1,7 +1,1 @@
-[
-  {
-    "id": "client-credentials.scope.unknown-scope-rejected",
-    "reason": "The default token service grants any requested scope; scopesSupported only feeds discovery.",
-    "issue": "https://github.com/udibo/oauth2/issues/331"
-  }
-]
+[]

@@ -1,0 +1,101 @@
+area: id-token-failures
+seed: default
+scenarios:
+  - id: id-token-failures.code.claims-fail-before-save
+    title: A user claims hook that fails while the ID token is built saves nothing and leaves the code claimable
+    seed:
+      options: { faults: { user_claims: { plain: true, times: 1 } } }
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid offline_access, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 500, json: { error: server_error, access_token: { $absent: true } } }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 200
+          json: { access_token: { $type: string }, refresh_token: { $type: string }, id_token: { $type: string } }
+
+  - id: id-token-failures.refresh.claims-fail-before-rotation
+    title: A user claims hook that fails while a refresh builds its ID token leaves the presented refresh token usable
+    seed:
+      options: { faults: { user_claims: { plain: true, after: 1, times: 1 } } }
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid offline_access, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 200 }
+        capture: { refresh_1: json.refresh_token }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_1}" }
+        expect: { status: 500, json: { error: server_error } }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_1}" }
+        expect:
+          status: 200
+          json: { access_token: { $type: string }, refresh_token: { $type: string, $not: "${refresh_1}" } }
+
+  - id: id-token-failures.device.claims-fail-before-save
+    title: A user claims hook that fails while a device code poll builds its ID token leaves the device code redeemable
+    seed:
+      clients:
+        - { id: tv-app, grant_types: ["urn:ietf:params:oauth:grant-type:device_code", refresh_token], token_endpoint_auth_method: none }
+      options: { faults: { user_claims: { plain: true, times: 1 } } }
+    steps:
+      - request:
+          path: /device_authorization
+          form: { client_id: tv-app, scope: openid }
+        capture: { device_code: json.device_code, user_code: json.user_code }
+      - device: { user_code: "${user_code}", approve: requested }
+      - request:
+          path: /token
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: tv-app, device_code: "${device_code}" }
+        expect: { status: 500, json: { error: server_error, access_token: { $absent: true } } }
+      - clock: { advance: 60 }
+      - request:
+          path: /token
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: tv-app, device_code: "${device_code}" }
+        expect:
+          status: 200
+          json: { access_token: { $type: string }, id_token: { $type: string } }
+
+  - id: id-token-failures.code.claims-refused-as-itself
+    title: An OAuth error the user claims hook builds is answered as itself at the token endpoint, and the code stays claimable
+    seed:
+      options: { faults: { user_claims: { error: invalid_grant, status: 400, headers: { X-App: leaked }, times: 1 } } }
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 400, headers: { x-app: { $absent: true } }, json: { error: invalid_grant } }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 200
+          json: { id_token: { $type: string } }

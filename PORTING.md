@@ -157,6 +157,18 @@ withdrawn rule keeps its number and says so.
    audit) cannot change the answer: its failure is logged, and the response
    is the one the committed change gives.
 
+   Work that can fail runs before the store call that commits a token, so a
+   failure there commits nothing and the credential the client presented
+   stays usable. The commit point is the code exchange
+   (`exchangeCode`), the device code exchange (`exchangeDeviceCode`), the
+   refresh rotation (`rotate`) and, for the other grants, the save. The ID
+   token is built there, through the token request's pre-commit hook
+   (`prepareResponse`), and answered only when the token the grant returns
+   has the client, user, scope, nonce and authentication context it was
+   built from; otherwise it is rebuilt from the returned token. Hooks
+   called there (user claims) must be free of side effects, since the
+   request can still be refused at the commit (`spec/exchange.yaml`).
+
    | Language | Application code writes | The library |
    | --- | --- | --- |
    | TypeScript | `throw error` (anything) | `toOAuth2Error` at the boundary; an upstream error (one the library's client raised) is answered as `server_error` |
