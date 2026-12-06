@@ -16,7 +16,7 @@ use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::models::{DeviceAuthorization, Token};
-use udibo_oauth2::services::{CodeExchange, DeviceAuthorizationKey};
+use udibo_oauth2::services::{CodeExchange, DeviceAuthorizationKey, DeviceAuthorizationService};
 
 use super::{
     ClaimFixture, DeviceAuthorizationFixture, ServicesFixture, barrier_or_skip,
@@ -48,6 +48,9 @@ macro_rules! run_device_code_exchange_contract_tests {
                 refuses_second_exchange_starts_first,
                 leaves_authorization_claimable_persists_nothing,
                 rolls_claim_back_insert_fails,
+                exchanges_authorization_after_writer_closes,
+                hands_authorization_to_exactly_one_of_n_independent_handles,
+                independent_handles_not_covered,
             ]
         );
     };
@@ -75,7 +78,13 @@ async fn approved<F: ClaimFixture + DeviceAuthorizationFixture>(
     fixture: &F,
     setup: &Setup<F>,
 ) -> Authorization<F> {
-    let devices = fixture.device_authorization_service();
+    approved_in(fixture.device_authorization_service(), setup).await
+}
+
+async fn approved_in<F: ServicesFixture>(
+    devices: &dyn DeviceAuthorizationService<Types<F>>,
+    setup: &Setup<F>,
+) -> Authorization<F> {
     let authorization = DeviceAuthorization::new(
         devices
             .generate_device_code(&setup.client, None)
@@ -432,4 +441,108 @@ pub async fn rolls_claim_back_insert_fails<F: ClaimFixture + DeviceAuthorization
         ),
         Some(retry.access_token.expose_secret())
     );
+}
+
+const NO_DEVICE_STORE: &str =
+    "a StoreHandle for the device-code-exchange suite must offer device_authorization_service";
+
+async fn approved_through_closed_handle<F: ClaimFixture + DeviceAuthorizationFixture>(
+    fixture: &F,
+    setup: &Setup<F>,
+) -> Option<Authorization<F>> {
+    let writer = fixture.open_handle().await?;
+    let Some(devices) = writer.device_authorization_service() else {
+        writer.close().await;
+        panic!("{NO_DEVICE_STORE}");
+    };
+    let authorization = approved_in::<F>(devices, setup).await;
+    writer.close().await;
+    Some(authorization)
+}
+
+/// Exchanges an authorization approved through one handle after that handle
+/// closes, so the worker answering the poll redeems what another worker
+/// approved.
+/// [contract:device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes]
+pub async fn exchanges_authorization_after_writer_closes<
+    F: ClaimFixture + DeviceAuthorizationFixture,
+>(
+    fixture: &F,
+) {
+    let setup = setup(fixture).await;
+    let Some(authorization) = approved_through_closed_handle(fixture, &setup).await else {
+        return;
+    };
+    let token = token_for(&setup);
+    let reader = fixture.open_handle().await.unwrap();
+    let exchanged =
+        exchanged_device_code(reader.token_store(), &authorization, token.clone()).await;
+    reader.close().await;
+    let exchanged = exchanged.unwrap();
+    assert!(
+        exchanged.is_some(),
+        "an approval must outlive the worker connection that saved it"
+    );
+    assert_eq!(live(fixture, &[&token]).await.len(), 1);
+}
+
+/// Hands an authorization to exactly one of
+/// [`CONCURRENT_CALLERS`](super::CONCURRENT_CALLERS) independent handles
+/// exchanging it at once.
+/// [contract:device-code-exchange/independent-handles/hands-authorization-exactly-n-handles]
+pub async fn hands_authorization_to_exactly_one_of_n_independent_handles<
+    F: ClaimFixture + DeviceAuthorizationFixture,
+>(
+    fixture: &F,
+) {
+    let setup = setup(fixture).await;
+    let Some(authorization) = approved_through_closed_handle(fixture, &setup).await else {
+        return;
+    };
+    let tokens: Vec<_> = (0..super::CONCURRENT_CALLERS)
+        .map(|_| token_for(&setup))
+        .collect();
+    let mut handles = Vec::with_capacity(super::CONCURRENT_CALLERS);
+    for _ in 0..super::CONCURRENT_CALLERS {
+        handles.push(fixture.open_handle().await.unwrap());
+    }
+    let results = race(|caller| {
+        exchanged_device_code(
+            handles[caller].token_store(),
+            &authorization,
+            tokens[caller].clone(),
+        )
+    })
+    .await;
+    super::close_handles(handles).await;
+    assert!(
+        results.iter().all(Result::is_ok),
+        "a losing exchange_device_code must answer Claimed, not refuse or fail: {results:?}"
+    );
+    let winners: Vec<String> = results
+        .into_iter()
+        .filter_map(|result| result.ok().flatten())
+        .map(|token| token.access_token.expose_secret().to_owned())
+        .collect();
+    assert_eq!(
+        winners.len(),
+        1,
+        "workers with their own connections polling one device code at once must not each receive a token"
+    );
+    let all: Vec<_> = tokens.iter().collect();
+    assert_eq!(live(fixture, &all).await, winners);
+    assert!(!claimable(fixture, &authorization).await);
+}
+
+/// Names what goes unchecked when the fixture opens no independent handles:
+/// an authorization's survival and single redemption across workers.
+/// [contract:device-code-exchange/independent-handles-not-covered]
+pub async fn independent_handles_not_covered<F: ClaimFixture + DeviceAuthorizationFixture>(
+    fixture: &F,
+) {
+    if fixture.open_handle().await.is_none() {
+        eprintln!(
+            "not covered: independent handles, so an authorization's survival and single redemption across workers is unchecked"
+        );
+    }
 }

@@ -47,7 +47,7 @@ import {
   generateCodeVerifier,
 } from "../../utils/pkce.ts";
 import type { MemoryUserShape } from "../services.ts";
-import { race } from "./_race.ts";
+import { CONCURRENT_CALLERS, race } from "./_race.ts";
 
 /**
  * The point inside a store's {@linkcode AuthorizationCodeTokenStore.exchangeCode}
@@ -142,6 +142,35 @@ export interface CodeExchangeContractOptions<
    * grant with `resourceIndicators` enabled; leave absent otherwise.
    */
   supportedResource?: string;
+  /**
+   * For a durable store that several processes share, opens a new handle
+   * onto the backing store this test's `makeServices` set up: the whole
+   * service set again, each with its own connection, as a fresh worker would
+   * build it. The suite then checks that a code saved through one handle can
+   * be exchanged after that handle closes, and that several other handles
+   * exchanging it at once hand it to exactly one of them. Leave it out for
+   * an in-memory store; the suite registers an ignored case naming what is
+   * not covered.
+   *
+   * The suite opens up to 8 handles at once, so size a test pool for
+   * that many connections. The race case starts its calls on one event
+   * loop, so it only tests a driver that yields during the call; a
+   * synchronous driver needs its own multi-process test. A passing run
+   * without `openHandle` has not checked cross-connection behaviour.
+   */
+  openHandle?(
+    services: CodeExchangeContractServices<App>,
+  ):
+    | Promise<CodeExchangeContractServices<App>>
+    | CodeExchangeContractServices<App>;
+  /**
+   * Closes a handle {@linkcode CodeExchangeContractOptions.openHandle}
+   * opened, releasing its connections, even when the test fails. Defaults to
+   * doing nothing.
+   */
+  closeHandle?(
+    services: CodeExchangeContractServices<App>,
+  ): Promise<void> | void;
   /** Overrides the name passed to the outer `describe` block. */
   describeName?: string;
   /**
@@ -683,6 +712,101 @@ export function runCodeExchangeContractTests<
         (await exchangeCode(authorizationCode, retry))?.accessToken,
         "a failed exchange must release the code",
       ).toBe(retry.accessToken);
+    });
+
+    describe("independent handles", () => {
+      const openHandle = options.openHandle;
+      if (!openHandle) {
+        it.skip("not run across independent handles — a code's survival and single redemption across workers is not covered (no openHandle) [contract:code-exchange/independent-handles-not-covered]", () => {});
+        return;
+      }
+      const open = openHandle;
+
+      async function withHandles<T>(
+        count: number,
+        use: (handles: CodeExchangeContractServices<App>[]) => Promise<T>,
+      ): Promise<T> {
+        const handles: CodeExchangeContractServices<App>[] = [];
+        try {
+          while (handles.length < count) handles.push(await open(services));
+          return await use(handles);
+        } finally {
+          await Promise.all(
+            handles.map((handle) => options.closeHandle?.(handle)),
+          );
+        }
+      }
+
+      async function codeSavedThroughClosedHandle(): Promise<
+        AuthorizationCode<App>
+      > {
+        return await withHandles(1, async ([writer]) => {
+          const authorizationCode: AuthorizationCode<App> = {
+            code: await writer!.authorizationCodeService.generateCode(
+              client,
+              user,
+            ),
+            expiresAt: await writer!.authorizationCodeService.expiresAt(
+              client,
+              user,
+            ),
+            client,
+            user,
+          };
+          await writer!.authorizationCodeService.save(authorizationCode);
+          return authorizationCode;
+        });
+      }
+
+      it("exchanges a code saved through one handle after that handle closes [contract:code-exchange/independent-handles/exchanges-code-after-writer-closes]", async () => {
+        const authorizationCode = await codeSavedThroughClosedHandle();
+        const token = await tokenFor(authorizationCode);
+        const exchange = await withHandles(1, ([reader]) =>
+          reader!.tokenService.exchangeCode(
+            authorizationCode.code,
+            authorizationCode,
+            token,
+          ),
+        );
+        expect(
+          exchange.kind,
+          "a code must outlive the worker connection that saved it",
+        ).toBe("exchanged");
+        expect(await live([token])).toStrictEqual([token.accessToken]);
+      });
+
+      it(`hands a code to exactly one of ${CONCURRENT_CALLERS} independent handles exchanging it at once [contract:code-exchange/independent-handles/hands-code-exactly-n-handles]`, async () => {
+        const authorizationCode = await codeSavedThroughClosedHandle();
+        const tokens = await Promise.all(
+          Array.from({ length: CONCURRENT_CALLERS }, () =>
+            tokenFor(authorizationCode),
+          ),
+        );
+        const exchanges = await withHandles(CONCURRENT_CALLERS, (handles) =>
+          Promise.all(
+            handles.map((handle, index) =>
+              handle.tokenService.exchangeCode(
+                authorizationCode.code,
+                authorizationCode,
+                tokens[index]!,
+              ),
+            ),
+          ),
+        );
+        const winners = exchanges.flatMap((exchange, index) =>
+          exchange.kind === "exchanged" ? [tokens[index]!.accessToken] : [],
+        );
+        expect(
+          winners,
+          "workers with their own connections exchanging one code at once " +
+            "must not each receive a token",
+        ).toHaveLength(1);
+        expect(
+          exchanges.filter((exchange) => exchange.kind === "claimed"),
+        ).toHaveLength(CONCURRENT_CALLERS - 1);
+        expect(await live(tokens)).toStrictEqual(winners);
+        expect(await claimable(authorizationCode)).toBe(false);
+      });
     });
   });
 }

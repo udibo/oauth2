@@ -7,17 +7,24 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use udibo_oauth2::OAuth2Types;
+use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::dpop::{DpopReplayStore, MemoryDpopReplayStore};
+use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::GrantType;
+use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, RefreshToken};
 use udibo_oauth2::models::{Client, Token};
 use udibo_oauth2::services::{
     AuthorizationCodeService, ClientService, DefaultTokenPolicy, DeviceAuthorizationService,
     OpaqueTokenGenerator, TokenGenerator, TokenPolicy, TokenReader, UserService, async_trait,
 };
+use udibo_oauth2::services::{
+    AuthorizationCodeTokenStore, CodeExchange, DeviceAuthorizationKey, DeviceCodeTokenStore,
+    RefreshTokenStore, TokenStore, TokenTypeHint,
+};
 use udibo_oauth2_testing::contract::{
     AuthorizationCodeFixture, ClaimBarrier, ClaimFixture, ContractTokenStore,
-    DeviceAuthorizationFixture, DpopReplayStoreFixture, Fixture, ServicesFixture,
-    TokenGeneratorFixture, TokenPolicyFixture, TokenReaderCase, TokenReaderFixture,
+    DeviceAuthorizationFixture, DpopReplayStoreFixture, Fixture, OpenStoreHandle, ServicesFixture,
+    StoreHandle, TokenGeneratorFixture, TokenPolicyFixture, TokenReaderCase, TokenReaderFixture,
     TokenStoreFixture,
 };
 use udibo_oauth2_testing::{
@@ -74,6 +81,51 @@ pub trait TokenShape: Send + Sync + Sized + 'static {
         codes: Arc<MemoryAuthorizationCodeService<App>>,
         devices: Arc<MemoryDeviceAuthorizationService<App>>,
     ) -> (Arc<dyn ContractTokenStore<App>>, Option<ClaimBarrier>);
+
+    /// Whether [`ClaimFixture::open_handle`] opens empty stores of its own,
+    /// as a durable store that keeps writes in each connection would.
+    fn forgets_across_handles() -> bool {
+        false
+    }
+}
+
+/// A handle onto [`Memory`]'s stores: the same stores, or empty ones.
+pub struct MemoryHandle {
+    tokens: Arc<dyn ContractTokenStore<App>>,
+    codes: Arc<dyn AuthorizationCodeService<App>>,
+    devices: Arc<dyn DeviceAuthorizationService<App>>,
+}
+
+#[async_trait]
+impl StoreHandle<App> for MemoryHandle {
+    fn token_store(&self) -> &dyn ContractTokenStore<App> {
+        self.tokens.as_ref()
+    }
+
+    fn authorization_code_service(&self) -> Option<&dyn AuthorizationCodeService<App>> {
+        Some(self.codes.as_ref())
+    }
+
+    fn device_authorization_service(&self) -> Option<&dyn DeviceAuthorizationService<App>> {
+        Some(self.devices.as_ref())
+    }
+}
+
+/// A store whose handles each open empty stores.
+pub struct Forgetful;
+
+impl TokenShape for Forgetful {
+    fn build(
+        tokens: Arc<MemoryTokenStore<App>>,
+        _codes: Arc<MemoryAuthorizationCodeService<App>>,
+        _devices: Arc<MemoryDeviceAuthorizationService<App>>,
+    ) -> (Arc<dyn ContractTokenStore<App>>, Option<ClaimBarrier>) {
+        (tokens, None)
+    }
+
+    fn forgets_across_handles() -> bool {
+        true
+    }
 }
 
 /// The in-memory token store as it is.
@@ -228,6 +280,26 @@ impl<S: TokenShape> ClaimFixture for Memory<S> {
     fn claim_barrier(&self) -> Option<&ClaimBarrier> {
         self.barrier.as_ref()
     }
+
+    fn open_handle(&self) -> OpenStoreHandle<'_, App> {
+        Box::pin(async move {
+            let handle: Box<dyn StoreHandle<App>> = if S::forgets_across_handles() {
+                let empty = Memory::<Plain>::new().await;
+                Box::new(MemoryHandle {
+                    tokens: empty.tokens,
+                    codes: empty.code_service,
+                    devices: empty.device_service,
+                })
+            } else {
+                Box::new(MemoryHandle {
+                    tokens: self.tokens.clone(),
+                    codes: self.code_service.clone(),
+                    devices: self.device_service.clone(),
+                })
+            };
+            Some(handle)
+        })
+    }
 }
 
 impl<S: TokenShape> TokenPolicyFixture for Memory<S> {
@@ -297,5 +369,188 @@ impl<S: TokenShape> TokenGeneratorFixture for Memory<S> {
 
     fn make_client(&self) -> TestClient {
         ServicesFixture::make_client(self, 1, "authorization_code")
+    }
+}
+
+/// Pending once, so other futures on the executor run before it resumes.
+struct YieldNow(bool);
+
+impl std::future::Future for YieldNow {
+    type Output = ();
+
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<()> {
+        if self.0 {
+            return std::task::Poll::Ready(());
+        }
+        self.0 = true;
+        context.waker().wake_by_ref();
+        std::task::Poll::Pending
+    }
+}
+
+/// A token store whose exchanges and rotation read, yield, then write, with
+/// no lock: racing calls on several handles all win.
+pub struct Racy;
+
+impl TokenShape for Racy {
+    fn build(
+        tokens: Arc<MemoryTokenStore<App>>,
+        codes: Arc<MemoryAuthorizationCodeService<App>>,
+        devices: Arc<MemoryDeviceAuthorizationService<App>>,
+    ) -> (Arc<dyn ContractTokenStore<App>>, Option<ClaimBarrier>) {
+        (
+            Arc::new(RacyTokens {
+                inner: tokens,
+                codes,
+                devices,
+            }),
+            None,
+        )
+    }
+}
+
+pub struct RacyTokens {
+    inner: Arc<MemoryTokenStore<App>>,
+    codes: Arc<MemoryAuthorizationCodeService<App>>,
+    devices: Arc<MemoryDeviceAuthorizationService<App>>,
+}
+
+impl RacyTokens {
+    async fn issue(&self, token: IssuedToken<App>) -> Result<CodeExchange<App>, ServiceError> {
+        let saved = match token {
+            IssuedToken::Access(token) => IssuedToken::Access(self.inner.save(token).await?),
+            IssuedToken::WithRefresh(token) => {
+                IssuedToken::WithRefresh(self.inner.save_refresh_token(token).await?)
+            }
+        };
+        Ok(CodeExchange::Exchanged(saved))
+    }
+}
+
+#[async_trait]
+impl TokenReader<App> for RacyTokens {
+    async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, ServiceError> {
+        self.inner.get_token(access_token).await
+    }
+}
+
+#[async_trait]
+impl TokenStore<App> for RacyTokens {
+    async fn get_refresh_token(
+        &self,
+        refresh_token: &str,
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
+        self.inner.get_refresh_token(refresh_token).await
+    }
+
+    async fn save(&self, token: Token<App>) -> Result<Token<App>, ServiceError> {
+        self.inner.save(token).await
+    }
+
+    async fn save_refresh_token(
+        &self,
+        token: RefreshToken<App>,
+    ) -> Result<RefreshToken<App>, ServiceError> {
+        self.inner.save_refresh_token(token).await
+    }
+
+    async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, ServiceError> {
+        self.inner.revoke(value, token_type).await
+    }
+
+    async fn get_revoked_refresh_token(
+        &self,
+        refresh_token: &str,
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
+        self.inner.get_revoked_refresh_token(refresh_token).await
+    }
+
+    async fn revoke_family(&self, family_id: &str) -> Result<bool, ServiceError> {
+        self.inner.revoke_family(family_id).await
+    }
+
+    async fn revoke_by_user(&self, user_id: &str) -> Result<bool, ServiceError> {
+        self.inner.revoke_by_user(user_id).await
+    }
+}
+
+#[async_trait]
+impl AuthorizationCodeTokenStore<App> for RacyTokens {
+    async fn exchange_code(
+        &self,
+        code: &str,
+        _authorization_code: &AuthorizationCode<App>,
+        token: IssuedToken<App>,
+    ) -> Result<CodeExchange<App>, ServiceError> {
+        if self.codes.get(code).await?.is_none() {
+            return Ok(CodeExchange::Claimed);
+        }
+        YieldNow(false).await;
+        self.codes.revoke(code).await?;
+        self.issue(token).await
+    }
+
+    async fn revoke_code(
+        &self,
+        code: &str,
+        client: Option<&TestClient>,
+        code_verifier_hash: Option<&str>,
+    ) -> Result<bool, ServiceError> {
+        self.inner
+            .revoke_code(code, client, code_verifier_hash)
+            .await
+    }
+}
+
+#[async_trait]
+impl DeviceCodeTokenStore<App> for RacyTokens {
+    async fn exchange_device_code(
+        &self,
+        device_code: &str,
+        _authorization: &DeviceAuthorization<App>,
+        token: IssuedToken<App>,
+    ) -> Result<CodeExchange<App>, ServiceError> {
+        let Some(found) = self.devices.get_by_device_code(device_code).await? else {
+            return Ok(CodeExchange::Claimed);
+        };
+        YieldNow(false).await;
+        self.devices
+            .revoke(DeviceAuthorizationKey::of(&found))
+            .await?;
+        self.issue(token).await
+    }
+}
+
+#[async_trait]
+impl RefreshTokenStore<App> for RacyTokens {
+    async fn rotate(
+        &self,
+        current: &RefreshToken<App>,
+        next: RefreshToken<App>,
+    ) -> Result<Option<RefreshToken<App>>, ServiceError> {
+        let refresh = current.refresh_token.expose_secret();
+        if self.inner.get_refresh_token(refresh).await?.is_none() {
+            return Ok(None);
+        }
+        YieldNow(false).await;
+        self.inner
+            .revoke(refresh, TokenTypeHint::RefreshToken)
+            .await?;
+        Ok(Some(self.inner.save_refresh_token(next).await?))
+    }
+
+    async fn has_live_refresh_token(&self, family_id: &str) -> Result<bool, ServiceError> {
+        self.inner.has_live_refresh_token(family_id).await
+    }
+
+    async fn is_within_replay_grace(
+        &self,
+        tombstone: &RefreshToken<App>,
+        grace: Duration,
+    ) -> Result<bool, ServiceError> {
+        self.inner.is_within_replay_grace(tombstone, grace).await
     }
 }

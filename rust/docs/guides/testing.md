@@ -231,6 +231,13 @@ run_token_store_contract_tests!(PostgresFixture, tokio::test);
 | Client `AuthRequestStorage`, `DiscoveryCache`, DPoP token storage (`client`) | `run_auth_request_storage_contract_tests!`, `run_discovery_cache_contract_tests!`, `run_dpop_token_storage_contract_tests!` |
 | Identity stores (`identity`)                | `run_identity_user_store_contract_tests!`, `run_mfa_store_contract_tests!`, `run_passkey_store_contract_tests!`, `run_otp_store_contract_tests!`, and the rest in `contract` |
 
+For stores several workers share through their own database connections,
+implement `ClaimFixture::open_handle` to return a `StoreHandle` onto the same
+database through new connections; dropping it closes them. The code exchange,
+device code exchange and token rotation suites then check that what one
+connection saved survives it closing, and that eight connections claiming one
+code, device code or refresh token at once hand it to exactly one.
+
 The crate's own `tests/memory_contracts.rs` runs every suite against the
 in-memory stores, and is a complete fixture to copy from.
 

@@ -269,6 +269,7 @@ runTokenGeneratorContractTests<{ client: TestClient; user: TestUser }>({
 runTokenRotationContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "MemoryTokenStore satisfies the rotate contract",
   rotateAwaitsBarrier: false,
+  openHandle: (services) => services,
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
     const clientService = new MemoryClientService<{
@@ -299,6 +300,7 @@ runCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
     "MemoryTokenStore paired with its code store satisfies the exchangeCode contract",
   supportedResource: "https://api.example.com/inventory",
   exchangeAwaitsBarrier: false,
+  openHandle: (services) => services,
   makeServices: () => {
     const userService = new MemoryUserService<TestUser>();
     const clientService = new MemoryClientService<{

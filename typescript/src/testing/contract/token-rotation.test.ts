@@ -140,7 +140,13 @@ describe("runTokenRotationContractTests with default options", () => {
       );
     }
     expect(
-      run.tests.filter((test) => test.status === "skipped"),
+      run.tests.filter(
+        (test) =>
+          test.status === "skipped" &&
+          !test.fullName.endsWith(
+            "independent handles not run across independent handles — a refresh token's survival and single rotation across workers is not covered (no openHandle)",
+          ),
+      ),
       "a held case must fail, never skip, when the store is not opted out",
     ).toStrictEqual([]);
   });
@@ -179,4 +185,28 @@ describe("runTokenRotationContractTests catches a store whose racing call arrive
       ).toStrictEqual([...failing].sort());
     });
   }
+});
+
+describe("runTokenRotationContractTests with openHandle", () => {
+  it("fails durable stores that lose a refresh token with its handle or rotate it on two handles", async () => {
+    const run = await runSuiteInChild(
+      "src/testing/contract/_test_handle_token_rotation.ts",
+    );
+    const failed = run.tests
+      .filter((test) => test.status === "failed")
+      .map((test) => test.fullName)
+      .sort();
+
+    expect(
+      run.exitCode,
+      `the suite must fail these stores:\n${run.output}`,
+    ).not.toBe(0);
+    expect(failed).toStrictEqual(
+      [
+        "a durable token store that keeps refresh tokens in each handle independent handles rotates a refresh token saved through one handle after that handle closes",
+        "a durable token store that keeps refresh tokens in each handle independent handles gives a refresh token exactly one successor across 8 independent handles rotating it at once",
+        "a durable store whose rotate reads the parent, yields, then revokes it independent handles gives a refresh token exactly one successor across 8 independent handles rotating it at once",
+      ].sort(),
+    );
+  });
 });
