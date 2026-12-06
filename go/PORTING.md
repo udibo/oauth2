@@ -31,6 +31,16 @@ every exit. A failed insertion therefore permits a retry.
 `contracttest.HeldClaims` lets adapters exercise the split between claim and
 insert, including rollback and an overlapping refresh through the grant.
 
+### Resource authorization
+
+`RequireConditions` installs checks after bearer or DPoP authentication.
+The handler evaluates delegated scope first, followed by organization,
+issuer-wide roles, organization roles and permissions. Scope denial uses the
+RFC 6750 challenge. A failed role or permission returns
+`insufficient_permissions` without a bearer challenge. `RequestAuthorization`
+exposes the same verified claims to handlers. A custom scope predicate can
+expand an existing grant only when the token contains at least one scope.
+
 ## Verification
 
 Run these commands from `go/` with shell pipeline failure propagation enabled.
