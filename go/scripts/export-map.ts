@@ -47,6 +47,8 @@ const contractInputs: Record<string, string> = {
 };
 
 const implemented: Record<string, string> = {
+  AuthorizationCodeGrant: "AuthorizationCodeGrant (PKCE required for every authorization-code client)",
+  AuthorizationCodeGrantOptions: "AuthorizationCodeGrant hooks; confidential clients must authenticate at the token endpoint",
   DEFAULT_PROXY_FORWARD_HEADERS: "bff.DefaultProxyForwardHeaders", HonoBffProxyOptions: "bff.ProxyOptions and Options.ProxyBase",
   BoundedSessionStore: "bff.BoundedSessionStore", DEFAULT_SESSION_MAX_AGE_MS: "bff.DefaultSessionMaxAge",
   sessionStoreMaxAgeMs: "bff.SessionStoreMaxAge", MemorySessionStoreOptions: "clock and maximum age passed to bff.NewMemorySessionStore",
@@ -353,11 +355,6 @@ const implemented: Record<string, string> = {
   runDpopReplayStoreContractTests: "contracttest.DPoPReplayStore",
   runTokenReaderContractTests: "contracttest.TokenReader",
 };
-const partial: Record<string, [string, number]> = {
-  AuthorizationCodeGrant: ["AuthorizationCodeGrant (mandatory PKCE)", 613],
-  AuthorizationCodeGrantOptions: ["AuthorizationCodeGrant, including Authenticate, Consent and IssueCode (mandatory PKCE)", 613],
-};
-
 function issue(n: number): string {
   return `[#${n}](https://github.com/udibo/oauth2/issues/${n})`;
 }
@@ -371,7 +368,6 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (/^(IndexedDB|SessionStorage|LocalStorage|Browser)/.test(name) && file.startsWith("client/")) {
     return ["Browser API", "TypeScript"];
   }
-  if (Object.hasOwn(partial, name)) return [partial[name][0], `Partial · ${issue(partial[name][1])}`];
   if (specifier.includes("/hono/bff")) return ["Pending", issue(432)];
   if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Framework-specific adapter", issue(434)];
   if (specifier.includes("/testing/contract")) return ["Pending", issue(423)];
@@ -389,13 +385,13 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
 const root = fileURLToPath(new URL("../../typescript/", import.meta.url));
 const symbols = publicSymbols(root);
 const names = new Set(symbols.map((s) => s.name));
-for (const name of [...Object.keys(implemented), ...Object.keys(partial)]) {
+for (const name of Object.keys(implemented)) {
   if (!names.has(name)) throw new Error(`Go mapping refers to an unknown TypeScript export: ${name}`);
 }
 const lines = [
   "# TypeScript to Go export map", "",
   `This inventory covers ${symbols.length} public TypeScript exports, grouped by import path. Go names refer to ` +
-    "the root oauth2 package unless a different package is named. Partial entries link to the remaining work. " +
+    "the root oauth2 package unless a different package is named. " +
     "Browser components use the TypeScript implementation.", "",
   "Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.", "",
 ];
