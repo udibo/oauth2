@@ -2478,83 +2478,125 @@ mod spec {
                         not_registered(PasskeyRegistrationFailureReason::Invalid)
                     );
                 }
+                let key = authenticator();
+                let passkey = register(&setup().passkeys, &key);
+                let stored = setup();
+                block_on(
+                    stored.store.add_passkey(
+                        &Passkey {
+                            public_key: TestCbor::Map(vec![
+                                (TestCbor::Int(1), TestCbor::Int(3)),
+                                (TestCbor::Int(3), TestCbor::Int(-257)),
+                                (TestCbor::Int(-1), TestCbor::Bytes(modulus(128, 0))),
+                                (TestCbor::Int(-2), TestCbor::Bytes(vec![1, 0, 1])),
+                            ])
+                            .encode(),
+                            ..passkey
+                        },
+                        25,
+                    ),
+                )
+                .unwrap();
+                assert_eq!(
+                    sign_in_with(&stored.passkeys, &key, Default::default(), None).unwrap(),
+                    refused(PasskeyVerifyFailureReason::Invalid)
+                );
             }
             "cross-origin-refused" => {
                 let portal = "https://portal.example.net";
-                for top_origins in [None, Some(vec![portal])] {
-                    let party = match &top_origins {
-                        None => rp(),
-                        Some(top_origins) => rp().with_top_origins(top_origins.clone()),
-                    };
-                    let setup = setup();
-                    let key = authenticator();
-                    let registered = block_on(async {
-                        let ceremony = setup
-                            .passkeys
-                            .start_registration(&party, &ada())
-                            .await
-                            .unwrap();
-                        let response = key
-                            .register(
-                                &ceremony.options,
-                                TestPasskeyRegisterOptions {
-                                    top_origin: Some(portal.to_owned()),
-                                    ..Default::default()
-                                },
-                            )
-                            .unwrap();
-                        setup
-                            .passkeys
-                            .finish_registration(
-                                &party,
-                                &ceremony.ceremony_id,
-                                ADA,
-                                &response,
-                                None,
-                            )
-                            .await
-                            .unwrap()
-                    });
-                    if top_origins.is_none() {
-                        assert_eq!(
-                            registered,
-                            not_registered(PasskeyRegistrationFailureReason::Invalid)
-                        );
-                        continue;
-                    }
-                    assert!(matches!(registered, PasskeyRegistration::Registered { .. }));
-                    let sign_in_under = |top_origin: &str| {
+                let refused_corners = [
+                    (None, Some(true)),
+                    (Some(portal), Some(false)),
+                    (Some("https://evil.example"), None),
+                ];
+                let register_under =
+                    |setup: &Setup,
+                     party: &PasskeyRelyingParty,
+                     key: &TestPasskeyAuthenticator,
+                     (top_origin, cross_origin): (Option<&str>, Option<bool>)| {
                         block_on(async {
                             let ceremony = setup
                                 .passkeys
-                                .start_authentication(&party, None)
+                                .start_registration(party, &ada())
                                 .await
                                 .unwrap();
                             let response = key
-                                .authenticate(
+                                .register(
                                     &ceremony.options,
-                                    TestPasskeyAuthenticateOptions {
-                                        top_origin: Some(top_origin.to_owned()),
+                                    TestPasskeyRegisterOptions {
+                                        top_origin: top_origin.map(str::to_owned),
+                                        cross_origin,
                                         ..Default::default()
                                     },
                                 )
                                 .unwrap();
                             setup
                                 .passkeys
-                                .finish_authentication(
-                                    &party,
+                                .finish_registration(
+                                    party,
                                     &ceremony.ceremony_id,
+                                    ADA,
                                     &response,
-                                    FinishPasskeyAuthentication::default(),
+                                    None,
                                 )
                                 .await
                                 .unwrap()
                         })
                     };
-                    assert!(verified(&sign_in_under(portal)));
+                assert_eq!(
+                    register_under(&setup(), &rp(), &authenticator(), (Some(portal), None)),
+                    not_registered(PasskeyRegistrationFailureReason::Invalid)
+                );
+                let party = rp().with_top_origins([portal]).unwrap();
+                let setup = setup();
+                let key = authenticator();
+                assert!(matches!(
+                    register_under(&setup, &party, &key, (Some(portal), None)),
+                    PasskeyRegistration::Registered { .. }
+                ));
+                for corner in refused_corners {
                     assert_eq!(
-                        sign_in_under("https://evil.example"),
-                        refused(PasskeyVerifyFailureReason::Invalid)
+                        register_under(&setup, &party, &key, corner),
+                        not_registered(PasskeyRegistrationFailureReason::Invalid),
+                        "{corner:?}"
+                    );
+                }
+                let sign_in_under = |(top_origin, cross_origin): (Option<&str>, Option<bool>)| {
+                    block_on(async {
+                        let ceremony = setup
+                            .passkeys
+                            .start_authentication(&party, None)
+                            .await
+                            .unwrap();
+                        let response = key
+                            .authenticate(
+                                &ceremony.options,
+                                TestPasskeyAuthenticateOptions {
+                                    top_origin: top_origin.map(str::to_owned),
+                                    cross_origin,
+                                    ..Default::default()
+                                },
+                            )
+                            .unwrap();
+                        setup
+                            .passkeys
+                            .finish_authentication(
+                                &party,
+                                &ceremony.ceremony_id,
+                                &response,
+                                FinishPasskeyAuthentication::default(),
+                            )
+                            .await
+                            .unwrap()
+                    })
+                };
+                assert!(verified(&sign_in_under((Some(portal), None))));
+                assert!(verified(&sign_in_under((None, None))));
+                for corner in refused_corners {
+                    assert_eq!(
+                        sign_in_under(corner),
+                        refused(PasskeyVerifyFailureReason::Invalid),
+                        "{corner:?}"
                     );
                 }
             }
@@ -2613,6 +2655,28 @@ mod spec {
             }
             other => panic!("no probe for the passkey rule {other}"),
         }
+    }
+
+    #[test]
+    fn refuses_top_origins_that_are_not_serialised_origins() {
+        for top_origin in [
+            "https://app.example.net/",
+            "HTTPS://app.example.net",
+            "https://app.example.net/embed",
+            "app.example.net",
+            "ftp://app.example.net",
+        ] {
+            assert_eq!(
+                rp().with_top_origins([top_origin]).unwrap_err(),
+                PasskeyConfigError::TopOrigin(top_origin.to_owned())
+            );
+        }
+        assert_eq!(
+            rp().with_top_origins(["http://localhost:8080"])
+                .unwrap()
+                .top_origins(),
+            ["http://localhost:8080"]
+        );
     }
 
     #[test]

@@ -120,6 +120,9 @@ pub enum PasskeyConfigError {
     NoAlgorithms,
     /// The algorithm list names one algorithm twice.
     RepeatedAlgorithm(PasskeyAlgorithm),
+    /// A top origin is not a serialised http or https origin, such as
+    /// `https://app.example.net` with no path or trailing slash.
+    TopOrigin(String),
 }
 
 impl fmt::Display for PasskeyConfigError {
@@ -130,6 +133,10 @@ impl fmt::Display for PasskeyConfigError {
             Self::NoAlgorithms => {
                 f.write_str("algorithms must list at least one passkey algorithm")
             }
+            Self::TopOrigin(origin) => write!(
+                f,
+                "relyingParty.topOrigins must hold serialised origins such as https://app.example.net: {origin}"
+            ),
             Self::RepeatedAlgorithm(algorithm) => {
                 write!(f, "passkey algorithm listed twice: {}", algorithm.as_str())
             }
@@ -180,14 +187,28 @@ impl PasskeyRelyingParty {
     /// response from an iframe (`crossOrigin` true) is accepted only when its
     /// `topOrigin` is one of these. None by default, so a ceremony embedded
     /// in another site's page is refused. A browser that does not report
-    /// `topOrigin` cannot complete a cross-origin ceremony at all.
-    #[must_use]
+    /// `topOrigin` cannot complete a cross-origin ceremony at all. The
+    /// browser's permissions policy must also allow the embedded ceremony;
+    /// this check is a second layer on what the browser reports.
+    ///
+    /// # Errors
+    ///
+    /// [`PasskeyConfigError::TopOrigin`] for an entry that is not a
+    /// serialised http or https origin (`https://app.example.net`, with no
+    /// path or trailing slash), since the match is exact.
     pub fn with_top_origins(
         mut self,
         top_origins: impl IntoIterator<Item = impl Into<String>>,
-    ) -> Self {
-        self.top_origins = top_origins.into_iter().map(Into::into).collect();
-        self
+    ) -> Result<Self, PasskeyConfigError> {
+        let top_origins: Vec<String> = top_origins.into_iter().map(Into::into).collect();
+        if let Some(bad) = top_origins
+            .iter()
+            .find(|origin| !is_serialised_origin(origin))
+        {
+            return Err(PasskeyConfigError::TopOrigin(bad.clone()));
+        }
+        self.top_origins = top_origins;
+        Ok(self)
     }
 
     /// The RP ID.
@@ -1043,6 +1064,12 @@ fn descriptor(passkey: &Passkey) -> PublicKeyCredentialDescriptor {
 
 /// Trimmed, cut at 64 Unicode scalar values without splitting one, and
 /// `Passkey` when empty.
+fn is_serialised_origin(origin: &str) -> bool {
+    url::Url::parse(origin).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https") && url.origin().ascii_serialization() == origin
+    })
+}
+
 fn normalize_name(name: Option<&str>) -> String {
     let trimmed: String = js_trim(name.unwrap_or_default())
         .chars()

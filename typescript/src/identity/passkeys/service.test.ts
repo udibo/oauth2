@@ -1401,10 +1401,20 @@ describe("PasskeyService management", () => {
         },
       });
     };
-    expect(await register({ crossOrigin: true })).toEqual({
-      registered: false,
-      reason: "invalid",
-    });
+    for (const extra of [{ crossOrigin: true }, { crossOrigin: "yes" }]) {
+      expect(await register(extra)).toEqual({
+        registered: false,
+        reason: "invalid",
+      });
+    }
+    expect(
+      (
+        await register({
+          crossOrigin: 1,
+          topOrigin: relyingParty.topOrigins[0],
+        })
+      ).registered,
+    ).toBe(true);
     expect(
       await register({
         crossOrigin: false,
@@ -1419,6 +1429,39 @@ describe("PasskeyService management", () => {
         })
       ).registered,
     ).toBe(true);
+  });
+
+  it("refuses top origins that are not serialised origins", async () => {
+    const { passkeys } = setup();
+    for (const topOrigin of [
+      "https://app.example.net/",
+      "HTTPS://app.example.net",
+      "https://app.example.net/embed",
+      "app.example.net",
+      "ftp://app.example.net",
+    ]) {
+      await rejection(
+        () =>
+          passkeys.startRegistration({
+            relyingParty: { ...RP, topOrigins: [topOrigin] },
+            user: ADA,
+          }),
+        TypeError,
+        "topOrigins",
+      );
+    }
+    const relyingParty = { ...RP, topOrigins: ["http://localhost:8080"] };
+    const { ceremonyId } = await passkeys.startAuthentication({ relyingParty });
+    await rejection(
+      () =>
+        passkeys.finishAuthentication({
+          relyingParty: { ...RP, topOrigins: ["https://app.example.net/"] },
+          ceremonyId,
+          response: {} as never,
+        }),
+      TypeError,
+      "topOrigins",
+    );
   });
 
   it("names the passkey amr value", () => {

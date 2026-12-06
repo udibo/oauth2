@@ -64,6 +64,11 @@ export interface TestPasskeyAuthenticateOptions {
    * under this top-level origin.
    */
   topOrigin?: string;
+  /**
+   * Report this `crossOrigin` value instead of the one `topOrigin` implies,
+   * as a browser that omits `topOrigin` or a misbehaving client would.
+   */
+  crossOrigin?: boolean;
   /** Report this sign count instead of the next one. */
   signCount?: number;
   /**
@@ -113,6 +118,11 @@ export interface TestPasskeyRegisterOptions {
    * under this top-level origin.
    */
   topOrigin?: string;
+  /**
+   * Report this `crossOrigin` value instead of the one `topOrigin` implies,
+   * as a browser that omits `topOrigin` or a misbehaving client would.
+   */
+  crossOrigin?: boolean;
 }
 
 interface HeldCredential extends TestPasskeyCredential {
@@ -221,6 +231,7 @@ export class TestPasskeyAuthenticator {
       options.challenge,
       overrides.origin ?? this.#origin,
       overrides.topOrigin,
+      overrides.crossOrigin,
     );
     const attestationObject = encodeCbor(
       new Map<string, unknown>([
@@ -285,6 +296,7 @@ export class TestPasskeyAuthenticator {
       options.challenge,
       overrides.origin ?? this.#origin,
       overrides.topOrigin,
+      overrides.crossOrigin,
     );
     const signed = concat(
       authenticatorData,
@@ -440,13 +452,16 @@ function clientData(
   challenge: string,
   origin: string,
   topOrigin: string | undefined,
+  crossOrigin: boolean | undefined,
 ): Uint8Array {
   return new TextEncoder().encode(
-    JSON.stringify(
-      topOrigin === undefined
-        ? { type, challenge, origin, crossOrigin: false }
-        : { type, challenge, origin, crossOrigin: true, topOrigin },
-    ),
+    JSON.stringify({
+      type,
+      challenge,
+      origin,
+      crossOrigin: crossOrigin ?? topOrigin !== undefined,
+      ...(topOrigin === undefined ? {} : { topOrigin }),
+    }),
   );
 }
 

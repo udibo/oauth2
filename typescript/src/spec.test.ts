@@ -1218,45 +1218,98 @@ describe("TypeScript matches spec/passkeys.yaml", () => {
           reason: "invalid",
         });
       }
+
+      const authenticator = new TestPasskeyAuthenticator({ origin });
+      const registered = await register(createPasskeys(), authenticator);
+      assert(registered.registered);
+      const store = new MemoryPasskeyStore();
+      await store.addPasskey(
+        {
+          ...registered.passkey,
+          publicKey: isoCBOR.encode(
+            new Map<number, unknown>([
+              [1, 3],
+              [3, -257],
+              [-1, modulus(128)],
+              [-2, new Uint8Array([1, 0, 1])],
+            ]) as never,
+          ),
+        },
+        25,
+      );
+      const stored = createPasskeys({ store });
+      const { ceremonyId, options } = await stored.startAuthentication({
+        relyingParty,
+      });
+      expect(
+        await stored.finishAuthentication({
+          relyingParty,
+          ceremonyId,
+          response: await authenticator.authenticate(options),
+        }),
+      ).toEqual({ valid: false, reason: "invalid" });
     },
     "cross-origin-refused": async () => {
       const portal = "https://portal.example.net";
-      for (const topOrigins of [undefined, [portal]]) {
-        const party = {
-          ...relyingParty,
-          ...(topOrigins ? { topOrigins } : {}),
-        };
-        const passkeys = createPasskeys();
-        const authenticator = new TestPasskeyAuthenticator({ origin });
-        const registration = await passkeys.startRegistration({
+      type Corner = { topOrigin?: string; crossOrigin?: boolean };
+      const refusedCorners: Corner[] = [
+        { crossOrigin: true },
+        { topOrigin: portal, crossOrigin: false },
+        { topOrigin: "https://evil.example" },
+      ];
+      const plain = createPasskeys();
+      const plainRegistration = await plain.startRegistration({
+        relyingParty,
+        user,
+      });
+      expect(
+        await plain.finishRegistration({
+          relyingParty,
+          ceremonyId: plainRegistration.ceremonyId,
+          userId: user.id,
+          response: await new TestPasskeyAuthenticator({ origin }).register(
+            plainRegistration.options,
+            { topOrigin: portal },
+          ),
+        }),
+      ).toEqual({ registered: false, reason: "invalid" });
+
+      const party = { ...relyingParty, topOrigins: [portal] };
+      const passkeys = createPasskeys();
+      const authenticator = new TestPasskeyAuthenticator({ origin });
+      const registerWith = async (corner: Corner) => {
+        const { ceremonyId, options } = await passkeys.startRegistration({
           relyingParty: party,
           user,
         });
-        const registered = await passkeys.finishRegistration({
+        return await passkeys.finishRegistration({
           relyingParty: party,
-          ceremonyId: registration.ceremonyId,
+          ceremonyId,
           userId: user.id,
-          response: await authenticator.register(registration.options, {
-            topOrigin: portal,
-          }),
+          response: await authenticator.register(options, corner),
         });
-        expect(registered.registered).toBe(topOrigins !== undefined);
-        if (!registered.registered) {
-          expect(registered).toEqual({ registered: false, reason: "invalid" });
-          continue;
-        }
-        const signIn = async (topOrigin: string) => {
-          const { ceremonyId, options } = await passkeys.startAuthentication({
-            relyingParty: party,
-          });
-          return await passkeys.finishAuthentication({
-            relyingParty: party,
-            ceremonyId,
-            response: await authenticator.authenticate(options, { topOrigin }),
-          });
-        };
-        expect((await signIn(portal)).valid).toBe(true);
-        expect(await signIn("https://evil.example")).toEqual({
+      };
+      expect((await registerWith({ topOrigin: portal })).registered).toBe(true);
+      for (const corner of refusedCorners) {
+        expect(await registerWith(corner)).toEqual({
+          registered: false,
+          reason: "invalid",
+        });
+      }
+      const signInWith = async (corner: Corner) => {
+        const { ceremonyId, options } = await passkeys.startAuthentication({
+          relyingParty: party,
+        });
+        return await passkeys.finishAuthentication({
+          relyingParty: party,
+          ceremonyId,
+          response: await authenticator.authenticate(options, corner),
+        });
+      };
+      expect((await signInWith({ topOrigin: portal })).valid).toBe(true);
+      expect((await signInWith({})).valid).toBe(true);
+      for (const corner of refusedCorners) {
+        expect(await signInWith(corner)).toEqual({
           valid: false,
           reason: "invalid",
         });

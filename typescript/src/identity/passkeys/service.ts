@@ -77,7 +77,11 @@ export interface PasskeyRelyingParty {
    * from an iframe (`crossOrigin` true) is accepted only when its
    * `topOrigin` is one of these. Empty by default, so a ceremony embedded in
    * another site's page is refused. A browser that does not report
-   * `topOrigin` cannot complete a cross-origin ceremony at all.
+   * `topOrigin` cannot complete a cross-origin ceremony at all. Each entry
+   * must be a serialised http or https origin such as
+   * `https://app.example.net`, with no path or trailing slash. The browser's
+   * permissions policy must also allow the embedded ceremony; this check is
+   * a second layer on what the browser reports.
    */
   topOrigins?: readonly string[];
 }
@@ -579,8 +583,9 @@ export class PasskeyService {
    * @throws {IdentityError} `passkey_limit_reached` when the user already
    * holds the maximum number of passkeys.
    * @throws {TypeError} when the user id is longer than 64 UTF-8 bytes, the
-   * relying party lists no origins, or the runtime cannot verify a configured
-   * ML-DSA algorithm.
+   * relying party lists no origins or a top origin that is not a serialised
+   * http or https origin, or the runtime cannot verify a configured ML-DSA
+   * algorithm.
    */
   async startRegistration(
     options: StartPasskeyRegistrationOptions,
@@ -641,12 +646,14 @@ export class PasskeyService {
    * The passkey is stored as unattested and no authenticator is preferred.
    *
    * @throws {TypeError} when the runtime cannot verify a configured ML-DSA
-   * algorithm; the challenge is left unspent.
+   * algorithm, or the relying party lists a top origin that is not a
+   * serialised http or https origin; the challenge is left unspent.
    */
   async finishRegistration(
     options: FinishPasskeyRegistrationOptions,
   ): Promise<PasskeyRegistration> {
     const { relyingParty, userId } = options;
+    assertTopOrigins(relyingParty);
     await this.#assertRuntimeSupportsAlgorithms();
     const challenge = await this.#takeChallenge(options.ceremonyId);
     if (!challenge) {
@@ -717,6 +724,8 @@ export class PasskeyService {
    *
    * @throws {IdentityError} `passkey_not_registered` when `userId` is given
    * and the user has no passkey under this relying party.
+   * @throws {TypeError} when the relying party lists no origins or a top
+   * origin that is not a serialised http or https origin.
    */
   async startAuthentication(
     options: StartPasskeyAuthenticationOptions,
@@ -761,11 +770,14 @@ export class PasskeyService {
    *
    * @throws {IdentityError} `rate_limited` when a `rateLimiter` is configured,
    * `protectionMode` is `"enforce"`, and the limit is hit.
+   * @throws {TypeError} when the relying party lists a top origin that is
+   * not a serialised http or https origin; the challenge is left unspent.
    */
   async finishAuthentication(
     options: FinishPasskeyAuthenticationOptions,
   ): Promise<PasskeyVerification> {
     const { relyingParty, response } = options;
+    assertTopOrigins(relyingParty);
     const challenge = await this.#takeChallenge(options.ceremonyId);
     const credentialId = credentialIdOf(response);
     const expectedUserId = options.userId;
@@ -814,7 +826,10 @@ export class PasskeyService {
         boundUserId ?? passkey.userId,
       );
     }
-    if (!crossOriginAllowed(response, relyingParty)) {
+    if (
+      !crossOriginAllowed(response, relyingParty) ||
+      !rsaKeySizeAllowed(passkey.publicKey)
+    ) {
       return await this.#verifyFailed("invalid", credentialId, passkey.userId);
     }
     let verified;
@@ -1103,21 +1118,40 @@ function bitLength(bytes: Uint8Array): number {
   return (bytes.length - start - 1) * 8 + (32 - Math.clz32(bytes[start]!));
 }
 
+function rsaKeySizeAllowed(publicKey: Uint8Array): boolean {
+  let key: Map<number, unknown>;
+  try {
+    key = decodeCredentialPublicKey(new Uint8Array(publicKey)) as Map<
+      number,
+      unknown
+    >;
+  } catch {
+    return true;
+  }
+  if (key.get(COSE_KEY_TYPE) !== 3) return true;
+  const modulus = key.get(COSE_KEY_CURVE_OR_PUBLIC);
+  return (
+    modulus instanceof Uint8Array &&
+    bitLength(modulus) >= RSA_MIN_BITS &&
+    bitLength(modulus) <= RSA_MAX_BITS
+  );
+}
+
 function crossOriginAllowed(
   response: { response?: { clientDataJSON?: unknown } },
   relyingParty: PasskeyRelyingParty,
 ): boolean {
   const encoded = response?.response?.clientDataJSON;
-  if (typeof encoded !== "string") return true;
+  if (typeof encoded !== "string") return false;
   let clientData: unknown;
   try {
     clientData = JSON.parse(
       new TextDecoder().decode(isoBase64URL.toBuffer(encoded)),
     );
   } catch {
-    return true;
+    return false;
   }
-  if (typeof clientData !== "object" || clientData === null) return true;
+  if (typeof clientData !== "object" || clientData === null) return false;
   const { crossOrigin, topOrigin } = clientData as {
     crossOrigin?: unknown;
     topOrigin?: unknown;
@@ -1181,6 +1215,26 @@ function assertRelyingParty(relyingParty: PasskeyRelyingParty): void {
   if (!relyingParty.id || relyingParty.origins.length === 0) {
     throw new TypeError("relyingParty needs an id and at least one origin");
   }
+  assertTopOrigins(relyingParty);
+}
+
+function assertTopOrigins(relyingParty: PasskeyRelyingParty): void {
+  for (const origin of relyingParty.topOrigins ?? []) {
+    if (!isSerialisedOrigin(origin)) {
+      throw new TypeError(
+        `relyingParty.topOrigins must hold serialised origins such as https://app.example.net: ${origin}`,
+      );
+    }
+  }
+}
+
+function isSerialisedOrigin(origin: unknown): boolean {
+  if (typeof origin !== "string" || !URL.canParse(origin)) return false;
+  const url = new URL(origin);
+  return (
+    (url.protocol === "https:" || url.protocol === "http:") &&
+    url.origin === origin
+  );
 }
 
 function normalizeName(name: string | undefined): string {

@@ -51,10 +51,10 @@ rules:
     reference: https://www.w3.org/TR/webauthn-3/#sctn-registering-a-new-credential
   - id: rsa-key-size
     rule: >-
-      Refuse a registration whose RS256 credential key has a modulus under
-      2048 or over 8192 bits, leading zero bytes not counted. The failure
-      reason is "invalid". A stored key outside these bounds may be refused
-      at sign-in by a language whose crypto enforces them.
+      Refuse an RS256 credential key whose modulus is under 2048 or over
+      8192 bits, leading zero bytes not counted, at registration and at
+      sign-in (a stored key outside the bounds no longer signs in). The
+      failure reason is "invalid" in both ceremonies.
     reference: https://www.w3.org/TR/webauthn-3/#sctn-alg-identifier
   - id: cross-origin-refused
     rule: >-
@@ -62,12 +62,16 @@ rules:
       crossOrigin or a truthy topOrigin, unless crossOrigin is truthy and
       topOrigin is a string equal to one of the relying party's allowed top
       origins (none by default). A cross-origin response without topOrigin
-      is refused. The failure reason is "invalid".
+      is refused. The failure reason is "invalid". Each allowed top origin
+      must be a serialised http or https origin (no path, no trailing slash,
+      lower-case scheme and host), checked when the relying party is
+      configured.
     reference: https://www.w3.org/TR/webauthn-3/#dom-collectedclientdata-toporigin
   - id: user-verification-required
     rule: >-
       When the service is configured to require user verification, the
       registration and sign-in options ask for userVerification "required",
       and a registration or assertion whose authenticator data lacks the UV
-      flag is refused with the failure reason "invalid".
+      flag is refused with the failure reason "invalid". Turning it on
+      locks out stored passkeys whose authenticator cannot verify the user.
     reference: https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion
