@@ -64,21 +64,27 @@ func (c *DirectClient) authorize(ctx context.Context, redirectURI string, scope 
 			return nil, errors.New("redirect URI includes a response parameter")
 		}
 	}
-	fields, err := c.Discover(ctx)
-	if err != nil {
-		return nil, err
-	}
-	target := memberString(fields, "authorization_endpoint")
-	if err := safeEndpoint(target, c.options.AllowLoopbackHTTP); err != nil {
-		return nil, err
+	target := c.options.AuthorizationEndpoint
+	var fields map[string]json.RawMessage
+	if target == "" {
+		fields, err = c.Discover(ctx)
+		if err != nil {
+			return nil, err
+		}
+		target = memberString(fields, "authorization_endpoint")
+		if err := safeEndpoint(target, c.options.AllowLoopbackHTTP); err != nil {
+			return nil, err
+		}
 	}
 	u, _ := url.Parse(target)
 	query, err := url.ParseQuery(u.RawQuery)
 	if err != nil {
 		return nil, err
 	}
-	p := &pendingAuthorization{client: c, state: NewVerifier(), verifier: NewVerifier(), redirect: redirectURI, issuer: memberString(fields, "issuer"), expires: c.options.Clock().Add(authRequestLifetime)}
-	if v := fields["authorization_response_iss_parameter_supported"]; v != nil {
+	p := &pendingAuthorization{client: c, state: NewVerifier(), verifier: NewVerifier(), redirect: redirectURI, issuer: c.options.Issuer, expires: c.options.Clock().Add(authRequestLifetime)}
+	if c.options.AuthorizationEndpoint != "" {
+		p.requireIssuer = c.options.RequireAuthorizationResponseIssuer == nil || *c.options.RequireAuthorizationResponseIssuer
+	} else if v := fields["authorization_response_iss_parameter_supported"]; v != nil {
 		var required *bool
 		if json.Unmarshal(v, &required) != nil || required == nil {
 			return nil, errors.New("invalid issuer response metadata")
@@ -274,7 +280,7 @@ func (c *DirectClient) Revoke(ctx context.Context, token, hint string) (failure 
 	if token == "" {
 		return errors.New("missing token")
 	}
-	target, err := c.endpoint(ctx, "revocation_endpoint", "")
+	target, err := c.endpoint(ctx, "revocation_endpoint", c.options.RevocationEndpoint)
 	if err != nil {
 		return err
 	}
@@ -335,7 +341,28 @@ func (c *DirectClient) DoResource(ctx context.Context, req *http.Request, resour
 	default:
 		return nil, errors.New("token binding mismatch")
 	}
-	return c.http.Do(out)
+	res, err := c.http.Do(out)
+	if err != nil || c.options.DPoPKey == nil || res.StatusCode != http.StatusUnauthorized || !reportsChallengeError(res.Header.Values("WWW-Authenticate"), "DPoP", "use_dpop_nonce") {
+		return res, err
+	}
+	nonces := res.Header.Values("DPoP-Nonce")
+	if len(nonces) != 1 || nonces[0] == "" || out.Body != nil && out.Body != http.NoBody && out.GetBody == nil {
+		return res, nil
+	}
+	res.Body.Close()
+	retry := out.Clone(ctx)
+	proof, err := c.options.DPoPKey.Proof(c.options.Clock, retry.Method, retry.URL.String(), token.AccessToken, nonces[0])
+	if err != nil {
+		return nil, err
+	}
+	if out.GetBody != nil {
+		retry.Body, err = out.GetBody()
+		if err != nil {
+			return nil, err
+		}
+	}
+	retry.Header.Set("DPoP", proof)
+	return c.http.Do(retry)
 }
 
 // DoResourceWithRefresh retries once after the resource answers 401 with an
@@ -373,6 +400,9 @@ func (c *DirectClient) DoResourceWithRefresh(ctx context.Context, req *http.Requ
 // Split only outside quoted strings, so challenge descriptions cannot be
 // mistaken for authentication parameters or new challenges.
 func reportsInvalidToken(headers []string, scheme string) bool {
+	return reportsChallengeError(headers, scheme, "invalid_token")
+}
+func reportsChallengeError(headers []string, scheme, code string) bool {
 	for _, line := range headers {
 		active := false
 		for len(line) > 0 {
@@ -418,7 +448,7 @@ func reportsInvalidToken(headers []string, scheme string) bool {
 			k, v, ok := strings.Cut(field, "=")
 			if ok && active && strings.EqualFold(strings.TrimSpace(k), "error") {
 				v = strings.TrimSpace(v)
-				if v == "invalid_token" || v == `"invalid_token"` {
+				if v == code || v == `"`+code+`"` {
 					return true
 				}
 			}

@@ -49,6 +49,7 @@ const contractInputs: Record<string, string> = {
 const implemented: Record<string, string> = {
   DEFAULT_MAX_RETURN_TO_LENGTH: "bff.DefaultMaxReturnToLength", SafeReturnToOptions: "bff.ReturnToOptions",
   safeReturnTo: "bff.SafeReturnTo", LoginContinuationOptions: "bff.LoginContinuationOptions", loginContinuation: "bff.LoginContinuation",
+  AuthorizationServerEndpoints: "endpoint fields of DirectClientOptions",
   AccessTokenExtensions: "AccessTokenRequest.Actor and Confirmation", RefreshTokenRequest: "GrantSubject",
   AuthorizationCodeServiceDefaults: "AuthorizationCodeIssuer", authorizationCodeServiceDefaults: "NewAuthorizationCodeIssuer",
   AuthorizationCodeServiceDefaultsOptions: "clock and lifetime passed to NewAuthorizationCodeIssuer",
