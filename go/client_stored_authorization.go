@@ -27,6 +27,7 @@ func (c *DirectClient) authRequestKey(browserBinding, redirect, state string) st
 // ReplacesSession are host-supplied application values. Never trust them from
 // the inbound callback URL.
 type StoredAuthorizationOptions struct {
+	Origin                    string
 	Scope                     Scope
 	Extra                     map[string]string
 	ReturnTo, ReplacesSession string
@@ -46,14 +47,14 @@ func (c *DirectClient) AuthorizeStoredWithOptions(ctx context.Context, store Aut
 	if store == nil || browserBinding == "" {
 		return "", errors.New("authorization storage and browser binding required")
 	}
-	r, err := c.authorize(ctx, redirectURI, o.Scope, o.Extra, o.MaxAge)
+	r, err := c.AuthorizeWithOptions(ctx, LoginOptions{RedirectURI: redirectURI, Origin: o.Origin, Scope: o.Scope, Extra: o.Extra, MaxAge: o.MaxAge})
 	if err != nil {
 		return "", err
 	}
 	p := r.pending
 	key := c.authRequestKey(browserBinding, redirectURI, p.state)
 	row := AuthRequestRecord{
-		Binding: key, Issuer: p.issuer, RequireIssuer: new(p.requireIssuer),
+		Binding: key, Issuer: p.issuer, AlternateIssuer: p.alternateIssuer, RequireIssuer: new(p.requireIssuer),
 		CodeVerifier: p.verifier, Scope: o.Scope.String(), MaxAge: p.maxAge, ReturnTo: o.ReturnTo, ReplacesSession: o.ReplacesSession,
 		CreatedAt: p.expires.Add(-authRequestLifetime).UnixMilli(),
 	}
@@ -93,7 +94,7 @@ func (c *DirectClient) CallbackStoredResult(ctx context.Context, store AuthReque
 	if row == nil || row.Binding != key || row.Issuer == "" || strings.TrimSuffix(row.Issuer, "/") != strings.TrimSuffix(c.options.Issuer, "/") || row.RequireIssuer == nil || !ValidVerifier(row.CodeVerifier) || !row.live(c.options.Clock()) {
 		return nil, ErrInvalidCallback
 	}
-	p := &pendingAuthorization{client: c, state: state, verifier: row.CodeVerifier, redirect: redirectURI, issuer: row.Issuer, requireIssuer: *row.RequireIssuer, maxAge: row.MaxAge, expires: time.UnixMilli(row.CreatedAt).Add(authRequestLifetime)}
+	p := &pendingAuthorization{client: c, state: state, verifier: row.CodeVerifier, redirect: redirectURI, issuer: row.Issuer, alternateIssuer: row.AlternateIssuer, requireIssuer: *row.RequireIssuer, maxAge: row.MaxAge, expires: time.UnixMilli(row.CreatedAt).Add(authRequestLifetime)}
 	result, err = p.exchangeCallback(ctx, q)
 	if err != nil {
 		return nil, err

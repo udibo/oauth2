@@ -131,6 +131,12 @@ clock skew. A nonce policy can select authenticated token-endpoint clients.
 Resource requests pass no client and return HTTP 401 with the new nonce.
 The replay record remains live for the entire configured acceptance window.
 
+A client can set default authorization parameters and override them for an
+individual login. Protocol-owned parameter names are reserved in all ASCII
+cases. `LoginOptions.Origin` is a trusted deployment origin. Go keeps the
+explicit redirect URI intact, and records the alternate issuer with the
+pending request for callback validation even on a different instance.
+
 DPoP uses a P-256 signing key supplied by the application. Proofs bind the
 method, public URL and, for resource requests, the access token. The resource
 handler builds the expected URL from its configured public origin and checks

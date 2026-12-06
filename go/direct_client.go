@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -31,6 +32,8 @@ type IDTokenKeySet struct {
 // DirectClientOptions configures a confidential or public client for a trusted
 // issuer. Explicit endpoints are useful when discovery is unavailable.
 type DirectClientOptions struct {
+	// AuthorizationParams supplies provider parameters shared by sign-ins.
+	AuthorizationParams                                                             map[string]string
 	AuthorizationEndpoint, RevocationEndpoint, UserInfoEndpoint, EndSessionEndpoint string
 	// RequireAuthorizationResponseIssuer sets the RFC 9207 requirement for a
 	// fixed authorization endpoint. The default requires the configured issuer.
@@ -81,6 +84,10 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	if o.RequireAuthorizationResponseIssuer != nil && o.AuthorizationEndpoint == "" {
 		return nil, errors.New("issuer response override requires a fixed authorization endpoint")
 	}
+	if err := checkAuthorizationParams(o.AuthorizationParams); err != nil {
+		return nil, err
+	}
+	o.AuthorizationParams = maps.Clone(o.AuthorizationParams)
 	o.RequireAuthorizationResponseIssuer = copyPtr(o.RequireAuthorizationResponseIssuer)
 	if o.Issuer == "" && o.TokenEndpoint == "" && o.IntrospectionEndpoint == "" && o.DeviceAuthorizationEndpoint == "" && o.RevocationEndpoint == "" && o.UserInfoEndpoint == "" && o.EndSessionEndpoint == "" {
 		return nil, errors.New("issuer or explicit endpoint required")

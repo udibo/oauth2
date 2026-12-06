@@ -118,6 +118,8 @@ const implemented: Record<string, string> = {
   AuthRequestCookieOptions: "bff.BrowserCookieOptions and bff.Options", EncryptedCookieAuthRequestStorageOptions: "bff.EncryptedCookieOptions",
   SessionCookieTooLargeError: "bff.SessionCookieTooLargeError", BffCallbackError: "bff.CallbackError",
   HonoBffPaths: "bff.Paths", HonoBffCsrfOptions: "bff.CSRFOptions with origin checks",
+  LoginOptions: "LoginOptions and StoredAuthorizationOptions", VerifyIssuerOptions: "trusted origin argument to DirectClient.VerifyAuthorizationResponseIssuer",
+  AuthorizationRedirect: "AuthorizationRequest.URL and State", TokenResponse: "ClientToken and ClientExchange.Raw",
   AuthorizationCallbackResult: "ClientExchange from DirectClient.CallbackStoredResult",
   ExchangeOptions: "storage, browser binding and redirect parameters to DirectClient.CallbackStoredResult",
   RefreshExchangeOptions: "scope and refresh credential passed to DirectClient.RefreshResult",
@@ -328,7 +330,7 @@ const partial: Record<string, [string, number]> = {
 
   AuthorizationServer: ["AuthorizationServer", 427], AuthorizationServerOptions: ["AuthorizationServerOptions", 427],
   DirectClient: ["DirectClient", 424], DirectClientOptions: ["DirectClientOptions", 424],
-  TokenResponse: ["ClientToken", 424], AuthorizationRedirect: ["AuthorizationRequest", 424],
+
   ResourceServer: ["BearerHandler, DPoPHandler and RequestToken", 425],
   ResourceServerOptions: ["ResourceServerOptions", 425], AuthenticatedContext: ["RequestToken", 425],
   HonoResourceServer: ["net/http resource handlers", 425], ExpressResourceServer: ["net/http resource handlers", 425],
