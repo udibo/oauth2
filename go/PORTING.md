@@ -236,7 +236,13 @@ the injected clock, consumes a ceremony once, and binds it to the configured
 RP, host browser session, ceremony kind and expected user. It offers Ed25519,
 P-256 and RSA-SHA-256 credentials. The shared authenticator-data vector's
 strict Rust expectations describe Go's handling of the malformed Firefox
-117 key. ML-DSA verification remains tracked in #431.
+117 key. On Go 1.27 or later, `passkey.Options.Algorithms` can also opt in to
+ML-DSA-44, ML-DSA-65 and ML-DSA-87 through go-webauthn and crypto/mldsa.
+Go 1.26 refuses these configurations at startup. Changing registration
+preferences preserves sign-in with existing credentials on a capable runtime.
+Use `errors.Is` to distinguish a duplicate registration, unknown credential,
+counter regression or lost atomic update. Successful results include a copy
+of the credential for the host. The HTTP handler omits this copy from JSON.
 
 Registration asks for discoverable credentials with attestation set to none.
 It validates the attestation object's structure and ignores the statement.

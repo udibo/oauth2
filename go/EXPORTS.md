@@ -544,34 +544,34 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
-| `DEFAULT_PASSKEY_ALGORITHMS` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `FinishPasskeyAuthenticationOptions` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `FinishPasskeyRegistrationOptions` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
+| `DEFAULT_PASSKEY_ALGORITHMS` | passkey.DefaultAlgorithms | Available |
+| `FinishPasskeyAuthenticationOptions` | passkey.Service.FinishAuthentication arguments (host throttling) | Partial · [#431](https://github.com/udibo/oauth2/issues/431) |
+| `FinishPasskeyRegistrationOptions` | passkey.Service.FinishRegistration arguments | Available |
 | `MemoryPasskeyChallengeStore` | identity/passkey.MemoryStore | Available |
 | `MemoryPasskeyStore` | identity/passkey.MemoryStore | Available |
 | `Passkey` | identity/passkey.Credential | Available |
-| `PASSKEY_AMR` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
+| `PASSKEY_AMR` | passkey.AMR | Available |
 | `PasskeyAddResult` | identity/passkey.AddResult | Available |
-| `PasskeyAlgorithm` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyAuthenticationOptions` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyAuthenticationResponse` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyCeremony` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
+| `PasskeyAlgorithm` | passkey.Algorithm | Available |
+| `PasskeyAuthenticationOptions` | passkey.Ceremony.Options | Available |
+| `PasskeyAuthenticationResponse` | raw JSON passed to passkey.Service.FinishAuthentication | Available |
+| `PasskeyCeremony` | passkey.Ceremony | Available |
 | `PasskeyChallenge` | identity/passkey.Challenge | Available |
 | `PasskeyChallengeStore` | identity/passkey.ChallengeStore | Available |
-| `PasskeyRegistration` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyRegistrationFailureReason` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyRegistrationOptions` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyRegistrationResponse` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyRelyingParty` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
+| `PasskeyRegistration` | passkey.Verification and error | Available |
+| `PasskeyRegistrationFailureReason` | passkey.ErrExpired, ErrInvalid, ErrDuplicate and ErrLimit | Available |
+| `PasskeyRegistrationOptions` | passkey.Ceremony.Options | Available |
+| `PasskeyRegistrationResponse` | passkey.RegistrationResponse | Available |
+| `PasskeyRelyingParty` | passkey.Options RPID, Name and Origins | Available |
 | `PasskeyService` | identity/passkey.Service | Partial · [#431](https://github.com/udibo/oauth2/issues/431) |
 | `PasskeyServiceOptions` | identity/passkey.Options | Partial · [#431](https://github.com/udibo/oauth2/issues/431) |
 | `PasskeyStore` | identity/passkey.Store | Available |
 | `PasskeyUse` | identity/passkey.Use | Available |
-| `PasskeyUser` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyVerification` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `PasskeyVerifyFailureReason` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `StartPasskeyAuthenticationOptions` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
-| `StartPasskeyRegistrationOptions` | Pending | [#431](https://github.com/udibo/oauth2/issues/431) |
+| `PasskeyUser` | passkey.User | Available |
+| `PasskeyVerification` | passkey.Verification and error | Available |
+| `PasskeyVerifyFailureReason` | passkey.ErrExpired, ErrUnknown, ErrInvalid, ErrSignCount and ErrReplay | Available |
+| `StartPasskeyAuthenticationOptions` | passkey.Service.BeginAuthentication arguments | Available |
+| `StartPasskeyRegistrationOptions` | passkey.Service.BeginRegistration arguments | Available |
 
 ## `@udibo/oauth2/identity/migration`
 
