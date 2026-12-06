@@ -620,26 +620,26 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `HonoBffPaths` | bff.Paths | Available |
 | `HonoBffResourceServer` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `SessionCookieTooLargeError` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `AuthRequestCookieOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `AuthRequestCookieOptions` | bff.Options.InsecureLoopbackCookies | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `AuthRequestStorageFactory` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
 | `EncryptedCookieAuthRequestStorage` | bff.EncryptedCookieOptions and bff.CookieKeys | Available |
-| `encryptedCookieAuthRequestStorage` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `EncryptedCookieAuthRequestStorageOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `MemoryAuthRequestStorageFactory` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `DEFAULT_PROXY_FORWARD_HEADERS` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `HonoBffProxyOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `encryptedCookieAuthRequestStorage` | bff.Options.EncryptedCookies | Available |
+| `EncryptedCookieAuthRequestStorageOptions` | bff.EncryptedCookieOptions | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
+| `MemoryAuthRequestStorageFactory` | bff.Options.AuthRequests with oauth2.NewMemoryAuthRequestStorage | Available |
+| `DEFAULT_PROXY_FORWARD_HEADERS` | bff.DefaultProxyForwardHeaders | Available |
+| `HonoBffProxyOptions` | bff.ProxyOptions and Options.ProxyBase | Available |
 | `BackchannelLogoutStore` | bff.BackchannelLogoutStore | Available |
-| `BoundedSessionStore` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `DEFAULT_SESSION_MAX_AGE_MS` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `BoundedSessionStore` | bff.BoundedSessionStore | Available |
+| `DEFAULT_SESSION_MAX_AGE_MS` | bff.DefaultSessionMaxAge | Available |
 | `EncryptedCookieSessionStore` | bff.EncryptedCookieOptions and bff.CookieKeys | Available |
-| `EncryptedCookieSessionStoreOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `EncryptedCookieSessionStoreOptions` | bff.EncryptedCookieOptions and Options.SessionCookieMaxAge | Available |
 | `MemorySessionStore` | bff.MemorySessionStore | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
-| `MemorySessionStoreOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `RefreshLease` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `RefreshLockStore` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `MemorySessionStoreOptions` | clock and maximum age passed to bff.NewMemorySessionStore | Available |
+| `RefreshLease` | bff.SessionLease | Available |
+| `RefreshLockStore` | bff.SessionStore.WithRefreshLock | Available |
 | `SessionData` | bff.Session | Available |
 | `SessionStore` | bff.SessionStore | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
-| `sessionStoreMaxAgeMs` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `sessionStoreMaxAgeMs` | bff.SessionStoreMaxAge | Available |
 | `supportsBackchannelLogout` | bff.BackchannelLogoutOptions.Store (required interface) | Available |
 
 ## `@udibo/oauth2/hono/bff/testing`

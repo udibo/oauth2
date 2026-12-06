@@ -28,6 +28,22 @@ type SessionStore interface {
 	Destroy(context.Context, string) error
 	WithRefreshLock(ctx context.Context, cookie string, fn func(SessionLease) error) error
 }
+
+// BoundedSessionStore advertises the maximum age it enforces, including after refresh.
+type BoundedSessionStore interface {
+	SessionStore
+	MaxAge() time.Duration
+}
+
+// SessionStoreMaxAge returns the absolute lifetime advertised by a session store.
+func SessionStoreMaxAge(store SessionStore) (time.Duration, bool) {
+	bounded, ok := store.(BoundedSessionStore)
+	if !ok {
+		return 0, false
+	}
+	return bounded.MaxAge(), true
+}
+
 type sessionRow struct {
 	logout   LogoutBinding
 	data     []byte

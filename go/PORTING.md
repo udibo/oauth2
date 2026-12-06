@@ -366,6 +366,13 @@ of that owner's ID.
 
 ## Backend for frontend
 
+The BFF proxy uses `Options.ProxyBase` and `ProxyOptions` for its fixed
+upstream, mount, prefix handling, request header allowlist and retry policy.
+It drops the session cookie, proof and CSRF headers, caller authorization,
+and connection-specific fields on every request. Repeated allowed fields
+keep their order. `BoundedSessionStore.MaxAge` lets the handler reject a
+browser cookie lifetime shorter than the store's advertised lifetime.
+
 `bff.Handler` serves login, callback, session and logout under `/auth`.
 The browser receives an opaque Secure, HttpOnly cookie with SameSite=Lax by
 default. Applications may set `SessionCookieSameSite`. The pending cookie
