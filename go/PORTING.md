@@ -223,6 +223,11 @@ requires a current ID token and a registered relying party.
 `AuthorizationServer` implements `http.Handler`. Its built-in slots accept
 authorization code, device code, refresh token, client credentials, password and token exchange. The constructor
 resolves each grant's dependencies once and requires its atomic store slice.
+Token exchange requires an explicit `MayAct` decision. Public clients and
+impersonation each require an additional policy opt-in. A retained verification
+key can validate signed subject tokens during rotation. Delegated credentials
+retain the subject authentication event and both input expiry ceilings.
+
 The authorization callback reports active authentication with
 `AuthorizationApproval.Reauthenticated`. An existing session alone cannot
 satisfy `prompt=login` or `max_age=0`. A requested maximum age also requires

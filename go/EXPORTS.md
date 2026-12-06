@@ -182,10 +182,10 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DeviceAuthorizationGrant` | DeviceCodeGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `DeviceAuthorizationGrantOptions` | DeviceCodeGrant fields | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `DeviceAuthorizationGrantServices` | ServerServices and DeviceAuthorizationStore | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
-| `TokenExchangeGrant` | TokenExchangeGrant | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `TokenExchangeGrant` | TokenExchangeGrant | Available |
 | `TokenExchangeContext` | TokenExchangeContext | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `TokenExchangeEvent` | TokenExchangeEvent | Available |
-| `TokenExchangeGrantOptions` | TokenExchangeGrant.MayAct and ServerServices.ResourcePolicy | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
+| `TokenExchangeGrantOptions` | TokenExchangeGrant and ServerServices.ResourcePolicy | Available |
 | `TokenExchangeGrantServices` | ServerServices | Partial · [#428](https://github.com/udibo/oauth2/issues/428) |
 | `AccessTokenExtensions` | AccessTokenRequest.Actor and Confirmation | Available |
 | `AccessTokenRequest` | AccessTokenRequest | Available |

@@ -214,6 +214,7 @@ const implemented: Record<string, string> = {
   VerifyEmailResult: "identity.VerifiedEmail and identity.AccountError", AccountLockoutLike: "identity.AccountLockoutPolicy",
   TokenConfirmation: "Confirmation", ActorClaim: "Actor", ScopeDecision: "ScopeDecision",
   EndSessionContext: "LogoutRequest and *http.Request", EndSessionResult: "LogoutResult", EndSessionFn: "EndSessionHandler",
+  TokenExchangeGrant: "TokenExchangeGrant", TokenExchangeGrantOptions: "TokenExchangeGrant and ServerServices.ResourcePolicy",
   AuthenticationRequest: "AuthorizationPrompt", AuthorizeAuthenticationRequest: "AuthorizationPrompt",
   AuthenticationOutcome: "AuthorizationApproval", satisfiesAuthenticationRequest: "SatisfiesAuthenticationRequest",
   AccessTokenRequest: "AccessTokenRequest", AuthenticationContext: "AuthenticationContext",
@@ -300,7 +301,7 @@ const partial: Record<string, [string, number]> = {
   MemorySessionStore:["bff.MemorySessionStore",432],
   PasswordIdentityService:["identity.PasswordHasher",430],
   PasswordGrant: ["PasswordGrant",428], PasswordGrantOptions:["PasswordGrant.Authenticate",428], PasswordGrantServices:["ServerServices and PasswordGrant.Authenticate",428],
-  TokenExchangeGrant:["TokenExchangeGrant",428],TokenExchangeGrantOptions:["TokenExchangeGrant.MayAct and ServerServices.ResourcePolicy",428],
+
   TokenExchangeContext:["TokenExchangeContext",428],TokenExchangeGrantServices:["ServerServices",428],
   DeviceAuthorizationGrant: ["DeviceCodeGrant", 428], DeviceAuthorizationGrantOptions: ["DeviceCodeGrant fields", 428],
   DeviceAuthorizationGrantServices: ["ServerServices and DeviceAuthorizationStore", 428],
