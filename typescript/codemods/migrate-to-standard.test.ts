@@ -234,7 +234,7 @@ describe("migrate-to-standard", () => {
     try {
       const real = fileURLToPath(new URL(".", import.meta.url));
       mkdirSync(join(root, "node_modules"));
-      symlinkSync(real, join(root, "node_modules", "codemods"), "dir");
+      symlinkSync(real, join(root, "node_modules", "codemods"), "junction");
       const file = join(root, "app.ts");
       writeFileSync(
         file,
