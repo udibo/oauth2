@@ -12,7 +12,7 @@ use bytes::Bytes;
 use http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, PRAGMA, WWW_AUTHENTICATE};
 use http::{HeaderValue, Method, StatusCode};
 
-use super::client_authentication::{fixed_answer, header_text};
+use super::client_authentication::{ClientAuthMethod, fixed_answer, header_text};
 use super::context::{
     AuthorizationCodeContext, DeviceAuthorizationContext, Endpoint, PasswordContext, ServerContext,
     endpoint_url,
@@ -434,6 +434,12 @@ where
     }
 
     /// Sets the policy deciding which tokens a client may introspect.
+    ///
+    /// A public client (one that presented no secret) is refused with
+    /// `invalid_client`, since its `client_id` alone proves nothing. Without
+    /// a policy, every confidential client may introspect any token, which is
+    /// what separately registered resource servers need; set one when
+    /// ordinary confidential clients can reach the endpoint.
     #[must_use]
     pub fn can_introspect(mut self, policy: impl CanIntrospect<T, R::Context> + 'static) -> Self {
         self.can_introspect = Some(Box::new(policy));
@@ -1094,12 +1100,18 @@ where
         )?;
         let context = self.context(request).await?;
         let presented = extract_client_credentials(request.headers(), &form)?;
-        let client = authenticate_client_credentials(&presented, context.client_service())
-            .await?
-            .client;
+        let authenticated =
+            authenticate_client_credentials(&presented, context.client_service()).await?;
+        if authenticated.method == ClientAuthMethod::None {
+            return Err(OAuth2Error::new(
+                ErrorCode::InvalidClient,
+                "a public client cannot introspect tokens",
+            ));
+        }
         let value = form
             .get("token")
             .ok_or_else(|| invalid_request("token parameter required"))?;
+        let client = authenticated.client;
         let refresh_first = form.get("token_type_hint") == Some("refresh_token");
         let body = fixed_answer(
             self.introspect(&client, value, refresh_first, &context)

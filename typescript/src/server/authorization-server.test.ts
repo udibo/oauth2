@@ -786,6 +786,29 @@ describe("AuthorizationServer", () => {
       expect(body.get("grant_type")).toBe("client_credentials");
     });
 
+    it("refuses introspection by a public client with invalid_client", async () => {
+      const result = createTestServer();
+      await setupTestData(result);
+      await result.clientService.add({ id: "public-client", grants: [] });
+      const token = await result.tokenService.saveRefreshToken({
+        accessToken: "owned-access",
+        refreshToken: "owned-refresh",
+        accessTokenExpiresAt: new Date(Date.now() + 300_000),
+        refreshTokenExpiresAt: new Date(Date.now() + 600_000),
+        client: testClient,
+        user: testUser,
+        scope: new Scope("read"),
+      });
+      const response = await result.server.handleIntrospectionRequest(
+        formRequest("http://localhost/introspect", {
+          token: token.accessToken,
+          client_id: "public-client",
+        }),
+      );
+      expect(response.status).toBe(401);
+      expect((await response.json()).error).toBe("invalid_client");
+    });
+
     it("answers invalid_client when a public client presents a secret it was never issued", async () => {
       const publicClient: TestClient = {
         id: "stray-secret-client",
@@ -3683,6 +3706,10 @@ describe("AuthorizationServer", () => {
           });
           await setupTestData(result);
           await result.clientService.add({ id: "public-client", grants: [] });
+          await result.clientService.add(
+            { id: "other-client", confidential: true, grants: [] },
+            "other-secret",
+          );
           const token = await result.tokenService.saveRefreshToken({
             accessToken: "owned-access",
             refreshToken: "owned-refresh",
@@ -3697,10 +3724,11 @@ describe("AuthorizationServer", () => {
             ...(hint ? { token_type_hint: hint } : {}),
           };
           const denied = await result.server.handleIntrospectionRequest(
-            formRequest("http://localhost/introspect", {
-              ...fields,
-              client_id: "public-client",
-            }),
+            formRequest(
+              "http://localhost/introspect",
+              fields,
+              basicAuthHeader("other-client", "other-secret"),
+            ),
           );
           expect(denied.status).toBe(200);
           expect(await denied.json()).toStrictEqual({ active: false });
@@ -3721,7 +3749,7 @@ describe("AuthorizationServer", () => {
           const tokenType =
             kind === "accessToken" ? "access_token" : "refresh_token";
           expect(decisions).toStrictEqual([
-            `public-client:${tokenType}`,
+            `other-client:${tokenType}`,
             `client-1:${tokenType}`,
           ]);
           const revoked = await result.server.handleRevocationRequest(

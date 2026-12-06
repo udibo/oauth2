@@ -181,3 +181,15 @@ to `http:`. With `allowPrivateNetwork: false`, `6to4` addresses
 **What to do:** nothing, unless your issuer's well-known path redirects to
 another host. Then configure the issuer the redirect points to, or give the
 endpoints directly.
+
+## Public clients cannot introspect
+
+The introspection endpoint used to admit a public client that sent only its
+`client_id`, and, without `canIntrospectToken`, answer it about any token. It
+now refuses a public caller with a 401 `invalid_client`, before the policy
+runs. Confidential clients are unchanged: without a policy they may still
+introspect any token, which is what a separately registered resource server
+needs.
+
+**What to do:** nothing, unless a public client calls the introspection
+endpoint. Give that caller a secret, or have it ask your API instead.
