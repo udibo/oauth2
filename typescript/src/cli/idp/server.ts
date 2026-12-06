@@ -332,7 +332,9 @@ async function createState(
     grants.refreshToken = new RefreshTokenGrant();
   }
   if (config.grants.password) {
-    grants.password = new PasswordGrant();
+    grants.password = new PasswordGrant({
+      allowRefreshToken: config.grants.refresh_token,
+    });
   }
 
   const server = new AuthorizationServer<
