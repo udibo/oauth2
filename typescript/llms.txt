@@ -79,6 +79,7 @@
 - [Partial-failure recovery](docs/guides/recover-from-partial-failures.md): what a failing store leaves behind in each identity flow, and how to finish it
 - [Known limitations](docs/known-limitations.md): constraints and responsibilities that affect integration choices
 - [Stability](docs/stability.md): versioning and runtime support
+- [Upgrade to the cross-language standard](docs/upgrade-to-the-standard.md): the codemod and migration notes for the 0.103 to standard upgrade
 - [Issue triage](docs/triage.md): package issue handling
 - [Security](SECURITY.md): vulnerability reporting
 

@@ -65,6 +65,7 @@ import {
   MockOAuth2Provider,
 } from "@udibo/oauth2/react/testing";
 import {
+  type Client,
   Scope,
   InvalidTargetError,
   isOAuth2Error,
@@ -167,7 +168,10 @@ export const expressAuthorizationServerCtor: typeof ExpressAuthorizationServer =
   ExpressAuthorizationServer;
 export const expressResourceServerCtor: typeof ExpressResourceServer =
   ExpressResourceServer;
-export type ExpressSignIn = ExpressAuthenticateUserFn<{ id: string }>;
+export type ExpressSignIn = ExpressAuthenticateUserFn<{
+  client: Client;
+  user: { id: string };
+}>;
 export type ExpressHandler = ExpressMiddleware;
 export const contextKey: string = OAUTH2_CONTEXT_KEY;
 
@@ -181,11 +185,14 @@ export const lockoutContract: typeof runLockoutStoreContractTests =
 /** Public resource error and optional policy/storage/generator types resolve from the packed entrypoints. */
 export const invalidTargetErrorCtor: typeof InvalidTargetError =
   InvalidTargetError;
-export type StoredResource = Token<{ id: string }, unknown>["resource"];
-export type ResourcePolicy = PackedResourcePolicy<
-  { id: string },
-  unknown
->["acceptedResource"];
+export type StoredResource = Token<{
+  client: Client;
+  user: unknown;
+}>["resource"];
+export type ResourcePolicy = PackedResourcePolicy<{
+  client: Client;
+  user: unknown;
+}>["acceptedResource"];
 export type SignedResourceArgument = Parameters<
   ReturnType<typeof jwtTokenGenerator>["generateAccessToken"]
 >[0]["resource"];
