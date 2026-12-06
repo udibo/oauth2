@@ -71,3 +71,30 @@ scenarios:
             location: { $absent: true }
             x-application: { $absent: true }
           json: { error: temporarily_unavailable }
+
+  - id: errors.method.not-allowed-names-allowed-methods
+    title: A request with a method an endpoint does not serve answers 405 with an Allow header naming the methods it does
+    steps:
+      - request:
+          path: /token
+          method: GET
+          query: { grant_type: client_credentials }
+        expect:
+          status: 405
+          headers:
+            allow: { $regex: "^\\s*POST\\s*$" }
+      - request:
+          path: /jwks
+          method: POST
+          form: { a: b }
+        expect:
+          status: 405
+          headers:
+            allow: { $regex: "(^|,)\\s*GET\\s*(,|$)" }
+      - request:
+          path: /authorize
+          method: DELETE
+        expect:
+          status: 405
+          headers:
+            allow: { $regex: "(^|,)\\s*GET\\s*,(.*,)?\\s*POST\\s*(,|$)|(^|,)\\s*POST\\s*,(.*,)?\\s*GET\\s*(,|$)" }

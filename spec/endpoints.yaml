@@ -3,6 +3,8 @@
 # `metadata_field` names the discovery field that advertises the endpoint; the
 # two discovery documents are served but never advertised. Whether an
 # advertised endpoint appears in a given document is in metadata.yaml.
+# A request to an endpoint's path with a method not in `methods` answers 405
+# with an Allow header naming them (HEAD may be added beside GET).
 endpoints:
   - key: authorization
     path: /authorize

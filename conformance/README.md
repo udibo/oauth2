@@ -60,6 +60,27 @@ pnpm conformance --bff-target http://127.0.0.1:53904 --lang rust
 writes a summary by area to the job. `pnpm test` and `pnpm check` in
 `conformance/runner/` cover the runner itself.
 
+## Diff two servers
+
+Scenarios check what someone thought to write down. The differential runner
+also sends the same generated request sequences (authorize, token, refresh,
+client credentials, revocation, introspection, UserInfo, DPoP, malformed
+requests and clock moves) to two server harnesses and compares the answers:
+
+```sh
+node src/differential-cli.ts --left http://127.0.0.1:53817 --right http://127.0.0.1:53818 --seed 1 --runs 200
+```
+
+A run is reproduced from `--seed` and its run number alone. Before comparing,
+it renames generated values (codes, tokens, `jti`) in order of first
+appearance, decodes JWTs, hides `error_description` text and ignores headers
+that legitimately differ. Every differing step prints as `<step kind>:<first
+differing path>`; the run fails on any that
+[`expected-failures/differential.json`](expected-failures/differential.json)
+does not list. Turn each diff into a scenario plus a fix, or list it there with
+the issue that tracks it. `.github/workflows/differential-nightly.yml` runs
+TypeScript against Rust every night with a new seed.
+
 ## Write a scenario
 
 A scenario file covers one area, names a seed from `fixtures/seeds/`, and lists
