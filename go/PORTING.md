@@ -577,3 +577,13 @@ Use `bff.SafeReturnTo` for an application-controlled fallback and
 its original state. The default limit is 2048 UTF-16 code units. The BFF
 also rejects fragments, encoded path separators that could produce a leading
 double slash, and decoded controls in the return path it persists.
+
+Build the Go operator CLI with `go build ./cmd/udibo-oauth2` from the module.
+`oidc keygen` emits one private JWK on standard output. `oidc rotate`
+accepts a single private JWK, a list of current keys, or a set with current
+and previous keys. Select the longest token lifetime with `--token-lifetime`
+in seconds. Use `--out` for atomic file replacement or `--stdout` for a
+pipeline. Writers serialize with an exclusive adjacent `.lock` file. If a
+process is killed during rotation, check the key set and remove the stale
+lock before retrying. Every instance must finish switching to the new key
+before the previous key's retention countdown starts.

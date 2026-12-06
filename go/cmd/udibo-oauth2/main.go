@@ -1,0 +1,232 @@
+// Command udibo-oauth2 manages OIDC issuer signing keys.
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	jose "github.com/go-jose/go-jose/v4"
+	"github.com/udibo/oauth2/go"
+	"github.com/udibo/oauth2/go/internal/jsonobject"
+)
+
+const usage = `udibo-oauth2 oidc keygen [--alg algorithm]
+udibo-oauth2 oidc rotate --keys file --token-lifetime seconds [--alg algorithm] [--out file] [--stdout]`
+
+func main() {
+	if err := run(os.Args[1:], os.Stdout, os.Stderr, time.Now); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+func run(args []string, out, info io.Writer, now oauth2.Clock) error {
+	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
+		_, err := fmt.Fprintln(out, usage)
+		return err
+	}
+	if len(args) < 2 || args[0] != "oidc" {
+		return errors.New(usage)
+	}
+	opts := flag.NewFlagSet("oidc", flag.ContinueOnError)
+	// The flag package's default diagnostics can echo a pasted private JWK.
+	opts.SetOutput(io.Discard)
+	alg := opts.String("alg", "", "signing algorithm")
+	switch args[1] {
+	case "keygen":
+		if err := opts.Parse(args[2:]); err != nil || opts.NArg() != 0 {
+			return errors.New("invalid oidc keygen arguments")
+		}
+		key, err := oauth2.GenerateSigningKey(*alg)
+		if err != nil {
+			return errors.New("could not generate key for requested algorithm")
+		}
+		if err := json.NewEncoder(out).Encode(key); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(info, "Generated a private %s signing key. Store stdout in your issuer's secret store.\n", key.Algorithm)
+		return err
+	case "rotate":
+		keys := opts.String("keys", "", "input key set file")
+		dest := opts.String("out", "", "output key set file")
+		stdout := opts.Bool("stdout", false, "print private keys")
+		lifetime := opts.String("token-lifetime", "", "maximum token lifetime in seconds")
+		if err := opts.Parse(args[2:]); err != nil || opts.NArg() != 0 {
+			return errors.New("invalid oidc rotate arguments")
+		}
+		secs, err := strconv.ParseUint(*lifetime, 10, 32)
+		if err != nil || secs == 0 || secs > 315360000 || strconv.FormatUint(secs, 10) != *lifetime {
+			return errors.New("token lifetime must be a positive whole number of seconds up to 315360000")
+		}
+		if !fileArgument(*keys) || (*dest != "" && !fileArgument(*dest)) || (*dest == "" && !*stdout) {
+			return errors.New("supply an input key file and an explicit output file or --stdout")
+		}
+		return rotate(*keys, *dest, *stdout, *alg, time.Duration(secs)*time.Second, out, info, now)
+	default:
+		return errors.New(usage)
+	}
+}
+func fileArgument(name string) bool {
+	s := strings.TrimSpace(name)
+	return s != "" && !strings.HasPrefix(s, "{") && !strings.HasPrefix(s, "[") && !strings.HasPrefix(s, "--")
+}
+
+type keySet struct {
+	Current  []json.RawMessage `json:"current"`
+	Previous []json.RawMessage `json:"previous"`
+}
+
+func parseSet(data []byte) (keySet, error) {
+	data = bytes.TrimSpace(data)
+	var set keySet
+	if len(data) == 0 {
+		return set, errors.New("empty key file")
+	}
+	current := json.RawMessage(data)
+	if data[0] == '{' {
+		obj, err := jsonobject.Decode(data)
+		if err != nil {
+			return set, errors.New("invalid issuer key file")
+		}
+		if obj["current"] != nil {
+			current = obj["current"]
+			if p := obj["previous"]; p != nil && (json.Unmarshal(p, &set.Previous) != nil || set.Previous == nil) {
+				return set, errors.New("previous must be an array")
+			}
+		}
+	}
+	if len(current) > 0 && current[0] == '[' {
+		if err := json.Unmarshal(current, &set.Current); err != nil {
+			return set, errors.New("invalid current key array")
+		}
+	} else {
+		set.Current = []json.RawMessage{current}
+	}
+	if len(set.Current) == 0 {
+		return set, errors.New("missing current signing keys")
+	}
+	return set, nil
+}
+
+func rotate(source, dest string, stdout bool, alg string, lifetime time.Duration, out, info io.Writer, now oauth2.Clock) error {
+	if dest != "" {
+		// Serialize writers before reading. A failed or interrupted command never
+		// replaces an existing key set with a partial document.
+		lockPath := dest + ".lock"
+		lock, err := os.OpenFile(lockPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			return errors.New("unable to acquire output file lock")
+		}
+		defer os.Remove(lockPath)
+		if err = lock.Close(); err != nil {
+			return errors.New("unable to close output file lock")
+		}
+		fi, err := os.Lstat(dest)
+		if err == nil && !fi.Mode().IsRegular() || err != nil && !os.IsNotExist(err) {
+			return errors.New("output must be a regular file or a new file")
+		}
+	}
+	input, err := os.Open(source)
+	if err != nil {
+		return errors.New("could not open input key file")
+	}
+	defer input.Close()
+	const maxBytes = 8 << 20
+	data, err := io.ReadAll(io.LimitReader(input, maxBytes+1))
+	if err != nil || len(data) > maxBytes {
+		return errors.New("could not read key set within the size limit")
+	}
+	set, err := parseSet(data)
+	if err != nil {
+		return err
+	}
+	current := make([]jose.JSONWebKey, 0, len(set.Current))
+	previous := make([]jose.JSONWebKey, 0, len(set.Previous))
+	for _, raw := range set.Current {
+		key, err := oauth2.ImportSigningKey(raw)
+		if err != nil {
+			return errors.New("invalid current private key")
+		}
+		current = append(current, key)
+	}
+	for _, raw := range set.Previous {
+		var key jose.JSONWebKey
+		if err := json.Unmarshal(raw, &key); err != nil {
+			return errors.New("invalid previous key")
+		}
+		if key.KeyID == "" || key.Algorithm == "" {
+			imported, err := oauth2.ImportSigningKey(raw)
+			if err != nil {
+				return errors.New("missing previous key metadata")
+			}
+			key = imported
+		}
+		previous = append(previous, key)
+	}
+	if _, err := oauth2.NewRotatingSigningKeys(current, previous); err != nil {
+		return errors.New("invalid signing key set")
+	}
+	if alg == "" {
+		alg = current[0].Algorithm
+	}
+	index := slices.IndexFunc(current, func(k jose.JSONWebKey) bool { return k.Algorithm == alg })
+	if index < 0 {
+		return errors.New("no current key for requested algorithm")
+	}
+	replacement, err := oauth2.GenerateSigningKey(alg)
+	if err != nil {
+		return errors.New("could not generate replacement key")
+	}
+	set.Previous = append([]json.RawMessage{set.Current[index]}, set.Previous...)
+	set.Current[index], err = json.Marshal(replacement)
+	if err != nil {
+		return errors.New("could not encode replacement key")
+	}
+	contents, err := json.MarshalIndent(set, "", "  ")
+	if err != nil {
+		return errors.New("could not encode rotated key set")
+	}
+	contents = append(contents, '\n')
+	if dest != "" {
+		if err := writePrivately(dest, contents); err != nil {
+			return err
+		}
+	}
+	if stdout {
+		if _, err := out.Write(contents); err != nil {
+			return err
+		}
+	}
+	earliest := now().UTC().Add(lifetime + 5*time.Minute).Format(time.RFC3339)
+	_, err = fmt.Fprintf(info, "Rotated %s. Keep the previous key until at least %s, counting the token lifetime and five-minute allowance from the last instance to stop signing with it.\n", alg, earliest)
+	return err
+}
+func writePrivately(dest string, data []byte) error {
+	temp, err := os.CreateTemp(filepath.Dir(dest), ".oidc-keys-*")
+	if err != nil {
+		return errors.New("could not create private output file")
+	}
+	defer os.Remove(temp.Name())
+	if _, err = temp.Write(data); err == nil {
+		err = temp.Sync()
+	}
+	if closeErr := temp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return errors.New("could not write private output file")
+	}
+	if err = os.Rename(temp.Name(), dest); err != nil {
+		return errors.New("could not replace output file")
+	}
+	return nil
+}
