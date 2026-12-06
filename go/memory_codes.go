@@ -256,11 +256,18 @@ func (s *MemoryTokenStore) ExchangeCode(ctx context.Context, value string, _ Aut
 		return CodeExchange{}, err
 	}
 	key := digest(value)
-	release, ok := s.reserve(AuthorizationCodeGrantType, key)
-	if !ok {
-		return CodeExchange{Kind: Claimed}, nil
+	for {
+		release, pending := s.reserve(AuthorizationCodeGrantType, key)
+		if pending == nil {
+			defer release()
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return CodeExchange{}, ctx.Err()
+		case <-pending:
+		}
 	}
-	defer release()
 	r, err := prepareToken(t)
 	if err != nil {
 		return CodeExchange{}, err
@@ -289,8 +296,8 @@ func (s *MemoryTokenStore) ExchangeDeviceCode(ctx context.Context, value string,
 		return CodeExchange{}, err
 	}
 	key := digest(value)
-	release, ok := s.reserve(DeviceCodeGrantType, key)
-	if !ok {
+	release, pending := s.reserve(DeviceCodeGrantType, key)
+	if pending != nil {
 		return CodeExchange{Kind: Claimed}, nil
 	}
 	defer release()
