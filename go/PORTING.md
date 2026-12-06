@@ -672,3 +672,11 @@ For request-specific issuers or services, mount an `AuthorizationServerResolver`
 as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
 Resolving an unknown tenant to a nil server fails closed.
+
+Custom grants receive `ServerServices`. `ResolveGrantScope` applies the
+application's scope policy. `GenerateToken` uses the configured policy and
+generator, caps both credentials before signing and returns them unsaved.
+Use `GrantRequest.PrepareResponse` before committing the complete token in
+the appropriate atomic store operation. `NewJWTTokenGenerator` supports
+resource-specific audiences, per-client signing algorithms, recorded
+authentication evidence, application claims, lifetime and size limits.

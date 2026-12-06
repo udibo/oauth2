@@ -49,6 +49,11 @@ const contractInputs: Record<string, string> = {
 const implemented: Record<string, string> = {
   DEFAULT_MAX_RETURN_TO_LENGTH: "bff.DefaultMaxReturnToLength", SafeReturnToOptions: "bff.ReturnToOptions",
   safeReturnTo: "bff.SafeReturnTo", LoginContinuationOptions: "bff.LoginContinuationOptions", loginContinuation: "bff.LoginContinuation",
+  jwtTokenGenerator: "NewJWTTokenGenerator", JwtTokenGeneratorOptions: "JWTTokenGeneratorOptions",
+  acceptScope: "ResolveGrantScope", bindingExtensions: "GrantRequest.Confirmation", TokenRequestBinding: "GrantRequest.Confirmation",
+  capAtFamilyExpiry: "TokenGenerationOptions.FamilyExpiresAt (before signing)", generateToken: "ServerServices.GenerateToken",
+  GenerateTokenRequest: "AccessTokenRequest and TokenGenerationOptions", saveIssuedToken: "TokenStore.Save (atomic access and refresh pair)",
+  GrantServices: "ServerServices", ClientCredentialsGrantServices: "ServerServices",
   AccessTokenExtensions: "AccessTokenRequest.Actor and Confirmation", RefreshTokenRequest: "GrantSubject",
   AuthorizationCodeServiceDefaults: "AuthorizationCodeIssuer", authorizationCodeServiceDefaults: "NewAuthorizationCodeIssuer",
   AuthorizationCodeServiceDefaultsOptions: "clock and lifetime passed to NewAuthorizationCodeIssuer",

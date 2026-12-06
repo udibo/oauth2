@@ -84,7 +84,7 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 			return nil, err
 		}
 	}
-	subject.Scope, err = approvedScope(ctx, s.Policy, subject)
+	subject.Scope, err = ResolveGrantScope(ctx, s.Policy, subject)
 	if err != nil {
 		return nil, err
 	}
@@ -92,19 +92,10 @@ func (ClientCredentialsGrant) Exchange(ctx context.Context, s ServerServices, cl
 	if err != nil {
 		return nil, err
 	}
-	expires, err := s.Policy.AccessTokenExpiresAt(ctx, subject)
+	tok, err := s.GenerateToken(ctx, AccessTokenRequest{GrantSubject: subject, Resource: resource, Confirmation: request.Confirmation}, TokenGenerationOptions{})
 	if err != nil {
 		return nil, err
 	}
-	req := AccessTokenRequest{GrantSubject: subject, Resource: resource, ExpiresAt: expires, Confirmation: request.Confirmation}
-	value, err := s.Generator.GenerateAccessToken(ctx, req)
-	if err != nil {
-		return nil, err
-	}
-	if value == "" {
-		return nil, errors.New("empty access token")
-	}
-	tok := &Token{AccessTokenRequest: req, AccessToken: value}
 	if err = request.PrepareResponse(tok); err != nil {
 		return nil, err
 	}
