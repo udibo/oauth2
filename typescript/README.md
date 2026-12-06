@@ -204,13 +204,13 @@ See [stability](docs/stability.md#runtime-support) for the support boundary.
 
 ## Before deploying
 
-Use the [application deployment guide](docs/guides/production-deployment.md) and
-[deployment checklist](docs/guides/hardening-checklist.md). Keep PKCE, state,
+Use the [application deployment guide](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) and
+[deployment checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md). Keep PKCE, state,
 confidential-client authentication, and CSRF checks enabled. Replace development
 stores with persistent implementations where needed, and run the exported
 contract tests against those implementations.
 
-Read [known limitations](docs/known-limitations.md) for token-revocation,
+Read [known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) for token-revocation,
 cookie-session, OIDC, and optional-protection behavior. Identity feature
 examples apply to apps hosting their own login; Udibo clients use the hosted
 sign-in flow.

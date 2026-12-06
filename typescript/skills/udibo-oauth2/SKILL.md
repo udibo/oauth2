@@ -105,7 +105,7 @@ rotation atomic. Wire the authorization-code grant with PKCE and the refresh
 grant the application needs. Configure the issuer and registered redirects
 from the deployment settings. Run the package's store contract tests and
 exercise sign-in, refresh and revocation before switching application traffic.
-[Authorization server guide](https://github.com/udibo/oauth2/blob/0.112.0/typescript/docs/guides/become-an-oauth-provider.md) · [Production deployment](https://github.com/udibo/oauth2/blob/0.112.0/typescript/docs/guides/production-deployment.md)
+[Authorization server guide](https://github.com/udibo/oauth2/blob/0.112.0/typescript/docs/guides/become-an-oauth-provider.md)
 
 ## Connect a client and protect an API
 

@@ -1,5 +1,14 @@
 # Deploy your application
 
+> **Every language.** This page applies to the TypeScript and Rust
+> implementations alike. It names things the TypeScript way: types keep the
+> same names in Rust, methods and options use the same words in snake_case
+> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
+> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
+> `runXContractTests` is the macro `run_x_contract_tests!`.
+> [`rust/EXPORTS.md`](../rust/EXPORTS.md) maps every TypeScript export to its
+> Rust path. Where the languages differ, the page says so.
+
 Use this guide for the application you are deploying. If Udibo hosts sign-in,
 you operate the client, BFF, sessions, and API. If your app hosts its own
 authorization server, you also operate its credential, code, token, and
@@ -16,7 +25,9 @@ supplies persistent storage, secrets, delivery, and application policy.
 | Registered clients, authorization codes, token issuance | Identity service    | Your authorization server                  |
 | Token signing keys                                      | Identity service    | Your authorization server, if issuing JWTs |
 
-Udibo's hosted-service setup is described in [use Udibo](use-udibo.md). The rest
+Udibo's hosted-service setup is described in use Udibo
+([TypeScript](../typescript/docs/guides/use-udibo.md),
+[Rust](../rust/docs/guides/use-udibo.md)). The rest
 of this guide documents package integration, not hosted-service administration.
 
 ## The multi-instance rule
@@ -39,8 +50,9 @@ cookie.
 | Rate limits and lockout      | `RateLimitStore` / `LockoutStore`                  | Shared counters and expiry across instances                                                                                               |
 | Shared discovery documents  | `DiscoveryCache`                                   | Never keep a failed load; when overlapping misses share one load, every waiting caller gets its outcome, error included                    |
 
-Run the appropriate contract suite from `@udibo/oauth2/testing/contract` or
-`@udibo/oauth2/hono/bff/testing` against your actual adapter. Test concurrent
+Run the appropriate contract suite against your actual adapter: TypeScript's
+are in `@udibo/oauth2/testing/contract` and `@udibo/oauth2/hono/bff/testing`,
+Rust's in the `udibo-oauth2-testing` crate. Test concurrent
 callers against the database implementation, not just an in-memory substitute.
 
 ## Configuration inventory
@@ -66,33 +78,21 @@ at startup breaks existing sessions or token verification on every restart.
 ## Signing keys and rotation
 
 This section applies only when your app issues OIDC or JWT tokens. Generate a
-signing key with `npx udibo-oauth2 oidc keygen`, then store its
-output as a secret. The package's issuer signs with ES256 by default; verify
+signing key with `udibo-oauth2 oidc keygen`, then store its output as a
+secret. The command is the same in both packages: `npx udibo-oauth2` runs
+the TypeScript package's, and `cargo install udibo-oauth2-cli` installs the
+Rust one. The package's issuer signs with ES256 by default; verify
 that your consumers accept that algorithm. For a relying party that needs RS256,
-also generate `oidc keygen --alg RS256` and pass both keys to the provider (see
-[RS256 ID tokens](become-an-oauth-provider.md#rs256-id-tokens)); for
+also generate `oidc keygen --alg RS256` and pass both keys to the provider; for
 post-quantum signatures, `--alg ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` (see
-[ML-DSA ID tokens](become-an-oauth-provider.md#ml-dsa-id-tokens)). Rotate each
+[change signing algorithms](change-signing-algorithms.md)). Rotate each
 algorithm's key on its own: the current list holds one key per algorithm and
 `previous` holds the retired ones.
 
 Use `RotatingSigningKeyProvider` to publish the previous public key while
-signing new tokens with a new key:
-
-```ts
-import {
-  importSigningKeyJwk,
-  RotatingSigningKeyProvider,
-} from "@udibo/oauth2/server/authorization";
-
-declare const currentJwk: JsonWebKey;
-declare const previousJwk: JsonWebKey;
-
-const signingKeys = new RotatingSigningKeyProvider({
-  current: [await importSigningKeyJwk(currentJwk)],
-  previous: [await importSigningKeyJwk(previousJwk)],
-});
-```
+signing new tokens with a new key. It takes the `current` keys, one per
+algorithm with the default first, and the `previous` ones; import each JWK
+with `importSigningKeyJwk` in TypeScript or `SigningKey::from_jwk` in Rust.
 
 `oidc rotate` does the generate-and-promote step on a key set file. It reads
 one private JWK (as `oidc keygen` prints it), a list of current keys, or a
@@ -113,7 +113,7 @@ the service account that loads the keys, the command says so on stderr;
 restore what that service needs. The new set is written to a temporary
 `<out>.<random>.tmp` file beside the target first; if the command is killed
 before it finishes, delete that file, since it holds private keys.
-`npx udibo-oauth2 oidc rotate --help` lists every option.
+`udibo-oauth2 oidc rotate --help` lists every option.
 
 On Windows, file modes do not apply: the written file gets its folder's access
 list, which can let other local users read it. Run the command in a folder
@@ -121,27 +121,12 @@ only you can read, such as one under `%USERPROFILE%`, and re-apply any access
 list you set on the file after each rotation.
 
 ```sh
-npx udibo-oauth2 oidc rotate --keys signing-keys.json --out signing-keys.json \
+udibo-oauth2 oidc rotate --keys signing-keys.json --out signing-keys.json \
   --alg ES256 --token-lifetime 3600
 ```
 
-Load the written set into the provider:
-
-```ts
-import {
-  importSigningKeyJwk,
-  RotatingSigningKeyProvider,
-} from "@udibo/oauth2/server/authorization";
-
-declare const keySet: { current: JsonWebKey[]; previous: JsonWebKey[] };
-
-const provider = new RotatingSigningKeyProvider({
-  current: await Promise.all(keySet.current.map((jwk) => importSigningKeyJwk(jwk))),
-  previous: await Promise.all(
-    keySet.previous.map((jwk) => importSigningKeyJwk(jwk)),
-  ),
-});
-```
+Load the written set into the provider: its `current` list becomes the
+provider's current keys and its `previous` list the previous ones.
 
 When the removal time has passed, delete the old key from `previous` and
 deploy again.
@@ -218,7 +203,8 @@ store.
 
 ### Choosing the BFF's stores
 
-`HonoBff` requires both `sessionStore` and `authRequestStorage`; it has no
+The BFF (`HonoBff` in TypeScript, `Bff` or the axum `BffRoutes` in Rust)
+requires both `sessionStore` and `authRequestStorage`; it has no
 default, so a deployment cannot reach production on a store that only works in
 one process. Pick each one by where your requests can land:
 
@@ -232,7 +218,7 @@ Give each encrypted-cookie store a secret every instance shares, so any of them
 can unseal a cookie another sealed. Never share a secret across apps or
 deployments: use a separate secret per store instance (each store you
 construct) and per app. Set `keyContext` on both stores as well, to a value
-unique to the app such as its client id or origin:
+unique to the app such as its client id or origin. In TypeScript:
 
 ```ts
 import {
@@ -253,8 +239,31 @@ const authRequestStorage = new EncryptedCookieAuthRequestStorage({
 });
 ```
 
-An unset `keyContext` means no binding, so check the value before passing it:
-an `undefined` read from a missing environment variable is accepted silently.
+In Rust:
+
+```rust
+use udibo_oauth2::bff::{EncryptedCookieAuthRequestStorage, EncryptedCookieSessionStore};
+
+type CookieStores = (EncryptedCookieSessionStore, EncryptedCookieAuthRequestStorage);
+
+fn cookie_stores() -> Result<CookieStores, Box<dyn std::error::Error>> {
+    let key_context = std::env::var("OAUTH_CLIENT_ID")?;
+    let session_store = EncryptedCookieSessionStore::builder(std::env::var("SESSION_SECRET")?)
+        .key_context(key_context.clone())
+        .build()?;
+    let auth_request_storage =
+        EncryptedCookieAuthRequestStorage::builder(std::env::var("AUTH_REQUEST_SECRET")?)
+            .key_context(key_context)
+            .build()?;
+    Ok((session_store, auth_request_storage))
+}
+# fn main() {}
+```
+
+An unset `keyContext` means no binding. In TypeScript, check the value before
+passing it: an `undefined` read from a missing environment variable is accepted
+silently. In Rust, `std::env::var` fails on a missing variable and `build()`
+refuses an empty key context.
 
 `keyContext` is bound into the key each store derives, so a store opens only
 cookies sealed under the same secret and the same context. Without it, nothing
@@ -278,18 +287,19 @@ store must return every field of the record it was given, with its type,
 `maxAge: null` included. The login records the `max_age` the sign-in was started with, and a
 store that keeps only the fields it knows makes the callback check against its
 own options instead. Check your own stores with `runSessionStoreContractTests`
-from `@udibo/oauth2/hono/bff/testing` and `runAuthRequestStorageContractTests`
-from `@udibo/oauth2/testing/contract`.
+and `runAuthRequestStorageContractTests` (in TypeScript, from
+`@udibo/oauth2/hono/bff/testing` and `@udibo/oauth2/testing/contract`; in Rust,
+from `udibo-oauth2-testing`).
 
 Prefer a stateful `SessionStore` when your app needs immediate revocation,
 session listings, or backchannel logout. `EncryptedCookieSessionStore` is an
 alternative with a different contract: a copied cookie remains usable until
 expiry, even after logout clears the original browser's cookie. It also has to
 fit the whole session in one cookie of about 4 KB: sessions with ES256-signed
-tokens typically fit, but tokens signed with ML-DSA do not, and `HonoBff` throws
-`SessionCookieTooLargeError` rather than send a cookie the browser would drop.
+tokens typically fit, but tokens signed with ML-DSA do not, and the BFF refuses
+the write with `SessionCookieTooLargeError` (`SessionCookieTooLarge` in Rust) rather than send a cookie the browser would drop.
 Use a stateful `SessionStore` for a client whose tokens are signed with ML-DSA.
-See [session limitations](../known-limitations.md#sessions-udibooauth2honobff).
+See [session limitations](known-limitations.md#bff-sessions).
 
 A shared store should also implement `withRefreshLock` (`RefreshLockStore`), a
 lock that lets one instance at a time refresh a session. Without it, parallel
@@ -299,12 +309,12 @@ rotates refresh tokens the user is signed out. `EncryptedCookieSessionStore`
 cannot hold such a lock, so with a rotating authorization server a request
 still carrying the cookie from before a refresh replays the old token, unless
 it reaches the instance that ran the refresh within `rotatedCookieGrace`. See
-[session limitations](../known-limitations.md#sessions-udibooauth2honobff) for
+[session limitations](known-limitations.md#bff-sessions) for
 both cases. `runSessionStoreContractTests` checks the lock when a store
 implements it.
 
 The lock has to expire when its holder dies, so give each `withRefreshLock`
-call a `RefreshLease` and renew it while the refresh runs. `HonoBff` writes and
+call a `RefreshLease` and renew it while the refresh runs. The BFF writes and
 destroys the session only through the lease, which keeps a holder that stalled
 past the expiry from overwriting or ending a session another instance has
 since refreshed. Keep the lease on the session record itself, so its
@@ -317,7 +327,7 @@ every refresh; a holder that hangs then holds that session's refresh until it
 settles.
 
 Keep the session lifetime consistent between the store and
-`HonoBff.sessionMaxAgeMs`. A stateful store's update must reject revoked,
+the BFF's `sessionMaxAgeMs`. A stateful store's update must reject revoked,
 expired, or missing records; a refresh finishing after logout must not insert a
 session again.
 
@@ -340,11 +350,13 @@ verification.
 
 ## CSRF, CORS, and security headers
 
-Keep the BFF and browser on the same origin where possible. `BffClient` sends
-the required CSRF header. Handwritten requests must follow the same contract. A
-React route guard changes rendering; it does not authorize an API request.
+Keep the BFF and browser on the same origin where possible. The TypeScript
+browser `BffClient` sends the required CSRF header; any other frontend request
+must follow the same contract. A frontend route guard changes rendering; it does
+not authorize an API request.
 
-`honoIdentityRoutes` includes a same-origin guard on unsafe requests. Custom
+The identity routes (`honoIdentityRoutes` in TypeScript, the axum
+`IdentityRoutes` in Rust) include a same-origin guard on unsafe requests. Custom
 login, social-linking, MFA, session-revocation, and password-change routes must
 apply their own authentication and CSRF policy. Bind sensitive actions to the
 current authenticated user rather than trusting a submitted user ID.
@@ -359,8 +371,9 @@ Register exact HTTPS callbacks for web applications. Keep local development
 registrations separate. Native loopback IP redirects have protocol-specific port
 matching; do not treat that exception as a general wildcard.
 
-If your own server accepts wildcard registrations, supply `isPublicSuffix` from
-`@udibo/oauth2/server/public-suffix` and constrain patterns to a hostname
+If your own server accepts wildcard registrations, supply `isPublicSuffix` (from
+`@udibo/oauth2/server/public-suffix` in TypeScript, the `public-suffix` feature
+in Rust) and constrain patterns to a hostname
 namespace your application controls. Shared hosting domains are not an ownership
 boundary. Exact callbacks avoid this additional policy surface.
 
@@ -371,7 +384,7 @@ lockout, and CAPTCHA are opt-in integrations. Construct the protections you
 need; `protectionMode: "log-only"` records decisions without enforcing them.
 Default deployed configuration should enforce. Wire bot challenges in an
 app-owned route using the
-[CAPTCHA example](add-login.md#captcha-at-the-route-boundary); `IdentityService`
+[CAPTCHA example](../typescript/docs/guides/add-login.md#captcha-at-the-route-boundary) (TypeScript; [Rust](../rust/docs/guides/add-login.md)); `IdentityService`
 does not apply them implicitly.
 
 `RateLimiter` and `AccountLockout` require a `store`; neither has a default.
@@ -391,7 +404,7 @@ outstanding sign-in links, and `TokenFlowStore.replacePending` so a new reset
 link replaces the pending ones atomically. Reset also attempts OTP invalidation when the reset
 token contains the email. These cleanup operations are best-effort; decide how
 your app responds to failures and monitor them. See
-[known limitations](../known-limitations.md#identity-flows-udibooauth2identity).
+[known limitations](known-limitations.md#identity-flows).
 
 ## Backups and restore
 
@@ -408,7 +421,7 @@ rotation tombstones long enough for your chosen replay-detection policy.
 Record request IDs, flow outcomes, authenticated client IDs, and stable error
 codes. Avoid logging raw request bodies on credential endpoints. Treat audit
 callbacks as observation: a callback whose errors are isolated is not an
-enforcement gate. Use the [extension reference](../trigger-points.md) to check
+enforcement gate. Use the [extension reference](../typescript/docs/trigger-points.md) to check
 when a callback runs and how failures propagate.
 
 Monitor failed callbacks, refresh rejection, storage errors, email-delivery

@@ -896,7 +896,8 @@ export interface HonoBffOptions {
    * instance within `ttlMs` receives the new session, where without the grace
    * it would trip reuse detection. Only the instance that ran the refresh
    * remembers, so a request on another instance still replays the token. See
-   * the session limitations in `docs/known-limitations.md`.
+   * the session limitations in
+   * {@link https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#bff-sessions | Known limitations}.
    */
   rotatedCookieGrace?: {
     enabled?: boolean;

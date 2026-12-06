@@ -523,7 +523,7 @@ audit log or metrics. Events never carry passwords or tokens.
 - Serve every page over HTTPS, and set your session cookie `Secure`,
   `HttpOnly` and `SameSite=Lax` or stricter.
 - Turn `ProtectionMode` back to `Enforce` once the thresholds look right.
-- Read the [deployment checklist](../../typescript/docs/guides/hardening-checklist.md).
+- Read the [deployment checklist](../../../docs/hardening-checklist.md).
 
 ## Next
 

@@ -70,14 +70,14 @@
 - [External sign-in](docs/guides/social-sign-in.md): trusted providers, callbacks, transient cookies, and linking
 - [Adopt with your current provider](docs/guides/adopt-with-your-current-provider.md): replace a provider SDK or another OAuth library first, keeping the issuer, users and client registrations
 - [Password migration](docs/guides/migrate-from-another-provider.md): import existing app credentials, upgrade on login, and switch clients to another authorization server
-- [Environment configuration](docs/guides/deploy-across-environments.md): local, preview, and production callback and secret configuration
-- [Application deployment](docs/guides/production-deployment.md): persistence, cookies, keys, and app-side operational requirements
-- [Change signing algorithms](docs/guides/change-signing-algorithms.md): move to ML-DSA keys, rotate keys, and switch clients between JWT and opaque access tokens without downtime
-- [Deployment checklist](docs/guides/hardening-checklist.md): review the boundaries your integration enables
+- [Environment configuration](../docs/deploy-across-environments.md): local, preview, and production callback and secret configuration
+- [Application deployment](../docs/production-deployment.md): persistence, cookies, keys, and app-side operational requirements
+- [Change signing algorithms](../docs/change-signing-algorithms.md): move to ML-DSA keys, rotate keys, and switch clients between JWT and opaque access tokens without downtime
+- [Deployment checklist](../docs/hardening-checklist.md): review the boundaries your integration enables
 - [Local identity provider](docs/guides/run-a-local-identity-provider.md): local OAuth2/OIDC development and CI without a hosted account
 - [Extension reference](docs/trigger-points.md): callbacks and stores, when they run, failure semantics
-- [Partial-failure recovery](docs/guides/recover-from-partial-failures.md): what a failing store leaves behind in each identity flow, and how to finish it
-- [Known limitations](docs/known-limitations.md): constraints and responsibilities that affect integration choices
+- [Partial-failure recovery](../docs/recover-from-partial-failures.md): what a failing store leaves behind in each identity flow, and how to finish it
+- [Known limitations](../docs/known-limitations.md): constraints and responsibilities that affect integration choices
 - [Stability](docs/stability.md): versioning and runtime support
 - [Upgrade to the cross-language standard](docs/upgrade-to-the-standard.md): the codemod and migration notes for the 0.103 to standard upgrade
 - [Changes on the way to 1.0](docs/upgrade-to-1.0.md): wire-visible changes in each release after 0.104, and what to do about them

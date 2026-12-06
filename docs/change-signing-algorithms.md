@@ -1,5 +1,14 @@
 # Change signing algorithms and token formats
 
+> **Every language.** This page applies to the TypeScript and Rust
+> implementations alike. It names things the TypeScript way: types keep the
+> same names in Rust, methods and options use the same words in snake_case
+> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
+> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
+> `runXContractTests` is the macro `run_x_contract_tests!`.
+> [`rust/EXPORTS.md`](../rust/EXPORTS.md) maps every TypeScript export to its
+> Rust path. Where the languages differ, the page says so.
+
 This guide is for operators of an authorization server built on this package
 and of the APIs that accept its tokens. It shows how to add a post-quantum
 ML-DSA signing key, move clients to it one at a time, make it the default and
@@ -40,7 +49,7 @@ below get you there before you need it.
   importing an ML-DSA key fails with an error that says so; ES256 and RS256
   keep working.
 - **APIs.** Give each API a
-  [`CombinedTokenReader`](protect-an-api.md#strategy-3-accept-both-formats-with-combinedtokenreader).
+  [`CombinedTokenReader`](../typescript/docs/guides/protect-an-api.md#strategy-3-accept-both-formats-with-combinedtokenreader) (TypeScript; [Rust](../rust/docs/guides/protect-an-api.md)).
   It accepts JWT and opaque access tokens, so moving a client between them
   needs no change to the API. With its JWT reader's `algorithms` left unset,
   it also accepts any algorithm the issuer publishes a key for; if you pin
@@ -81,7 +90,7 @@ cap a header at 8 KB. So:
   take ML-DSA-65 or ML-DSA-87 access tokens with ML-DSA-44 ID tokens. Large
   custom claims with ML-DSA-87 can reach the budget; `checkClientTokenSizes`
   tells you before a user does.
-- **Sessions:** a `HonoBff` session in an `EncryptedCookieSessionStore` holds
+- **Sessions:** a BFF session in an `EncryptedCookieSessionStore` holds
   its tokens in the cookie and does not fit ML-DSA tokens. Use a stateful
   `SessionStore`, whose cookie holds only a session id.
 
@@ -94,10 +103,12 @@ higher level per client for access tokens.
 
 ### 1. Add an ML-DSA key next to the current one
 
-Generate the key, add it to `current` after your ES256 key, and deploy:
+Generate the key with the `udibo-oauth2` command (`npx udibo-oauth2` from the
+npm package, or `cargo install udibo-oauth2-cli`), add it to `current` after
+your ES256 key, and deploy:
 
 ```sh
-npx udibo-oauth2 oidc keygen --alg ML-DSA-44
+udibo-oauth2 oidc keygen --alg ML-DSA-44
 ```
 
 ```json
@@ -118,14 +129,14 @@ publishes both public keys, and discovery lists both algorithms in
 
 Set the client's `idTokenSignedResponseAlg`, `accessTokenSignedResponseAlg`, or
 both, to `"ML-DSA-44"` (see
-[Choose each client's access token algorithm and format](become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format)).
+[Choose each client's access token algorithm and format](../typescript/docs/guides/become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))).
 Tokens issued after the change use ML-DSA; tokens issued before keep verifying
 against the ES256 key, which is still published.
 
 Call `checkClientTokenSizes` when you save the setting. It throws when the
 provider has no current key for the algorithm or a token would exceed its
 budget, so those mistakes fail when you make them, not when a user signs in.
-It does not know where the client keeps its session: a `HonoBff` client on an
+It does not know where the client keeps its session: a BFF client on an
 `EncryptedCookieSessionStore` passes the check with ML-DSA-44 and then fails at
 sign-in, because its session cookie would be too large. Move such a client to a
 stateful `SessionStore` before you switch it.
@@ -176,7 +187,7 @@ place in `current`, moves the old key to the front of `previous`, and prints
 the earliest time you can delete it:
 
 ```sh
-npx udibo-oauth2 oidc rotate --keys signing-keys.json --out signing-keys.json \
+udibo-oauth2 oidc rotate --keys signing-keys.json --out signing-keys.json \
   --alg ML-DSA-44 --token-lifetime 3600
 ```
 
@@ -201,7 +212,7 @@ switch a client to opaque tokens:
   client's tokens to a resource with a `ResourcePolicy` and have
   each API check the introspected `aud`. Without one of these, a token meant
   for one API is accepted by another (see
-  [Choose each client's access token algorithm and format](become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format)).
+  [Choose each client's access token algorithm and format](../typescript/docs/guides/become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))).
 - **Claims.** Introspection returns only protocol fields such as `sub`,
   `scope` and `client_id` by default. If your APIs read claims that the
   generator's `userClaims` puts in JWTs, such as roles, return the same claims
@@ -228,7 +239,8 @@ revocation, small tokens, or independence from the signing algorithm. With
 Checked on 4 December 2026:
 
 - **This package.** `JwksTokenReader` and `CombinedTokenReader` verify ML-DSA
-  JWTs on Node.js 24.7 or later. `DirectClient` and `HonoBff` read the ID token
+  JWTs on Node.js 24.7 or later in TypeScript, and with either crypto backend
+  in Rust. `DirectClient` and the BFF read the ID token
   they receive from their own token endpoint without verifying its signature,
   so they accept ID tokens signed with any algorithm.
 - **[jose](https://github.com/panva/jose) for JavaScript.** Version 6.2.19
@@ -246,7 +258,7 @@ the default until they do.
 
 ## Run it locally first
 
-The [local identity provider](run-a-local-identity-provider.md) takes these
+The [local identity provider](../typescript/docs/guides/run-a-local-identity-provider.md) (TypeScript; [Rust](../rust/docs/guides/run-a-local-identity-provider.md)) takes these
 settings in its configuration file: `signingKey` or `signingAlgorithms` for
 its keys, and `idTokenSignedResponseAlg`, `accessTokenFormat` and
 `accessTokenSignedResponseAlg` on each client. Its clients get opaque access

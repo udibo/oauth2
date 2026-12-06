@@ -30,7 +30,7 @@ Every new issue gets, within **3 business days**:
 ## Bug bar
 
 - A deviation from a documented behavior or an RFC MUST is a bug.
-- A deviation listed in [known-limitations.md](known-limitations.md) is not a
+- A deviation listed in [known-limitations.md](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) is not a
   bug report — it converts to a feature request against that entry.
 - "The safe path was unclear and I misconfigured it" is a **docs bug** and is
   taken seriously; unclear docs around security controls get `p1`.

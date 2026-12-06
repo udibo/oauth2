@@ -33,4 +33,4 @@ go test -run '^Example' -v . ./bff
 | `oauthtest` | A seeded issuer, a controllable clock and application test fixtures |
 | `contracttest` | Running the shared behavioral contracts against store implementations |
 
-The [export map](EXPORTS.md) maps TypeScript names to Go APIs. The [porting notes](PORTING.md) explain grant dependencies, exchange outcomes, store atomicity, clock rules and deployment choices. The [vector inventory](VECTORS.md) identifies the shared inputs covered by the Go tests.
+The [shared operator guides](../docs/README.md) (deployment, hardening, known limitations, key rotation, failure recovery) name things the TypeScript way; the export map translates them. The [export map](EXPORTS.md) maps TypeScript names to Go APIs. The [porting notes](PORTING.md) explain grant dependencies, exchange outcomes, store atomicity, clock rules and deployment choices. The [vector inventory](VECTORS.md) identifies the shared inputs covered by the Go tests.

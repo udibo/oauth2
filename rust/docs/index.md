@@ -18,10 +18,19 @@ runs in CI (`crates/udibo-oauth2-docs`), so they stay in step with the code.
 | Test any of the above                               | [Test your integration](guides/testing.md)                        |
 | Develop against a provider on your machine          | [Run a local identity provider](guides/run-a-local-identity-provider.md) |
 
+Before you deploy, read the guides every language shares:
+
+| Task                                              | Guide                                                                  |
+| ------------------------------------------------- | ---------------------------------------------------------------------- |
+| Run in production                                 | [Deploy your application](../../docs/production-deployment.md)         |
+| Check the boundaries you enabled                  | [Deployment checklist](../../docs/hardening-checklist.md)              |
+| Configure local, preview and production           | [Environments](../../docs/deploy-across-environments.md)               |
+| Rotate keys or move to ML-DSA                     | [Change signing algorithms](../../docs/change-signing-algorithms.md)   |
+| Finish a flow a failing store left half done      | [Recover from partial failures](../../docs/recover-from-partial-failures.md) |
+| Know what the library does not do                 | [Known limitations](../../docs/known-limitations.md)                   |
+
 The protocol behavior matches the TypeScript package, checked by the shared
-[conformance suite](../../conformance/), so its
-[concept guides](../../typescript/docs/index.md) (deployment, hardening,
-known limitations) apply to Rust too; only the code differs.
+[conformance suite](../../conformance/).
 [`EXPORTS.md`](../EXPORTS.md) maps each TypeScript export to its Rust
 counterpart.
 

@@ -15,7 +15,7 @@ one. If you already have an account, start with
 [the integration guide](guides/use-udibo.md).
 
 Then read [API protection](guides/protect-an-api.md) and
-[environment configuration](guides/deploy-across-environments.md).
+[environment configuration](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md).
 
 ## Host authorization for your own app
 
@@ -25,7 +25,7 @@ provides OAuth2 protocol handling and optional identity flows.
 1. [Run a complete local example](quickstart.md).
 2. [Configure your authorization server](guides/become-an-oauth-provider.md).
 3. [Add login over your database](guides/add-login.md).
-4. [Prepare the application for deployment](guides/production-deployment.md).
+4. [Prepare the application for deployment](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md).
 
 Add only the features your application needs:
 
@@ -64,18 +64,18 @@ on the wire.
   app-owned forms.
 - [Integration testing](guides/testing.md): route fixtures, persistent store
   contracts, and browser checks.
-- [Change signing algorithms and token formats](guides/change-signing-algorithms.md):
+- [Change signing algorithms and token formats](https://github.com/udibo/oauth2/blob/main/docs/change-signing-algorithms.md):
   move to post-quantum ML-DSA keys and between JWT and opaque access tokens
   without downtime.
 
 - [Local identity provider](guides/run-a-local-identity-provider.md): exercise
   your client against a local OAuth2/OIDC server without a hosted account.
-- [Deployment checklist](guides/hardening-checklist.md): review the boundaries
+- [Deployment checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md): review the boundaries
   your chosen integration uses.
 - [Extension reference](trigger-points.md): callback and storage contracts.
-- [Partial-failure recovery](guides/recover-from-partial-failures.md): what a
+- [Partial-failure recovery](https://github.com/udibo/oauth2/blob/main/docs/recover-from-partial-failures.md): what a
   failing store leaves behind in each identity flow, and how to finish it.
-- [Known limitations](known-limitations.md): supported behavior and constraints.
+- [Known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md): supported behavior and constraints.
 - [API reference](https://jsr.io/@udibo/oauth2/doc): exported types and methods.
 - [Versioning and runtime support](stability.md).
 - [Issue triage](triage.md) and [security disclosure](../SECURITY.md).

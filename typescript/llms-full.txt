@@ -269,13 +269,13 @@ See [stability](https://github.com/udibo/oauth2/blob/main/typescript/docs/stabil
 
 ## Before deploying
 
-Use the [application deployment guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md) and
-[deployment checklist](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/hardening-checklist.md). Keep PKCE, state,
+Use the [application deployment guide](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) and
+[deployment checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md). Keep PKCE, state,
 confidential-client authentication, and CSRF checks enabled. Replace development
 stores with persistent implementations where needed, and run the exported
 contract tests against those implementations.
 
-Read [known limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md) for token-revocation,
+Read [known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) for token-revocation,
 cookie-session, OIDC, and optional-protection behavior. Identity feature
 examples apply to apps hosting their own login; Udibo clients use the hosted
 sign-in flow.
@@ -323,7 +323,7 @@ one. If you already have an account, start with
 [the integration guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md).
 
 Then read [API protection](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md) and
-[environment configuration](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/deploy-across-environments.md).
+[environment configuration](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md).
 
 ## Host authorization for your own app
 
@@ -333,7 +333,7 @@ provides OAuth2 protocol handling and optional identity flows.
 1. [Run a complete local example](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md).
 2. [Configure your authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md).
 3. [Add login over your database](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-login.md).
-4. [Prepare the application for deployment](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md).
+4. [Prepare the application for deployment](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md).
 
 Add only the features your application needs:
 
@@ -372,18 +372,18 @@ on the wire.
   app-owned forms.
 - [Integration testing](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md): route fixtures, persistent store
   contracts, and browser checks.
-- [Change signing algorithms and token formats](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/change-signing-algorithms.md):
+- [Change signing algorithms and token formats](https://github.com/udibo/oauth2/blob/main/docs/change-signing-algorithms.md):
   move to post-quantum ML-DSA keys and between JWT and opaque access tokens
   without downtime.
 
 - [Local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md): exercise
   your client against a local OAuth2/OIDC server without a hosted account.
-- [Deployment checklist](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/hardening-checklist.md): review the boundaries
+- [Deployment checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md): review the boundaries
   your chosen integration uses.
 - [Extension reference](https://github.com/udibo/oauth2/blob/main/typescript/docs/trigger-points.md): callback and storage contracts.
-- [Partial-failure recovery](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/recover-from-partial-failures.md): what a
+- [Partial-failure recovery](https://github.com/udibo/oauth2/blob/main/docs/recover-from-partial-failures.md): what a
   failing store leaves behind in each identity flow, and how to finish it.
-- [Known limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md): supported behavior and constraints.
+- [Known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md): supported behavior and constraints.
 - [API reference](https://jsr.io/@udibo/oauth2/doc): exported types and methods.
 - [Versioning and runtime support](https://github.com/udibo/oauth2/blob/main/typescript/docs/stability.md).
 - [Issue triage](https://github.com/udibo/oauth2/blob/main/typescript/docs/triage.md) and [security disclosure](https://github.com/udibo/oauth2/blob/main/typescript/SECURITY.md).
@@ -524,7 +524,7 @@ development. That in-memory store is capped at 1000 pending sign-ins and evicts 
 so anonymous starts cannot exhaust memory, but a burst of them can push out
 real users' sign-ins. The cookie store keeps each browser's pending sign-ins in
 that browser, so one client cannot evict another's. See
-[pending sign-in limits](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md#pending-sign-in-limits).
+[pending sign-in limits](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#pending-sign-in-limits).
 
 Behind a TLS-terminating proxy, the BFF sees `http:` request URLs. It builds
 the SSO-logout `post_logout_redirect_uri` from `AUTH_CALLBACK_URL`'s origin, so
@@ -598,8 +598,8 @@ Before pointing it at production:
 | Refresh gives `invalid_grant`         | Expiry or revocation; start a new login instead of retrying the credential indefinitely     |
 | API rejects a token                   | Issuer, intended audience, token format, and required scopes                                |
 
-See [environment configuration](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/deploy-across-environments.md) and
-[application deployment](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md) for the remaining app-side
+See [environment configuration](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md) and
+[application deployment](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) for the remaining app-side
 setup. Tenant configuration — sign-in methods, organizations, permissions, and
 webhooks — is covered in the
 [Udibo Identity guides](https://www.udibo.com/docs/identity).
@@ -830,7 +830,7 @@ disabled:
   a `secret` (a list, to rotate it). Give each store a secret of its own, kept
   in your secret store and never shared with another app or deployment, and
   set `keyContext` on both to the app's client id or origin
-  ([choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#choosing-the-bffs-stores)).
+  ([choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#choosing-the-bffs-stores)).
 - Remove `cookie: { secure: false }` from the BFF options so the HTTPS defaults
   apply.
 
@@ -838,10 +838,10 @@ Sign-out against a hosted issuer can also end the issuer's session. Set
 `rpInitiatedLogout: true` on the BFF; it works when the issuer's discovery
 document advertises an `end_session_endpoint`, and the post-logout redirect URI
 (your app's return URL) must be registered with the issuer. The
-[environments guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/deploy-across-environments.md) keeps these values
+[environments guide](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md) keeps these values
 together per environment, and the
-[deployment guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md) and
-[checklist](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/hardening-checklist.md) cover the rest.
+[deployment guide](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) and
+[checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md) cover the rest.
 
 ## Run the full example from a clone
 
@@ -911,8 +911,8 @@ a browser frontend, use [protect an API](https://github.com/udibo/oauth2/blob/ma
 
 Before deployment, replace the demo stores, credentials, console delivery, and
 local HTTP settings. Follow the
-[deployment guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md) and
-[checklist](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/hardening-checklist.md); the demo is not a production
+[deployment guide](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) and
+[checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md); the demo is not a production
 configuration.
 
 ---
@@ -1891,7 +1891,7 @@ code's claim is visible; committing both together does that.
 implements it when you pass it the `authorizationCodeService` the grant uses,
 and throws `ServerError` from `exchangeCode` without one.
 
-See [Known Limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md) for the full list of deliberate
+See [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) for the full list of deliberate
 deviations.
 
 ## Consent: optional by design
@@ -2356,7 +2356,7 @@ authorization. An error fails the request closed. Without this policy, the
 endpoint preserves its separate resource-server behavior: every admitted client
 can inspect any live token. Choose the policy when mounting the endpoint, and
 remember that a public client ID does not authenticate its holder. See
-[Known Limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md#spec-level-gaps).
+[Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#spec-level-gaps).
 
 Introspection answers for **refresh** tokens too: a live one reports
 `active: true` with `exp` from its own expiry and carries **no** `token_type`,
@@ -2438,7 +2438,7 @@ available too (see [ML-DSA ID tokens](https://github.com/udibo/oauth2/blob/main/
 **once**, export the private JWK, and store it as a secret; every instance of a
 multi-instance deploy must load the same key, because an ephemeral per-instance
 key would fail verification across instances — see
-[the multi-instance rule](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#the-multi-instance-rule) for
+[the multi-instance rule](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#the-multi-instance-rule) for
 the other state this applies to.
 
 The package's CLI generates one. Run it once and put the printed JWK in your
@@ -2475,7 +2475,7 @@ previous public keys, or implement the `SigningKeyProvider` interface yourself:
 `getSigningKey()` returns the key new tokens sign with, and `getPublicJwks()`
 returns every public key a verifier may still need (current plus
 not-yet-expired old keys). See
-[Signing keys and rotation](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#signing-keys-and-rotation).
+[Signing keys and rotation](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#signing-keys-and-rotation).
 
 ### RS256 ID tokens
 
@@ -2551,7 +2551,7 @@ falls back to the UserInfo endpoint when one is configured. To sign with
 ML-DSA-65 or ML-DSA-87, raise `maxIdTokenBytes` on the `AuthorizationServer`,
 and only for deployments whose clients keep ID tokens server-side.
 
-[Change signing algorithms and token formats](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/change-signing-algorithms.md)
+[Change signing algorithms and token formats](https://github.com/udibo/oauth2/blob/main/docs/change-signing-algorithms.md)
 walks through moving a running deployment to ML-DSA one client at a time.
 
 ### Configure claims
@@ -2955,10 +2955,10 @@ but cannot check that you honored it. Any value not listed is refused with
   now issue. The same `HonoAuthorizationServer` instance also exposes
   `protect()` / `requireScope()`, so one process can issue tokens and guard its
   own API routes.
-- [Deploy your application](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md) — configuration inventory,
+- [Deploy your application](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) — configuration inventory,
   the stores you provision and their retention, TLS and proxy assumptions,
-  security headers, and the [hardening checklist](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/hardening-checklist.md).
-- [Known Limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md) — the signing algorithms, the
+  security headers, and the [hardening checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md).
+- [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — the signing algorithms, the
   introspection field subset, no dynamic client registration, no provider-side
   logout-token emission, and the other honest walls.
 - [Protect an API](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#what-failures-look-like-on-the-wire)
@@ -3411,7 +3411,7 @@ that event: call `revokeAllByUser(userId)` again once the session store is back.
 sessions your database holds in one transaction, so a database failure cannot
 split them. A configured `sessions` service still runs after the commit, for
 session state outside the database.
-[Recover from partial failures](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/recover-from-partial-failures.md) lists every
+[Recover from partial failures](https://github.com/udibo/oauth2/blob/main/docs/recover-from-partial-failures.md) lists every
 state a failing store can leave behind and how to finish each one.
 
 `resetPassword` also voids the subject's outstanding **passwordless**
@@ -3419,7 +3419,7 @@ credentials — a pending sign-in link and a pending sign-in code — so a magic
 link an attacker triggered before the reset stops working. Both calls are
 best-effort: a failing `TokenFlowStore.deleteBySubject` leaves outstanding
 links redeemable until they expire. See
-[known limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md).
+[known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md).
 
 ### Listing sessions
 
@@ -3618,7 +3618,7 @@ your sign-up flow); pass `failOpen: false` to invert that, and pass the
 `onEvent` hook you gave `IdentityService` so each fail-open reaches your audit
 store as a `password_policy.check_unavailable` event instead of a `console.warn`
 —
-[production deployment](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#rate-limiting-lockout-and-password-policy).
+[production deployment](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#rate-limiting-lockout-and-password-policy).
 
 ## Rate limiting and lockout
 
@@ -3643,7 +3643,7 @@ Two distinct protections, both consulted by `signIn`:
 
 Both require a `store`; neither has a default, because a limit or a lock only
 holds if every instance that serves sign-in reads the same counters
-([the multi-instance rule](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#the-multi-instance-rule)).
+([the multi-instance rule](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#the-multi-instance-rule)).
 Implement the small `RateLimitStore` / `LockoutStore` interfaces over Redis or
 your database (lockout columns on the users table also give admins
 visibility). Both `increment` contracts require atomicity — a read-modify-write
@@ -3707,7 +3707,7 @@ token bucket, or a limiter you already operate.
 any of them (`signIn`, `passwordReset`, `emailVerification`, `accountUnlock`,
 `signInLink`, `signInCode`) its own limiter instead, which is how you throttle
 "make my server send an email" harder than sign-in — see
-[protections](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#rate-limiting-lockout-and-password-policy).
+[protections](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#rate-limiting-lockout-and-password-policy).
 
 Set `normalizeIdentifier` to the form your `findByIdentifier` resolves accounts
 by. `signIn` and `resetSignInThrottle` apply it before the lookup and key the
@@ -3929,7 +3929,7 @@ endpoints — `/signup`, `/signin`, `/password/reset-request`, `/password/reset`
 tells `/email/verify` who is signed in (the route is mounted only with it; see
 [Verify an email address](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-login.md#verify-an-email-address)). Those routes carry a same-origin
 guard on unsafe methods by default — see
-[known limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md) for the `csrf` option. In any other
+[known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) for the `csrf` option. In any other
 framework — or when you want your own request shapes — call the service methods
 directly from your handlers, as the flows are plain async methods. The
 [React Router template](https://github.com/udibo/oauth2/blob/main/typescript/templates/react-router/README.md) mounts the
@@ -3947,9 +3947,9 @@ enumeration-safe response shape, transient `state`/PKCE custody, account linking
 ## Before going live
 
 The security checklist for this guide is the "if your app hosts login" section
-of the [hardening checklist](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/hardening-checklist.md#if-your-app-hosts-login),
+of the [hardening checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md#if-your-app-hosts-login),
 alongside the rest of the deployment checklist. The
-[application deployment guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md) explains each item.
+[application deployment guide](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) explains each item.
 
 One thing that page makes explicit and this guide's snippets can obscure:
 `rateLimiter` and `lockout` are **opt-in**. Construct both, or the flows run
@@ -4048,7 +4048,7 @@ misconfigured).
 server emits omits `aud`, `iat`, `nbf`, and `jti` unless its
 `introspectionClaims` hook adds them, and `IntrospectionTokenReader` does not
 check an audience. If you need audience restriction, use JWT access tokens
-(strategy 2). See [Known Limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md).
+(strategy 2). See [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md).
 
 **The call is bounded; it is not cached.** This reader takes `fetchTimeoutMs`
 (default 5000), the same option, default, and semantics as `JwksTokenReader`, so
@@ -4073,7 +4073,7 @@ throws `ServerError` for a larger one.
 On Deno, a call that misses `fetchTimeoutMs` on the default `fetch` also stops
 later calls to that issuer from reusing the pooled HTTP/2 connection it stalled
 on, so one stuck connection cannot keep the reader unavailable; see
-[Known Limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md#runtime). A wrapper like the one
+[Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#typescript-runtime). A wrapper like the one
 above calls the global `fetch` itself and does not get that recovery.
 
 **This package's introspection endpoint answers for refresh tokens too**, with
@@ -4211,7 +4211,7 @@ the cache rather than blocked behind the issuer. Requests are bounded by
 instead of hanging every request that joins the shared fetch. On Deno, a fetch
 that misses that deadline also moves the next one to a new connection rather
 than the pooled HTTP/2 connection it stalled on; see
-[Known Limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md#runtime).
+[Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#typescript-runtime).
 
 **Errors.** An unreachable or 5xx JWKS endpoint throws
 `TemporarilyUnavailableError` when nothing is cached (a down issuer must not
@@ -4877,7 +4877,7 @@ deliberately does not do:
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Target           | Fixed at mount time. Only the path and query come from the request, so the proxy can't be steered at another host. A query parameter pinned on the target (`https://api.example.com/v1?tenant=acme`) is merged into every call and wins over an inbound parameter of the same name.                                                                                                                                                                                                                                                                                                                                                        |
 | Auth             | Session cookie only. An inbound `Authorization` is ignored **and** never forwarded — point machine-to-machine clients at the resource server directly.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Refresh          | Proactive near expiry (as `protect()`), plus one retry after an upstream `401` carrying `error="invalid_token"`. Concurrent requests on one instance share one exchange, and a session store that implements `withRefreshLock` extends that across instances, so a stateful store never presents a rotating refresh token twice ([refresh across instances](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md#sessions-udibooauth2honobff)). The session ends only when the IdP says the grant is dead — a network blip, 5xx, or 429 answers `502` and leaves the session intact.                                                                                                                                                                                                                                                                                        |
+| Refresh          | Proactive near expiry (as `protect()`), plus one retry after an upstream `401` carrying `error="invalid_token"`. Concurrent requests on one instance share one exchange, and a session store that implements `withRefreshLock` extends that across instances, so a stateful store never presents a rotating refresh token twice ([refresh across instances](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#bff-sessions)). The session ends only when the IdP says the grant is dead — a network blip, 5xx, or 429 answers `502` and leaves the session intact.                                                                                                                                                                                                                                                                                        |
 | CSRF             | The same custom-header check as the rest of the credentialed BFF surface, so mounting a proxy can't reopen it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Request headers  | An allowlist (`DEFAULT_PROXY_FORWARD_HEADERS`, extendable via `forwardHeaders`). The session cookie, `Authorization`, `Host`, and hop-by-hop never cross.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Response headers | Everything except upstream `Set-Cookie` and hop-by-hop — both the fixed set and whatever the response's `Connection` field names. Content coding and length are dropped only when a body is streamed back (`fetch` already decoded it), so a `HEAD` keeps its `Content-Length`. `Location` / `Content-Location` pointing under the target are rewritten into the mount's namespace, so a `201` is followable and the upstream's hostname stays private. The response is marked `private`, `Vary: Cookie`, and `nosniff` — it is cookie-authenticated and served from your origin. Status and problem-details bodies pass through verbatim. |
@@ -4907,7 +4907,7 @@ runs both topologies side by side: in-process `/api/*` and proxied
 
 - [Become an OAuth Provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md) — stand up the
   authorization server these tokens come from.
-- [Known Limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md) — the honest list, including the
+- [Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) — the honest list, including the
   introspection field subset and the signing algorithms.
 - The [testing guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md) covers testing protected routes without a live
   identity provider.
@@ -8772,14 +8772,23 @@ for user import and a coordinated cutover.
 
 ---
 
-<!-- llms-full:source=docs/guides/deploy-across-environments.md -->
+<!-- llms-full:source=../docs/deploy-across-environments.md -->
 
 # Configure local, preview, and production environments
+
+> **Every language.** This page applies to the TypeScript and Rust
+> implementations alike. It names things the TypeScript way: types keep the
+> same names in Rust, methods and options use the same words in snake_case
+> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
+> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
+> `runXContractTests` is the macro `run_x_contract_tests!`.
+> [`rust/EXPORTS.md`](https://github.com/udibo/oauth2/blob/main/rust/EXPORTS.md) maps every TypeScript export to its
+> Rust path. Where the languages differ, the page says so.
 
 This guide applies when your app delegates sign-in to Udibo or another
 OAuth2/OIDC server. Use the same integration code with different configuration
 for each environment. For the values an application registration in Udibo
-provides, see [Use Udibo's identity service](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md).
+provides, see [Use Udibo's identity service](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/use-udibo.md)).
 
 ## Keep these values together
 
@@ -8800,13 +8809,13 @@ accepts; the package does not define a hosted-service management API.
 ## Local development
 
 Use a separate development registration, or the
-[local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md). Register the
+[local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/run-a-local-identity-provider.md)). Register the
 precise callback your browser will use, including the port.
 
 For a local HTTP app only, set the BFF's session cookie and its pending-login
 cookie factory to `secure: false`. Restore HTTPS defaults for deployed apps.
 `localhost` and `127.0.0.1` are different hosts; use one consistently in the app
-origin, registered callback, and browser address bar.
+origin, registered callback, and browser address bar. In TypeScript:
 
 ```ts
 import {
@@ -8830,7 +8839,32 @@ const bff = new HonoBff({
 });
 ```
 
-This snippet keeps sessions in a `MemorySessionStore` and is local-only. It
+In Rust:
+
+```rust
+use std::sync::Arc;
+
+use udibo_oauth2::bff::{
+    Bff, BffCookieOptions, CookieOptions, EncryptedCookieAuthRequestStorage, MemorySessionStore,
+};
+use udibo_oauth2::client::DirectClient;
+use udibo_oauth2_axum::bff::tokio_spawn;
+
+fn local_bff(client: DirectClient, local_development_secret: &str) -> Result<Bff, Box<dyn std::error::Error>> {
+    let insecure = CookieOptions { secure: Some(false), ..CookieOptions::default() };
+    let pending = EncryptedCookieAuthRequestStorage::builder(local_development_secret)
+        .cookie(insecure.clone())
+        .build()?;
+    let bff = Bff::builder(Arc::new(client), Arc::new(MemorySessionStore::new()), Arc::new(pending))
+        .spawn(tokio_spawn())
+        .cookie(BffCookieOptions { cookie: insecure, ..BffCookieOptions::default() })
+        .build()?;
+    Ok(bff)
+}
+# fn main() {}
+```
+
+Each snippet keeps sessions in a `MemorySessionStore` and is local-only. It
 deliberately leaves state, PKCE, and CSRF protection enabled.
 
 ## Production
@@ -8844,7 +8878,7 @@ Use persistent sessions and pending-login storage that survives process restarts
 and works across replicas. An encrypted pending-login cookie is one option;
 `MemoryAuthRequestStorageFactory` requires the same process for login and
 callback. See
-[choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#choosing-the-bffs-stores).
+[choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#choosing-the-bffs-stores).
 
 ## Preview deployments
 
@@ -8865,7 +8899,7 @@ For an app hosting its own authorization server, wildcard redirects are an
 optional advanced registration feature. They require `isPublicSuffix` and a
 narrow application-owned hostname pattern; they are unnecessary for the normal
 exact-callback setup. See
-[redirect policy](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#redirect-uri-policy-in-production).
+[redirect policy](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#redirect-uri-policy-in-production).
 
 ## Verify each environment
 
@@ -8879,9 +8913,18 @@ exact-callback setup. See
 
 ---
 
-<!-- llms-full:source=docs/guides/production-deployment.md -->
+<!-- llms-full:source=../docs/production-deployment.md -->
 
 # Deploy your application
+
+> **Every language.** This page applies to the TypeScript and Rust
+> implementations alike. It names things the TypeScript way: types keep the
+> same names in Rust, methods and options use the same words in snake_case
+> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
+> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
+> `runXContractTests` is the macro `run_x_contract_tests!`.
+> [`rust/EXPORTS.md`](https://github.com/udibo/oauth2/blob/main/rust/EXPORTS.md) maps every TypeScript export to its
+> Rust path. Where the languages differ, the page says so.
 
 Use this guide for the application you are deploying. If Udibo hosts sign-in,
 you operate the client, BFF, sessions, and API. If your app hosts its own
@@ -8899,7 +8942,9 @@ supplies persistent storage, secrets, delivery, and application policy.
 | Registered clients, authorization codes, token issuance | Identity service    | Your authorization server                  |
 | Token signing keys                                      | Identity service    | Your authorization server, if issuing JWTs |
 
-Udibo's hosted-service setup is described in [use Udibo](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md). The rest
+Udibo's hosted-service setup is described in use Udibo
+([TypeScript](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md),
+[Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/use-udibo.md)). The rest
 of this guide documents package integration, not hosted-service administration.
 
 ## The multi-instance rule
@@ -8922,8 +8967,9 @@ cookie.
 | Rate limits and lockout      | `RateLimitStore` / `LockoutStore`                  | Shared counters and expiry across instances                                                                                               |
 | Shared discovery documents  | `DiscoveryCache`                                   | Never keep a failed load; when overlapping misses share one load, every waiting caller gets its outcome, error included                    |
 
-Run the appropriate contract suite from `@udibo/oauth2/testing/contract` or
-`@udibo/oauth2/hono/bff/testing` against your actual adapter. Test concurrent
+Run the appropriate contract suite against your actual adapter: TypeScript's
+are in `@udibo/oauth2/testing/contract` and `@udibo/oauth2/hono/bff/testing`,
+Rust's in the `udibo-oauth2-testing` crate. Test concurrent
 callers against the database implementation, not just an in-memory substitute.
 
 ## Configuration inventory
@@ -8949,33 +8995,21 @@ at startup breaks existing sessions or token verification on every restart.
 ## Signing keys and rotation
 
 This section applies only when your app issues OIDC or JWT tokens. Generate a
-signing key with `npx udibo-oauth2 oidc keygen`, then store its
-output as a secret. The package's issuer signs with ES256 by default; verify
+signing key with `udibo-oauth2 oidc keygen`, then store its output as a
+secret. The command is the same in both packages: `npx udibo-oauth2` runs
+the TypeScript package's, and `cargo install udibo-oauth2-cli` installs the
+Rust one. The package's issuer signs with ES256 by default; verify
 that your consumers accept that algorithm. For a relying party that needs RS256,
-also generate `oidc keygen --alg RS256` and pass both keys to the provider (see
-[RS256 ID tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#rs256-id-tokens)); for
+also generate `oidc keygen --alg RS256` and pass both keys to the provider; for
 post-quantum signatures, `--alg ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` (see
-[ML-DSA ID tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#ml-dsa-id-tokens)). Rotate each
+[change signing algorithms](https://github.com/udibo/oauth2/blob/main/docs/change-signing-algorithms.md)). Rotate each
 algorithm's key on its own: the current list holds one key per algorithm and
 `previous` holds the retired ones.
 
 Use `RotatingSigningKeyProvider` to publish the previous public key while
-signing new tokens with a new key:
-
-```ts
-import {
-  importSigningKeyJwk,
-  RotatingSigningKeyProvider,
-} from "@udibo/oauth2/server/authorization";
-
-declare const currentJwk: JsonWebKey;
-declare const previousJwk: JsonWebKey;
-
-const signingKeys = new RotatingSigningKeyProvider({
-  current: [await importSigningKeyJwk(currentJwk)],
-  previous: [await importSigningKeyJwk(previousJwk)],
-});
-```
+signing new tokens with a new key. It takes the `current` keys, one per
+algorithm with the default first, and the `previous` ones; import each JWK
+with `importSigningKeyJwk` in TypeScript or `SigningKey::from_jwk` in Rust.
 
 `oidc rotate` does the generate-and-promote step on a key set file. It reads
 one private JWK (as `oidc keygen` prints it), a list of current keys, or a
@@ -8996,7 +9030,7 @@ the service account that loads the keys, the command says so on stderr;
 restore what that service needs. The new set is written to a temporary
 `<out>.<random>.tmp` file beside the target first; if the command is killed
 before it finishes, delete that file, since it holds private keys.
-`npx udibo-oauth2 oidc rotate --help` lists every option.
+`udibo-oauth2 oidc rotate --help` lists every option.
 
 On Windows, file modes do not apply: the written file gets its folder's access
 list, which can let other local users read it. Run the command in a folder
@@ -9004,27 +9038,12 @@ only you can read, such as one under `%USERPROFILE%`, and re-apply any access
 list you set on the file after each rotation.
 
 ```sh
-npx udibo-oauth2 oidc rotate --keys signing-keys.json --out signing-keys.json \
+udibo-oauth2 oidc rotate --keys signing-keys.json --out signing-keys.json \
   --alg ES256 --token-lifetime 3600
 ```
 
-Load the written set into the provider:
-
-```ts
-import {
-  importSigningKeyJwk,
-  RotatingSigningKeyProvider,
-} from "@udibo/oauth2/server/authorization";
-
-declare const keySet: { current: JsonWebKey[]; previous: JsonWebKey[] };
-
-const provider = new RotatingSigningKeyProvider({
-  current: await Promise.all(keySet.current.map((jwk) => importSigningKeyJwk(jwk))),
-  previous: await Promise.all(
-    keySet.previous.map((jwk) => importSigningKeyJwk(jwk)),
-  ),
-});
-```
+Load the written set into the provider: its `current` list becomes the
+provider's current keys and its `previous` list the previous ones.
 
 When the removal time has passed, delete the old key from `previous` and
 deploy again.
@@ -9101,7 +9120,8 @@ store.
 
 ### Choosing the BFF's stores
 
-`HonoBff` requires both `sessionStore` and `authRequestStorage`; it has no
+The BFF (`HonoBff` in TypeScript, `Bff` or the axum `BffRoutes` in Rust)
+requires both `sessionStore` and `authRequestStorage`; it has no
 default, so a deployment cannot reach production on a store that only works in
 one process. Pick each one by where your requests can land:
 
@@ -9115,7 +9135,7 @@ Give each encrypted-cookie store a secret every instance shares, so any of them
 can unseal a cookie another sealed. Never share a secret across apps or
 deployments: use a separate secret per store instance (each store you
 construct) and per app. Set `keyContext` on both stores as well, to a value
-unique to the app such as its client id or origin:
+unique to the app such as its client id or origin. In TypeScript:
 
 ```ts
 import {
@@ -9136,8 +9156,31 @@ const authRequestStorage = new EncryptedCookieAuthRequestStorage({
 });
 ```
 
-An unset `keyContext` means no binding, so check the value before passing it:
-an `undefined` read from a missing environment variable is accepted silently.
+In Rust:
+
+```rust
+use udibo_oauth2::bff::{EncryptedCookieAuthRequestStorage, EncryptedCookieSessionStore};
+
+type CookieStores = (EncryptedCookieSessionStore, EncryptedCookieAuthRequestStorage);
+
+fn cookie_stores() -> Result<CookieStores, Box<dyn std::error::Error>> {
+    let key_context = std::env::var("OAUTH_CLIENT_ID")?;
+    let session_store = EncryptedCookieSessionStore::builder(std::env::var("SESSION_SECRET")?)
+        .key_context(key_context.clone())
+        .build()?;
+    let auth_request_storage =
+        EncryptedCookieAuthRequestStorage::builder(std::env::var("AUTH_REQUEST_SECRET")?)
+            .key_context(key_context)
+            .build()?;
+    Ok((session_store, auth_request_storage))
+}
+# fn main() {}
+```
+
+An unset `keyContext` means no binding. In TypeScript, check the value before
+passing it: an `undefined` read from a missing environment variable is accepted
+silently. In Rust, `std::env::var` fails on a missing variable and `build()`
+refuses an empty key context.
 
 `keyContext` is bound into the key each store derives, so a store opens only
 cookies sealed under the same secret and the same context. Without it, nothing
@@ -9161,18 +9204,19 @@ store must return every field of the record it was given, with its type,
 `maxAge: null` included. The login records the `max_age` the sign-in was started with, and a
 store that keeps only the fields it knows makes the callback check against its
 own options instead. Check your own stores with `runSessionStoreContractTests`
-from `@udibo/oauth2/hono/bff/testing` and `runAuthRequestStorageContractTests`
-from `@udibo/oauth2/testing/contract`.
+and `runAuthRequestStorageContractTests` (in TypeScript, from
+`@udibo/oauth2/hono/bff/testing` and `@udibo/oauth2/testing/contract`; in Rust,
+from `udibo-oauth2-testing`).
 
 Prefer a stateful `SessionStore` when your app needs immediate revocation,
 session listings, or backchannel logout. `EncryptedCookieSessionStore` is an
 alternative with a different contract: a copied cookie remains usable until
 expiry, even after logout clears the original browser's cookie. It also has to
 fit the whole session in one cookie of about 4 KB: sessions with ES256-signed
-tokens typically fit, but tokens signed with ML-DSA do not, and `HonoBff` throws
-`SessionCookieTooLargeError` rather than send a cookie the browser would drop.
+tokens typically fit, but tokens signed with ML-DSA do not, and the BFF refuses
+the write with `SessionCookieTooLargeError` (`SessionCookieTooLarge` in Rust) rather than send a cookie the browser would drop.
 Use a stateful `SessionStore` for a client whose tokens are signed with ML-DSA.
-See [session limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md#sessions-udibooauth2honobff).
+See [session limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#bff-sessions).
 
 A shared store should also implement `withRefreshLock` (`RefreshLockStore`), a
 lock that lets one instance at a time refresh a session. Without it, parallel
@@ -9182,12 +9226,12 @@ rotates refresh tokens the user is signed out. `EncryptedCookieSessionStore`
 cannot hold such a lock, so with a rotating authorization server a request
 still carrying the cookie from before a refresh replays the old token, unless
 it reaches the instance that ran the refresh within `rotatedCookieGrace`. See
-[session limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md#sessions-udibooauth2honobff) for
+[session limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#bff-sessions) for
 both cases. `runSessionStoreContractTests` checks the lock when a store
 implements it.
 
 The lock has to expire when its holder dies, so give each `withRefreshLock`
-call a `RefreshLease` and renew it while the refresh runs. `HonoBff` writes and
+call a `RefreshLease` and renew it while the refresh runs. The BFF writes and
 destroys the session only through the lease, which keeps a holder that stalled
 past the expiry from overwriting or ending a session another instance has
 since refreshed. Keep the lease on the session record itself, so its
@@ -9200,7 +9244,7 @@ every refresh; a holder that hangs then holds that session's refresh until it
 settles.
 
 Keep the session lifetime consistent between the store and
-`HonoBff.sessionMaxAgeMs`. A stateful store's update must reject revoked,
+the BFF's `sessionMaxAgeMs`. A stateful store's update must reject revoked,
 expired, or missing records; a refresh finishing after logout must not insert a
 session again.
 
@@ -9223,11 +9267,13 @@ verification.
 
 ## CSRF, CORS, and security headers
 
-Keep the BFF and browser on the same origin where possible. `BffClient` sends
-the required CSRF header. Handwritten requests must follow the same contract. A
-React route guard changes rendering; it does not authorize an API request.
+Keep the BFF and browser on the same origin where possible. The TypeScript
+browser `BffClient` sends the required CSRF header; any other frontend request
+must follow the same contract. A frontend route guard changes rendering; it does
+not authorize an API request.
 
-`honoIdentityRoutes` includes a same-origin guard on unsafe requests. Custom
+The identity routes (`honoIdentityRoutes` in TypeScript, the axum
+`IdentityRoutes` in Rust) include a same-origin guard on unsafe requests. Custom
 login, social-linking, MFA, session-revocation, and password-change routes must
 apply their own authentication and CSRF policy. Bind sensitive actions to the
 current authenticated user rather than trusting a submitted user ID.
@@ -9242,8 +9288,9 @@ Register exact HTTPS callbacks for web applications. Keep local development
 registrations separate. Native loopback IP redirects have protocol-specific port
 matching; do not treat that exception as a general wildcard.
 
-If your own server accepts wildcard registrations, supply `isPublicSuffix` from
-`@udibo/oauth2/server/public-suffix` and constrain patterns to a hostname
+If your own server accepts wildcard registrations, supply `isPublicSuffix` (from
+`@udibo/oauth2/server/public-suffix` in TypeScript, the `public-suffix` feature
+in Rust) and constrain patterns to a hostname
 namespace your application controls. Shared hosting domains are not an ownership
 boundary. Exact callbacks avoid this additional policy surface.
 
@@ -9254,7 +9301,7 @@ lockout, and CAPTCHA are opt-in integrations. Construct the protections you
 need; `protectionMode: "log-only"` records decisions without enforcing them.
 Default deployed configuration should enforce. Wire bot challenges in an
 app-owned route using the
-[CAPTCHA example](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-login.md#captcha-at-the-route-boundary); `IdentityService`
+[CAPTCHA example](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-login.md#captcha-at-the-route-boundary) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/add-login.md)); `IdentityService`
 does not apply them implicitly.
 
 `RateLimiter` and `AccountLockout` require a `store`; neither has a default.
@@ -9274,7 +9321,7 @@ outstanding sign-in links, and `TokenFlowStore.replacePending` so a new reset
 link replaces the pending ones atomically. Reset also attempts OTP invalidation when the reset
 token contains the email. These cleanup operations are best-effort; decide how
 your app responds to failures and monitor them. See
-[known limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md#identity-flows-udibooauth2identity).
+[known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#identity-flows).
 
 ## Backups and restore
 
@@ -9300,15 +9347,24 @@ issuer or database without relabeling those failures as bad credentials.
 
 ## Before you go live
 
-Complete the [deployment checklist](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/hardening-checklist.md) against your chosen
+Complete the [deployment checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md) against your chosen
 integration. Test in the actual proxy, cookie, and storage environment; a local
 example passing does not validate production configuration.
 
 ---
 
-<!-- llms-full:source=docs/guides/change-signing-algorithms.md -->
+<!-- llms-full:source=../docs/change-signing-algorithms.md -->
 
 # Change signing algorithms and token formats
+
+> **Every language.** This page applies to the TypeScript and Rust
+> implementations alike. It names things the TypeScript way: types keep the
+> same names in Rust, methods and options use the same words in snake_case
+> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
+> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
+> `runXContractTests` is the macro `run_x_contract_tests!`.
+> [`rust/EXPORTS.md`](https://github.com/udibo/oauth2/blob/main/rust/EXPORTS.md) maps every TypeScript export to its
+> Rust path. Where the languages differ, the page says so.
 
 This guide is for operators of an authorization server built on this package
 and of the APIs that accept its tokens. It shows how to add a post-quantum
@@ -9350,7 +9406,7 @@ below get you there before you need it.
   importing an ML-DSA key fails with an error that says so; ES256 and RS256
   keep working.
 - **APIs.** Give each API a
-  [`CombinedTokenReader`](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#strategy-3-accept-both-formats-with-combinedtokenreader).
+  [`CombinedTokenReader`](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#strategy-3-accept-both-formats-with-combinedtokenreader) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/protect-an-api.md)).
   It accepts JWT and opaque access tokens, so moving a client between them
   needs no change to the API. With its JWT reader's `algorithms` left unset,
   it also accepts any algorithm the issuer publishes a key for; if you pin
@@ -9358,7 +9414,7 @@ below get you there before you need it.
 - **Key set file.** Keep your signing keys as one `{ "current": [...],
   "previous": [...] }` file in your secret store and load it into a
   `RotatingSigningKeyProvider`, as
-  [Signing keys and rotation](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#signing-keys-and-rotation)
+  [Signing keys and rotation](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#signing-keys-and-rotation)
   shows. The first current key is the default; each algorithm has at most one
   current key; `previous` keys are published in the JWKS but never sign.
 
@@ -9391,7 +9447,7 @@ cap a header at 8 KB. So:
   take ML-DSA-65 or ML-DSA-87 access tokens with ML-DSA-44 ID tokens. Large
   custom claims with ML-DSA-87 can reach the budget; `checkClientTokenSizes`
   tells you before a user does.
-- **Sessions:** a `HonoBff` session in an `EncryptedCookieSessionStore` holds
+- **Sessions:** a BFF session in an `EncryptedCookieSessionStore` holds
   its tokens in the cookie and does not fit ML-DSA tokens. Use a stateful
   `SessionStore`, whose cookie holds only a session id.
 
@@ -9404,10 +9460,12 @@ higher level per client for access tokens.
 
 ### 1. Add an ML-DSA key next to the current one
 
-Generate the key, add it to `current` after your ES256 key, and deploy:
+Generate the key with the `udibo-oauth2` command (`npx udibo-oauth2` from the
+npm package, or `cargo install udibo-oauth2-cli`), add it to `current` after
+your ES256 key, and deploy:
 
 ```sh
-npx udibo-oauth2 oidc keygen --alg ML-DSA-44
+udibo-oauth2 oidc keygen --alg ML-DSA-44
 ```
 
 ```json
@@ -9428,20 +9486,20 @@ publishes both public keys, and discovery lists both algorithms in
 
 Set the client's `idTokenSignedResponseAlg`, `accessTokenSignedResponseAlg`, or
 both, to `"ML-DSA-44"` (see
-[Choose each client's access token algorithm and format](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format)).
+[Choose each client's access token algorithm and format](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))).
 Tokens issued after the change use ML-DSA; tokens issued before keep verifying
 against the ES256 key, which is still published.
 
 Call `checkClientTokenSizes` when you save the setting. It throws when the
 provider has no current key for the algorithm or a token would exceed its
 budget, so those mistakes fail when you make them, not when a user signs in.
-It does not know where the client keeps its session: a `HonoBff` client on an
+It does not know where the client keeps its session: a BFF client on an
 `EncryptedCookieSessionStore` passes the check with ML-DSA-44 and then fails at
 sign-in, because its session cookie would be too large. Move such a client to a
 stateful `SessionStore` before you switch it.
 
 Start with a client you control whose verifier you know handles ML-DSA (see
-[Which verifiers handle ML-DSA](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/change-signing-algorithms.md#which-verifiers-handle-ml-dsa)). A client that
+[Which verifiers handle ML-DSA](https://github.com/udibo/oauth2/blob/main/docs/change-signing-algorithms.md#which-verifiers-handle-ml-dsa)). A client that
 asks for an algorithm the provider has no current key for gets `server_error`
 from the token endpoint, so always add the key before you change a client.
 
@@ -9486,7 +9544,7 @@ place in `current`, moves the old key to the front of `previous`, and prints
 the earliest time you can delete it:
 
 ```sh
-npx udibo-oauth2 oidc rotate --keys signing-keys.json --out signing-keys.json \
+udibo-oauth2 oidc rotate --keys signing-keys.json --out signing-keys.json \
   --alg ML-DSA-44 --token-lifetime 3600
 ```
 
@@ -9511,7 +9569,7 @@ switch a client to opaque tokens:
   client's tokens to a resource with a `ResourcePolicy` and have
   each API check the introspected `aud`. Without one of these, a token meant
   for one API is accepted by another (see
-  [Choose each client's access token algorithm and format](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format)).
+  [Choose each client's access token algorithm and format](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))).
 - **Claims.** Introspection returns only protocol fields such as `sub`,
   `scope` and `client_id` by default. If your APIs read claims that the
   generator's `userClaims` puts in JWTs, such as roles, return the same claims
@@ -9538,7 +9596,8 @@ revocation, small tokens, or independence from the signing algorithm. With
 Checked on 4 December 2026:
 
 - **This package.** `JwksTokenReader` and `CombinedTokenReader` verify ML-DSA
-  JWTs on Node.js 24.7 or later. `DirectClient` and `HonoBff` read the ID token
+  JWTs on Node.js 24.7 or later in TypeScript, and with either crypto backend
+  in Rust. `DirectClient` and the BFF read the ID token
   they receive from their own token endpoint without verifying its signature,
   so they accept ID tokens signed with any algorithm.
 - **[jose](https://github.com/panva/jose) for JavaScript.** Version 6.2.19
@@ -9556,7 +9615,7 @@ the default until they do.
 
 ## Run it locally first
 
-The [local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md) takes these
+The [local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/run-a-local-identity-provider.md)) takes these
 settings in its configuration file: `signingKey` or `signingAlgorithms` for
 its keys, and `idTokenSignedResponseAlg`, `accessTokenFormat` and
 `accessTokenSignedResponseAlg` on each client. Its clients get opaque access
@@ -9567,12 +9626,21 @@ can try a change against your own clients before you deploy it.
 
 ---
 
-<!-- llms-full:source=docs/guides/hardening-checklist.md -->
+<!-- llms-full:source=../docs/hardening-checklist.md -->
 
 # Application deployment checklist
 
+> **Every language.** This page applies to the TypeScript and Rust
+> implementations alike. It names things the TypeScript way: types keep the
+> same names in Rust, methods and options use the same words in snake_case
+> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
+> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
+> `runXContractTests` is the macro `run_x_contract_tests!`.
+> [`rust/EXPORTS.md`](https://github.com/udibo/oauth2/blob/main/rust/EXPORTS.md) maps every TypeScript export to its
+> Rust path. Where the languages differ, the page says so.
+
 Use the items that apply to your integration. For explanations, see
-[deploy your application](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md). If Udibo hosts sign-in,
+[deploy your application](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md). If Udibo hosts sign-in,
 review your client/BFF/API boundaries; the app-owned identity and issuer
 sections apply only when you host those flows.
 
@@ -9600,13 +9668,13 @@ sections apply only when you host those flows.
       stolen session cookie, use a shared `SessionStore`:
       `EncryptedCookieSessionStore` keeps a copied cookie valid until its
       `maxAgeMs`. See
-      [choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#choosing-the-bffs-stores).
+      [choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#choosing-the-bffs-stores).
 - [ ] No encrypted-cookie store shares its `secret` with another app or
       deployment, and `EncryptedCookieSessionStore` and
       `EncryptedCookieAuthRequestStorage` set `keyContext` to a value unique
       to the app, such as its client id or origin, so a cookie sealed by
       another app does not open. See
-      [choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#choosing-the-bffs-stores).
+      [choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#choosing-the-bffs-stores).
 - [ ] Login state and PKCE verifier survive callbacks to a different app
       instance.
 - [ ] A server-side `DirectClient` that signs users in or runs the device flow
@@ -9614,12 +9682,12 @@ sections apply only when you host those flows.
       `refreshTokenStorage` that every instance can read and that outlives a
       restart. `MemoryAuthRequestStorage` and `MemoryRefreshTokenStorage`
       appear only in single-process, test and local configurations. See
-      [DirectClient storage outside a browser](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md#directclient-storage-outside-a-browser).
+      [DirectClient storage outside a browser](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#directclient-storage-outside-a-browser).
 - [ ] Pending sign-ins are bounded. A multi-instance or internet-facing BFF
       uses `EncryptedCookieAuthRequestStorage`, or shared storage with its own
       cap. The login route has a rate limit, and `maxReturnToLength` (default
       2048) suits your return paths. See
-      [pending sign-in limits](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md#pending-sign-in-limits).
+      [pending sign-in limits](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#pending-sign-in-limits).
 - [ ] Behind a TLS-terminating proxy, the app origin comes from configuration
       (`redirectUri` or `resolveOrigin`), and SSO logout sends the registered
       `https` post-logout redirect URI.
@@ -9631,15 +9699,16 @@ sections apply only when you host those flows.
       token material.
 - [ ] The API validates issuer, token type, applicable audience, and required
       scopes.
-- [ ] Record-level authorization runs on the server, independently of React
+- [ ] Record-level authorization runs on the server, independently of frontend
       rendering guards.
 - [ ] The app handles invalid tokens separately from issuer outages.
 - [ ] Any proxy has a fixed trusted target; trusted-forwarded-header policy
       matches deployment.
 - [ ] Every route that reads its own body has a request-size limit in the
-      framework or reverse proxy, mounted ahead of `protect()`. The package
-      caps only its own reads: `maxTokenBodyBytes` for the form-body
-      `access_token` search and `maxBodyBytes` for `honoIdentityRoutes`.
+      framework or reverse proxy, mounted ahead of the resource server's
+      protect middleware. The package caps only its own reads:
+      `maxTokenBodyBytes` for the form-body `access_token` search and
+      `maxBodyBytes` for the identity routes.
 
 ## If your app hosts an authorization server
 
@@ -9684,7 +9753,7 @@ sections apply only when you host those flows.
       and a conditional `lock`.
       `MemoryRateLimitStore` and `MemoryLockoutStore` appear only in
       single-process, test and local configurations. See
-      [rate limit and lockout storage](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md#rate-limit-and-lockout-storage-across-instances).
+      [rate limit and lockout storage](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#rate-limit-and-lockout-storage-across-instances).
 - [ ] Email requests and OTP/MFA attempts are throttled; concurrent resend
       policy is explicit.
 - [ ] OTP consumption and recovery-code consumption permit one successful
@@ -9713,7 +9782,7 @@ sections apply only when you host those flows.
       access unintentionally.
 - [ ] Audit records omit credentials; delivery and persistence failures are
       observable.
-- [ ] The [known limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md) have been reviewed for
+- [ ] The [known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) have been reviewed for
       enabled features.
 
 ---
@@ -10399,7 +10468,7 @@ To build the real thing, see
 [Become an OAuth provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md). To wire an application
 to any provider — this one included — see the BFF wiring in
 [Use Udibo's identity service](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#put-the-bff-on-your-apps-origin) and
-[Configure local, preview, and production environments](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/deploy-across-environments.md).
+[Configure local, preview, and production environments](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md).
 
 ## Checklist
 
@@ -10534,7 +10603,7 @@ unless the row says otherwise.
 | lockout-store      | `LockoutStore`                                            | Backs the built-in `AccountLockout`                                                  | yes, for the built-in `AccountLockout` | blocks                   | Propagates through the `AccountLockoutLike` call sites                                                                                                                                                                                                                                                                                   |
 | token-flow-store   | `TokenFlowStore` (via `tokens`)                           | All `request*` / `verify*` / `reset*` / `unlock*` / `consume*` flows                 | required for those flows                  | blocks                   | Propagates and aborts the flow — except while minting in `requestPasswordReset` / `requestSignInLink`, where a throw is trapped like a delivery failure: the call resolves `void`, nothing is sent, and `credential_mint.failed` is the only signal (a store outage is not an enumeration oracle)                                        |
 | otp-store          | `OtpStore` (`otp.store`)                                  | `requestSignInCode` / `verifySignInCode`                                             | required for the code flow                | blocks                   | Propagates and aborts the flow — except while minting in `requestSignInCode`, trapped as for token-flow-store (`credential_mint.failed`)                                                                                                                                                                                                 |
-| session-revocation | `RevocableSessionService` (`sessions`)                    | `resetPassword`, after the new credential is set (after the `resetCredential` transaction commits, when the user store implements it) | no | blocks (side-effect) | A throw (after the password change; with `resetCredential`, after the stored sessions were revoked too) emits `password_reset.failed` (`session_revocation_failed`, with `userId`), suppresses `password_reset.completed`, and rethrows — the reset is reported failed, not silently half-complete. The token is already spent, so re-run `revokeAllByUser(userId)` from the event. See [partial-failure recovery](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/recover-from-partial-failures.md) |
+| session-revocation | `RevocableSessionService` (`sessions`)                    | `resetPassword`, after the new credential is set (after the `resetCredential` transaction commits, when the user store implements it) | no | blocks (side-effect) | A throw (after the password change; with `resetCredential`, after the stored sessions were revoked too) emits `password_reset.failed` (`session_revocation_failed`, with `userId`), suppresses `password_reset.completed`, and rethrows — the reset is reported failed, not silently half-complete. The token is already spent, so re-run `revokeAllByUser(userId)` from the event. See [partial-failure recovery](https://github.com/udibo/oauth2/blob/main/docs/recover-from-partial-failures.md) |
 | session-listing    | `ListableSessionService`                                  | App-driven (a "where you're signed in" screen)                                       | no                                        | n/a (app calls it)       | Propagates to your caller                                                                                                                                                                                                                                                                                                                |
 | captcha            | `CaptchaProvider` (via `verifyCaptcha`)                   | App-driven, in your route before `signUp` / `signIn` / the email-sending requests    | no (no provider → unchallenged pass)      | blocks (you enforce it)  | **Never propagates.** `verifyCaptcha` traps a provider throw and returns a decision: `failOpen: true` (default) → `"pass"`, `false` → `"fail"`, both with `degraded: true`. A `{ success: false }` return is a real rejection (`"fail"`, `degraded: false`); reject it with `IdentityError` `captcha_failed` (403)                       |
 | identifier-lookup  | `IdentifierLookups<User>` (`createIdentifierResolver`)    | When you call the resolver to classify + look up an identifier                       | each kind optional                        | blocks                   | Propagates to your caller                                                                                                                                                                                                                                                                                                                |
@@ -10650,9 +10719,18 @@ These responsibilities stay in the application or use a separate API.
 
 ---
 
-<!-- llms-full:source=docs/guides/recover-from-partial-failures.md -->
+<!-- llms-full:source=../docs/recover-from-partial-failures.md -->
 
 # Recover from partial failures in the identity flows
+
+> **Every language.** This page applies to the TypeScript and Rust
+> implementations alike. It names things the TypeScript way: types keep the
+> same names in Rust, methods and options use the same words in snake_case
+> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
+> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
+> `runXContractTests` is the macro `run_x_contract_tests!`.
+> [`rust/EXPORTS.md`](https://github.com/udibo/oauth2/blob/main/rust/EXPORTS.md) maps every TypeScript export to its
+> Rust path. Where the languages differ, the page says so.
 
 The identity flows write to several app-owned stores in sequence: a token or
 code store, your user store, your session store, the lockout store and the rate
@@ -10673,7 +10751,8 @@ first would cost the user a new link whenever the write failed. That is why
 `markEmailVerified` must be idempotent.
 
 Subscribe to `onEvent` and alert on the events named here. The flows also log
-the best-effort failures with `console.error`, prefixed `[@udibo/oauth2]`.
+the best-effort failures, prefixed `[@udibo/oauth2]`: with `console.error` in
+TypeScript, and as `tracing` errors in Rust.
 
 ## Password reset
 
@@ -10710,7 +10789,7 @@ transaction that replaces the credential and drops any imported hash, and
 return the number of sessions revoked. A failure inside it rolls everything
 back, so it reports `credential_write_failed` with the old password
 and sessions intact. `password_reset.completed` carries `sessionsRevoked`, the
-number of sessions the reset revoked.
+number of sessions the reset revoked. In TypeScript:
 
 ```ts
 import type {
@@ -10742,6 +10821,90 @@ const store: IdentityUserStore<AppUser> = {
 };
 ```
 
+In Rust, where dropping a transaction without committing it rolls it back:
+
+```rust
+use udibo_oauth2::services::async_trait;
+use udibo_oauth2_identity::error::IdentityError;
+use udibo_oauth2_identity::password::PasswordCredential;
+use udibo_oauth2_identity::service::IdentityUserStore;
+# use udibo_oauth2_identity::service::ReplaceCredentialBinding;
+
+/// A transaction in your database client.
+#[async_trait]
+pub trait Transaction: Send {
+    async fn update_credential(
+        &mut self,
+        user_id: &str,
+        credential: PasswordCredential,
+    ) -> Result<(), IdentityError>;
+    async fn clear_imported_hash(&mut self, user_id: &str) -> Result<(), IdentityError>;
+    async fn revoke_sessions(&mut self, user_id: &str) -> Result<u64, IdentityError>;
+    async fn commit(self: Box<Self>) -> Result<(), IdentityError>;
+}
+
+#[async_trait]
+pub trait Database: Send + Sync {
+    async fn begin(&self) -> Result<Box<dyn Transaction>, IdentityError>;
+}
+
+pub struct Users {
+    db: Box<dyn Database>,
+}
+
+#[async_trait]
+impl IdentityUserStore for Users {
+    type User = String;
+    type Profile = ();
+
+    async fn reset_credential(
+        &self,
+        user_id: &str,
+        credential: PasswordCredential,
+    ) -> Result<u64, IdentityError> {
+        let mut tx = self.db.begin().await?;
+        tx.update_credential(user_id, credential).await?;
+        tx.clear_imported_hash(user_id).await?;
+        let revoked = tx.revoke_sessions(user_id).await?;
+        tx.commit().await?;
+        Ok(revoked)
+    }
+
+    // The other methods, over the same database.
+#     async fn create(&self, _: (), _: PasswordCredential) -> Result<String, IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn find_by_identifier(&self, _: &str) -> Result<Option<String>, IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn find_by_email(&self, _: &str) -> Result<Option<String>, IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn email_of(&self, _: &String) -> Result<Option<String>, IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn get_credential(&self, _: &str) -> Result<Option<PasswordCredential>, IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn set_credential(&self, _: &str, _: PasswordCredential) -> Result<(), IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn replace_credential(
+#         &self,
+#         _: &str,
+#         _: Option<&PasswordCredential>,
+#         _: PasswordCredential,
+#         _: ReplaceCredentialBinding,
+#     ) -> Result<bool, IdentityError> {
+#         unimplemented!()
+#     }
+#     async fn mark_email_verified(&self, _: &str, _: Option<&str>) -> Result<(), IdentityError> {
+#         unimplemented!()
+#     }
+}
+# fn main() {}
+```
+
 Session state that lives outside that database, such as a cache of accepted
 session ids, is outside the transaction. If you also configure a `sessions`
 service, `resetPassword` calls its `revokeAllByUser` after the transaction
@@ -10750,7 +10913,7 @@ database are not revoked again, and a failure there reports
 `session_revocation_failed` with the password changed and the stored sessions
 already revoked. Leave `sessions` unset only when the transaction covers every
 place a session lives. Verify the implementation with
-`runIdentityUserStoreContractTests` ([Integration testing](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md)).
+`runIdentityUserStoreContractTests` ([Integration testing](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/testing.md))).
 
 ## Email verification
 
@@ -10796,9 +10959,18 @@ still unspent, and the reported `remainingRecoveryCodes` comes from that read.
 
 ---
 
-<!-- llms-full:source=docs/known-limitations.md -->
+<!-- llms-full:source=../docs/known-limitations.md -->
 
 # Known Limitations
+
+> **Every language.** This page applies to the TypeScript and Rust
+> implementations alike. It names things the TypeScript way: types keep the
+> same names in Rust, methods and options use the same words in snake_case
+> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
+> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
+> `runXContractTests` is the macro `run_x_contract_tests!`.
+> [`rust/EXPORTS.md`](https://github.com/udibo/oauth2/blob/main/rust/EXPORTS.md) maps every TypeScript export to its
+> Rust path. Where the languages differ, the page says so.
 
 Behavior to account for when choosing and deploying an integration. The API
 reference documents each option; this page collects cross-cutting limits and
@@ -10806,13 +10978,19 @@ application-owned responsibilities.
 
 ## Request logging
 
-OAuth callbacks carry authorization codes and state in query parameters. Mount
+OAuth callbacks carry authorization codes and state in query parameters. In
+TypeScript, mount
 `requestLogger()` from `@udibo/oauth2/hono/log` before authentication routes. It
 writes one line per request with every query value replaced by `[redacted]`,
 including the requests a handler dispatches to the app in process, which it
 folds into the outer request's line. For
 other loggers or telemetry, use `redactedRequestTarget(url)` before recording
 the URL.
+
+Rust has no request logger of its own: the crates report through `tracing`
+and never record a query value. A request-logging layer you add, such as
+tower-http's `TraceLayer`, records the URI it is given, so configure it to log
+the path without the query, at least on the callback route.
 
 The pathname and parameter names remain visible, so do not put secrets there.
 The middleware does not control reverse-proxy access logs, tracing exporters, or
@@ -10834,11 +11012,11 @@ of a few KiB, except the resource server's token search, which defaults to
   gets `413` with `error: "invalid_request"`: RFC 6749 §5.2 names no error code
   for size, and `413` tells the client that retrying the same body cannot
   succeed.
-- **`HonoBff`** caps the back-channel logout receiver with
+- **The BFF** (`HonoBff`; `Bff` in Rust) caps the back-channel logout receiver with
   `backchannelLogout.maxBodyBytes`. An oversized body gets `400` with
   `error: "invalid_request"`, because OIDC Back-Channel Logout 1.0 §2.8 requires
-  `400` for every failed logout request. `verifyLogoutToken` is not called. When
-  a middleware mounted before the receiver has already read the body (for
+  `400` for every failed logout request. `verifyLogoutToken` is not called. In
+  TypeScript, when a middleware mounted before the receiver has already read the body (for
   example with `c.req.parseBody()`), the receiver reads Hono's parsed copy and
   the cap does not apply, so that middleware needs its own limit.
 - **`ResourceServer`** (and so `protect()`, `authenticate()` and an
@@ -10850,7 +11028,8 @@ of a few KiB, except the resource server's token search, which defaults to
   so `protect()` answers `401`, and the rest of the body is left unread for the
   route. Send the token in the `Authorization` header from any client whose form
   bodies are larger.
-- **`honoIdentityRoutes`** caps the sign-up, sign-in, password-reset and
+- **The identity routes** (`honoIdentityRoutes`; the axum `IdentityRoutes` in
+  Rust) cap the sign-up, sign-in, password-reset and
   email-verification bodies with `maxBodyBytes`. An oversized body gets `413`
   with `error: "invalid_request"` before the identity service is called. As with
   the back-channel receiver, a middleware that already read the body leaves the
@@ -10858,7 +11037,8 @@ of a few KiB, except the resource server's token search, which defaults to
 
 The caps bound what the package reads, not what your own routes read. A route
 behind `protect()` that parses its body still needs a request-size limit, in
-your framework (for example Hono's `bodyLimit` middleware) or your reverse
+your framework (for example Hono's `bodyLimit` middleware, or tower-http's
+`RequestBodyLimitLayer` in axum) or your reverse
 proxy. Mount that limit ahead of `protect()` so an anonymous oversized body is
 refused before any authentication work.
 
@@ -10901,23 +11081,28 @@ request that misses it is a UserInfo failure like any other, so the profile
 comes from the id_token claims alone. The OIDC connector's discovery and token
 requests go through `DirectClient`, which bounds each one at 10 seconds as well.
 An injected `fetch` must pass the request's `signal` through, or none of these
-deadlines reaches the transport.
+deadlines reaches the transport. In Rust the caps and deadlines travel as the
+`HttpLimits` each call hands its `HttpClient`: `ReqwestHttpClient` enforces
+them, and a client of your own must stop at `max_response_bytes` and `timeout`
+as well.
 
 ## BFF storage across instances
 
-`HonoBff` requires `sessionStore` and `authRequestStorage` and has no default
-for either; constructing it without one throws a `TypeError` naming the option.
+The BFF requires `sessionStore` and `authRequestStorage` and has no default for
+either. In TypeScript, constructing `HonoBff` without one throws a `TypeError`
+naming the option; in Rust both are arguments of `Bff::builder`.
 The memory stores, `MemorySessionStore` and `MemoryAuthRequestStorageFactory`,
 must be chosen explicitly and serve one process only: behind a load balancer a
 session created on one instance is unknown on the others, so the user appears
 signed out, and a sign-in whose callback reaches another instance fails. See
-[choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#choosing-the-bffs-stores)
+[choosing the BFF's stores](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#choosing-the-bffs-stores)
 for which store fits which deployment.
 
 ## Rate limit and lockout storage across instances
 
-`RateLimiter` and `AccountLockout` require a `store` and have no default;
-constructing either without one throws a `TypeError` naming the option.
+`RateLimiter` and `AccountLockout` require a `store` and have no default. In
+TypeScript, constructing either without one throws a `TypeError` naming the
+option; in Rust the store is the argument of `new`.
 `MemoryRateLimitStore` and `MemoryLockoutStore` must be chosen explicitly and
 serve one process only: behind a load balancer each instance keeps its own
 counters, so a client gets the rate limit once per instance, an attacker gets
@@ -11044,8 +11229,8 @@ has these limits:
   indicators on the device authorization and password grants. A bound refresh
   token presented to a refresh grant without `resourceIndicators` is refused
   before rotation. See
-  [resource-bound machine tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#restrict-machine-tokens-to-one-resource)
-  and [resource-bound user tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource)
+  [resource-bound machine tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#restrict-machine-tokens-to-one-resource) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
+  and [resource-bound user tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
   for policy, store and audience requirements.
 
 - **DPoP (RFC 9449) proofs are ES256 only.** With the `dpop` option the token endpoint binds tokens to a valid
@@ -11059,8 +11244,8 @@ has these limits:
   `HonoBff` does not use DPoP. The `dpop_jkt` authorization request parameter
   is not supported. `MemoryDpopReplayStore` is per process, so a deployment
   with several instances needs a shared `DpopReplayStore`. See
-  [bind tokens to a client key](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#bind-tokens-to-a-client-key-with-dpop)
-  and [accept DPoP-bound tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens).
+  [bind tokens to a client key](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#bind-tokens-to-a-client-key-with-dpop) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
+  and [accept DPoP-bound tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/protect-an-api.md)).
 
 - **Token exchange (RFC 8693) accepts this server's access tokens only.**
   `TokenExchangeGrant` takes
@@ -11080,7 +11265,7 @@ has these limits:
   absolute URI, as the other grants' resource indicators do; logical audience
   names are unsupported. A token reader refuses a token whose `act` claim is
   malformed or nests more than eight actors. See
-  [exchange tokens for a downstream API](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#exchange-tokens-for-a-downstream-api).
+  [exchange tokens for a downstream API](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#exchange-tokens-for-a-downstream-api) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md)).
 
 - **`state` is required at the authorize endpoint.** RFC 6749 §4.1.1 lists
   `state` as RECOMMENDED; this server rejects authorize requests without it
@@ -11200,7 +11385,7 @@ should not be enabled for new deployments.
   up to the store, which the contract requires, including for an approval that
   overlaps the claim.
 
-## Resource servers (`@udibo/oauth2/server/resource`)
+## Resource servers
 
 - Offline JWT validation does not consult token revocation state. A revoked
   token can remain valid until its signed expiry. Use an appropriate short
@@ -11323,14 +11508,14 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   the access-token, UserInfo and introspection claims stay opt-in through the
   claims hooks. The package does not infer assurance or methods. Omit unknown
   evidence; legacy and userless tokens do not gain it automatically. See
-  [Preserve the authentication event](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#preserve-the-authentication-event)
+  [Preserve the authentication event](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#preserve-the-authentication-event) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
   for store, hook, and BFF integration.
 - The server enforces `prompt=none`, `prompt=login`, `prompt=consent` and
   `max_age`, but it cannot show a login page: `authenticateUser` performs the
   re-authentication and reports it with `reauthenticated: true`. Other `prompt`
   values, such as `select_account`, are refused unless listed in
   `promptValuesSupported`, and then the application alone honors them. See
-  [Honor `prompt`, `max_age` and `acr_values`](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#honor-prompt-max_age-and-acr_values).
+  [Honor `prompt`, `max_age` and `acr_values`](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#honor-prompt-max_age-and-acr_values) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md)).
 - As a relying party, `HonoBff` checks the ID token's `auth_time` only for a
   `max_age` pinned in `extraParams`, with 60 seconds of clock-skew allowance.
   It does not check a token response without an ID token, unless
@@ -11344,7 +11529,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   `AuthRequestStorage` that does not return every field it was given. `DirectClient` does not check `auth_time`; a caller that
   sends `max_age` through `login({ extraParams })` checks the claims itself.
 
-## Identity flows (`@udibo/oauth2/identity`)
+## Identity flows
 
 - Automatic password upgrades require atomic
   `IdentityUserStore.replaceCredential`. Stores without it skip upgrades. A
@@ -11452,7 +11637,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   a legitimate cross-origin form, or `csrf: { enabled: false }` when an outer middleware
   already terminates CSRF.
 
-## Sessions (`@udibo/oauth2/hono/bff`)
+## BFF sessions
 
 - **`EncryptedCookieSessionStore` cannot genuinely revoke a session.**
   `destroy()` is a no-op — statelessness is the whole point — so sign-out clears
@@ -11586,7 +11771,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   and any instance. That needs a token service whose `rotate` stamps
   `rotatedAt` and whose `getRevokedRefreshToken` and `revokeFamily` find the
   family, as `MemoryTokenStore` does; see
-  [revocation](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#revocation-and-introspection).
+  [revocation](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/become-an-oauth-provider.md#revocation-and-introspection) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md)).
   Another authorization server may revoke only the token it was given, and
   then the successor stays live until it expires.
 - **With `EncryptedCookieSessionStore`, a refresh's own response can put a
@@ -11649,7 +11834,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   is `sessionMode: "shared"`, which attaches the tokens to the session your
   login already created.
 
-## Runtime
+## TypeScript runtime
 
 - **The `udibo-oauth2` command is Node-only.** It uses `node:http`, `node:fs`
   and `process`, so it runs on Node 22 or later and nowhere else. It is a
@@ -11705,6 +11890,31 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   none of this; one that pins an HTTP/2 client of its own should replace that
   client after a timeout.
 
+## Rust runtime
+
+- **Toolchain.** The crates use the 2024 edition and need Rust 1.88 or later.
+- **Crypto backend.** The default `aws-lc-rs` feature builds on the platforms
+  aws-lc-rs supports, and its `fips` feature passes through. The
+  `rust-crypto` feature, for `wasm32-unknown-unknown` (such as Cloudflare
+  Workers) and other targets aws-lc-rs cannot build for, verifies RSA
+  signatures but cannot sign with RSA: RustCrypto's `rsa` crate has an
+  unpatched timing advisory (RUSTSEC-2023-0071), so a signing key there is
+  ES256, EdDSA or ML-DSA. The resource server and client build for
+  `wasm32-unknown-unknown` with that feature.
+- **No async runtime is chosen for you.** The BFF runs its token refreshes
+  detached from the request through a `spawn` you supply, and the identity
+  service waits out its failed-sign-in floor through a `sleep` you supply; `udibo-oauth2-axum` provides
+  Tokio ones (`tokio_spawn`, `tokio_sleep`). The HTTP client is the
+  `HttpClient` trait; `ReqwestHttpClient` (feature `reqwest`) is the one
+  provided, and it refuses private network addresses unless told otherwise.
+- **Browser code is not ported.** `BffClient`, `SessionStorageAuthRequestStorage`
+  and the React bindings exist only in TypeScript, so the items above that name
+  them apply only there. A Rust app's frontend talks to the BFF over the same
+  HTTP contract (the CSRF header and the `/auth/*` routes).
+- **The `udibo-oauth2` command** (`cargo install udibo-oauth2-cli`) offers the
+  same `oidc keygen`, `oidc rotate` and `idp dev` commands as the npm one.
+- **Logging** goes through `tracing`; see [Request logging](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#request-logging).
+
 ---
 
 <!-- llms-full:source=docs/stability.md -->
@@ -11747,7 +11957,7 @@ on Node 22, 24, and 26, and smoke-tests the packed npm tarball from a clean
 consumer: it type checks every entrypoint under NodeNext resolution and imports
 each one. On Node 22 it installs the tarball with the bundled npm 10, then runs
 that consumer on npm 11, because npm 10 can crash resolving a Vitest pin (see
-[Known Limitations](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md#runtime)). The testing exports (`/testing`, `/testing/contract`,
+[Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#typescript-runtime)). The testing exports (`/testing`, `/testing/contract`,
 `/hono/bff/testing`, `/react/testing`) register tests through Vitest, an
 optional peer dependency. The `udibo-oauth2` command is Node-only.
 
@@ -12182,7 +12392,7 @@ Every new issue gets, within **3 business days**:
 ## Bug bar
 
 - A deviation from a documented behavior or an RFC MUST is a bug.
-- A deviation listed in [known-limitations.md](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md) is not a
+- A deviation listed in [known-limitations.md](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md) is not a
   bug report — it converts to a feature request against that entry.
 - "The safe path was unclear and I misconfigured it" is a **docs bug** and is
   taken seriously; unclear docs around security controls get `p1`.
@@ -12272,10 +12482,10 @@ Out of scope:
   no lockout. This is the single most consequential default in the identity
   layer; treat wiring `rateLimiter` and `lockout` as part of deploying, not as
   hardening you get to later. See
-  [Rate limiting, lockout, and password policy](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#rate-limiting-lockout-and-password-policy)
-  and the [hardening checklist](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/hardening-checklist.md).
+  [Rate limiting, lockout, and password policy](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#rate-limiting-lockout-and-password-policy)
+  and the [hardening checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md).
 - **Honest gaps:** deviations from the specs, and defaults that trade safety for
   compatibility, are documented in
-  [docs/known-limitations.md](https://github.com/udibo/oauth2/blob/main/typescript/docs/known-limitations.md), not hidden.
+  [Known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md), not hidden.
 - **No silent fixes:** security-relevant fixes are called out in the changelog
   and release notes.

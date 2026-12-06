@@ -1,9 +1,18 @@
 # Configure local, preview, and production environments
 
+> **Every language.** This page applies to the TypeScript and Rust
+> implementations alike. It names things the TypeScript way: types keep the
+> same names in Rust, methods and options use the same words in snake_case
+> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
+> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
+> `runXContractTests` is the macro `run_x_contract_tests!`.
+> [`rust/EXPORTS.md`](../rust/EXPORTS.md) maps every TypeScript export to its
+> Rust path. Where the languages differ, the page says so.
+
 This guide applies when your app delegates sign-in to Udibo or another
 OAuth2/OIDC server. Use the same integration code with different configuration
 for each environment. For the values an application registration in Udibo
-provides, see [Use Udibo's identity service](use-udibo.md).
+provides, see [Use Udibo's identity service](../typescript/docs/guides/use-udibo.md) (TypeScript; [Rust](../rust/docs/guides/use-udibo.md)).
 
 ## Keep these values together
 
@@ -24,13 +33,13 @@ accepts; the package does not define a hosted-service management API.
 ## Local development
 
 Use a separate development registration, or the
-[local identity provider](run-a-local-identity-provider.md). Register the
+[local identity provider](../typescript/docs/guides/run-a-local-identity-provider.md) (TypeScript; [Rust](../rust/docs/guides/run-a-local-identity-provider.md)). Register the
 precise callback your browser will use, including the port.
 
 For a local HTTP app only, set the BFF's session cookie and its pending-login
 cookie factory to `secure: false`. Restore HTTPS defaults for deployed apps.
 `localhost` and `127.0.0.1` are different hosts; use one consistently in the app
-origin, registered callback, and browser address bar.
+origin, registered callback, and browser address bar. In TypeScript:
 
 ```ts
 import {
@@ -54,7 +63,32 @@ const bff = new HonoBff({
 });
 ```
 
-This snippet keeps sessions in a `MemorySessionStore` and is local-only. It
+In Rust:
+
+```rust
+use std::sync::Arc;
+
+use udibo_oauth2::bff::{
+    Bff, BffCookieOptions, CookieOptions, EncryptedCookieAuthRequestStorage, MemorySessionStore,
+};
+use udibo_oauth2::client::DirectClient;
+use udibo_oauth2_axum::bff::tokio_spawn;
+
+fn local_bff(client: DirectClient, local_development_secret: &str) -> Result<Bff, Box<dyn std::error::Error>> {
+    let insecure = CookieOptions { secure: Some(false), ..CookieOptions::default() };
+    let pending = EncryptedCookieAuthRequestStorage::builder(local_development_secret)
+        .cookie(insecure.clone())
+        .build()?;
+    let bff = Bff::builder(Arc::new(client), Arc::new(MemorySessionStore::new()), Arc::new(pending))
+        .spawn(tokio_spawn())
+        .cookie(BffCookieOptions { cookie: insecure, ..BffCookieOptions::default() })
+        .build()?;
+    Ok(bff)
+}
+# fn main() {}
+```
+
+Each snippet keeps sessions in a `MemorySessionStore` and is local-only. It
 deliberately leaves state, PKCE, and CSRF protection enabled.
 
 ## Production

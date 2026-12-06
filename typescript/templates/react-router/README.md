@@ -224,7 +224,7 @@ The demo shortcuts to replace before shipping:
   `sessions.ts`, so a restart signs everyone out and a second instance does
   not know the sessions the first holds. Replace it with a shared stateful
   store, or `EncryptedCookieSessionStore` when its
-  [revocation and cookie limits](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/production-deployment.md#cookies-and-sessions)
+  [revocation and cookie limits](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#cookies-and-sessions)
   suit your app. That store keeps no server-side record, so a password reset
   cannot destroy its sessions: revoking the user's tokens is then what makes
   `bff.protect()` refuse a stale cookie, and the cookie's cached user claims
@@ -234,7 +234,7 @@ The demo shortcuts to replace before shipping:
   verifier in this process, so a callback that reaches another instance fails.
   Replace it with `EncryptedCookieAuthRequestStorage` or a factory over shared
   storage. See
-  [environment configuration](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/deploy-across-environments.md)
+  [environment configuration](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md)
   for both options.
 - Set `OAUTH2_CLIENT_SECRET` — the app refuses to start without it in
   production, on any origin other than loopback or on a `HOST` other than

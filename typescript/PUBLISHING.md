@@ -115,7 +115,7 @@ checks a consumer of every subpath under NodeNext resolution, runs the
 `udibo-oauth2` command from the installed package, and imports each subpath on
 Node. It needs npm 11.6.0 or later, because earlier npm can crash resolving the
 consumer's Vitest pin (see
-[Known Limitations](docs/known-limitations.md#runtime)). `--install-only` skips
+[Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#typescript-runtime)). `--install-only` skips
 the pins, the type check and the imports, so it runs on any npm: the Node 22 job
 uses it to install the tarball with Node 22's bundled npm 10, then upgrades npm
 for the full run.

@@ -64,10 +64,10 @@ Out of scope:
   no lockout. This is the single most consequential default in the identity
   layer; treat wiring `rateLimiter` and `lockout` as part of deploying, not as
   hardening you get to later. See
-  [Rate limiting, lockout, and password policy](docs/guides/production-deployment.md#rate-limiting-lockout-and-password-policy)
-  and the [hardening checklist](docs/guides/hardening-checklist.md).
+  [Rate limiting, lockout, and password policy](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#rate-limiting-lockout-and-password-policy)
+  and the [hardening checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md).
 - **Honest gaps:** deviations from the specs, and defaults that trade safety for
   compatibility, are documented in
-  [docs/known-limitations.md](docs/known-limitations.md), not hidden.
+  [Known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md), not hidden.
 - **No silent fixes:** security-relevant fixes are called out in the changelog
   and release notes.

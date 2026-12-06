@@ -1,5 +1,14 @@
 # Application deployment checklist
 
+> **Every language.** This page applies to the TypeScript and Rust
+> implementations alike. It names things the TypeScript way: types keep the
+> same names in Rust, methods and options use the same words in snake_case
+> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
+> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
+> `runXContractTests` is the macro `run_x_contract_tests!`.
+> [`rust/EXPORTS.md`](../rust/EXPORTS.md) maps every TypeScript export to its
+> Rust path. Where the languages differ, the page says so.
+
 Use the items that apply to your integration. For explanations, see
 [deploy your application](production-deployment.md). If Udibo hosts sign-in,
 review your client/BFF/API boundaries; the app-owned identity and issuer
@@ -43,12 +52,12 @@ sections apply only when you host those flows.
       `refreshTokenStorage` that every instance can read and that outlives a
       restart. `MemoryAuthRequestStorage` and `MemoryRefreshTokenStorage`
       appear only in single-process, test and local configurations. See
-      [DirectClient storage outside a browser](../known-limitations.md#directclient-storage-outside-a-browser).
+      [DirectClient storage outside a browser](known-limitations.md#directclient-storage-outside-a-browser).
 - [ ] Pending sign-ins are bounded. A multi-instance or internet-facing BFF
       uses `EncryptedCookieAuthRequestStorage`, or shared storage with its own
       cap. The login route has a rate limit, and `maxReturnToLength` (default
       2048) suits your return paths. See
-      [pending sign-in limits](../known-limitations.md#pending-sign-in-limits).
+      [pending sign-in limits](known-limitations.md#pending-sign-in-limits).
 - [ ] Behind a TLS-terminating proxy, the app origin comes from configuration
       (`redirectUri` or `resolveOrigin`), and SSO logout sends the registered
       `https` post-logout redirect URI.
@@ -60,15 +69,16 @@ sections apply only when you host those flows.
       token material.
 - [ ] The API validates issuer, token type, applicable audience, and required
       scopes.
-- [ ] Record-level authorization runs on the server, independently of React
+- [ ] Record-level authorization runs on the server, independently of frontend
       rendering guards.
 - [ ] The app handles invalid tokens separately from issuer outages.
 - [ ] Any proxy has a fixed trusted target; trusted-forwarded-header policy
       matches deployment.
 - [ ] Every route that reads its own body has a request-size limit in the
-      framework or reverse proxy, mounted ahead of `protect()`. The package
-      caps only its own reads: `maxTokenBodyBytes` for the form-body
-      `access_token` search and `maxBodyBytes` for `honoIdentityRoutes`.
+      framework or reverse proxy, mounted ahead of the resource server's
+      protect middleware. The package caps only its own reads:
+      `maxTokenBodyBytes` for the form-body `access_token` search and
+      `maxBodyBytes` for the identity routes.
 
 ## If your app hosts an authorization server
 
@@ -113,7 +123,7 @@ sections apply only when you host those flows.
       and a conditional `lock`.
       `MemoryRateLimitStore` and `MemoryLockoutStore` appear only in
       single-process, test and local configurations. See
-      [rate limit and lockout storage](../known-limitations.md#rate-limit-and-lockout-storage-across-instances).
+      [rate limit and lockout storage](known-limitations.md#rate-limit-and-lockout-storage-across-instances).
 - [ ] Email requests and OTP/MFA attempts are throttled; concurrent resend
       policy is explicit.
 - [ ] OTP consumption and recovery-code consumption permit one successful
@@ -142,5 +152,5 @@ sections apply only when you host those flows.
       access unintentionally.
 - [ ] Audit records omit credentials; delivery and persistence failures are
       observable.
-- [ ] The [known limitations](../known-limitations.md) have been reviewed for
+- [ ] The [known limitations](known-limitations.md) have been reviewed for
       enabled features.

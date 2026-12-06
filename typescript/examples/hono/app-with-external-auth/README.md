@@ -113,7 +113,7 @@ being forwarded.
 Configuring this app for local development, preview deployments, and production
 — including what to do about preview URLs that change every deploy — is covered
 in
-[Local, preview, and production for a relying party](../../../docs/guides/deploy-across-environments.md).
+[Local, preview, and production for a relying party](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md).
 
 ## What to change to make this production-ready
 
