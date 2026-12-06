@@ -33,6 +33,17 @@ Before you deploy, read the guides every language shares:
 | Finish a flow a failing store left half done      | [Recover from partial failures](../../docs/recover-from-partial-failures.md) |
 | Know what the library does not do                 | [Known limitations](../../docs/known-limitations.md)                   |
 
+Before you deploy, read the guides every language shares:
+
+| Task                                              | Guide                                                                  |
+| ------------------------------------------------- | ---------------------------------------------------------------------- |
+| Run in production                                 | [Deploy your application](../../docs/production-deployment.md)         |
+| Check the boundaries you enabled                  | [Deployment checklist](../../docs/hardening-checklist.md)              |
+| Configure local, preview and production           | [Environments](../../docs/deploy-across-environments.md)               |
+| Rotate keys or move to ML-DSA                     | [Change signing algorithms](../../docs/change-signing-algorithms.md)   |
+| Finish a flow a failing store left half done      | [Recover from partial failures](../../docs/recover-from-partial-failures.md) |
+| Know what the library does not do                 | [Known limitations](../../docs/known-limitations.md)                   |
+
 The protocol behavior matches the TypeScript package, checked by the shared
 [conformance suite](../../conformance/).
 [`EXPORTS.md`](../EXPORTS.md) maps each TypeScript export to its Rust
