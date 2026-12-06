@@ -22,7 +22,10 @@ use crate::error::{IdentityError, IdentityErrorCode};
 use crate::events::{
     IdentityEvent, IdentityEventHook, MfaFailureReason, MfaMethod, dispatch_identity_event,
 };
-use crate::rate_limit::{ProtectionMode, RateLimitReport, RateLimiter, enforce_rate_limit};
+use crate::rate_limit::{
+    DefaultRateLimiter, MemoryRateLimitStore, ProtectionMode, RateLimitReport, RateLimiter,
+    enforce_rate_limit,
+};
 
 /// A user's TOTP state as the store keeps it. The secrets are symmetric
 /// keys: encrypt them at rest. A record holds a pending secret, an active
@@ -237,10 +240,15 @@ pub struct MfaService {
     totp: TotpSettings,
     windows: u32,
     recovery_code_count: NonZeroUsize,
-    rate_limiter: Option<Arc<dyn RateLimiter>>,
+    rate_limiter: Arc<dyn RateLimiter>,
+    own_rate_limiter: bool,
     enforce: bool,
     event_hook: Option<Arc<dyn IdentityEventHook>>,
     clock: Arc<dyn Clock>,
+}
+
+fn memory_rate_limiter(clock: Arc<dyn Clock>) -> Arc<dyn RateLimiter> {
+    Arc::new(DefaultRateLimiter::new(Arc::new(MemoryRateLimitStore::new())).with_clock(clock))
 }
 
 impl fmt::Debug for MfaService {
@@ -249,7 +257,7 @@ impl fmt::Debug for MfaService {
             .field("totp", &self.totp)
             .field("windows", &self.windows)
             .field("recovery_code_count", &self.recovery_code_count)
-            .field("rate_limiter", &self.rate_limiter.is_some())
+            .field("own_rate_limiter", &self.own_rate_limiter)
             .field("enforce", &self.enforce)
             .finish_non_exhaustive()
     }
@@ -257,17 +265,21 @@ impl fmt::Debug for MfaService {
 
 impl MfaService {
     /// A service over `store`: 6-digit SHA-1 codes every 30 seconds, one
-    /// step of skew each way, 10 recovery codes, no rate limit.
+    /// step of skew each way, 10 recovery codes, and 10 checks per user per
+    /// 15 minutes counted in this process's memory (see
+    /// [`with_rate_limiter`](Self::with_rate_limiter)).
     pub fn new(store: Arc<dyn MfaStore>) -> Self {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         Self {
             store,
             totp: TotpSettings::default(),
             windows: 1,
             recovery_code_count: DEFAULT_RECOVERY_CODE_COUNT,
-            rate_limiter: None,
+            rate_limiter: memory_rate_limiter(Arc::clone(&clock)),
+            own_rate_limiter: false,
             enforce: true,
             event_hook: None,
-            clock: Arc::new(SystemClock),
+            clock,
         }
     }
 
@@ -297,10 +309,14 @@ impl MfaService {
     /// Throttles [`verify`](Self::verify) and
     /// [`confirm_enrollment`](Self::confirm_enrollment) per user
     /// (`mfa:verify:<user id>`); a success resets the window. A limiter whose
-    /// check fails refuses under [`ProtectionMode::Enforce`].
+    /// check fails refuses under [`ProtectionMode::Enforce`]. Without one the
+    /// service counts 10 checks per user per 15 minutes in its own memory, so
+    /// behind a load balancer pass a limiter over a store every instance
+    /// shares.
     #[must_use]
     pub fn with_rate_limiter(mut self, limiter: Arc<dyn RateLimiter>) -> Self {
-        self.rate_limiter = Some(limiter);
+        self.rate_limiter = limiter;
+        self.own_rate_limiter = true;
         self
     }
 
@@ -321,6 +337,9 @@ impl MfaService {
     /// The time source for TOTP steps.
     #[must_use]
     pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        if !self.own_rate_limiter {
+            self.rate_limiter = memory_rate_limiter(Arc::clone(&clock));
+        }
         self.clock = clock;
         self
     }
@@ -589,7 +608,7 @@ impl MfaService {
             enforced,
         };
         enforce_rate_limit(
-            self.rate_limiter.as_deref(),
+            Some(&*self.rate_limiter),
             &rate_key(user_id),
             "too many MFA attempts",
             self.enforce,
@@ -603,10 +622,7 @@ impl MfaService {
     }
 
     async fn reset_throttle(&self, user_id: &str) {
-        let Some(limiter) = &self.rate_limiter else {
-            return;
-        };
-        if let Err(error) = limiter.reset(&rate_key(user_id)).await {
+        if let Err(error) = self.rate_limiter.reset(&rate_key(user_id)).await {
             tracing::error!(
                 %error,
                 "[@udibo/oauth2] MFA rate-limit reset failed; the window stays filled until it lapses"

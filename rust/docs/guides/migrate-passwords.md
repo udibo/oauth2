@@ -38,6 +38,11 @@ udibo-oauth2-identity = { version = "0.1", features = ["bcrypt"] }
 The built-in verifiers refuse hashes whose cost is beyond a ceiling
 (`with_max_cost`, `with_max_memory_kib` and friends), so a planted hash cannot
 make one sign-in burn seconds of CPU or gigabytes of memory.
+At most four checks per verifier run at once (`with_max_concurrent`); one
+past the limit is reported as `not_checked` and does not count as a failed
+attempt. Each check runs on the task that awaits it, so on a multi-threaded
+runtime wrap the verifier in your own `LegacyPasswordVerifier` that calls it
+inside `spawn_blocking`.
 
 ## Wire it up
 

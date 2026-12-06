@@ -74,6 +74,7 @@ import {
   isOAuth2Error,
   type OAuth2Error,
   TemporarilyUnavailableError,
+  toOAuth2Error,
 } from "../../../errors.ts";
 import type { User } from "../../../models/user.ts";
 import { withTake } from "../../../client/_auth-request-storage.ts";
@@ -634,9 +635,12 @@ export interface HonoBffOptions {
    * Note on session fixation: this is the standard "renew the session id on
    * authentication" control. In `"own"` mode the BFF performs the renewal
    * (fresh id at the callback). In `"shared"` mode that responsibility sits
-   * with your login step — use a login that mints a fresh session id on
-   * success (the typical behavior, e.g. a session service that generates a
-   * new id per login) so a pre-planted cookie can't survive authentication.
+   * with your store and login step. A store for this mode should return a
+   * new cookie value from the `sessionStore.update` that signs a user in (the
+   * BFF then sets it), unless your login step already mints a fresh session
+   * id on success, so a pre-planted cookie can't survive authentication.
+   * The BFF keeps the inbound id because the record and every other
+   * reference to it belong to the app.
    */
   sessionMode?: "own" | "shared";
   /** Cookie attribute tweaks. */
@@ -1919,6 +1923,10 @@ export class HonoBff {
    * request's query string reaches the authorize URL: `scope` falls back to
    * {@link HonoBffOptions.scope} and `prompt` is sent only when one of those
    * two options supplies it.
+   *
+   * An error the authorization server caused (discovery failing, for one)
+   * is thrown as a `ServerError` carrying it as `cause`, so the browser sees
+   * none of the upstream's status or text.
    */
   loginHandler(): Handler {
     return async (c) => {
@@ -1929,22 +1937,26 @@ export class HonoBff {
         this.#extraAuthorizeParams,
         new URL(c.req.url).searchParams,
       );
-      const { url, state } = await this.#client.login({
-        returnTo,
-        scope: requested.scope ?? this.#options.scope,
-        origin,
-        prompt: requested.prompt,
-        extraParams: requested.extraParams,
-        redirectUri: this.#derivedRedirectUri(c, origin),
-        authRequestStorage: recordingAuthenticationControls(
-          this.#authRequestStorage(c),
-          {
-            maxAge: this.#extraAuthorizeParams.maxAge ?? null,
-            scopeForwarded: this.#extraAuthorizeParams.scopeForwarded,
-            ...(await this.#sessionToReplace(c)),
-          },
-        ),
-      });
+      const { url, state } = await this.#client
+        .login({
+          returnTo,
+          scope: requested.scope ?? this.#options.scope,
+          origin,
+          prompt: requested.prompt,
+          extraParams: requested.extraParams,
+          redirectUri: this.#derivedRedirectUri(c, origin),
+          authRequestStorage: recordingAuthenticationControls(
+            this.#authRequestStorage(c),
+            {
+              maxAge: this.#extraAuthorizeParams.maxAge ?? null,
+              scopeForwarded: this.#extraAuthorizeParams.scopeForwarded,
+              ...(await this.#sessionToReplace(c)),
+            },
+          ),
+        })
+        .catch((error: unknown) => {
+          throw toOAuth2Error(error);
+        });
       const loginState = this.#loginState(c);
       this.#writeLoginState(c, {
         ...loginState,

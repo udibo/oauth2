@@ -18,6 +18,7 @@ import {
   type CheckPermissionsResult,
   type CheckResource,
 } from "./client/check.ts";
+import { isPrivateNetworkHost } from "./client/_network.ts";
 import { createIdentifierResolver } from "./identity/identifier.ts";
 import { parsePhc } from "./identity/migration.ts";
 import { otpRateKey } from "./identity/otp.ts";
@@ -680,6 +681,20 @@ describe("check-answer.json", () => {
         assert(error instanceof errors.ServerError, `${c.name} was accepted`);
         assert(hasUpstreamMark(error), `${c.name} is not marked upstream`);
       }
+    });
+  }
+});
+
+describe("conformance/vectors/private-address.json", () => {
+  const file = vectors<{
+    cases: { name: string; url: string; address: string; public: boolean }[];
+  }>("private-address.json");
+
+  for (const c of file.cases) {
+    it(c.name, () => {
+      const { hostname } = new URL(c.url);
+      expect(hostname.replace(/^\[|\]$/g, "")).toBe(c.address);
+      expect(isPrivateNetworkHost(hostname)).toBe(!c.public);
     });
   }
 });

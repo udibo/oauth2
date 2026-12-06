@@ -54,9 +54,11 @@ let mfa = MfaService::new(Arc::new(MemoryMfaStore::new())).with_rate_limiter(Arc
 # let _ = mfa;
 ```
 
-A six-digit code has a million values, so throttle guesses per user. The
-limiter counts confirmation attempts and verifications together. Use a store
-shared by every instance in production.
+A six-digit code has a million values, so the service always throttles
+guesses per user. Without `with_rate_limiter` it counts 10 per user per 15
+minutes in its own process memory. The limiter counts confirmation attempts
+and verifications together. Use a store shared by every instance in
+production.
 
 ## Enroll: start, then confirm
 

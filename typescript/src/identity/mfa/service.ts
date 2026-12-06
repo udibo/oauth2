@@ -15,7 +15,12 @@ import {
   type IdentityEvent,
   type IdentityEventHook,
 } from "../events.ts";
-import { enforceRateLimit, type RateLimiter } from "../rate-limit.ts";
+import {
+  DefaultRateLimiter,
+  enforceRateLimit,
+  MemoryRateLimitStore,
+  type RateLimiter,
+} from "../rate-limit.ts";
 import {
   generateRecoveryCodes,
   hashRecoveryCode,
@@ -143,7 +148,9 @@ export interface MfaServiceOptions {
    * `check` throws is treated as limited under `"enforce"` and allowed under
    * `"log-only"`. A successful
    * verification resets the user's window, so legitimate sign-ins never
-   * accumulate toward a lockout.
+   * accumulate toward a lockout. Defaults to a {@link DefaultRateLimiter}
+   * over a {@link MemoryRateLimitStore} (10 checks per user per 15 minutes);
+   * behind a load balancer, pass a limiter over a shared store.
    */
   rateLimiter?: RateLimiter;
   /**
@@ -276,7 +283,7 @@ export class MfaService {
   readonly #store: MfaStore;
   readonly #totp: MfaTotpOptions;
   readonly #recoveryCodeCount?: number;
-  readonly #rateLimiter?: RateLimiter;
+  readonly #rateLimiter: RateLimiter;
   readonly #enforce: boolean;
   readonly #onEvent?: IdentityEventHook;
 
@@ -298,7 +305,12 @@ export class MfaService {
     this.#store = options.store;
     this.#totp = options.totp ?? {};
     this.#recoveryCodeCount = count;
-    this.#rateLimiter = options.rateLimiter;
+    this.#rateLimiter =
+      options.rateLimiter ??
+      new DefaultRateLimiter({
+        store: new MemoryRateLimitStore(),
+        clock: options.clock,
+      });
     this.#enforce = (options.protectionMode ?? "enforce") === "enforce";
     this.#clock = options.clock ?? systemClock;
     this.#onEvent = options.onEvent;
@@ -567,7 +579,7 @@ export class MfaService {
 
   async #resetThrottle(userId: string): Promise<void> {
     try {
-      await this.#rateLimiter?.reset(this.#rateKey(userId));
+      await this.#rateLimiter.reset(this.#rateKey(userId));
     } catch (error) {
       console.error(
         "[@udibo/oauth2] MFA rate-limit reset failed; the window stays " +

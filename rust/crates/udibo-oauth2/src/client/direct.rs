@@ -650,6 +650,8 @@ pub type IntrospectionResult = IntrospectionResponse;
 /// crate has no async runtime of its own, so the caller supplies its timer.
 pub type Sleep = Arc<dyn Fn(Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 
+const DEFAULT_DEVICE_POLL_LIFETIME: Duration = Duration::from_secs(30 * 60);
+
 /// Options for [`DirectClient::poll_device_token`].
 ///
 /// To cancel polling, drop the future.
@@ -682,7 +684,8 @@ impl PollDeviceTokenOptions {
         self
     }
 
-    /// Gives up at `expires_at`, from the response's `expires_in`.
+    /// Gives up at `expires_at`, from the response's `expires_in`. Without
+    /// it, polling gives up 30 minutes after it starts.
     pub fn with_expires_at(mut self, expires_at: SystemTime) -> Self {
         self.expires_at = Some(expires_at);
         self
@@ -979,8 +982,9 @@ impl DirectClient {
     /// is fresh.
     ///
     /// It tries `/.well-known/oauth-authorization-server` (RFC 8414), then
-    /// `/.well-known/openid-configuration`, following up to 10 redirects,
-    /// since the request carries no credential. Concurrent calls share one
+    /// `/.well-known/openid-configuration`, following up to 10 redirects
+    /// that stay within the issuer's origin (the request carries no
+    /// credential, and a redirect elsewhere is refused). Concurrent calls share one
     /// fetch, and a failure is not kept, so the next call retries. With a
     /// [`DiscoveryCache`] the copy expires when the cache's entry does;
     /// without one it expires [`DEFAULT_DISCOVERY_TTL`] after the fetch.
@@ -1080,6 +1084,7 @@ impl DirectClient {
         issuer: &str,
     ) -> Result<AuthorizationServerMetadata, OAuth2Error> {
         const WHAT: &str = "discovery endpoint";
+        let origin = url.origin();
         let mut redirects = 0;
         let response = loop {
             let request = Request::get(url.as_str())
@@ -1094,7 +1099,8 @@ impl DirectClient {
                 .headers()
                 .get(LOCATION)
                 .and_then(|value| value.to_str().ok())
-                .and_then(|location| url.join(location).ok());
+                .and_then(|location| url.join(location).ok())
+                .filter(|next| next.origin() == origin);
             match location {
                 Some(next) if redirects < MAX_DISCOVERY_REDIRECTS => {
                     url = next;
@@ -1105,7 +1111,7 @@ impl DirectClient {
                         ErrorCode::Server,
                         format!(
                             "the {WHAT} answered with a redirect (HTTP {}) the client could not \
-                             follow",
+                             follow: discovery follows a redirect only within the issuer's origin",
                             response.status().as_u16()
                         ),
                     ));
@@ -1736,7 +1742,8 @@ impl DirectClient {
     /// # Errors
     ///
     /// - `server_error` when the client has no refresh-token storage.
-    /// - `invalid_grant` when the options' expiry passes first.
+    /// - `invalid_grant` when the options' expiry, or 30 minutes when none is
+    ///   set, passes first.
     /// - `access_denied` when the user declines, `expired_token` when the
     ///   server reports the code expired, or any other error the token
     ///   endpoint returns.
@@ -1750,11 +1757,11 @@ impl DirectClient {
         self.require_refresh_token_storage()?;
         let version = self.session_version.fetch_add(1, Ordering::SeqCst) + 1;
         let mut interval = options.interval.unwrap_or(5).max(1);
+        let deadline = options
+            .expires_at
+            .unwrap_or_else(|| self.clock.now() + DEFAULT_DEVICE_POLL_LIFETIME);
         loop {
-            if options
-                .expires_at
-                .is_some_and(|deadline| self.clock.now() >= deadline)
-            {
+            if self.clock.now() >= deadline {
                 return Err(client_error(
                     ErrorCode::InvalidGrant,
                     "device code expired before authorization",
@@ -1869,6 +1876,8 @@ impl DirectClient {
     /// - The errors of [`refresh`](Self::refresh) when a refresh is needed.
     /// - `temporarily_unavailable` when the endpoint cannot be reached.
     /// - The error the endpoint returned.
+    /// - `server_error` when an ID token is stored and the response's `sub`
+    ///   is not the ID token's (OpenID Connect Core 1.0 §5.3.2).
     pub async fn get_user_info(&self) -> Result<UserInfoClaims, OAuth2Error> {
         self.fetch_user_info(true).await
     }
@@ -1894,7 +1903,17 @@ impl DirectClient {
                 retried = true;
                 continue;
             }
-            return receive_json(&response, WHAT);
+            let claims: UserInfoClaims = receive_json(&response, WHAT)?;
+            if let Some(id_token) = &tokens.id_token {
+                let expected = self.decode_id_token(id_token.expose_secret())?;
+                if expected.get("sub").is_none() || claims.get("sub") != expected.get("sub") {
+                    return Err(client_error(
+                        ErrorCode::Server,
+                        "the userinfo response's sub does not match the ID token's",
+                    ));
+                }
+            }
+            return Ok(claims);
         }
     }
 

@@ -87,7 +87,9 @@ export function errorClassForCode(code: string): OAuth2ErrorClassType {
 export type Endpoint = string;
 
 /** How {@link sendGuarded} treats a `3xx`. */
-export type RedirectPolicy = "refuse" | "follow";
+export type RedirectPolicy = "refuse" | "same-origin";
+
+const MAX_SAME_ORIGIN_REDIRECTS = 10;
 
 /**
  * Sends one request with a deadline.
@@ -109,8 +111,8 @@ export type RedirectPolicy = "refuse" | "follow";
  * @throws {TemporarilyUnavailableError} when the request cannot be made or its
  * response headers do not arrive before the deadline; `cause` is the
  * transport failure.
- * @throws {ServerError} when (under `"refuse"`) the endpoint answers with a
- * redirect.
+ * @throws {ServerError} when the endpoint answers with a redirect that the
+ * policy does not follow.
  */
 export async function sendGuarded(
   fetchImpl: typeof fetch,
@@ -121,11 +123,69 @@ export async function sendGuarded(
 ): Promise<Response> {
   const redirect: RedirectPolicy = options.redirect ?? "refuse";
   const deadline = AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  const origin = new URL(url).origin;
+  let target = url;
+  for (let redirects = 0; ; redirects++) {
+    let res: Response;
+    try {
+      res = await fetchImpl(target, {
+        ...init,
+        redirect: "manual",
+        signal: packageDeadlineSignal(deadline, init.signal),
+      });
+    } catch (error) {
+      throw markUpstream(
+        new TemporarilyUnavailableError(
+          `could not reach the ${what} (${describeError(error)})`,
+          { cause: error },
+        ),
+      );
+    }
+    if (res.type === "opaqueredirect" && redirect === "same-origin") {
+      return await followInBrowser(
+        fetchImpl,
+        target,
+        init,
+        deadline,
+        what,
+        origin,
+      );
+    }
+    if (res.status < 300 || res.status >= 400) return res;
+    const next =
+      redirect === "same-origin" && redirects < MAX_SAME_ORIGIN_REDIRECTS
+        ? sameOriginLocation(res, target, origin)
+        : undefined;
+    await res.body?.cancel();
+    if (next === undefined) {
+      throw markUpstream(
+        new ServerError(
+          redirect === "refuse"
+            ? `the ${what} answered with a redirect (HTTP ${res.status}), which this ` +
+                `client refuses to follow — replaying the request to another host ` +
+                `would leak the credentials it carries`
+            : `the ${what} answered with a redirect (HTTP ${res.status}) the client ` +
+                `could not follow: it follows a redirect only within the issuer's origin`,
+        ),
+      );
+    }
+    target = next;
+  }
+}
+
+async function followInBrowser(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit,
+  deadline: AbortSignal,
+  what: Endpoint,
+  origin: string,
+): Promise<Response> {
   let res: Response;
   try {
     res = await fetchImpl(url, {
       ...init,
-      redirect: redirect === "refuse" ? "manual" : "follow",
+      redirect: "follow",
       signal: packageDeadlineSignal(deadline, init.signal),
     });
   } catch (error) {
@@ -136,17 +196,31 @@ export async function sendGuarded(
       ),
     );
   }
-  if (redirect === "refuse" && res.status >= 300 && res.status < 400) {
+  if (res.redirected && new URL(res.url).origin !== origin) {
     await res.body?.cancel();
     throw markUpstream(
       new ServerError(
-        `the ${what} answered with a redirect (HTTP ${res.status}), which this ` +
-          `client refuses to follow — replaying the request to another host ` +
-          `would leak the credentials it carries`,
+        `the ${what} redirected to another origin, which the client refuses: ` +
+          `it follows a redirect only within the issuer's origin`,
       ),
     );
   }
   return res;
+}
+
+function sameOriginLocation(
+  res: Response,
+  base: string,
+  origin: string,
+): string | undefined {
+  const location = res.headers.get("location");
+  if (location === null) return undefined;
+  try {
+    const next = new URL(location, base);
+    return next.origin === origin ? next.href : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

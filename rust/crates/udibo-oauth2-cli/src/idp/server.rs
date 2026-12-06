@@ -1676,8 +1676,8 @@ pub(crate) async fn start(options: StartOptions) -> Result<Listening, String> {
             "the admin token must be at least {MIN_ADMIN_TOKEN_LENGTH} characters"
         ));
     }
-    let loopback = is_loopback_hostname(&config.hostname);
-    if !loopback && !allow_remote_access {
+    let named_loopback = is_loopback_hostname(&config.hostname);
+    if !named_loopback && !allow_remote_access {
         return Err(format!(
             "refusing to bind {}: a non-loopback address exposes the admin endpoints, which \
              mint tokens for any seeded user. Pass --unsafe-remote-access if the network \
@@ -1698,6 +1698,16 @@ pub(crate) async fn start(options: StartOptions) -> Result<Listening, String> {
     let address = listener
         .local_addr()
         .map_err(|error| format!("could not read the listening address ({error})"))?;
+    let loopback = address.ip().is_loopback();
+    if !loopback && !allow_remote_access {
+        return Err(format!(
+            "refusing to serve on {}: {} resolved to an address that is not loopback, which \
+             exposes the admin endpoints. Pass --unsafe-remote-access if the network really is \
+             one you control.",
+            address.ip(),
+            config.hostname
+        ));
+    }
     let host = match address.ip() {
         IpAddr::V6(ip) => format!("[{ip}]"),
         IpAddr::V4(ip) => ip.to_string(),

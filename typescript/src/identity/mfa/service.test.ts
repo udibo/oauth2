@@ -372,6 +372,21 @@ describe("MfaService", () => {
     assert(error.retryAfterMs !== undefined && error.retryAfterMs > 0);
   });
 
+  it("rate limits verify per user by default", async () => {
+    using _time = new FakeTime(START);
+    const mfa = new MfaService({ store: new MemoryMfaStore() });
+    await enroll(mfa, "u1");
+
+    for (let guess = 0; guess < 10; guess++) {
+      expect((await mfa.verify("u1", "000000")).valid).toStrictEqual(false);
+    }
+    const error = await rejection(
+      () => mfa.verify("u1", "000000"),
+      IdentityError,
+    );
+    expect(error.code).toStrictEqual("rate_limited");
+  });
+
   it("lets attempts through in log-only protection mode", async () => {
     using time = new FakeTime(START);
     const events: IdentityEvent[] = [];

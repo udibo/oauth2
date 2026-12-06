@@ -163,8 +163,10 @@ rules:
     rule: >-
       When the login route cannot reach the issuer's discovery document it
       answers 500 with the server_error Problem Details body and sets no
-      cookie.
-    checked_by: [bff.sign-in.discovery-failure]
+      cookie. An OAuth error the issuer answers with is not relayed: the
+      browser gets neither its status, its description nor its error_uri
+      (root PORTING.md rule 8).
+    checked_by: [bff.sign-in.discovery-failure, bff.sign-in.discovery-error-not-relayed]
   - id: proxy
     rule: >-
       The proxy sends the session's access token as a Bearer Authorization

@@ -12,11 +12,9 @@ use udibo_oauth2::authorization::signing_keys::SigningKey;
 use crate::arguments::shown_argument;
 use crate::cli::{CommandError, Output};
 use config::{ConsentMode, DevIdpConfig};
-use server::{
-    ADMIN_TOKEN_HEADER, Listening, MIN_ADMIN_TOKEN_LENGTH, StartOptions, is_loopback_hostname,
-};
+use server::{ADMIN_TOKEN_HEADER, Listening, MIN_ADMIN_TOKEN_LENGTH, StartOptions};
 
-const SIGNING_KEY_VARIABLE: &str = "OIDC_SIGNING_KEY";
+const SIGNING_KEY_VARIABLE: &str = "IDP_SIGNING_KEY";
 const ADMIN_TOKEN_VARIABLE: &str = "IDP_ADMIN_TOKEN";
 /// How long a stopping server waits for in-flight requests.
 const DRAIN_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
@@ -162,15 +160,22 @@ fn resolve_signing_keys(
     Ok((keys, ""))
 }
 
-fn describe_seed(config: &DevIdpConfig) -> Vec<String> {
+const NOT_PRINTED: &str = "(in the config file, not printed)";
+
+fn describe_seed(config: &DevIdpConfig, print_secrets: bool) -> Vec<String> {
     let mut lines = vec!["Users:".to_owned()];
     if config.users.is_empty() {
         lines.push("  (none)".to_owned());
     }
     for user in &config.users {
+        let password = if print_secrets {
+            user.password.as_str()
+        } else {
+            NOT_PRINTED
+        };
         lines.push(format!(
-            "  {}  password: {}  sub: {}",
-            user.username, user.password, user.id
+            "  {}  password: {password}  sub: {}",
+            user.username, user.id
         ));
     }
     lines.push(String::new());
@@ -184,7 +189,13 @@ fn describe_seed(config: &DevIdpConfig) -> Vec<String> {
             client.id,
             client.secret.as_ref().map_or_else(
                 || "public client".to_owned(),
-                |secret| format!("secret: {secret}")
+                |secret| {
+                    if print_secrets {
+                        format!("secret: {secret}")
+                    } else {
+                        format!("secret: {NOT_PRINTED}")
+                    }
+                }
             )
         ));
         lines.push(format!("    grants: {}", client.grants.join(", ")));
@@ -208,6 +219,7 @@ fn banner(
     keys: &[SigningKey],
     source: &str,
     admin_token_source: Option<&str>,
+    print_secrets: bool,
 ) -> String {
     let address = listening.address;
     let loopback = address.ip().is_loopback();
@@ -285,7 +297,7 @@ fn banner(
         ));
     }
     lines.push(String::new());
-    lines.extend(describe_seed(config));
+    lines.extend(describe_seed(config, print_secrets));
     lines.join("\n")
 }
 
@@ -335,6 +347,8 @@ struct Prepared {
     source: &'static str,
     /// Where the admin token came from; `None` when generated.
     admin_token_source: Option<&'static str>,
+    /// Whether the seed is the built-in demo config, whose secrets are public.
+    demo_config: bool,
 }
 
 /// Prepares the provider: reads the config and keys and binds the socket.
@@ -370,6 +384,7 @@ async fn prepare(args: &[String]) -> Result<Prepared, CommandError> {
         keys,
         source,
         admin_token_source,
+        demo_config: args.config.is_none(),
     })
 }
 
@@ -385,14 +400,22 @@ pub(crate) fn run(args: &[String], output: &mut Output<'_>) -> Result<(), Comman
         keys,
         source,
         admin_token_source,
+        demo_config,
     } = runtime.block_on(prepare(args))?;
     writeln!(
         output.stdout,
         "{}",
-        banner(&listening, &config, &keys, source, admin_token_source)
+        banner(
+            &listening,
+            &config,
+            &keys,
+            source,
+            admin_token_source,
+            demo_config
+        )
     )?;
     output.stdout.flush()?;
-    if !is_loopback_hostname(&config.hostname) {
+    if !listening.address.ip().is_loopback() {
         let _ = writeln!(
             output.stderr,
             "\nWARNING: bound to {}, which is not loopback. Anyone who can reach this port can \

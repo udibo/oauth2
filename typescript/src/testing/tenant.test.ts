@@ -260,7 +260,7 @@ describe("createFakeTenant", () => {
     expect(body.error).toStrictEqual("invalid_client");
   });
 
-  it("answers a public client introspecting even its own token that it is inactive", async () => {
+  it("refuses a public client introspecting even its own token", async () => {
     await tenant.addClient({
       id: "public-app",
       redirectUris: ["http://public.localhost/callback"],
@@ -276,8 +276,8 @@ describe("createFakeTenant", () => {
         token: accessToken,
       }),
     });
-    expect(response.status).toStrictEqual(200);
-    expect(await response.json()).toStrictEqual({ active: false });
+    expect(response.status).toStrictEqual(401);
+    expect((await response.json()).error).toStrictEqual("invalid_client");
   });
 
   it("lists the grants on one resource in role-name order, compared by locale", async () => {

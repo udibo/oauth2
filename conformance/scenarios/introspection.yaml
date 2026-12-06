@@ -34,3 +34,16 @@ scenarios:
           path: /introspect
           form: { token: anything }
         expect: { status: 401, json: { error: invalid_client } }
+
+  - id: introspection.auth.public-client-refused
+    title: A public client that presents no secret is refused with invalid_client
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { token: json.access_token }
+      - request:
+          path: /introspect
+          form: { client_id: spa, token: "${token}" }
+        expect: { status: 401, json: { error: invalid_client } }

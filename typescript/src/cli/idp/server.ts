@@ -1140,7 +1140,7 @@ export async function startDevIdentityProvider(
     );
   }
   const adminToken = options.adminToken ?? randomToken(16);
-  const quickSignIn = isLoopbackHostname(config.hostname);
+  let quickSignIn = false;
   let allowedHosts: Set<string> | undefined;
   const issuer = { value: config.issuer ?? "" };
   const signingKeys = new StaticSigningKeyProvider(options.signingKeys);
@@ -1293,6 +1293,15 @@ export async function startDevIdentityProvider(
     server.once("error", reject);
   });
   const { address: hostname, port } = server.address() as AddressInfo;
+  quickSignIn = isLoopbackHostname(hostname);
+  if (!quickSignIn && !options.allowRemoteAccess) {
+    server.close();
+    throw new Error(
+      `refusing to serve on ${hostname}: ${config.hostname} resolved to an ` +
+        `address that is not loopback, which exposes the admin endpoints. Pass ` +
+        `--unsafe-remote-access if the network really is one you control.`,
+    );
+  }
   const host = hostname.includes(":") ? `[${hostname}]` : hostname;
   const url = `http://${host}:${port}`;
   issuer.value ||= `http://${

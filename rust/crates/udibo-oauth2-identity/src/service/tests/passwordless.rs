@@ -1040,3 +1040,23 @@ fn requires_tokens_and_sign_in_codes_for_the_flows_that_need_them() {
         "a misconfigured service must fail loudly, never as a trapped mint failure"
     );
 }
+
+#[test]
+fn refuses_the_11th_sign_in_code_check_in_the_window_when_no_limiter_is_given() {
+    let made = passwordless();
+    made.sign_up();
+    let operation = |index: usize| -> Result<(), IdentityError> {
+        if index == 0 || index == 5 {
+            run(made.service.request_sign_in_code("a@b.co"))
+        } else {
+            run(made.service.verify_sign_in_code("a@b.co", "000000")).map(|_| ())
+        }
+    };
+    for index in 0..10 {
+        operation(index).unwrap();
+    }
+    assert_eq!(
+        operation(10).unwrap_err().code(),
+        IdentityErrorCode::RateLimited
+    );
+}

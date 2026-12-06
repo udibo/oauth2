@@ -1,3 +1,31 @@
+## [0.113.3](https://github.com/udibo/oauth2/compare/0.113.2...0.113.3) (2026-12-06)
+
+### Bug Fixes
+
+* **server:** refuse introspection by a public client ([#653](https://github.com/udibo/oauth2/issues/653)) ([1794c94](https://github.com/udibo/oauth2/commit/1794c94dc056661602f74972dd3d84bde2b02d51)), closes [#319](https://github.com/udibo/oauth2/issues/319)
+
+## [0.113.2](https://github.com/udibo/oauth2/compare/0.113.1...0.113.2) (2026-12-06)
+
+### Bug Fixes
+
+* **identity:** throttle code guessing by default and hold request flows to the floor ([#652](https://github.com/udibo/oauth2/issues/652)) ([7822d08](https://github.com/udibo/oauth2/commit/7822d08de778882d53f56e945ca9ccbb2d3d1706)), closes [#319](https://github.com/udibo/oauth2/issues/319)
+
+## [0.113.1](https://github.com/udibo/oauth2/compare/0.113.0...0.113.1) (2026-12-06)
+
+### Bug Fixes
+
+* **client:** check the dialled address and keep discovery redirects on the issuer's origin ([#651](https://github.com/udibo/oauth2/issues/651)) ([8ab81b0](https://github.com/udibo/oauth2/commit/8ab81b03e9af2ef18fb88f67e26186333cf41c9d)), closes [#319](https://github.com/udibo/oauth2/issues/319)
+
+## [0.113.0](https://github.com/udibo/oauth2/compare/0.112.0...0.113.0) (2026-12-06)
+
+### ⚠ BREAKING CHANGES
+
+* **identity:** give the identity seams plain names, add the 1.0 codemod (#647)
+
+### Bug Fixes
+
+* **identity:** give the identity seams plain names, add the 1.0 codemod ([#647](https://github.com/udibo/oauth2/issues/647)) ([30d6ded](https://github.com/udibo/oauth2/commit/30d6ded4c5aa1792140b3738789050c2308cb50e)), closes [#490](https://github.com/udibo/oauth2/issues/490)
+
 ## [0.112.0](https://github.com/udibo/oauth2/compare/0.111.0...0.112.0) (2026-12-06)
 
 ### ⚠ BREAKING CHANGES
