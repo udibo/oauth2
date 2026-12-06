@@ -403,8 +403,11 @@ host session. An explicit public origin supports TLS-terminating proxies.
 The handler accepts JSON and URL-encoded forms up to 64 KiB by default and
 rejects ambiguous fields. Additional allowed browser origins are exact strings.
 
-`identity.VerifyImportedPassword` verifies bcrypt, PHC scrypt, and Django or PHC
-PBKDF2 during migration. The PBKDF2 verifier accepts SHA-1, SHA-256 and
+`identity.VerifyImportedPassword` verifies bcrypt, PHC scrypt and Argon2, and Django or PHC
+PBKDF2 during migration. The pure-Go `argon2crypto` verifier supports
+Argon2d, Argon2i and Argon2id versions 16 and 19. An omitted version means
+16. Before allocating memory the verifier caps memory at 64 MiB, parallelism
+at 16 lanes, iterations at 10 and total work at 256 MiB-passes. The PBKDF2 verifier accepts SHA-1, SHA-256 and
 SHA-512, with a maximum of one million digest-block iterations. New native
 credentials use SHA-256. Applications can pass their own ordered verifiers
 to `identity.VerifyLegacyPassword`. Only the first recognizer checks the
@@ -412,10 +415,9 @@ password. An application that declined the check before sending the password
 can return `identity.ErrPasswordNotChecked` to release the lockout
 reservation. A remote timeout counts toward lockout.
 
-The built-in importer checks cost and memory bounds before invoking Go's crypto
-implementations. Argon2 imports return `identity.ErrPasswordFormat`; the Go
-crypto package lacks the historical Argon2d and version 16 variants in the
-shared fixture.
+Register `identity.Argon2Verifier`, `identity.BcryptVerifier` or
+`identity.ScryptVerifier` in the identity service's ordered verifier list to
+check those formats and upgrade matching credentials on sign-in.
 
 ### Account protection
 
