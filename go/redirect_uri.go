@@ -3,8 +3,10 @@ package oauth2
 import (
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
+	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -14,11 +16,78 @@ func IsPublicSuffix(domain string) bool {
 	return suffix == domain
 }
 
+// RedirectPatternRule identifies the registration check that failed.
+type RedirectPatternRule string
+
+const (
+	RedirectPatternSyntax        RedirectPatternRule = "syntax"
+	RedirectPatternScheme        RedirectPatternRule = "scheme"
+	RedirectPatternWildcardCount RedirectPatternRule = "wildcard-count"
+	RedirectPatternPlacement     RedirectPatternRule = "wildcard-placement"
+	RedirectPatternParentDomain  RedirectPatternRule = "parent-domain"
+)
+
+type RedirectPatternViolation struct {
+	Rule    RedirectPatternRule
+	Message string
+}
+
+func (e *RedirectPatternViolation) Error() string { return e.Message }
+
+// IsRedirectURIPattern reports whether the registration contains a literal wildcard.
+func IsRedirectURIPattern(raw string) bool { return strings.Contains(raw, "*") }
+
+// CheckRedirectURIPattern validates a wildcard registration before saving it.
+// Literal registrations have no pattern rules. A nil public suffix predicate
+// disables wildcard registrations.
+func CheckRedirectURIPattern(raw string, isPublicSuffix func(string) bool) error {
+	if !IsRedirectURIPattern(raw) {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Hostname() == "" {
+		return &RedirectPatternViolation{RedirectPatternSyntax, "expected an absolute redirect URI with a hostname"}
+	}
+	if u.Scheme != "https" {
+		return &RedirectPatternViolation{RedirectPatternScheme, "a wildcard redirect URI requires HTTPS"}
+	}
+	if strings.Count(raw, "*") != 1 {
+		return &RedirectPatternViolation{RedirectPatternWildcardCount, "register exactly one wildcard per redirect URI"}
+	}
+	host := strings.TrimSuffix(u.Hostname(), ".")
+	if strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") || strings.Contains(host, "..") {
+		return &RedirectPatternViolation{RedirectPatternSyntax, "the hostname contains an empty label"}
+	}
+	label, parent, _ := strings.Cut(host, ".")
+	if !strings.Contains(label, "*") {
+		return &RedirectPatternViolation{RedirectPatternPlacement, "put the wildcard in the leftmost hostname label"}
+	}
+	if u.User != nil || strings.ContainsAny(raw, "#\\") {
+		return &RedirectPatternViolation{RedirectPatternSyntax, "a redirect URI cannot contain user information, a fragment or a backslash"}
+	}
+	if port := u.Port(); port != "" {
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return &RedirectPatternViolation{RedirectPatternSyntax, "invalid port in redirect URI"}
+		}
+	}
+	if parent == "" {
+		return &RedirectPatternViolation{RedirectPatternParentDomain, "the wildcard requires a registrable parent domain"}
+	}
+	domain, err := idna.Lookup.ToASCII(parent)
+	if err != nil || !validDNSName(strings.Replace(label, "*", "x", 1)+"."+domain) {
+		return &RedirectPatternViolation{RedirectPatternSyntax, "invalid DNS name in wildcard redirect URI"}
+	}
+	if isPublicSuffix == nil || isPublicSuffix(domain) || isPublicSuffix("udibo-public-suffix-probe."+domain) {
+		return &RedirectPatternViolation{RedirectPatternParentDomain, "register the wildcard under an owned domain and configure a public suffix list"}
+	}
+	return nil
+}
+
 // MatchRedirectURI returns the registration authorizing a callback. A nil
 // suffix predicate disables wildcard registrations. Wildcard host matching uses
 // ASCII DNS labels. All callbacks must be free of fragments and userinfo.
 func MatchRedirectURI(registered []string, requested string, isPublicSuffix func(string) bool) (string, bool) {
-	if strings.Contains(requested, "*") || safeEndpoint(requested, true) != nil {
+	if IsRedirectURIPattern(requested) || safeEndpoint(requested, true) != nil {
 		return "", false
 	}
 	u, _ := url.Parse(requested)
@@ -35,21 +104,32 @@ func MatchRedirectURI(registered []string, requested string, isPublicSuffix func
 		if (host == "127.0.0.1" || host == "::1") && r.Hostname() == host {
 			return raw, true
 		}
-		if isPublicSuffix == nil || u.Scheme != "https" || r.Port() != u.Port() || strings.Count(raw, "*") != 1 {
+		if !IsRedirectURIPattern(raw) || CheckRedirectURIPattern(raw, isPublicSuffix) != nil ||
+			httpsPort(r) != httpsPort(u) {
 			continue
 		}
-		label, parent, ok := strings.Cut(strings.ToLower(host), ".")
-		pattern, domain, _ := strings.Cut(strings.ToLower(r.Hostname()), ".")
-		prefix, suffix, wildcard := strings.Cut(pattern, "*")
-		if !ok || !wildcard || domain != parent || !validDNSName(host) || len(label) <= len(prefix)+len(suffix) ||
-			!strings.HasPrefix(label, prefix) || !strings.HasSuffix(label, suffix) {
+		label, parent, ok := strings.Cut(host, ".")
+		pattern, domain, _ := strings.Cut(strings.TrimSuffix(r.Hostname(), "."), ".")
+		parent, err = idna.Lookup.ToASCII(parent)
+		if err != nil || !ok || !validDNSName(label+"."+parent) {
 			continue
 		}
-		if !isPublicSuffix(parent) && !isPublicSuffix("udibo-public-suffix-probe."+parent) {
+		domain, err = idna.Lookup.ToASCII(domain)
+		prefix, suffix, _ := strings.Cut(strings.ToLower(pattern), "*")
+		label = strings.ToLower(label)
+		if err == nil && domain == parent && len(label) > len(prefix)+len(suffix) &&
+			strings.HasPrefix(label, prefix) && strings.HasSuffix(label, suffix) {
 			return raw, true
 		}
 	}
 	return "", false
+}
+
+func httpsPort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	return "443"
 }
 
 func validDNSName(host string) bool {
