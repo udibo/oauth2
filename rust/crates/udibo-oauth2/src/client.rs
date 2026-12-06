@@ -37,6 +37,7 @@
 //! `client_secret_basic` only; `client_secret_post` is not supported yet
 //! (issue #346).
 
+mod check;
 mod direct;
 #[cfg(feature = "bff")]
 pub(crate) use direct::authorize_param_name_refusal;
@@ -47,6 +48,9 @@ mod http;
 mod id_token;
 mod storage;
 
+pub use check::{
+    CheckPermissionsOptions, CheckPermissionsResult, CheckResource, check_permissions,
+};
 pub use direct::{
     AuthorizationCallbackResult, AuthorizationRedirect, AuthorizationServerEndpoints,
     CLIENT_OWNED_AUTHORIZE_PARAMS, DirectClient, DirectClientOptions, ExchangeOptions,

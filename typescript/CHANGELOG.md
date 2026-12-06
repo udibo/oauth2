@@ -1,3 +1,10 @@
+## [0.104.2](https://github.com/udibo/oauth2/compare/0.104.1...0.104.2) (2026-12-06)
+
+### Bug Fixes
+
+* **cli:** CLI review fixes and idp dev hardening ([#600](https://github.com/udibo/oauth2/issues/600)) ([3a67f96](https://github.com/udibo/oauth2/commit/3a67f968fd98ca6368c0459212a401c529a83b61)), closes [#599](https://github.com/udibo/oauth2/issues/599) [#605](https://github.com/udibo/oauth2/issues/605) [#605](https://github.com/udibo/oauth2/issues/605) [#589](https://github.com/udibo/oauth2/issues/589)
+* **testing:** refuse foreign origins in localAuthServerFetch and tie password refresh tokens to the refresh grant ([#609](https://github.com/udibo/oauth2/issues/609)) ([43cee2b](https://github.com/udibo/oauth2/commit/43cee2b5f42d811dc0dabf0074d2ba0328b35665))
+
 ## [0.104.1](https://github.com/udibo/oauth2/compare/0.104.0...0.104.1) (2026-12-06)
 
 ### Bug Fixes

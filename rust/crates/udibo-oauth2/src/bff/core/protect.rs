@@ -99,10 +99,10 @@ impl Bff {
                     let mut headers = request.headers.clone();
                     let bearer =
                         format!("Bearer {}", entry.data.tokens.access_token.expose_secret());
-                    headers.insert(
-                        AUTHORIZATION,
-                        HeaderValue::from_str(&bearer).map_err(OAuth2Error::unexpected)?,
-                    );
+                    let mut value =
+                        HeaderValue::from_str(&bearer).map_err(OAuth2Error::unexpected)?;
+                    value.set_sensitive(true);
+                    headers.insert(AUTHORIZATION, value);
                     body_less(request, headers)
                 }
                 Ok(Resolution::Anonymous) => {
