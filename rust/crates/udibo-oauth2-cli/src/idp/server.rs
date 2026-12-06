@@ -474,7 +474,8 @@ fn build_state(
         builder = builder.refresh_token(RefreshTokenGrant::new());
     }
     if config.grants.password {
-        builder = builder.password(PasswordGrant::new().with_refresh_token(false));
+        builder =
+            builder.password(PasswordGrant::new().with_refresh_token(config.grants.refresh_token));
     }
     Ok(State {
         server: builder.build().map_err(fail)?,
