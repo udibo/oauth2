@@ -130,27 +130,31 @@ func (c *DirectClient) authorize(ctx context.Context, redirectURI string, scope 
 	return &AuthorizationRequest{URL: u.String(), pending: p}, nil
 }
 
+// ErrInvalidCallback marks a malformed, unbound, or previously consumed
+// authorization response. Inspect with errors.Is across the client boundary.
+var ErrInvalidCallback = errors.New("invalid authorization callback")
+
 func callbackQuery(redirect, raw string) (url.Values, error) {
 	expected, err := url.Parse(redirect)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(ErrInvalidCallback, err)
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.User != nil || strings.Contains(raw, "#") || u.Scheme != expected.Scheme || u.Host != expected.Host || u.EscapedPath() != expected.EscapedPath() {
-		return nil, errors.New("callback redirect mismatch")
+		return nil, fmt.Errorf("%w: callback redirect mismatch", ErrInvalidCallback)
 	}
 	query, err := url.ParseQuery(u.RawQuery)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(ErrInvalidCallback, err)
 	}
 	for k, v := range expected.Query() {
 		if !slices.Equal(query[k], v) {
-			return nil, errors.New("callback redirect query mismatch")
+			return nil, fmt.Errorf("%w: callback redirect query mismatch", ErrInvalidCallback)
 		}
 	}
 	for _, key := range []string{"state", "code", "error", "iss", "error_uri", "error_description"} {
 		if len(query[key]) > 1 {
-			return nil, errors.New("repeated callback parameter")
+			return nil, fmt.Errorf("%w: repeated callback parameter", ErrInvalidCallback)
 		}
 	}
 	return query, nil
@@ -161,40 +165,40 @@ func callbackQuery(redirect, raw string) (url.Values, error) {
 func (a *AuthorizationRequest) Callback(ctx context.Context, raw string) (result *ClientToken, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if a == nil || a.pending == nil {
-		return nil, errors.New("missing pending authorization")
+		return nil, fmt.Errorf("%w: missing pending authorization", ErrInvalidCallback)
 	}
 	p := a.pending
 	query, err := callbackQuery(p.redirect, raw)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(ErrInvalidCallback, err)
 	}
 	return tokenOnly(p.exchangeCallback(ctx, query))
 }
 
 func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.Values) (*ClientExchange, error) {
 	if subtle.ConstantTimeCompare([]byte(p.state), []byte(query.Get("state"))) != 1 {
-		return nil, errors.New("callback state mismatch")
+		return nil, fmt.Errorf("%w: callback state mismatch", ErrInvalidCallback)
 	}
 	if query.Has("iss") || p.requireIssuer {
 		if query.Get("iss") != p.issuer {
-			return nil, errors.New("callback issuer mismatch")
+			return nil, fmt.Errorf("%w: callback issuer mismatch", ErrInvalidCallback)
 		}
 	}
 	if p.used.Swap(true) || !p.client.options.Clock().Before(p.expires) {
-		return nil, errors.New("spent or expired authorization request")
+		return nil, fmt.Errorf("%w: spent or expired authorization request", ErrInvalidCallback)
 	}
 	if query.Has("error") {
 		if query.Has("code") {
-			return nil, errors.New("ambiguous callback")
+			return nil, fmt.Errorf("%w: ambiguous callback", ErrInvalidCallback)
 		}
 		if _, known := errorCodes[query.Get("error")]; !known {
-			return nil, errors.New("authorization endpoint refused request")
+			return nil, fmt.Errorf("%w: authorization endpoint refused request", ErrInvalidCallback)
 		}
 		return nil, upstreamError(query.Get("error"), query.Get("error_description"), nil)
 	}
 	code := query.Get("code")
 	if code == "" {
-		return nil, errors.New("missing code")
+		return nil, fmt.Errorf("%w: missing code", ErrInvalidCallback)
 	}
 	result, err := p.client.ExchangeAuthorizationCodeResult(ctx, code, p.redirect, p.verifier)
 	if err != nil {
@@ -208,11 +212,11 @@ func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.V
 		}
 		at, ok := numericDate(claims["auth_time"])
 		if !ok {
-			return nil, ErrInvalidIDToken
+			return nil, ErrAuthenticationAge
 		}
 		age := float64(p.client.options.Clock().Unix()) - (float64(at.Unix()) + float64(at.Nanosecond())/1e9)
 		if age < -60 || limit > 0 && age > float64(limit)+60 {
-			return nil, ErrInvalidIDToken
+			return nil, ErrAuthenticationAge
 		}
 	}
 	return result, nil

@@ -611,20 +611,20 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
 | `BackchannelLogoutSubject` | LogoutSubject | Available |
-| `BffCallbackError` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `BffCallbackError` | bff.CallbackError | Available |
 | `HonoBff` | bff.Handler | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffBackchannelOptions` | bff.BackchannelLogoutOptions | Available |
-| `HonoBffCookieOptions` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `HonoBffCookieOptions` | bff.BrowserCookieOptions and bff.Options | Available |
 | `HonoBffCsrfOptions` | bff.CSRFOptions with origin checks | Available |
 | `HonoBffOptions` | bff.Options | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
 | `HonoBffPaths` | bff.Paths | Available |
 | `HonoBffResourceServer` | bff.Handler.Protect with ResourceServerOptions | Available |
-| `SessionCookieTooLargeError` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
-| `AuthRequestCookieOptions` | bff.Options.InsecureLoopbackCookies | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
-| `AuthRequestStorageFactory` | Pending | [#432](https://github.com/udibo/oauth2/issues/432) |
+| `SessionCookieTooLargeError` | bff.SessionCookieTooLargeError | Available |
+| `AuthRequestCookieOptions` | bff.BrowserCookieOptions and bff.Options | Available |
+| `AuthRequestStorageFactory` | bff.Options.ResolveAuthRequests | Available |
 | `EncryptedCookieAuthRequestStorage` | bff.EncryptedCookieOptions and bff.CookieKeys | Available |
 | `encryptedCookieAuthRequestStorage` | bff.Options.EncryptedCookies | Available |
-| `EncryptedCookieAuthRequestStorageOptions` | bff.EncryptedCookieOptions | Partial · [#432](https://github.com/udibo/oauth2/issues/432) |
+| `EncryptedCookieAuthRequestStorageOptions` | bff.EncryptedCookieOptions | Available |
 | `MemoryAuthRequestStorageFactory` | bff.Options.AuthRequests with oauth2.NewMemoryAuthRequestStorage | Available |
 | `DEFAULT_PROXY_FORWARD_HEADERS` | bff.DefaultProxyForwardHeaders | Available |
 | `HonoBffProxyOptions` | bff.ProxyOptions and Options.ProxyBase | Available |

@@ -132,14 +132,14 @@ func openCookie(keys []*oauthcrypto.SealKey, value string, out any) error {
 	}
 	return ErrCookie
 }
-func sealCookie(key *oauthcrypto.SealKey, v any) (string, error) {
+func sealCookie(key *oauthcrypto.SealKey, name string, v any) (string, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return "", err
 	}
 	value := key.Seal(b)
-	if len(value) > 4096 {
-		return "", errors.New("cookie exceeds 4096 bytes")
+	if err := checkCookieSize(name, value); err != nil {
+		return "", err
 	}
 	return value, nil
 }
@@ -150,10 +150,13 @@ type envelope struct {
 }
 
 func (k *CookieKeys) SealSession(s Session) (string, error) {
+	return k.sealSession(sessionCookie, s)
+}
+func (k *CookieKeys) sealSession(name string, s Session) (string, error) {
 	if s.Tokens.AccessToken == "" || s.Tokens.TokenType == "" {
 		return "", ErrCookie
 	}
-	return sealCookie(k.session[0], envelope{new(k.clock().UnixMilli()), s})
+	return sealCookie(k.session[0], name, envelope{new(k.clock().UnixMilli()), s})
 }
 func (k *CookieKeys) OpenSession(value string, maxAge time.Duration) (*Session, error) {
 	var e envelope
@@ -168,7 +171,10 @@ func (k *CookieKeys) OpenSession(value string, maxAge time.Duration) (*Session, 
 	return &e.Data, nil
 }
 func (k *CookieKeys) SealPending(p map[string]Pending) (string, error) {
-	return sealCookie(k.requests[0], p)
+	return k.sealPending(pendingCookie, p)
+}
+func (k *CookieKeys) sealPending(name string, p map[string]Pending) (string, error) {
+	return sealCookie(k.requests[0], name, p)
 }
 func (k *CookieKeys) OpenPending(value string) (map[string]Pending, error) {
 	var p map[string]Pending

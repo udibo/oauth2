@@ -82,7 +82,7 @@ func (c *DirectClient) CallbackStoredResult(ctx context.Context, store AuthReque
 	}
 	q, err := callbackQuery(redirectURI, raw)
 	if err != nil || !ValidVerifier(q.Get("state")) {
-		return nil, errors.New("invalid callback")
+		return nil, ErrInvalidCallback
 	}
 	state := q.Get("state")
 	key := c.authRequestKey(browserBinding, redirectURI, state)
@@ -91,7 +91,7 @@ func (c *DirectClient) CallbackStoredResult(ctx context.Context, store AuthReque
 		return nil, err
 	}
 	if row == nil || row.Binding != key || row.Issuer == "" || strings.TrimSuffix(row.Issuer, "/") != strings.TrimSuffix(c.options.Issuer, "/") || row.RequireIssuer == nil || !ValidVerifier(row.CodeVerifier) || !row.live(c.options.Clock()) {
-		return nil, errors.New("invalid or expired authorization request")
+		return nil, ErrInvalidCallback
 	}
 	p := &pendingAuthorization{client: c, state: state, verifier: row.CodeVerifier, redirect: redirectURI, issuer: row.Issuer, requireIssuer: *row.RequireIssuer, maxAge: row.MaxAge, expires: time.UnixMilli(row.CreatedAt).Add(authRequestLifetime)}
 	result, err = p.exchangeCallback(ctx, q)
