@@ -645,3 +645,30 @@ fn reads_a_percent_encoded_cookie_and_writes_one_back() {
         "c=x%20y; Path=/; HttpOnly; SameSite=Lax; Max-Age=5"
     );
 }
+
+#[tokio::test]
+async fn issues_a_password_grant_refresh_token_only_with_the_refresh_grant() {
+    for refresh in [true, false] {
+        let mut config = default_config();
+        config.grants.password = true;
+        config.grants.refresh_token = refresh;
+        config.clients[0].grants.push("password".to_owned());
+        let provider = provider(config).await;
+        let ran = send(
+            &provider,
+            form(
+                "/token",
+                None,
+                "grant_type=password&username=alice%40example.com&password=password\
+                 &client_id=dev-client&client_secret=dev-secret&scope=openid",
+            ),
+        )
+        .await;
+        assert_eq!(ran.status, StatusCode::OK, "{}", ran.body);
+        assert_eq!(
+            ran.json()["refresh_token"].is_string(),
+            refresh,
+            "refresh grant {refresh}"
+        );
+    }
+}
