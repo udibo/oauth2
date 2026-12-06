@@ -62,7 +62,9 @@ func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
 		switch alg {
 		case "ES256", "ES384", "ES512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "EdDSA":
 		default:
-			return nil, errors.New("unsupported JWKS signing algorithm")
+			if !slices.Contains(mlDSAAlgorithms(), alg) {
+				return nil, errors.New("unsupported JWKS signing algorithm")
+			}
 		}
 	}
 	accepted := o.Types
@@ -125,7 +127,7 @@ func matchesJWK(key *jose.JSONWebKey, alg string) bool {
 	case ed25519.PublicKey:
 		return alg == "EdDSA"
 	}
-	return false
+	return key.Algorithm == alg && matchesMLDSAKey(key.Key, alg)
 }
 
 // GetToken verifies an RFC 9068 access token before resolving its application models.

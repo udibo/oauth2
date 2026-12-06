@@ -66,7 +66,7 @@ func NewRotatingSigningKeys(current, previous []jose.JSONWebKey) (*SigningKeys, 
 }
 
 func snapshotIssuerKey(key jose.JSONWebKey, publicOnly bool) (jose.JSONWebKey, error) {
-	if key.KeyID == "" || !key.Valid() || (key.Algorithm != "ES256" && key.Algorithm != "RS256") {
+	if key.KeyID == "" || !key.Valid() || !slices.Contains(SigningAlgorithms(), key.Algorithm) {
 		return jose.JSONWebKey{}, errors.New("invalid issuer signing key")
 	}
 	public := key.Public()
@@ -79,6 +79,9 @@ func snapshotIssuerKey(key jose.JSONWebKey, publicOnly bool) (jose.JSONWebKey, e
 	raw, err := json.Marshal(key)
 	if err != nil {
 		return jose.JSONWebKey{}, err
+	}
+	if !publicOnly {
+		return ImportSigningKey(raw)
 	}
 	var owned jose.JSONWebKey
 	err = json.Unmarshal(raw, &owned)

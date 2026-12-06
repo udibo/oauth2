@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +20,9 @@ import (
 // DirectClientOptions configures a confidential or public client for a trusted
 // issuer. Explicit endpoints are useful when discovery is unavailable.
 type DirectClientOptions struct {
+	// IDTokenAlgorithms limits signature algorithms for ID and logout tokens.
+	// Nil selects ES256 and RS256. ML-DSA is opt-in on Go 1.27 and later.
+	IDTokenAlgorithms []string
 	// DPoPKey binds token and resource requests to an ES256 key.
 	DPoPKey                                                           *DPoPKey
 	Issuer, ClientID, ClientSecret                                    string
@@ -55,6 +59,20 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	}
 	if o.Issuer == "" && o.TokenEndpoint == "" && o.IntrospectionEndpoint == "" && o.DeviceAuthorizationEndpoint == "" {
 		return nil, errors.New("issuer or explicit endpoint required")
+	}
+	if o.IDTokenAlgorithms == nil {
+		o.IDTokenAlgorithms = []string{"ES256", "RS256"}
+	} else {
+		o.IDTokenAlgorithms = slices.Clone(o.IDTokenAlgorithms)
+	}
+	if len(o.IDTokenAlgorithms) == 0 {
+		return nil, errors.New("empty ID token algorithm allowlist")
+	}
+	supported := SigningAlgorithms()
+	for _, alg := range o.IDTokenAlgorithms {
+		if !slices.Contains(supported, alg) {
+			return nil, errors.New("unsupported ID token signing algorithm")
+		}
 	}
 	if o.TokenEndpointAuthMethod == "" {
 		if o.ClientSecret == "" {
