@@ -3,7 +3,27 @@ package oauth2
 import (
 	"net/netip"
 	"testing"
+
+	"github.com/udibo/oauth2/go/internal/testvectors"
 )
+
+func TestPrivateAddressVectors(t *testing.T) {
+	var v struct {
+		Cases []struct {
+			Name    string
+			Address string
+			Public  bool
+		}
+	}
+	testvectors.Load(t, "../conformance/vectors", "private-address", &v)
+	for _, row := range v.Cases {
+		t.Run(row.Name, func(t *testing.T) {
+			if got := publicPeer(netip.MustParseAddr(row.Address)); got != row.Public {
+				t.Fatalf("publicPeer(%s) = %v", row.Address, got)
+			}
+		})
+	}
+}
 
 func TestPublicPeers(t *testing.T) {
 	for _, v := range []string{"127.0.0.1", "::1", "::ffff:127.0.0.1", "169.254.1.2", "100.64.1.2", "10.1.1.1", "192.168.1.2", "2001:db8::1", "fc00::1", "224.0.1.2", "0.0.0.0", "240.0.0.1", "64:ff9b::7f00:1"} {
