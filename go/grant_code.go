@@ -118,7 +118,15 @@ func validSubset(subset, superset []string) bool {
 	return true
 }
 
-func approvedScope(ctx context.Context, p TokenPolicy, sub GrantSubject) (Scope, error) {
+// ResolveGrantScope applies the policy decision for an initial grant.
+// Grants derived from an existing approval must also enforce its scope ceiling.
+func ResolveGrantScope(ctx context.Context, p TokenPolicy, sub GrantSubject) (Scope, error) {
+	if p == nil {
+		return Scope{}, errors.New("missing grant scope policy")
+	}
+	if err := ctx.Err(); err != nil {
+		return Scope{}, err
+	}
 	d, err := p.AcceptedScope(ctx, sub)
 	if err != nil {
 		return Scope{}, err
@@ -135,7 +143,7 @@ func approvedScope(ctx context.Context, p TokenPolicy, sub GrantSubject) (Scope,
 
 // A grant derived from previously approved permissions may only narrow them.
 func approvedBoundScope(ctx context.Context, policy TokenPolicy, subject GrantSubject) (Scope, error) {
-	granted, err := approvedScope(ctx, policy, subject)
+	granted, err := ResolveGrantScope(ctx, policy, subject)
 	if err == nil && !subject.Scope.Contains(granted) {
 		return Scope{}, oauthFailure("invalid_scope")
 	}
@@ -392,7 +400,7 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 	if err := checkBoundResource(s.ResourcePolicy, r.Form, code.Resource); err != nil {
 		return refused(err)
 	}
-	t, err := mintUserToken(ctx, s, AccessTokenRequest{GrantSubject: code.GrantSubject, Resource: code.Resource, Authentication: copyAuth(code.Authentication), Confirmation: r.Confirmation}, nil, s.RefreshTokens != nil && slices.Contains(c.Registration.GrantTypes, "refresh_token"))
+	t, err := s.GenerateToken(ctx, AccessTokenRequest{GrantSubject: code.GrantSubject, Resource: code.Resource, Authentication: copyAuth(code.Authentication), Confirmation: r.Confirmation}, TokenGenerationOptions{AllowRefresh: s.RefreshTokens != nil && slices.Contains(c.Registration.GrantTypes, "refresh_token")})
 	if err != nil {
 		var overBudget *TokenSizeError
 		if errors.As(err, &overBudget) {
@@ -438,57 +446,4 @@ func earlier(a, b *time.Time) *time.Time {
 		return b
 	}
 	return a
-}
-
-func mintUserToken(ctx context.Context, s ServerServices, req AccessTokenRequest, prior *RefreshCredential, refresh bool) (*Token, error) {
-	if _, err := req.Subject(); err != nil {
-		return nil, err
-	}
-	expiry, err := s.Policy.AccessTokenExpiresAt(ctx, req.GrantSubject)
-	if err != nil {
-		return nil, err
-	}
-	req.ExpiresAt = expiry
-	t := &Token{AccessTokenRequest: req}
-	if refresh {
-		anchor := s.Clock()
-		family := ""
-		if prior != nil {
-			if prior.FamilyCreatedAt == nil || prior.FamilyID == "" {
-				return nil, errors.New("missing refresh family anchor")
-			}
-			anchor = *prior.FamilyCreatedAt
-			family = prior.FamilyID
-		} else {
-			family = randomCredential()
-		}
-		ceiling, err := s.Policy.RefreshTokenFamilyExpiresAt(ctx, req.GrantSubject, anchor)
-		if err != nil {
-			return nil, err
-		}
-		if StoredExpired(s.Clock(), ceiling, 0) {
-			return nil, oauthFailure("invalid_grant")
-		}
-		expiry, err := s.Policy.RefreshTokenExpiresAt(ctx, req.GrantSubject)
-		if err != nil {
-			return nil, err
-		}
-		val, err := s.Generator.GenerateRefreshToken(ctx, req.GrantSubject)
-		if err != nil {
-			return nil, err
-		}
-		if val == "" {
-			return nil, errors.New("empty refresh credential")
-		}
-		t.Refresh = &RefreshCredential{Value: val, FamilyID: family, FamilyCreatedAt: &anchor, ExpiresAt: earlier(expiry, ceiling)}
-		t.ExpiresAt = earlier(t.ExpiresAt, ceiling)
-	}
-	t.AccessToken, err = s.Generator.GenerateAccessToken(ctx, t.AccessTokenRequest)
-	if err != nil {
-		return nil, err
-	}
-	if t.AccessToken == "" {
-		return nil, errors.New("empty access credential")
-	}
-	return t, nil
 }

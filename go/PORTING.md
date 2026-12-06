@@ -195,6 +195,14 @@ The BFF callback maps access denial and token refusal to fixed public codes.
 
 ## Authorization server
 
+Go issuers can use `HandleEndSession` to end the browser session or return a
+refusal. The callback receives the registered client when known, the subject
+of a verified ID token, and the raw logout hint for chooser UIs. An expired
+ID token may identify a previous session. Hosts compare that subject with
+their current session. The server owns redirect selection and suppresses
+session-clearing headers on refusal. The narrower `EndSession` hook still
+requires a current ID token and a registered relying party.
+
 `AuthorizationServer` implements `http.Handler`. Its built-in slots accept
 authorization code, device code, refresh token, client credentials, password and token exchange. The constructor
 resolves each grant's dependencies once and requires its atomic store slice.
@@ -680,10 +688,10 @@ as an HTTP handler. It selects one configured server for the whole request.
 The application supplies the trusted tenant lookup and can reuse servers.
 Resolving an unknown tenant to a nil server fails closed.
 
-Go issuers can use `HandleEndSession` to end the browser session or return a
-refusal. The callback receives the registered client when known, the subject
-of a verified ID token, and the raw logout hint for chooser UIs. An expired
-ID token may identify a previous session. Hosts compare that subject with
-their current session. The server owns redirect selection and suppresses
-session-clearing headers on refusal. The narrower `EndSession` hook still
-requires a current ID token and a registered relying party.
+Custom grants receive `ServerServices`. `ResolveGrantScope` applies the
+application's scope policy. `GenerateToken` uses the configured policy and
+generator, caps both credentials before signing and returns them unsaved.
+Use `GrantRequest.PrepareResponse` before committing the complete token in
+the appropriate atomic store operation. `NewJWTTokenGenerator` supports
+resource-specific audiences, per-client signing algorithms, recorded
+authentication evidence, application claims, lifetime and size limits.
