@@ -89,8 +89,8 @@ through application callbacks. Its optional issuer and audience constrain the
 introspection result. `BearerHandler` authenticates an Authorization header
 and places the verified token in the downstream request context. It rejects
 sender-bound tokens and checks each required scope before invoking the handler.
-Form and query credential transport are tracked
-in the Go plan.
+The resource server also reads bearer credentials from bounded form-encoded
+POST bodies. A query-string access token is refused.
 
 The interoperability tests run the shared resource bearer scenarios with Go
 serving the protected resource and TypeScript issuing and introspecting its
@@ -315,7 +315,9 @@ credential verification to the application's identity service. Token exchange
 also requires an authenticated client and a host `MayAct` decision. It issues
 an access token with at most four actors, bounded by the subject and actor
 scopes and lifetimes. The store retains the SHA-256 parent link so revoking
-the subject disables its delegated descendants. Impersonation is pending.
+the subject disables its delegated descendants. After authorization by `MayAct`,
+the optional `Impersonate` callback can preserve the subject's existing actor
+chain without adding the exchanging actor.
 
 The device grant returns the host's verification URI and an eight-symbol user
 code. The host authenticates the user, rate-limits human code entry and records
@@ -426,6 +428,16 @@ member before the WebAuthn decoder collapses null and omission. A missing
 or empty handle uses the credential's registered owner. An explicit null is
 refused, and a supplied handle must be the exact unpadded base64url encoding
 of that owner's ID.
+
+Use `RequestLogger(logger, clock, next)` around OAuth routes to log the method,
+redacted target, status and elapsed time through `log/slog`. Nested calls that
+carry the request context are grouped with the outer call. The writer wrapper
+uses httpsnoop to retain streaming, hijacking and HTTP/2 interfaces. Credentials
+in query values, headers and bodies are excluded. Paths and query names are
+visible. `RedactedRequestTarget` provides the same target for application logs.
+
+`identity.HandlerOptions.Paths` names individual password routes. The handler
+checks its configured origin and allowed origins at each mapped route.
 
 ## Backend for frontend
 
