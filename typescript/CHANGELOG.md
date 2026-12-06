@@ -1,3 +1,9 @@
+## [0.109.0](https://github.com/udibo/oauth2/compare/0.108.0...0.109.0) (2026-12-06)
+
+### Features
+
+* **client:** client_secret_post, request timeouts and private-network refusal ([#637](https://github.com/udibo/oauth2/issues/637)) ([e8bc984](https://github.com/udibo/oauth2/commit/e8bc9843d8016258777b7f0218fbeebf3893cd43)), closes [#346](https://github.com/udibo/oauth2/issues/346) [#352](https://github.com/udibo/oauth2/issues/352) [#353](https://github.com/udibo/oauth2/issues/353)
+
 ## [0.108.0](https://github.com/udibo/oauth2/compare/0.107.0...0.108.0) (2026-12-06)
 
 ### ⚠ BREAKING CHANGES
